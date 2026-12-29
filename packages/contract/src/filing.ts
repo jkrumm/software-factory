@@ -153,6 +153,11 @@ export const FILING = {
   flags: [
     { flag: '--repo', meaning: 'an absolute path in a source root, or a repo directory name' },
     { flag: '--title', meaning: 'the Issue title' },
+    {
+      flag: '--name',
+      meaning:
+        'the short name pages show, at most 60 characters, a thing or an effect; good: "Mail settings save on the phone", bad: "fix(mail): apps/web/settings.tsx, three bugs"; no path, list, repo prefix or spelled-out version. Missing: made from the title, and the answer says so',
+    },
     { flag: '--facts', meaning: 'the facts object as JSON; @file reads a file, - reads stdin' },
     { flag: '--seat', meaning: 'optional lead seat as JSON: {"tier":"opus","effort":"medium"} or {"role":"lead"}' },
     { flag: '--lane', meaning: "optional resource, capped by the repo's `lanes:` in project.yaml (`apple`)" },

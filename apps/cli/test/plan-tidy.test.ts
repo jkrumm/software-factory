@@ -31,6 +31,7 @@ afterAll(async () => {
 const view = (key: string, over: Partial<PlanRowView>): PlanRowView => ({
   key,
   title: key,
+  short: key,
   kind: null,
   state: 'done',
   issue: 'issue_7',

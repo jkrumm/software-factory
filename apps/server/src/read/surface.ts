@@ -24,6 +24,7 @@ export function redactIssueCard<T extends ReadIssueCard>(card: T): T {
     ...card,
     filedTitle: `Issue #${card.id}`,
     title: `Issue #${card.id}`,
+    short: `Issue #${card.id}`,
     summary: HIDDEN,
     about: HIDDEN,
     repo: 'visible',
@@ -40,6 +41,7 @@ export function redactSessionCard(card: ReadSessionCard): ReadSessionCard {
   return {
     ...card,
     title: SESSION_WORDS,
+    short: SESSION_WORDS,
     summary: SESSION_WORDS,
     repo: null,
     transcriptPath: null,
@@ -52,9 +54,10 @@ export function redactSessionCard(card: ReadSessionCard): ReadSessionCard {
 export function redactIssueDetail({ facts: _facts, ...detail }: ReadIssueDetail): ReadIssueDetail {
   const sessions = detail.sessions.map(redactSessionCard)
   // A filer's folder and a plan's project may be a work repo's name, whatever repo the Issue is in: the read token never gets either.
-  if (!detail.visible) return { ...detail, filer: null, plan: null, orderedBy: null, sessions }
+  if (!detail.visible) return { ...detail, why: null, filer: null, plan: null, orderedBy: null, sessions }
   return {
     ...redactIssueCard(detail),
+    why: null,
     filer: null,
     plan: null,
     orderedBy: null,

@@ -25,6 +25,7 @@ import { costOfIssueAttempts, factsOf, type Fact } from './kpis-seats.ts'
 import type { Project } from './project-page.ts'
 import { per, windowOf } from './stats.ts'
 import { readRedSteps } from './test-failures.ts'
+import { shortOf } from './short-name.ts'
 
 const TIMEOUT_MS = 5_000
 /** The packet answers in under two seconds: slower usage records leave the cost null (the default is 20 s). */
@@ -99,6 +100,7 @@ const Handover = z.object({
   at: z.date(),
   reason: z.string().nullable(),
   total: z.coerce.number().int(),
+  name: z.string().nullable(),
 })
 
 /** The out-of-depth blocks of the days in the project's repo, newest first, each with the seat of the attempt that blocked. */
@@ -108,7 +110,7 @@ async function readHandovers(sql: SQL, now: Date, project: Project): Promise<Pla
     sql,
     TIMEOUT_MS,
     (tx) => tx`
-      SELECT e.issue_id, f.payload->>'title' AS title, e.at, e.payload->>'detail' AS reason,
+      SELECT e.issue_id, f.payload->>'title' AS title, i.name, e.at, e.payload->>'detail' AS reason,
         (SELECT coalesce(l.payload->'seat'->>'role', l.payload->'seat'->>'tier') FROM factory.issue_events l
           WHERE l.issue_id = e.issue_id AND l.kind = 'lead_started' AND l.result = 'applied'
             AND l.payload->>'attempt' = e.payload->>'attempt'
@@ -128,6 +130,7 @@ async function readHandovers(sql: SQL, now: Date, project: Project): Promise<Pla
     items: rows.map((row) => ({
       issue: row.issue_id,
       title: row.title ?? '',
+      short: shortOf(row.name, row.title ?? '', project.name),
       seat: row.seat,
       at: row.at.toISOString(),
       reason: row.reason ?? '',

@@ -100,6 +100,11 @@ cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `do
   signal's text first. A caller inside the server writes the one key `steward` through `amendStewardKey`, which the brief
   shows under its own heading. A note that carries an amend is cut at 24,000 characters, not 4,000. An amend by the owner
   or his delegate counts as their word wherever a note does (the steward's spent-ladder check `ladderSpent`, the Judge's `overruled`).
+- **Short name.** An Issue may hold a `name` (at most 60 characters): given at `issue new`, `signal file`, a row's
+  `name:` or `issue name` (`named`; a closed Issue refuses it), and built in code by the filing loops. A missing one is
+  never a refusal. Every read that gives a change's title gives `short` beside it: the stored name, else one made from the
+  title at read time (`kernel/name.ts`: no path, prefix or spelled-out version, the first clause or whole words). The
+  Issue's read also gives the first sentence of `facts.why` as `why`.
 - **The filer.** `filed`, `noted`, `amended` and `cancelled` may carry `filer` (`packages/contract/src/filer.ts`): the session and the working directory's base name, sent by the CLI in one header (`x-factory-filer`, which also carries the `message` of a chat's agent, see "Chats"). It is kept for the owner's Issue verbs, his Replan filing and ask, and a Replan's cancels (not the factory's own edge notes); a missing header is no filer. A hand-written verb sends none. `issue show` prints it, never to the read token; `issue list --filer-session <id>` lists a session's Issues, closed ones included.
 - **The owner's pause.** `factory issue pause <id> --reason "..." [--until <iso>]` records `paused`: a working Issue
   waits as `paused` and its lead hears it once (a Stop, `pause` with `now`, types nothing and presses the stop key: the resume tells it); a stall (not `lead_gone`) or `timer` wait is replaced by it silently; a second pause

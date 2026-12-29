@@ -70,6 +70,7 @@ describe('plan show', () => {
   test('a project name answers every row', async () => {
     const plan = ProjectPlanModel.parse((await show('solo')).body)
     expect(plan.rows.map((row) => row.key)).toEqual(['ag-one', 'pg-two'])
+    expect(plan.rows.every((row) => (row.short?.length ?? 0) <= 60)).toBe(true)
     expect(plan.pruned).toBe(2)
   })
 

@@ -109,11 +109,15 @@ const PROVENANCE =
 export function aboutOf(title: string, goal: string | null): string | null {
   const sentences = goal?.match(/[^.!?]+(?:[.!?]+(?=\s|$)|$)/g) ?? []
   const wanted = sentences.map((x) => x.trim()).find((x) => x !== '' && !PROVENANCE.test(x))
-  const words = wanted ? firstSentence(plainText(wanted)) : cut(plainText(title), 160)
+  const words = wanted ? firstSentence(plainText(wanted)) : plainText(title)
   return words || null
 }
 
-const TITLE_WORDS_MAX = 80
+/** A change's filed title as every list and search shows it: plain text, never cut (`short` is the line that fits). */
+export const changeTitle = (filed: string): string => plainText(filed) || filed
 
-/** A change's filed title as every list and search shows it: plain text, cut at a word. */
-export const changeTitle = (filed: string): string => cut(plainText(filed), TITLE_WORDS_MAX) || filed
+/** The first sentence of an Issue's `why`, for a page to show; null with none. */
+export function whyOf(facts: readonly { name: string; value: string }[]): string | null {
+  const why = facts.find((fact) => fact.name === 'why')?.value
+  return why ? firstSentence(plainText(why), 300) || null : null
+}

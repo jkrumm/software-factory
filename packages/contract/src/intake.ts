@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { JudgeCase } from './case-file.ts'
-import { ISSUE_ID_META, IssueRefInput } from './issues.ts'
+import { ISSUE_ID_META, IssueRefInput, NameInput } from './issues.ts'
 import { ISSUE_ORIGINS } from './vocab.ts'
 
 /** A NUL, or half of a surrogate pair: what Postgres cannot store in text or JSON. */
@@ -83,6 +83,8 @@ export const Signal = z
     repo: z.string().nullable(),
     fingerprint: z.string(),
     title: z.string(),
+    /** the short name of the change its filer gave, as stored; absent: made from the title when it is read */
+    name: z.string().optional(),
     text: z.string(),
     link: z.string().nullable(),
     /** a lead's own test signal: stored dismissed, never held, never work (an older stored row has none) */
@@ -130,6 +132,8 @@ export const SignalAck = z
     reason: z.string().nullable(),
     /** `signal file` only: what its text leaves a lead without (`filingAdvice`); absent when there is nothing to say */
     advice: z.array(z.string()).optional(),
+    /** `signal file` only: a name that was missing or cut, and the command that sets it */
+    notice: z.string().optional(),
   })
   .meta({ id: 'SignalAck' })
 export type SignalAck = z.infer<typeof SignalAck>
@@ -145,6 +149,8 @@ export const SignalRequest = z
       .regex(/^(owner|agent|feedback)(:[A-Za-z0-9._-]{1,64})?$/, 'owner[:who], agent:<repo> or feedback:<app>'),
     kind: z.enum(['request', 'feedback', 'remark']).default('request'),
     title: Title,
+    /** the short name of the change: a thing or an effect, at most 60 characters; none: made from the title */
+    name: NameInput.optional(),
     text: z.string().max(MAX_TEXT_CHARS).default(''),
     repo: z.string().min(1).max(256).nullish(),
     link: z.string().max(1024).nullish(),

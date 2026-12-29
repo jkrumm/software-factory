@@ -131,6 +131,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     key: keyOf(node.id),
     repo: node.repo,
     title: node.title,
+    short: node.short,
     since: node.since,
   })
   const found = (node: ChainNode, cls: ReadyClass, why: string, gate: ReadyRoot['gate'] = null): Found => ({
@@ -254,6 +255,7 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     key: null,
     repo: null,
     title: 'a cycle of waits',
+    short: 'a cycle of waits',
     why: `cycle: ${[...cycle, cycle[0] ?? ''].map(ref).join(' -> ')}`,
     gate: null,
     since: null,
@@ -334,7 +336,13 @@ export function readyOf(facts: ReadyFacts, explain: boolean): ReadyModel {
     at: facts.now.toISOString(),
     queueRead: facts.queue !== null,
     counts: { ready: ready.length, running: runningCount, waiting, classes },
-    ready: ready.map((node) => ({ issue: node.id, key: keyOf(node.id), repo: node.repo, title: node.title })),
+    ready: ready.map((node) => ({
+      issue: node.id,
+      key: keyOf(node.id),
+      repo: node.repo,
+      title: node.title,
+      short: node.short,
+    })),
   }
   if (!explain) return model
 

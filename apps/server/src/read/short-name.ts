@@ -1,3 +1,8 @@
+import { basename } from 'node:path'
+import type { SQL } from 'bun'
+import { nameFrom } from '../kernel/name.ts'
+import { plainText } from './plain.ts'
+
 /** The longest name a row of the roadmap shows on one line. */
 const NAME_MAX = 48
 
@@ -17,3 +22,24 @@ export function shortNameOf(title: string, folder: string): string {
 /** What a stored plan is called where the roadmap has no entry of it: its `name:`, else a short one. */
 export const storedPlanName = (id: string, row?: { name: string | null; title: string | null }): string =>
   row?.name ?? shortNameOf(row?.title ?? id, id.slice(id.indexOf('/') + 1))
+
+/**
+ * A change's `short` on a read: the name it was given, else one made from the title now. A caller that hides a title hides
+ * this too: pass the words it shows as `title` and no name.
+ */
+export function shortOf(name: string | null | undefined, title: string, repo?: string | null): string {
+  const of = repo ? basename(repo) : undefined
+  // a row not yet filed hands its raw `name:`: cleaned here like a stored one, and dropped when no words are left
+  const given = name ? nameFrom(name, of) : ''
+  if (given) return given
+  return nameFrom(plainText(title), of) || nameFrom(title, of)
+}
+
+/** The given names of these Issues (`issue_<n>`); one with none is absent. */
+export async function issueNames(sql: SQL, ids: Iterable<string>): Promise<ReadonlyMap<string, string>> {
+  const asked = [...new Set([...ids].filter((id) => id.startsWith('issue_')))]
+  if (asked.length === 0) return new Map()
+  const rows: { id: string; name: string }[] =
+    await sql`SELECT id, name FROM factory.issues WHERE id IN ${sql(asked)} AND name IS NOT NULL`
+  return new Map(rows.map((row) => [row.id, row.name]))
+}

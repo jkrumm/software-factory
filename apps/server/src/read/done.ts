@@ -8,7 +8,8 @@ import { loadProjects } from './project-page.ts'
 import type { ProjectGroups } from './project-groups.ts'
 import { productsOf } from './products.ts'
 import { shipClassOf } from './ship-split.ts'
-import { plain } from './words.ts'
+import { changeTitle } from './plain.ts'
+import { issueNames, shortOf } from './short-name.ts'
 import { REDACTED_TITLE } from './work.ts'
 
 /**
@@ -44,6 +45,10 @@ export async function readDone(
     done.map((issue) => issue.id),
   )
 
+  const names = await issueNames(
+    sql,
+    done.map((issue) => issue.id),
+  )
   const lines: DoneLine[] = []
   const upkeep = emptyUpkeep()
   for (const issue of done) {
@@ -58,7 +63,8 @@ export async function readDone(
       product: products.productOf(project.name),
       project: project.name,
       row: shippedClass.row,
-      title: options.redact && project.work ? REDACTED_TITLE : plain(issue.title, 120),
+      title: options.redact && project.work ? REDACTED_TITLE : changeTitle(issue.title),
+      short: options.redact && project.work ? REDACTED_TITLE : shortOf(names.get(issue.id), issue.title, issue.repo),
       issue: issue.id,
       at: issue.at.toISOString(),
     })

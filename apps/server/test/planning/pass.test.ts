@@ -1473,6 +1473,24 @@ describe('a row file changed after its Issue was filed', () => {
     expect((await states())[0]?.plan?.rows[0]).toMatchObject({ key: 'a', state: 'done', issue: a })
   })
 
+  test('a row name with no words is no name, filed or changed', async () => {
+    await start({ a: rowFile('A', "name: 'fix(api):'") })
+    const a = await filedIssue('app', 'a')
+    expect((await land('c2', { a: rowFile('A', "name: 'chore:'") })).errors).toEqual([])
+    expect((await events(a, 'named')).length).toBe(0)
+  })
+
+  test('a row gives its Issue a name, and a changed name reaches even a started Issue', async () => {
+    await start({ a: rowFile('A', 'name: Mail saves') })
+    const a = await filedIssue('app', 'a')
+    const name = async () => (await world.db.sql`SELECT name FROM factory.issues WHERE id = ${a}`)[0]?.name
+    expect(await name()).toBe('Mail saves')
+    await lead(a)
+    expect((await land('c2', { a: rowFile('A', 'name: Mail saves twice') })).errors).toEqual([])
+    expect(await name()).toBe('Mail saves twice')
+    expect((await events(a, 'named')).map((e) => e.actor)).toEqual(['plan:c2'])
+  })
+
   test('an owner gate whose date has passed when its row is filed stays open for a day', async () => {
     await start({ a: rowFile('A', "gates: [{ owner: 'Ship the beta?', default: 'no', by: '2020-01-01' }]") })
     const [gate] = await world.db.sql`

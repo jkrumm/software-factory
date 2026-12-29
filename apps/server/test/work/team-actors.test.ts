@@ -82,6 +82,7 @@ test('a member sends only filing, notes, amends, seats, a cancel, and an Errand 
       'errand_raised',
       'errand_turned_back',
       'filed',
+      'named',
       'noted',
       'seated',
     ])

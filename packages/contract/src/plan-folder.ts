@@ -10,6 +10,7 @@ import {
   parseYamlText,
   RowRef,
 } from './plan-file.ts'
+import { NameInput } from './issues.ts'
 import { LaneName } from './lane.ts'
 import { NotBefore } from './not-before.ts'
 import { PLAN_LIMITS } from './planning.ts'
@@ -96,6 +97,8 @@ export type PlanName = z.output<typeof PlanName>
 /** The row's structure, in the order a file writes it; `facts` comes last, after the fields only a done file has. */
 const HEAD = {
   title: z.string().trim().min(1).max(200),
+  /** the short name pages show of the filed change: at most 60 characters, a thing or an effect */
+  name: NameInput.optional(),
   /** what the filed Issue is; default `feature` */
   kind: z.enum(ISSUE_KINDS).optional(),
   /** a name that groups rows (a track) */
@@ -151,6 +154,7 @@ export type PlanDoneFile = z.output<typeof PlanDoneFile>
 export const PlanDoneStub = z.strictObject({
   issue: z.number().int().min(1),
   title: HEAD.title.optional(),
+  name: HEAD.name,
   facts: FACTS.facts.optional(),
 })
 export type PlanDoneStub = z.output<typeof PlanDoneStub>
@@ -508,6 +512,7 @@ export function fromLegacyRow(input: { row: PlanRow }): RowConversion<{ key: str
   }
   const file = set({} as PlanRowFile, {
     title: row.title,
+    name: row.name,
     kind: row.kind,
     seat: row.seat,
     repo: row.repo,
@@ -560,6 +565,7 @@ export function toLegacyRow(input: { key: string; file: PlanRowFile }): RowConve
     { key },
     {
       title: file.title,
+      name: file.name,
       facts: file.facts,
       kind: file.kind,
       seat: file.seat,
@@ -648,7 +654,7 @@ export function servedFolderRows(rows: readonly StoredRowFile[], legacyKeys: Rea
     const head = headOf(stored)
     if (!head) return served({ key }, parseError ?? 'not a row file')
     const facts = (stored.facts ?? undefined) as PlanRowFile['facts'] | undefined
-    const named = set<PlanRow>({ key }, { title: head.title, facts, kind: head.kind })
+    const named = set<PlanRow>({ key }, { title: head.title, name: head.name, facts, kind: head.kind })
     if (head.issue !== undefined) return served({ ...named, issue: head.issue })
     const file = { ...head, facts } as PlanRowFile
     const filed = parseError === null && stored.open ? { file } : {}

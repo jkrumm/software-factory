@@ -1,4 +1,6 @@
 title: "Every change has a short name"
+issue: 12621
+outcome: done
 facts:
   why: |-
     Pages print or cut work orders: of 178 titles shipped in a day 127 are over 60 characters, 58 over 80; the server cuts all of them at 80, so dots stand where a thousand pixels are free. Nobody is asked for a short name, and nobody says what a change is for. This is the root of much of what he calls not clean.

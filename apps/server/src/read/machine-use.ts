@@ -6,6 +6,7 @@ import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject, REDACTED_REPO } from './work.ts'
+import { shortOf } from './short-name.ts'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -50,7 +51,12 @@ const Sample = z.object({
 
 const Seen = z.object({ host: z.string(), at: z.date() })
 
-const Repair = z.object({ issue_id: z.string(), title: z.string().nullable(), filed: z.string() })
+const Repair = z.object({
+  issue_id: z.string(),
+  title: z.string().nullable(),
+  name: z.string().nullable(),
+  filed: z.string(),
+})
 
 /**
  * Each listed step with the open Issue the throughput loop filed to let it leave the mini: the one whose text lists the
@@ -64,7 +70,9 @@ function withRepairs(
     ...cause,
     topSteps: cause.topSteps.map((step) => {
       const named = repairs.find((repair) => repair.filed.includes(`- ${step.name}: `))
-      return { ...step, repair: named ? { issue: named.issue_id, title: named.title ?? named.issue_id } : null }
+      if (!named) return { ...step, repair: null }
+      const title = named.title ?? named.issue_id
+      return { ...step, repair: { issue: named.issue_id, title, short: shortOf(named.name, title) } }
     }),
   }))
 }
@@ -274,7 +282,7 @@ export function machineUseReader() {
       })
 
       const repairs: unknown[] = await tx`
-        SELECT lf.issue_id, f.payload->>'title' AS title, s.text AS filed
+        SELECT lf.issue_id, f.payload->>'title' AS title, i.name, s.text AS filed
         FROM factory.loop_findings lf
         JOIN factory.intake_signals s ON s.id = lf.signal_id
         JOIN factory.issues i ON i.id = lf.issue_id AND i.state <> 'closed'

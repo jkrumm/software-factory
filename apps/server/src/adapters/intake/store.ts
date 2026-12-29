@@ -58,6 +58,7 @@ const received = (row: Row): ReceivedInput => ({
     repo: row.repo,
     fingerprint: row.fingerprint,
     title: row.title,
+    ...(typeof row.name === 'string' ? { name: row.name } : {}),
     text: row.text,
     link: row.link,
     probe: row.dismissed_by === 'probe',
@@ -168,10 +169,10 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
       const { signal, alert } = row.received
       const rows: unknown[] = await tx`
         INSERT INTO factory.intake_signals
-          (id, key, source, kind, origin, trust, repo, fingerprint, title, text, link, alert, received_at, state, issue_id,
+          (id, key, source, kind, origin, trust, repo, fingerprint, title, name, text, link, alert, received_at, state, issue_id,
            dismissed_reason, dismissed_by, dismissed_at)
         VALUES (${row.id}, ${row.key}, ${signal.source}, ${signal.kind}, ${signal.origin}, ${signal.trust}, ${signal.repo},
-          ${signal.fingerprint}, ${signal.title}, ${signal.text}, ${signal.link},
+          ${signal.fingerprint}, ${signal.title}, ${signal.name ?? null}, ${signal.text}, ${signal.link},
           ${alert ? json(alert) : null}::text::jsonb, ${row.receivedAt}, ${row.state}, ${row.issueId},
           ${row.dismissal?.reason ?? null}, ${row.dismissal?.by ?? null}, ${row.dismissal?.at ?? null})
         ON CONFLICT (key) DO NOTHING

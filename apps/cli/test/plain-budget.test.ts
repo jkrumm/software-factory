@@ -26,6 +26,7 @@ function chainFixture(): ChainModel {
     kind: 'issue' as const,
     repo: 'example-app',
     title: `Change number ${i}: a title of the length the real ones have, with a few more words`,
+    short: `Change number ${i}`,
     state: 'queued',
     planned: null,
     issueKind: 'feature' as const,

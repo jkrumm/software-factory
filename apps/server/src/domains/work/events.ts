@@ -54,6 +54,8 @@ export const PAYLOADS = {
   filed: z.object({
     repo: text,
     title: text,
+    /** the short name the filer gave, as stored; absent: reads make one from the title (old events carry none) */
+    name: text.optional(),
     kind: z.enum(ISSUE_KINDS),
     origin: z.enum(ISSUE_ORIGINS),
     /** the seat its lead starts on, resolved at filing (old events carry none: the table's lead row) */
@@ -133,6 +135,8 @@ export const PAYLOADS = {
     moveUp: z.literal(true).optional(),
     why: text.max(SEAT_WHY_MAX).optional(),
   }),
+  /** the short name pages show was set or changed (`issue name`, a plan row's `name:`) */
+  named: z.object({ name: text, filer: Filer.optional() }),
   /** an amend or a note is recorded for the lead */
   /** `back`: on stored events only, a note of the Judge that sent a Decision back to its lead */
   noted: z.object({
@@ -356,13 +360,14 @@ const MEMBERS: readonly Actor[] = MEMBER_NAMES.map(memberActor)
 
 /** Who may send each event; anyone else is refused. The owner is never the only way out of a machine wait. */
 /** The events a planning commit (`plan:<commit>`) may send beside its factory acts. */
-export const PLAN_SENDS: readonly EventKind[] = ['seated', 'amended']
+export const PLAN_SENDS: readonly EventKind[] = ['seated', 'amended', 'named']
 
 /** The events the agent of a chat (`thread:<number>`) may send: what files and steers work, never an answer or a verdict. */
 export const THREAD_SENDS: readonly EventKind[] = [
   'filed',
   'noted',
   'amended',
+  'named',
   'seated',
   'cancelled',
   'paused',
@@ -378,6 +383,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   lead_started: ['factory'],
   lead_gone: ['factory'],
   seated: ['owner', 'orchestrator', 'owner:hermes', 'plan-steward', ...MEMBERS],
+  named: ['owner', 'orchestrator', 'owner:hermes', 'factory', 'plan-steward', ...MEMBERS],
   noted: ['owner', 'orchestrator', 'owner:hermes', 'factory', 'steward', 'judge', 'plan-steward', ...MEMBERS],
   amended: ['owner', 'orchestrator', 'owner:hermes', 'factory', 'steward', 'plan-steward', ...MEMBERS],
   ask_refused: ['factory'],

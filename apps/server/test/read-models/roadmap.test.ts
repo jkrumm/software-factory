@@ -341,6 +341,7 @@ const node = (id: string, repo: string, extra: Partial<ChainNode> = {}): ChainNo
   kind: id.startsWith('row:') ? 'row' : 'issue',
   repo,
   title: id,
+  short: extra.title ?? id,
   state: id.startsWith('row:') ? 'waiting' : 'queued',
   planned: null,
   issueKind: 'feature',
@@ -392,6 +393,7 @@ test('a Decision that holds 17 rows makes its product blocked on you, with those
     kind: 'you',
     ref: 'issue_4439',
     title: 'Give the arena verdict',
+    short: 'Give the arena verdict',
     ageMs: 3 * 86_400_000 + 3 * 3_600_000,
     holdsRows: 17,
     holdsIssues: 0,
@@ -479,7 +481,7 @@ test('the next row is the first ready Issue in queue order, else the first row d
             nodes: [
               node('issue_q1', 'argo', { title: 'First' }),
               node('issue_q2', 'argo', { title: 'Second' }),
-              node('row:argo:due', 'argo', { title: 'Due', state: 'filable' }),
+              node('row:argo:due', 'argo', { title: 'Due', short: 'Due', state: 'filable' }),
             ],
             edges: [],
           },
@@ -489,8 +491,13 @@ test('the next row is the first ready Issue in queue order, else the first row d
       'argo',
     ).next
   const rows = [row('due', 'filable'), open('q1'), open('q2')]
-  expect(next(['issue_q2', 'issue_q1'], rows)).toEqual({ key: 'argo:q2', title: 'Second', state: 'ready' })
-  expect(next([], [row('due', 'filable')])).toEqual({ key: 'argo:due', title: 'Due', state: 'filable' })
+  expect(next(['issue_q2', 'issue_q1'], rows)).toEqual({
+    key: 'argo:q2',
+    title: 'Second',
+    short: 'Second',
+    state: 'ready',
+  })
+  expect(next([], [row('due', 'filable')])).toEqual({ key: 'argo:due', title: 'Due', short: 'Due', state: 'filable' })
   expect(next([], [row('due', 'waiting', { reason: 'after x' })])).toBeNull()
 })
 

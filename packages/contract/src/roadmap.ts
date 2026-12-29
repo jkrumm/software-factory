@@ -78,6 +78,7 @@ export const RoadmapRoot = z.strictObject({
   /** an Issue's id, a plan row's `project:key`, or `switch:<project>` for a drain (`switch:` the whole queue's) */
   ref: z.string(),
   title: z.string(),
+  short: z.string(),
   /** how long it has stood; null for a plan row not yet filed */
   ageMs: z.number().int().min(0).nullable(),
   /** the product's plan rows not yet filed that wait behind it */
@@ -104,6 +105,7 @@ export const RoadmapNext = z.strictObject({
   /** `project:key` */
   key: z.string(),
   title: z.string(),
+  short: z.string(),
   state: z.enum(['ready', 'filable']),
 })
 export type RoadmapNext = z.infer<typeof RoadmapNext>

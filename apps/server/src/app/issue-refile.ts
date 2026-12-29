@@ -199,6 +199,8 @@ export async function refileIssue(
         payload: {
           repo: old.repo,
           title: (input.title && cleanText(input.title)) || old.title,
+          // a new title names another change, so the old name goes with the old title
+          ...(old.name && !input.title ? { name: old.name } : {}),
           kind: lowered ? 'bug' : old.kind,
           origin: lowered ? 'you' : old.origin,
           ...(seat ? { seat } : {}),

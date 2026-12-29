@@ -6,6 +6,7 @@ const row = (plan: string, key: string, what: string, over: Partial<PlanRowIn['r
   row: {
     key,
     title: key,
+    short: key,
     kind: 'feature',
     state: 'waiting',
     issue: null,

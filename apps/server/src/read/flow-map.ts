@@ -29,6 +29,7 @@ import { loadProjects } from './project-page.ts'
 import type { SeatTable } from './seats.ts'
 import { shippedSince } from './ship-split.ts'
 import { plain } from './words.ts'
+import { issueNames, shortOf } from './short-name.ts'
 
 /**
  * How work comes in, where it stands and who acts on it (`GET /v1/flow-map`), all from the record by code. A work repo
@@ -90,6 +91,7 @@ const EntryRow = z.object({
   issue_id: z.string(),
   repo: z.string(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   kind: z.string(),
   note: z.string().nullable(),
   since: z.coerce.date().nullable(),
@@ -103,6 +105,7 @@ const StepRow = z.object({
   repo: z.string(),
   title: z.string().nullable(),
   name: z.string(),
+  short_name: z.string().nullable(),
   exit_code: z.coerce.number().nullable(),
   at: z.coerce.date(),
   ms: z.coerce.number(),
@@ -111,6 +114,7 @@ const LandRow = z.object({
   issue_id: z.string(),
   repo: z.string(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   step: z.string().nullable(),
   requested_at: z.coerce.date(),
   released_at: z.coerce.date(),
@@ -242,6 +246,8 @@ interface Entry {
   from: string | null
   to: string
   title: string | null
+  /** the short name it was given */
+  given: string | null
   /** why the step left `from`, told only where it went back */
   why: string | null
   /** when the record says it came to `from`, where no earlier entry does */
@@ -262,7 +268,7 @@ const BACK_WORDS: Record<string, string> = {
  */
 async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
   const events: unknown[] = await tx`
-    SELECT e.issue_id, i.repo, i.title, e.at, e.from_state, e.to_state, e.outcome, e.kind,
+    SELECT e.issue_id, i.repo, i.title, i.name, e.at, e.from_state, e.to_state, e.outcome, e.kind,
       coalesce(e.payload->>'detail', e.payload->>'why', e.payload->>'reason') AS note,
       (SELECT p.at FROM factory.issue_events p
         WHERE p.issue_id = e.issue_id AND p.version < e.version AND p.to_state IS DISTINCT FROM p.from_state
@@ -271,13 +277,13 @@ async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
     WHERE e.result = 'applied' AND e.at >= ${from} AND e.to_state IS DISTINCT FROM e.from_state
     ORDER BY e.at DESC, e.version DESC LIMIT ${MOVE_ROWS}`
   const steps: unknown[] = await tx`
-    SELECT i.id AS issue_id, i.repo, i.title, c.name, c.exit_code, c.at, c.duration_ms AS ms
+    SELECT i.id AS issue_id, i.repo, i.title, i.name AS short_name, c.name, c.exit_code, c.at, c.duration_ms AS ms
     FROM factory.step_costs c
     JOIN factory.issues i ON i.id = 'issue_' || substring(c.cwd FROM '/\\.claude/worktrees/factory-([0-9]+)-')
     WHERE c.at >= ${from}
     ORDER BY c.at DESC LIMIT ${MOVE_ROWS}`
   const lands: unknown[] = await tx`
-    SELECT i.id AS issue_id, i.repo, i.title, w.step, w.requested_at, w.released_at, w.exit_code
+    SELECT i.id AS issue_id, i.repo, i.title, i.name, w.step, w.requested_at, w.released_at, w.exit_code
     FROM factory.merge_windows w
     JOIN factory.issues i ON i.id = 'issue_' || substring(w.cwd FROM '/\\.claude/worktrees/factory-([0-9]+)-')
     WHERE w.released_at >= ${from} AND w.acquired_at IS NOT NULL
@@ -289,6 +295,7 @@ async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
         issue: row.issue_id,
         repo: row.repo,
         title: row.title,
+        given: row.name,
         why: row.note === null ? null : `${BACK_WORDS[row.kind] ?? ''}${row.note}`,
         since: row.since,
         at: row.at,
@@ -298,7 +305,7 @@ async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
     }),
     ...steps.flatMap((raw): Entry[] => {
       const row = StepRow.parse(raw)
-      const at = { issue: row.issue_id, repo: row.repo, title: row.title }
+      const at = { issue: row.issue_id, repo: row.repo, title: row.title, given: row.short_name }
       const red = row.exit_code !== null && row.exit_code !== 0
       return [
         { ...at, at: new Date(row.at.getTime() - row.ms), from: 'building', to: 'checking', why: null },
@@ -307,7 +314,7 @@ async function readEntries(tx: SQL, from: Date): Promise<Entry[]> {
     }),
     ...lands.flatMap((raw): Entry[] => {
       const row = LandRow.parse(raw)
-      const at = { issue: row.issue_id, repo: row.repo, title: row.title }
+      const at = { issue: row.issue_id, repo: row.repo, title: row.title, given: row.name }
       const landing: Entry = { ...at, at: row.requested_at, from: 'building', to: 'landing', why: null }
       const refused = row.step === null ? 'the landing ended red' : `the landing was refused at ${row.step}`
       return row.exit_code === 0
@@ -349,7 +356,7 @@ function movesOf(
             at: entry.at.toISOString(),
             from,
             to: entry.to,
-            name: words(plain(entry.title ?? 'No title', 60)),
+            name: words(shortOf(entry.given, entry.title ?? 'No title', entry.repo)),
             minutes: came === null ? null : minutes(entry.at.getTime() - came.getTime()),
             why,
           },
@@ -584,6 +591,7 @@ export async function readFlowList(
     const entries = (ended ?? []).toReversed().map((at) => ({
       at: at.toISOString(),
       title: 'A deploy of the factory that failed and was put back',
+      short: 'A deploy of the factory that failed and was put back',
       issue: null,
       product: null,
       fate: null,
@@ -598,11 +606,17 @@ export async function readFlowList(
       return (await readCame(tx, from)).filter((item) => source === null || item.source === source)
     }),
   ])
+  const given = await issueNames(
+    sql,
+    listed.flatMap(({ named }) => named.issue_id ?? []),
+  )
   const shown = listed.flatMap(({ named, fate }) => {
     const product = named.repo === null ? null : products.rowOf(named.repo) || null
     // a landing outside an Issue names nothing
     if (product === null && (named.repo !== null || named.issue_id !== null || of !== 'red_landings')) return []
-    return [{ at: named.at.toISOString(), title: named.title ?? 'No title', issue: named.issue_id, product, fate }]
+    const title = named.title ?? 'No title'
+    const short = shortOf(named.issue_id === null ? null : given.get(named.issue_id), title, named.repo)
+    return [{ at: named.at.toISOString(), title, short, issue: named.issue_id, product, fate }]
   })
   return {
     ...head,

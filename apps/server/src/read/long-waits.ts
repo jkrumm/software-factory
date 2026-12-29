@@ -2,12 +2,15 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { readWaitingEdges } from './open-edges.ts'
 import { issueNumberOf } from './sessions.ts'
+import { shortOf } from './short-name.ts'
 
 /** A timed wait with other open Issues held behind it, for as long as it lasts. */
 export interface LongWait {
   issue: string
   repo: string
   title: string
+  /** the title's short name */
+  short: string
   origin: string | null
   /** when the wait began */
   since: Date
@@ -23,6 +26,7 @@ const TimerRow = z.object({
   id: z.string(),
   repo: z.string(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   origin: z.string().nullable(),
   until: z.string(),
   began: z.date(),
@@ -37,7 +41,7 @@ const byIssueNumber = (a: string, b: string): number => issueNumberOf(a) - issue
  */
 export async function readLongWaits(sql: SQL, thresholdMs: number): Promise<LongWait[]> {
   const timers: unknown[] = await sql`
-    SELECT i.id, i.repo, f.payload->>'title' AS title, f.payload->>'origin' AS origin, e.wait->>'until' AS until, s.at AS began
+    SELECT i.id, i.repo, i.name, f.payload->>'title' AS title, f.payload->>'origin' AS origin, e.wait->>'until' AS until, s.at AS began
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     JOIN LATERAL (
@@ -83,6 +87,7 @@ export async function readLongWaits(sql: SQL, thresholdMs: number): Promise<Long
             issue: row.id,
             repo: row.repo,
             title: row.title ?? row.id,
+            short: shortOf(row.name, row.title ?? row.id, row.repo),
             origin: row.origin,
             since: row.began,
             until: new Date(row.until).toISOString(),

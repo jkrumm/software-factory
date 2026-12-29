@@ -130,6 +130,7 @@ export const RunwayDated = z.strictObject({
   /** an Issue's id, or `row:<project>:<key>` */
   ref: z.string(),
   title: z.string(),
+  short: z.string(),
   /** plan_start: a row starts on the date; measurement_end: a measuring row is read then; date: any other date */
   kind: z.enum(['plan_start', 'measurement_end', 'date', 'owner', 'switch']),
   /** the ref of the root that holds it */

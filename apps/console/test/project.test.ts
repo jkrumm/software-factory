@@ -40,7 +40,7 @@ test('lanes read as words', () => {
   expect(laneWords({ apple: { leads: 1 }, light: { leads: 4 } })).toEqual(['apple: 1 at once', 'light: 4 at once'])
 })
 
-const issueOf = (id: string) => ({ id, title: id, kind: 'bug' })
+const issueOf = (id: string) => ({ id, title: id, short: id, kind: 'bug' })
 const open = (id: string, reason: string) => ({
   ...issueOf(id),
   openedAt: '2026-11-15T12:00:00Z',

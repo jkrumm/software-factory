@@ -40,6 +40,7 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
     e('seated', { tier: 'opus', effort: 'high' }, 'owner'),
     e('seated', { tier: 'opus', effort: 'high' }, 'factory'),
     e('noted', { text: 'also look at the logs' }, 'owner'),
+    e('named', { name: 'Logs are read' }, 'owner'),
     e('noted', { text: 'an amend' }, 'factory'),
     ...(['owner', 'steward'] as const).map((actor) =>
       e(

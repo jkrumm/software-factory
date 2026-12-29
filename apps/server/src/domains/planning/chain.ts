@@ -36,6 +36,8 @@ export interface Closure {
   at: Date
   /** what was filed, where the read carries it */
   title?: string | null | undefined
+  /** the short name it was given; none: made from the title */
+  name?: string | null | undefined
   repo?: string | null | undefined
 }
 

@@ -1,5 +1,6 @@
 import { cleanBody, cleanText, MAX_TITLE_CHARS, type Signal, type SignalRequest } from '@software-factory/contract'
 import { fingerprintOf, originOf } from '../domains/intake/rules.ts'
+import { givenName } from '../kernel/name.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import { type IntakeRefusal, refuse, type RequestCaller } from './intake-kit.ts'
 
@@ -37,7 +38,9 @@ export function envelopeOfRequest(body: SignalRequest, caller: RequestCaller): R
   }
   const trust = claimed
   const repo = trust === 'agent' ? (body.repo ?? who ?? null) : trust === 'owner' ? (body.repo ?? null) : null
+  const { name } = givenName(body.name === undefined ? undefined : cleanText(body.name), repo ?? undefined)
   return ok({
+    ...(name ? { name } : {}),
     source: body.from,
     kind: body.kind,
     origin: originOf(body.from),

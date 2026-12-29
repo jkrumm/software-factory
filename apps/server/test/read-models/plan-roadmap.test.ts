@@ -27,6 +27,7 @@ const node = (key: string, over: Partial<PlanGraphNode> = {}): PlanGraphNode => 
   key,
   repo: 'app',
   title: `title of ${key}`,
+  short: `title of ${key}`,
   issue: null,
   state: 'row',
   closed: false,
@@ -410,7 +411,16 @@ describe('planRoadmapOf: state words', () => {
     )
     const entry = only(openBlocker).entries[0]
     expect(entry?.marks).toEqual([
-      { kind: 'date', row: 'a-b-read', title: 'title of a-b-read', at: null, days: 14, ref: null, default: null },
+      {
+        kind: 'date',
+        row: 'a-b-read',
+        title: 'title of a-b-read',
+        short: 'title of a-b-read',
+        at: null,
+        days: 14,
+        ref: null,
+        default: null,
+      },
     ])
     // an hour of work, then the fourteen days after it
     expect(entry?.estimateDays).toBe(14.1)

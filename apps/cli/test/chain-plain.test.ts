@@ -7,6 +7,7 @@ const node = (id: string, state = 'queued', title = id): ChainNode => ({
   kind: 'issue',
   repo: 'app',
   title,
+  short: title,
   state,
   planned: null,
   issueKind: 'feature',

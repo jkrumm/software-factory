@@ -59,6 +59,7 @@ export const PlanContextIssue = z
   .strictObject({
     issue: IssueRef,
     title: z.string(),
+    short: z.string(),
     state: z.string(),
     /** the word its screen shows beside the state */
     word: z.string(),
@@ -75,6 +76,7 @@ export const PlanContextRow = z
     plan: z.string(),
     key: z.string(),
     title: z.string().nullable(),
+    short: z.string().nullable(),
     state: z.enum(ROW_STATES),
     reason: z.string().nullable(),
     after: z.array(z.string()),
@@ -150,6 +152,7 @@ export const PlanContextHandover = z
   .strictObject({
     issue: IssueRef,
     title: z.string(),
+    short: z.string(),
     /** the role, else the tier, the blocking lead ran on; null: not recorded */
     seat: z.string().nullable(),
     at,
@@ -184,6 +187,7 @@ export const PlanContextFollowUp = z
     act: z.enum(['filed', 'noted', 'amended']),
     at,
     title: z.string(),
+    short: z.string(),
     /** the shipped Issue it followed */
     followed: z.string(),
     hoursSinceShip: z.number(),

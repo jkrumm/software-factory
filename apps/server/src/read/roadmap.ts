@@ -193,7 +193,7 @@ function openChain(chain: RoadmapFacts['chain'], projects: readonly ProductProje
 
 function nextOf(
   rows: readonly OpenRow[],
-  titles: ReadonlyMap<string, string>,
+  named: ReadonlyMap<string, { title: string; short: string }>,
   facts: RoadmapFacts,
 ): RoadmapNext | null {
   const place = new Map(facts.queueOrder.map((issue, at) => [issue, at] as const))
@@ -202,7 +202,13 @@ function nextOf(
   const issue = ready.filter((row) => !row.node.startsWith('row:')).sort((a, b) => at(a) - at(b))[0]
   const first = issue ?? ready[0]
   if (!first) return null
-  return { key: first.key, title: titles.get(first.node) ?? first.key, state: issue ? 'ready' : 'filable' }
+  const node = named.get(first.node)
+  return {
+    key: first.key,
+    title: node?.title ?? first.key,
+    short: node?.short ?? first.key,
+    state: issue ? 'ready' : 'filable',
+  }
 }
 
 /** A product's horizon as the row draws it: no days where it holds neither supply nor a chain. */
@@ -340,7 +346,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
   const horizons = new Map(facts.horizon.products.map((p) => [p.product, p] as const))
 
   const chain = openChain(facts.chain, facts.projects)
-  const titles = new Map(chain.nodes.map((node) => [node.id, node.title] as const))
+  const named = new Map(chain.nodes.map((node) => [node.id, node] as const))
   const { now, issues, drains, gates } = facts
   const rootsFor = productRootsOf({ now, chain, issues, drains, gates })
   // the open rows that wait on a date, counted apart from the runnable horizon (`dated`)
@@ -397,7 +403,7 @@ export function roadmapOf(facts: RoadmapFacts): RoadmapModel {
       planned7d: ships.planned,
       plannedShare: shareOf(ships.planned, ships.shipped),
       root,
-      next: nextOf(tally.open, titles, facts),
+      next: nextOf(tally.open, named, facts),
       health: healthOf({
         pausedByOwner:
           drained(tally.projects) ||

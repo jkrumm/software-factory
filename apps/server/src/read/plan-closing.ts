@@ -14,6 +14,8 @@ import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { issuePlanOf, planRowsFiled, type RowSources } from './plan-rows.ts'
 import { shipShown, type KeptPicture } from './ship-shown.ts'
 import { plain } from './words.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 
 /**
  * The closing card of a finished plan, all from the record: the figures its measurement rows stored, the rows that were
@@ -26,6 +28,7 @@ const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 /** One row of a finished plan: whether it measures, and the Issue it was filed as (null: none). */
 interface ClosingRow {
   title: string
+  short: string
   measures: boolean
   issue: string | null
 }
@@ -34,6 +37,9 @@ interface ClosingRow {
 interface ClosingIssue {
   id: string
   title: string
+  short: string
+  /** it was given a name, which then stands before the row's */
+  named: boolean
   open: boolean
   /** how it closed (`shipped_elsewhere` included); null while open */
   outcome: string | null
@@ -75,15 +81,16 @@ function closingCardOf({ rows, issues, asks, pictures }: ClosingFacts): PlanClos
     if (lost) {
       buildMissed ||= !row.measures
       const why = lost.outcome === 'cancelled' ? 'cancelled' : 'dropped'
-      notReached.push({ title: row.title, why, reason: lost.reason })
+      notReached.push({ title: row.title, short: lost.named ? lost.short : row.short, why, reason: lost.reason })
     } else if (row.measures && (issue?.figures.length ?? 0) === 0) {
-      notReached.push({ title: row.title, why: 'not_measured', reason: null })
+      const short = issue?.named ? issue.short : row.short
+      notReached.push({ title: row.title, short, why: 'not_measured', reason: null })
     }
   }
   const ofRows = new Set(rows.flatMap((row) => row.issue ?? []))
   const elsewhere = issues
     .filter((issue) => issue.open && !ofRows.has(issue.id))
-    .map((issue) => ({ issue: issue.id, title: issue.title }))
+    .map((issue) => ({ issue: issue.id, title: issue.title, short: issue.short }))
   const card = { figures, notReached, elsewhere, left: asks, pictures }
   return {
     verdict: verdictOf(
@@ -95,13 +102,14 @@ function closingCardOf({ rows, issues, asks, pictures }: ClosingFacts): PlanClos
   }
 }
 
-const Head = z.object({ title: z.string().optional() })
+const Head = z.object({ title: z.string().optional(), name: z.string().optional() })
 const IssueRow = z.object({
   id: z.string(),
   repo: z.string(),
   open: z.boolean(),
   outcome: z.string().nullable(),
   title: z.string(),
+  name: z.string().nullable(),
   reason: z.string().nullable(),
   measured: z.unknown(),
   shipped_at: z.coerce.date().nullable(),
@@ -139,8 +147,10 @@ export async function readPlanClosing(
       plan,
       planRowsFiled(input.shared, [plan]).map(({ key, head, issue }): ClosingRow => {
         const parsed = Head.safeParse(head)
+        const title = (parsed.success ? parsed.data.title : undefined) ?? key
         return {
-          title: plain((parsed.success ? parsed.data.title : undefined) ?? key, 120),
+          title: changeTitle(title),
+          short: shortOf(parsed.success ? parsed.data.name : undefined, title),
           measures: isReadRow((head ?? undefined) as FolderRow['row'] | undefined),
           issue,
         }
@@ -155,7 +165,7 @@ export async function readPlanClosing(
       : await Promise.all([
           sql`
             SELECT i.id, i.repo, i.state <> 'closed' AS open, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome,
-              COALESCE(f.payload->>'title', i.id) AS title,
+              COALESCE(f.payload->>'title', i.id) AS title, i.name,
               (SELECT e.payload->>'reason' FROM factory.issue_events e
                 WHERE e.issue_id = i.id AND e.result = 'applied' AND e.kind IN ('closed', 'cancelled')
                 ORDER BY e.version DESC LIMIT 1) AS reason,
@@ -188,7 +198,11 @@ export async function readPlanClosing(
     const pictures = picturesOf.get(plan) ?? []
     if (pictures.length >= PLAN_CARD_PICTURES) continue
     const { picture, ...shown } = await shipShown(json(row.shipped), input.keptPicture)
-    if (picture) picturesOf.set(plan, [...pictures, { issue: row.id, title: plain(row.title, 120), ...shown }])
+    if (picture)
+      picturesOf.set(plan, [
+        ...pictures,
+        { issue: row.id, title: changeTitle(row.title), short: shortOf(row.name, row.title, row.repo), ...shown },
+      ])
   }
   return new Map(
     [...rowsOf].map(([plan, rows]) => [
@@ -203,7 +217,9 @@ export async function readPlanClosing(
             const figures = Measured.safeParse(json(issue.measured))
             return {
               id: issue.id,
-              title: plain(issue.title, 120),
+              title: changeTitle(issue.title),
+              short: shortOf(issue.name, issue.title, issue.repo),
+              named: issue.name !== null,
               open: issue.open,
               outcome: issue.outcome,
               reason: issue.reason === null ? null : plain(issue.reason),

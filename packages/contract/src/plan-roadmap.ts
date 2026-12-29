@@ -81,6 +81,7 @@ export const PlanRoadmapMark = z.strictObject({
   /** the row's key; null for a row with none */
   row: z.string().nullable(),
   title: z.string(),
+  short: z.string(),
   /** when it ends: the date of a date gate or of a days wait whose blocker closed; for an owner gate the day its default is taken; null when not known */
   at: z.string().nullable().describe('an ISO timestamp'),
   /** a days wait whose blocker is still open: the days it lasts after the blocker closes; null for any other mark */
@@ -196,17 +197,18 @@ export const PlanClosingCard = z.strictObject({
   notReached: z.array(
     z.strictObject({
       title: z.string(),
+      short: z.string(),
       why: z.enum(['dropped', 'cancelled', 'not_measured']),
       reason: z.string().nullable(),
     }),
   ),
   /** open Issues that joined the plan without being a row */
-  elsewhere: z.array(z.strictObject({ issue: z.string(), title: z.string() })),
+  elsewhere: z.array(z.strictObject({ issue: z.string(), title: z.string(), short: z.string() })),
   /** open Errands and Decisions of its Issues */
   left: z.array(z.strictObject({ kind: z.enum(['errand', 'decision']), issue: z.string(), text: z.string() })),
   /** the Issues whose last accepted ship kept a picture, the newest ship first */
   pictures: z
-    .array(ShipShown.omit({ picture: true }).extend({ issue: z.string(), title: z.string() }))
+    .array(ShipShown.omit({ picture: true }).extend({ issue: z.string(), title: z.string(), short: z.string() }))
     .max(PLAN_CARD_PICTURES)
     .default([]),
 })

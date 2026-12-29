@@ -60,6 +60,7 @@ export const ShippedLine = z
     /** of several members, the one that stands for them */
     issue: IssueRef,
     title: z.string(),
+    short: z.string(),
     /** the changes of one version bump that this line stands for, newest first; absent: itself alone */
     members: z.array(FoldedMember).optional(),
     /** empty: its members are of several products */

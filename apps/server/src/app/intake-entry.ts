@@ -20,6 +20,7 @@ import { ok } from '../kernel/result.ts'
 import { dropped, loadIssue, type Out, type RequestCaller, type IntakeDeps } from './intake-kit.ts'
 import { type Receive } from './intake-receive.ts'
 import { envelopeOfRequest } from './intake-envelope.ts'
+import { nameFrom } from '../kernel/name.ts'
 
 /** The facts of an alert as the text a lead reads: compact JSON, clipped. */
 function factsText(facts: unknown): string {
@@ -172,6 +173,7 @@ export function createEntry(d: { deps: IntakeDeps; receive: Receive }) {
         repo: routed.value.repo,
         fingerprint: `${input.source}:${subject}`,
         title: input.title,
+        name: nameFrom(input.title),
         text: factsText(input.facts),
         link: typeof link === 'string' ? link : null,
         probe: false,

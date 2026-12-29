@@ -72,6 +72,7 @@ a broken plan.
 |-|-|
 | `key` | The row's name, unique in the file and never used before in this project's plan (see Pruning): lowercase letters, digits and dashes (`docs-sweep`). Other rows name it in `after` |
 | `title` | The filed Issue's title, up to 200 characters. Required unless the row adopts an Issue |
+| `name` | The short name pages show: at most 60 characters, a thing or an effect; good: "Mail settings save on the phone", bad: "fix(mail): apps/web/settings.tsx, three bugs". Missing: made from the title |
 | `facts` | What the filed Issue's lead reads, an object of the same shape as `factory issue schema` prints: `why`, `what` (exact paths), `change`, `acceptance`, `decided` (each settled choice, a line each, with whose it is: the owner's words and their date, or the filer's), `not` (what is out of scope, and which Issue or row does it), and any other key you add. No key is required; `factory plan check` warns when `what` names no path, `acceptance` is missing, `why` is missing or blank, the facts name more than about ten files (split the row) or the facts hold more than 3,000 characters (cut them to the outcome and the check). Required unless the row adopts an Issue |
 | `kind` | `feature` (the default), `bug`, `chore`, `docs` or `incident` |
 | `seat` | The tier and effort the Issue's lead starts on. Default: no seat (the light rule, else the role table's `lead` row); in doubt `{role: lead, moveUp: true}`; a seat above the lead row starts there only with a `why`. See Choosing the seat |
@@ -114,7 +115,7 @@ free text.
 `chunks` names the chunks of a plan. A row's chunk is the second segment of its key (`ag-eff-spike` is in chunk `eff`); `chunks` maps a readable name to the segments it holds, for example `Launch: [v1, cutover, release]`, and a segment no entry names is its own chunk, named by the segment. A segment in two chunks, or a name with no segment, is a `factory plan check` error. The server stores the map with the plan and serves it in `plan show` (`chunks`, by plan folder) and `read plan-graph`; `read plan-roadmap` counts each chunk's rows done of total (no screen draws it yet). A plan's `title` is stored too and named in that read.
 
 The key of a row is its file name, never a field. A key is used once: across open and done files, every plan of the folder
-and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and optionally `kind`, `group`, `seat`, `repo`,
+and `docs/plan.yaml`. A row file holds `title` and `facts` (both required) and optionally `name`, `kind`, `group`, `seat`, `repo`,
 `lane`, `prio`, `checkpoint`, `paths` (the parts of the repo the row owns), `after`, `needs`, `gates`, `follows`,
 `supersedes`, `template` and `measures` (at most 200 characters: the row is a dated measurement, not a build). Fields it
 shares with a row of the file mean the same.
@@ -263,6 +264,7 @@ and a changed line the later one wins.
 | The commit | Before a lead started | After |
 |-|-|-|
 | edits title or facts | `amended`: the title, and the changed facts alone | a note of the changed facts; the title stays |
+| edits `name` | `named`: the Issue takes the short name; a removed line leaves the one it has | the same |
 | edits `after`, `needs`, `follows`, `supersedes` or `gates` | the edges and gates of the changed lines are added or taken back | ignored, named in the pass's `errors` |
 | edits `seat` | reseated | ignored, named in `errors` |
 | adds `checkpoint: gate` | `amended`: the Issue takes the gate, its lead owes a Spec as if filed with it | ignored, named in `errors`; it keeps what it was filed with |

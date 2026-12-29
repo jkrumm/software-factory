@@ -29,6 +29,7 @@ import { loopReads } from './loops.ts'
 import { readHealedRegressions, readIncidents, readOpenRegressions } from './production.ts'
 import { readMergeWindows } from './merge-windows.ts'
 import { readProjectQueues } from './project-queue.ts'
+import { issueNames, shortOf } from './short-name.ts'
 
 /**
  * The project screens' read models: the list of projects, one project's page and one project's hygiene, from the stored
@@ -550,7 +551,9 @@ const MonitorRow = z.object({
   last_quiet_at: z.date().nullable(),
 })
 
-function shippedOf(issues: readonly DigestIssue[], now: Date): ProjectPageModel['shipped'] {
+type ShortFor = (id: string, title: string) => string
+
+function shippedOf(issues: readonly DigestIssue[], now: Date, shortFor: ShortFor): ProjectPageModel['shipped'] {
   const days = [0, 0, 0, 0, 0, 0, 0]
   let before = 0
   const items: ProjectPageModel['shipped']['items'] = []
@@ -567,6 +570,7 @@ function shippedOf(issues: readonly DigestIssue[], now: Date): ProjectPageModel[
       items.push({
         id: issue.id,
         title: issue.title,
+        short: shortFor(issue.id, issue.title),
         kind: issue.kind,
         outcome: issue.outcome ?? 'done',
         closedAt: iso(issue.at),
@@ -616,6 +620,11 @@ export async function readProjectPage(
     WHERE repo = ${project.name} OR repo = ${project.repo} OR left(repo, length(${project.repo}::text) + 1) = ${project.repo}::text || '/'
     ORDER BY source, monitor`
   const counts: ProjectCounts = countsOf(issues, now, queueKindOf(options.queue))
+  const given = await issueNames(sql, [
+    ...issues.map((issue) => issue.id),
+    ...[...incidents, ...regressions, ...healed].map((row) => row.issue_id),
+  ])
+  const shortFor: ShortFor = (id, title) => shortOf(given.get(id), title, project.name)
   return {
     at: iso(now),
     name: project.name,
@@ -630,15 +639,16 @@ export async function readProjectPage(
     queue: (await readProjectQueues(sql, now))(project.name),
     merge: await readMergeWindows(sql, { project: project.name, to: now, days: MERGE_DAYS }),
     places: await placesRow(sql, project),
-    shipped: shippedOf(issues, now),
+    shipped: shippedOf(issues, now, shortFor),
     production: {
       watching: issues
         .filter((i) => i.state === 'watching')
         .sort((a, b) => a.at.getTime() - b.at.getTime())
-        .map((i) => ({ id: i.id, title: i.title, kind: i.kind, since: iso(i.at) })),
+        .map((i) => ({ id: i.id, title: i.title, short: shortFor(i.id, i.title), kind: i.kind, since: iso(i.at) })),
       incidents: incidents.map((row) => ({
         id: row.issue_id,
         title: row.title ?? row.issue_id,
+        short: shortFor(row.issue_id, row.title ?? row.issue_id),
         kind: row.kind ?? 'incident',
         openedAt: iso(row.at),
         open: row.open,
@@ -647,6 +657,7 @@ export async function readProjectPage(
       regressions: regressions.map((row) => ({
         id: row.issue_id,
         title: row.title ?? row.issue_id,
+        short: shortFor(row.issue_id, row.title ?? row.issue_id),
         kind: row.kind ?? 'chore',
         at: iso(row.at),
         standing: standings.get(row.issue_id) ?? null,
@@ -654,6 +665,7 @@ export async function readProjectPage(
       healed: healed.map((row) => ({
         id: row.issue_id,
         title: row.title ?? row.issue_id,
+        short: shortFor(row.issue_id, row.title ?? row.issue_id),
         kind: row.kind ?? 'chore',
         at: iso(row.at),
         closedAt: iso(row.closed_at),

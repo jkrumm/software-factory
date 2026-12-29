@@ -27,6 +27,7 @@ const node = (
   kind,
   repo,
   title: titleOf(id),
+  short: titleOf(id),
   state,
   stands: standsFor(kind, state),
   planned: plannedFor(kind, state),

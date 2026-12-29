@@ -96,6 +96,7 @@ const node = (id: string, title: string): ChainNode => ({
   kind: 'issue',
   repo: null,
   title,
+  short: title,
   state: 'queued',
   stands: { count: 'notStarted', reason: 'the accounts' },
   planned: null,
@@ -436,6 +437,7 @@ test('a last ship whose watch regressed is a row, and what it is shows once', ()
     asks: [],
     atOwner: withHim(),
     title: 'A probe',
+    short: 'A probe',
     filedTitle: 'A probe',
     about: 'The job fails silently.',
   }

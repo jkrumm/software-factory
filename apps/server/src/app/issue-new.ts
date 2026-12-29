@@ -13,9 +13,11 @@ import { projectOf, repoNameOf, repoTextOf } from '../domains/planning/sync.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import { factsOf, type Sheet, sheetText } from '../kernel/sheet.ts'
 import { createHash } from 'node:crypto'
+import { basename } from 'node:path'
 import { type CollabActor, isThreadActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { givenName, unnamedNotice } from '../kernel/name.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { fileIn, type IssueWriteError, recordIn } from './issues.ts'
 import { noteHis } from './issue-owner.ts'
@@ -33,6 +35,8 @@ export interface NewIssueInput {
   /** an absolute path inside a source root, or a repo's directory name */
   repo: string
   title: string
+  /** the short name as given; none: made from the title when it is read */
+  name?: string | undefined
   facts?: Record<string, unknown> | undefined
   /** the lead's seat as the request gave it, unchecked: `{tier, effort}` or `{role}` */
   seat?: Record<string, unknown> | undefined
@@ -164,6 +168,7 @@ export async function fileNewIssue(
       : located
   }
   const title = cleanText(input.title) || 'untitled'
+  const named = givenName(input.name === undefined ? undefined : cleanText(input.name), basename(located.value))
   // the same filing of a chat's agent is one Issue: by the message it follows, else by repo and title
   const own = isThreadActor(input.actor)
     ? `${input.actor}:${input.his?.n ?? 'own'}:${createHash('sha256').update(`${located.value}\n${title}`).digest('hex')}`
@@ -209,6 +214,7 @@ export async function fileNewIssue(
         payload: {
           repo: project ? repoTextOf(project) : repoNameOf(located.value),
           title,
+          ...(named.name ? { name: named.name } : {}),
           kind: filedKind.kind,
           origin: filedKind.origin,
           ...(seat ? { seat } : {}),
@@ -263,7 +269,9 @@ export async function fileNewIssue(
       const attached = await attachReport(deps, stores.checkpoints, issue.id, report)
       if (!attached.ok) return attached
     }
-    const answered = { filed: true, ...notice, ...seatNotice, ...ranked }
+    const nameNotice = named.name ? named.notice : unnamedNotice(title, basename(located.value), issue.id)
+    const notices = [notice.notice, nameNotice].filter(Boolean).join('; ')
+    const answered = { filed: true, ...(notices ? { notice: notices } : {}), ...seatNotice, ...ranked }
     const sheet = requestSheet(input)
     const text = sheetText(sheet)
     let stands = issue

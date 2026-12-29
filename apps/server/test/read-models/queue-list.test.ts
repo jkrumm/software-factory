@@ -97,7 +97,7 @@ test('the entries stand in the order of `queue order`, a next one first, each wi
   expect(model.entries?.map((entry) => entry.issue)).toEqual(order)
   expect(model.entries?.[0]).toMatchObject({
     issue: ids.second,
-    title: 'the second change',
+    title: 'The second change',
     product: 'Suite',
     canStart: true,
     next: { why: 'the owner waits', auto: false },
@@ -105,7 +105,7 @@ test('the entries stand in the order of `queue order`, a next one first, each wi
   expect(model.entries?.find((entry) => entry.issue === ids.waits)).toMatchObject({
     canStart: false,
     ends: { by: 'machine', words: 'starts once the other change is live' },
-    waitsOn: { issue: ids.second, title: 'the second change' },
+    waitsOn: { issue: ids.second, title: 'The second change' },
   })
   expect(model.entries?.find((entry) => entry.issue === ids.later)?.reasons[0]).toMatchObject({
     kind: 'date',
@@ -150,7 +150,7 @@ test('a work repo keeps its words from everyone but the owner, his delegate and 
   const ids = await seed()
   await look()
   const owner = (await list()).entries?.find((entry) => entry.issue === ids.hidden)
-  expect(owner?.title).toBe('the work title')
+  expect(owner?.title).toBe('The work title')
   const agent = (await list('agent')).entries?.find((entry) => entry.issue === ids.hidden)
   expect(agent).toMatchObject({ title: OTHER_WORK, product: OTHER_WORK, plan: null })
   expect(agent?.reasons.every((reason) => reason.message === '')).toBe(true)

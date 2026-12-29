@@ -1,5 +1,6 @@
 import {
   AmendBody,
+  NameBody,
   ArtifactReply,
   ReadBody,
   CancelBody,
@@ -29,7 +30,7 @@ import type { Collection } from '../app/artifact-collections.ts'
 import type { StandaloneArtifact, StandaloneArtifactError } from '../app/artifact-new.ts'
 import type { Answered } from '../app/checkpoints.ts'
 import type { IssueAnswerError } from '../app/issue-answer.ts'
-import type { AmendInput, AmendRefused } from '../app/issue-amend.ts'
+import type { AmendInput, AmendRefused, NameInput } from '../app/issue-amend.ts'
 import type { NewIssueError, NewIssueInput, NewIssued } from '../app/issue-new.ts'
 import type { RefileError, Refiled, RefileInput } from '../app/issue-refile.ts'
 import {
@@ -133,6 +134,7 @@ export interface IssueApi {
     filer?: Filer | undefined
   }): Promise<Result<Recorded & { cascade?: Cascade }, IssueWriteError | SupersedeRefused | PortError>>
   amend(input: AmendInput): Promise<Result<Recorded, AmendRefused | IssueWriteError | PortError>>
+  name(input: NameInput): Promise<Result<Recorded & { notice?: string }, AmendRefused | IssueWriteError | PortError>>
   pause(input: {
     issueId: IssueId
     reason: string
@@ -192,6 +194,7 @@ const unwired: IssueApi = {
   pinCollection: gone,
   cancel: gone,
   amend: gone,
+  name: gone,
   pause: gone,
   withdraw: gone,
   note: gone,
@@ -345,6 +348,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         const filed = await api.file({
           repo: body.repo,
           title: body.title,
+          name: body.name,
           facts: body.facts,
           seat: body.seat,
           lane: body.lane,
@@ -521,6 +525,34 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
           operationId: 'issue.amend',
           summary:
             'the owner changes what an Issue was filed with (the facts, single keys or the free text): a brief built afterwards quotes the latest, a working lead hears each changed key as a note; a closed Issue answers 409',
+        },
+      },
+    )
+    .post(
+      '/v1/issues/:id/name',
+      async ({ params, body, request }) => {
+        const issueId = issueRef(params.id)
+        if (!issueId) return unknownIssue(params.id)
+        const named = await api.name({
+          issueId,
+          ...body,
+          actor: collabActorOf(request),
+          filer: callerFilerOf(request),
+        })
+        if (!named.ok && named.error.kind === 'amend_refused') {
+          return Response.json(failure(named.error.detail, 'refused'), { status: 422 })
+        }
+        return verbResponse(named as Written, named.ok ? { notice: named.value.notice } : {})
+      },
+      {
+        params: Params,
+        body: NameBody,
+        response: { 200: LeadVerbAnswer, ...errorResponses(400, 404, 409, 422, 503) },
+        detail: {
+          operationId: 'issue.name',
+          'x-cli': { args: ['name'] },
+          summary:
+            'set the short name pages show for an Issue: at most 60 characters, a thing or an effect; a longer one is cut and the notice says so; a closed Issue answers 409',
         },
       },
     )

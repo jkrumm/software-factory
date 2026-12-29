@@ -16,7 +16,8 @@ import {
 } from '@software-factory/contract'
 import { RECOVERED_SQL } from './planning.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
-import { plain } from './words.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './work.ts'
 
 /** Why each queued Issue stays queued, by Issue id; the capacity use case knows (it reads the host), so the caller passes it. */
@@ -40,6 +41,7 @@ const Open = z.object({
   state: z.enum(OPEN_ISSUE_STATES),
   wait_reason: z.string().nullable(),
   title: z.string(),
+  name: z.string().nullable(),
   origin: z.enum(ISSUE_ORIGINS),
   kind: z.string().nullable(),
   since: z.date(),
@@ -51,6 +53,7 @@ const Closed = z.object({
   repo: z.string(),
   outcome: z.enum(ISSUE_OUTCOMES),
   title: z.string(),
+  name: z.string().nullable(),
   origin: z.enum(ISSUE_ORIGINS),
   kind: z.string().nullable(),
   closed_at: z.date(),
@@ -116,7 +119,7 @@ type OpenRow = z.infer<typeof Open>
 /** Every open Issue with its stored state, its wait, its filed words and since when it is in that state. The Flow and the Pulse read it. */
 export async function readOpenIssueRows(sql: SQL): Promise<OpenRow[]> {
   const rows: unknown[] = await sql`
-    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title,
+    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title, i.name,
       f.payload->>'origin' AS origin,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since,
       ${sql.unsafe(RECOVERED_SQL)} AS recovered
@@ -169,12 +172,14 @@ export async function readFlow(
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const repoOf = (repo: string): string => (hidden(repo) ? REDACTED_REPO : repo)
-  const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : plain(title, 120))
+  const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : changeTitle(title))
+  const shortFor = (row: { repo: string; title: string; name: string | null }): string =>
+    hidden(row.repo) ? REDACTED_TITLE : shortOf(row.name, row.title, row.repo)
   // matched on the name the answer shows, so the read token cannot ask for a work repo by its own name
   const wanted = (repo: string): boolean => options.repo === undefined || repoOf(repo) === options.repo
   const open = await readOpenIssueRows(sql)
   const closedRows: unknown[] = await sql`
-    SELECT i.id, i.repo, i.outcome, f.payload->>'title' AS title, f.payload->>'origin' AS origin,
+    SELECT i.id, i.repo, i.outcome, f.payload->>'title' AS title, i.name, f.payload->>'origin' AS origin,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, c.at AS closed_at
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -251,6 +256,7 @@ export async function readFlow(
       id: row.id,
       repo: repoOf(row.repo),
       title: titleOf(row.repo, row.title),
+      short: shortFor(row),
       origin: row.origin,
       kind: kindOf(row.kind),
       since: row.since.toISOString(),
@@ -309,6 +315,7 @@ export async function readFlow(
       id: row.id,
       repo: repoOf(row.repo),
       title: titleOf(row.repo, row.title),
+      short: shortFor(row),
       origin: row.origin,
       kind: kindOf(row.kind),
       outcome: row.outcome,

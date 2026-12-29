@@ -45,6 +45,7 @@ export function verbResponse(
     seatCost?: string | null
     cascade?: LeadVerbAnswer['cascade']
     stop?: LeadVerbAnswer['stop']
+    notice?: string | undefined
   } = {},
 ): Response {
   if (!written.ok) {
@@ -64,6 +65,7 @@ export function verbResponse(
       ...(extra.seatCost ? { seatCost: extra.seatCost } : {}),
       ...(extra.cascade ? { cascade: extra.cascade } : {}),
       ...(extra.stop ? { stop: extra.stop } : {}),
+      ...(extra.notice ? { notice: extra.notice } : {}),
     }),
   )
 }

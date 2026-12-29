@@ -225,6 +225,7 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
         .map((line) => ({
           issue: line.issue,
           title: line.title,
+          short: line.short,
           line: line.line,
           at: line.at,
           repo: line.project,

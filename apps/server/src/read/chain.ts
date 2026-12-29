@@ -14,7 +14,8 @@ import { readFolderRows } from './plan-rows.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
-import { plain } from './words.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_TITLE } from './work.ts'
 
 const IssueRow = z.object({
@@ -22,6 +23,7 @@ const IssueRow = z.object({
   repo: z.string(),
   state: z.string(),
   title: z.string(),
+  name: z.string().nullable(),
   wait_reason: z.string().nullable(),
   kind: z.string().nullable(),
   since: z.date().nullable(),
@@ -60,6 +62,7 @@ const Plan = z.object({
     z.object({
       key: z.string(),
       title: z.string().optional(),
+      name: z.string().optional(),
       kind: z.string().optional(),
       repo: z.string().optional(),
       after: z.array(z.string()).optional(),
@@ -158,10 +161,12 @@ export async function readChain(
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const repoOf = (repo: string): string => (hidden(repo) ? REDACTED_REPO : repo)
-  const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : plain(title, 120))
+  const titleOf = (repo: string, title: string): string => (hidden(repo) ? REDACTED_TITLE : changeTitle(title))
+  const shortFor = (repo: string, name: string | null | undefined, title: string): string =>
+    hidden(repo) ? REDACTED_TITLE : shortOf(name, title, repo)
   const parse = <T extends z.ZodType>(schema: T, rows: unknown[]): z.output<T>[] => rows.map((raw) => schema.parse(raw))
   const openRows: unknown[] = await sql`
-    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title, f.payload->>'notBefore' AS not_before,
+    SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title, i.name, f.payload->>'notBefore' AS not_before,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -310,7 +315,7 @@ export async function readChain(
     missing.length === 0
       ? []
       : await sql`
-          SELECT i.id, i.repo, i.state, i.wait_reason, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, COALESCE(f.payload->>'title', i.id) AS title,
+          SELECT i.id, i.repo, i.state, i.wait_reason, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, COALESCE(f.payload->>'title', i.id) AS title, i.name,
             COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
           FROM factory.issues i
           LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -363,6 +368,7 @@ export async function readChain(
         ...(gates.length > 0 ? { gates } : {}),
         repo: repoOf(row.repo),
         title: titleOf(row.repo, row.title),
+        short: shortFor(row.repo, row.name, row.title),
         state: row.state,
         stands: standingOf(standing),
         planned: null,
@@ -402,6 +408,7 @@ export async function readChain(
       ...(rowGates.has(ref) ? { gates: rowGates.get(ref) } : {}),
       repo: repoOf(row.repo ?? project),
       title: titleOf(row.repo ?? project, row.title ?? row.key),
+      short: shortFor(row.repo ?? project, row.name, row.title ?? row.key),
       state: waiting ? 'waiting' : 'filable',
       stands: null,
       planned: !waiting ? 'due' : taken || held || mine.some((edge) => !edge.closed) ? 'issue' : 'date',
@@ -460,7 +467,7 @@ export async function readChain(
     nodes: nodes.map((node) => ({
       ...node,
       id: idOut(node.id),
-      ...(hiddenRows.has(node.id) ? { repo: REDACTED_REPO, title: REDACTED_TITLE } : {}),
+      ...(hiddenRows.has(node.id) ? { repo: REDACTED_REPO, title: REDACTED_TITLE, short: REDACTED_TITLE } : {}),
     })),
     edges: unique.map((edge) => ({ ...edge, from: idOut(edge.from), to: idOut(edge.to) })),
     blocking: Object.fromEntries(

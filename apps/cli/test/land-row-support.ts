@@ -11,6 +11,7 @@ export const MOVE = 'docs: move row a to done'
 const view = (over: Partial<PlanRowView>): PlanRowView => ({
   key: 'a',
   title: 'A row',
+  short: 'A row',
   kind: null,
   state: 'open',
   issue: 'issue_7',

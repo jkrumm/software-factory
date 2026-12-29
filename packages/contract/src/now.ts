@@ -105,11 +105,12 @@ export const LimitCureState = z.enum(['next', 'building', 'live', 'waiting'])
 export type LimitCureState = z.infer<typeof LimitCureState>
 
 /** A further repair of the same limit: only a waiting one can still be put next. */
-export const LimitOtherCure = z.object({ issue: IssueRef, title: z.string(), state: LimitCureState })
+export const LimitOtherCure = z.object({ issue: IssueRef, title: z.string(), short: z.string(), state: LimitCureState })
 
 export const LimitCure = z.object({
   issue: IssueRef,
   title: z.string(),
+  short: z.string(),
   /** `next`: it has a place before every plan rank; `building`: a lead has it; `live`: shipped; `waiting`: queued on its own rank */
   state: LimitCureState,
   /** since when it has been next or live; null for the other states */

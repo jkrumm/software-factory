@@ -14,6 +14,7 @@ export type LeftQuery = z.infer<typeof LeftQuery>
 export const LeftPicture = z.strictObject({
   issue: z.string(),
   title: z.string(),
+  short: z.string(),
   at: z.string().describe('the ship that carries it, an ISO timestamp'),
 })
 

@@ -17,6 +17,7 @@ const iso = (ms: number): string => new Date(ms).toISOString()
 export const cureFixture = (patch: Partial<LimitCure> = {}, now = Date.now()): LimitCure => ({
   issue: 'issue_301',
   title: 'The next batch starts its checks while the one ahead still runs',
+  short: 'The next batch starts its checks while the one ahead still runs',
   state: 'next',
   since: iso(now - HOUR),
   auto: true,
@@ -129,8 +130,18 @@ export function bottleneckFixture(
     others:
       kind === 'merge'
         ? [
-            { issue: 'issue_302', title: 'No second CI run after a rebase that shares no file', state: 'waiting' },
-            { issue: 'issue_303', title: 'A shorter check before the merge window', state: 'building' },
+            {
+              issue: 'issue_302',
+              title: 'No second CI run after a rebase that shares no file',
+              short: 'No second CI run after a rebase that shares no file',
+              state: 'waiting',
+            },
+            {
+              issue: 'issue_303',
+              title: 'A shorter check before the merge window',
+              short: 'A shorter check before the merge window',
+              state: 'building',
+            },
           ]
         : [],
     lend:

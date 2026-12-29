@@ -14,8 +14,9 @@ import { readFolderRows } from './plan-rows.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
 import { readLeadSeats, type SeatTable } from './seats.ts'
 import { readTierMinutes } from './tier-minutes.ts'
-import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 
 /**
  * One plan folder as the live chain holds it: its rows and the Issues filed into it, the edges with their kind and whether
@@ -62,6 +63,7 @@ const IssueRow = z.object({
   state: z.string(),
   outcome: z.string().nullable(),
   title: z.string(),
+  name: z.string().nullable(),
   closed_at: z.date().nullable(),
 })
 const EdgeRow = z.object({
@@ -206,7 +208,7 @@ export async function readPlanGraph(
     named.length === 0
       ? []
       : await sql`
-          SELECT i.id, i.repo, i.state, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, COALESCE(f.payload->>'title', i.id) AS title,
+          SELECT i.id, i.repo, i.state, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, COALESCE(f.payload->>'title', i.id) AS title, i.name,
             (SELECT max(x.at) FROM factory.issue_events x
               WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state = 'closed') AS closed_at
           FROM factory.issues i
@@ -274,7 +276,8 @@ export async function readPlanGraph(
         id: node,
         key: row?.key ?? null,
         repo,
-        title: plain(issue?.title ?? row?.head.title ?? row?.key ?? node, 120),
+        title: changeTitle(issue?.title ?? row?.head.title ?? row?.key ?? node),
+        short: shortOf(issue?.name ?? row?.head.name, issue?.title ?? row?.head.title ?? row?.key ?? node, repo),
         issue: node.startsWith('issue_') ? Number(node.slice('issue_'.length)) : null,
         state: issue?.state ?? 'row',
         closed,

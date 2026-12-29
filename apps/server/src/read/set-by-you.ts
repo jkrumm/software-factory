@@ -6,6 +6,7 @@ import { drainLapsed, isPaused, queueSwitchWords, type SetByYou, whenWords } fro
 import { liftOf, REDACTED_DO_THIS } from './do-this.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, type OpenProject, REDACTED_SUMMARY, REDACTED_TITLE } from './work.ts'
+import { shortOf } from './short-name.ts'
 
 /** A setting with the scope the redaction needs; the scope never leaves the server. */
 export type ScopedSetting = Omit<SetByYou, 'redacted'> & { work: boolean }
@@ -29,6 +30,7 @@ const PauseRow = z.object({
   id: z.string(),
   repo: z.string(),
   title: z.string().nullable(),
+  name: z.string().nullable(),
   detail: z.string().nullable(),
   until: z.string().nullable(),
   began: z.date(),
@@ -107,7 +109,7 @@ export async function readSetByYou(
     SELECT project, state, set_at, set_by, reason, until, paused FROM factory.capacity_queue_states
     WHERE state <> 'run' ORDER BY set_at, project`
   const pauses: unknown[] = await sql`
-    SELECT i.id, i.repo, f.payload->>'title' AS title, e.wait->>'detail' AS detail, e.wait->>'until' AS until, s.at AS began
+    SELECT i.id, i.repo, i.name, f.payload->>'title' AS title, e.wait->>'detail' AS detail, e.wait->>'until' AS until, s.at AS began
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
     JOIN LATERAL (
@@ -151,6 +153,7 @@ export async function readSetByYou(
         issue: row.id,
         state: null,
         title: plain(row.title ?? 'A paused Issue', 512),
+        short: shortOf(row.name, row.title ?? 'A paused Issue', row.repo),
         // why he paused it, whole: the row on Yours is where it is read
         summary: plain(row.detail ?? '', 4000),
         since: row.began.toISOString(),
@@ -197,6 +200,7 @@ export function settingsModel(settings: readonly ScopedSetting[], options: { red
       {
         ...setting,
         title: hide ? REDACTED_TITLE : setting.title,
+        ...(hide && setting.short !== undefined ? { short: REDACTED_TITLE } : {}),
         summary: hide ? REDACTED_SUMMARY : setting.summary,
         doThis: hide ? REDACTED_DO_THIS : setting.doThis,
         redacted: hide,

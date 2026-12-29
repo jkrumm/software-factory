@@ -26,6 +26,7 @@ import * as z from 'zod'
 import type { Intake, IntakeError } from '../app/intake.ts'
 import type { Triaged } from '../domains/intake/model.ts'
 import type { DoorRouteRow, SignalRow } from '../domains/intake/ports.ts'
+import { givenName, nameFrom } from '../kernel/name.ts'
 import { type Result } from '../kernel/result.ts'
 import { redactSignals } from '../read/signals.ts'
 import { callerOf, ownerActorOf } from './auth.ts'
@@ -80,6 +81,12 @@ const answer = <T>(result: Result<T, IntakeError>, ok: (value: T) => unknown): R
 
 const ackOf = (t: Triaged): SignalAck => SignalAck.parse(t)
 
+/** What the filer of a signal hears of its name: none given, or the one stored when it was cut. */
+function nameNotice(body: SignalRequest): string | undefined {
+  if (body.name !== undefined) return givenName(body.name, body.repo ?? undefined).notice
+  return `no name given: shown as "${nameFrom(body.title)}"; next time add --name "<thing or effect>"`
+}
+
 /** `signal file`'s answer: advice on the text of a signal a lead may read; none for an app's feedback, a probe or a drop. */
 const advisedAckOf =
   (body: SignalRequest) =>
@@ -87,7 +94,8 @@ const advisedAckOf =
     const ack = ackOf(t)
     if (ack.outcome === 'dropped' || body.probe || body.from.startsWith('feedback')) return ack
     const advice = filingAdvice(textFacts(body.text))
-    return advice.length > 0 ? { ...ack, advice } : ack
+    const notice = ack.outcome === 'filed' ? nameNotice(body) : undefined
+    return { ...ack, ...(advice.length > 0 ? { advice } : {}), ...(notice ? { notice } : {}) }
   }
 
 const storedOf = (row: SignalRow): StoredSignal =>

@@ -78,6 +78,7 @@ export type ProductPlan = z.infer<typeof ProductPlan>
 export const ProductShip = z.strictObject({
   issue: z.string(),
   title: z.string(),
+  short: z.string(),
   /** what there is now, in the ship's sentence; empty where it said none */
   line: z.string(),
   at,

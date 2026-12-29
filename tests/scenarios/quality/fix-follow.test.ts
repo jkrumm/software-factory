@@ -73,7 +73,7 @@ test('the second Issue’s fix of three lines of the first is one follow; a fix 
   ])
   expect(model.bySeat.reduce((sum, group) => sum + group.ships, 0)).toBe(3)
   expect(model.products).toMatchObject([{ key: 'example', ...counted }])
-  expect(model.pairs).toMatchObject([{ product: 'example', title: 'first', fixTitle: 'second' }])
+  expect(model.pairs).toMatchObject([{ product: 'example', title: 'First', fixTitle: 'Second' }])
 
   // a done-twice insight lists the changes it counts
   await sql`INSERT INTO factory.insights (rule, product, figure, body, found_at, last_true_at)
@@ -89,7 +89,7 @@ test('the second Issue’s fix of three lines of the first is one follow; a fix 
     })}::text::jsonb, now(), now())`
   const insights = await lw.cli(['read', 'insights', '--format', 'json'])
   expect(insights.code).toBe(0)
-  expect(InsightsModel.parse(JSON.parse(insights.out)).insights).toMatchObject([{ pairs: [{ title: 'first' }] }])
+  expect(InsightsModel.parse(JSON.parse(insights.out)).insights).toMatchObject([{ pairs: [{ title: 'First' }] }])
   // listed as of the pass that counted: a change that became due later is not among them
   await sql`UPDATE factory.insights SET last_true_at = now() - interval '40 days'`
   const earlier = await lw.cli(['read', 'insights', '--format', 'json'])

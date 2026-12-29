@@ -120,7 +120,11 @@ export function machineUseFixture(hours: number): MachineUseModel {
           cpuHours: (cpu / CAUSED) * mini * 0.6,
           repair:
             cause === 'needs_mini'
-              ? { issue: 'issue_101', title: 'Throughput: let the steps leave the mini in argo' }
+              ? {
+                  issue: 'issue_101',
+                  title: 'Throughput: let the steps leave the mini in argo',
+                  short: 'let the steps leave the mini in argo',
+                }
               : null,
         },
       ],

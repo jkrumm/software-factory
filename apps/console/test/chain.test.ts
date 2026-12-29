@@ -24,6 +24,7 @@ const node = (id: string, repo: string, title = id, kind: 'issue' | 'row' = 'iss
   kind,
   repo,
   title,
+  short: title,
   state,
   stands: standsFor(kind, state),
   planned: plannedFor(kind, state),

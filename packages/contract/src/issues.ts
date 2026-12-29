@@ -23,6 +23,14 @@ const Call = z.string().trim().min(1).max(128)
 const FactsInput = z
   .record(z.string(), z.unknown())
   .meta({ 'x-shape': '{why, what, change, acceptance, decided, not}' })
+/** the longest short name of a change (`short` on every read) */
+export const ISSUE_NAME_MAX = 60
+/** A name as a filer gives it: never refused for its length, the server cuts it (`kernel/name.ts`). */
+export const NameInput = z
+  .string()
+  .max(512)
+  .meta({ description: 'short name of the change: at most 60 characters, a thing or an effect' })
+
 /** the longest `text` an Issue is filed with */
 export const NEW_ISSUE_TEXT_MAX = 20_000
 const Text = z.string().trim().min(1).max(NEW_ISSUE_TEXT_MAX)
@@ -38,6 +46,8 @@ export const NewIssueBody = z
   .strictObject({
     repo: z.string().trim().min(1).max(1024),
     title: z.string().trim().min(1).max(512),
+    /** the short name pages show: a thing or an effect; none: made from the title */
+    name: NameInput.optional(),
     /** what the lead is told besides the title: a JSON object of named facts */
     facts: FactsInput.optional(),
     /** the lead's tier and effort: `{tier, effort}` or `{role}`; checked by the server (422 `seat_refused`, naming the field) */
@@ -106,6 +116,9 @@ export const AmendBody = z
     call: Call.optional(),
   })
   .meta({ id: 'AmendBody' })
+
+/** `issue name`: the short name pages show for a change, set or changed after filing. */
+export const NameBody = z.strictObject({ name: NameInput.min(1), call: Call.optional() }).meta({ id: 'NameBody' })
 
 /** `issue pause`: the owner puts a started Issue into a wait that only his word, or `until`, ends. */
 export const PauseBody = z

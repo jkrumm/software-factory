@@ -16,6 +16,8 @@ import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import { shipShown, type KeptPicture } from './ship-shown.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'
+import { changeTitle } from './plain.ts'
+import { shortOf } from './short-name.ts'
 import { plain } from './words.ts'
 
 /**
@@ -28,7 +30,13 @@ export type LeftOf = { plan: string } | { issue: string } | { chat: number }
 /** The address of a checkout's repo on the web (`https://github.com/<owner>/<repo>`), null where it has none. */
 export type RepoWeb = (repo: string) => Promise<string | null>
 
-const IssueRow = z.object({ id: z.string(), repo: z.string(), title: z.string(), plan: z.string().nullable() })
+const IssueRow = z.object({
+  id: z.string(),
+  repo: z.string(),
+  title: z.string(),
+  name: z.string().nullable(),
+  plan: z.string().nullable(),
+})
 const ShipRow = z.object({ issue_id: z.string(), at: z.coerce.date(), payload: z.unknown() })
 const PullRow = z.object({ issue_id: z.string(), pr: z.coerce.number().int() })
 const FiguresRow = z.object({ issue_id: z.string(), measured: z.unknown() })
@@ -131,7 +139,7 @@ export async function readLeft(
     asked.length === 0
       ? []
       : await sql`
-          SELECT i.id, i.repo, COALESCE(f.payload->>'title', i.id) AS title, i.plan
+          SELECT i.id, i.repo, COALESCE(f.payload->>'title', i.id) AS title, i.name, i.plan
           FROM factory.issues i
           LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.result = 'applied'
           WHERE i.id IN ${sql(asked)}`
@@ -234,7 +242,7 @@ export async function readLeft(
     .filter((row) => !hidden(row.repo))
     .map((row): LeftDocument => ({
       id: row.id,
-      title: plain(row.title, 120),
+      title: changeTitle(row.title),
       kind: row.kind,
       minutes: input.minutesOf(row.words ?? 0),
       at: row.created_at.toISOString(),
@@ -243,7 +251,8 @@ export async function readLeft(
   return {
     pictures: [...pictured].slice(0, LEFT_PICTURES).map(([issue, at]) => ({
       issue,
-      title: plain(issues.get(issue)?.title ?? issue, 120),
+      title: changeTitle(issues.get(issue)?.title ?? issue),
+      short: shortOf(issues.get(issue)?.name, issues.get(issue)?.title ?? issue, issues.get(issue)?.repo),
       at: at.toISOString(),
     })),
     pages: [...pages.values()],

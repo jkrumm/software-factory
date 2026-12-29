@@ -100,6 +100,12 @@ function wordsNoticeLine(data: unknown): string {
   return wordsNotice ? noticeLine({ kind: 'correction', message: wordsNotice, fix: '' }) : ''
 }
 
+/** The server's line on a name that was missing, or stored other than as given. */
+function nameNotice(data: unknown): string {
+  const { notice } = data as { notice?: string }
+  return notice ? noticeLine({ kind: 'correction', message: notice, fix: '' }) : ''
+}
+
 /** A request the factory took that has no product, or names one it does not know; and one given both fields. */
 function askNotice(data: unknown): string {
   const { notice } = data as { notice?: string }
@@ -656,7 +662,18 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
       htmlHelp,
     ].join(' '),
   },
-  'signal.file': { rules: [SIGNAL_TEXT_GUIDE], fieldHints: { kind: signalKindHint }, fix: signalFromFixOf },
+  'signal.file': {
+    rules: [SIGNAL_TEXT_GUIDE],
+    fieldHints: { kind: signalKindHint },
+    fix: signalFromFixOf,
+    notice: nameNotice,
+  },
+  'issue.name': {
+    rules: [
+      'At most 60 characters: a thing or an effect. Good: "Mail settings save on the phone". Bad: "fix(mail): apps/web/settings.tsx, three bugs".',
+    ],
+    notice: nameNotice,
+  },
   'issue.amend': {
     rules: [
       '--facts replaces the whole object; --set <key>=<value> changes one key (an empty value removes it).',
@@ -674,7 +691,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
       "The owner's and the orchestrator's verb: a lead files `factory signal file`.",
     ],
     help: filingGuide(),
-    notice: seatNotice,
+    notice: (data) => seatNotice(data) + nameNotice(data),
     jsonObjectFields: { facts: factsHint, seat: seatHint },
     fix: signalFixOf,
     statusHints: {

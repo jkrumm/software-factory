@@ -25,6 +25,7 @@ import { repoTextOf, type StoredProject } from '../domains/planning/sync.ts'
 import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
 import { storedRef } from '../kernel/row-facts.ts'
 import { key } from '../kernel/keys.ts'
+import { nameFrom } from '../kernel/name.ts'
 import { sheetText } from '../kernel/sheet.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -37,6 +38,7 @@ import { reconcileGates, writeRowWaits } from './planning-rows.ts'
 import { namedIssues, type PlanView, planViews, rowIssues } from './planning-row-states.ts'
 import { resolveSeat } from './seat.ts'
 import { type SyncDeps, type SyncResult, syncProjects } from './planning-sync.ts'
+import { repoNameOf } from '../kernel/repo-name.ts'
 
 export interface Filed {
   project: string
@@ -92,6 +94,7 @@ async function fileRow(
 const rowOfFile = (key: string, file: PlanRowFile): PlanRow => ({
   key,
   title: file.title,
+  ...(file.name ? { name: file.name } : {}),
   facts: file.facts,
   ...(file.kind ? { kind: file.kind } : {}),
   ...(file.seat ? { seat: file.seat } : {}),
@@ -185,6 +188,8 @@ async function fileFor(
       payload: {
         repo: repoTextOf(target),
         title: row.title ?? row.key,
+        // a `name:` with no words once cleaned is no name: the event takes no empty string
+        ...(nameFrom(row.name ?? '', target.name) ? { name: nameFrom(row.name ?? '', target.name) } : {}),
         kind: row.kind ?? 'feature',
         origin: 'factory',
         // the plan states the row's edges (`after` is what holds the row back); the triage loop settles it and takes its size
@@ -423,7 +428,10 @@ export async function chainEdges(stores: PlanningStores): Promise<Edge[]> {
       ...e,
       releaseAt: releaseAtOf(e, closure),
       blocker: {
-        title: closure.title ?? null,
+        // the sentence names it by its short name: a title cut there would end in dots
+        title: closure.title
+          ? (closure.name ?? nameFrom(closure.title, repoNameOf(closure.repo ?? ''))) || closure.title
+          : null,
         repo: closure.repo ?? null,
         live: PLAN_SHIPPED_OUTCOMES.includes(closure.outcome),
       },

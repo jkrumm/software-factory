@@ -337,6 +337,7 @@ function entryOf(
       kind: gate.kind,
       row: node.key,
       title: node.title,
+      short: node.short,
       at: gate.at?.toISOString() ?? null,
       days: null,
       ref: gate.ref,
@@ -344,12 +345,30 @@ function entryOf(
     }))
     const checkpoint =
       node.gates.includes('owner') && !facts.some((gate) => gate.kind === 'owner')
-        ? [{ kind: 'owner' as const, row: node.key, title: node.title, at: null, days: null, ref: null, default: null }]
+        ? [
+            {
+              kind: 'owner' as const,
+              row: node.key,
+              title: node.title,
+              short: node.short,
+              at: null,
+              days: null,
+              ref: null,
+              default: null,
+            },
+          ]
         : []
     const waited = (waits.get(node.id) ?? []).flatMap((edge): PlanRoadmapMark[] => {
       if (edge.days === null) return []
       const closed = closedAt.get(edge.from)
-      const base = { kind: 'date' as const, row: node.key, title: node.title, ref: null, default: null }
+      const base = {
+        kind: 'date' as const,
+        row: node.key,
+        title: node.title,
+        short: node.short,
+        ref: null,
+        default: null,
+      }
       if (closed) return [{ ...base, at: new Date(closed.getTime() + edge.days * DAY_MS).toISOString(), days: null }]
       return [{ ...base, at: null, days: edge.days }]
     })

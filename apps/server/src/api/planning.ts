@@ -71,6 +71,7 @@ import { readPlanContext } from '../read/plan-context.ts'
 import { onReadConnection, stoppingSql } from '../read/bounded.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
+import { shortOf } from '../read/short-name.ts'
 
 /** The contract's row states and the domain's are one list. */
 const rowStatesMatch: [(typeof ROW_STATES)[number]] extends [RowState]
@@ -351,6 +352,7 @@ const planModel = (state: ProjectState, scope: Scope | null): ProjectPlanModel =
       return {
         key: row.key,
         title: source?.title ?? null,
+        short: source?.title ? shortOf(source.name, source.title, row.target ?? state.project.name) : null,
         kind: source?.kind ?? null,
         state: row.state,
         ...(row.held ? { stands: rowStandsOf(row.held.issueState, row.held.plan) } : {}),

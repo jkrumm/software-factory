@@ -116,6 +116,8 @@ export interface Issue {
   outcome: IssueOutcome | null
   repo: string
   title: string
+  /** the short name its filer or `issue name` gave; absent: a read makes one from the title */
+  name?: string
   kind: IssueKind
   origin: IssueOrigin
   /** the plan it was filed from, as `<project>/<plan>`; absent for an Issue filed outside a plan */

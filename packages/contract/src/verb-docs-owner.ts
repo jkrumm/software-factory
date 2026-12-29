@@ -141,6 +141,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory issue seat issue_5301 --tier standard --effort high --why "touches the queue"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'issue name': {
+    task: 'steer',
+    line: 'set the short name pages show for a change',
+    example: 'factory issue name issue_5301 "Errand view shows the deadline"',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'issue amend': {
     task: 'steer',
     line: 'change what an Issue was filed with: facts or text',

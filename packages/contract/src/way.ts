@@ -65,6 +65,7 @@ export type WayHead = z.infer<typeof WayHead>
 export const WayShip = z.strictObject({
   issue: IssueRef,
   title: z.string(),
+  short: z.string(),
   /** filed to live; null: never seen live */
   toLive: minutes.nullable(),
   parts: WayParts,

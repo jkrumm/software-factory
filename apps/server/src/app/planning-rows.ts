@@ -9,6 +9,7 @@ import { replay } from '../domains/work/machine.ts'
 import { planActor } from '../kernel/events.ts'
 import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { nameFrom } from '../kernel/name.ts'
 import { factsChangeHead } from '../kernel/row-facts.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { factsOf, sheetText } from '../kernel/sheet.ts'
@@ -187,6 +188,8 @@ const missing = <T>(from: readonly T[], other: readonly T[]): T[] =>
   from.filter((one) => !other.some((two) => isDeepStrictEqual(one, two)))
 
 interface Edit {
+  /** the row's new `name:`; null: unchanged */
+  name: string | null
   title: string | null
   seat: boolean
   facts: { name: string; value: string }[]
@@ -216,6 +219,8 @@ function editOf(project: StoredProject, previous: PlanRowRecord, next: PlanRowRe
   const is = waitsIn(project, next)
   return {
     title: before.title === after.title ? null : (after.title ?? next.key),
+    // a removed `name:` leaves the Issue the name it has
+    name: before.name === after.name || !after.name ? null : nameFrom(after.name, project.name) || null,
     seat: !isDeepStrictEqual(before.seat, after.seat),
     facts: factsOf(Object.fromEntries(changed.map((name) => [name, now[name]]))),
     dropped: Object.keys(old).filter((name) => !(name in now)),
@@ -306,6 +311,16 @@ async function edited(
   if (!open) return ok({ warnings: [] })
   const edit = editOf(project, previous, next)
   const waits = edit.removed.length + edit.added.length + edit.gatesRemoved.length + edit.gatesAdded.length
+  const actor = planActor(commit)
+  // a name holds nothing back, so it reaches a started Issue too
+  if (edit.name !== null) {
+    const named = await recordIn(stores.work, deps, {
+      issueId: open.issue,
+      key: key('plan', project.name, next.key, 'named', commit),
+      event: { kind: 'named', payload: { name: edit.name }, actor },
+    })
+    if (!named.ok) return retry(`${ref}: name`, named.error)
+  }
   if (!open.unstarted) {
     // the changed facts reach a started lead as a note (`resendFacts`)
     const ignored = [
@@ -321,13 +336,12 @@ async function edited(
     })
   }
   const warnings: string[] = []
+  const reason = `plan row ${next.key} changed in ${commit}`
   if (edit.checkpointLowered && open.gated) {
     warnings.push(
       `${ref}: the gate was taken off in ${commit}, not carried over: ${open.issue} keeps the gate it was filed with`,
     )
   }
-  const reason = `plan row ${next.key} changed in ${commit}`
-  const actor = planActor(commit)
   if (edit.title !== null || edit.facts.length > 0 || edit.dropped.length > 0 || edit.checkpoint !== undefined) {
     const amended = await amendFromPlan(stores.work, deps, {
       issueId: open.issue,

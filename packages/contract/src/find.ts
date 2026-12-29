@@ -19,6 +19,8 @@ export const FindHit = z.object({
   /** a chat or change number, `<project>/<plan>`, a product name, an artifact id or an agent's name */
   ref: z.string(),
   title: z.string(),
+  /** a change or agent only: the change's short name (at most 60 characters) */
+  short: z.string().optional(),
   /** a chat: open or ended; a change: its state, a closed one its outcome; a plan: open or done; a document: its kind */
   state: z.string(),
   /** when it last moved; null for a product */

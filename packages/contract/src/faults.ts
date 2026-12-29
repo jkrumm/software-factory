@@ -49,7 +49,9 @@ export const Fault = z
     /** null while it lasts; an ended one stays 24 hours */
     endedAt: at.nullable(),
     /** the last ship of its repo before it began */
-    change: z.strictObject({ at, issue: z.number().int(), title: z.string().nullable() }).nullable(),
+    change: z
+      .strictObject({ at, issue: z.number().int(), title: z.string().nullable(), short: z.string().nullable() })
+      .nullable(),
     /** null: nobody is on it */
     onIt: z.strictObject({ issue: z.number().int(), station: z.enum(FAULT_STATIONS) }).nullable(),
     /** when the factory looks again by itself; null: not known */

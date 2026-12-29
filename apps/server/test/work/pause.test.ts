@@ -197,6 +197,8 @@ test('a pause reads by who made it: the owner, a chat’s agent on its own, or o
   expect(noteText(id, [paused('thread:3', 'message 7: stop'), woken])).toContain(
     "the agent of a chat had paused this Issue on the owner's message 7",
   )
+  // the agent of a chat names what it filed
+  expect(apply(running(), e('named', { name: 'Mail saves' }, 'thread:3'), { now: T0 }).result).toBe('applied')
   const byAgent = step(running(), e('paused', { reason: 'let me check' }, 'thread:3'), T0)
   const refused = apply(byAgent, e('shipped', { attempt: 1 }, 'lead'), { now: T0 })
   expect(refused.result === 'refused' && refused.detail).toContain('the agent of a chat paused it')

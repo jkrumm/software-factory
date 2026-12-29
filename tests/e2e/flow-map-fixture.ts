@@ -182,12 +182,12 @@ export function movedOn(work: AtWork, issue: string, station: AtWork['agents'][n
   if (!agent) throw new Error(`no agent on ${issue}`)
   const others = work.agents.filter((one) => one.issue !== issue)
   if (station !== 'live') return { ...work, agents: [...others, { ...agent, station, since: work.at }] }
-  const { title, product, plan, startedAt } = agent
+  const { title, short, product, plan, startedAt } = agent
   const until = iso(Date.parse(work.at) + 60 * MINUTE)
   return {
     ...work,
     agents: others,
-    proving: [...work.proving, { issue, title, product, plan, startedAt, since: work.at, until }],
+    proving: [...work.proving, { issue, title, short, product, plan, startedAt, since: work.at, until }],
   }
 }
 
@@ -204,6 +204,7 @@ export const flowListFixture = (of: FlowListKey, now = Date.now()): FlowListMode
   entries: Array.from({ length: 12 }, (_, i) => ({
     at: iso(now - (i + 1) * 9 * MINUTE),
     title: `What came in as number ${i + 1}, with a title as long as they are`,
+    short: `What came in as number ${i + 1}, with a title as long as they are`,
     issue: i === 3 ? null : `issue_${i + 1}`,
     product: 'argo',
     fate: CAME_BACK.includes(of) ? null : i === 3 ? 'without' : 'became',

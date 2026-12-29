@@ -352,6 +352,7 @@ function quoted(step: Step, release: ReleaseNotes, profiles: readonly string[], 
 
 export interface BumpSheet {
   title: string
+  name: string
   facts: Record<'why' | 'what' | 'change' | 'acceptance' | 'decided' | 'not', string>
 }
 
@@ -369,6 +370,7 @@ export function bumpSheet(
     : ''
   return {
     title: `Bump ${behind.steps.map((s) => s.library).join(', ')}`,
+    name: behind.steps.length === 1 ? `Bump ${behind.steps[0]?.library}` : 'Bump the basalt libraries',
     facts: {
       why: `${behind.project} is behind npm's newest release: ${moves}. The factory's drift job files one bump a day per consumer, with basalt-ui in it at most once a week.`,
       what: `Every package.json of ${behind.project} that pins ${behind.steps.map((s) => `${s.library} on ${s.to.split('.')[0]}.x`).join(' or ')}, and its lockfile.`,
