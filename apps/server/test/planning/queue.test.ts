@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import {
   type Closure,
@@ -110,9 +111,32 @@ describe('what the close of a blocker does to an edge, by kind', () => {
   })
 
   test('the queue names the date a days hold ends', () => {
-    const timed = kinded(3, 1, 'after', { days: 7, releaseAt: new Date('2026-12-13T12:00:00Z') })
+    const timed = kinded(3, 1, 'after', {
+      days: 7,
+      releaseAt: new Date('2026-12-13T12:00:00Z'),
+      blocker: { title: 'A cheaper test run', repo: 'a', live: true },
+    })
     const [row] = orderQueue({ open: [issue(3)], edges: [timed], prio: new Map() })
-    expect(row?.reason?.message).toBe('Issue 1 closed; its hold of 7 days ends 2026-12-13 12:00 UTC')
+    // the sentence names the blocker by number; its title is a field, which a read can withhold
+    expect(row?.reason?.message).toBe(`Starts ${whenWords('2026-12-13T12:00:00Z')}, seven days after Issue 1 is live`)
+    expect(row?.reason).toMatchObject({ cause: { kind: 'hold', title: 'A cheaper test run', live: true, days: 7 } })
+    // beside an open blocker the hold's end is no start time, and no client gets the fields to say it is one
+    const both = orderQueue({ open: [issue(3)], edges: [timed, edge(3, 99)], prio: new Map() })[0]?.reason
+    expect(both?.message).toBe(
+      `waits for Issue 99 to close; its hold after Issue 1 ends ${whenWords('2026-12-13T12:00:00Z')}`,
+    )
+    expect(both).not.toHaveProperty('cause')
+    // nor beside a later date or an open gate, and a date beside a gate is no start either
+    const notBefore = new Date('2027-01-15T12:00:00Z')
+    const gates = [{ kind: 'pr' as const, ref: '#91', checkedAt: null, passedAt: null }]
+    for (const extra of [{ notBefore }, { gates }, { notBefore, gates }]) {
+      const held = orderQueue({ open: [issue(3, extra)], edges: [timed], prio: new Map() })[0]?.reason
+      expect(held?.message).toStartWith('its hold after Issue 1 ends ')
+      expect(held).not.toHaveProperty('cause')
+    }
+    const dated = orderQueue({ open: [issue(3, { notBefore, gates })], edges: [], prio: new Map() })[0]?.reason
+    expect(dated?.message).toStartWith(`the date set for it is ${whenWords(notBefore)}; waits for its pr gate #91`)
+    expect(dated).not.toHaveProperty('cause')
   })
 })
 
@@ -316,13 +340,14 @@ describe('the queue order', () => {
     ])
     expect(rows.find((r) => r.issue.id === id(1))?.reason).toEqual({
       kind: 'gate',
-      message: 'waits for its pr gate #91 (next check 2026-12-10 12:15 UTC)',
+      message: `waits for its pr gate #91 (next check ${whenWords('2026-12-10T12:15:00Z', { now: T })})`,
       gate: 'pr',
       ref: '#91',
       opensAt: new Date('2026-12-10T12:15:00Z'),
+      cause: { kind: 'gates', gates: [{ name: 'pr gate #91', at: '2026-12-10T12:15:00.000Z', ends: 'check' }] },
     })
     expect(rows.find((r) => r.issue.id === id(2))?.reason).toMatchObject({
-      message: 'waits for its date gate 2026-12-11 (next check 2026-12-11 00:00 UTC)',
+      message: `waits for its date gate (next check ${whenWords('2026-12-11T00:00:00Z', { now: T })})`,
       opensAt: new Date('2026-12-11T00:00:00Z'),
     })
   })

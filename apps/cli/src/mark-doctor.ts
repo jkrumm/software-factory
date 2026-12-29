@@ -1,4 +1,4 @@
-import { MarkAnswers, MarkHolderView, MarkSubmitAnswer, MarkView } from '@software-factory/contract'
+import { MarkAnswers, MarkHolderView, MarkSubmitAnswer, MarkView, whenWords } from '@software-factory/contract'
 import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import * as z from 'zod'
@@ -236,7 +236,7 @@ async function doctorMarks(context: DoctorContext): Promise<DoctorResult[]> {
       const { hold, unreachable } = await call(context, MarkHolderView, url, { token: await context.credential() })
       if (hold === null) return 'no live hold: a Send files an Issue'
       if (unreachable !== null) throw new Error(`a hold is live but a Send files an Issue: ${unreachable}`)
-      return `${hold.terminal} hears a note, held until ${hold.expiresAt}`
+      return `${hold.terminal} hears a note, held until ${whenWords(hold.expiresAt)}`
     },
   }
 

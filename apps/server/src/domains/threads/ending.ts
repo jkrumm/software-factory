@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { END_IDS } from '../../kernel/end-ids.ts'
 import type { PlanLook } from './news.ts'
 
@@ -151,7 +152,7 @@ export function codeLines(facts: EndingFacts, looks: ReadonlyMap<string, PlanLoo
   const waits = facts.plans.flatMap((plan) => {
     const look = looks.get(plan.ref)
     if (!look || look.state === 'over') return []
-    if (look.until && !look.holds) return [`the reading of ${name(plan)} on ${look.until.toISOString().slice(0, 10)}`]
+    if (look.until && !look.holds) return [`the reading of ${name(plan)} on ${dayWords(look.until)}`]
     return [`the plan ${name(plan)} goes on`]
   })
   for (const id of facts.issues) waits.push(`${issueLink(id, facts.titles[id] ?? id)} goes on`)

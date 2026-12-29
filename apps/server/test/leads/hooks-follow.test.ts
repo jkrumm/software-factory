@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import { followLeads, NAME_TABS_BUDGET_MS } from '../../src/app/leads-follow.ts'
@@ -126,7 +127,7 @@ describe('hook events', () => {
     expect(await issueRow(issue)).toEqual({ state: 'waiting', wait_reason: 'wall' })
     const [event] = await w.db
       .sql`SELECT payload->>'detail' AS detail FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'stalled'`
-    expect(event?.detail).toContain('2026-11-07T15:00:00.000Z')
+    expect(event?.detail).toContain(`${dayWords('2026-11-07')}, 15:00`)
   })
 
   test('a limit stop marks its account limit-hit, and the stall waits for that reset', async () => {
@@ -139,7 +140,7 @@ describe('hook events', () => {
     expect(w.hits).toHaveLength(1)
     const [event] = await w.db
       .sql`SELECT payload->>'detail' AS detail FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'stalled'`
-    expect(event?.detail).toContain('2026-11-08T16:00:00.000Z')
+    expect(event?.detail).toContain(`${dayWords('2026-11-08')}, 16:00`)
   })
 
   test('a turn that starts ends a wall or an unreported stall; one replayed from before the stall does not', async () => {

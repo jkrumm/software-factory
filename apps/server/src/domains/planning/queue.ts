@@ -1,4 +1,11 @@
-import type { IssueSize, OpenIssueState } from '@software-factory/contract'
+import {
+  type IssueSize,
+  type OpenIssueState,
+  type WaitCause,
+  waitCauseWords,
+  lowerFirst,
+  whenWords,
+} from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { type Edge, holds, openBlockers } from './chain.ts'
 import { defaultsAt, gateRef, type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
@@ -59,7 +66,14 @@ export interface OpenIssue {
 
 /** Why a queued Issue is not a candidate this round, in the words of the chain. */
 export type ChainReason =
-  | { kind: 'chain'; message: string; waitsFor: IssueId[] }
+  | {
+      kind: 'chain'
+      message: string
+      waitsFor: IssueId[]
+      cause?: WaitCause
+      /** the repo of the blocker `cause` names, so its title can be withheld; never sent to a client */
+      blockerRepo?: string | null
+    }
   | { kind: 'line'; message: string }
   /** the owner paused its plan (`factory plan resume` ends it), or its plan.md says it is later */
   | {
@@ -73,9 +87,9 @@ export type ChainReason =
     }
   | { kind: 'finalizing'; message: string }
   /** `opensAt`: the clock ends this one, nobody acts */
-  | { kind: 'date'; message: string; opensAt: Date }
+  | { kind: 'date'; message: string; opensAt: Date; cause?: WaitCause }
   /** a gate outside the chain is open (`gate` and `ref` name the first); `opensAt` is when it may end next, null for one only an answer ends */
-  | { kind: 'gate'; message: string; gate: GateKind; ref: string; opensAt: Date | null }
+  | { kind: 'gate'; message: string; gate: GateKind; ref: string; opensAt: Date | null; cause: WaitCause }
   | { kind: 'unknown_project'; message: string }
 
 export interface Ordered {
@@ -282,6 +296,42 @@ const pendingWords = (issue: OpenIssue): string[] =>
     return `waits for ${p.target} to be filed${p.reason ? ` (${p.reason})` : ''}${later}`
   })
 
+/** The open gates of an Issue as fields. */
+function gateCause(gates: readonly OpenGate[], now: Date | undefined): WaitCause {
+  return {
+    kind: 'gates',
+    gates: gates.map((gate) => {
+      // an owner gate's question is a repo's own words: the reason names the gate's id, never the words
+      if (gate.kind === 'owner') {
+        const at = defaultsAt(gate)
+        return {
+          name: `owner's answer to ${gateRef(gate.id ?? 0)}`,
+          at: at?.toISOString() ?? null,
+          ends: at ? ('default' as const) : ('answer' as const),
+        }
+      }
+      // only an owner gate has none, and it returned above
+      const next = nextCheck(gate, now ?? new Date(0)) as Date
+      // a date gate's reference is the time itself, which `at` already says
+      return {
+        name: gate.kind === 'date' ? 'date gate' : `${gate.kind} gate ${gate.ref}`,
+        at: next.toISOString(),
+        ends: 'check' as const,
+      }
+    }),
+  }
+}
+
+/** What a date still ahead and the open gates say, for a wait that is not theirs alone. */
+function dateAndGateWords(issue: OpenIssue, now: Date | undefined): string[] {
+  const until = heldUntil(issue, now)
+  const gates = openGates(issue)
+  return [
+    ...(until ? [`the date set for it is ${whenWords(until, { now })}`] : []),
+    ...(gates.length > 0 ? [lowerFirst(waitCauseWords(gateCause(gates, now), { now }))] : []),
+  ]
+}
+
 function reasonOf(
   issue: OpenIssue,
   edges: readonly Edge[],
@@ -313,6 +363,25 @@ function reasonOf(
     const inferredBy = new Map(mine.filter((e) => e.inferredBy).map((e) => [e.after, e.inferredBy]))
     const timed = mine.filter((e) => e.releaseAt)
     const plain = blockers.filter((b) => !timed.some((e) => e.after === b))
+    // the hold that ends last is the one that says when it starts
+    const latest = timed.toSorted((a, b) => (b.releaseAt as Date).getTime() - (a.releaseAt as Date).getTime())[0]
+    const hold: WaitCause | undefined = latest && {
+      kind: 'hold',
+      issue: latest.after,
+      title: latest.blocker?.title ?? null,
+      live: latest.blocker?.live ?? false,
+      days: latest.days as number,
+      endsAt: (latest.releaseAt as Date).toISOString(),
+    }
+    // beside another wait, a date or a gate included, the hold's end is no start time
+    const also = dateAndGateWords(issue, now)
+    const others = plain.length > 0 || pendingWords(issue).length > 0 || also.length > 0
+    const held =
+      latest &&
+      hold &&
+      (others
+        ? `its hold after Issue ${issueNumber(latest.after)} ends ${whenWords(hold.endsAt, { now })}`
+        : waitCauseWords({ ...hold, title: null }, { now }))
     const parts = [
       ...(plain.length > 0
         ? [
@@ -321,39 +390,42 @@ function reasonOf(
               .join(', ')} to close`,
           ]
         : []),
-      ...timed.map(
-        (e) =>
-          `Issue ${issueNumber(e.after)} closed; its hold of ${e.days} days ends ${(e.releaseAt as Date).toISOString().slice(0, 16).replace('T', ' ')} UTC`,
-      ),
+      // the sentence names the blocker by number: its title goes in the fields alone, which a read can withhold
+      ...(held ? [held] : []),
+      ...pendingWords(issue),
+      ...(hold ? also : []),
     ]
-    return { kind: 'chain', message: [...parts, ...pendingWords(issue)].join('; '), waitsFor: blockers }
+    // fields only where the hold is the whole wait: the client's sentence would leave the rest out
+    const alone = hold && !others
+    return {
+      kind: 'chain',
+      message: parts.join('; '),
+      waitsFor: blockers,
+      ...(alone ? { cause: hold, blockerRepo: latest?.blocker?.repo ?? null } : {}),
+    }
   }
   if ((issue.pending?.length ?? 0) > 0) return { kind: 'chain', message: pendingWords(issue).join('; '), waitsFor: [] }
   const until = heldUntil(issue, now)
+  // a date beside an open gate is no start time either
+  if (until && openGates(issue).length > 0) {
+    return { kind: 'date', message: dateAndGateWords(issue, now).join('; '), opensAt: until }
+  }
   if (until) {
-    const time = until.toISOString().slice(0, 16).replace('T', ' ')
-    return { kind: 'date', message: `not before ${time} UTC`, opensAt: until }
+    const cause: WaitCause = { kind: 'date', endsAt: until.toISOString() }
+    return { kind: 'date', message: waitCauseWords(cause, { now }), opensAt: until, cause }
   }
   const gates = openGates(issue)
   if (gates.length > 0) {
-    const words = gates.map((gate) => {
-      // an owner gate's question is a repo's own words: the reason names the gate's id, never the words
-      if (gate.kind === 'owner') {
-        const at = defaultsAt(gate)
-        const how = at ? `its default is taken ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'no default'
-        return `owner's answer to ${gateRef(gate.id ?? 0)} (${how})`
-      }
-      // only an owner gate has none, and it returned above
-      const next = nextCheck(gate, now ?? new Date(0)) as Date
-      return `${gate.kind} gate ${gate.ref} (next check ${next.toISOString().slice(0, 16).replace('T', ' ')} UTC)`
-    })
+    const cause = gateCause(gates, now)
     const first = gates[0] as OpenGate
+    const words = waitCauseWords(cause, { now })
     return {
       kind: 'gate',
-      message: `waits for its ${words.join(', ')}`,
+      message: lowerFirst(words),
       gate: first.kind,
       ref: first.kind === 'owner' ? gateRef(first.id ?? 0) : first.ref,
       opensAt: nextCheck(first, now ?? new Date(0)),
+      cause,
     }
   }
   if (issue.project === null) {

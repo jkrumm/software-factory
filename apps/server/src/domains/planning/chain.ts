@@ -24,6 +24,8 @@ export interface Edge {
   brokenBy?: string | null | undefined
   /** when a `days` hold on a closed blocker ends; known only once the blocker has closed */
   releaseAt?: Date | null | undefined
+  /** the closed blocker of a `days` hold, so the queue's reason can name it; with `releaseAt` only */
+  blocker?: { title: string | null; repo: string | null; live: boolean } | undefined
   satisfiedAt?: Date | null | undefined
 }
 
@@ -32,6 +34,9 @@ export interface Closure {
   outcome: string
   reason: string | null
   at: Date
+  /** what was filed, where the read carries it */
+  title?: string | null | undefined
+  repo?: string | null | undefined
 }
 
 const DAY_MS = 86_400_000

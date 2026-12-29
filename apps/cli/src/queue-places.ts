@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util'
-import { ErrorBody, QueueLendReply, QueuePlacesReply } from '@software-factory/contract'
+import { ErrorBody, QueueLendReply, QueuePlacesReply, whenWords } from '@software-factory/contract'
 import { EXIT, noticeLine, usage } from './exit.ts'
 import { type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
@@ -111,7 +111,7 @@ export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<
   )
   if (reply.notice) io.err(`${noticeLine({ kind: 'correction', message: reply.notice, fix: '' })}\n`)
   const word = reply.override
-    ? `${reply.project} has ${reply.override.places} places until ${reply.override.until}`
+    ? `${reply.project} has ${reply.override.places} places until ${whenWords(reply.override.until)}`
     : reply.stored
       ? `${reply.project} has its own places again`
       : `${reply.project} had no override`

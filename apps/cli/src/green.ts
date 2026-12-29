@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
-import { GreenStep, type MakeCall } from '@software-factory/contract'
+import { GreenStep, type MakeCall, whenWords } from '@software-factory/contract'
 
 /**
  * What differs between two calls of one command without changing what it does: the shell's, the terminal's and the
@@ -81,7 +81,7 @@ export async function answeredByRun(input: {
   if (run === undefined || (green && !green.returns.every((path) => existsSync(join(root, path))))) return null
   await send({ base, method: 'POST', path: '/slots/answered', body: { run }, token })
   const ran = (colour: string, at: string, host: string | null): string =>
-    `factory: "${name}" already ran ${colour} on this tree (run ${run}, ${at}, on ${host ?? 'mini'}); not run again`
+    `factory: "${name}" already ran ${colour} on this tree (run ${run}, ${whenWords(at)}, on ${host ?? 'mini'}); not run again`
   if (green) return { lines: `${ran('green', green.at, green.host)}, \`--again\` runs it\n`, exitCode: 0 }
   if (!red) return null
   const failed = red.failed.map((test) => `  ${test.file ?? test.suite}: ${test.name}\n`).join('')

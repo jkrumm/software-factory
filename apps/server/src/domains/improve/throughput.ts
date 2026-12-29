@@ -4,6 +4,7 @@
  * the host's capacity (slot-minutes of failed or over-budget runs, minutes of queue or of a process that kept growing), so
  * the largest is the one worth a lead's time.
  */
+import { whenWords, dayWords } from '@software-factory/contract'
 import type { LostCause } from '@software-factory/contract'
 import { CAUSE_WORDS } from './lost.ts'
 import { movedDown, READ_AFTER_DAYS, type ClosedFinding } from './ledger.ts'
@@ -832,7 +833,7 @@ export const improvementTitle = (c: Pick<Candidate, 'project' | 'kpi' | 'subject
  */
 export function improvementText(c: Candidate, input: { date: string; reopens: FindingRow | null }): string {
   const window = c.since
-    ? `since ${c.since.at.toISOString().slice(0, 16)}Z, when the last fix of this figure (${c.since.issueId}) shipped; earlier runs are not counted`
+    ? `since ${whenWords(c.since.at)}, when the last fix of this figure (${c.since.issueId}) shipped; earlier runs are not counted`
     : `in the last ${RANK_DAYS} days`
   const lines = [
     c.kpi === 'lost_minutes'
@@ -853,7 +854,7 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
     )
   if (input.reopens) {
     lines.push(
-      `Comes back: an earlier improvement (${input.reopens.issueId ?? 'no Issue'}) shipped on ${input.reopens.shippedAt?.toISOString().slice(0, 10) ?? 'a date not recorded'}; its after of ${num(input.reopens.after ?? 0)} ${c.unit} did not move from ${num(input.reopens.before)}. Find what the earlier change did not reach.`,
+      `Comes back: an earlier improvement (${input.reopens.issueId ?? 'no Issue'}) shipped on ${input.reopens.shippedAt ? dayWords(input.reopens.shippedAt) : 'a date not recorded'}; its after of ${num(input.reopens.after ?? 0)} ${c.unit} did not move from ${num(input.reopens.before)}. Find what the earlier change did not reach.`,
     )
   }
   if (c.evidence) {

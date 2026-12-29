@@ -117,6 +117,7 @@ import {
   type RemoteGrant,
   STEP_PLATFORMS,
   TRUST_AGREEMENTS,
+  whenWords,
 } from '@software-factory/contract'
 import { DEFAULT_SLOT_RUN_MS, durationMs, type ProjectFile, sizeMib } from '@software-factory/contract/project'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
@@ -765,7 +766,7 @@ export async function touchSlot(
         benchedOn++
         stays.push({
           name,
-          why: `it was red on ${hostLabel(name)} and green on the mini${hold?.branch === undefined ? '' : ` (branch ${hold.branch} only)`}; it stays on the mini for ${benchWords(benched.benchMs)}, until ${benched.until.toISOString()}`,
+          why: `it was red on ${hostLabel(name)} and green on the mini${hold?.branch === undefined ? '' : ` (branch ${hold.branch} only)`}; it stays on the mini for ${benchWords(benched.benchMs)}, until ${whenWords(benched.until)}`,
         })
       }
     }
@@ -1450,7 +1451,7 @@ function miniOnlySignal(input: {
     project,
     `Step "${kind}" is held on the mini for 30 days: red on a step host and green on the mini three times in a week`,
     [
-      `The step \`${step}\`${input.make === null ? '' : ` (\`make ${input.make}\`)`} ran red on a step host and green on the mini on ${MINI_ONLY_DISAGREEMENTS} runs within ${MINI_ONLY_WINDOW_MS / 86_400_000} days. Its project.yaml does not declare it remote, so the factory tried it there; it now stays on the mini until ${until.toISOString()}.`,
+      `The step \`${step}\`${input.make === null ? '' : ` (\`make ${input.make}\`)`} ran red on a step host and green on the mini on ${MINI_ONLY_DISAGREEMENTS} runs within ${MINI_ONLY_WINDOW_MS / 86_400_000} days. Its project.yaml does not declare it remote, so the factory tried it there; it now stays on the mini until ${whenWords(until)}.`,
       failing.length > 0
         ? `The newest red run failed on ${failing.slice(0, 5).join(', ')}.`
         : `The newest red run named no failing test${input.make === null ? '' : `; the command is \`make ${input.make}\``}, and its output ended: ${red?.tail ?? 'no output kept'}`,

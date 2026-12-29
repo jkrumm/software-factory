@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { placeByName } from '../domains/intake/place.ts'
 import { type Alert } from '../domains/intake/model.ts'
 import { type PendingRow, type UnroutedRow } from '../domains/intake/ports.ts'
@@ -120,7 +121,7 @@ export function createHeal(d: {
   const HOME_TITLE = 'No repo hears this alert, pick its repo: '
   /** What the owner reads when the factory has no repo to ask: what fired, since when, and what the one answer does. */
   const heldAsk = (row: UnroutedRow): string => {
-    const since = row.downSince ? ` since ${row.downSince.toISOString().slice(0, 16).replace('T', ' ')} UTC` : ''
+    const since = row.downSince ? ` since ${whenWords(row.downSince)}` : ''
     return `The alert "${row.lastTitle}" from ${row.source} has been firing${since} and reached no repo, because no repo is assigned to ${row.monitor}. Pick the repo it belongs to: the monitor gets that route and the alert is filed there.`
   }
   const HOME_ASK =

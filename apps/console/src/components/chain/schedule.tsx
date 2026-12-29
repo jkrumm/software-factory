@@ -1,6 +1,7 @@
+import { whenWords } from '@software-factory/contract'
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { ChainNode } from '@software-factory/contract'
-import { dateWords, scheduleOf, type ScheduleItem, untilWords, utcWords } from '@/lib/chain'
+import { dateWords, scheduleOf, type ScheduleItem, untilWords } from '@/lib/chain'
 import { format } from '@/lib/format'
 import { useNow } from 'basalt-ui'
 import { chartLabels } from 'basalt-ui/charts'
@@ -45,7 +46,7 @@ function Chip({
         <span className="truncate text-sm/4 font-medium" title={node.title}>
           {node.title}
         </span>
-        <time dateTime={iso(item)} title={utcWords(iso(item))} className="font-mono tabular-nums">
+        <time dateTime={iso(item)} title={whenWords(iso(item))} className="font-mono tabular-nums">
           {dateWords(iso(item), now)}
         </time>
         <span className={cn('truncate', TEXT2)}>
@@ -223,7 +224,6 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                 <TableHead>Title</TableHead>
                 <TableHead>Project</TableHead>
                 <TableHead>Not before</TableHead>
-                <TableHead>UTC</TableHead>
                 <TableHead>From now</TableHead>
               </TableRow>
             </TableHeader>
@@ -234,7 +234,6 @@ export function Schedule({ nodes }: { nodes: ChainNode[] }) {
                   <TableCell>{item.node.title}</TableCell>
                   <TableCell>{item.node.repo ?? 'No project'}</TableCell>
                   <TableCell>{dateWords(iso(item), now)}</TableCell>
-                  <TableCell>{utcWords(iso(item))}</TableCell>
                   <TableCell>{untilWords(item.at - now)}</TableCell>
                 </TableRow>
               ))}

@@ -1,3 +1,4 @@
+import { whenWords, dayWords } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { type AccountReading, claudeShort, pickAccount, readingFreshness } from '../../src/domains/capacity/accounts.ts'
 import { type AdmissionInputs, checkAdmission } from '../../src/domains/capacity/admission.ts'
@@ -218,7 +219,7 @@ describe('accounts: the package decides, the server seats', () => {
     expect(why).toContain('a its 5 h window is at 91 %')
     expect(why).toContain('b paused by its mode')
     expect(why).toContain('no reading carries ghost')
-    expect(why).toContain(`b, which opens at ${at(3_600_000).toISOString()}`)
+    expect(why).toContain(`b, which opens at ${whenWords(at(3_600_000))}`)
     // full rather than closed is a window wait too, and a list of unread accounts only still names itself
     const full = pickAccount({
       ...base,
@@ -531,14 +532,14 @@ describe('admission', () => {
       return verdict.admit ? null : verdict.refusal.message
     }
     expect(message({ setAt, setBy: 'owner', reason: 'I rewrite it by hand.', until: null, lapsed: false })).toBe(
-      'weatherorb is draining since 2026-11-22, set by the owner: I rewrite it by hand; nothing new of it starts until factory queue set run --project weatherorb',
+      `weatherorb is draining since ${dayWords('2026-11-22')}, set by the owner: I rewrite it by hand; nothing new of it starts until factory queue set run --project weatherorb`,
     )
     expect(message({ setAt, setBy: 'orchestrator', reason: null, until: null, lapsed: false }, null)).toBe(
-      'the whole queue is draining since 2026-11-22, set by the orchestrator: no reason given; nothing new starts until factory queue set run',
+      `the whole queue is draining since ${dayWords('2026-11-22')}, set by the orchestrator: no reason given; nothing new starts until factory queue set run`,
     )
     // set before the factory recorded who
     expect(message({ setAt, setBy: null, reason: null, until: null, lapsed: false })).toContain(
-      'since 2026-11-22, setter not recorded: no reason given',
+      `since ${dayWords('2026-11-22')}, setter not recorded: no reason given`,
     )
   })
 

@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import { issueNumber } from '../../kernel/ids.ts'
 import { isThreadActor, ORDERED_PAUSE } from '../../kernel/events.ts'
@@ -79,7 +80,7 @@ function item(record: HistoryRecord): string | null {
     }
     case 'paused': {
       const until = field(record, 'until')
-      const ends = typeof until === 'string' ? `, or at ${until}` : ''
+      const ends = typeof until === 'string' ? `, or at ${whenWords(until)}` : ''
       const { who, reason, message } = pauseOf(record)
       const word =
         who === 'the owner'

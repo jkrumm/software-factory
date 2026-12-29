@@ -1,4 +1,10 @@
-import { HookEventBody, type HookEventAnswer, type StopCheck, type StopCheckBody } from '@software-factory/contract'
+import {
+  HookEventBody,
+  type HookEventAnswer,
+  type StopCheck,
+  type StopCheckBody,
+  whenWords,
+} from '@software-factory/contract'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import { parseLeadKey } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
@@ -45,7 +51,7 @@ export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Resul
       const hit = await deps.windows.hit(account.value, at)
       const window = hit.ok && hit.value.until ? null : await deps.windows.wall(account.value, new Date(line.at))
       const opens = hit.ok && hit.value.until ? hit.value.until : window?.ok ? window.value.resetAt : null
-      if (opens) wall = `the account's window opens again at ${opens.toISOString()}`
+      if (opens) wall = `the account's window opens again at ${whenWords(opens)}`
     }
   }
 

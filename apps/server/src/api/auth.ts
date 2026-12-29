@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { ErrorBody } from '@software-factory/contract'
+import { ErrorBody, whenWords } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import { parseLeadKey } from '../domains/leads/names.ts'
 import {
@@ -178,7 +178,7 @@ export const auth = (tokens: Tokens | undefined, paused?: PauseLookup) =>
       const scope = stop.all ? 'the whole team is paused' : `the member ${member} is paused`
       throw refusal(
         403,
-        `${scope} by ${stop.by} since ${stop.at.toISOString()}: ${stop.reason}. The owner or the orchestrator lifts it with factory team resume`,
+        `${scope} by ${stop.by} since ${whenWords(stop.at)}: ${stop.reason}. The owner or the orchestrator lifts it with factory team resume`,
         'paused',
       )
     }

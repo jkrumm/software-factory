@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { OwnerActor } from '../../kernel/events.ts'
 
@@ -90,7 +91,7 @@ export function quietNext(window: QuietWindow, now: Date, seen: QuietObservation
 }
 
 const words = (window: QuietWindow): string =>
-  `quiet window of ${window.project}, ${quietOpening(window).toISOString()} to ${window.endsAt.toISOString()}`
+  `quiet window of ${window.project}, ${whenWords(quietOpening(window))} to ${whenWords(window.endsAt)}`
 
 /** Why a test step of `project` (undefined: of no project) gets no slot now, or null. */
 export function quietStepRefusal(

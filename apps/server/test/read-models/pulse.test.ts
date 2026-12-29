@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { PulseModel, type OpenIssueState } from '@software-factory/contract'
+import { PulseModel, type OpenIssueState, dayWords } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { pulsePlain } from '../../../cli/src/plain-forms.ts'
 import { createApp } from '../../src/api/app.ts'
@@ -132,7 +132,7 @@ describe('holds', () => {
         since: paused.setAt,
         by: 'owner',
         waiting: 2,
-        words: 'beta is paused since 2026-12-01, by the owner. Nothing starts there but security fixes. 2 Issues wait.',
+        words: `beta is paused since ${dayWords('2026-12-01')}, by the owner. Nothing starts there but security fixes. 2 Issues wait.`,
       },
     ])
     expect(parse(pulseOf(facts({ issues, switches, hidden: () => true }))).paused).toEqual([])

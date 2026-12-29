@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { FACTS_EXAMPLE, FACTS_KEYS, MAX_AFTER_IDS, notBeforeMs, PLAN_LIMITS } from '@software-factory/contract'
+import {
+  FACTS_EXAMPLE,
+  FACTS_KEYS,
+  MAX_AFTER_IDS,
+  notBeforeMs,
+  PLAN_LIMITS,
+  dayWords,
+} from '@software-factory/contract'
 import { parseYamlText } from '../../src/adapters/planning/git-projects.ts'
 import {
   factsNote,
@@ -245,10 +252,14 @@ describe('row states', () => {
       row('elsewhere', { repo: 'lib' }),
       row('nowhere', { repo: 'ghost' }),
     ])
+    // a zone west of UTC: a date read as an instant would name the day before
+    const zone = process.env.TZ
+    process.env.TZ = 'America/Los_Angeles'
     const statuses = rowStatuses(facts({ app: p }))
+    process.env.TZ = zone ?? 'UTC'
     expect(stateOf(statuses, 'app', 'later')).toMatchObject({
       state: 'waiting',
-      reason: 'not before 2026-11-13',
+      reason: `not before ${dayWords('2026-11-13')}`,
       releaseAt: new Date(notBeforeMs('2026-11-13')),
     })
     expect(stateOf(statuses, 'app', 'past')?.releaseAt).toBeUndefined()
@@ -276,7 +287,7 @@ describe('row states', () => {
     )
     expect(stateOf(within, 'app', 'c')).toMatchObject({
       state: 'waiting',
-      reason: 'after_days 7: closed 2026-11-04T06:00:00.000Z, until 2026-11-11T06:00:00.000Z',
+      reason: `after_days 7: closed ${dayWords('2026-11-04')}, 06:00, until ${dayWords('2026-11-11')}, 06:00`,
       releaseAt: new Date('2026-11-11T06:00:00.000Z'),
     })
     const past = rowStatuses(
@@ -294,10 +305,10 @@ describe('row states', () => {
   test('after_days and not_before both have to be past; an unknown close time never holds a row', () => {
     const p = plan([row('a'), row('b', { after: ['a'], after_days: 1, not_before: '2026-11-12' })])
     const at = (iso: string) => rowStatuses(facts({ app: p }, { 'app:a': 1 }, [[1, 'closed']], [[1, iso]]))
-    expect(stateOf(at('2026-11-01T00:00:00Z'), 'app', 'b')?.reason).toBe('not before 2026-11-12')
+    expect(stateOf(at('2026-11-01T00:00:00Z'), 'app', 'b')?.reason).toBe(`not before ${dayWords('2026-11-12')}`)
     expect(stateOf(at('2026-11-09T12:00:00Z'), 'app', 'b')?.reason).toContain('after_days 1')
     expect(stateOf(rowStatuses(facts({ app: p }, { 'app:a': 1 }, [[1, 'closed']])), 'app', 'b')?.reason).toBe(
-      'not before 2026-11-12',
+      `not before ${dayWords('2026-11-12')}`,
     )
   })
 

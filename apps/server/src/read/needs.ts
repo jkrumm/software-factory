@@ -15,6 +15,7 @@ import {
   type NeedsModel,
   type OwnerLoad,
   YOURS_KINDS,
+  whenWords,
 } from '@software-factory/contract'
 import { readChain } from './chain.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
@@ -92,7 +93,7 @@ const KIND_ORDER: readonly NeedKind[] = NEED_KINDS
 
 /** What a comment ask says under its title: when its author may take its defaults. */
 const askSummary = (by: Date, now: Date): string => {
-  const time = `${by.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+  const time = whenWords(by)
   return by.getTime() > now.getTime()
     ? `Asks for your comments. Its defaults may be taken from ${time}; opening it clears this line.`
     : `Asks for your comments. Its defaults may have been taken since ${time}; your comment still counts.`
@@ -372,7 +373,7 @@ const DefaultedRow = z.object({
 const gateSummary = (answer: string | null, due: Date | null): string => {
   if (answer === null) return 'No default: its Issue and what is behind it stay held until you answer.'
   if (due === null) return `Default "${answer}", with no date: held until you answer.`
-  return `Default "${answer}" is taken ${due.toISOString().slice(0, 16).replace('T', ' ')} UTC.`
+  return `Default "${answer}" is taken ${whenWords(due)}.`
 }
 
 const SignalRow = z.object({

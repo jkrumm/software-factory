@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import * as z from 'zod'
 import { localDay } from '../../kernel/clock.ts'
 import type { Key } from '../../kernel/keys.ts'
@@ -194,8 +195,8 @@ export function pauseState(events: readonly TeamEvent[], now: Date): PauseState 
       if (now.getTime() >= end || (parked[event.member] && end < (ends[event.member] ?? 0))) continue
       const reason =
         event.kind === 'budget_parked'
-          ? `weekly budget spent: ${event.payload.spent} of ${event.payload.budget} list dollars; parked until ${localDay(until)} 00:00`
-          : `day allowance spent: ${event.payload.spent} of ${event.payload.allowance} list dollars; parked until ${localDay(until)} ${String(until.getHours()).padStart(2, '0')}:00`
+          ? `weekly budget spent: ${event.payload.spent} of ${event.payload.budget} list dollars; parked until ${whenWords(until, { now })}`
+          : `day allowance spent: ${event.payload.spent} of ${event.payload.allowance} list dollars; parked until ${whenWords(until, { now })}`
       parked[event.member] = { reason, by: BUDGET, at: event.at }
       ends[event.member] = end
     } else if (event.kind === 'paused') {

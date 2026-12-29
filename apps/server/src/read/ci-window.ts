@@ -1,4 +1,4 @@
-import { CI_WINDOW_DEFAULT_HOURS, type CiModel, type CiWindowFigures } from '@software-factory/contract'
+import { CI_WINDOW_DEFAULT_HOURS, type CiModel, type CiWindowFigures, whenWords } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
@@ -189,7 +189,7 @@ function notesOf(
     ...(unnamed ? ['the longest job of some runs is not stored'] : []),
     ...(earliest === null || oldest < earliest
       ? [
-          `nothing older than ${earliest?.toISOString() ?? 'the first pass'} is stored (runs are kept ${CI_LEDGER_KEEP_DAYS} days)`,
+          `nothing older than ${earliest ? whenWords(earliest) : 'the first pass'} is stored (runs are kept ${CI_LEDGER_KEEP_DAYS} days)`,
         ]
       : []),
   ]

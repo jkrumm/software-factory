@@ -83,7 +83,7 @@ test('the owner reads a work project and the target of a row filed into it; the 
   const cross = asRead.rows.find((r) => r.key === 'cross')
   expect(cross?.after).toEqual(['private:step', 'private:step'])
   expect(cross?.reason).toBe('after private:step (no such row), private:step (no such row)')
-  expect(asRead.rows.find((r) => r.key === 'later')?.reason).toBe('not before 2099-01-01T10:00:00+02:00')
+  expect(asRead.rows.find((r) => r.key === 'later')?.reason).toMatch(/^not before Thu 1 Jan 2099, \d\d:00$/)
   expect(JSON.stringify(asRead)).not.toContain('bare')
   expect(JSON.stringify(asRead)).not.toContain('ghost')
   expect(asOwner.rows.find((r) => r.key === 'cross')?.reason).toBe(

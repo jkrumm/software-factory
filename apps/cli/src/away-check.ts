@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { sendPatient } from '@software-factory/client'
 import { parseArgs } from 'node:util'
 import * as z from 'zod'
@@ -330,9 +331,9 @@ async function drill(context: AwayCheckContext): Promise<AwayLineResult> {
   }
   if (!lastOk) return needed('drill', 'the drill has no green run on record', command)
   if (time(lastOk, "the drill's last_ok") < floor) {
-    return needed('drill', `last green ${lastOk}, needs ${floor.toISOString()} or later`, command)
+    return needed('drill', `last green ${lastOk}, needs ${whenWords(floor)} or later`, command)
   }
-  return done('drill', `green ${lastOk}, within ${DRILL_FRESH_HOURS} hours before ${leave.toISOString()}`)
+  return done('drill', `green ${lastOk}, within ${DRILL_FRESH_HOURS} hours before ${whenWords(leave)}`)
 }
 
 const CHECKS: Readonly<Record<AwayLine, (context: AwayCheckContext) => Promise<AwayLineResult>>> = {

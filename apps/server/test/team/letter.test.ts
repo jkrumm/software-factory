@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { composeUow } from '../../src/compose-store.ts'
@@ -113,7 +114,7 @@ describe('letterOf', () => {
     const paused = { since: '2026-11-20T08:00:00.000Z', waiting: 1 }
     const text = letterOf(facts({ queuePauses: [{ project: 'weatherorb', by: 'owner', reason: 'ended', paused }] }))
     expect(text).toContain(
-      'weatherorb is paused since 2026-11-20, by the owner. Nothing starts there but security fixes. 1 Issue waits.',
+      `weatherorb is paused since ${dayWords('2026-11-20')}, by the owner. Nothing starts there but security fixes. 1 Issue waits.`,
     )
   })
 

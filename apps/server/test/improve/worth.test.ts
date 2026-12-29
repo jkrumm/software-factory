@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { statusOf } from '../../src/app/loops/finders.ts'
 import {
@@ -35,7 +36,7 @@ describe('each rule, just under and over its mark', () => {
     expect(rules({ paused: [{ ...paused, changed: 0 }] })).toEqual([])
     const [one] = found({ paused: [{ ...paused, changed: 1 }] }).candidates
     expect(one).toMatchObject({ rule: 'paused-changing', figure: 1, act: 'Stop all work there.' })
-    expect(one?.done).toContain('2026-12-22')
+    expect(one?.done).toContain(dayWords('2026-12-22T12:00:00Z'))
   })
 
   test('a figure of a decision is missed or due', () => {
@@ -85,7 +86,7 @@ describe('each rule, just under and over its mark', () => {
     expect(rules({ finders: [{ ...finder, judged: 20, moved: 2 }] })).toEqual([])
     expect(rules({ finders: [{ ...finder, judged: 20, moved: 1 }] })).toEqual([['finder-noise', 'p', 19]])
     const muted = found({ finders: [{ ...finder, judged: 20, moved: 0, mutedUntil: ago(-3) }] }).candidates[0]
-    expect(muted?.done).toContain('2026-12-28')
+    expect(muted?.done).toContain(dayWords('2026-12-28T12:00:00Z'))
   })
 })
 

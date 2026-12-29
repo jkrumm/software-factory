@@ -205,7 +205,7 @@ describe('the gates step of the planning pass', () => {
     expect(early.admitted).toEqual([])
     expect(early.queue[0]).toMatchObject({ issue, reason: { kind: 'gate', opensAt: at } })
     expect(early.queue[0]?.reason?.message).toContain('date gate')
-    expect(early.queue[0]?.reason?.message).toContain('next check 2026-12-11 12:00 UTC')
+    expect(early.queue[0]?.reason?.message).toContain(`next check Fri 11 Dec, 12:00`)
     expect((await gatesOf(issue))[0]).toMatchObject({ checkedAt: null, passedAt: null })
 
     world.clock.set(at)
@@ -226,7 +226,7 @@ describe('the gates step of the planning pass', () => {
       opensAt: new Date(T0.getTime() + GATE_CHECK_MS),
     })
     expect(held.queue[0]?.reason?.message).toContain('pr gate #91')
-    expect(held.queue[0]?.reason?.message).toContain('next check 2026-12-10 12:15 UTC')
+    expect(held.queue[0]?.reason?.message).toContain(`next check Thu 10 Dec, 12:15`)
     expect((await gatesOf(issue))[0]).toMatchObject({ checkedAt: T0, passedAt: null })
 
     await later(60_000)

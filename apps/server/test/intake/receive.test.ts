@@ -9,6 +9,7 @@ import {
   type SignalRequest,
   textFacts,
   CAUSELESS_NOTICE,
+  dayWords,
 } from '@software-factory/contract'
 import { type LightFacts, lightRule } from '../../src/domains/leads/light.ts'
 import { fingerprintOf } from '../../src/domains/intake/rules.ts'
@@ -2565,7 +2566,7 @@ describe('the door', () => {
         {
           source: 'factory-intake',
           summary: expect.stringContaining('mystery'),
-          detail: expect.stringContaining('since 2026-03-01 12:00 UTC'),
+          detail: expect.stringContaining(`since ${dayWords('2026-03-01')}, 12:00`),
           closed_kind: null,
         },
       ])

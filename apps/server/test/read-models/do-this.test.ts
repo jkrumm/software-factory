@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { DoThis } from '@software-factory/contract'
+import { DoThis, dayWords } from '@software-factory/contract'
 import { doThisOf, type DoThisFacts, gateCommand, liftOf, REDACTED_DO_THIS } from '../../src/read/do-this.ts'
 
 /** What the owner does about each kind of need: the steps, the machine, the command and when it ends by itself. */
@@ -27,13 +27,15 @@ test('a decision is answered with the Console button; its default date says what
   )
   expect(run).toMatchObject({ machine: 'console', command: null })
   expect(run.steps).toHaveLength(1)
-  expect(run.ends).toBe('The factory takes "pino" on 2026-12-09 14:30 UTC if you have not answered.')
+  expect(run.ends).toBe(`The factory takes "pino" on ${dayWords('2026-12-09')}, 14:30 if you have not answered.`)
   // a default already due is taken at the next pass; no default ends only by his answer
   expect(
     doThisOf(
       facts({ kind: 'decision', id: 'decision_1', defaultAnswer: 'pino', defaultAt: new Date('2026-12-09T11:00:00Z') }),
     ).ends,
-  ).toBe('The factory takes "pino" at its next pass (due since 2026-12-09 11:00 UTC) if you have not answered.')
+  ).toBe(
+    `The factory takes "pino" at its next pass (due since ${dayWords('2026-12-09')}, 11:00) if you have not answered.`,
+  )
   expect(doThisOf(facts({ kind: 'decision', id: 'decision_1' })).ends).toBeNull()
 })
 
@@ -60,10 +62,10 @@ test('a comment ask says nothing waits and when its author may take its defaults
   expect(ahead.machine).toBe('console')
   expect(ahead.steps[0]).toStartWith('Nothing waits on you')
   expect(ahead.ends).toBe(
-    'Its author may take its defaults from 2026-12-10 08:00 UTC; opening the page clears this line.',
+    `Its author may take its defaults from ${dayWords('2026-12-10')}, 08:00; opening the page clears this line.`,
   )
   expect(doThisOf(facts({ kind: 'comment', id: 'artifact_2', defaultAt: new Date('2026-12-08T08:00:00Z') })).ends).toBe(
-    'Its author may have taken its defaults since 2026-12-08 08:00 UTC; your comment still counts.',
+    `Its author may have taken its defaults since ${dayWords('2026-12-08')}, 08:00; your comment still counts.`,
   )
 })
 
@@ -82,7 +84,7 @@ test('an owner gate with answers leaves each answer its command; one with none g
   expect(withDefault).toMatchObject({
     machine: 'mini',
     command: null,
-    ends: 'The default "the second arena" is taken on 2026-12-09 18:00 UTC.',
+    ends: `The default "the second arena" is taken on ${dayWords('2026-12-09')}, 18:00.`,
   })
   const none = parsed(doThisOf(facts({ kind: 'gate', id: 'gate_13' })))
   expect(none).toMatchObject({ machine: 'mini', command: gateCommand('gate_13', null), ends: null })
@@ -153,7 +155,7 @@ test('a long wait says nothing is to be done, gives the look at it and says when
   ).toMatchObject({
     machine: 'mini',
     command: 'factory issue show 9 --format plain',
-    ends: 'The planning pass wakes it once its time (2026-12-09 08:00 UTC) has passed; 2 open Issues wait behind it.',
+    ends: `The planning pass wakes it once its time (${dayWords('2026-12-09')}, 08:00) has passed; 2 open Issues wait behind it.`,
   })
 })
 
@@ -163,7 +165,7 @@ test('what he set himself is lifted by a command from the mini, with the date it
   ).toMatchObject({
     machine: 'mini',
     command: 'factory queue set run --project argo',
-    ends: 'The drain ends by itself on 2026-12-10 06:00 UTC.',
+    ends: `The drain ends by itself on ${dayWords('2026-12-10')}, 06:00.`,
   })
   expect(liftOf({ kind: 'switch', repo: null, issue: null, until: null }, false)).toMatchObject({
     command: 'factory queue set run',
@@ -176,7 +178,7 @@ test('what he set himself is lifted by a command from the mini, with the date it
     ends: null,
   })
   expect(liftOf({ kind: 'pause', repo: 'argo', issue: 'issue_301', until: '2026-12-11T09:00:00Z' }, false).ends).toBe(
-    'It wakes by itself on 2026-12-11 09:00 UTC.',
+    `It wakes by itself on ${dayWords('2026-12-11')}, 09:00.`,
   )
 })
 

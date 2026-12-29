@@ -7,7 +7,7 @@ import type {
   JudgmentsModel,
   SeatsModel,
 } from '@software-factory/contract'
-import { THRESHOLDS } from '@software-factory/contract'
+import { THRESHOLDS, dayWords } from '@software-factory/contract'
 import { HandPointingIcon, HourglassIcon, type Icon, SealCheckIcon, TimerIcon, WrenchIcon } from '@phosphor-icons/react'
 import type { ReactNode } from 'react'
 import { useWindowKeys } from '@/components/shortcuts'
@@ -197,7 +197,7 @@ function FrictionBody({ model }: { model: FrictionModel }) {
 function frictionAbout(model: FrictionModel): string {
   const ranking = frictionRanking(model.counts)
   return [
-    `${model.issues} Issues filed, ${model.closed} closed in the window${model.since ? `. Counted since ${model.since.slice(0, 10)}` : ''}.`,
+    `${model.issues} Issues filed, ${model.closed} closed in the window${model.since ? `. Counted since ${dayWords(model.since)}` : ''}.`,
     ranking.top.length > 0 && !ranking.compared
       ? `Counting began too recently to compare with the ${model.days} days before.`
       : '',

@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import {
   EVERY_PROJECT,
   type LendSwitch,
@@ -75,7 +76,7 @@ export async function setPlaces(
     await stores.changes.insert({
       key: placesChangeKey(input.project, override),
       at: now,
-      what: `queue places: ${input.project} ${input.places} until ${override.until.toISOString()}${why}`,
+      what: `queue places: ${input.project} ${input.places} until ${whenWords(override.until)}${why}`,
       project: input.project,
       issue: null,
       ref: null,

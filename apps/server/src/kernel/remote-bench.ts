@@ -11,7 +11,7 @@
  * test within a day (of anything, when this red names no test), or the red is the default branch's, it holds the step for that branch only (`scopedOf`; a host
  * red on several branches within hours holds for all, whatever failed). Only the others, the repo-wide ones, make the chain, the mini-only hold and the count of green runs.
  */
-import { STEP_IMAGE_REVISION, TRUST_AGREEMENTS } from '@software-factory/contract'
+import { STEP_IMAGE_REVISION, TRUST_AGREEMENTS, whenWords } from '@software-factory/contract'
 
 export const FIRST_BENCH_MS = 3_600_000
 export const MAX_BENCH_MS = 7 * 86_400_000
@@ -263,7 +263,7 @@ export function miniOnlyOf(events: readonly LedgerEvent[]): MiniOnly | null {
 
 /** The hold as a reader is told it. */
 function miniOnlyWhy(held: MiniOnly): string {
-  const until = `held on the mini until ${held.until.toISOString()}`
+  const until = `held on the mini until ${whenWords(held.until)}`
   if (held.wrote)
     return `it wrote files off the mini (${held.wrote.slice(0, 3).join(', ')}${held.wrote.length > 3 ? ', …' : ''}), which a step host does not return; ${until} (remote: true in project.yaml overrides it)`
   if (held.offline !== undefined)
@@ -303,7 +303,7 @@ export function standingOf(input: {
   if (bench)
     return {
       state: 'benched',
-      why: `red on ${bench.host} and green on the mini; ${bench.branch === undefined ? '' : `branch ${bench.branch} is `}held off it until ${bench.until.toISOString()}`,
+      why: `red on ${bench.host} and green on the mini; ${bench.branch === undefined ? '' : `branch ${bench.branch} is `}held off it until ${whenWords(bench.until)}`,
     }
   if (declared) return { state: 'proven', why: 'the project declares it remote: true' }
   const { greens, sinceRed } = showedOf(events)

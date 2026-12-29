@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { createHash } from 'node:crypto'
 import type { LoopView, ReadAccountQuota, ReadHealthLine } from '@software-factory/contract'
 import type { SQL } from 'bun'
@@ -96,7 +97,7 @@ export async function readHealthLines(
         line({
           id: `account:${account.account}`,
           kind: 'account',
-          text: `Account ${account.account} is at its usage limit until ${until.slice(0, 16)}Z`,
+          text: `Account ${account.account} is at its usage limit until ${whenWords(until)}`,
         }),
       )
     }
@@ -108,7 +109,7 @@ export async function readHealthLines(
           id: `loop-hung:${loop.name}`,
           kind: 'loop',
           since: loop.passSince,
-          text: `The ${loop.name} loop has not finished a pass since ${loop.passSince.slice(0, 16)}Z`,
+          text: `The ${loop.name} loop has not finished a pass since ${whenWords(loop.passSince)}`,
         }),
       )
     }
@@ -157,7 +158,7 @@ export async function readHealthLines(
         since: new Date(row.at).toISOString(),
         repo: brief?.repo ?? null,
         visible: brief?.visible ?? false,
-        text: `The lead of Issue ${issueNumberOf(row.issue_id)} has no agent in its terminal since ${new Date(row.at).toISOString().slice(0, 16)}Z; its session is being started again`,
+        text: `The lead of Issue ${issueNumberOf(row.issue_id)} has no agent in its terminal since ${whenWords(new Date(row.at))}; its session is being started again`,
       }),
     )
   }

@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { IssueOutcome, IssueState } from '@software-factory/contract'
 import { type Actor, isThreadActor, ORDERED_PAUSE } from '../../kernel/events.ts'
 import { type Effect, finalize, finalizeClosed, noteLead, startLead, startWatch } from './effects.ts'
@@ -403,7 +404,9 @@ function repeatedWait(ctx: Ctx<'deferred'>): Cell | null {
     return ignore(`it is already waiting on the review of ${wait.holds.id}: nothing changed, end the turn`)
   }
   if (wait.reason === 'timer' && 'until' in payload && sameTimer(wait, payload)) {
-    return ignore(`it is already waiting until ${wait.until}: nothing changed, end the turn`)
+    return ignore(
+      `it is already waiting until ${wait.until === undefined ? 'its time' : whenWords(wait.until)}: nothing changed, end the turn`,
+    )
   }
   return null
 }
@@ -671,7 +674,7 @@ function endsPause(ctx: Ctx<'woken'>, wait: Wait & { reason: 'paused' }): Cell {
   if (actor === 'factory' && wait.until !== undefined && Date.parse(wait.until) <= ctx.now.getTime()) {
     return resume(ctx.issue)
   }
-  const until = wait.until === undefined ? '' : ` or at ${wait.until}`
+  const until = wait.until === undefined ? '' : ` or at ${whenWords(wait.until)}`
   return refuse(
     wait.by
       ? `the agent of a chat paused it: only ${endedBy(wait)}${until} ends it, not a wake from the ${actor}`

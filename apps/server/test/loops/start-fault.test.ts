@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import type { SignalRequest } from '@software-factory/contract'
 import { startLead } from '../../src/app/leads-start.ts'
@@ -177,7 +178,7 @@ test('eight attempts on one failing fetch for 61 minutes file once on the host, 
   expect(first?.body).toMatchObject({ repo: 'dotfiles', from: 'agent:dotfiles' })
   expect(first?.body.text).toContain(`Last failure: ${FETCH}`)
   expect(first?.body.text).toContain(
-    'Failing since 2026-11-07T10:00:00.000Z: 8 Issues waiting to start, in app (4), web (4)',
+    `Failing since ${dayWords('2026-11-07')}, 10:00: 8 Issues waiting to start, in app (4), web (4)`,
   )
   expect(first?.body.text).toContain('This Issue starts only once the fault has passed')
   expect(first?.body.text).toMatch(/Reproduce: git -C <the checkout of (app|web)> fetch -q origin/)

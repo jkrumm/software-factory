@@ -21,6 +21,7 @@ import {
   type ProjectMerge,
   type ProjectPlanModel,
   type PulseHold,
+  whenWords,
 } from '@software-factory/contract'
 import { budgetsOf, DEFAULT_LEADS, DEFAULT_SLOT_RUN_MS, durationMs } from '@software-factory/contract/project'
 import type { SQL } from 'bun'
@@ -291,24 +292,24 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
           ? 'the whole queue'
           : `project ${first.project}`
         : first.kind === 'date'
-          ? `not before ${first.until ?? 'a filed date'}`
+          ? `not before ${first.until === null ? 'a filed date' : whenWords(first.until)}`
           : first.release
             ? 'an owner gate'
-            : `a gate outside the chain, read next at ${first.until ?? 'the next pass'}`)
+            : `a gate outside the chain, read next at ${first.until === null ? 'the next pass' : whenWords(first.until)}`)
     const endsBy = heldPlan
       ? first.release
         ? `only a word: ${first.release}`
         : 'only a word'
       : first.kind === 'drain'
         ? first.until !== null
-          ? `its end at ${first.until}`
+          ? `its end at ${whenWords(first.until)}`
           : first.release
             ? `only a word: ${first.release}`
             : 'only a word'
         : first.kind === 'date'
-          ? `the clock at ${first.until ?? 'its date'}`
+          ? `the clock at ${first.until === null ? 'its date' : whenWords(first.until)}`
           : first.release
-            ? `${first.until ? `its default at ${first.until}, or an answer` : 'only an answer'}: ${first.release}`
+            ? `${first.until ? `its default at ${whenWords(first.until)}, or an answer` : 'only an answer'}: ${first.release}`
             : 'the planning pass reading the gate'
     return {
       kind: first.kind,

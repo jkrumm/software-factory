@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { QueueStatesView, queueSwitchWords } from '@software-factory/contract'
+import { QueueStatesView, queueSwitchWords, dayWords } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
@@ -87,7 +87,7 @@ describe('PUT /queue', () => {
     const issue = await world.queued({ repo: 'app' })
     const pass = value(await admissionPass(world.deps))
     expect(pass.queue.find((entry) => entry.issue === issue)?.reason?.message).toStartWith(
-      'app is draining since 2026-11-22, set by the orchestrator: rewritten by hand;',
+      `app is draining since ${dayWords('2026-11-22')}, set by the orchestrator: rewritten by hand;`,
     )
     expect((await readProjectQueues(world.db.sql, world.clock.now()))('app')).toEqual({
       state: 'drain',
@@ -184,10 +184,12 @@ describe('the end of a drain', () => {
       until: '2026-12-20T00:00:00.000Z',
       lapsed: false,
     })
-    expect(queueSwitchWords(set as never)).toBe('since 2026-11-22, set by the owner, until 2026-12-20: the host moves')
+    expect(queueSwitchWords(set as never)).toBe(
+      `since ${dayWords('2026-11-22')}, set by the owner, until ${dayWords('2026-12-20')}: the host moves`,
+    )
     const { entry } = await admitted()
     expect(entry?.reason?.message).toStartWith(
-      'app is draining since 2026-11-22, set by the owner, until 2026-12-20: the host moves;',
+      `app is draining since ${dayWords('2026-11-22')}, set by the owner, until ${dayWords('2026-12-20')}: the host moves;`,
     )
     expect((await readProjectQueues(world.db.sql, NOW))('app')).toMatchObject({
       state: 'drain',
@@ -208,7 +210,7 @@ describe('the end of a drain', () => {
       reason: 'the host moves',
     })
     expect(queueSwitchWords(view.switches.projects.app as never)).toBe(
-      'since 2026-11-22, set by the owner, until 2026-12-20 (passed): the host moves',
+      `since ${dayWords('2026-11-22')}, set by the owner, until ${dayWords('2026-12-20')} (passed): the host moves`,
     )
     const pass = value(await admissionPass(world.deps))
     expect(pass.queue.find((e) => e.issue === issue)?.reason?.kind ?? null).not.toBe('drain')

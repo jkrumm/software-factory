@@ -230,11 +230,11 @@ describe('factory land', () => {
     await writeFile(join(state, 'rate-limit'), SPENT)
     const result = await land().done
     expect(result.code).toBe(1)
-    expect(result.err).toContain(
-      "land: merge: refused: the merge methods the repo allows cannot be read: GraphQL: something failed; GitHub's rate limit is used up: core (0 of 5000 left, resets at 2026-11-30T22:12:51Z)",
+    expect(result.err).toMatch(
+      /land: merge: refused: the merge methods the repo allows cannot be read: GraphQL: something failed; GitHub's rate limit is used up: core \(0 of 5000 left, resets at (?:Mon 30 Nov|Tue 1 Dec)(?: 2026)?, \d\d:12\)/,
     )
-    expect(result.err).toContain(
-      'land: next: factory land again after 2026-11-30T22:12:51Z; if it refuses the same way then: factory land --method',
+    expect(result.err).toMatch(
+      /land: next: factory land again after (?:Mon 30 Nov|Tue 1 Dec)(?: 2026)?, \d\d:12; if it refuses the same way then: factory land --method/,
     )
     expect(await calls()).not.toContain('gh pr merge')
   })
@@ -251,10 +251,10 @@ describe('factory land', () => {
     )
     const result = await land().done
     expect(result.code).toBe(1)
-    expect(result.err).toContain(
-      "GitHub's rate limit is used up: core (0 of 5000 left, resets at 2026-11-30T22:12:51Z)",
+    expect(result.err).toMatch(
+      /GitHub's rate limit is used up: core \(0 of 5000 left, resets at (?:Mon 30 Nov|Tue 1 Dec)(?: 2026)?, \d\d:12\)/,
     )
-    expect(result.err).toContain('land: next: factory land again after 2026-11-30T22:12:51Z')
+    expect(result.err).toMatch(/land: next: factory land again after (?:Mon 30 Nov|Tue 1 Dec)(?: 2026)?, \d\d:12/)
   })
 
   test('a rate limit gh words with no used-up budget listed is named as one', async () => {

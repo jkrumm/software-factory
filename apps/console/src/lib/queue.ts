@@ -4,6 +4,8 @@ import {
   type QueueListModel,
   type RunwayModel,
   runwayHoursWords,
+  lowerFirst,
+  waitCauseWords,
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
@@ -119,6 +121,8 @@ const pauseBy = (by: string): string => (by === 'owner' ? 'you' : by === 'orches
 
 /** What this row adds to its group's "ends" line: who paused it, what it waits on or its date; else nothing. */
 export function endsWords(entry: QueueListEntry, now: number): string {
+  const cause = entry.reasons[0]?.cause
+  if (cause) return lowerFirst(waitCauseWords(cause, { now: new Date(now) }))
   if (entry.pause)
     return `paused by ${pauseBy(entry.pause.by)} since ${format.date(Date.parse(entry.pause.since), 'day')}`
   if (entry.waitsOn) return `once ${entry.waitsOn.title} is live`

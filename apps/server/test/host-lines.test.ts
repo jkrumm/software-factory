@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { SQL } from 'bun'
@@ -23,7 +24,7 @@ const silent = (reasons: string[], answered = true): StepHostState => ({
 
 test('a host silent with mode-off while steps wait is one line naming it and its reason', () => {
   expect(stepHostLineText(silent(['mode-off']), 95_000, NOW)).toBe(
-    "Step host macbook: no slot since 2026-12-16T23:41Z (mode-off); the mini's slot wait p50 is 95 s",
+    `Step host macbook: no slot since ${dayWords('2026-12-16')}, 23:41 (mode-off); the mini's slot wait p50 is 95 s`,
   )
 })
 

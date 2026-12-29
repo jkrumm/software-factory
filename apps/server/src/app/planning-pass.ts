@@ -418,7 +418,16 @@ export async function chainEdges(stores: PlanningStores): Promise<Edge[]> {
   )
   return edges.map((e) => {
     const closure = closures.get(e.after)
-    return !e.satisfied && e.days && closure ? { ...e, releaseAt: releaseAtOf(e, closure) } : e
+    if (e.satisfied || !e.days || !closure) return e
+    return {
+      ...e,
+      releaseAt: releaseAtOf(e, closure),
+      blocker: {
+        title: closure.title ?? null,
+        repo: closure.repo ?? null,
+        live: PLAN_SHIPPED_OUTCOMES.includes(closure.outcome),
+      },
+    }
   })
 }
 

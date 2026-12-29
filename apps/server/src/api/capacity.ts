@@ -213,6 +213,7 @@ const reasonView = (reason: NonNullable<QueueEntry['reason']>) => ({
   kind: reason.kind,
   message: reason.message,
   opensAt: iso(reason.opensAt),
+  ...(reason.cause ? { cause: reason.cause } : {}),
 })
 
 const entryView = (entry: QueueEntry) => ({

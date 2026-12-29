@@ -1,3 +1,4 @@
+import { dayWords } from '@software-factory/contract'
 import { expect, test } from 'bun:test'
 import {
   alertThingOf,
@@ -133,7 +134,7 @@ test('the refusal of a recently done need says when, by whom and how to raise it
     closedBy: 'owner',
     doneNote: 'answered on the MacBook\n{ "accountId": "x" }',
   })
-  expect(said).toContain('errand_1, done at 2026-12-19 12:40 UTC by owner: "answered on the MacBook"')
+  expect(said).toContain(`errand_1, done on ${dayWords('2026-12-19')}, 12:40 by owner: "answered on the MacBook"`)
   expect(said).not.toContain('accountId')
   expect(said).toContain('--need-key')
 })

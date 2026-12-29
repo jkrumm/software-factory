@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { DoorSourceRow, UnroutedRow } from './ports.ts'
 
 /** A source refused this many times since its last accepted message is a line (while the last refusal is recent). */
@@ -7,8 +8,6 @@ const DOOR_SOURCE_QUIET_MS = 14 * 24 * 3_600_000
 
 /** An app's feedback token is a door source named `feedback-<app>`: an app that says nothing is normal, not a stale token. */
 const isFeedback = (source: string): boolean => source.startsWith('feedback-')
-
-const minute = (at: Date): string => `${at.toISOString().slice(0, 16)}Z`
 
 /**
  * The health lines of the door's sources, derived at read: a source refused at least three times with the last refusal
@@ -20,7 +19,7 @@ export function doorSourceLines(rows: readonly DoorSourceRow[], now: Date, finis
     if (row.refused >= DOOR_SOURCE_REFUSED_MIN && row.refusedSince && row.lastRefused) {
       if (now.getTime() - row.lastRefused.getTime() <= finishedMs) {
         lines.push(
-          `door source ${row.source}: ${row.refused} POSTs refused since ${minute(row.refusedSince)} (last ${minute(row.lastRefused)}), none accepted since`,
+          `door source ${row.source}: ${row.refused} POSTs refused since ${whenWords(row.refusedSince)} (last ${whenWords(row.lastRefused)}), none accepted since`,
         )
       }
     }

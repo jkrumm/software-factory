@@ -62,6 +62,7 @@ import type { CapacityFacts } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import type { QueueLooks } from './queue-look.ts'
+import { type WaitCause } from '@software-factory/contract'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue, type PendingWait } from '../domains/planning/queue.ts'
 import type { NextEntry } from '../domains/capacity/queue-next.ts'
 import { endNext, reopenMovedUp, sweepNext } from './queue-next.ts'
@@ -141,6 +142,8 @@ export interface QueueReason {
   message: string
   /** when a reading says the reason may end */
   opensAt: Date | null
+  /** what a wait for a time waits for, as fields: the client's sentence is `waitCauseWords` of it */
+  cause?: WaitCause
 }
 
 export interface QueueEntry {
@@ -648,6 +651,18 @@ interface LendLook {
 }
 
 /**
+ * A chain reason as a client may get it: without the blocker's repo, and without its title where the blocker is in another,
+ * work repository. Its words are for that repo's readers alone, and the waiting Issue's own row cannot say so.
+ */
+export function sent(reason: ChainReason, repo: string, projects: readonly StoredProject[]): ChainReason {
+  if (reason.kind !== 'chain') return reason
+  const { blockerRepo, cause, ...rest } = reason
+  if (cause?.kind !== 'hold') return rest
+  const held = blockerRepo !== undefined && blockerRepo !== repo && isWorkRepo(blockerRepo, openProjectsOf(projects))
+  return { ...rest, cause: held ? { ...cause, title: null } : cause }
+}
+
+/**
  * Every queued Issue in queue order with the reason it stays queued, or nothing when it may be admitted. Each Issue is
  * decided as if the ones before it were admitted (they take a claim and an account), so the reasons of the later ones
  * are the ones they would meet in turn. Pure: the snapshot and the host readings are passed in.
@@ -842,7 +857,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       plan: issue.plan ?? null,
     }
     if (row.reason) {
-      const reason = { opensAt: null, ...row.reason }
+      const reason = { opensAt: null, ...sent(row.reason, base.repo, snap.projects) }
       if (row.reason.kind !== 'chain') return { ...base, reason, account: null }
       // Held by its edges: would it run without them? Nothing of the chain's keeps it out and the rules let it in.
       const held = issue.project === null ? undefined : projectByName.get(issue.project)

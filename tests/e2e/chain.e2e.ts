@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
@@ -178,15 +179,13 @@ test('the schedule lists the dated plan rows in date order; a far date is in Lat
   await page.goto('/work?as=chain')
   const items = schedule(page).getByTestId('schedule-item')
   await expect(items).toHaveCount(dated.length)
+  const timeZone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)
   for (const [i, n] of dated.entries()) {
     const item = items.nth(i)
     await expect(item).toContainText(n.title)
     await expect(item).toContainText(n.repo ?? '')
     await expect(item.locator('time')).toHaveText(DATE)
-    await expect(item.locator('time')).toHaveAttribute(
-      'title',
-      `${(n.notBefore ?? '').slice(0, 16).replace('T', ' ')} UTC`,
-    )
+    await expect(item.locator('time')).toHaveAttribute('title', whenWords(n.notBefore ?? '', { timeZone }))
   }
   await expect(items.nth(0)).toContainText(/in [12] days?/)
   await expect(items.nth(1)).toContainText(/in [89] days/)

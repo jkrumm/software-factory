@@ -8,6 +8,7 @@ import {
   type AWAY_REACH,
   type AWAY_STATES,
   type AWAY_WORK,
+  whenWords,
 } from '@software-factory/contract'
 
 const DAY_MS = 86_400_000
@@ -136,14 +137,14 @@ export function buildAway(
     return err(
       portError(
         'refused',
-        `until ${until.value.toISOString()} is already past: factory away set${fromFlag} --until ${later.toISOString()}`,
+        `until ${whenWords(until.value)} is already past: factory away set${fromFlag} --until ${later.toISOString()}`,
       ),
     )
   if (from.value.getTime() >= until.value.getTime())
     return err(
       portError(
         'refused',
-        `from ${from.value.toISOString()} is not before until ${until.value.toISOString()}: factory away set --from ${from.value.toISOString()} --until ${new Date(from.value.getTime() + 7 * DAY_MS).toISOString()}`,
+        `from ${whenWords(from.value)} is not before until ${whenWords(until.value)}: factory away set --from ${from.value.toISOString()} --until ${new Date(from.value.getTime() + 7 * DAY_MS).toISOString()}`,
       ),
     )
   if (until.value.getTime() - from.value.getTime() > AWAY_MAX_DAYS * DAY_MS)

@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { z } from 'zod'
@@ -124,7 +125,7 @@ export function watchHolder(at: Place, lock: string, command: string[], io: Io) 
       say(`waiting for pid ${pid}; its record cannot be read (${reason(error)})`)
       return undefined
     }
-    say(`waiting for pid ${pid}: "${holder.command.join(' ')}" in ${holder.cwd}, since ${holder.since}`)
+    say(`waiting for pid ${pid}: "${holder.command.join(' ')}" in ${holder.cwd}, since ${whenWords(holder.since)}`)
 
     const same = JSON.stringify(holder.command) === JSON.stringify(command)
     if (ownRun || !same || declared === undefined || !SHA.test(declared)) return undefined

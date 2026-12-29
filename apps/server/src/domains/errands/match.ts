@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { differentCommands, normalizeCommand } from '../../kernel/same-command.ts'
 import { createHash } from 'node:crypto'
 
@@ -197,8 +198,8 @@ export function refuseRecentlyDone(done: {
 }): string {
   const note = (done.doneNote ?? '').split('\n')[0]?.trim().slice(0, 160) ?? ''
   const said = note === '' ? '' : `: ${JSON.stringify(note)}`
-  const at = done.doneAt.toISOString().slice(0, 16).replace('T', ' ')
-  return `this is the need of ${done.id}, ${done.answered ? 'answered' : 'done'} at ${at} UTC by ${done.closedBy ?? 'the owner'}${said}. It is not raised again within 48 hours of that. If the step is still missing, say so with a need key it did not carry (--need-key on errand raise, --key on errand request) and what shows the step is missing, or run another command. Nothing was raised.`
+  const at = whenWords(done.doneAt)
+  return `this is the need of ${done.id}, ${done.answered ? 'answered' : 'done'} on ${at} by ${done.closedBy ?? 'the owner'}${said}. It is not raised again within 48 hours of that. If the step is still missing, say so with a need key it did not carry (--need-key on errand raise, --key on errand request) and what shows the step is missing, or run another command. Nothing was raised.`
 }
 
 export function matchKeyOf(input: {
