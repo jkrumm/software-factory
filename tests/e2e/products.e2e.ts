@@ -178,6 +178,14 @@ test('a fault that hits a repo under another name is shown over the page', async
   await expect(page.getByRole('main')).toContainText('A host does not answer')
 })
 
+test('a product none of whose repos is a project still has its menu', async ({ page }) => {
+  await page.goto('/products/agent-stack')
+  await settle(page)
+  await menu(page)
+  await expect(page.getByRole('menuitem', { name: 'Pin', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Ask about it' })).toBeVisible()
+})
+
 test('a product with no chats copies the command instead', async ({ page }) => {
   await page.goto(`/products/${TRIO_KEY}`)
   await settle(page)

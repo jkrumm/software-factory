@@ -135,6 +135,17 @@ describe('every list', () => {
   })
 })
 
+test('a product with no repo names no project and says why it cannot be stopped', () => {
+  const none = productActs({ ...product, repos: [], stop: null, goOn: null })
+  expect(none.find((act) => act.id === 'stop-work')?.grey).toBe('It has no repo to stop')
+  expect(none.find((act) => act.id === 'copy-command')?.does).toMatchObject({
+    way: { text: 'factory read product-heads' },
+  })
+  expect(none.find((act) => act.id === 'its-plans')?.does).toMatchObject({
+    way: { path: '/products/argo#open-plans' },
+  })
+})
+
 test('a product of one repo opens its plan table; of several, the plans on its page', () => {
   const plans = (repos: string[]) => productActs({ ...product, repos }).find((act) => act.id === 'its-plans')
   expect(plans(['argo'])?.does).toEqual({ kind: 'way', way: { go: 'open', path: '/projects/argo/plan' } })

@@ -379,6 +379,9 @@ export function productActs(product: ProductFacts): Act[] {
   const { slug, name } = product
   const to = { product: slug }
   const noChat = product.hasChat ? undefined : 'No chat takes it'
+  // a product may have no repo the factory knows: no project then answers for it
+  const repo = product.repos[0]
+  const read = repo === undefined ? { read: 'read product-heads', args: [] } : { read: 'project show', args: [repo] }
   return [
     pageWay('new-chat', 'New chat for it', { go: 'new-chat', product: slug }, { key: 'n' }),
     pageWay('what-waits', 'What waits', { go: 'queue', product: name }),
@@ -396,13 +399,19 @@ export function productActs(product: ProductFacts): Act[] {
     ...(product.pinned === null ? [] : [pinAct(slug, product.pinned)]),
     ...theEnd({
       path: `/products/${slug}`,
-      command: `factory project show ${product.repos[0] ?? slug}`,
-      ask: { label: name, value: 'product', read: 'project show', args: [product.repos[0] ?? slug] },
+      command: ['factory', read.read, ...read.args].join(' '),
+      ask: { label: name, value: 'product', ...read },
       installed: product.installed,
     }),
     product.hasChat || product.stopCommand === null
       ? sentence('stop-work', 'Stop its work', to, product.stop ?? `Stop all work on ${name}.`, {
-          grey: noChat ?? (product.stop === null ? 'It is stopped already' : undefined),
+          grey:
+            noChat ??
+            (product.stop === null
+              ? repo === undefined
+                ? 'It has no repo to stop'
+                : 'It is stopped already'
+              : undefined),
           more: true,
         })
       : pageWay(
@@ -417,7 +426,7 @@ export function productActs(product: ProductFacts): Act[] {
       'Its plans',
       {
         go: 'open',
-        path: product.repos.length > 1 ? `/products/${slug}#open-plans` : `/projects/${product.repos[0] ?? slug}/plan`,
+        path: product.repos.length === 1 ? `/projects/${repo}/plan` : `/products/${slug}#open-plans`,
       },
       { more: true },
     ),

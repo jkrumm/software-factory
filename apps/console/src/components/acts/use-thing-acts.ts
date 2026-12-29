@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { type Act, changeActs, chatActs, productActs } from '@/lib/acts'
-import { chatTargetOf, keyOfProduct, productAt, stoppedOf, switchActs } from '@/lib/product'
+import { chatTargetOf, productAt, stoppedOf, switchActs } from '@/lib/product'
 import type { ThingRef } from '@/lib/thing'
 import { useIssue } from '@/queries/detail'
 import { queueQuery } from '@/queries/now'
-import { useProduct, useProductsLive } from '@/queries/products'
+import { useProductHeads } from '@/queries/products'
 import { useProjectIndex } from '@/queries/projects'
 import { agentOver } from '@/lib/agent'
 import { useEndedThreads, useThreads } from '@/queries/threads'
@@ -76,23 +76,23 @@ function useChatActs(thread: number | null): ThingActs {
 }
 
 function useProductActs(slug: string | null): ThingActs {
-  // nothing of a product is read where none is asked about: Find asks on every page, closed too
-  const live = useProductsLive(slug !== null)
+  // nothing of a product is read where none is asked about: Find asks on every page, closed too. The heads hold every
+  // product that has a page
+  const heads = useProductHeads(slug !== null)
   const threads = useThreads()
   const index = useProjectIndex(slug !== null)
-  const listed = live.data && slug !== null ? productAt(live.data.products, slug) : undefined
-  // only for his pin; its page reads the same
-  const page = useProduct(listed ? keyOfProduct(listed) : '', listed !== undefined)
   if (slug === null) return READING
-  if (!live.data || !threads.data || !index.data)
-    return live.isError || threads.isError || index.isError ? FAILED : READING
-  const product = productAt(live.data.products, slug)
+  if (!heads.data || !threads.data || !index.data)
+    return heads.isError || threads.isError || index.isError ? FAILED : READING
+  const product = productAt(
+    heads.data.products.map((one) => ({ ...one, product: one.name })),
+    slug,
+  )
   if (!product) return FAILED
-  const repos = product.repos.map((one) => one.repo)
+  const { repos } = product
   const stopped = stoppedOf(repos, new Map(index.data.projects.map((one) => [one.name, one.queue] as const)))
   const target = chatTargetOf(threads.data.on, product.product)
   const texts = switchActs(product.product, stopped)
-  if (page.data === undefined && !page.isError) return READING
   return {
     name: product.product,
     failed: false,
@@ -104,7 +104,7 @@ function useProductActs(slug: string | null): ThingActs {
       goOn: texts.find((act) => act.label === 'Go on')?.text ?? null,
       stopCommand: texts.find((act) => act.label === 'Stop all work here')?.command ?? null,
       goOnCommand: texts.find((act) => act.label === 'Go on')?.command ?? null,
-      pinned: page.data?.pinned ?? null,
+      pinned: product.pinned,
       repos,
       installed: installed(),
     }),
