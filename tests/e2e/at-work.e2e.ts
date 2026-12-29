@@ -61,7 +61,7 @@ test('arrows walk from square to square, and Enter opens the change in a panel',
 test('a station opens the list filtered to it, the filter is in the address, the longest first', async ({ page }) => {
   await open(page, { stations: { building: 2, landing: 3 } })
   await station(page, 'landing').getByRole('link', { name: 'Landing', exact: true }).click()
-  await expect(page).toHaveURL(/\/at-work\?station=landing$/)
+  await expect(page).toHaveURL(/\/work\/at-work\?station=landing$/)
   await expect(rows(page)).toHaveCount(3)
   const here = await page.locator('main tbody tr').allInnerTexts()
   expect(here.join(' ')).toMatch(/21 min, usually 6 min[\s\S]*14 min[\s\S]*7 min/)
@@ -74,7 +74,7 @@ test('the list groups by station in the belt order, folds what waits, and Back r
 }) => {
   await page.setViewportSize({ width: 1280, height: 640 })
   // the longest of all stands at landing: the groups still follow the belt
-  await open(page, { stations: { landing: 31, building: 12 }, aside: 2 }, false, '/at-work')
+  await open(page, { stations: { landing: 31, building: 12 }, aside: 2 }, false, '/work/at-work')
   await expect(rows(page)).toHaveCount(43)
   const text = await page.locator('main tbody').innerText()
   expect(text.indexOf('A change at building')).toBeLessThan(text.indexOf('A change at landing'))

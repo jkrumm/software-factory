@@ -127,7 +127,7 @@ function Body({ view, open }: { view: WeekView; open: (id: string) => void }) {
           <div data-testid="week-total" className="flex min-w-0 justify-between gap-3 py-1 font-medium">
             <span>{view.since}</span>
             <Link
-              to="/shipped"
+              to="/results"
               search={view.counted}
               className="inline-flex min-h-6 items-center rounded-sm tabular-nums underline focus-ring"
             >

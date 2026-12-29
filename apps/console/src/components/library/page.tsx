@@ -1,20 +1,22 @@
 import { PageBox } from '@/components/talk/page-box'
 import type { ArtifactSearch, LibraryDocument, LibraryModel, LibraryPlan } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
+import { filter, filters } from 'basalt-ui/controls'
 import { Heading, QueryState, Section } from 'basalt-ui/page'
 import { Card } from 'basalt-ui/ui/card'
 import { Status } from 'basalt-ui/ui/status'
 import { useState, type ReactNode } from 'react'
 import { Fold } from '@/components/kit/fold'
 import { Skeleton } from '@/components/kit/skeleton'
-import { DocumentLink, DocumentRows, PlanBlock, PlanName, ROW_FOCUS } from '@/components/library/row'
-import { Answer, LINK_TAB, linkTabs, Page, PageHead } from '@/components/page'
+import { DocumentLink, DocumentRows, PlanBlock, PlanName } from '@/components/library/row'
+import { Answer, Page, PageHead } from '@/components/page'
+import { viewTabs } from '@/components/views'
 import { libraryAnswer } from '@/lib/answers'
 import { ageWords } from '@/lib/age'
 import { libraryFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { commentWords, measuredOf, plainDays, plainSentence, planStateWords, shelvesOf, whenWords } from '@/lib/library'
+import { pick } from '@/lib/pick-control'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { SEARCH_MIN, useDocumentSearch, useLibrary, usePastDocuments } from '@/queries/library'
 
@@ -49,23 +51,6 @@ function Unfold({
     </Fold>
   )
 }
-
-/** The products as the tool row's tabs, each an address. */
-const productTabs = (products: readonly string[], chosen: string) =>
-  linkTabs(
-    'Products',
-    ['', ...products].map((product) => (
-      <Link
-        key={product}
-        to="/library"
-        {...libraryFilters.field.product.link(product)}
-        aria-current={product === chosen ? 'true' : undefined}
-        className={LINK_TAB}
-      >
-        {product || 'All products'}
-      </Link>
-    )),
-  )
 
 function OpenAgain({ documents, now }: { documents: readonly LibraryDocument[]; now: number }) {
   return (
@@ -341,7 +326,20 @@ export function LibraryPage() {
       <PageHead
         title="Documents"
         tools={{
-          ...(model ? { tabs: productTabs(model.products, product) } : {}),
+          tabs: viewTabs('/documents'),
+          ...(model
+            ? {
+                controls: filters([
+                  filter(libraryFilters.field.product, 'Product', {
+                    as: pick,
+                    options: [
+                      { value: '', label: 'All products' },
+                      ...model.products.map((name) => ({ value: name, label: name })),
+                    ],
+                  }),
+                ]),
+              }
+            : {}),
           search: { state: libraryFilters.field.q, label: 'Find in every document' },
         }}
       >
@@ -368,14 +366,6 @@ export function LibraryPage() {
         ) : (
           <Skeleton height={400} width="100%" />
         )}
-        <p className="pt-2 text-sm text-muted-foreground">
-          <Link
-            to="/reading"
-            className={`${ROW_FOCUS} inline-flex min-h-6 items-center underline pointer-coarse:min-h-11`}
-          >
-            The list of every artifact and collection
-          </Link>
-        </p>
       </div>
       <PageBox hint="Ask about any document" about={product ? `Documents of ${product}` : 'Documents'} of={product} />
     </Page>

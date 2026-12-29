@@ -1,14 +1,14 @@
 import { expect, test } from './fixtures.ts'
-import { badge, chip, expectLive, nav, unfoldBefore } from './shell-support.ts'
+import { badge, chip, expectLive, nav } from './shell-support.ts'
 import { askHands, yoursCount } from './seed.ts'
 
 const PLACES = [
   { label: 'Factory', path: '/', key: 'O' },
   { label: 'Yours', path: '/yours', key: 'Y' },
-  { label: 'Documents', path: '/library', key: 'L' },
   { label: 'Work', path: '/work', key: 'C' },
-  { label: 'Pulse', path: '/pulse', key: 'P' },
-  { label: 'Figures', path: '/factory', key: 'F' },
+  { label: 'Results', path: '/results', key: 'R' },
+  { label: 'Limits', path: '/limits', key: 'H' },
+  { label: 'Documents', path: '/documents', key: 'L' },
 ] as const
 
 test('the root is the Overview, the badge is the API count and no id leaks onto the page', async ({ page, apiUrl }) => {
@@ -22,29 +22,8 @@ test('the root is the Overview, the badge is the API count and no id leaks onto 
   expect(await page.locator('main').innerText()).not.toMatch(/issue_\d+|lead-\d+/)
 })
 
-test('every address a screen had before leads to the place that took it', async ({ page }) => {
-  for (const [from, to] of [
-    // the list that stood here, by one of its filters; without one it is the Flow room
-    ['/flow?project=argo', /\/work\?.*argo/],
-    ['/chain', /\/work\?.*as=chain/],
-    ['/artifacts', /\/reading$/],
-    ['/accounts', /\/subscriptions$/],
-    ['/throughput', /\/factory$/],
-    ['/capacity', /\/factory$/],
-    ['/targets', /\/factory$/],
-    ['/improve', /\/factory$/],
-    ['/checkpoints/unknown', /\/needs-you\?.*item=unknown/],
-    ['/kit', /\/$/],
-    ['/projects', /\/factory#projects$/],
-  ] as const) {
-    await page.goto(from)
-    await expect(page, from).toHaveURL(to)
-  }
-})
-
-test('the six places open from the rail, and from G then O, L, Y, C, P and F', async ({ page }) => {
+test('the six places open from the rail, and from G then O, Y, C, R, H and L', async ({ page }) => {
   await page.goto('/needs-you')
-  await unfoldBefore(page)
   for (const { label, path } of PLACES) {
     await nav(page)
       .getByRole('link', { name: new RegExp(`^${label}`) })

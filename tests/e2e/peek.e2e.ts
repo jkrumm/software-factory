@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
-import { unfoldBefore } from './shell-support.ts'
 
 /**
  * The peek (Issue 664): a plain click on a link to an Issue or an artifact opens it in a right-side panel over the page,
@@ -143,7 +142,6 @@ test('on the Issue page itself a link goes to the page, no peek opens', async ({
 
 test('from the chain view, a node opens the Issue in the peek; closing it is a step back', async ({ page }) => {
   await page.goto('/needs-you')
-  await unfoldBefore(page)
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Work/ }).click()
   await page.getByRole('tab', { name: 'Chain' }).click()
   const node = page.locator('[data-slot="chain-node"][data-id^="issue_"]').first()

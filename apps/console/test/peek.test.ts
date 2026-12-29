@@ -40,7 +40,7 @@ test('a link to an Issue or an artifact stands for a peek, any other does not', 
     revision: 3,
   })
   expect(peekTarget('/artifacts/x', new URLSearchParams('revision=2&compare=1'))).toBeNull()
-  for (const path of ['/flow', '/issues', '/issues/12/extra', '/chain', '/needs-you', '/']) {
+  for (const path of ['/work/flow', '/issues', '/issues/12/extra', '/needs-you', '/']) {
     expect(peekTarget(path, none)).toBeNull()
   }
 })

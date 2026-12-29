@@ -323,7 +323,7 @@ test('the old addresses redirect with their filters', async ({ page }) => {
     'true',
   )
   await page.goto('/accounts?lane=interactive')
-  await expect(page).toHaveURL(/\/subscriptions/)
+  await expect(page).toHaveURL(/\/limits\/subscriptions/)
   await page.goto('/improve?days=30')
   await expect(page).toHaveURL(/\/factory\?days=30d$/)
   await page.goto('/capacity?hours=336&lane=bulk')

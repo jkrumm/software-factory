@@ -1,21 +1,23 @@
 import { ColumnsIcon } from '@phosphor-icons/react'
-import { Link, useNavigate, useRouter } from '@tanstack/react-router'
+import { useNavigate, useRouter } from '@tanstack/react-router'
 import type { ControlsSlot } from 'basalt-ui/controls'
 import { useHotkey } from 'basalt-ui/shell'
-import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { type ReactNode, use } from 'react'
 import { useHours } from '@/components/overview/hours'
-import { LINK_TAB, linkTabs, PageHead } from '@/components/page'
+import { PageHead } from '@/components/page'
+import { viewTabs } from '@/components/views'
 import { besideAddress, pageAt, roomSearch } from '@/lib/beside'
 import { PaneContext } from '@/lib/pane'
-import { type Room, ROOMS } from '@/lib/rooms'
+import type { Room } from '@/lib/rooms'
+import { viewTitle } from '@/lib/views'
 import { lastChat } from '@/lib/about'
 import type { Reading } from '@/lib/sealed'
 import { useScreenReading } from '@/lib/screen-reading'
 
 /**
- * A room's head: its answer, then the tool row with the names of all rooms, this one marked, and at the right its filters and
- * "Beside a chat". Beside a chat the chat's tabs name the room, so only its answer and filters stand in the pane.
+ * A room's head: its answer, then the tool row with the views of its place, this one marked (the Overview has none; the kept
+ * hour goes along to them and ends at the edge of the place), and at
+ * the right its filters and "Beside a chat". Beside a chat the chat's tabs name the room, so only its answer and filters stand in the pane.
  */
 export function RoomHead({
   here,
@@ -40,25 +42,13 @@ export function RoomHead({
   const [hours] = useHours()
   useScreenReading(reading)
   const toChat = useToChat(here, use(PaneContext) === null)
-  const carried = at || hours ? { ...(at ? { at } : {}), ...hours } : null
-  const names = ROOMS.map((room) => (
-    <Tooltip key={room.id} label={room.sentence}>
-      <Link
-        to={room.to}
-        {...(carried ? { search: carried as never } : {})}
-        aria-current={room.id === here.id ? 'page' : undefined}
-        className={LINK_TAB}
-      >
-        {room.name}
-      </Link>
-    </Tooltip>
-  ))
+  const carried = at || hours ? { ...(at ? { at } : {}), ...hours } : undefined
   return (
     <>
       <PageHead
-        title={here.name}
+        title={viewTitle(here.to, here.name)}
         tools={{
-          tabs: linkTabs('Rooms', names),
+          ...(here.to === '/' ? {} : { tabs: viewTabs(here.to, carried) }),
           ...(controls ? { controls } : {}),
           actions: [{ id: 'beside', label: 'Beside a chat', icon: ColumnsIcon, onClick: toChat }],
         }}

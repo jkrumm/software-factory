@@ -193,13 +193,13 @@ function foundGroups(query: string, found: Found, names: ReadonlyMap<string, str
     id: `unread-${kind}`,
     title: kind === 'chat' ? 'The chat search does not answer' : 'Find does not answer',
     icon: WarningIcon,
-    to: navTarget(linkOptions({ to: kind === 'chat' ? '/chats' : '/library' })),
+    to: navTarget(linkOptions({ to: kind === 'chat' ? '/chats' : '/documents' })),
   }))
   const all: PaletteRow = {
     id: 'all-results',
     title: 'All documents with these words',
     icon: ArrowRightIcon,
-    to: navTarget(linkOptions({ to: '/library', ...libraryFilters.field.q.link(query) })),
+    to: navTarget(linkOptions({ to: '/documents', ...libraryFilters.field.q.link(query) })),
   }
   return [
     { label: 'Not read', rows: away },

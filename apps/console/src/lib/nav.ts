@@ -1,6 +1,8 @@
 import {
+  ChartBarIcon,
   ChatsIcon,
   CpuIcon,
+  CreditCardIcon,
   DesktopIcon,
   FactoryIcon,
   FileTextIcon,
@@ -14,20 +16,22 @@ import {
 } from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
 import { defineNav } from 'basalt-ui/router'
-import { ROOMS } from './rooms.ts'
 import { SCREENS, type ScreenTarget } from './screens.ts'
+import { type Place, placeAt } from './views.ts'
 
 const ICON = {
   '/': FactoryIcon,
-  '/library': FileTextIcon,
   '/yours': LightningIcon,
   '/work': GraphIcon,
+  '/results': ChartBarIcon,
+  '/limits': GaugeIcon,
+  '/documents': FileTextIcon,
   '/pulse': SquaresFourIcon,
   '/factory': CpuIcon,
-  '/subscriptions': GaugeIcon,
-  '/impact': TargetIcon,
+  '/limits/subscriptions': CreditCardIcon,
+  '/results/impact': TargetIcon,
   '/chats': ChatsIcon,
-  '/machines': DesktopIcon,
+  '/limits/machines': DesktopIcon,
 } as const satisfies Record<ScreenTarget, Icon>
 
 /** The screens of `screens.ts` with their icons, in their order. */
@@ -40,11 +44,17 @@ const label = (to: ScreenTarget): string => {
   return screen.label
 }
 
+/** A place's row is lit on each of its views and the pages under them. */
+const inPlace =
+  (id: Place['id']) =>
+  ({ pathname }: { pathname: string }) =>
+    placeAt(pathname)?.id === id
+
 /**
- * The places, then under "Before" (folded) the pages that are replaced or go. Chats and Find are places of the phone's
- * bar alone (the wide rail lists the chats and has its own Find), so the shell hides them there. What the bar has no
- * room for, a phone reaches through Find. A project's page is reached from a chat's product,
- * the Figures page's Projects section, the roadmap and the palette. The ids are the keys of the shell's badges.
+ * The places, one group. Chats and Find are places of the phone's bar alone (the wide rail lists the chats and has its own
+ * Find), so the shell hides them there. What the bar has no room for, a phone reaches through Find. A place's views are
+ * the tabs of its pages (`views.ts`). A project's page is reached from a chat's product, the Figures page's Projects
+ * section, the roadmap and the palette. The ids are the keys of the shell's badges.
  */
 export const NAV = defineNav({
   sections: [
@@ -58,9 +68,6 @@ export const NAV = defineNav({
           icon: ICON['/'],
           mobile: 'slot',
           link: linkOptions({ to: '/' }),
-          // a room opens inside Factory, at its own address
-          activeWhen: ({ pathname }: { pathname: string }) =>
-            pathname === '/at-work' || ROOMS.some((room) => room.to === pathname),
         },
         {
           id: 'yours',
@@ -70,13 +77,32 @@ export const NAV = defineNav({
           link: linkOptions({ to: '/yours' }),
         },
         {
-          id: 'library',
-          label: label('/library'),
-          icon: ICON['/library'],
-          link: linkOptions({ to: '/library' }),
-          // a document, a collection and the list of them all are documents too, at their own addresses
-          activeWhen: ({ pathname }: { pathname: string }) =>
-            pathname.startsWith('/library') || pathname.startsWith('/reading') || pathname.startsWith('/artifacts'),
+          id: 'work',
+          label: label('/work'),
+          icon: ICON['/work'],
+          link: linkOptions({ to: '/work' }),
+          activeWhen: inPlace('work'),
+        },
+        {
+          id: 'results',
+          label: label('/results'),
+          icon: ICON['/results'],
+          link: linkOptions({ to: '/results' }),
+          activeWhen: inPlace('results'),
+        },
+        {
+          id: 'limits',
+          label: label('/limits'),
+          icon: ICON['/limits'],
+          link: linkOptions({ to: '/limits' }),
+          activeWhen: inPlace('limits'),
+        },
+        {
+          id: 'documents',
+          label: label('/documents'),
+          icon: ICON['/documents'],
+          link: linkOptions({ to: '/documents' }),
+          activeWhen: inPlace('documents'),
         },
         {
           id: 'chats',
@@ -86,17 +112,6 @@ export const NAV = defineNav({
           link: linkOptions({ to: '/chats' }),
         },
         { id: 'find', label: 'Find', icon: MagnifyingGlassIcon, mobile: 'slot', link: linkOptions({ to: '/find' }) },
-      ],
-    },
-    {
-      id: 'before',
-      label: 'Before',
-      collapsible: true,
-      defaultCollapsed: true,
-      items: [
-        { id: 'work', label: label('/work'), icon: ICON['/work'], link: linkOptions({ to: '/work' }) },
-        { id: 'pulse', label: label('/pulse'), icon: ICON['/pulse'], link: linkOptions({ to: '/pulse' }) },
-        { id: 'figures', label: label('/factory'), icon: ICON['/factory'], link: linkOptions({ to: '/factory' }) },
       ],
     },
   ],

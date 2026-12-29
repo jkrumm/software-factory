@@ -1,6 +1,6 @@
 # Flow
 
-The room that shows the factory as one machine (`/flow`, `components/overview/flow.tsx`, words and geometry in `lib/flow-room.ts`).
+The room that shows the factory as one machine (`/work/flow`, `components/overview/flow.tsx`, words and geometry in `lib/flow-room.ts`).
 The names and the look of all rooms are in `apps/console/DESIGN.md` "The Overview and its rooms".
 
 **Who and question.** The owner, and someone he shows the factory to for the first time: how does work get from a wish to

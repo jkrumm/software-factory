@@ -140,7 +140,7 @@ function PanelBody({ id }: { id: string }) {
       <ChangeAnswer reading={reading} id={id} />
       <ChangeById reading={reading} id={id} />
       <Link
-        to="/changes/$id"
+        to="/results/changes/$id"
         params={{ id }}
         className="rounded-sm text-sm text-muted-foreground focus-ring underline pointer-coarse:min-h-11"
       >

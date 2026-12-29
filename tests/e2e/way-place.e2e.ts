@@ -24,10 +24,10 @@ async function serveMacbook(page: Page, over: Parameters<typeof macbookFixture>[
 test('the mini says how full it is, what runs, what waits and why, and the repair of a check', async ({ page }) => {
   await servePlaces(page)
   await serveMachines(page)
-  await page.goto('/machines')
+  await page.goto('/limits/machines')
   await page.getByTestId('place-mini').getByRole('link', { name: 'Mini' }).click()
-  await expect(page).toHaveURL(/\/machines\/mini/)
-  await expect(page.getByRole('navigation', { name: 'Rooms' }).locator('[aria-current="page"]')).toHaveText('Machines')
+  await expect(page).toHaveURL(/\/limits\/machines\/mini/)
+  await expect(page.getByRole('navigation', { name: 'Limits' }).locator('[aria-current="page"]')).toHaveText('Machines')
   const head = page.getByTestId('page-head')
   await expect(head).toContainText('92 %')
   await expect(head).toContainText(/full for 5 hours of the last 24/i)
@@ -41,7 +41,7 @@ test('the mini says how full it is, what runs, what waits and why, and the repai
 test('the MacBook is switched from the page, and Undo sets the mode it was', async ({ page }) => {
   await servePlaces(page)
   const posted = await serveMacbook(page)
-  await page.goto('/machines/macbook')
+  await page.goto('/limits/machines/macbook')
   const panel = page.getByTestId('macbook-switch')
   await expect(panel).toContainText('Automatic decides for now: it offers 4 places.')
   await panel.getByRole('button', { name: 'Off' }).click()
@@ -60,7 +60,7 @@ test('a MacBook away says since when and takes no switch', async ({ page }) => {
     offered: null,
     since: new Date(Date.now() - 3 * 3_600_000).toISOString(),
   })
-  await page.goto('/machines/macbook')
+  await page.goto('/limits/machines/macbook')
   const panel = page.getByTestId('macbook-switch')
   await expect(panel).toContainText('Not reachable since')
   await expect(panel.getByRole('button', { name: 'On' })).toBeDisabled()
@@ -72,7 +72,7 @@ test("GitHub's reads say who used them and when the next hour starts", async ({ 
     const answer = await route.fetch()
     await route.fulfill({ json: { ...((await answer.json()) as object), github: githubFixture() } })
   })
-  await page.goto('/machines/github-reads')
+  await page.goto('/limits/machines/github-reads')
   const callers = page.getByTestId('github-callers')
   await expect(callers).toContainText('The next hour starts in')
   await expect(callers.getByRole('listitem').first()).toContainText('merge wait')
@@ -84,7 +84,7 @@ test.describe('on a phone', () => {
   test('the head, the switch and what runs stand first, and nothing is wider than the screen', async ({ page }) => {
     await servePlaces(page)
     await serveMacbook(page)
-    await page.goto('/machines/macbook')
+    await page.goto('/limits/machines/macbook')
     await expect(page.getByTestId('macbook-switch')).toBeInViewport()
     await expect(page.getByRole('heading', { name: 'Runs now' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Load, last 24 hours' })).toBeVisible()

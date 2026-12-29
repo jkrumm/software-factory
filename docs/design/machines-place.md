@@ -1,4 +1,4 @@
-# One place of the Machines room (`/machines/<place>`)
+# One place of the Machines room (`/limits/machines/<place>`)
 
 Who and what: the owner, asking whether a place is used and whether it may do more.
 

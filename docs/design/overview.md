@@ -9,14 +9,14 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and under it
   the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Held back by the
   merge line" with one sentence saying what that means (what the factory does about it stands in a line of its own); "Nothing holds it back. It has no
-  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/look`, and never change under a pointer.
+  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results/look`, and never change under a pointer.
 - Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an
   offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock runs on
   past now for a third of its window with a dashed rule per date, those within half an hour sharing one; amber only where he
   is needed. No name stands on the chart, so none lies over a bar: the line under it names the next two dates he would plan
   around (subscriptions, offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption).
 - Head and tool row: the shared ones (`apps/console/DESIGN.md` "Head", "Tool row"). What needs him today stands in the facts with its act at the head's right end; "Back to now" is an act there too.
-- Rooms, the tabs of the tool row: Overview, Bottleneck (`docs/design/bottleneck.md`), Subscriptions, Queued (`docs/design/queue.md`), Flow (`docs/design/flow.md`), Machines (`machines.md`), Delivery (`docs/design/delivery.md`) and Impact (`impact.md`); each later one joins with its row (`lib/rooms.ts`).
+- Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Queued (`docs/design/queue.md`) and Flow (`docs/design/flow.md`) of Work, Delivery (`docs/design/delivery.md`) and Impact (`impact.md`) of Results. The Overview has no tabs: its figures lead to them.
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
 - Products: who shipped on which hour, one row each, under the clock; what is at work and queued for each, and how long it lasts.
@@ -71,7 +71,7 @@ list without bars. All figures come from `undertakings` of `GET /v1/now` (`read/
 
 **Window and hour.** Day by the hour, 7 days by 3 hours, 30 days by the day (`?window=`), in the page bar because it governs
 Shipped and the clock. A bucket opened on the clock stands in the address (`?at=2026-12-26T09:00Z`) and its three figures
-in the line under the clock; a link to an hour the window does not hold says so. A click on a bar of Shipped opens its changes instead (`/shipped`,
+in the line under the clock; a link to an hour the window does not hold says so. A click on a bar of Shipped opens its changes instead (`/results`,
 `docs/design/shipped.md`); Enter and the other panes keep the hour open, which then links to them, as a product's 24 h
 figure links to its own.
 
@@ -100,7 +100,7 @@ Between the sentence and the clock: **Queued** (can start, cannot yet), **Buildi
 - Head and belt count the agents from one answer (`GET /v1/at-work`); where one of the two answers is old both turn grey. The
   belt stacks as lines in a narrow column.
 
-## The list (`/at-work`)
+## The list (`/work/at-work`)
 
 Question: where do the agents stand, and which one stays too long? Behind the belt. Rows: an agent. Columns: what is being
 built, product, station, at this station, in all, usually. Grouped by station in the belt's order, the longest at its station
@@ -136,7 +136,7 @@ number on its own line under them. Where the plot is narrower than 400 px the or
 the numbers on one line. Points that would overlap, or neighbours of more than nine, become one square with their count, in the tone of the worst
 verdict among them. By touch a point is drawn 24 px
 in a 44 px target, points stand at least a target apart, so more of them merge, and the orders' line sits a target lower. A number opens the panel beside the clock; its page is
-`/changes/<id>` (`act-<n>`, `loop-<n>`) and `/changes` lists them all. An order that stands has its Undo on its panel and page, not on the list; for a lent place it reads "Stop lending", since the agent on it finishes. On a phone the
+`/results/changes/<id>` (`act-<n>`, `loop-<n>`) and `/results/changes` lists them all. An order that stands has its Undo on its panel and page, not on the list; for a lent place it reads "Stop lending", since the agent on it finishes. On a phone the
 numbers are the list "Changed on the machine".
 
 **Later rows.** A product's own page, a product's own page, the marks on the band, the limit's room, "Take it back" through
@@ -152,7 +152,8 @@ buckets. The question is then "what went on in these hours". The head, the three
 column are of the stretch: `GET /v1/now?from=&to=` counts what shipped in it and takes queued and at work as their means,
 said with "about"; the belt and the meters, known only of now, are not drawn; the right column (`components/overview/stretch.tsx`) lists what shipped, what broke and what was changed
 on the machine, in place of what is of now. The clock stays the window's. Esc, a click beside the
-stretch, "Back to now" and Back end it, and a room opened from here keeps it.
+stretch, "Back to now" and Back end it. It is the Overview's alone: a place pressed in the rail opens on now, and Back from there
+brings the stretch again.
 
 ## Ask about it, and the writing box
 

@@ -3,13 +3,14 @@ import { Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Skeleton } from '@/components/kit/skeleton'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { viewTabs } from '@/components/views'
 import { LookCards, useKept } from '@/components/yours/look-at'
 import { lookAnswer } from '@/lib/answers'
 import { useAwaySince } from '@/lib/away'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { useLookAtQuery } from '@/queries/look-at'
 
-export const Route = createFileRoute('/look')({ component: Look })
+export const Route = createFileRoute('/results/look')({ component: Look })
 
 /** Everything that is new, newest first, and below it what he looked at in the last seven days. */
 function Look() {
@@ -27,7 +28,7 @@ function Look() {
 
   return (
     <Page>
-      <PageHead title="Look at">
+      <PageHead title="Look at" tools={{ tabs: viewTabs('/results/look') }}>
         <Answer
           loading={!model && screen !== 'failed' && !note}
           sentence={said?.sentence ?? 'Look at'}
@@ -67,7 +68,7 @@ function Look() {
           ) : null}
           <p className="text-sm text-muted-foreground">
             Every other document is in{' '}
-            <Link to="/library" className="underline underline-offset-4">
+            <Link to="/documents" className="underline underline-offset-4">
               Documents
             </Link>
             .

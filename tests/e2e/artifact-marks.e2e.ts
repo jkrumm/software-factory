@@ -438,7 +438,7 @@ test.describe('on a phone', () => {
   test('in the peek, Escape closes the card from below and leaves the panel', async ({ page, apiUrl }) => {
     const id = await file(apiUrl, 'Night run, peek', `${PLAN}\n\n${unique()}`, 'markdown')
     await mark(apiUrl, id, MARKS.slice(0, 1))
-    await page.goto(`/reading?peek=artifacts/${id}`)
+    await page.goto(`/documents/reading?peek=artifacts/${id}`)
     await page.getByRole('button', { name: 'Comment 1', exact: true }).tap()
     const sheet = page.getByRole('dialog', { name: 'Comment', exact: true })
     await expect(sheet).toBeVisible()

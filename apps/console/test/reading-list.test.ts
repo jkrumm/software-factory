@@ -215,7 +215,7 @@ describe('addresses and keys', () => {
   test('an address names the item it opens', () => {
     expect(keyOfPath('/artifacts/a1')).toBe('a:a1')
     expect(keyOfPath('/artifacts/collections/c1')).toBe('c:c1')
-    expect(keyOfPath('/reading')).toBeNull()
+    expect(keyOfPath('/documents/reading')).toBeNull()
     expect(keyOfPath('/projects/argo/plan')).toBeNull()
   })
 

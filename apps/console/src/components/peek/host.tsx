@@ -9,7 +9,7 @@ import { isField, popupOpen } from '@/lib/shortcuts'
 const PeekContent = lazy(() => import('./content'))
 
 // an Issue's page, an artifact's and Reading, where a document opens beside the list
-const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/|reading(\/|$))/
+const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/|documents\/reading(\/|$))/
 
 const labelOf = (peek: Peek): string => {
   if (peek.kind === 'need') return 'Needs you'

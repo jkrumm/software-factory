@@ -5,7 +5,7 @@ import { serveNow } from './now-fixture.ts'
 import type { SeededHistory } from './seed-history.ts'
 import { serveShipped, shippedFixture } from './shipped-fixture.ts'
 
-/** The list behind "shipped" (`/shipped`): its sum, its order, what folds, a gone picture and the second page. */
+/** The list behind "shipped" (`/results`): its sum, its order, what folds, a gone picture and the second page. */
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
@@ -15,7 +15,7 @@ test('"shipped" on the Overview opens the list it counted', async ({ page, apiUr
   const figure = page.locator('[data-part="shipped"]').getByRole('link')
   const count = await figure.innerText()
   await figure.click()
-  await expect(page).toHaveURL(/\/shipped/)
+  await expect(page).toHaveURL(/\/results/)
   await expect(page.getByTestId('shipped-total')).toHaveText(`${count} shipped`)
   const now = await api<NowModel>(apiUrl, '/v1/now')
   const listed = await api<ShippedModel>(apiUrl, '/v1/shipped')
@@ -26,7 +26,7 @@ test('what a person can see comes first, no word said has its own group, nobody 
   page,
 }) => {
   await serveShipped(page, { gone: ['issue_9000'] })
-  await page.goto('/shipped')
+  await page.goto('/results')
   await expect(page.getByRole('main').getByRole('heading', { level: 2 })).toHaveText([
     /\d+ shipped/,
     /Others can see it/,
@@ -51,7 +51,7 @@ test('a line opens the change in the panel, and the address is a link of its own
       return { ...all, lines: first ? [{ ...first, issue: rich, look: 'https://example.com/look' }] : [] }
     },
   })
-  await page.goto('/shipped')
+  await page.goto('/results')
   const title = 'The room link shows who is still voting'
   await page.context().route('https://example.com/**', (route) => route.fulfill({ body: 'ok' }))
   const opened = page.waitForEvent('popup')
@@ -62,7 +62,7 @@ test('a line opens the change in the panel, and the address is a link of its own
 })
 
 test('an hour with none says so, and the whole window is one click away', async ({ page }) => {
-  await page.goto('/shipped?from=2026-01-01T09:00:00.000Z&to=2026-01-01T10:00:00.000Z')
+  await page.goto('/results?from=2026-01-01T09:00:00.000Z&to=2026-01-01T10:00:00.000Z')
   await serveShipped(page, {
     model: (search) =>
       search.get('to')
@@ -85,7 +85,7 @@ test('the second page stands under the first', async ({ page }) => {
         : { ...all, lines: all.lines.slice(0, 2), next: 'others|1|issue_1' }
     },
   })
-  await page.goto('/shipped')
+  await page.goto('/results')
   const rows = page.getByRole('main').getByRole('listitem')
   await expect(rows).toHaveCount(2)
   await page.getByRole('button', { name: 'Show more' }).click()
@@ -102,7 +102,7 @@ test("a product's count on the Overview opens its list", async ({ page }) => {
     .first()
     .getByRole('link', { name: /shipped in 24 hours by/ })
   await count.click()
-  await expect(page).toHaveURL(/\/shipped\?.*product=/)
+  await expect(page).toHaveURL(/\/results\?.*product=/)
   // a step of history: Back is the Overview
   await page.goBack()
   await expect(page.getByTestId('overview-products')).toBeVisible()
@@ -116,5 +116,5 @@ test('a bar of the clock opens what it counted', async ({ page }) => {
   const box = await chart.boundingBox()
   if (!box) throw new Error('the clock is not drawn')
   await chart.click({ position: { x: box.width / 2, y: box.height - 30 } })
-  await expect(page).toHaveURL(/\/shipped\?.*from=/)
+  await expect(page).toHaveURL(/\/results\?.*from=/)
 })

@@ -352,7 +352,7 @@ export function DeliveryRoom() {
             {(title, { old }) => (
               <p data-testid="way-where" className={cn('text-sm', old && 'text-muted-foreground')}>
                 <span className="text-muted-foreground">Where it runs: </span>
-                <Link to="/machines" className="underline underline-offset-4 focus-ring">
+                <Link to="/limits/machines" className="underline underline-offset-4 focus-ring">
                   {title}
                 </Link>
               </p>

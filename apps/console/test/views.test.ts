@@ -1,0 +1,72 @@
+import { describe, expect, test } from 'bun:test'
+import { leadsTo } from '../src/lib/old-addresses.ts'
+import { ROOMS } from '../src/lib/rooms.ts'
+import { PLACES, placeAt, viewTitle } from '../src/lib/views.ts'
+
+const VIEWS = PLACES.flatMap((place) => place.views.map((view) => ({ ...view, place: place.id as string })))
+
+describe('the places and their views', () => {
+  test('a place keeps its own address for its first view, and no address is two views', () => {
+    for (const { id, views } of PLACES) expect(views[0].to as string).toBe(`/${id}`)
+    expect(new Set(VIEWS.map((view) => view.to)).size).toBe(VIEWS.length)
+  })
+
+  test('the header calls the first view by its place and the others by their name', () => {
+    expect([
+      viewTitle('/limits', 'Bottleneck'),
+      viewTitle('/limits/machines', 'Machines'),
+      viewTitle('/', 'Overview'),
+    ]).toEqual(['Limits', 'Machines', 'Overview'])
+  })
+
+  test('every room but the Overview is a view of a place', () => {
+    const outside = ROOMS.filter((room) => !VIEWS.some((view) => view.to === room.to)).map((room) => room.id)
+    expect(outside).toEqual(['overview'])
+  })
+
+  test('a page stands in the place of its view, a page under a view too', () => {
+    for (const { to, place } of VIEWS) expect(placeAt(to)?.id as string).toBe(place)
+    expect(placeAt('/limits/machines/mini')?.id).toBe('limits')
+    expect(placeAt('/results/changes/act-1')?.id).toBe('results')
+    expect(placeAt('/artifacts/x')?.id).toBe('documents')
+    expect([placeAt('/'), placeAt('/yours'), placeAt('/workshop'), placeAt('/chats/7/queue')]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ])
+  })
+})
+
+describe('an old address', () => {
+  test('leads on once, with its filters', () => {
+    for (const [from, search, to] of [
+      ['/queue', { product: 'Argo' }, '/work/queued'],
+      ['/shipped/', { window: '7d' }, '/results'],
+      ['/accounts', { account: 'me' }, '/limits/subscriptions'],
+      ['/capacity', { hours: '7d' }, '/factory'],
+      ['/machines/mini', { at: 'x' }, '/limits/machines/mini'],
+      ['/changes/act-1', {}, '/results/changes/act-1'],
+      ['/flow', { list: 'plans' }, '/work/flow'],
+    ] as const) {
+      expect(leadsTo(from, search)).toEqual({ to, search })
+      // no chain of redirects
+      expect(leadsTo(to, search)).toBeNull()
+    }
+  })
+
+  test('of the list that stood at /flow and of the chain leads to the List', () => {
+    expect(leadsTo('/flow', { state: 'closed', peek: 'issues/3' })).toEqual({
+      to: '/work',
+      search: { as: 'done', peek: 'issues/3' },
+    })
+    expect(leadsTo('/flow', { q: 'mail' })).toEqual({ to: '/', search: {} })
+    expect(leadsTo('/chain', { project: 'argo' })).toEqual({ to: '/work', search: { project: 'argo', as: 'chain' } })
+  })
+
+  test('is none of today, nor a word an object answers to', () => {
+    for (const { to } of VIEWS) expect(leadsTo(to, {})).toBeNull()
+    for (const path of ['/', '/yours', '/needs-you', '/issues/3', '/artifacts/x', '/projects/argo', '/constructor'])
+      expect(leadsTo(path, {})).toBeNull()
+  })
+})

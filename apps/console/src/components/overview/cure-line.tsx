@@ -37,7 +37,7 @@ function Line({ cure, old }: { cure: LimitNowReply['cure']; old: boolean }) {
           {cure !== 'none' && cure.state === 'next' && !old ? <Undo cure={cure} /> : null}
         </>
       )}
-      <Button size="sm" variant="ghost" render={<Link to="/bottleneck" />}>
+      <Button size="sm" variant="ghost" render={<Link to="/limits" />}>
         Why
       </Button>
     </div>

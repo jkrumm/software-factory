@@ -13,10 +13,10 @@ import type { Reading } from '@/lib/sealed'
 
 /** Where a station leads: the list filtered to it, or the page that holds what it counts. */
 export function stationLink(id: BeltStation) {
-  if (id === 'queued') return linkOptions({ to: '/queue' })
+  if (id === 'queued') return linkOptions({ to: '/work/queued' })
   if (id === 'shipped') return linkOptions(listOf({ window: '24h' }))
-  if (id === 'proving') return linkOptions({ to: '/at-work' })
-  return linkOptions({ to: '/at-work', search: { station: id } as never })
+  if (id === 'proving') return linkOptions({ to: '/work/at-work' })
+  return linkOptions({ to: '/work/at-work', search: { station: id } as never })
 }
 
 /** The stations whose number counts agents at work. */

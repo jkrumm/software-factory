@@ -11,6 +11,7 @@ import { readingAnswer } from '@/lib/answers'
 import { useReadingData } from '@/components/reading/data'
 import { OpenDocumentTabs } from '@/components/reading/document-tabs'
 import { ReadingTable } from '@/components/reading/table'
+import { viewTabs } from '@/components/views'
 import { markArtifactRead, markCollectionRead, pinCollection } from '@/lib/api'
 import { ARTIFACT_KINDS, kindCounts, projectCounts, projectsOfRows } from '@/lib/artifacts'
 import { readingFilters } from '@/lib/filters'
@@ -23,7 +24,7 @@ import { idOfKey, keyOfPath, readingListed, readingRows, rowsOfTab, searched } f
 import { stepIndex } from '@/lib/shortcuts'
 
 export const Route = createFileRoute('/_reading')({
-  /** `kind` shows one kind, `project` one project, `who` the tab (For you or Agent output) and `all` the pages the default view leaves out: `/reading?kind=report` is a linkable view. */
+  /** `kind` shows one kind, `project` one project, `who` whose (For you or Agent output) and `all` the pages the default view leaves out: `/documents/reading?kind=report` is a linkable view. */
   validateSearch: readingFilters.validateSearch,
   search: { middlewares: readingFilters.middlewares },
   component: Reading,
@@ -112,6 +113,13 @@ function Reading() {
   const kinds = kindCounts(listed, project)
   const projects = projectCounts(listed, kind)
   const controls = filters([
+    filter(readingFilters.field.who, 'Written for', {
+      // two choices are buttons, which draw no facet: the count stands in the words
+      options: [
+        { value: 'for-you' as const, label: `For you ${forYou}` },
+        { value: 'agent' as const, label: `Agent output ${everything.length - forYou}` },
+      ],
+    }),
     filter(readingFilters.field.kind, 'Kind', {
       options: [
         { value: '', label: 'All' },
@@ -186,11 +194,7 @@ function Reading() {
           title="Documents"
           tools={{
             controls,
-            tabs: {
-              state: readingFilters.field.who,
-              label: 'Reading',
-              badges: { 'for-you': { count: forYou }, agent: { count: everything.length - forYou } },
-            },
+            tabs: viewTabs('/documents/reading'),
             search: { state: readingFilters.field.q, label: 'Search titles' },
           }}
         >
@@ -212,7 +216,7 @@ function Reading() {
             onBack={() => {
               // from the Library, Back returns to the same row; else to where the document belongs
               if (fromLibrary) router.history.back()
-              else void navigate({ to: fromList ? '/reading' : '/library' })
+              else void navigate({ to: fromList ? '/documents/reading' : '/documents' })
             }}
             backLabel="Documents"
             scroll="panes"

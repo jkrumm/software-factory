@@ -69,21 +69,18 @@ test.describe('a room beside a chat', () => {
     const chat = await chatOf('Beside an hour')
     await page.goto(`/chats/${chat}`)
     await expect(box(page)).toBeVisible()
-    await page.goto('/bottleneck?at=2026-12-20T03')
+    await page.goto('/limits?at=2026-12-20T03')
     await page.getByRole('button', { name: 'Beside a chat' }).click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/bottleneck\\?.*at=2026-12-20T03`))
     await page.reload()
     await expect(room(page)).toContainText('The hour from')
-    await expect(page.getByRole('link', { name: 'Open alone' })).toHaveAttribute(
-      'href',
-      /\/bottleneck\?at=2026-12-20T03/,
-    )
+    await expect(page.getByRole('link', { name: 'Open alone' })).toHaveAttribute('href', /\/limits\?at=2026-12-20T03/)
     await room(page).getByRole('link', { name: 'Now' }).click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/bottleneck$`))
     await page.goBack()
     await expect(page).toHaveURL(/at=2026-12-20T03/)
     await page.goBack()
-    await expect(page).toHaveURL(/\/bottleneck\?at=2026-12-20T03$/)
+    await expect(page).toHaveURL(/\/limits\?at=2026-12-20T03$/)
   })
 
   test('a place of Machines opens in the room half, and alone at its own page', async ({ page }) => {
@@ -92,7 +89,7 @@ test.describe('a room beside a chat', () => {
     await room(page).getByRole('heading').getByRole('link').first().click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/machines/[^/?]+`))
     await expect(box(page)).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Open alone' })).toHaveAttribute('href', /^\/machines\/[^/?]+/)
+    await expect(page.getByRole('link', { name: 'Open alone' })).toHaveAttribute('href', /^\/limits\/machines\/[^/?]+/)
     await page.goBack()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}/machines$`))
     // from the place's own page it is that place that stands beside the chat

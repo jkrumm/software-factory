@@ -80,7 +80,7 @@ function Block({
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <Heading level={small ? 3 : 2}>
           <Link
-            to="/machines/$place"
+            to="/limits/machines/$place"
             params={{ place: placeAddress(block) }}
             search={at === '' ? {} : { at }}
             className="rounded-sm focus-ring hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center"

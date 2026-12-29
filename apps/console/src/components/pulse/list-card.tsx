@@ -19,7 +19,7 @@ export const LINE_DENSE = 'relative flex min-w-0 items-center gap-2 rounded-md p
 export const roomFor = (size: SizeClass): number => ({ compact: 5, medium: 3, expanded: 4 })[size]
 
 /** The line under a list that holds more than it shows. */
-export function MoreLink({ to, children }: { to: '/needs-you' | '/reading'; children: ReactNode }) {
+export function MoreLink({ to, children }: { to: '/needs-you'; children: ReactNode }) {
   return (
     <Link to={to} className={`${LINK} inline-flex min-h-6 items-center self-start px-2 text-sm underline`}>
       {children}

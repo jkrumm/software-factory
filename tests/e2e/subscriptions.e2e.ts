@@ -4,6 +4,7 @@ import type { AccountRow, AccountsView, ShortOrderBody, WeekSpendModel } from '@
 import { expect, suiteNow, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
+import { nav } from './shell-support.ts'
 import { TABLETS } from './touch.ts'
 
 const OUT = join(import.meta.dir, 'out', 'screenshots')
@@ -245,7 +246,7 @@ const places = (page: Page) => page.getByRole('list', { name: 'Who stops first' 
 
 test('the order is turned off and on again, and a moved word is taken back', async ({ page, apiUrl }) => {
   await serve(page, apiUrl)
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   const sentence = page.getByTestId('subscriptions-unused')
   await expect(sentence).toContainText('Research stops first, then building, you last.')
   const order = page.getByTestId('short-order')
@@ -278,7 +279,7 @@ test('the first time the order stopped something is one line with Undo', async (
     held: ['research'],
     first_stop: { at: new Date(suiteNow() - HOUR).toISOString(), held: ['research'] },
   })
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   await expect(page.getByTestId('short-order')).toContainText('Stopped now: research.')
   const news = page.getByTestId('subscriptions-news')
   await expect(news).toContainText(/so research stopped for the first time on \w+ \d+ \w+\./)
@@ -292,7 +293,7 @@ test('a full week is one bar with what nobody can name, and a small seat shows i
   apiUrl,
 }) => {
   await serve(page, apiUrl)
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   const spend = page.getByTestId('week-spend')
   await expect(spend).toContainText(/30 %\s*Not known/)
   await expect(spend).toContainText(/6 %\s*Expired unused/)
@@ -315,7 +316,7 @@ test('a full week is one bar with what nobody can name, and a small seat shows i
 test('on a phone a long product name wraps and no column is cut', async ({ page, apiUrl }) => {
   await serve(page, apiUrl)
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   await page.getByRole('button', { name: 'By product, and what 1 % buys' }).click()
   const products = page.getByRole('table', { name: 'By product' })
   await expect(products.getByRole('row', { name: /^an-import-dashboard/ })).toBeVisible()
@@ -334,7 +335,7 @@ test('the usage records away say since when, and the rest of the page stands', a
       },
     }),
   )
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   await expect(page.getByTestId('week-spend')).toContainText(/Not known since \d{1,2}:\d\d\./)
   await expect(page.getByTestId('week-spend')).not.toContainText('database')
   await expect(row(page, 'iu')).toContainText('43 % goes unused')
@@ -345,7 +346,7 @@ const answer = (page: Page) => page.getByTestId('subscriptions-answer')
 
 test('each account says its word, and the rows add up to the pool', async ({ page, apiUrl }) => {
   const view = await serve(page, apiUrl)
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   await expect(row(page, 'me2')).toContainText('Enough')
   await expect(row(page, 'iu')).toContainText('43 % goes unused')
   await expect(row(page, 'me')).toContainText('Full and others have room')
@@ -362,7 +363,7 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   await expect(page.getByRole('list', { name: 'Offers' })).toContainText('Usage counts half until 4 January, 01:00')
   await expect(page.locator('main')).not.toContainText(/ssh|ledger note/)
   // a room of Factory: its place in the rail stays lit
-  await expect(page.getByRole('link', { name: 'Factory', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(nav(page).getByRole('link', { name: 'Limits', exact: true })).toHaveAttribute('aria-current', 'page')
   // soonest reset first
   await expect(page.locator('[data-account]')).toHaveCount(4)
   expect(
@@ -376,12 +377,12 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   await page.goto('/factory')
   await expect(page.getByTestId('page-head')).toContainText(said)
   await page.getByTestId('page-head').getByRole('link', { name: 'Subscriptions' }).click()
-  await expect(page).toHaveURL(/\/subscriptions$/)
+  await expect(page).toHaveURL(/\/limits\/subscriptions$/)
 })
 
 test('all closed at once says until when', async ({ page, apiUrl }) => {
   await serve(page, apiUrl, { full: true })
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   await expect(answer(page)).toContainText(/^All 4 are full until /)
   await expect(row(page, 'iu')).toContainText('Short')
   await expect(page.getByRole('list', { name: 'Done without you' })).toContainText('its week is full')
@@ -389,7 +390,7 @@ test('all closed at once says until when', async ({ page, apiUrl }) => {
 
 test('with no forecast the page says why and the rows keep their figures', async ({ page, apiUrl }) => {
   await serve(page, apiUrl, { forecast: false })
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   await expect(answer(page)).toHaveText('No forecast yet: 3 whole days of samples, 7 are needed.')
   await expect(row(page, 'iu')).toContainText('18 %')
   await expect(row(page, 'iu')).toContainText('No forecast')
@@ -398,7 +399,7 @@ test('with no forecast the page says why and the rows keep their figures', async
 test('an old reading is grey with its time, draws no forecast and offers no Fill first', async ({ page, apiUrl }) => {
   const base = await api<AccountsView>(apiUrl, '/v1/accounts')
   await serve(page, apiUrl)
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   const pool = page.locator('[data-part="pool"]')
   const accounts = page.locator('[data-part="accounts"]')
   await expect(pool).toContainText('At your usual pace')
@@ -431,7 +432,7 @@ test('an old reading is grey with its time, draws no forecast and offers no Fill
 test('at 1280 by 800 the last account row is inside the first screen', async ({ page, apiUrl }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await serve(page, apiUrl)
-  await page.goto('/subscriptions')
+  await page.goto('/limits/subscriptions')
   await expect(row(page, 'old')).toBeVisible()
   await networkQuiet(page)
   await expect(row(page, 'old')).toBeInViewport({ ratio: 1 })
@@ -449,7 +450,7 @@ for (const view of [
       test(`the page at ${view.name}, ${scheme}`, async ({ page, apiUrl }) => {
         await page.emulateMedia({ colorScheme: scheme })
         await serve(page, apiUrl)
-        await page.goto('/subscriptions')
+        await page.goto('/limits/subscriptions')
         await expect(row(page, 'iu')).toBeVisible()
         await expect(page.getByRole('img', { name: 'What is left in all accounts together' }).first()).toBeVisible()
         await expect(page.getByTestId('week-spend')).toContainText('Not known')

@@ -1,6 +1,7 @@
-// scans: apps/console/src/components/overview/ apps/console/src/components/capacity/ apps/console/src/components/impact/ apps/console/src/lib/rooms.ts apps/console/src/routes/
+// scans: apps/console/src/components/overview/ apps/console/src/components/capacity/ apps/console/src/components/impact/ apps/console/src/lib/rooms.ts apps/console/src/lib/views.ts apps/console/src/routes/
 import { describe, expect, test } from 'bun:test'
 import { ROOMS } from '../src/lib/rooms.ts'
+import { PLACES } from '../src/lib/views.ts'
 
 /**
  * No room forgets how old a figure is: a component of the Overview or of a room gets its figures sealed (`lib/sealed.ts`)
@@ -40,7 +41,9 @@ describe('the rooms', () => {
 
   test('no page of a room reads its figures around the wrapper', async () => {
     for (const { to } of ROOMS) {
-      const file = `${to === '/' ? 'index' : to.slice(1)}.tsx`
+      // the first view of a place is its index
+      const name = to.slice(1).replaceAll('/', '.')
+      const file = `${to === '/' ? 'index' : PLACES.some(({ id }) => id === name) ? `${name}.index` : name}.tsx`
       expect({ file, breaks: breaks(await Bun.file(ROUTES + file).text()) }).toEqual({ file, breaks: [] })
     }
   })

@@ -36,7 +36,7 @@ export function SeenBar({ head, open }: { head: Head; open: SeenPart | '' }) {
               ...LOOKS[part.key],
               href: navTarget(
                 linkOptions({
-                  to: '/impact',
+                  to: '/results/impact',
                   search: impactFilters.field.part.link(open === part.key ? '' : part.key).search,
                 }),
               ),

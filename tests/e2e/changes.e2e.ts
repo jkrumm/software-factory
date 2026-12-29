@@ -1,9 +1,10 @@
 import { change, changesFixture, limitsFixture, serveBand } from './band-fixture.ts'
 import { expect, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
+import { openFilter } from './shell-support.ts'
 import { TOUCH } from './touch.ts'
 
-/** The band under the clock, the changes as numbers on it, and `/changes` (`docs/design/overview.md`). */
+/** The band under the clock, the changes as numbers on it, and `/results/changes` (`docs/design/overview.md`). */
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
@@ -30,7 +31,7 @@ test('neighbouring hours are one stretch with its word, and a stretch opens its 
   await expect(page.getByTestId('overview-held').getByRole('listitem').first()).toContainText(/ h$/)
   await page.goto(`/?stretch=${bucketKey(6)}`)
   const proof = page.getByTestId('stretch-proof')
-  await expect(proof.getByRole('link', { name: 'Open this hour' })).toHaveAttribute('href', /\/bottleneck\?at=/)
+  await expect(proof.getByRole('link', { name: 'Open this hour' })).toHaveAttribute('href', /\/limits\?at=/)
   // the hour that was corrected: the correction shows, and what the rule had said
   await expect(proof).toContainText('merge line')
   await expect(proof).toContainText('the merge window was held by one stuck land')
@@ -136,9 +137,9 @@ test('a number opens the panel beside the clock; an order has its Undo there', a
 test('a row of the list opens the page of its change on a desk', async ({ page }) => {
   await serveNow(page)
   await serveBand(page)
-  await page.goto('/changes')
+  await page.goto('/results/changes')
   await page.getByRole('link', { name: /change 1 to the window/ }).click()
-  await expect(page).toHaveURL(/\/changes\/act-1$/)
+  await expect(page).toHaveURL(/\/results\/changes\/act-1$/)
   await expect(page.getByTestId('change-detail')).toBeVisible()
 })
 
@@ -150,7 +151,7 @@ test('an old reading of the changes offers no Undo and says when it was read', a
       json: { days: 365, readAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), changes: changesFixture() },
     }),
   )
-  await page.goto('/changes/act-13')
+  await page.goto('/results/changes/act-13')
   await expect(page.getByTestId('change-detail')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
   // past midnight a reading two hours old carries its day
@@ -162,14 +163,14 @@ test('a cold link to a change shows what was changed, the verdict and the figure
 }) => {
   await serveNow(page)
   await serveBand(page)
-  await page.goto('/changes/act-1')
+  await page.goto('/results/changes/act-1')
   const detail = page.getByTestId('change-detail')
   await expect(page.getByTestId('page-head')).toContainText('change 1 to the window')
   await expect(page.getByTestId('change-verdict').first()).toHaveText('It worked')
   await expect(detail).toContainText('14 min')
   await expect(detail).toContainText('6 min')
   await expect(page.getByTestId('page-head').getByRole('button', { name: 'Undo' })).toHaveCount(0)
-  await page.goto('/changes/act-999')
+  await page.goto('/results/changes/act-999')
   await expect(page.locator('main')).toContainText('No change act-999')
 })
 
@@ -180,11 +181,11 @@ test('the list counts each verdict and filters by it', async ({ page }) => {
       change(99, 30, { origin: 'loop', id: null, issue: 'issue_7', verdict: 'worse' }),
     ],
   })
-  await page.goto('/changes')
-  const verdict = (word: string) => page.getByRole('tab', { name: new RegExp(`^${word}.*\\d`) })
+  await page.goto('/results/changes')
+  await (await openFilter(page, 'Verdict')).getByRole('combobox', { name: 'Verdict' }).click()
   for (const word of ['It worked', 'No effect', 'Worse', 'Taken back', 'Waiting for proof', 'Never measured'])
-    await expect(verdict(word)).toBeVisible()
-  await verdict('Worse').click()
+    await expect(page.getByRole('option', { name: new RegExp(`^${word}.*\\d`) })).toBeVisible()
+  await page.getByRole('option', { name: /^Worse/ }).click()
   await expect(page).toHaveURL(/verdict=worse/)
   await expect(page.getByRole('list', { name: 'Changes' }).getByRole('listitem')).toHaveCount(3)
 })
@@ -197,5 +198,5 @@ test('on a phone the numbers are a list under the band', async ({ page }) => {
   await expect(page.getByRole('list', { name: 'Changed on the machine' })).toBeVisible()
   await expect(page.getByTestId('overview-changes')).toHaveCount(0)
   await page.getByRole('list', { name: 'Changed on the machine' }).getByRole('link').first().click()
-  await expect(page).toHaveURL(/\/changes\/act-/)
+  await expect(page).toHaveURL(/\/results\/changes\/act-/)
 })

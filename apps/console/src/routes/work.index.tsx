@@ -8,6 +8,7 @@ import { Answer, Page, PageHead } from '@/components/page'
 import { workAnswer } from '@/lib/answers'
 import { usePeekedIssue } from '@/components/peek/use-peeked'
 import { WorkChain } from '@/components/chain/view'
+import { viewTabs } from '@/components/views'
 import { WorkSummary } from '@/components/work/summary'
 import type { ChainFilters } from '@/lib/chain'
 import { openPeek } from '@/lib/peek'
@@ -17,11 +18,11 @@ import { useScreen, useScreenNote } from '@/lib/screen'
 import { inTab, stateCounts, WHY_KEYS, workRows, workTabSearch } from '@/lib/work'
 import { filterValues, workColumns, workControls } from '@/lib/work-table'
 
-export const Route = createFileRoute('/work')({
-  /** `/work?state=ready&reason=tests` is a filtered view anyone can link; `as` picks the tab. */
+export const Route = createFileRoute('/work/')({
+  /** `/work?state=ready&reason=tests` is a filtered view anyone can link; `as` picks the list. */
   validateSearch: workControls.validateSearch,
   search: { middlewares: workControls.middlewares },
-  // the retired `as=list`, `as=board` and `state=held` or `state=closed` forms lead to the tab that holds them
+  // the retired `as=list`, `as=board` and `state=held` or `state=closed` forms lead to the list that holds them
   beforeLoad: ({ search }) => {
     const target = workTabSearch(search)
     if (target) throw redirect({ to: '/work', search: target as never, replace: true })
@@ -42,7 +43,9 @@ const EMPTY = {
   chain: 'No Issue is open.',
 } as const
 
-/** Every Issue in one place: the count of each state, then a tab per list (Moving, Held, Done) and the chain of who waits on whom. */
+const HERE = viewTabs('/work')
+
+/** Every Issue in one place, the List of Work: the count of each state, then one list (Moving, Held, Done) or the chain of who waits on whom. */
 function Work() {
   // `basalt-ui shot` forces the loading, empty and error states through this
   const flow = shotState(useFlow())
@@ -117,16 +120,7 @@ function Work() {
       <PageHead
         title="Work"
         tools={{
-          tabs: {
-            kind: 'controls-slot',
-            count: 2,
-            render: () => (
-              <div className="flex gap-4">
-                <ViewTabs state={workControls.field.as} label="Shown as" />
-                {views.tabs?.render()}
-              </div>
-            ),
-          },
+          tabs: HERE,
           search: views.search,
           controls: views.controls,
           settings: views.settings,
@@ -140,6 +134,11 @@ function Work() {
       </PageHead>
       <div className="flex min-w-0 flex-col gap-6">
         <WorkSummary rows={open} tab={tab} picked={filterValues(state, 'state')} failed={screen === 'failed'} />
+        {/* the list's own switch and its saved views stand over the list: the tool row holds the views of Work alone */}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          <ViewTabs state={workControls.field.as} label="Show" />
+          {views.tabs?.render()}
+        </div>
         {views.chips}
         {tab === 'chain' ? (
           <WorkChain

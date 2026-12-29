@@ -206,7 +206,7 @@ for (const count of [1, 3, 8]) {
       test(`one row each at 1800x1200 with its word and its button, ${scheme}`, async ({ page, apiUrl }) => {
         await page.emulateMedia({ colorScheme: scheme })
         const accounts = await mockAccounts(page, apiUrl, count)
-        await page.goto('/subscriptions')
+        await page.goto('/limits/subscriptions')
         await expect(page.getByRole('heading', { level: 1, name: 'Subscriptions' })).toBeVisible()
         for (const account of accounts) {
           const line = row(page, account.id)
@@ -238,7 +238,7 @@ test.describe('the detail of one account', () => {
     const first = accounts[0]
     const second = accounts[1]
     if (!first || !second) throw new Error('not enough accounts in service')
-    await page.goto('/subscriptions')
+    await page.goto('/limits/subscriptions')
     await row(page, first.id).getByRole('button', { name: first.id, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`account=${first.id}`))
     const detail = sheet(page, first.id)
@@ -252,7 +252,7 @@ test.describe('the detail of one account', () => {
     await expect(detail.getByTestId('forecast')).toContainText('Likely full')
     await page.screenshot({ path: join(OUT, 'capacity-account-detail-dark.png'), animations: 'disabled' })
     // a link opens the account it names
-    await page.goto(`/subscriptions?account=${second.id}`)
+    await page.goto(`/limits/subscriptions?account=${second.id}`)
     const other = sheet(page, second.id)
     await expect(other.getByRole('list', { name: 'Logins' }).getByRole('listitem')).toHaveCount(2)
     await expect(other).toContainText('1 lead running')
@@ -281,7 +281,7 @@ test.describe('steering', () => {
       expect((await modeOf())?.kind).toBe('normal')
       expect(await reasonOf()).not.toBe('drain')
 
-      await page.goto('/subscriptions')
+      await page.goto('/limits/subscriptions')
       const line = row(page, id)
       await line.getByRole('button', { name: `Fill first ${id}` }).click()
       await expect(line).toContainText('Fill first')
@@ -303,7 +303,7 @@ test.describe('steering', () => {
     const view = await api<AccountsView>(apiUrl, '/v1/accounts')
     const id = view.accounts.find((a) => a.enabled)?.id
     if (!id) throw new Error('the world has no account in service')
-    await page.goto(`/subscriptions?account=${id}`)
+    await page.goto(`/limits/subscriptions?account=${id}`)
     const detail = sheet(page, id)
     await detail.getByLabel('Model held for').fill('')
     await detail.getByRole('button', { name: `Hold for a model ${id}` }).click()

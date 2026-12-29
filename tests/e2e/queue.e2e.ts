@@ -3,7 +3,7 @@ import type { QueueListModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
 
-/** The Queued room (`/queue`): what stands in line in its order, what cannot start yet and why, and "Build it next". */
+/** The Queued room (`/work/queued`): what stands in line in its order, what cannot start yet and why, and "Build it next". */
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
@@ -14,7 +14,7 @@ interface Sent {
 }
 
 /** Serves the fixture; a "Build it next" is stored in it, so the next read shows it, and `refuse` answers 409. */
-async function open(page: Page, model: QueueListModel, { refuse = false, path = '/queue' } = {}) {
+async function open(page: Page, model: QueueListModel, { refuse = false, path = '/work/queued' } = {}) {
   const sent: Sent[] = []
   const store = (issue: string, on: boolean) => {
     for (const entry of model.entries ?? [])
@@ -81,7 +81,7 @@ test('an empty queue says so', async ({ page }) => {
 test('a filter is in the address and Back takes it back', async ({ page }) => {
   await open(page, queueFixture())
   await expect(rows(page)).toHaveCount(32)
-  await page.goto('/queue?reason=date')
+  await page.goto('/work/queued?reason=date')
   await expect(rows(page)).toHaveCount(3)
   await expect(page.getByRole('heading', { name: 'Cannot yet 3' })).toBeVisible()
   await page.goBack()

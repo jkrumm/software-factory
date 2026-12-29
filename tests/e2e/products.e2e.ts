@@ -14,7 +14,7 @@ import { shellReady } from './shell-support.ts'
 
 /**
  * A product's page against the seeded server. A product of three repos is written into the world's private products
- * overlay, which the server reads on every request, and taken away after: no other file of the suite sees it.
+ * overlay and taken away after: no other file of the suite sees it.
  */
 const TRIO = 'Trio'
 // the page's one address is the key: the name in any case redirects to it
@@ -28,12 +28,25 @@ const overlay = () => {
   return join(bin, 'home', '.config', 'factory')
 }
 
+/**
+ * The server keeps an answer of `/v1/now` for the Console for 15 s and does not watch the file, so the page of a test before
+ * this one would answer without the product. The Console's own word for "something changed" outdates what is kept.
+ */
+async function overlayChanged() {
+  const consoleUrl = process.env.E2E_CONSOLE_URL
+  if (!consoleUrl) throw new Error('E2E_CONSOLE_URL is not set: the global setup starts the server')
+  const answer = await fetch(`${consoleUrl}/v1/now`, { headers: { 'x-factory-since': String(Date.now()) } })
+  if (!answer.ok) throw new Error(`/v1/now answered ${answer.status}`)
+}
+
 test.beforeAll(async () => {
   await mkdir(overlay(), { recursive: true })
   await writeFile(join(overlay(), 'products.json'), JSON.stringify({ products: [{ name: TRIO, repos: TRIO_REPOS }] }))
+  await overlayChanged()
 })
 test.afterAll(async () => {
   await rm(join(overlay(), 'products.json'), { force: true })
+  await overlayChanged()
 })
 
 interface Now {

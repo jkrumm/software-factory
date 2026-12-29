@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { api, yoursCount } from './seed.ts'
-import { badge, expectLive, nav, pickFilter, unfoldBefore } from './shell-support.ts'
+import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
 
 /**
  * The frame at the four sizes the Console is judged at: the rail or the section bar with its places, the header's needs
@@ -9,7 +9,7 @@ import { badge, expectLive, nav, pickFilter, unfoldBefore } from './shell-suppor
  * bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Factory', 'Yours', 'Documents', 'Work', 'Pulse', 'Figures']
+const PLACES = ['Factory', 'Yours', 'Work', 'Results', 'Limits', 'Documents']
 // the bar's middle one is an act, a button and no place
 const BAR = ['Factory', 'Yours', 'Chats', 'Find']
 const SIZES = [
@@ -62,9 +62,7 @@ for (const size of SIZES) {
     })
 
     test(
-      phone
-        ? 'the section bar holds five places and no More'
-        : 'the rail lists three places and, under Before, three more',
+      phone ? 'the section bar holds five places and no More' : 'the rail lists the six places',
       async ({ page }) => {
         await page.goto('/needs-you')
         await expect(nav(page)).toBeVisible()
@@ -75,10 +73,6 @@ for (const size of SIZES) {
           await expect(nav(page).getByRole('button', { name: 'New chat' })).toBeVisible()
           await expect(page.getByRole('button', { name: /^More/ })).toHaveCount(0)
         } else {
-          // open, the rail folds "Before"; the rail of icons draws all six
-          if (size.width >= 1200)
-            expect((await placeNames(page)).map((name) => name.trim())).toEqual(PLACES.slice(0, 3))
-          await unfoldBefore(page)
           expect((await placeNames(page)).map((name) => name.trim())).toEqual(PLACES)
           const box = await nav(page).boundingBox()
           expect(box?.x ?? 999).toBeLessThan(40)
@@ -91,7 +85,7 @@ for (const size of SIZES) {
       await expect(nav(page)).toBeVisible()
       await page
         .locator('[data-slot="page-bar-controls"]')
-        .getByRole('button', { name: /Filter/ })
+        .getByRole('button', { name: /Filter$/ })
         .click()
       await page.getByRole('dialog').getByRole('button', { name: 'Project', exact: true }).click()
       await page

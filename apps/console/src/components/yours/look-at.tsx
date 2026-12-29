@@ -174,7 +174,7 @@ function useOpening(readAt: string) {
                 read="look-at"
                 args={['--seen', 'true']}
                 at={opened.at}
-                address="/look"
+                address="/results/look"
               />
             ) : null}
             {real ? (
@@ -264,7 +264,7 @@ function Rows({ model }: { model: LookAtModel }) {
     return (
       <p className="text-muted-foreground">
         Nothing new to look at.{' '}
-        <Link to="/look" className={LINK}>
+        <Link to="/results/look" className={LINK}>
           All results
         </Link>
       </p>
@@ -291,7 +291,7 @@ function Rows({ model }: { model: LookAtModel }) {
           </DividedItem>
         ))}
       </DividedList>
-      <Link to="/look" className={LINK}>
+      <Link to="/results/look" className={LINK}>
         {shown.more > 0 ? `${shown.more} more` : 'All results'}
       </Link>
       {surfaces}
@@ -310,7 +310,7 @@ export function LookAtBlock({ reading }: { reading: Reading<LookAtModel> }) {
   )
 }
 
-/** The larger cards of `/look`, newest first, from the page's own `useKept`; `small` for what he has looked at. */
+/** The larger cards of Look at (`/results/look`), newest first, from the page's own `useKept`; `small` for what he has looked at. */
 export function LookCards({
   kept: { shown, keep },
   label,

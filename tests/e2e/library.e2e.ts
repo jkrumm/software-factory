@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
+import { pickFilter } from './shell-support.ts'
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
@@ -30,23 +31,23 @@ test('the product filter stands in the address, and the search finds a document'
   const title = `Flint notes ${Date.now()}`
   const mine = await file(apiUrl, title, 'flint')
   const other = await file(apiUrl, `Ember notes ${Date.now()}`)
-  await page.goto('/library')
-  await page.getByRole('navigation', { name: 'Products' }).getByRole('link', { name: 'flint' }).click()
+  await page.goto('/documents')
+  await pickFilter(page, 'Product', /^flint/)
   await expect(page).toHaveURL(/product=flint/)
   await expect(link(page, mine).first()).toBeVisible()
   await expect(link(page, other)).toHaveCount(0)
-  await page.getByRole('navigation', { name: 'Products' }).getByRole('link', { name: 'All products' }).click()
+  await pickFilter(page, 'Product', 'All products')
   await page.getByRole('searchbox', { name: 'Find in every document' }).fill(title)
   await expect(page.getByRole('list', { name: 'Found' }).locator(`a[data-document="${mine}"]`)).toBeVisible()
 })
 
 test('a document opens and Back returns to its row; new and changed leave once opened', async ({ page, apiUrl }) => {
   const id = await file(apiUrl, `Fresh notes ${Date.now()}`)
-  await page.goto('/library')
+  await page.goto('/documents')
   await expect(page.locator(`main li[data-document="${id}"][data-mark="new"]`).filter({ visible: true })).toBeVisible()
   await openAndMark(page, id)
   await page.goBack()
-  await expect(page).toHaveURL(/\/library$/)
+  await expect(page).toHaveURL(/\/documents$/)
   await expect(link(page, id).last()).toBeInViewport()
   await expect(page.locator(`main li[data-document="${id}"][data-mark]`)).toHaveCount(0)
   // he had it open: it stands among the four to open again
@@ -66,7 +67,7 @@ test('on a phone the Back of the page returns to the Library', async ({ page, ap
   await page.setViewportSize({ width: 390, height: 844 })
   const id = await file(apiUrl, `Phone notes ${Date.now()}`)
   await api(apiUrl, `/v1/artifacts/${id}/revisions`, { content: '# Phone\n\nA second one.\n', note: 'Two' })
-  await page.goto('/library')
+  await page.goto('/documents')
   await link(page, id).first().click()
   // another revision is the same document: Back still leads to the Library
   await page.getByRole('navigation', { name: 'Revisions' }).getByRole('link', { name: '1', exact: true }).click()
@@ -76,7 +77,7 @@ test('on a phone the Back of the page returns to the Library', async ({ page, ap
     .or(page.getByRole('button', { name: 'Documents' }))
     .first()
     .click()
-  await expect(page).toHaveURL(/\/library$/)
+  await expect(page).toHaveURL(/\/documents$/)
   await expect(link(page, id).last()).toBeVisible()
 })
 
@@ -95,7 +96,7 @@ test('past documents unfold by month, and stay unfolded on the way back', async 
     model.past = { count: 1, ...(past && old ? { months: [{ month: '2026-11', documents: [old] }] } : {}) }
     await route.fulfill({ response, json: model })
   })
-  await page.goto('/library')
+  await page.goto('/documents')
   await page.getByRole('button', { name: /^1 past document/ }).click()
   await expect(page.getByRole('region', { name: '2026-11' })).toContainText('November 2026')
   await page.getByRole('region', { name: '2026-11' }).locator(`li[data-document="${id}"] a`).click()
@@ -103,18 +104,18 @@ test('past documents unfold by month, and stay unfolded on the way back', async 
   await expect(page.getByRole('region', { name: '2026-11' })).toBeVisible()
 })
 
-test('the old list keeps its address and is linked once from the Library', async ({ page }) => {
+test('the old list keeps its address and stands beside the Library as a view', async ({ page }) => {
   await page.goto('/artifacts?kind=report')
-  await expect(page).toHaveURL(/\/reading\?kind=report/)
-  await page.goto('/library')
-  await page.getByRole('link', { name: 'The list of every artifact and collection' }).click()
-  await expect(page).toHaveURL(/\/reading/)
+  await expect(page).toHaveURL(/\/documents\/reading\?kind=report/)
+  await page.goto('/documents')
+  await page.getByTestId('view-tabs').getByRole('link', { name: 'Reading' }).click()
+  await expect(page).toHaveURL(/\/documents\/reading/)
   await expect(page.locator('[data-reading-list]').getByRole('table')).toBeVisible()
 })
 
 test('while the server is away the last list stays, with its age', async ({ page, apiUrl }) => {
   const id = await file(apiUrl, `Kept notes ${Date.now()}`)
-  await page.goto('/library')
+  await page.goto('/documents')
   await expect(link(page, id).first()).toBeVisible()
   // the snapshot the next start paints from is written a moment after the answer
   await expect.poll(() => page.evaluate(() => localStorage.getItem('console-snapshot') ?? '')).toContain(id)

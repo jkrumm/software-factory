@@ -9,7 +9,11 @@ export const Route = createFileRoute('/')({
   search: { middlewares: overviewFilters.middlewares },
   beforeLoad: ({ search }) => {
     const target = workSearchOf(search)
-    if (target) throw redirect({ to: '/work', search: target as never, replace: true })
+    if (!target) return
+    // the Overview's own fields, at their defaults here, are none of Work's
+    const own: readonly string[] = overviewFilters.keys
+    const theirs = Object.fromEntries(Object.entries(target).filter(([key]) => !own.includes(key)))
+    throw redirect({ to: '/work', search: theirs as never, replace: true })
   },
   component: Overview,
 })

@@ -1,4 +1,4 @@
-# Impact (`/impact`)
+# Impact (`/results/impact`)
 
 Plan row `ov-worth-room`; drawing: scene 9 of the prototype. The row decides the content, the drawing the look.
 
@@ -6,7 +6,7 @@ Plan row `ov-worth-room`; drawing: scene 9 of the prototype. The row decides the
 
 Who: the owner, at his desk (1800 by 1200), the tablet and the phone.
 Question: was the factory's work worth it? Who can see it, where it went, and what came of what he decided.
-Answer at rest: one sentence, "A person can see about one change in five", over the bar that splits the shipped changes by who can see them. "Person" is others, he and a library's users, the same three `/shipped` lists first.
+Answer at rest: one sentence, "A person can see about one change in five", over the bar that splits the shipped changes by who can see them. "Person" is others, he and a library's users, the same three `/results` lists first.
 
 ## Surface, in this order
 

@@ -149,7 +149,7 @@ export function ProjectChrome({ page }: { page: ProjectPageModel }) {
             label: 'Reading',
             icon: FileTextIcon,
             href: navTarget(
-              linkOptions({ to: '/reading', search: readingFilters.field.project.link(page.name).search }),
+              linkOptions({ to: '/documents/reading', search: readingFilters.field.project.link(page.name).search }),
             ),
           },
         ]}

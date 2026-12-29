@@ -1,6 +1,6 @@
 # Queued
 
-The room behind the Overview's "Queued" figure (`/queue`, `components/overview/queue.tsx`). The names and the look of all
+The room behind the Overview's "Queued" figure (`/work/queued`, `components/overview/queue.tsx`). The names and the look of all
 rooms are in `apps/console/DESIGN.md` "The Overview and its rooms".
 
 **Who and question.** The owner, after seeing how much is queued: what can start, in which order, and why the rest cannot.

@@ -258,7 +258,7 @@ export function Moves({
               ))}
             </DividedList>
             {mine.length > CAN_START_SHOWN ? (
-              <Link to="/queue" {...queueFilters.field.product.link(product)} className={`${LINK} text-sm`}>
+              <Link to="/work/queued" {...queueFilters.field.product.link(product)} className={`${LINK} text-sm`}>
                 All {mine.length} that can start
               </Link>
             ) : null}
@@ -296,7 +296,11 @@ export function ItsWay({ product }: { product: string }) {
             Largest lost time: {causeWords(lost)}, {minuteWords(lost.minutes)} in all
           </p>
         ) : null}
-        <Link to="/delivery" {...deliveryFilters.field.product.link(product)} className={`${LINK} self-start text-sm`}>
+        <Link
+          to="/results/delivery"
+          {...deliveryFilters.field.product.link(product)}
+          className={`${LINK} self-start text-sm`}
+        >
           Delivery
         </Link>
       </div>
@@ -364,7 +368,7 @@ export function ProductDocuments({ product }: { product: string }) {
             />
           </div>
         ))}
-        <Link to="/library" {...libraryFilters.field.product.link(product)} className={`${LINK} self-start text-sm`}>
+        <Link to="/documents" {...libraryFilters.field.product.link(product)} className={`${LINK} self-start text-sm`}>
           All {total}
         </Link>
       </div>

@@ -12,6 +12,7 @@ import { createLive } from '@/lib/live'
 import { startMarksSwitch } from '@/lib/marks-switch'
 import { markRecovered } from '@/lib/restart'
 import { bootImpactWindow } from '@/lib/impact'
+import { leadsTo } from '@/lib/old-addresses'
 import { impactShippedQuery } from '@/queries/impact'
 import { needsQuery } from '@/queries/needs'
 import { yoursQuery } from '@/queries/yours'
@@ -54,7 +55,9 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 // the first screen's data is requested now, in parallel with the rest of the boot
 // Impact's head before the shell's own reads: behind them it waited for one of the browser's six connections to this host,
 // and the server answered it last
-if (location.pathname === '/impact') {
+// an old address leads on, and its page reads as early
+const opened = leadsTo(location.pathname, {})?.to ?? location.pathname
+if (opened === '/results/impact') {
   void queryClient.infiniteQuery(impactShippedQuery(bootImpactWindow(location.search), '')).catch(() => undefined)
 }
 void queryClient.query(needsQuery).catch(() => undefined)
@@ -69,7 +72,7 @@ if (location.pathname === '/pulse') {
 const whenIdle = (run: () => void) =>
   'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1500)
 whenIdle(() => {
-  void router.loadRouteChunk(router.routesByPath['/work'])
+  void router.loadRouteChunk(router.routesById['/work/'])
   void import('@/components/chain/graph')
 })
 

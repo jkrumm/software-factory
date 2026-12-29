@@ -45,7 +45,7 @@ function DocumentList({ documents }: { documents: readonly ChatDocument[] }) {
         )}
         {documents.length > DOCS_SHOWN ? (
           <Link
-            to="/reading"
+            to="/documents/reading"
             className="inline-flex items-center self-start text-sm underline underline-offset-2 pointer-coarse:min-h-11"
           >
             All documents

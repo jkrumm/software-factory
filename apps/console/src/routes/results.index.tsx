@@ -10,6 +10,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { Skeleton } from '@/components/kit/skeleton'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { ShippedRows } from '@/components/shipped/rows'
+import { viewTabs } from '@/components/views'
 import { shippedFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -20,8 +21,8 @@ import { useShipped } from '@/queries/shipped'
 /** The groups a person can see; `notSaid` and `agents` follow them. */
 const PERSONS: ReadonlySet<ShippedGroup> = new Set(['others', 'him', 'library'])
 
-export const Route = createFileRoute('/shipped')({
-  /** `/shipped?window=7d&product=Suite&seenBy=him`, or `from` and `to` for a stretch of the clock. */
+export const Route = createFileRoute('/results/')({
+  /** `/results?window=7d&product=Suite&seenBy=him`, or `from` and `to` for a stretch of the clock. */
   validateSearch: shippedFilters.validateSearch,
   search: { middlewares: shippedFilters.middlewares },
   component: Shipped,
@@ -96,7 +97,7 @@ function Shipped() {
 
   return (
     <Page>
-      <PageHead title="Shipped" tools={{ controls }}>
+      <PageHead title="Results" tools={{ tabs: viewTabs('/results', stretch ? { from, to } : undefined), controls }}>
         <Answer
           testId="shipped-total"
           loading={!first && screen !== 'failed' && !note}
