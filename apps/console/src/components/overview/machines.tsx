@@ -167,7 +167,7 @@ export function Hours({
               mark: 'bar',
               key: 'used',
               label: 'Of its limit',
-              color: SERIES.quiet,
+              color: SERIES.bar,
               y: (point) => point.pct,
               highlight: (point) => (point.pct ?? 0) >= 100,
             },

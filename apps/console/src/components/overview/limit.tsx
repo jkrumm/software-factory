@@ -224,7 +224,7 @@ function MergeLine({ uses }: { uses: Of<'merge'> }) {
         format={(value) => `${value} min`}
         series={[
           { key: 'waits', label: 'Waits', color: SERIES.faint },
-          { key: 'checks', label: 'Checks and merges', color: SERIES.first },
+          { key: 'checks', label: 'Checks and merges', color: SERIES.bar },
         ]}
         bodyRows={rows.length}
         items={rows.map(({ name, waits }) => ({

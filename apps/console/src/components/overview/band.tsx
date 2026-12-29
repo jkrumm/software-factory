@@ -22,7 +22,6 @@ import {
   heldBack,
   type HourCell,
   LIMIT_HUES,
-  presentStates,
   proofLines,
   stateWords,
   stretchAt,
@@ -33,19 +32,11 @@ import { type Reading, tickWords } from '@/lib/sealed'
 
 const HEIGHT = 32
 
-/** The kind that holds it now is strong, the others quiet; with none named all are strong. */
-function shadeOf(present: string | null, state: Exclude<BandState, 'none'>) {
-  const strong = presentStates(present)
-  const group = strong.length === 0 || strong.includes(state) ? 'limit' : 'limitQuiet'
-  return { group, hue: LIMIT_HUES[state] } as const
-}
-
-function statesOf(present: string | null, absentLabel: string): (BandStripSeries<BandBucket> & { key: BandState })[] {
+function statesOf(absentLabel: string): (BandStripSeries<BandBucket> & { key: BandState })[] {
   const format = (bucket: BandBucket) => bucket.words
   return BAND_STATES.map((key) => {
     if (key === 'none') return { key, label: absentLabel, color: SERIES.blank, format }
-    const { group, hue } = shadeOf(present, key)
-    return { key, ...BAND_LABELS[key], color: tokens.series[group][hue], format }
+    return { key, ...BAND_LABELS[key], color: tokens.series.limit[LIMIT_HUES[key]], format }
   })
 }
 
@@ -61,7 +52,7 @@ interface BandProps {
 
 function Strip({ band, clock, cursor, gutter, open }: Omit<BandProps, 'limits'> & { band: Band }) {
   const [stretch, setStretch] = useControl(overviewFilters.field.stretch)
-  const states = useMemo(() => statesOf(clock.limit, band.absentLabel), [clock.limit, band.absentLabel])
+  const states = useMemo(() => statesOf(band.absentLabel), [band.absentLabel])
   const selected = open ? band.buckets.find((bucket) => bucket.key === stretch) : undefined
   // the strip paints its buckets evenly across its box, so the box ends where the hours do, not where the axis does
   // the last bucket's end, not the present: an old reading has no bucket for the hours since
@@ -128,19 +119,19 @@ export function BandPane({ limits, ...props }: BandProps) {
 const CAUSES_ROOM = 5
 
 /** The swatch of a cause in the legend: the color of its stretches (index.css). */
-const SWATCHES: Record<keyof typeof tokens.series.limit, readonly [strong: string, quiet: string]> = {
-  mini: ['held-mini', 'held-quiet-mini'],
-  memory: ['held-memory', 'held-quiet-memory'],
-  accounts: ['held-accounts', 'held-quiet-accounts'],
-  places: ['held-places', 'held-quiet-places'],
-  merge: ['held-merge', 'held-quiet-merge'],
-  ci: ['held-ci', 'held-quiet-ci'],
-  pace: ['held-pace', 'held-quiet-pace'],
-  rest: ['held-rest', 'held-quiet-rest'],
+const SWATCHES: Record<keyof typeof tokens.series.limit, string> = {
+  mini: 'held-mini',
+  memory: 'held-memory',
+  accounts: 'held-accounts',
+  places: 'held-places',
+  merge: 'held-merge',
+  ci: 'held-ci',
+  pace: 'held-pace',
+  rest: 'held-rest',
 }
 
 /** The band under the card's bars: a color per hour, and under it the word of every cause in those hours, so no hue names a cause alone; grey while no hour has a verdict. */
-export function BandLine({ buckets, present }: { buckets: readonly BandBucket[] | null; present: string | null }) {
+export function BandLine({ buckets }: { buckets: readonly BandBucket[] | null }) {
   if (!buckets)
     return (
       <div className="min-h-10">
@@ -154,10 +145,7 @@ export function BandLine({ buckets, present }: { buckets: readonly BandBucket[] 
       <div aria-hidden="true" data-slot="card-band" className="flex h-1 gap-px overflow-hidden rounded-full">
         {buckets.map(({ key, state }) => {
           if (state === 'none') return <span key={key} data-state={state} className="flex-1 bg-muted" />
-          const { group, hue } = shadeOf(present, state)
-          return (
-            <span key={key} data-state={state} className={cn('flex-1', SWATCHES[hue][group === 'limit' ? 0 : 1])} />
-          )
+          return <span key={key} data-state={state} className={cn('flex-1', SWATCHES[LIMIT_HUES[state]])} />
         })}
       </div>
       <ul
@@ -165,13 +153,9 @@ export function BandLine({ buckets, present }: { buckets: readonly BandBucket[] 
         className="flex min-w-0 flex-wrap gap-x-3 text-xs whitespace-nowrap text-muted-foreground"
       >
         {causes.map((state) => {
-          const { group, hue } = shadeOf(present, state)
           return (
             <li key={state} className="flex shrink-0 items-center gap-1">
-              <span
-                aria-hidden
-                className={cn('size-2 shrink-0 rounded-sm', SWATCHES[hue][group === 'limit' ? 0 : 1])}
-              />
+              <span aria-hidden className={cn('size-2 shrink-0 rounded-sm', SWATCHES[LIMIT_HUES[state]])} />
               {BAND_LABELS[state].short}
             </li>
           )
@@ -194,13 +178,9 @@ export function HeldLegend({ clock, limits }: { clock: ClockModel; limits: Readi
             <p className="text-muted-foreground">What held it back</p>
             <ul aria-label="What held it back" className="flex flex-col gap-1">
               {causes.map(({ state, label, words }) => {
-                const { group, hue } = shadeOf(clock.limit, state)
                 return (
                   <li key={state} className="flex items-center gap-2">
-                    <span
-                      aria-hidden
-                      className={cn('size-2 shrink-0 rounded-sm', SWATCHES[hue][group === 'limit' ? 0 : 1])}
-                    />
+                    <span aria-hidden className={cn('size-2 shrink-0 rounded-sm', SWATCHES[LIMIT_HUES[state]])} />
                     <span className="min-w-0 flex-1 truncate">{label}</span>
                     <span className="shrink-0 tabular-nums">{words}</span>
                   </li>

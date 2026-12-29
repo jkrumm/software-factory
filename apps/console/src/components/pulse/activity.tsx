@@ -63,9 +63,7 @@ export function Activity() {
                   mark: 'bar',
                   key: 'shipped',
                   label: `Shipped per ${BUCKET_WORD[bucket]}`,
-                  color: SERIES.quiet,
-                  // the bars are the ground the two lines read against: half strength keeps both lines legible over them
-                  opacity: () => 0.45,
+                  color: SERIES.bar,
                   y: (p) => p.shipped,
                 },
                 {

@@ -85,7 +85,7 @@ const bars = (title: string): Series<ClockPoint> => ({
   label: title,
   legend: false,
   swatch: 'band',
-  color: SERIES.quiet,
+  color: SERIES.bar,
   y: (point) => point.shipped,
   // the bucket that still runs will grow: it is drawn lighter
   draw: ({ rows, ink }) =>
@@ -99,7 +99,7 @@ const bars = (title: string): Series<ClockPoint> => ({
           y1: () => 0,
           y2: ({ datum }) => datum.shipped,
           fill: ink(),
-          fillOpacity: running ? 0.35 : 0.7,
+          fillOpacity: running ? 0.5 : 1,
         },
       ),
     ),

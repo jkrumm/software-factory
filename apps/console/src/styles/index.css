@@ -337,69 +337,59 @@
   }
 }
 
+/* the marks that take a color of the series file (DESIGN.md "Series"): the lamp of something at work, the amber of what
+   is stuck, the outline of "cannot yet", the grey of checks */
+@utility fill-lamp {
+  fill: var(--basalt-console-lamp);
+}
+
+@utility mark-stuck {
+  background-color: var(--basalt-console-amber);
+}
+
+@utility mark-stuck-frame {
+  border-color: var(--basalt-console-amber);
+}
+
+@utility mark-cannot {
+  border-color: var(--basalt-console-cannot);
+}
+
+@utility mark-press {
+  background-color: var(--basalt-console-press);
+}
+
 /* the swatches of the legend beside the band, the colors of its stretches */
 @utility held-mini {
   background-color: var(--basalt-limit-mini);
-}
-
-@utility held-quiet-mini {
-  background-color: var(--basalt-limitQuiet-mini);
 }
 
 @utility held-memory {
   background-color: var(--basalt-limit-memory);
 }
 
-@utility held-quiet-memory {
-  background-color: var(--basalt-limitQuiet-memory);
-}
-
 @utility held-accounts {
   background-color: var(--basalt-limit-accounts);
-}
-
-@utility held-quiet-accounts {
-  background-color: var(--basalt-limitQuiet-accounts);
 }
 
 @utility held-places {
   background-color: var(--basalt-limit-places);
 }
 
-@utility held-quiet-places {
-  background-color: var(--basalt-limitQuiet-places);
-}
-
 @utility held-merge {
   background-color: var(--basalt-limit-merge);
-}
-
-@utility held-quiet-merge {
-  background-color: var(--basalt-limitQuiet-merge);
 }
 
 @utility held-ci {
   background-color: var(--basalt-limit-ci);
 }
 
-@utility held-quiet-ci {
-  background-color: var(--basalt-limitQuiet-ci);
-}
-
 @utility held-pace {
   background-color: var(--basalt-limit-pace);
 }
 
-@utility held-quiet-pace {
-  background-color: var(--basalt-limitQuiet-pace);
-}
-
 @utility held-rest {
   background-color: var(--basalt-limit-rest);
-}
-
-@utility held-quiet-rest {
-  background-color: var(--basalt-limitQuiet-rest);
 }
 
 /* the band ends at the present: the room of the hours ahead, as a share of the plot right of the gutter */

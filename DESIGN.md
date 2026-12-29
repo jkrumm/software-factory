@@ -11,7 +11,7 @@ The Console inherits the basalt-ui identity. Every color is derived by `basalt-u
 `.basalt/manifest.json`, so this region names no value.
 
 - **Accent hue:** the stock blue (one accent, spent where a decision turns on it).
-- **Palette flags:** none set.
+- **Palette flags:** `--surfaces bright`: frame, page and well differ by at least 1.10 to 1 in light and dark.
 - **Density:** the `normal` default.
 
 ## Direction
@@ -29,10 +29,12 @@ so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basal
 
 | Series | Key | Why it earned a hue |
 | ------ | --- | ------------------- |
+| Bars | `console.bar` | Every bar that names no kind is grey: grey is normal |
+| Lamp and amber | `console.lamp`, `console.amber` | The green dot of something at work; the amber mark of what is stuck |
+| Outlines and checks | `console.cannot`, `console.press` | The outline of "cannot yet"; the grey of checks and of going live in a way bar |
 | Slots 1 to 8 | `s1` to `s8` | The parts of one total that a reader must tell apart: the named kinds of a total in a hand-drawn mark; `s1` is also the first series of a time chart (Peak on the Overview trend, CPU busy and swap on Capacity). Every chart that uses slots 2 to 5 carries a legend with totals and a table, since their light pairs sit under 3:1 on the page |
 | Reference rule | `console.rule` | A chart's own reference line (now, a reset): ink, not a series |
-| Limits | `limit.mini`, `limit.memory`, `limit.accounts`, `limit.places`, `limit.merge`, `limit.ci`, `limit.pace`, `limit.rest` | What held an hour back, in the band under the clock and the limit's room only: the kind that holds the factory now |
-| Limits, quiet | `limitQuiet.mini`, `limitQuiet.memory`, `limitQuiet.accounts`, `limitQuiet.places`, `limitQuiet.merge`, `limitQuiet.ci`, `limitQuiet.pace`, `limitQuiet.rest` | The same limits where they do not hold the factory now |
+| Limits | `limit.mini`, `limit.memory`, `limit.accounts`, `limit.places`, `limit.merge`, `limit.ci`, `limit.pace`, `limit.rest` | What held an hour back, in the band under the clock and the limit's room only. One color per limit, the same in light and dark and on every page; the words in a stretch are dark |
 
 ## Deviations
 

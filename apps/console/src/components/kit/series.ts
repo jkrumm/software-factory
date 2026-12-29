@@ -7,6 +7,8 @@ const token = (ref: string) => ({ light: ref, dark: ref })
 /** The colours a Console chart draws a series in: the series file's slot 1, slot 9 (the quiet ink) and the inks. */
 export const SERIES = {
   first: tokens.series.console.s1,
+  /** every bar that names no kind: grey is normal */
+  bar: tokens.series.console.bar,
   quiet: token(BASALT.inkMuted),
   ink: token(BASALT.ink),
   faint: token(BASALT.inkFaint),

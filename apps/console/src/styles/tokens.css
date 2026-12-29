@@ -1,15 +1,15 @@
 /* @generated basalt-ui — do not edit; regenerate with the command on the next line */
-/* basalt-ui 3.72.0 — `basalt-ui tokens:css` */
+/* basalt-ui 3.72.0 — `basalt-ui tokens:css --surfaces bright` */
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
-  --basalt-canvas: #efeff3;
-  --basalt-inset: #ececf0;
-  --basalt-field: #fcfcff;
-  --basalt-card: #f6f6fa;
-  --basalt-card-face: #f3f3f7;
-  --basalt-raised: #f8f8fc;
-  --basalt-segment: #f8f8fc;
+  --basalt-canvas: #eeeef2;
+  --basalt-inset: #f1f1f5;
+  --basalt-field: #ffffff;
+  --basalt-card: #fcfcff;
+  --basalt-card-face: #fcfcff;
+  --basalt-raised: #ffffff;
+  --basalt-segment: #ffffff;
   --basalt-hover: color-mix(in srgb, var(--basalt-ink) 5%, transparent);
   --basalt-selected: color-mix(in srgb, var(--basalt-ink) 7.5%, transparent);
   --basalt-scrim: color-mix(in srgb, var(--basalt-ink) 45%, transparent);
@@ -50,10 +50,10 @@
   :root[data-theme='dark'] {
     color-scheme: dark;
     --basalt-canvas: #27272a;
-    --basalt-inset: #252528;
+    --basalt-inset: #28282b;
     --basalt-field: #363639;
     --basalt-card: #323235;
-    --basalt-card-face: #2d2d30;
+    --basalt-card-face: #323235;
     --basalt-raised: #38383b;
     --basalt-segment: #454548;
     --basalt-hover: color-mix(in srgb, var(--basalt-ink) 7%, transparent);
@@ -98,10 +98,10 @@
     :root:not([data-theme]) {
       color-scheme: dark;
       --basalt-canvas: #27272a;
-      --basalt-inset: #252528;
+      --basalt-inset: #28282b;
       --basalt-field: #363639;
       --basalt-card: #323235;
-      --basalt-card-face: #2d2d30;
+      --basalt-card-face: #323235;
       --basalt-raised: #38383b;
       --basalt-segment: #454548;
       --basalt-hover: color-mix(in srgb, var(--basalt-ink) 7%, transparent);
@@ -253,7 +253,7 @@
 @media (prefers-contrast: more) {
   :root:not([data-contrast]):not([data-theme]),
   :root:not([data-contrast])[data-theme='light'] {
-    --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 35%, transparent);
+    --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 34%, transparent);
     --basalt-input: color-mix(in srgb, var(--basalt-ink) 51%, transparent);
     --basalt-ink-muted: #454548;
     --basalt-ink-faint: #454548;
@@ -321,7 +321,7 @@
 }
 :root[data-contrast='more']:not([data-theme]),
 :root[data-contrast='more'][data-theme='light'] {
-  --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 35%, transparent);
+  --basalt-hairline: color-mix(in srgb, var(--basalt-ink) 34%, transparent);
   --basalt-input: color-mix(in srgb, var(--basalt-ink) 51%, transparent);
   --basalt-ink-muted: #454548;
   --basalt-ink-faint: #454548;
