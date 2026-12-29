@@ -172,9 +172,9 @@ its buttons as `FormAction` data, the commit as `primary`.
 
 ## Acts
 
-What can be done with a change, a chat or a product is one list (`lib/acts.ts`; plan `docs/design/acts.md`), the same words in
+What can be done with a change, a chat, a product or a document is one list (`lib/acts.ts`; plan `docs/design/acts.md`), the same words in
 the same order on the right click and long press of every link to it, in "..." on its page, at the foot of its panel and as
-Find's first group. `components/acts/` draws it; a page never writes a menu of its own for these three kinds.
+Find's first group. `components/acts/` draws it; a page never writes a menu of its own for these four kinds.
 
 ## Components
 
