@@ -48,8 +48,8 @@ export function openingOf(text: string): string {
       .filter((one) => !/^\s*(```|~~~)/.test(one))
       .map((one) =>
         one
-          .replace(/^\s*(?:(?:#{1,6}|>|[-*+]|\d+\.)\s+)*/, '')
-          .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+          .replace(/^\s*(?:(?:#{1,6}|>|[-*+]|\d+[.)])\s+)*/, '')
+          .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
           .replace(/`|\*\*|__/g, '')
           .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1$2'),
       )
