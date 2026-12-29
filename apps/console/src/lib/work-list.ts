@@ -17,6 +17,7 @@ import { numberOf } from './flow.ts'
 import { endsWords, nextWords } from './queue.ts'
 import { timeWords } from './sealed.ts'
 import { capital } from './standing.ts'
+import { WHY_WORDS, type WorkRow } from './work.ts'
 
 /**
  * Work as one list: the changes in the order of their stations, with what cannot start yet beside them. Pure, over
@@ -83,6 +84,20 @@ export interface WorkItem {
   matter: string | null
   /** of a change that cannot start: the thing it waits for, as the head of its run of rows */
   after: { key: string; label: string } | null
+}
+
+/** What closed, from the flow's rows: each named by its product, not its repo, so a product filter keeps it. */
+export function closedItems(rows: readonly WorkRow[], productOf: (repo: string) => string): ClosedRow[] {
+  return rows
+    .filter((row) => row.state === 'closed')
+    .map((row) => ({
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      product: productOf(row.project),
+      since: row.since,
+      why: row.reason ? (WHY_WORDS[row.reason] ?? '') : '',
+    }))
 }
 
 /** A closed change of the last day, as `lib/work.ts` reads it off the flow. */

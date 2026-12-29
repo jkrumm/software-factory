@@ -1,3 +1,4 @@
+import { productOfRepo } from '@/lib/product'
 import { queryClient } from './client.ts'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
@@ -52,11 +53,11 @@ export function useReposOf(products: readonly string[]): ReadonlySet<string> {
 /** Names the product of a repo; the repo's own name where the products were not read. */
 export function useProductOf(): (repo: string) => string {
   const live = useQuery(productsLiveQuery)
-  return (repo) => live.data?.products.find((one) => one.repos.some((held) => held.repo === repo))?.product ?? repo
+  return (repo) => (live.data ? productOfRepo(live.data, repo) : null) ?? repo
 }
 
 /** The product a repo belongs to; the repo's name where the products were not read, as a product mostly bears it. */
-export async function productOfRepo(repo: string): Promise<string> {
+export async function productOfAddress(repo: string): Promise<string> {
   const live = await queryClient.query(productsLiveQuery).catch(() => null)
-  return live?.products.find((one) => one.repos.some((held) => held.repo === repo))?.product ?? repo
+  return (live ? productOfRepo(live, repo) : null) ?? repo
 }

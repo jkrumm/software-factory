@@ -60,8 +60,8 @@ import {
 import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery, shipWentQuery } from './impact.ts'
 import { useThreads } from './threads.ts'
 import { actsOf, beltReading, stuckReading } from '@/lib/at-work'
-import { workRows, WHY_WORDS } from '@/lib/work'
-import { type ClosedRow, workItems } from '@/lib/work-list'
+import { workRows } from '@/lib/work'
+import { closedItems, workItems } from '@/lib/work-list'
 import { useFlow } from './work.ts'
 import { useAwaySince } from '@/lib/away'
 import type { Hours } from '@/lib/hours'
@@ -731,18 +731,7 @@ export function useWorkList(productOf: (repo: string) => string) {
   const day = useQuery(nowQuery('24h', since))
   const work = agents.query.data
   const line = queue.query.data
-  const closed: ClosedRow[] = flow.data
-    ? workRows(flow.data, now, true)
-        .filter((row) => row.state === 'closed')
-        .map((row) => ({
-          id: row.id,
-          number: row.number,
-          title: row.title,
-          product: productOf(row.project),
-          since: row.since,
-          why: row.reason ? (WHY_WORDS[row.reason] ?? '') : '',
-        }))
-    : []
+  const closed = flow.data ? closedItems(workRows(flow.data, now, true), productOf) : []
   return {
     items: workItems({ work, queue: line, matters: yours.data?.matters ?? [], closed }, now),
     agents: partOf(

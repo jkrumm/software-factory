@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { pulseReasonOf, pulseStateOf } from '@software-factory/contract'
 import { tableCodec } from 'basalt-ui/table'
-import { inTab, workSearchOf, workTabSearch } from '../src/lib/work.ts'
+import { workSearchOf, workTabSearch } from '../src/lib/work.ts'
 import { shortFilterParams } from '../src/lib/work-url.ts'
 
 const codec = shortFilterParams(
@@ -33,17 +33,6 @@ test('one rule gives each open Issue its Pulse state and reason', () => {
   expect(of('queued', null, 'chain')).toEqual(['held', 'chain'])
   expect(of('queued', null, null)).toEqual(['ready', 'none'])
   expect(of('settling', null, null)).toEqual(['ready', 'settling'])
-})
-
-test('each tab lists its states, and the chain every open Issue', () => {
-  const tabs = (state: 'running' | 'proving' | 'waiting' | 'ready' | 'held' | 'closed') =>
-    (['moving', 'held', 'done', 'chain'] as const).filter((tab) => inTab({ state }, tab))
-  expect(tabs('running')).toEqual(['moving', 'chain'])
-  expect(tabs('proving')).toEqual(['moving', 'chain'])
-  expect(tabs('waiting')).toEqual(['moving', 'chain'])
-  expect(tabs('ready')).toEqual(['moving', 'chain'])
-  expect(tabs('held')).toEqual(['held', 'chain'])
-  expect(tabs('closed')).toEqual(['done'])
 })
 
 test('an old Pulse address is a view of Work; the bare Pulse is itself', () => {

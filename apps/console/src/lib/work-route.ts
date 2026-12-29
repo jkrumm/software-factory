@@ -1,5 +1,5 @@
 import { redirect } from '@tanstack/react-router'
-import { productOfRepo } from '@/queries/products'
+import { productOfAddress } from '@/queries/products'
 import { CAUSES } from './work-list.ts'
 import { oldWorkSearch } from './work-url.ts'
 
@@ -12,6 +12,6 @@ export async function leadOnToWork(raw: Record<string, unknown>, here: '/work' |
   const old = oldWorkSearch(raw, CAUSES)
   const { project, ...rest } = old ?? raw
   if (typeof project === 'string')
-    throw redirect({ to, search: { ...rest, product: await productOfRepo(project) } as never, replace: true })
+    throw redirect({ to, search: { ...rest, product: await productOfAddress(project) } as never, replace: true })
   if (old || to !== here) throw redirect({ to, search: (old ?? raw) as never, replace: true })
 }

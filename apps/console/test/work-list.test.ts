@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
 import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
-import { CAUSES, cannotGroups, workItems, workSentence } from '../src/lib/work-list.ts'
+import { CAUSES, cannotGroups, closedItems, workItems, workSentence } from '../src/lib/work-list.ts'
+import type { WorkRow } from '../src/lib/work.ts'
 import { oldWorkSearch } from '../src/lib/work-url.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
@@ -57,11 +58,18 @@ describe('the one list of Work', () => {
   })
 
   test('names a closed change by its product, so its filter keeps it', () => {
-    const closed = [
-      { id: 'issue_9', number: 9, title: 'x', product: 'Basalt UI', since: new Date(NOW).toISOString(), why: '' },
-    ]
-    const [item] = workItems({ work: undefined, queue: undefined, matters: [], closed }, NOW)
-    expect(item?.product).toBe('Basalt UI')
+    const since = new Date(NOW).toISOString()
+    const row = {
+      id: 'issue_9',
+      number: 9,
+      title: 'x',
+      project: 'basalt-ui-repo',
+      since,
+      reason: null,
+      state: 'closed',
+    }
+    const [closed] = closedItems([row as unknown as WorkRow], () => 'Basalt UI')
+    expect(closed?.product).toBe('Basalt UI')
   })
 
   test('keeps the filters of the lists that are gone', () => {
