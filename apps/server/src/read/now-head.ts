@@ -9,8 +9,8 @@ import {
 
 /**
  * The one verdict of the factory (`NowModel.head` of `GET /v1/now`), pure over its figures and in the owner's zone. The
- * first that fits: something is broken, a change is stuck, what came out while he was away, what holds it back, quiet (or no
- * reading).
+ * first that fits: something is broken, what came out while he was away, what holds it back, quiet (or no reading). A change
+ * long at its station never leads: time there is no sign of being stuck.
  */
 
 export interface AwayFacts {
@@ -33,13 +33,6 @@ export interface StretchFacts {
   limit: LimitKind | null
 }
 
-export interface StuckChange {
-  short: string
-  station: string
-  minutes: number
-  usualMinutes: number
-}
-
 export interface HeadFacts {
   now: Date
   zone: string
@@ -49,8 +42,6 @@ export interface HeadFacts {
   away: AwayFacts | null
   /** what somebody cannot use now, as in `AwayFacts.open`; null: not read */
   broken: AwayFacts['open']
-  /** the agents at work that are far over the usual time of their station (`read at-work`), the longest first; null: not read */
-  stuck: readonly StuckChange[] | null
   limit: NowLimit | null
   dates: readonly NowDate[]
 }
@@ -195,24 +186,8 @@ function underOf(facts: HeadFacts): NowHead['under'] {
 
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
 
-/** Minutes as a person says them: the measure is fractional, a sentence is not. */
-const spanWords = (minutes: number): string => {
-  if (minutes < 1) return 'under a minute'
-  return minutes < 90 ? `${Math.round(minutes)} min` : `${Math.round(minutes / 60)} h`
-}
-
-function stuckHead(stuck: readonly StuckChange[], facts: HeadFacts): NowHead {
-  const [worst] = stuck as [StuckChange, ...StuckChange[]]
-  return {
-    kind: 'stuck',
-    title: stuck.length === 1 ? 'One change is stuck' : `${capital(small(stuck.length))} changes are stuck`,
-    line: `${worst.short}: ${spanWords(worst.minutes)} ${worst.station.replace('_', ' ')}, usually ${spanWords(worst.usualMinutes)}.`,
-    under: underOf(facts),
-  }
-}
-
 export function headOf(facts: HeadFacts): NowHead {
-  const { away, broken, stuck, now, zone } = facts
+  const { away, broken, now, zone } = facts
   if (facts.stretch) return stretchHead(facts.stretch, now, zone)
   if (broken && broken.length > 0)
     return {
@@ -221,7 +196,6 @@ export function headOf(facts: HeadFacts): NowHead {
       line: null,
       under: underOf(facts),
     }
-  if (stuck && stuck.length > 0) return stuckHead(stuck, facts)
   if (!away || now.getTime() - away.since.getTime() < NOW_AWAY_MS) return limitHead(facts)
   const done = away.plansDone ? [`${away.plansDone} ${away.plansDone === 1 ? 'plan' : 'plans'} done`] : []
   const mended = away.open ? [brokenWords({ open: away.open, repaired: away.repaired })] : []

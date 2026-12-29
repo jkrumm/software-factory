@@ -881,10 +881,13 @@ test('a press on a line whose Issue closed meanwhile is refused and said', async
   }
 })
 
-test('the Overview holds the newest of what was settled', async ({ page }) => {
+test('the Overview counts what was settled and leads to it', async ({ page }) => {
   const { words } = await closedByCheck()
-  await openWith(page, '/', words)
-  await expect(page.locator('[data-slot-id="settled"]')).toContainText(words)
+  await openWith(page, '/yours', words)
+  await page.goto('/')
+  await page.getByRole('link', { name: /settled without you$/ }).click()
+  await expect(page).toHaveURL(/\/yours#settled$/)
+  await expect(settledRow(page, words)).toBeVisible()
 })
 
 test('a week with nothing settled is one line', async ({ page }) => {

@@ -25,7 +25,6 @@ const facts = (patch: Partial<HeadFacts> = {}): HeadFacts => ({
   zone: 'UTC',
   away: null,
   broken: [],
-  stuck: [],
   limit: limit(),
   dates: [],
   ...patch,
@@ -115,15 +114,9 @@ test('nothing to do, and no reading', () => {
   expect(headOf(facts({ limit: null })).title).toBe('Not known')
 })
 
-test('one verdict, the first that fits: broken, then a stuck change, then the absence', () => {
-  const stuck = [{ short: 'Merge order', station: 'going_live', minutes: 41.7465, usualMinutes: 0.5 }]
-  const all = facts({ away: night(), broken: ['Argo'], stuck, dates: [reset] })
+test('one verdict, the first that fits: broken, then the absence, then the limit', () => {
+  const all = facts({ away: night(), broken: ['Argo'], dates: [reset] })
   expect(headOf(all)).toMatchObject({ kind: 'broken', title: 'One is broken: Argo', under: { needsHim: true } })
-  expect(headOf({ ...all, broken: [] })).toMatchObject({
-    kind: 'stuck',
-    title: 'One change is stuck',
-    line: 'Merge order: 42 min going live, usually under a minute.',
-  })
-  expect(headOf({ ...all, broken: [], stuck: [] }).kind).toBe('away')
-  expect(headOf(facts({ broken: null, stuck: null })).kind).toBe('limit')
+  expect(headOf({ ...all, broken: [] }).kind).toBe('away')
+  expect(headOf(facts({ broken: null })).kind).toBe('limit')
 })

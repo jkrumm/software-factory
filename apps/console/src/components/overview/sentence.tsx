@@ -46,11 +46,13 @@ export function Sentence({
       onPointerLeave={() => setHeld(null)}
     >
       <HeadPart name="sentence" reading={shown}>
-        {({ title, line, under }) => ({
+        {({ kind, title, line, under }) => ({
           sentence: title,
+          // one line of why: an absence says since when, a stretch nothing; else the server's line of why so little runs,
+          // and the verdict's own sentence only where there is none.
           facts: [
-            line,
-            onNow ? undefined : why,
+            kind === 'away' || onNow ? line : (why ?? line),
+            kind === 'away' && !onNow ? why : undefined,
             under?.needsHim ? (
               <Status key="under" tone="warn">
                 {under.words}

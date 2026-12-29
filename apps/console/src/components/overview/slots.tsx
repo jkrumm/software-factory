@@ -1,11 +1,8 @@
 import { Section } from 'basalt-ui/page'
 import type { ReactNode } from 'react'
 
-/** The places of the right column, in their order; the names a later row fills. */
+/** The places under the clock, in their order. */
 const SLOTS = [
-  { id: 'look', title: 'Look at' },
-  { id: 'yours', title: 'Yours' },
-  { id: 'settled', title: 'Settled without you' },
   { id: 'broken', title: 'Went wrong' },
   { id: 'ask', title: 'Ask' },
 ] as const
@@ -21,7 +18,7 @@ export function Slots({
 }: {
   nodes: SlotNodes
   only?: readonly SlotId[]
-  /** a column beside the page: the writing box stays at the foot of the window */
+  /** a desk: the writing box stays at the foot of the window */
   stuck?: boolean
 }) {
   return only.flatMap((id) => {

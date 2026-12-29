@@ -5,17 +5,17 @@ import { use, useRef } from 'react'
 import { Mark, type Roving, useMarkKeys } from '@/components/mark'
 import { Part } from '@/components/overview/part'
 import { PaneContext } from '@/lib/pane'
-import { type BeltStation, SQUARES_MOST, type Square, type Station } from '@/lib/at-work'
-import { listOf } from '@/lib/shipped'
+import { type BeltStation, QUEUED_MARKS_MOST, SQUARES_MOST, type Square, type Station } from '@/lib/at-work'
+import { listOf, type PageWindow } from '@/lib/shipped'
 import { useMoves } from '@/lib/flow-moves'
 import { changeId, SQUARE_STATE } from '@/lib/mark'
 import type { Reading } from '@/lib/sealed'
 import { NOW_WORDS } from '@software-factory/contract'
 
 /** Where a station leads: the list filtered to it, or the page that holds what it counts. */
-export function stationLink(id: BeltStation) {
+export function stationLink(id: BeltStation, window: PageWindow = '24h') {
   if (id === 'queued') return linkOptions({ to: '/work/queued' })
-  if (id === 'shipped') return linkOptions(listOf({ window: '24h' }))
+  if (id === 'shipped') return linkOptions(listOf({ window }))
   if (id === 'proving') return linkOptions({ to: '/work/at-work' })
   return linkOptions({ to: '/work/at-work', search: { station: id } as never })
 }
@@ -48,9 +48,11 @@ export function Squares({ squares, old, roving }: { squares: Square[]; old: bool
 function Cell(props: { station: Station; agents: number; old: boolean; roving: Roving; row: boolean }) {
   const { station, agents, old, roving, row } = props
   const { id, count, squares, limit, split } = station
-  // Queued is never squares: its bar is the share that can start. A crowded station's bar is its share of all agents at
-  // work. Shipped counts no agent and is the number alone
-  const bar = count !== null && (id === 'queued' || (id in AT_AGENTS && count > SQUARES_MOST))
+  const queued = id === 'queued'
+  // Queued is a mark per change unless there are too many to read; then, or where they are not read, its bar is the share
+  // that can start. A crowded station's bar is its share of all agents at work. Shipped is the number alone
+  const unmarked = queued && (squares.length === 0 || squares.length > QUEUED_MARKS_MOST)
+  const bar = count !== null && ((unmarked && count > 0) || (id in AT_AGENTS && count > SQUARES_MOST))
   const share =
     id === 'queued'
       ? { value: station.canStart, max: count, words: `${station.canStart} of ${count} ${NOW_WORDS.canStart.word}` }
@@ -65,6 +67,8 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
         row && '@regular:flex-col @regular:items-stretch @regular:gap-1',
         // Proving stands apart and Not known is narrow: as wide as their words, the others share the rest
         row && (id === 'proving' || id === 'unknown' ? '@regular:flex-initial' : '@regular:flex-1'),
+        // Queued holds a mark a change and its causes
+        row && queued && '@regular:flex-3',
         // Proving is no step a change passes on the way: no fill, and in small
         id === 'proving' && 'bg-transparent',
         'border-2',
@@ -78,13 +82,18 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
         )}
       >
         <Link
-          {...stationLink(id)}
+          {...stationLink(id, station.window === '14d' ? '30d' : station.window)}
           className="inline-flex min-h-6 min-w-0 items-center rounded-sm text-xs text-muted-foreground after:absolute after:inset-0 focus-ring"
         >
           {station.name}
         </Link>
         <span
-          className={cn('font-semibold tabular-nums', id === 'proving' ? 'text-xs text-muted-foreground' : 'text-base')}
+          data-testid="belt-count"
+          className={cn(
+            'font-semibold tabular-nums',
+            id === 'proving' ? 'text-xs text-muted-foreground' : 'text-base',
+            (queued || id === 'shipped') && 'text-lg',
+          )}
         >
           {count ?? '–'}
         </span>
@@ -98,8 +107,8 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
           <Squares squares={squares} old={old} roving={roving} />
         )}
         {/* a crowded station says what its bar is a share of; Queued's is said by its split */}
-        {bar && id !== 'queued' ? <p className="text-xs text-muted-foreground">of {agents} at work</p> : null}
-        {split ? <p className="text-xs text-muted-foreground">{split}</p> : null}
+        {bar && !queued ? <p className="text-xs text-muted-foreground">of {agents} at work</p> : null}
+        {queued ? <Causes split={split} causes={station.causes} /> : null}
       </div>
     </li>
   )
@@ -107,8 +116,33 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
 
 const ROW_PX = 700
 
+const CAUSE =
+  'relative z-1 inline-flex min-h-6 items-center rounded-sm underline-offset-4 focus-ring hover:underline pointer-coarse:min-h-11'
+
+/** How many can start and why the rest cannot, each a link into the Queued list with its filter. */
+function Causes({ split, causes }: { split: string | null; causes: Station['causes'] }) {
+  if (split === null && causes.length === 0) return null
+  return (
+    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
+      {split === null ? null : (
+        <Link to="/work/queued" className={CAUSE}>
+          {split}
+        </Link>
+      )}
+      {causes.map((cause) => (
+        <Link key={cause.kind} to="/work/queued" search={{ reason: cause.kind } as never} className={CAUSE}>
+          {cause.count} {cause.words}
+        </Link>
+      ))}
+    </p>
+  )
+}
+
 function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
-  const shown = stations.flatMap((station) => ((station.count ?? 0) > SQUARES_MOST ? [] : station.squares))
+  const shown = stations.flatMap((station) => {
+    const most = station.id === 'queued' ? QUEUED_MARKS_MOST : SQUARES_MOST
+    return Math.max(station.count ?? 0, station.squares.length) > most ? [] : station.squares
+  })
   const { roving, onKeyDown } = useMarkKeys(shown.map((square) => square.issue))
   const root = useRef<HTMLDivElement>(null)
   useMoves(root, stations, old)

@@ -1,7 +1,9 @@
 title: "The Overview's top says once what is well, what is his and what runs"
 repo: "software-factory"
 prio: 50
-after: ["cl-base","cl-mark","cl-truth","cl-look-fold"]
+after: [ "cl-base", "cl-mark", "cl-truth", "cl-look-fold" ]
+issue: 12917
+outcome: done
 facts:
   why: |-
     The Overview shows 901 words and 123 controls; '38 queued' stands five times, the clock's 24 hours fill a third of their card, and its sentence disagrees with Flow. The owner on 29 December 2026: "the console diagram and charting goes into a good direction already but still imrpveoemtns possible of course I like the effective overview of all data to be achieved".

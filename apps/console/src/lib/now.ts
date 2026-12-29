@@ -322,7 +322,7 @@ export interface NowReadings {
   split: Reading<{ canStart: string; cannotYet: string }>
   atWork: Reading<string>
   proving: Reading<string>
-  /** at work on average over the window, what the figure now stands against */
+  /** at work on average over seven days, what the figure now stands against */
   usual: Reading<string>
   shipped: Reading<string>
   /** the window `shipped` counts */
@@ -535,6 +535,7 @@ const YOURS_ROOM = 4
 
 export interface Yours {
   sentence: string
+  count: number
   /** `ends`: the time of an end within a day, else null */
   lines: { id: string; act: string; line: string; time: string; ends: string | null }[]
   more: string | null
@@ -546,6 +547,7 @@ export function yoursOf({ head, matters }: Pick<YoursModel, 'head' | 'matters'>,
   const more = head.count - lines.length
   return {
     sentence: `${head.sentence}.`,
+    count: head.count,
     lines: lines.map((matter) => ({
       id: matter.id,
       act: matter.act,

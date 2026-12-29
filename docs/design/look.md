@@ -1,6 +1,6 @@
 # Look at
 
-What there is for the owner to check out: the first slot of the Overview's right column and the page `/results/look`.
+What there is for the owner to check out: a row of pictures beside Yours on the Overview, and the page `/results/look`.
 
 - Question: what is there for me to check out?
 - Answer at rest: at most five entries; on `/results/look` the count, "7 things to look at", with the reading minutes of the new documents.
@@ -16,7 +16,7 @@ What there is for the owner to check out: the first slot of the Overview's right
 
 | Region | Desk | Phone |
 |-|-|-|
-| Block: a small picture at its own proportions else the kind's icon, title, what is new, product · time · minutes; "n more" or "All results" | right column, above Yours | below Yours |
+| Block: a small picture at its own proportions else the kind's icon, title, what is new, product · time · minutes; "n more" or "All results" | a row of pictures beside Yours, each a crop at 60 % in an 88 px box, then title, what is new, product · time | below Yours |
 | `/results/look`: larger cards newest first, then "Seen", the last seven days | four a row | one a row |
 
 A click opens the thing itself: the document, the plan's card beside the page, a shipped picture large with "Open the real

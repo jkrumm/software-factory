@@ -12,9 +12,9 @@ test.use({ serviceWorkers: 'block' })
 
 test('"shipped" on the Overview opens the list it counted', async ({ page, apiUrl }) => {
   await page.goto('/')
-  const figure = page.locator('[data-part="shipped"]').getByRole('link')
-  const count = await figure.innerText()
-  await figure.click()
+  const station = page.locator('[data-station="shipped"]')
+  const count = await station.getByTestId('belt-count').innerText()
+  await station.getByRole('link').click()
   await expect(page).toHaveURL(/\/results/)
   await expect(page.getByTestId('shipped-total')).toHaveText(`${count} shipped`)
   const now = await api<NowModel>(apiUrl, '/v1/now')

@@ -221,7 +221,7 @@ describe('yours', () => {
   })
 
   test('nothing is his: the sentence of the read, no line and no rest', () => {
-    expect(list([], 'Nothing is yours')).toEqual({ sentence: 'Nothing is yours.', lines: [], more: null })
+    expect(list([], 'Nothing is yours')).toEqual({ sentence: 'Nothing is yours.', count: 0, lines: [], more: null })
   })
 })
 

@@ -1,4 +1,5 @@
 import { use } from 'react'
+import { cn } from 'basalt-ui/core/cn'
 import { useIsRestoring } from '@tanstack/react-query'
 import { useControl } from 'basalt-ui'
 import { filters, filter } from 'basalt-ui/controls'
@@ -10,6 +11,7 @@ import { FaultCards, WentWrong } from '@/components/overview/faults'
 import { useHours } from '@/components/overview/hours'
 import { StretchColumn } from '@/components/overview/stretch'
 import { Loads } from '@/components/overview/loads'
+import { StuckLine } from '@/components/overview/stuck'
 import { RoomHead } from '@/components/overview/rooms'
 import { Sentence } from '@/components/overview/sentence'
 import { type SlotNodes, Slots } from '@/components/overview/slots'
@@ -20,8 +22,7 @@ import { LookAtBlock } from '@/components/yours/look-at'
 import { Answer, Page } from '@/components/page'
 import { ChangePanel } from '@/components/overview/change'
 import { YoursBlock } from '@/components/yours/block'
-import { SettledBlock } from '@/components/yours/settled-block'
-import { PaneContext, useRoomPhone, useRoomSize } from '@/lib/pane'
+import { PaneContext, useRoomSize } from '@/lib/pane'
 import { overviewFilters } from '@/lib/filters'
 import { ROOMS } from '@/lib/rooms'
 import {
@@ -46,16 +47,16 @@ const [ROOM] = ROOMS
 const CHANGES_DAYS = { '24h': 2, '7d': 8, '14d': 15, '30d': 32 } as const satisfies Record<NowWindow, number>
 
 /**
- * The first screen (`docs/design/overview.md`): what holds the factory back, three counts, the load of the machines and one
- * clock, with what is his beside them. Two columns on the desk; one on a tablet and a phone, where the phone puts what is
- * his before the figures. Every part reads and grows old on its own.
+ * The first screen (`docs/design/overview.md`): the verdict, what is broken, what is his beside what is worth a look, the
+ * one stuck change and the load of the machines, the belt, the clock. A stretch of hours shows its figures in place of
+ * what is only known of now. Every part reads and grows old on its own.
  */
 export function Overview() {
   const [window] = useControl(overviewFilters.field.window)
   const [hours, setHours] = useHours()
   // the read behind what is on the screen, as a chip carries it
   const readArgs = hours ? ['--from', hours.from, '--to', hours.to] : ['--window', window]
-  const { now, belt, note } = useNowReadings(window, hours)
+  const { now, belt, stuck, note } = useNowReadings(window, hours)
   const loads = useLoadReadings()
   const limits = useLimitsReading(bandHoursOf(window))
   const changes = useChangesReading(CHANGES_DAYS[window])
@@ -67,7 +68,6 @@ export function Overview() {
   const week = useWeekReading(window)
   const cure = useCureReading()
   const size = useRoomSize()
-  const phone = useRoomPhone()
   const chatsOn = useChatsOn()
   // while the snapshot is restored no query has run
   const restoring = useIsRestoring()
@@ -88,95 +88,60 @@ export function Overview() {
       </Page>
     )
 
-  const counts = <Counts now={now} window={window} hours={hours} />
-  // the stations and the loads are only known of now: under a head of past hours they would read as its figures
-  const stations = hours ? null : (
-    <div className="min-w-0">
-      <CureLine reading={cure} />
-      <Belt reading={belt} />
+  // what is only known of now (his, the stuck change, the stations, the loads) would read as figures of past hours
+  const his = hours ? null : (
+    <div
+      data-testid="overview-his"
+      className={cn('grid min-w-0 items-start gap-8', size === 'expanded' && 'grid-cols-5')}
+    >
+      <div data-slot-id="yours" className={cn('min-w-0', size === 'expanded' && 'col-span-2')}>
+        <YoursBlock reading={yours} settled={settled} />
+      </div>
+      <div className={cn('min-w-0', size === 'expanded' && 'col-span-3')}>
+        <LookAtBlock reading={look} />
+      </div>
     </div>
   )
-  const meters = hours ? null : <Loads loads={loads} />
-  const chart = (
+  const factory = hours ? null : (
     <>
-      {/* the week is told up to now */}
-      {week.shown && !hours ? <Week reading={week.reading} /> : null}
-      <Clock
-        readArgs={readArgs}
-        reading={now.clock}
-        limits={limits}
-        changes={changes}
-        products={now.products}
-        plans={plans}
-      />
-      <ChangePanel />
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
+        <StuckLine reading={stuck} />
+        <Loads loads={loads} />
+      </div>
+      <div className="min-w-0">
+        <CureLine reading={cure} />
+        <Belt reading={belt} />
+      </div>
     </>
   )
-  const broken = <FaultCards reading={faults.cards} />
-  // a stretch takes the column of now: what is his, and what went wrong lately, are not of those hours
-  const stretch = now.stretch && <StretchColumn stretch={now.stretch} />
-  // they leave as the address changes, with the belt: one move of the page, which the clock answers.
-  // Writing is of any hour: the box stays
-  // beside a chat its own box stands at the left: no second one
+  // beside a chat its own box stands at the left: no second one. Writing is of any hour: the box stays
   const beside = use(PaneContext) !== null
-  const ask: SlotNodes = chatsOn && !beside ? { ask: <OverviewBox /> } : {}
-  const slots: SlotNodes = hours
-    ? ask
-    : {
-        look: <LookAtBlock reading={look} />,
-        yours: <YoursBlock reading={yours} />,
-        settled: <SettledBlock reading={settled} />,
-        ...ask,
-        ...(faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
-      }
-
-  if (size === 'expanded')
-    return (
-      <Page>
-        <RoomHead {...head} answer={answer}>
-          <div className="grid grid-cols-12 items-start gap-8">
-            <div data-testid="overview-main" className="col-span-8 flex min-w-0 flex-col gap-4">
-              {broken}
-              {stations}
-              {meters}
-              {chart}
-            </div>
-            <div data-testid="overview-side" className="col-span-4 flex min-w-0 flex-col gap-8">
-              {counts}
-              {stretch}
-              <Slots nodes={slots} stuck />
-            </div>
-          </div>
-        </RoomHead>
-      </Page>
-    )
+  const slots: SlotNodes = {
+    ...(chatsOn && !beside ? { ask: <OverviewBox /> } : {}),
+    ...(!hours && faults.any ? { broken: <WentWrong reading={faults.wrong} /> } : {}),
+  }
 
   return (
     <Page>
       <RoomHead {...head} answer={answer}>
-        <div data-testid="overview-column" className="flex min-w-0 flex-col gap-6">
-          {broken}
-          {phone ? (
-            <>
-              <Slots nodes={slots} only={['yours', 'look']} />
-              {counts}
-              {stations}
-              {meters}
-              {chart}
-              {stretch}
-              <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
-            </>
-          ) : (
-            <>
-              {counts}
-              <Slots nodes={slots} only={['yours', 'look']} />
-              {stations}
-              {meters}
-              {chart}
-              {stretch}
-              <Slots nodes={slots} only={['settled', 'broken', 'ask']} />
-            </>
-          )}
+        <div data-testid="overview-main" className="flex min-w-0 flex-col gap-4">
+          <FaultCards reading={faults.cards} openOnly />
+          {his}
+          {factory}
+          {/* the week is told up to now */}
+          {week.shown && !hours ? <Week reading={week.reading} /> : null}
+          {hours ? <Counts now={now} window={window} hours={hours} /> : null}
+          <Clock
+            readArgs={readArgs}
+            reading={now.clock}
+            limits={limits}
+            changes={changes}
+            products={now.products}
+            plans={plans}
+          />
+          <ChangePanel />
+          {now.stretch ? <StretchColumn stretch={now.stretch} /> : null}
+          <Slots nodes={slots} stuck={size === 'expanded'} />
         </div>
       </RoomHead>
     </Page>

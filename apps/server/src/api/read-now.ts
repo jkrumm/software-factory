@@ -18,7 +18,6 @@ import { sharedRun } from '../kernel/fresh-for.ts'
 import { readLimitNow } from '../read/limit-now.ts'
 import { readProductRows } from '../read/product-rows.ts'
 import { nowReader } from '../read/now.ts'
-import type { AtWorkReader } from './read-at-work.ts'
 import { errorResponses } from './errors.ts'
 import { productPlacesRoutes } from './read-product-places.ts'
 import { wayRoutes } from './read-way.ts'
@@ -63,7 +62,6 @@ export const readNowRoutes = (
         | 'mergeLines'
       >
     | undefined,
-  atWork?: AtWorkReader,
 ) => {
   const reads = new Map<string, () => Promise<unknown>>()
   const keptSlow = sharedRun(async (key: string) => reads.get(key)?.(), {
@@ -78,11 +76,9 @@ export const readNowRoutes = (
     ...deps,
     productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
     faults: (now: Date) => readFaults(faultSources(deps), now),
-    atWork: atWork && (() => atWork('at-work|fresh')),
   }
-  // a poll shares the at-work page's poll answer, so both say the same stuck change
   const reader = sources && {
-    poll: nowReader({ ...sources, slow, atWork: atWork && (() => atWork('at-work|poll')) }),
+    poll: nowReader({ ...sources, slow }),
     fresh: nowReader(sources),
   }
   const run = sharedRun(

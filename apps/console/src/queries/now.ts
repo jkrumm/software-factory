@@ -63,7 +63,7 @@ import {
   shipWentQuery,
 } from './impact.ts'
 import { useThreads } from './threads.ts'
-import { actsOf, atWorkList, beltReading } from '@/lib/at-work'
+import { actsOf, atWorkList, beltReading, stuckReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
 import { dayBand } from '@/lib/band'
 import type { Hours } from '@/lib/hours'
@@ -287,8 +287,15 @@ function useHead(window: NowWindow, hours: Hours | null = null) {
 export function useNowReadings(window: NowWindow, hours: Hours | null = null) {
   const { now, note, query, work, clock } = useHead(window, hours)
   const yours = useYours()
+  // the marks of the queued changes; the belt stands without them until it is read
+  const queue = useQuery(queueQuery).data
   // an act of his on the change makes a stuck square amber
-  return { now, belt: beltReading(query, work, actsOf(yours.data), clock), note }
+  return {
+    now,
+    belt: beltReading(query, work, actsOf(yours.data), clock, queue),
+    stuck: stuckReading(work, clock),
+    note,
+  }
 }
 
 /**

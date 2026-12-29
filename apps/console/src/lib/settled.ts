@@ -1,8 +1,7 @@
 import type { SettledBack, SettledEntry } from '@software-factory/contract'
 
-/** The page shows this many lines before "n more"; the Overview's block fewer. */
+/** The page shows this many lines before "n more". */
 export const PAGE_LINES = 6
-export const BLOCK_LINES = 4
 
 /** From yesterday's start in the reader's zone: what the folded list holds. */
 export const sinceYesterday = (entries: readonly SettledEntry[], now: Date): SettledEntry[] => {

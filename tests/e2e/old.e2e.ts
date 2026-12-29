@@ -87,6 +87,8 @@ for (const room of ROOMS) {
     test('every reading two hours old', async ({ page }) => {
       await onSuiteClock(page, TWO_HOURS)
       await page.goto(room.to)
+      // the time of a reading may stand on a neighbour: every read has to be in before one is called mute
+      await networkQuiet(page)
       await expectOld(page)
     })
 

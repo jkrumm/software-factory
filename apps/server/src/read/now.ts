@@ -1,6 +1,5 @@
 import {
   countWaits,
-  type AtWork,
   type FaultsModel,
   limitName,
   NOW_BUCKETS,
@@ -66,8 +65,6 @@ export interface NowSources extends NowFactSources {
   productsFile: string
   /** what is broken now (`read/faults.ts`, which reads this module's product rows: it is handed in); absent, none is read */
   faults?: ((now: Date) => Promise<FaultsModel>) | undefined
-  /** `read at-work`, for the verdict's stuck changes; absent, none is read */
-  atWork?: (() => Promise<AtWork | null>) | undefined
 }
 
 /** A number per row (a product or `OTHER`); the headline is their sum, so the two cannot disagree. */
@@ -471,7 +468,6 @@ export function nowReader(
             : undefined,
         rowOf: rows?.rowOf ?? null,
         broken,
-        atWork: sources.atWork,
         dated: lasts.value?.dated ?? [],
       }),
     )

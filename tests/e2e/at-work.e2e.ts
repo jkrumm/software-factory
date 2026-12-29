@@ -8,7 +8,9 @@ import { type AtWorkFixture, limitFixture, nowFixture, serveNow } from './now-fi
 test.use({ serviceWorkers: 'block' })
 
 const station = (page: Page, id: string) => page.locator(`[data-station="${id}"]`)
-const squares = (page: Page) => page.getByTestId('overview-belt').locator('[data-square]')
+// the queued station has a mark a change too: these are the agents' squares
+const squares = (page: Page) =>
+  page.getByTestId('overview-belt').locator('[data-station]:not([data-station="queued"]) [data-square]')
 const rows = (page: Page) => page.locator('main tbody tr a')
 
 const open = async (page: Page, work: AtWorkFixture, limit = false, path = '/') => {
@@ -20,8 +22,12 @@ test('nine agents stand at their stations, one square each, and head and belt ag
   await open(page, { stations: { building: 4, checking: 2, landing: 3 }, proving: 2 })
   await expect(station(page, 'building')).toContainText('4')
   await expect(squares(page)).toHaveCount(9)
-  await expect(page.locator('[data-part="at work"]')).toHaveText('9')
-  await expect(page.locator('[data-part="proving"]')).toHaveText('and 2 proving')
+  for (const [id, count] of [
+    ['checking', '2'],
+    ['landing', '3'],
+    ['proving', '2'],
+  ] as const)
+    await expect(station(page, id)).toContainText(count)
   await expect(station(page, 'unknown')).toHaveCount(0)
 })
 
@@ -40,11 +46,10 @@ test('sixty agents jam at landing: a number and a bar, the limit outlined', asyn
   await expect(squares(page)).toHaveCount(12)
 })
 
-test('a station not known is a last station, and an old reading greys head and belt', async ({ page }) => {
+test('a station not known is a last station, and an old reading greys the belt', async ({ page }) => {
   await open(page, { stations: { unknown: 1, building: 1 }, ageMs: 2 * 3_600_000 })
   await expect(station(page, 'unknown')).toContainText('Not known')
-  for (const name of ['belt', 'at work'])
-    await expect(page.locator(`[data-part="${name}"]`)).toHaveAttribute('data-reading', 'old')
+  await expect(page.locator('[data-part="belt"]')).toHaveAttribute('data-reading', 'old')
 })
 
 test('arrows walk from square to square, and Enter opens the change in a panel', async ({ page }) => {
