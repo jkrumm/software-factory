@@ -19,14 +19,15 @@ speaks, on the card.
 state, reason, project and origin, Reading's kind, project and "Show all", the Figures page's windows. A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
-**Palette** (`Mod+K`, basalt-ui's `CommandPalette` filled by `components/palette.tsx`, search in `src/lib/palette.ts`, commands in `src/lib/commands.ts`): every navigation target (an Issue by
-title or by number, a number not in the loaded list included; a project by name; an artifact; a collection; each screen with
-its key), the theme and a reload. From three letters the text of documents and the owner's comments is searched (up to 8
-documents and 4 comments, then "All results" in `/library?q=`; titles alone while the search does not answer); Enter opens
-a document at the words. An empty query lists Open again first (the documents he had open), then Recent (the last 8 Issues, artifacts, collections and projects
-opened, `src/lib/recent.ts`, `persisted('console-recent')`, kept as `basalt:console-recent`), then This page (actions on the thing in view, a peek winning
-over the page under it: copy its link, copy the `factory` command that shows it, open it in Work, answer it, pin a
-collection), then the recently active Issues and the commands.
+**Palette** (`Mod+K`, basalt-ui's `CommandPalette` filled by `components/palette.tsx`, local matching in `src/lib/palette.ts`,
+commands in `src/lib/commands.ts`): words bring the places and commands first, then what `GET /v1/find` answers (chats,
+changes, products, plans, documents and agents at work, at most eight a kind), collections and "All documents with these
+words" in `/library?q=`. His comments are found as document hits, which open at the commented words. A change by its number
+opens even when nothing is found. An empty query lists Open again first (the documents he had open), then Recent (the last
+8 Issues, artifacts, collections and projects opened, `src/lib/recent.ts`, `persisted('console-recent')`, kept as
+`basalt:console-recent`), then This page (actions on the thing in view, a peek winning over the page under it: copy its
+link, copy the `factory` command that shows it, open it in Work, answer it, pin a collection), then the recently active open
+changes and the commands. A closed palette reads nothing.
 
 **Keys** (`?` shows basalt-ui's shortcut list: the chords of `src/lib/commands.ts` and the shell's own):
 `g` then `o n c a p f` opens a place, `/` focuses the page bar's first filter or searches, Escape goes back from a page of
@@ -211,9 +212,9 @@ page (`tests/e2e/build-swap.ts`) and sees the new build id without a reload by h
 Every screen renders a skeleton at its final height while its first read loads (`src/components/skeletons.tsx`). A link to
 an Issue or an artifact warms the read and the chunk on hover and focus: the two routes have a loader that starts the query
 (`prefetchDetail`, `PREFETCH_STALE_MS`, 30 s) without waiting for it, which the router's intent preload runs, and a Needs-you
-card does the same for its review's artifact and its Decision. The palette's two lists (550 KB at 500 Issues) are fetched when
-the page is idle (`prefetchPalette`) and watched only while the palette is open; Needs you reads the open Issues' cards for
-titles. `tests/e2e/speed.e2e.ts` holds the skeleton, the update and the hover guarantees and shoots every skeleton.
+card does the same for its review's artifact and its Decision. No page reads a list in advance for the palette, which asks
+the server as he types (`queries/find.ts`); Needs you reads the open Issues' cards for titles. `tests/e2e/speed.e2e.ts`
+holds the skeleton, the update and the hover guarantees and shoots every skeleton.
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
 burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/factory`: KPIs, friction, finding

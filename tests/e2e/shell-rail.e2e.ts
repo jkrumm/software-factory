@@ -172,7 +172,7 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('dialog').getByRole('combobox')).toBeVisible()
     // the pages the bar has no room for are rows of Find
     await page.getByRole('dialog').getByRole('combobox').fill('Documents')
-    await expect(page.getByRole('option', { name: /^Go to Documents/ })).toBeVisible()
+    await expect(page.getByRole('option', { name: /^Documents/ }).first()).toContainText('Place')
     await page.keyboard.press('Escape')
     await expect(page).toHaveURL(/\/chats$/)
     await nav(page).getByRole('button', { name: 'New chat' }).click()

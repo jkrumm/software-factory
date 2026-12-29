@@ -103,16 +103,17 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
 - **Everything that names a thing links to it.** An Issue title or an artifact anywhere opens it in the **peek**, a panel on
   the right of the page you are on (below); a modifier-click, "Open full page" in the panel, or a link on the Issue's own
   page opens the page; an item that waits on you opens its Needs you card there from the Pulse (`?peek=needs/<id>`); a project opens its page (`/projects/<name>`); an origin links out to its source (the GitHub issue, the alert).
-- **The palette** reaches every navigation target: an Issue by title or by number (a number not in the loaded list still
-  opens it), a project by name, an artifact, a collection and every screen. From three letters it also searches the text
-  of documents and the owner's comments, and opens a document at the words (`/artifacts/<id>?at=`, painted until a
-  click). On an empty query it lists the documents he had open (Open again, so Enter brings the last one back), then what
-  was visited last (Recent), then the actions on the thing in view (This page: copy its link, copy the `factory` command that shows
-  it, open it in Work, answer it when it waits on the owner, pin a collection), then the recently active Issues and
-  the commands. Every row marks the typed words and
-  starts its line shortly before them. From 1200 px wide a preview stands beside the list: the highlighted row's title,
-  product, plan, age and the lines around the word (a document's own, else what was filed for an Issue). It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind column, and a
-  command's keys stand in the reference column.
+- **The palette** (Find) reaches every navigation target. Words name first the places (a room or screen whose name a word
+  starts: `bottleneck`, `flow`, `queue`) and the acts, then what `GET /v1/find` answers, grouped: chats, changes,
+  products, plans, documents and agents at work, at most eight a kind (the kind holding the very name or number leads), then
+  collections and the way to all documents with these words. A change by its number opens even when nothing is found. On an
+  empty query it lists the documents he had open (Open again, so Enter brings the last one back), then what was visited
+  last (Recent), then the actions on the thing in view (This page: copy its link, copy the `factory` command that shows it,
+  open it in Work, answer it when it waits on the owner, pin a collection), then the recently active open changes and the
+  commands. Every row marks the typed words and starts its line shortly before them. From 1200 px wide a preview stands
+  beside the list: the highlighted row's title, product, plan, age and the lines around the word (a document's own, else
+  what was filed for a change). It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind
+  column, and a command's keys stand in the reference column.
 - **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each screen
   (`o y l t c p f`); `n` a new chat; Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; `y` opens Yours in a drawer at the right over any page and closes it (on a phone it leads to `/yours`); Escape
@@ -222,9 +223,8 @@ click, and keeps the working screen where it was.
   the router's intent preload; the Needs-you cards do the same for a review's artifact and a Decision), so opening it after a
   hover renders with no skeleton at all.
 - Fast: routes split, lists over 100 items virtualised, the graph and chart code loaded only where used, interaction
-  answers under 100 ms. A screen's first paint reads only what it shows: the 550 KB list of every Issue is the palette's alone
-  (fetched when the page is idle, watched only while the palette is open), and Needs you reads the open Issues' cards for
-  titles.
+  answers under 100 ms. A screen reads only what it shows, and nothing in advance: a closed palette reads nothing, an open
+  one asks the server (`GET /v1/find`) as he types, and Needs you reads the open Issues' cards for titles.
 
 ## The screens
 

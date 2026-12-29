@@ -25,7 +25,7 @@ import { loadAtOwner } from './at-owner.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
-import { aboutOf, cut, firstSentence, plainText } from './plain.ts'
+import { aboutOf, changeTitle, firstSentence, plainText } from './plain.ts'
 import {
   deriveLeads,
   emptyInsights,
@@ -43,7 +43,6 @@ import type { IssueUsage } from './usage.ts'
 /** The default list length of `/v1/issues`, and its ceiling. */
 export const DEFAULT_LIMIT = 100
 export const MAX_LIMIT = 500
-const TITLE_WORDS_MAX = 80
 
 export type IssueScope = 'open' | 'closed' | 'all'
 
@@ -260,7 +259,7 @@ function cardOf(input: {
     id: issueNumberOf(row.id),
     ref: row.id,
     filedTitle,
-    title: cut(plainText(filedTitle), TITLE_WORDS_MAX) || filedTitle,
+    title: changeTitle(filedTitle),
     summary,
     about: aboutOf(filedTitle, extras.goals.get(row.id) ?? null),
     state: row.state,

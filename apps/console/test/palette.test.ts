@@ -4,21 +4,15 @@ import { join } from 'node:path'
 import { queryWords } from '../src/lib/highlight.ts'
 import {
   type IssueEntry,
-  commentRows,
   contextActions,
-  documentRows,
   fromWord,
-  issueScore,
-  MAX_COMMENTS,
-  MAX_DOCUMENTS,
-  type SearchHit,
-  wordIn,
-  MAX_ISSUES,
   type PaletteSource,
   pageViewOf,
+  placesFor,
   searchPalette,
   textScore,
   viewOf,
+  wordIn,
 } from '../src/lib/palette.ts'
 
 const issue = (number: number, title: string, over: Partial<IssueEntry> = {}): IssueEntry => ({
@@ -32,8 +26,7 @@ const issue = (number: number, title: string, over: Partial<IssueEntry> = {}): I
 })
 const source = (issues: IssueEntry[]): PaletteSource => ({
   issues,
-  projects: [{ name: 'argo', open: 3 }],
-  artifacts: [{ id: 'art_1', title: 'Export button spec', kind: 'spec' }],
+  documents: [{ id: 'art_1', title: 'Export button spec' }],
   collections: [
     { id: 'col_1', title: 'Export rollout', repo: 'argo' },
     { id: 'col_2', title: 'Plan of the export', repo: 'argo' },
@@ -55,91 +48,37 @@ test('textScore: the whole query as a prefix beats words starting words, which b
   expect(textScore('Anything', '  ')).toBe(0)
 })
 
-test('issueScore: the exact number first, a number prefix next, then the title', () => {
-  const a = issue(534, 'Palette finds issues')
-  expect(issueScore(a, '534')).toBe(1000)
-  expect(issueScore(a, '#534')).toBe(1000)
-  expect(issueScore(a, '53')).toBe(400)
-  expect(issueScore(a, '9')).toBe(0)
-  expect(issueScore(issue(1, 'Build 534 things'), '534')).toBe(200)
-  expect(issueScore(a, 'palette')).toBe(300)
+test('the places come first: a word of a room or a screen names it', () => {
+  expect(placesFor('bottleneck')[0]).toEqual({ to: '/bottleneck', name: 'Bottleneck' })
+  expect(placesFor('flow')[0]).toEqual({ to: '/flow', name: 'Flow' })
+  expect(placesFor('queue')[0]).toEqual({ to: '/queue', name: 'Queued' })
+  expect(placesFor('figures')[0]).toEqual({ to: '/factory', name: 'Figures' })
+  expect(placesFor('ottleneck')).toEqual([])
+  expect(searchPalette('flow', source([])).places[0]?.name).toBe('Flow')
+  expect(searchPalette('', source([])).places).toEqual([])
 })
 
-test('a number finds its Issue first, even when other titles mention it', () => {
-  const found = searchPalette(
-    '#534',
-    source([issue(7, 'Rework 534 handling'), issue(534, 'Palette'), issue(5341, 'x')]),
-  )
-  expect(found.issues.map((i) => i.number)).toEqual([534, 5341, 7])
-})
-
-test('words rank by prefix, then word start, then substring, and equal scores keep the API order', () => {
-  const found = searchPalette(
-    'export',
-    source([
-      issue(1, 'Fix reexport'),
-      issue(2, 'Fix export button'),
-      issue(3, 'Export report'),
-      issue(4, 'Export again'),
-      issue(5, 'Unrelated'),
-    ]),
-  )
-  expect(found.issues.map((i) => i.number)).toEqual([3, 4, 2, 1])
-})
-
-test('at most eight Issues are listed', () => {
-  const many = Array.from({ length: 11 }, (_, i) => issue(i + 1, `Export ${i}`))
-  expect(searchPalette('export', source(many)).issues).toHaveLength(MAX_ISSUES)
-})
-
-test('a query also finds projects and artifacts, each by its own words', () => {
-  const found = searchPalette('arg', source([]))
-  expect(found.projects.map((p) => p.name)).toEqual(['argo'])
-  expect(searchPalette('spec', source([])).artifacts.map((a) => a.id)).toEqual(['art_1'])
-  expect(searchPalette('art_1', source([])).artifacts).toHaveLength(1)
-  expect(searchPalette('zzz', source([issue(1, 'a')]))).toMatchObject({ issues: [], projects: [] })
-})
-
-test('an empty query shows the five most recently active open Issues, no projects or artifacts', () => {
+test('an empty query shows the five most recently active open Issues, no collections', () => {
   const issues = [
     ...Array.from({ length: 7 }, (_, i) => issue(i + 1, `Open ${i}`, { updatedAt: `2026-11-0${i + 1}T00:00:00.000Z` })),
     issue(99, 'Closed latest', { state: 'closed', updatedAt: '2026-11-09T00:00:00.000Z' }),
   ]
   const found = searchPalette('  ', source(issues))
   expect(found.issues.map((i) => i.number)).toEqual([7, 6, 5, 4, 3])
-  expect(found.projects).toEqual([])
-  expect(found.artifacts).toEqual([])
+  expect(found.collections).toEqual([])
 })
 
-test('a word found only inside an id lists no artifact or collection; the whole id still finds it', () => {
-  expect(searchPalette('col', source([])).collections).toEqual([])
-  expect(searchPalette('_1', source([])).collections).toEqual([])
-  expect(searchPalette('art', source([])).artifacts).toEqual([])
-  expect(searchPalette('_1', source([])).artifacts).toEqual([])
+test('collections rank by textScore and are found by their whole id', () => {
+  expect(searchPalette('export', source([])).collections.map((c) => c.id)).toEqual(['col_1', 'col_2'])
   expect(searchPalette('col_1', source([])).collections.map((c) => c.id)).toEqual(['col_1'])
   expect(searchPalette('#COL_2', source([])).collections.map((c) => c.id)).toEqual(['col_2'])
-  expect(searchPalette('ART_1', source([])).artifacts.map((a) => a.id)).toEqual(['art_1'])
-})
-
-test('collections rank by textScore like artifacts and are found by id', () => {
-  expect(searchPalette('export', source([])).collections.map((c) => c.id)).toEqual(['col_1', 'col_2'])
-  expect(searchPalette('col_2', source([])).collections.map((c) => c.id)).toEqual(['col_2'])
+  expect(searchPalette('col', source([])).collections).toEqual([])
   expect(searchPalette('zzz', source([])).collections).toEqual([])
 })
 
-test("a project's whole name puts the project first, ahead of Issues whose titles start with it", () => {
-  const titled = source([issue(9, "Argo's master gets the same protection")])
-  expect(searchPalette('argo', titled).projectFirst).toBe(true)
-  expect(searchPalette('ARGO ', titled).projectFirst).toBe(true)
-  expect(searchPalette('arg', titled).projectFirst).toBe(false)
-  expect(searchPalette('argo master', titled).projectFirst).toBe(false)
-  expect(searchPalette('', titled).projectFirst).toBe(false)
-})
-
-test('a number no listed Issue has comes back as openNumber; a listed one and a word do not', () => {
-  expect(searchPalette('#999', source([issue(7, 'x')])).openNumber).toBe(999)
+test('a typed number comes back as openNumber; a word and an empty query do not', () => {
+  expect(searchPalette('#999', source([])).openNumber).toBe(999)
   expect(searchPalette('12', source([])).openNumber).toBe(12)
-  expect(searchPalette('7', source([issue(7, 'x')])).openNumber).toBeNull()
   expect(searchPalette('export', source([])).openNumber).toBeNull()
   expect(searchPalette('0', source([])).openNumber).toBeNull()
   expect(searchPalette('', source([])).openNumber).toBeNull()
@@ -233,43 +172,12 @@ describe('recent items come first', () => {
   })
 })
 
-describe('documents by their text', () => {
-  const hit = (id: string, over: Partial<SearchHit> = {}): SearchHit => ({
-    id,
-    title: `Title ${id}`,
-    kind: 'report',
-    issueId: null,
-    product: 'Argo',
-    createdAt: '2026-12-01T10:00:00.000Z',
-    retired: false,
-    inText: true,
-    passage: '…the Übersicht of the merge window…',
-    comment: null,
-    ...over,
-  })
-  const said = (quote: string, author: 'owner' | 'lead' = 'owner') => ({
-    id: `note_${quote}`,
-    revision: 1,
-    quote,
-    path: null,
-    author,
-    comment: 'Too slow',
-    at: '2026-12-21T09:00:00.000Z',
-    disposition: null,
-    answer: null,
-  })
-
+describe('words in a text', () => {
   test('the word is taken as the passage writes it, German letters included', () => {
     expect(wordIn('…die Übersicht…', 'übersicht')).toBe('Übersicht')
     expect(wordIn('…die Übersichten…', 'übersicht')).toBeUndefined()
     expect(wordIn('a (b) c', '(b)')).toBe('(b)')
     expect(wordIn('merge window', '-merge window')).toBe('window')
-  })
-
-  test('a document is still found by its whole id, and no word of an id lists it', () => {
-    const artifacts = [{ id: 'artifact_0199abc', title: 'Ledger', kind: 'report' as const, retired: false }]
-    expect(documentRows('artifact_0199abc', artifacts, []).map((row) => row.id)).toEqual(['artifact_0199abc'])
-    expect(documentRows('art', artifacts, [])).toEqual([])
   })
 
   test('a long line starts shortly before the word, so a narrow row shows it', () => {
@@ -279,52 +187,17 @@ describe('documents by their text', () => {
     expect(fromWord(text, 'absent')).toBe(text)
     expect(fromWord(`catalogs ${text.replace('ledger', 'log')}`, 'log')).toBe('…filler then the log holds')
   })
-
-  test('a title that starts with the words leads, then the text search keeps its order', () => {
-    const rows = documentRows(
-      'merge',
-      [{ id: 'art_t', title: 'Merge rules', kind: 'report' }],
-      [hit('art_a'), hit('art_t')],
-    )
-    expect(rows.map((row) => row.id)).toEqual(['art_t', 'art_a'])
-    expect(rows[1]).toMatchObject({ product: 'Argo', at: 'merge' })
-  })
-
-  test("a hit only his comment made is no document row; a lead's comment leaves it one", () => {
-    const rows = documentRows(
-      'slow',
-      [],
-      [
-        hit('art_mine', { inText: false, comment: said('x') }),
-        hit('art_lead', { inText: false, comment: said('x', 'lead') }),
-      ],
-    )
-    expect(rows.map((row) => row.id)).toEqual(['art_lead'])
-  })
-
-  test('at most eight documents and four comments; a picture has no passage to open at', () => {
-    const many = Array.from({ length: 12 }, (_, i) => hit(`art_${i}`, { comment: said(`quote ${i}`) }))
-    expect(documentRows('merge', [], many)).toHaveLength(MAX_DOCUMENTS)
-    expect(commentRows('slow', many)).toHaveLength(MAX_COMMENTS)
-    expect(commentRows('slow', many)[0]).toMatchObject({ document: 'art_0', at: 'quote 0', comment: 'Too slow' })
-    expect(commentRows('slow', [hit('a', { comment: said('Image 2: page') })])[0]?.at).toBeUndefined()
-    expect(commentRows('slow', [hit('a', { comment: said('x', 'lead') })])).toEqual([])
-    expect(
-      commentRows('slow', [hit('a', { comment: { ...said('The title'), path: 'global' } })])[0]?.at,
-    ).toBeUndefined()
-  })
 })
 
-describe('the palette has its lists before it is opened', () => {
-  const shell = readFileSync(join(import.meta.dir, '../src/components/shell.tsx'), 'utf8')
+describe('a closed palette reads nothing', () => {
+  const read = (path: string) => readFileSync(join(import.meta.dir, `../src/${path}`), 'utf8')
 
-  // the search row is the shell's and takes no hover handler: the idle fetch is the one that has the palette ready
-  test('its data is fetched when the page is idle, and watched only while it is open', () => {
-    const palette = readFileSync(join(import.meta.dir, '../src/components/palette.tsx'), 'utf8')
-    expect(shell).toContain('requestIdleCallback(load')
-    expect(shell).toContain('setTimeout(prefetchPalette, PALETTE_PREFETCH_DELAY_MS)')
-    expect(palette).toContain('useIssueCards(open)')
-    expect(palette).toContain('usePaletteArtifacts(open)')
+  test('no page fetches the lists in advance; the open palette asks for what it shows', () => {
+    expect(read('components/shell.tsx')).not.toContain('requestIdleCallback')
+    expect(read('main.tsx')).not.toContain('preloadRoute')
+    const palette = read('components/palette.tsx')
+    expect(palette).toContain('useOpenIssueCards(open)')
     expect(palette).toContain('enabled: open')
+    expect(palette).not.toContain('useFlow')
   })
 })

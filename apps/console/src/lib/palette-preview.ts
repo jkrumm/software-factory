@@ -1,5 +1,5 @@
-import type { LibraryModel, ThreadFindView } from '@software-factory/contract'
-import type { IssueEntry, ProjectEntry, SearchHit } from './palette.ts'
+import type { FindHit, LibraryModel } from '@software-factory/contract'
+import type { IssueEntry } from './palette.ts'
 import { queryWords } from './highlight.ts'
 
 /** What the preview says about the highlighted row beyond the row itself. */
@@ -20,29 +20,32 @@ export interface PreviewFacts {
 }
 
 export interface PreviewData {
-  hits: readonly SearchHit[]
-  chats: readonly ThreadFindView['results'][number][]
+  /** what the server found for the words */
+  hits: readonly FindHit[]
   /** product id to the name he gave it */
   names: ReadonlyMap<string, string>
   library: Pick<LibraryModel, 'again' | 'current' | 'asks'> | undefined
   issues: readonly IssueEntry[]
-  projects: readonly ProjectEntry[]
 }
 
+/** The row id of a found thing. */
+export const findRowId = (hit: Pick<FindHit, 'kind' | 'ref'>): string => `find-${hit.kind}-${hit.ref}`
+
+const productName = (product: string | null | undefined, data: PreviewData): string | undefined =>
+  product === null || product === undefined ? undefined : (data.names.get(product) ?? product)
+
 function documentFacts(id: string, data: PreviewData): PreviewFacts {
-  const hit = data.hits.find((one) => one.id === id)
   const groups = data.library?.current ?? []
   const listed = [...groups.flatMap((group) => group.documents), ...(data.library?.again ?? [])].find(
     (document) => document.id === id,
   )
-  const product = listed?.product ?? hit?.product ?? undefined
   return {
     artifact: id,
-    title: hit?.title ?? listed?.title,
-    product: product === undefined ? undefined : (data.names.get(product) ?? product),
+    title: listed?.title,
+    product: productName(listed?.product, data),
     plan: groups.find((group) => group.documents.some((document) => document.id === id))?.name ?? undefined,
-    at: listed?.at ?? hit?.createdAt,
-    words: hit?.passage ?? listed?.sentence,
+    at: listed?.at,
+    words: listed?.sentence,
   }
 }
 
@@ -51,29 +54,31 @@ function issueFacts(number: string, data: PreviewData): PreviewFacts {
   return issue ? { issue: number, title: issue.title, product: issue.repo, at: issue.updatedAt } : { issue: number }
 }
 
+function foundFacts(hit: FindHit, data: PreviewData): PreviewFacts {
+  const common = {
+    title: hit.title,
+    product: productName(hit.product, data),
+    at: hit.at ?? undefined,
+    words: hit.passage === '' ? undefined : hit.passage,
+  }
+  if (hit.kind === 'document')
+    return { ...common, artifact: hit.ref, ...(hit.where === 'comment' ? { comment: hit.passage } : {}) }
+  if (hit.kind === 'change') return { ...common, issue: hit.ref }
+  return { ...common, words: common.words ?? (hit.kind === 'chat' ? undefined : hit.state) }
+}
+
 /** The facts for a row of the palette, by the id it was listed with. */
 export function previewFacts(rowId: string, data: PreviewData): PreviewFacts {
-  const comment = data.hits.find((hit) => hit.comment?.id === rowId)
-  if (comment?.comment) return { ...documentFacts(comment.id, data), comment: comment.comment.comment }
-  const chat = data.chats.find((hit) => rowId === `chat-${hit.thread}`)
-  if (chat)
-    return {
-      title: chat.title,
-      product: chat.product === null ? undefined : (data.names.get(chat.product) ?? chat.product),
-      at: chat.at,
-      words: chat.passage,
-    }
+  const hit = data.hits.find((one) => findRowId(one) === rowId)
+  if (hit) return foundFacts(hit, data)
   if (/^\d+$/.test(rowId)) return issueFacts(rowId, data)
   if (rowId.startsWith('issue-')) return issueFacts(rowId.slice('issue-'.length), data)
   if (rowId.startsWith('artifact-')) return documentFacts(rowId.slice('artifact-'.length), data)
-  const known =
-    data.hits.some((hit) => hit.id === rowId) ||
-    [...(data.library?.again ?? []), ...(data.library?.current.flatMap((group) => group.documents) ?? [])].some(
-      (document) => document.id === rowId,
-    )
-  if (known || rowId.startsWith('artifact_')) return documentFacts(rowId, data)
-  const project = data.projects.find((one) => one.name === rowId)
-  return project ? { words: `${project.open} open Issues` } : {}
+  const known = [
+    ...(data.library?.again ?? []),
+    ...(data.library?.current.flatMap((group) => group.documents) ?? []),
+  ].some((document) => document.id === rowId)
+  return known || rowId.startsWith('artifact_') ? documentFacts(rowId, data) : {}
 }
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }

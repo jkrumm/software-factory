@@ -695,6 +695,8 @@ function issueSchemaVerb(argv: readonly string[], io: Io): number {
 
 /** Runs one invocation and returns its exit code. Nothing asks anything. `operations` is the generated table (a test passes its own). */
 export async function run(argv: string[], io: Io, operations: readonly Operation[] = OPERATIONS): Promise<number> {
+  // `find` is the short word for `read find`, the one verb used without its noun
+  if (argv[0] === 'find') return run(['read', ...argv], io, operations)
   try {
     const verbHelp = handWrittenHelp(argv, operations)
     if (verbHelp) {

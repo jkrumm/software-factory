@@ -106,7 +106,7 @@ test('a hidden tab asks nothing for five seconds', async ({ page }) => {
   const asked: string[] = []
   page.on('request', (request) => asked.push(new URL(request.url()).pathname))
   await page.waitForTimeout(5_000)
-  // the page's own reads: the shell's palette lists load once on their own time
+  // the page's own reads
   expect(asked.filter((path) => /^\/v1\/(sessions|threads|issues\/\d)/.test(path))).toEqual([])
 })
 

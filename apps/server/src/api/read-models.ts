@@ -928,7 +928,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.flow-trend',
           summary:
-            'the Issues counted as running, not started, in work (running and the waits), checking, waiting and with a lead (running and checking) over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
+            'Issue counts over time: the Issues counted as running, not started, in work (running and the waits), checking, waiting and with a lead (running and checking) over a window (24h by hour, 7d by hour, 30d by day; default 7d by hour), per bucket the peak and the average, computed from the applied events; counts only',
         },
       },
     )

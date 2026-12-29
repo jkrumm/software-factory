@@ -65,10 +65,13 @@ if (location.pathname === '/pulse') {
   void queryClient.query(planRoadmapQuery).catch(() => undefined)
 }
 
-// Work's code and data wait until the page is idle, so a `g c` or a tap finds them loaded
+// Work's code, not its data, waits until the page is idle: a `g c` or a tap finds the graph loaded, and no read is asked for it
 const whenIdle = (run: () => void) =>
   'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1500)
-whenIdle(() => void router.preloadRoute({ to: '/work' }))
+whenIdle(() => {
+  void router.loadRouteChunk(router.routesByPath['/work'])
+  void import('@/components/chain/graph')
+})
 
 const SNAPSHOT_EXCLUDED = new Set([
   'artifact',

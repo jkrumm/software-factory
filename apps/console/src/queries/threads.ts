@@ -1,5 +1,5 @@
 import type { ThreadNotesView, ThreadView } from '@software-factory/contract'
-import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useCallback, useState } from 'react'
 import {
@@ -9,7 +9,6 @@ import {
   fetchShipPicture,
   fetchShipped,
   fetchThreadDocuments,
-  fetchThreadFind,
   fetchThreadNotes,
   fetchThreadPage,
   fetchThreads,
@@ -19,7 +18,6 @@ import { streamFed } from '@/lib/live'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
 import { mergeThread } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
-import { SEARCH_MIN, useRested } from './library.ts'
 
 /** Read every 5 seconds as well as on a `thread` change: the stream can stand still behind another program's transaction. */
 const THREAD_POLL_MS = 5_000
@@ -92,17 +90,6 @@ export function useOlder(thread: number) {
       () => setBusy(false),
     )
   }, [client, thread, busy])
-}
-
-/** Chats by their words; the last answer stays while the next one runs. */
-export function useThreadFind(words: string) {
-  const q = useRested(words)
-  return useQuery({
-    queryKey: ['thread-find', q],
-    queryFn: ({ signal }) => fetchThreadFind(q, signal),
-    enabled: q.length >= SEARCH_MIN,
-    placeholderData: keepPreviousData,
-  })
 }
 
 const notesKey = (thread: number) => ['thread-notes', thread] as const

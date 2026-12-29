@@ -363,6 +363,11 @@ test('the palette opens the project page too', async ({ page }) => {
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   await dialog.getByRole('combobox').fill(PROJECT)
-  await dialog.getByRole('option').filter({ hasText: 'Project' }).filter({ hasText: PROJECT }).first().click()
+  await dialog
+    .getByRole('option')
+    .filter({ hasText: PROJECT })
+    .filter({ hasText: /\d+ open/ })
+    .first()
+    .click()
   await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}$`))
 })

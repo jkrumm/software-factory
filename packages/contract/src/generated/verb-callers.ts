@@ -107,6 +107,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'errand return': ['owner', 'orchestrator', 'hermes', 'member', 'agent', 'console'],
   'errand turn-back': ['owner', 'orchestrator', 'hermes', 'member', 'console', 'thread'],
   'read faults': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
+  'read find': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read finders': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read fix-follow': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read flow': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],

@@ -63,6 +63,7 @@ import {
   threadShowPlain,
   atWorkPlain,
   threadFindPlain,
+  findPlain,
 } from './plain-forms.ts'
 
 const POINTER = 'factory issue schema'
@@ -370,6 +371,11 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     words: true,
     help: 'Every word must stand in one chat title, message or the newest notes, each matched from its start (a part of a word finds it). At most 30: title hits first, then his words, then the agent’s; open chats before ended.',
     plain: threadFindPlain,
+  },
+  'read.find': {
+    words: true,
+    help: 'Every word must start a word of one chat, change, product, plan, document or agent; a change number or an artifact id finds that one. At most 8 of a kind, kinds with a title hit first. `factory find <q>` is the same.',
+    plain: findPlain,
   },
   'thread.take': { plain: takePlain },
   'thread.say': { plain: sayPlain },

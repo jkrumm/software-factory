@@ -89,8 +89,8 @@ const openIssueCardsQuery = liveQuery(
   streamFed,
 )
 
-export function useOpenIssueCards() {
-  return useQuery(openIssueCardsQuery)
+export function useOpenIssueCards(enabled = true) {
+  return useQuery({ ...openIssueCardsQuery, enabled })
 }
 
 /** The detail of one item that waits: the same invalidation as the lists, so an answer elsewhere shows at once. */

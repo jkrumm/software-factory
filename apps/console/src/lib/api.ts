@@ -114,7 +114,7 @@ import {
   type ThreadOwnerSayBody,
   ThreadUnsaidView,
   ThreadView,
-  ThreadFindView,
+  FindView,
   ThreadEndedView,
   ThreadJoinedView,
   ThreadUndoView,
@@ -523,8 +523,9 @@ export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/
 /** `ended`: also the chats that ended in the last so many days; without it only those with something new. */
 export const fetchThreads = (signal?: AbortSignal, ended?: number) =>
   getJson(ended === undefined ? '/v1/threads' : `/v1/threads?ended=${ended}`, ThreadsView, signal, POLL_HEADERS)
-export const fetchThreadFind = (q: string, signal?: AbortSignal) =>
-  getJson(`/v1/threads/search?${new URLSearchParams({ q })}`, ThreadFindView, signal)
+/** Everything that holds these words: chats, changes, products, plans, documents and agents at work. */
+export const fetchFind = (q: string, signal?: AbortSignal) =>
+  getJson(`/v1/find?${new URLSearchParams({ q })}`, FindView, signal)
 export const fetchThreadNotes = (thread: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}/notes`, ThreadNotesView, signal)
 /** The chats with the ones that ended in the last year. */

@@ -1,16 +1,19 @@
 import {
+  ArrowRightIcon,
+  ChatsIcon,
   ClockCounterClockwiseIcon,
   CopyIcon,
-  FilesIcon,
-  FolderIcon,
-  ArrowRightIcon,
-  ChatCircleIcon,
-  ChatsIcon,
   FileTextIcon,
+  FolderIcon,
   FoldersIcon,
+  GitCommitIcon,
   HashIcon,
   KeyboardIcon,
+  ListChecksIcon,
+  MapPinIcon,
   PushPinIcon,
+  RobotIcon,
+  WarningIcon,
 } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { linkOptions, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
@@ -19,43 +22,39 @@ import { navTarget } from 'basalt-ui/router'
 import { CommandPalette, type PaletteGroup, type PaletteRow } from 'basalt-ui/shell'
 import { defaultRank } from 'basalt-ui/ui/combobox'
 import { type ComponentProps, useMemo, useState, useSyncExternalStore } from 'react'
-import type { IssueKind, ThreadFindView } from '@software-factory/contract'
+import type { FindHit, FindKind, FindView, IssueKind } from '@software-factory/contract'
 import { KIND_ICON } from '@/components/kit/kind-badge'
 import { consoleCommands } from '@/lib/commands'
-import { projectsOf } from '@/lib/flow'
 import { pinCollection } from '@/lib/api'
 import {
-  type ArtifactEntry,
   type CollectionEntry,
-  commentRows,
   contextActions,
-  documentRows,
-  numberOf,
   openAgain,
+  placesFor,
   type OpenedDocument,
-  type SearchHit,
   type IssueEntry,
   type PaletteResult,
-  type ProjectEntry,
   searchPalette,
   fromWord,
   textScore,
   titleFor,
   type ViewFacts,
   viewOf,
+  wordIn,
 } from '@/lib/palette'
-import { previewFacts } from '@/lib/palette-preview'
+import { findRowId, previewFacts } from '@/lib/palette-preview'
 import { PalettePreview } from '@/components/palette-preview'
-import { collectionListQuery, useIssueCards, usePaletteArtifacts } from '@/queries/palette'
-import { useFlow } from '@/queries/work'
-import { useNeeds } from '@/queries/needs'
+import { collectionListQuery } from '@/queries/palette'
+import { useIssue } from '@/queries/detail'
+import { askable, useFind, useFindRefs } from '@/queries/find'
+import { useNeeds, useOpenIssueCards } from '@/queries/needs'
 import { readRecent, type RecentType } from '@/lib/recent'
 import { libraryFilters, needsFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { plainDays, plainSentence } from '@/lib/library'
 import { createTypedQuery } from '@/lib/typed-query'
-import { SEARCH_MIN, useDocumentSearch, useLibrary } from '@/queries/library'
-import { useThreadFind, useThreads } from '@/queries/threads'
+import { SEARCH_MIN, useLibrary } from '@/queries/library'
+import { useThreads } from '@/queries/threads'
 
 const KIND_WORD: Record<RecentType, string> = {
   issue: 'Issue',
@@ -72,23 +71,23 @@ const pageOf: Record<RecentType, (id: string) => NavTarget> = {
   project: (id) => navTarget(linkOptions({ to: '/projects/$name', params: { name: id } })),
 }
 
-/** A command whose name holds the words leads the documents: `groups` draws it, above what the text search finds. */
-const leadsDocuments = (label: string, query: string): boolean =>
-  query.length >= SEARCH_MIN && textScore(label, query) >= 200
-
 type Commands = ReturnType<typeof consoleCommands>
 
-/** The commands `groups` may draw itself: listed, usable now and of no one area. The same list is taken off below. */
-const drawable = (commands: Commands, query: string) =>
-  commands.entries.flatMap((command) =>
-    command.listed !== false &&
-    command.area === undefined &&
-    command.enabled?.() !== false &&
-    typeof command.label === 'string' &&
-    leadsDocuments(command.label, query)
-      ? [{ command, label: command.label }]
-      : [],
-  )
+/** The commands `groups` draws itself: listed, usable now and of no one area, named by the words. The list below drops them. */
+const drawable = (commands: Commands, query: string, places: ReadonlySet<string>) =>
+  query === ''
+    ? []
+    : commands.entries.flatMap((command) =>
+        command.listed !== false &&
+        command.area === undefined &&
+        command.enabled?.() !== false &&
+        typeof command.label === 'string' &&
+        textScore(command.label, query) >= 200 &&
+        // the place is listed already
+        !places.has(command.id.replace(/^go\./, ''))
+          ? [{ command, label: command.label }]
+          : [],
+      )
 
 /**
  * The commands below the app's own groups: without the built-in group of the places, which repeats the "Go to" commands
@@ -97,7 +96,12 @@ const drawable = (commands: Commands, query: string) =>
 const commandRank =
   (commands: Commands): NonNullable<ComponentProps<typeof CommandPalette>['rank']> =>
   (query, items) => {
-    const above = new Set(drawable(commands, query.trim()).map(({ command }) => command.id))
+    const words = query.trim()
+    const places = new Set(placesFor(words).map((place) => place.to))
+    const above = new Set([
+      ...drawable(commands, words, places).map(({ command }) => command.id),
+      ...[...places].map((to) => `go.${to}`),
+    ])
     return defaultRank(
       query,
       items.filter((item) => !item.id.startsWith('nav.') && !above.has(item.id)),
@@ -117,120 +121,103 @@ const openedRow = (document: OpenedDocument): PaletteRow => ({
   to: pageOf.artifact(document.id),
 })
 
-/** A hit in a message opens the chat at it, one in the notes opens them. */
-const chatAt = (hit: ThreadFindView['results'][number]): NavTarget =>
-  navTarget(
-    linkOptions({
-      to: '/chats/$id',
-      params: { id: String(hit.thread) },
-      search: hit.where === 'notes' ? { tab: 'notes' as const } : hit.n === null ? {} : { at: String(hit.n) },
-    }),
-  )
+const KIND_GROUP: Record<FindKind, string> = {
+  chat: 'Chats',
+  change: 'Changes',
+  product: 'Products',
+  plan: 'Plans',
+  document: 'Documents',
+  agent: 'At work',
+}
 
-/** A chat row names its product by the word he gave it, what was said, the day of the hit and whether it ended. */
-function chatGroup(found: ChatsFound, query: string): PaletteGroup {
-  if (found.away)
-    return {
-      label: 'Chats',
-      rows: [
-        {
-          id: 'chats-away',
-          title: 'The chat search does not answer',
-          icon: ChatsIcon,
-          to: navTarget(linkOptions({ to: '/chats' })),
-        },
-      ],
-    }
+const KIND_FOUND: Record<FindKind, PaletteRow['icon']> = {
+  chat: ChatsIcon,
+  change: GitCommitIcon,
+  product: FolderIcon,
+  plan: ListChecksIcon,
+  document: FileTextIcon,
+  agent: RobotIcon,
+}
+
+/** Where a found thing opens: a chat at its message or notes, a document at the word, a plan in its project. */
+function foundTo(hit: FindHit, query: string): NavTarget {
+  if (hit.kind === 'chat')
+    return navTarget(
+      linkOptions({
+        to: '/chats/$id',
+        params: { id: hit.ref },
+        search:
+          hit.where === 'notes' ? { tab: 'notes' as const } : hit.message === null ? {} : { at: String(hit.message) },
+      }),
+    )
+  if (hit.kind === 'change') return pageOf.issue(hit.ref)
+  if (hit.kind === 'product') return navTarget(linkOptions({ to: '/products/$name', params: { name: hit.ref } }))
+  if (hit.kind === 'plan') return pageOf.project(hit.ref.split('/')[0] ?? hit.ref)
+  if (hit.kind === 'document')
+    return documentAt(hit.ref, hit.quote ?? (hit.where === 'text' ? wordIn(hit.passage, query) : undefined))
+  return navTarget(linkOptions({ to: '/agents/$id', params: { id: hit.ref } }))
+}
+
+function foundRow(hit: FindHit, query: string, names: ReadonlyMap<string, string>): PaletteRow {
+  const passage = hit.passage === '' ? '' : plainDays(fromWord(hit.passage, query))
+  const product = names.get(hit.product ?? '') ?? hit.product ?? ''
+  const when = hit.at === null ? null : format.date(new Date(hit.at), 'day')
+  const facts = [passage, hit.kind === 'document' ? null : hit.state, when].filter(Boolean).join(' · ')
   return {
-    label: 'Chats',
-    rows: found.hits.map((hit) => {
-      const passage = fromWord(hit.passage, query)
-      return {
-        id: `chat-${hit.thread}`,
-        title: titleFor(hit.title, passage, query),
-        icon: ChatsIcon,
-        // the column beside the title is narrow: the product alone there, what was said leads the second line
-        reference: found.names.get(hit.product ?? '') ?? hit.product ?? '',
-        detail: [passage, format.date(new Date(hit.at), 'day'), hit.ended ? 'ended' : null].filter(Boolean).join(' · '),
-        to: chatAt(hit),
-      }
-    }),
+    id: findRowId(hit),
+    title: titleFor(hit.title, passage, query),
+    icon: KIND_FOUND[hit.kind],
+    // the column beside the title is narrow: the product alone there, or the change's number
+    reference: hit.kind === 'change' ? `#${hit.ref}` : hit.kind === 'product' ? hit.state : product,
+    ...(facts === '' || hit.kind === 'product' ? {} : { detail: facts }),
+    to: foundTo(hit, query),
   }
 }
 
-interface ChatsFound {
-  hits: ThreadFindView['results']
-  away: boolean
-  names: ReadonlyMap<string, string>
-}
-
-/** What the text search answered for the typed words; `away` when it did not, `hits` then empty. */
-interface Searched {
-  hits: readonly SearchHit[]
+/** What the server answered for the typed words; `away` when it did not, `view` then possibly the last words'. */
+interface Found {
+  view: FindView | undefined
   away: boolean
 }
 
-/** The documents and his comments for a query long enough to search their text, with the way to all results. */
-function textGroups(
-  query: string,
-  result: PaletteResult,
-  artifacts: readonly ArtifactEntry[],
-  searched: Searched,
-  chats: ChatsFound,
-): PaletteGroup[] {
-  const documents: PaletteRow[] = searched.away
-    ? result.artifacts.map((artifact) => ({
-        id: artifact.id,
-        title: artifact.title,
-        icon: FileTextIcon,
-        to: pageOf.artifact(artifact.id),
-      }))
-    : documentRows(query, artifacts, searched.hits).map((row) => ({
-        id: row.id,
-        title: titleFor(row.title, row.passage, query),
-        icon: FileTextIcon,
-        reference: row.product,
-        ...(row.passage === '' ? {} : { detail: plainDays(row.passage) }),
-        to: documentAt(row.id, row.at),
-      }))
+/** The found things in the server's order, a group a kind, and the way to all documents. */
+function foundGroups(query: string, found: Found, names: ReadonlyMap<string, string>): PaletteGroup[] {
+  if (!askable(query)) return []
+  const hits = found.view?.results ?? []
+  const unread = found.away ? ['find'] : (found.view?.unread ?? [])
+  const groups = [...new Set(hits.map((hit) => hit.kind))].map((kind) => ({
+    label: KIND_GROUP[kind],
+    rows: hits.filter((hit) => hit.kind === kind).map((hit) => foundRow(hit, query, names)),
+  }))
+  const away: PaletteRow[] = unread.map((kind) => ({
+    id: `unread-${kind}`,
+    title: kind === 'chat' ? 'The chat search does not answer' : 'Find does not answer',
+    icon: WarningIcon,
+    to: navTarget(linkOptions({ to: kind === 'chat' ? '/chats' : '/library' })),
+  }))
   const all: PaletteRow = {
     id: 'all-results',
-    title: 'All results',
+    title: 'All documents with these words',
     icon: ArrowRightIcon,
     to: navTarget(linkOptions({ to: '/library', ...libraryFilters.field.q.link(query) })),
   }
-  const comments = commentRows(query, searched.hits)
-  // with nothing found there is no list to see all of; while the search is away it is the way on
-  const more = documents.length > 0 || comments.length > 0 || searched.away
   return [
-    chatGroup(chats, query),
-    {
-      label: searched.away ? 'Titles only: the text search does not answer' : 'Documents',
-      rows: more ? [...documents, all] : [],
-    },
-    {
-      label: 'Your comments',
-      rows: comments.map((row) => ({
-        id: row.id,
-        title: `You, ${format.date(new Date(row.madeAt), 'day', { month: 'long' })}: ${row.comment}`,
-        icon: ChatCircleIcon,
-        detail: fromWord(row.documentTitle, query),
-        to: documentAt(row.document, row.at),
-      })),
-    },
+    { label: 'Not read', rows: away },
+    ...groups,
+    { label: 'Documents by text', rows: query.length >= SEARCH_MIN ? [all] : [] },
   ]
 }
 
-/** The found things as the palette's groups, in the order drawn: Enter takes the first row of the first one. */
+/** The listed things as the palette's groups, in the order drawn: Enter takes the first row of the first one. */
 function groupsOf(
   query: string,
   result: PaletteResult,
   pageRow: (entry: PaletteResult['context'][number]) => PaletteRow,
-  documents: {
+  shown: {
     again: readonly OpenedDocument[]
-    artifacts: readonly ArtifactEntry[]
-    searched: Searched
-    chats: ChatsFound
+    found: Found
+    names: ReadonlyMap<string, string>
+    recentTitles: ReadonlyMap<string, FindHit>
   },
   commands: readonly PaletteRow[],
 ): PaletteGroup[] {
@@ -239,71 +226,49 @@ function groupsOf(
     title: titleFor(title, '', query),
     icon: KIND_ICON[kind as IssueKind] ?? HashIcon,
     reference: `#${number}`,
-    kind: 'Issue',
+    kind: 'Change',
     to: pageOf.issue(String(number)),
   })
-  const projects: PaletteGroup = {
-    label: 'Projects',
-    rows: result.projects.map((project) => ({
-      id: project.name,
-      title: project.name,
-      icon: FolderIcon,
-      reference: `${project.open} open`,
-      kind: 'Project',
-      to: pageOf.project(project.name),
+  const page: PaletteGroup = { label: 'This page', rows: result.context.map(pageRow) }
+  const places: PaletteGroup = {
+    label: 'Places',
+    rows: result.places.map((place) => ({
+      id: `place-${place.to}`,
+      title: place.name,
+      icon: MapPinIcon,
+      kind: 'Place',
+      to: navTarget(linkOptions({ to: place.to })),
     })),
   }
-  const page: PaletteGroup = { label: 'This page', rows: result.context.map(pageRow) }
-  // on an empty query the actions on this page lead; on a typed one the things that match do, and the actions follow them
+  // on an empty query the actions on this page lead the recent things; on words the places and acts do
   const typed = query !== ''
-  const searchable = query.length >= SEARCH_MIN
-  const text = searchable ? textGroups(query, result, documents.artifacts, documents.searched, documents.chats) : []
-  // a bare number names an Issue and a project's whole name the project: the documents follow them
-  const textFirst = numberOf(query) === null && !result.projectFirst
-  const opened = new Set(documents.again.map((document) => document.id))
+  const opened = new Set(shown.again.map((document) => document.id))
+  const openNumber = result.openNumber
+  const found = shown.found.view?.results.some((hit) => hit.kind === 'change' && hit.ref === String(openNumber))
   return [
     {
-      label: 'Open Issue',
-      rows: result.openNumber === null ? [] : [issue(result.openNumber, `Open Issue #${result.openNumber}`, null)],
+      label: 'Open change',
+      rows: openNumber === null || found ? [] : [issue(openNumber, `Open change #${openNumber}`, null)],
     },
-    { label: 'Open again', rows: typed ? [] : documents.again.map(openedRow) },
+    places,
+    { label: 'Commands', rows: [...commands] },
+    { label: 'Open again', rows: typed ? [] : shown.again.map(openedRow) },
     {
       label: 'Recent',
       rows: result.recent
         .filter((entry) => entry.type !== 'artifact' || !opened.has(entry.id))
         .map((entry) => ({
           id: `${entry.type}-${entry.id}`,
-          title: entry.title,
+          title: shown.recentTitles.get(entry.id)?.title ?? entry.title,
           icon: ClockCounterClockwiseIcon,
           reference: entry.reference,
           kind: KIND_WORD[entry.type],
           to: pageOf[entry.type](entry.id),
         })),
     },
-    ...(typed ? [] : [page]),
-    ...(result.projectFirst ? [projects] : []),
-    { label: 'Commands', rows: [...commands] },
-    ...(textFirst ? text : []),
-    {
-      label: typed ? 'Issues' : 'Recently active',
-      rows: result.issues.map((found) => issue(found.number, found.title, found.kind)),
-    },
-    ...(result.projectFirst ? [] : [projects]),
-    ...(textFirst ? [] : text),
-    // words too short to search the text for: the titles alone
-    {
-      label: 'Artifacts',
-      rows: searchable
-        ? []
-        : result.artifacts.map((artifact) => ({
-            id: artifact.id,
-            title: titleFor(artifact.title, '', query),
-            icon: FilesIcon,
-            reference: artifact.id,
-            kind: 'Artifact',
-            to: pageOf.artifact(artifact.id),
-          })),
-    },
+    page,
+    ...(typed ? foundGroups(query, shown.found, shown.names) : []),
+    { label: 'Recently active', rows: result.issues.map((one) => issue(one.number, one.title, one.kind)) },
     {
       label: 'Collections',
       rows: result.collections.map((collection) => ({
@@ -315,7 +280,6 @@ function groupsOf(
         to: pageOf.collection(collection.id),
       })),
     },
-    ...(typed ? [page] : []),
   ]
 }
 
@@ -323,34 +287,20 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const navigate = useNavigate()
   const router = useRouter()
   const queryClient = useQueryClient()
-  // The lists are watched only while the palette is open: the page's idle prefetch (`prefetchPalette`) filled the cache, an
-  // opening shows it at once and refreshes it, and the stream never refetches 550 KB behind a closed palette.
-  const cards = useIssueCards(open)
-  const artifacts = usePaletteArtifacts(open)
+  // nothing is read for a closed palette: a page that shows none of it loads none of it
+  const cards = useOpenIssueCards(open)
   const collections = useQuery({ ...collectionListQuery, enabled: open })
-  const flow = useFlow(open).data
   const needs = useNeeds().data
   const location = useRouterState({ select: (s) => s.location })
   const [typedQuery] = useState(createTypedQuery)
   const typed = useSyncExternalStore(typedQuery.subscribe, typedQuery.get)
   const library = useLibrary('', open).data
-  const search = useDocumentSearch(open ? typed : '')
-  const searched = useMemo(
-    (): Searched => ({
-      hits: search.data?.results ?? [],
-      away: search.isError || search.failureCount > 0,
-    }),
-    [search.data, search.isError, search.failureCount],
-  )
-  const chatSearch = useThreadFind(open ? typed : '')
+  const find = useFind(open ? typed : '')
   const products = useThreads().data?.on
-  const chats = useMemo(
-    (): ChatsFound => ({
-      hits: chatSearch.data?.results ?? [],
-      away: chatSearch.isError || chatSearch.failureCount > 0,
-      names: new Map((products ?? []).map((one) => [one.product, one.name])),
-    }),
-    [chatSearch.data, chatSearch.isError, chatSearch.failureCount, products],
+  const names = useMemo(() => new Map((products ?? []).map((one) => [one.product, one.name])), [products])
+  const found = useMemo(
+    (): Found => ({ view: find.data, away: find.isError || find.failureCount > 0 }),
+    [find.data, find.isError, find.failureCount],
   )
   const [recent, setRecent] = useState(readRecent)
   // Read again at every opening: the visits since the last one are in storage.
@@ -361,18 +311,19 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   }
 
   const view = useMemo(() => viewOf(location.pathname, location.search), [location.pathname, location.search])
+  const inView = useIssue(view?.type === 'issue' ? view.id : '', open && view?.type === 'issue').data
   const viewFacts = useMemo(() => {
     const facts = { origin: window.location.origin } as ViewFacts
     if (view?.type === 'issue') {
-      facts.repo = cards.data?.issues.find((card) => String(card.id) === view.id)?.repoName ?? null
+      facts.repo = inView?.repoName ?? null
       facts.needItem = needs?.items.find((item) => item.issue === `issue_${view.id}`)?.id ?? null
     }
     if (view?.type === 'collection') {
-      const found = collections.data?.collections.find((collection) => collection.id === view.id)
-      facts.pinned = found ? found.pinnedAt !== null : null
+      const collection = collections.data?.collections.find((one) => one.id === view.id)
+      facts.pinned = collection ? collection.pinnedAt !== null : null
     }
     return facts
-  }, [view, cards.data, needs, collections.data])
+  }, [view, inView, needs, collections.data])
   const context = useMemo(() => contextActions(view, viewFacts), [view, viewFacts])
   const again = useMemo(() => openAgain(library, view), [library, view])
 
@@ -399,34 +350,35 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
     return () => undefined
   }
 
-  const source = useMemo(
-    () => ({
-      issues: (cards.data?.issues ?? []).map((card): IssueEntry => ({
-        number: card.id,
-        title: card.title,
-        repo: card.repoName,
-        kind: card.kind,
-        state: card.state,
-        updatedAt: card.updatedAt,
-      })),
-      projects: (flow ? projectsOf(flow) : []).map((name): ProjectEntry => ({
-        name,
-        open: flow?.perProject.find((project) => project.repo === name)?.open ?? 0,
-      })),
-      artifacts: (artifacts.data?.artifacts ?? []).map((artifact): ArtifactEntry => ({
-        id: artifact.id,
-        title: artifact.title,
-        kind: artifact.kind,
-      })),
-      collections: (collections.data?.collections ?? []).map((collection): CollectionEntry => ({
-        id: collection.id,
-        title: collection.title,
-        repo: collection.repo,
-      })),
-      context,
-    }),
-    [cards.data, flow, artifacts.data, collections.data, context],
-  )
+  const source = {
+    issues: (cards.data?.issues ?? []).map((card): IssueEntry => ({
+      number: card.id,
+      title: card.title,
+      repo: card.repoName,
+      kind: card.kind,
+      state: card.state,
+      updatedAt: card.updatedAt,
+    })),
+    documents: [...(library?.again ?? []), ...(library?.current.flatMap((group) => group.documents) ?? [])].map(
+      ({ id, title }) => ({ id, title }),
+    ),
+    collections: (collections.data?.collections ?? []).map((collection): CollectionEntry => ({
+      id: collection.id,
+      title: collection.title,
+      repo: collection.repo,
+    })),
+    context,
+  }
+  // a visit the lists at hand do not name is asked for by its number or id
+  const known = new Set([...source.issues.map((one) => String(one.number)), ...source.documents.map((one) => one.id)])
+  const unnamed =
+    open && cards.data && library
+      ? recent.flatMap((entry) =>
+          (entry.type === 'issue' || entry.type === 'artifact') && !known.has(entry.id) ? [entry.id] : [],
+        )
+      : []
+  const asked = useFindRefs(unnamed)
+  const recentTitles = new Map(asked.map((hit) => [hit.ref, hit]))
   const commands = useMemo(
     () => consoleCommands({ router, queryClient, openPalette: () => onOpenChange(true) }),
     [router, queryClient, onOpenChange],
@@ -448,38 +400,33 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
       rank={rank}
       open={open}
       onOpenChange={onOpenChange}
-      placeholder="Find a document, a word in it, an Issue or a command"
+      placeholder="Find a chat, a change, a document or a command"
       mark
       preview={(row, query) => (
         <PalettePreview
           row={row}
           query={query}
           facts={previewFacts(row.id, {
-            hits: searched.hits,
-            chats: chats.hits,
-            names: chats.names,
+            hits: found.view?.results ?? [],
+            names,
             library,
             issues: source.issues,
-            projects: source.projects,
           })}
         />
       )}
       groups={(query) => {
         typedQuery.note(query)
-        const leading = drawable(commands, query).map(({ command, label }): PaletteRow => ({
-          id: command.id,
-          title: label,
-          ...(command.icon === undefined ? {} : { icon: command.icon }),
-          kind: 'Command',
-          run: () => void command.run(),
-        }))
-        return groupsOf(
-          query,
-          searchPalette(query, source, recent),
-          pageRow,
-          { again, artifacts: source.artifacts, searched, chats },
-          leading,
+        const result = searchPalette(query, source, recent)
+        const leading = drawable(commands, query.trim(), new Set(result.places.map((place) => place.to))).map(
+          ({ command, label }): PaletteRow => ({
+            id: command.id,
+            title: label,
+            ...(command.icon === undefined ? {} : { icon: command.icon }),
+            kind: 'Command',
+            run: () => void command.run(),
+          }),
         )
+        return groupsOf(query.trim(), result, pageRow, { again, found, names, recentTitles }, leading)
       }}
     />
   )

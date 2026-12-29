@@ -196,10 +196,11 @@ test.describe('the palette finds', () => {
     await palette(page).getByRole('combobox').fill(query)
   }
 
-  test('a project by its name, and Enter opens its page', async ({ page, apiUrl }) => {
+  test('a product by its name, and Enter opens its page', async ({ page, apiUrl }) => {
     const { project } = await world(apiUrl)
     await open(page, project)
-    await expect(palette(page).getByRole('option').filter({ hasText: 'Project' }).first()).toBeVisible()
+    await expect(palette(page).getByRole('option').filter({ hasText: project }).first()).toBeVisible()
+    await expect(palette(page).getByText('Products', { exact: true })).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/products/${project}$`))
   })
@@ -212,8 +213,8 @@ test.describe('the palette finds', () => {
     await expect(page).toHaveURL(new RegExp(`/issues/${issue.id}$`))
   })
 
-  test('a number of no loaded Issue as "Open Issue #n"', async ({ page }) => {
+  test('a number of no change as "Open change #n"', async ({ page }) => {
     await open(page, '987654')
-    await expect(palette(page).getByRole('option').first()).toContainText('Open Issue #987654')
+    await expect(palette(page).getByRole('option').first()).toContainText('Open change #987654')
   })
 })

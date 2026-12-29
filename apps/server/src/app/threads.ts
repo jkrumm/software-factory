@@ -74,7 +74,7 @@ import {
   type ThreadEnding,
   type FoundChat,
 } from '../domains/threads/thread.ts'
-import { FIND_MAX, findWords, passageOf } from '../domains/threads/find.ts'
+import { FIND_MAX, findWords, passageOf } from '../kernel/find-words.ts'
 import { ownerChat, TALK_DAYS } from '../domains/threads/owner-chat.ts'
 import {
   beganId,

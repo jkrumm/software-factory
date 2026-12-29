@@ -265,19 +265,23 @@ test('the schedule axis labels do not touch each other or Now', async ({ page })
   }
 })
 
-test('Needs you to Work: the graph chunk is fetched before the click, and the first paint is quick', async ({
-  page,
-}) => {
+test('Needs you to Work: the graph chunk is fetched before the click, its data only by it', async ({ page }) => {
   const RUNS = 7
   const times: number[] = []
   for (let run = 0; run < RUNS; run++) {
     const loaded: string[] = []
-    const chainData = page.waitForResponse((response) => response.url().includes('/v1/chain'))
+    const asked: string[] = []
+    const onRead = (request: { url(): string }) => {
+      if (request.url().includes('/v1/chain')) asked.push(request.url())
+    }
+    page.on('request', onRead)
     await page.goto('/needs-you')
     await shellReady(page)
-    // the idle preload has run: Work's data came without anybody asking for the screen
-    await chainData
+    // the idle preload has run: the graph's code came without anybody asking for the screen
+    await page.waitForFunction(() => performance.getEntriesByType('resource').some((e) => e.name.includes('/graph-')))
     await networkQuiet(page)
+    expect(asked, 'no page reads Work before it is opened').toEqual([])
+    page.off('request', onRead)
     const onRequest = (request: { url(): string }) => {
       if (request.url().endsWith('.js')) loaded.push(request.url())
     }
