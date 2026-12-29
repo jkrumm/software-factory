@@ -1,0 +1,18 @@
+title: "The last lists of the Console are the flat row too"
+name: "Last lists, one row"
+repo: "software-factory"
+after: ["cl-base-rows"]
+facts:
+  why: |-
+    cl-base-rows moved the plain lists to basalt-ui's flat RowList; these files still draw rows of their own, so the same thing looks different from page to page.
+  what: |-
+    apps/console/src/components (and routes), the files that still import DividedList or DividedItem: agent/changes.tsx agent/story.tsx agent/work-lines.tsx capacity/subscriptions.tsx impact/decisions.tsx impact/insights.tsx impact/twice.tsx issue/checkpoints.tsx issue/evidence.tsx kit/step-rail.tsx overview/delivery.tsx overview/limit.tsx overview/products.tsx overview/queue.tsx overview/week.tsx product/sections.tsx talk/agents-tab.tsx talk/notes-tab.tsx talk/plan-tab.tsx talk/plan-words.tsx talk/point-layer.tsx talk/result-tab.tsx yours/list.tsx yours/look-at.tsx yours/set-by-you.tsx yours/settled.tsx yours/standing.tsx yours/steps.tsx
+  change: |-
+    Each list of things becomes a flat RowList (32, 48 or 72). Where a row holds prose or a form (asks, notes, steps, work lines, his standing words) decide per list: the part's below slot, or it stays prose and the pull request says so. A missing slot is filed on basalt-ui with a repro, never copied here. Buttons that hold their own state (Build it next) need that state lifted to the list.
+  acceptance: |-
+    A search in the pull request shows what still draws its own row and why each is prose rather than a list; contents stay. Shots at 1800, 1280, 800 and 390, light and dark, beside the scene #kit of ~/.local/state/factory-design/clear/index.html; words and controls counted before and after; a table says where anything that left the page is now; right click, keys, touch and the way back tried on the live page; DESIGN.md says the new state.
+  decided: |-
+    Split from cl-base-rows by its lead on 29 December 2026, the filer's.
+    His act is never cut: two lines in a row of 72, 12 px before the time (held in tests/e2e/overview.e2e.ts).
+  not: |-
+    Head (cl-base), empty and loading (cl-base-states). Moving or removing contents.
