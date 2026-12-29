@@ -25,6 +25,7 @@ import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import type { Result } from '../../src/kernel/result.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { CHAT_MODEL } from '../support/chat-model.ts'
 
 const NOW = new Date('2026-12-25T10:00:00Z')
 const clock = fixedClock(NOW.toISOString())
@@ -75,6 +76,7 @@ beforeEach(async () => {
 function wire() {
   const uow = composeUow(db.sql)
   const chats = threads({
+    model: CHAT_MODEL,
     uow,
     clock,
     listed,

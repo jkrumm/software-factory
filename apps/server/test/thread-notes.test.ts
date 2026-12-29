@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { CHAT_MODEL } from './support/chat-model.ts'
 import {
   ErrorBody,
   ThreadNamedView,
@@ -59,6 +60,7 @@ beforeEach(async () => {
   now = T0
   reads = 0
   chats = threads({
+    model: CHAT_MODEL,
     uow: composeUow(db.sql),
     clock: { now: () => now },
     listed: ['iris'],
@@ -222,6 +224,7 @@ describe('the page of notes', () => {
 
   test('with the chats off, a take is 404 for a chat with no home product', async () => {
     const off = threads({
+      model: CHAT_MODEL,
       uow: composeUow(db.sql),
       clock: { now: () => now },
       listed: [],

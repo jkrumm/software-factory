@@ -589,6 +589,13 @@ async function serve(booted: Booted): Promise<void> {
     })
   const conversations = threads({
     ...writes,
+    model: {
+      factory: async () => {
+        const row = await roles.role('thread')
+        return row.ok ? ok({ tier: row.value.tier, effort: row.value.effort }) : row
+      },
+      account: () => planning.leads.nextAccount(null),
+    },
     self: SELF_REPO,
     planLooks,
     listed: settings.threads,

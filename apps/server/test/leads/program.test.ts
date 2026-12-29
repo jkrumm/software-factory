@@ -144,6 +144,22 @@ describe("a terminal's token", () => {
   })
 })
 
+describe("a chat agent's resume", () => {
+  test('runs on the seat it is given, whatever a terminal of a failed resume ran on', () => {
+    const argv = claudeCode({ accountsFile: join(dir, 'no-accounts.json'), home: dir }).resume({
+      key: 'thread-1',
+      tier: 'opus',
+      effort: 'medium',
+      prompt: 'Message 2 waits',
+      session: 'talk-1',
+      earlier: [['claude', '--model', 'haiku', '--effort', 'low']],
+      member: { charter: '/c.md', disallowedTools: [] },
+    })
+    expect(argv.join(' ')).toContain('--model opus --effort medium')
+    expect(argv.join(' ')).toContain('--resume talk-1')
+  })
+})
+
 describe('a lead program', () => {
   test('a brief with the OpenCode section keeps the verb index and no order to read help first', () => {
     const verbs = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n')

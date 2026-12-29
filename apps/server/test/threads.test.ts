@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { CHAT_MODEL } from './support/chat-model.ts'
 import {
   ErrorBody,
   ThreadMessageView,
@@ -114,6 +115,7 @@ beforeEach(async () => {
 
 const chatsOf = (listed: string[]) =>
   threads({
+    model: CHAT_MODEL,
     uow: composeUow(db.sql),
     clock: { now: () => now },
     attachments: threadFileStore(dataDir),
@@ -277,6 +279,51 @@ describe('beginning a chat', () => {
       [ended.thread, 'hello', T0.toISOString()],
       [named.thread, 'Named', null],
       [long.thread, `two lines ${'ä'.repeat(50)}`, null],
+    ])
+  })
+})
+
+describe('the model of a chat, over HTTP', () => {
+  const put = (who: Who, thread: number, body: object) =>
+    app.handle(
+      new Request(`http://localhost/v1/threads/${thread}/seat`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${TOKENS[who]}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    )
+
+  test('set and given back by him and his screen, the default marked; thread new takes it', async () => {
+    const chat = await begun({ id: 'a', product: 'planning-poker' })
+    expect(chat.seat).toEqual({
+      now: null,
+      next: { tier: 'opus', effort: 'medium', name: 'Opus, medium', default: true },
+      switch: null,
+    })
+    expect((await put('console', chat.thread, { tier: 'haiku', effort: 'low' })).status).toBe(200)
+    expect((await read(chat.thread)).seat.next).toMatchObject({ name: 'Haiku, low', default: false })
+    expect((await list())[0]?.seat.next.name).toBe('Haiku, low')
+    expect((await put('owner', chat.thread, { default: true })).status).toBe(200)
+    expect((await read(chat.thread)).seat.next.default).toBe(true)
+    const set = await begun({ id: 'b', product: 'planning-poker', tier: 'sonnet', effort: 'high' })
+    expect(set.seat.next).toMatchObject({ name: 'Sonnet, high', default: false })
+  })
+
+  test('half a choice, an unknown tier, a lead and a probe route on his chat are refused', async () => {
+    const chat = await begun({ id: 'a', product: 'planning-poker' })
+    for (const body of [{ tier: 'haiku' }, { tier: 'fable', effort: 'low' }, { default: true, tier: 'haiku' }, {}])
+      expect((await put('owner', chat.thread, body)).status).toBe(422)
+    expect((await begin({ id: 'b', tier: 'haiku' })).status).toBe(422)
+    expect((await put('agent', chat.thread, { default: true })).status).toBe(403)
+    expect((await call('agent', `/${chat.thread}/probe-seat`, { default: true })).status).toBe(404)
+  })
+
+  test('the tiers come with a line each and the factory choice marked', async () => {
+    const view = (await (await call('console', '/tiers')).json()) as { tiers: { tier: string; default: boolean }[] }
+    expect(view.tiers.map((one) => [one.tier, one.default])).toEqual([
+      ['haiku', false],
+      ['sonnet', false],
+      ['opus', true],
     ])
   })
 })
@@ -778,6 +825,7 @@ describe('FACTORY_THREADS=all', () => {
     options: { checkout?: (path: string) => boolean; products?: unknown; statements?: () => void } = {},
   ) =>
     threads({
+      model: CHAT_MODEL,
       uow: composeUow(db.sql),
       clock: { now: () => now },
       listed,
@@ -1787,6 +1835,7 @@ describe('Stop', () => {
     const port = {
       findMany: async (keys: readonly string[]) => ok(new Map(keys.map((key) => [key, [made()]]))),
       start: async () => ok(made()),
+      revive: async () => ok({ ...made(), wasRunning: false }),
       type: async ({ text }: { text: string }) => {
         core.typed.push(text)
         await core.whileTyping()
@@ -1839,6 +1888,7 @@ describe('Stop', () => {
       spoolReplayed: () => true,
     })
     const wired = threads({
+      model: CHAT_MODEL,
       uow: composeUow(db.sql),
       clock: { now: () => now },
       listed: ['planning-poker'],
@@ -2184,6 +2234,7 @@ describe('his sentence from a page', () => {
 
   test('a line about the whole factory goes to its Factory chat with a rhythm, before the one he wrote in last', async () => {
     const factoryChats = threads({
+      model: CHAT_MODEL,
       uow: composeUow(db.sql),
       clock: { now: () => now },
       self: 'poker',
@@ -2211,6 +2262,7 @@ describe('his sentence from a page', () => {
   describe('the lines of the factory', () => {
     const wired = () =>
       threads({
+        model: CHAT_MODEL,
         uow: composeUow(db.sql),
         clock: { now: () => now },
         self: 'poker',

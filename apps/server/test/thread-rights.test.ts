@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { CHAT_MODEL } from './support/chat-model.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { ThreadsView, ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
@@ -86,6 +87,7 @@ beforeEach(async () => {
   const uow = composeUow(db.sql)
   writes = { uow, clock, ids: systemIds }
   chats = threads({
+    model: CHAT_MODEL,
     uow,
     clock,
     listed: ['planning-poker', 'iris'],

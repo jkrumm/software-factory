@@ -56,6 +56,11 @@ import {
   ThreadTakeView,
   ThreadView,
   type ThreadPlanCard,
+  type ChatEffort,
+  type ChatTier,
+  ThreadSeatBody,
+  ThreadSeatSetView,
+  ThreadTiersView,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
@@ -64,6 +69,7 @@ import { offerNow } from '../app/thread-traces.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { toldLine } from '../domains/threads/told.ts'
+import { type ChatSeat, seatView, shownSeat } from '../domains/threads/model.ts'
 import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
 import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
@@ -164,8 +170,9 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
   act.act === LANDED_ACT && typeof act.detail.plan === 'string' ? act.detail.plan : null
 
 const page = (
-  { thread, messages, own, renewals, more, plans, rhythm, ending, agent }: ThreadPage,
+  { thread, messages, own, renewals, more, plans, rhythm, ending, agent, seat }: ThreadPage,
   work: Pick<ThreadView, 'work' | 'workCounts'>,
+  factory: ChatSeat,
   cards: ReadonlyMap<string, ThreadPlanCard>,
   traces: ReadonlyMap<number, ThreadTraceView>,
   shown: ReadonlyMap<string, ThreadShownView>,
@@ -198,7 +205,12 @@ const page = (
       plans: plans.map((plan) => ({ ...plan, since: plan.since.toISOString() })),
       pinned: ending.pinned,
       rhythm: rhythmView(rhythm),
-      agent: agent && { ...agent, since: agent.since.toISOString() },
+      agent: agent && {
+        ...agent,
+        since: agent.since.toISOString(),
+        seat: shownSeat(seat.session?.seat ?? factory),
+      },
+      seat: seatView({ ...seat, factory }),
     }),
   )
 }
@@ -335,8 +347,21 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       reads && named.length > 0
         ? await readShownCards(reads.sql, named, { minutesOf, keptPicture: reads.keptPicture })
         : new Map<string, ThreadShownView>()
-    return page(done, await workOf(done.thread.thread), cards, await traceViews(done.messages), shown)
+    const factory = await threads?.factorySeat()
+    if (!factory?.ok) return factory ? refused(factory.error) : unwired()
+    return page(done, await workOf(done.thread.thread), factory.value, cards, await traceViews(done.messages), shown)
   }
+  /** Stores a choice and answers the seat as it now stands. */
+  const seated = async (number: number, done: Result<ThreadPage['seat'], ThreadError | PortError>) => {
+    const factory = await threads?.factorySeat()
+    if (!done.ok) return refused(done.error)
+    if (!factory?.ok) return factory ? refused(factory.error) : unwired()
+    return Response.json(
+      ThreadSeatSetView.parse({ thread: number, seat: seatView({ ...done.value, factory: factory.value }) }),
+    )
+  }
+  const choiceOf = ({ tier, effort }: { tier?: ChatTier | undefined; effort?: ChatEffort | undefined }) =>
+    tier && effort ? { tier, effort } : null
   return new Elysia({ prefix: '/v1' })
     .get(
       '/threads',
@@ -352,7 +377,18 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
         )
         const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
-        return Response.json(ThreadsView.parse({ ...chats, ...on.value }))
+        const [seats, factory] = await Promise.all([
+          threads.seats(chats.threads.map((chat) => chat.thread)),
+          threads.factorySeat(),
+        ])
+        if (!seats.ok) return refused(seats.error)
+        if (!factory.ok) return refused(factory.error)
+        const held = new Map(seats.value.map((one) => [one.thread, one]))
+        const listed = chats.threads.map((chat) => {
+          const { chosen = null, session = null } = held.get(chat.thread) ?? {}
+          return { ...chat, seat: seatView({ chosen, session, factory: factory.value }) }
+        })
+        return Response.json(ThreadsView.parse({ ...chats, threads: listed, ...on.value }))
       },
       {
         query: ThreadListQuery,
@@ -362,6 +398,53 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           summary:
             'the chats by product, each with its state, one sentence, progress and whether the rail shows it; --ended <days> adds the ended ones',
         },
+      },
+    )
+    .get(
+      '/threads/tiers',
+      async () => {
+        if (!threads) return unwired()
+        const done = await threads.tiers()
+        return done.ok ? Response.json(ThreadTiersView.parse(done.value)) : refused(done.error)
+      },
+      {
+        response: { 200: ThreadTiersView, ...errorResponses(503) },
+        detail: {
+          operationId: 'thread.tiers',
+          summary:
+            "the tiers and efforts a chat may be set to, the factory's own marked, and why one cannot be served now",
+        },
+      },
+    )
+    .put(
+      '/threads/:thread/seat',
+      async ({ params, body, request }) => {
+        const refusal = foreign(request, params.thread)
+        if (refusal) return refusal
+        if (!threads) return unwired()
+        return seated(params.thread, await threads.setSeat(params.thread, choiceOf(body)))
+      },
+      {
+        params: ByNumber,
+        body: ThreadSeatBody,
+        response: { 200: ThreadSeatSetView, ...errorResponses(404, 409, 422, 503) },
+        detail: {
+          operationId: 'thread.seat',
+          summary: 'set the tier and effort a chat answers with from his next message; --default gives it back',
+        },
+      },
+    )
+    .post(
+      '/threads/:thread/probe-seat',
+      async ({ params, body }) => {
+        if (!threads) return unwired()
+        return seated(params.thread, await threads.probeSeat(params.thread, choiceOf(body)))
+      },
+      {
+        params: ByNumber,
+        body: ThreadSeatBody,
+        response: { 200: ThreadSeatSetView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.probe-seat', summary: 'set the tier and effort of a probe chat; no other chat' },
       },
     )
     .post(
@@ -441,6 +524,8 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       '/threads',
       async ({ body, request }) => {
         if (!threads) return unwired()
+        if ((body.tier === undefined) !== (body.effort === undefined))
+          return failure(422, 'give the tier and the effort together, or neither', 'invalid_request')
         const done = await threads.create({
           id: body.id,
           text: body.text,
@@ -449,6 +534,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           ...(body.newProduct === undefined ? {} : { newProduct: body.newProduct }),
           ...(body.files === undefined ? {} : { files: body.files }),
           ...(body.about === undefined ? {} : { about: body.about }),
+          ...(body.tier && body.effort ? { seat: { tier: body.tier, effort: body.effort } } : {}),
           author: messageAuthor(request),
         })
         return done.ok ? pageWithCards(done.value) : refused(done.error)

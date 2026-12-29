@@ -1,5 +1,6 @@
 import type { Effort, Tier } from '@software-factory/contract'
 import { createHash } from 'node:crypto'
+import { basename } from 'node:path'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { TerminalInfo, Terminals } from '../domains/leads/ports.ts'
 import {
@@ -9,6 +10,7 @@ import {
   HUNG_MS,
   LARGE_CONTEXT_TOKENS,
   lastSign,
+  MAX_STARTS,
   MAX_TYPINGS,
   MODEL_ERROR_WHY,
   nextTry,
@@ -20,6 +22,7 @@ import {
   TERMINAL_WAITS_WHY,
 } from '../domains/threads/keep.ts'
 import { seatRepos, threadSeat } from '../domains/threads/seat.ts'
+import { sameSeat } from '../domains/threads/model.ts'
 import {
   type DueThread,
   isStopped,
@@ -28,6 +31,7 @@ import {
   POINTERS_ONLY,
   type ThreadSession,
 } from '../domains/threads/thread.ts'
+import type { ChatSeat } from '../domains/threads/model.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { ThreadUow } from './thread-hooks.ts'
@@ -63,7 +67,7 @@ export interface ThreadSessionDeps {
   desk: Threads['desk']
   terminals: Pick<
     Terminals,
-    'findMany' | 'start' | 'type' | 'nameTab' | 'holdsDraft' | 'screen' | 'interrupt' | 'close' | 'resume'
+    'findMany' | 'start' | 'revive' | 'type' | 'nameTab' | 'holdsDraft' | 'screen' | 'interrupt' | 'close' | 'resume'
   >
   /** a row of the role table */
   role(name: string): Promise<Result<{ tier: Tier; effort: Effort; program?: string }>>
@@ -123,7 +127,7 @@ type Look = { desk: ThreadDesk; terminals: Map<string, TerminalInfo[]>; agents: 
 type Kept = Result<Step | { end: EndReason; interrupt?: boolean }>
 
 /** `17:30` for today, else with the date, in the host's zone. */
-function clockWords(at: Date, now: Date): string {
+export function clockWords(at: Date, now: Date): string {
   const zone = hostTimeZone()
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit' }).format(at)
   return dateIn(at, zone) === dateIn(now, zone) ? time : `${dateIn(at, zone)} ${time}`
@@ -169,7 +173,10 @@ export function threadSessions(deps: ThreadSessionDeps) {
   }
 
   /** Makes the row the start is for: null when one was tried a moment ago. */
-  async function claim(thread: number, account: string, tries: number): Promise<Result<ThreadSession | null>> {
+  async function claim(
+    thread: number,
+    { account, ...start }: { account: string; tries: number; seat: ChatSeat; continues: boolean },
+  ): Promise<Result<ThreadSession | null>> {
     const at = deps.clock.now()
     return deps.uow.run(async ({ threads }) => {
       await threads.lock(thread)
@@ -177,8 +184,8 @@ export function threadSessions(deps: ThreadSessionDeps) {
       if (last && at.getTime() - last.startedAt.getTime() < START_AGAIN_MS) return ok(null)
       const reuse = last?.address === null
       if (last && !reuse) await threads.ended(last.id, { why: 'crash', at })
-      if (last && reuse) await threads.seatAgain(last.id, { account, at, tries })
-      const id = last && reuse ? last.id : await threads.seat({ thread, key: keyOf(thread), account, at, tries })
+      if (last && reuse) await threads.seatAgain(last.id, { account, at, ...start })
+      const id = last && reuse ? last.id : await threads.seat({ thread, key: keyOf(thread), account, at, ...start })
       const made = await threads.session(thread)
       return ok(made?.id === id ? made : null)
     })
@@ -206,7 +213,10 @@ export function threadSessions(deps: ThreadSessionDeps) {
   /** `sent`: the messages whose line the session got as its first prompt */
   type Begun = Seated & { sent: readonly number[] }
 
-  /** A fresh session of the chat, never a resumed one. The row is written first, the address after. */
+  /**
+   * A session of the chat: a fresh one, except after one ended for another tier or effort, which is resumed so the talk
+   * goes on. The row is written first, the address after.
+   */
   async function start(chat: DueThread, reposOf: ThreadDesk['reposOf']): Promise<Result<Begun | string>> {
     const known = await deps.uow.run(async ({ threads }) =>
       ok({ last: await threads.latest(chat.thread), moved: await threads.movedAt(chat.thread) }),
@@ -248,7 +258,10 @@ export function threadSessions(deps: ThreadSessionDeps) {
     if (!folder.ok) return folder
     const written = await deps.charter(charterParts, member.charter)
     if (!written.ok) return written
-    const session = await claim(chat.thread, open, tries)
+    const chosen = chat.chosen ?? { tier: role.value.tier, effort: role.value.effort }
+    // a resume that keeps failing gives way to a fresh agent on the last start before the chat is stuck
+    const talk = last?.talk && tries < MAX_STARTS ? basename(last.talk, '.jsonl') : null
+    const session = await claim(chat.thread, { account: open, tries, seat: chosen, continues: talk !== null })
     if (!session.ok) return session
     if (session.value === null) return ok('a start was tried a moment ago')
     // the line is the program's first prompt: typed afterwards it waited about ten seconds for a session already up
@@ -266,13 +279,15 @@ export function threadSessions(deps: ThreadSessionDeps) {
       return ok(null)
     })
     if (!marked.ok) return marked
-    const started = await deps.terminals.start({
+    const input = {
       ...seat,
       prompt: oldest === undefined ? '' : pointerLine(oldest),
       ...role.value,
+      ...chosen,
       account: open,
       member: { ...member, token: deps.token(chat.thread) },
-    })
+    }
+    const started = talk ? await deps.terminals.revive({ ...input, session: talk }) : await deps.terminals.start(input)
     if (!started.ok) return started
     const seated = await seatIn(session.value, started.value)
     if (!seated.ok) return seated
@@ -475,6 +490,22 @@ export function threadSessions(deps: ThreadSessionDeps) {
     return ok(draft.value ? 'no' : 'fresh')
   }
 
+  /**
+   * His choice of tier and effort holds from his next message: a session on another one ends once it rests at its prompt,
+   * and is resumed on it. Work running beside the turn is not ended for it: the message goes to the old agent.
+   */
+  async function reseat(chat: DueThread, seated: Seated): Promise<Result<'no' | 'busy' | 'now'>> {
+    const role = await deps.role(THREAD_ROLE)
+    if (!role.ok) return role
+    const { session } = seated
+    if (sameSeat(session.seat ?? role.value, chat.chosen ?? role.value)) return ok('no')
+    if (session.background) return ok('no')
+    if (!atPrompt(seated)) return ok('busy')
+    const draft = await ownerDraft(chat.thread)
+    if (!draft.ok) return draft
+    return ok(draft.value ? 'no' : 'now')
+  }
+
   /** What one pass makes of a live session. */
   async function keep(chat: DueThread, found: Seated): Promise<Kept> {
     const looked = await watchScreen(found)
@@ -493,7 +524,11 @@ export function threadSessions(deps: ThreadSessionDeps) {
     if (!fresh.ok) return fresh
     // a look is never typed into the old agent's turn: it waits for the fresh one
     if (fresh.value === 'busy') return ok({ did: 'held', why: 'a look waits for a fresh agent' })
-    return fresh.value === 'fresh' ? ok({ end: 'fresh' }) : point(chat, seated, false)
+    if (fresh.value === 'fresh') return ok({ end: 'fresh' })
+    const changed = await reseat(chat, seated)
+    if (!changed.ok) return changed
+    if (changed.value === 'busy') return ok({ did: 'held', why: 'another model waits for the turn to end' })
+    return changed.value === 'now' ? ok({ end: 'seat' }) : point(chat, seated, false)
   }
 
   /** Closes the chat's terminal and ends the session's row with the reason. */

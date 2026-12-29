@@ -197,12 +197,21 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     id: DEFAULT_PROGRAM,
     start: (input) => argv(input),
     members: true,
-    resume: ({ tier, effort, prompt, session, earlier }) => {
+    resume: ({ tier, effort, prompt, session, earlier, member }) => {
       // What the session ran on: a finished terminal's own arguments, so a changed role table never switches a resumed lead.
-      const ranOn = earlier
-        .map((args) => ({ tier: flagOf(args, '--model'), effort: flagOf(args, '--effort') }))
-        .find((r) => r.tier)
-      return argv({ tier: ranOn?.tier ?? tier, effort: ranOn?.effort ?? effort, prompt, session })
+      // A chat's agent is resumed for the seat it is given: a terminal a failed resume left behind must not override it.
+      const ranOn = member
+        ? undefined
+        : earlier
+            .map((args) => ({ tier: flagOf(args, '--model'), effort: flagOf(args, '--effort') }))
+            .find((r) => r.tier)
+      return argv({
+        tier: ranOn?.tier ?? tier,
+        effort: ranOn?.effort ?? effort,
+        prompt,
+        session,
+        ...(member ? { member } : {}),
+      })
     },
 
     /** The account's `CLAUDE_CONFIG_DIR` (absent for the default account, never empty) and the account the picker chose. */

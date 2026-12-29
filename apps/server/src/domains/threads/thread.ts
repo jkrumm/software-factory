@@ -22,6 +22,7 @@ import type { EndingFacts } from './ending.ts'
 import type { JoinMoved } from './moves.ts'
 import type { Order } from './orders.ts'
 import type { Rhythm } from './rhythm.ts'
+import type { ChatSeat, SeatedSession } from './model.ts'
 import type { Trace } from './traces.ts'
 
 /**
@@ -370,6 +371,8 @@ export interface OpenMessage {
 export interface ThreadSession {
   id: string
   account: string | null
+  /** the tier and effort it started on; null: started before a chat could be set */
+  seat: ChatSeat | null
   /** what it wrote last of its transcript's path; null until a hook said it */
   transcript: string | null
   /** when its hooks last said its account's limit stopped it */
@@ -399,6 +402,8 @@ export interface DueThread {
   product: string | null
   products: string[]
   standing: boolean
+  /** the tier and effort he set for the chat; null: the factory's own choice */
+  chosen: ChatSeat | null
   /** the chat is off now (its product left the list): its agent is closed and none is started */
   off?: boolean
   session: ThreadSession | null
@@ -678,10 +683,29 @@ export interface ThreadStore {
   heard(thread: number, line: ThreadHeard): Promise<boolean>
   /** every open chat that has an unanswered message or a live session: the runner's one look */
   due(): Promise<DueThread[]>
+  /** the tier and effort he set for the chat; null: none */
+  chosen(thread: number): Promise<ChatSeat | null>
+  /** sets the chat's tier and effort; null: the factory's own choice */
+  setChosen(thread: number, seat: ChatSeat | null): Promise<void>
+  /** the choice and the live session of each of these chats */
+  seats(
+    threads: readonly number[],
+  ): Promise<{ thread: number; chosen: ChatSeat | null; session: SeatedSession | null }[]>
   /** makes the row of a session that is about to start; the chat has no live one */
-  seat(session: { thread: number; key: string; account: string; at: Date; tries: number }): Promise<string>
+  seat(session: {
+    thread: number
+    key: string
+    account: string
+    at: Date
+    tries: number
+    seat: ChatSeat
+    continues: boolean
+  }): Promise<string>
   /** the row of a start that came to nothing is used for the next try */
-  seatAgain(id: string, input: { account: string; at: Date; tries: number }): Promise<void>
+  seatAgain(
+    id: string,
+    input: { account: string; at: Date; tries: number; seat: ChatSeat; continues: boolean },
+  ): Promise<void>
   /** the newest session of the chat, ended or not */
   latest(thread: number): Promise<{
     tries: number
@@ -689,6 +713,8 @@ export interface ThreadStore {
     endWhy: string | null
     endedAt: Date | null
     account: string | null
+    /** the transcript to go on with: of the newest session that started, when it was ended for another tier or effort */
+    talk: string | null
   } | null>
   /** when the chat last had a new message or comment to the agent, or an answer */
   movedAt(thread: number): Promise<Date | null>

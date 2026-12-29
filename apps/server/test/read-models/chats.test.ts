@@ -8,6 +8,7 @@ import { threads } from '../../src/app/threads.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import { chatsOf, openingOf, readChatFacts } from '../../src/read/chats.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { CHAT_MODEL } from '../support/chat-model.ts'
 
 const NOW = new Date('2026-12-25T12:00:00Z')
 const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * 60_000)
@@ -62,6 +63,7 @@ beforeEach(async () => {
     tokens: TOKENS,
     health: { read: async () => ({ ok: true, reasons: [] }) as never },
     threads: threads({
+      model: CHAT_MODEL,
       uow: composeUow(db.sql),
       clock: { now: () => NOW },
       listed: ['poker', 'iris', 'mixed'],

@@ -15,6 +15,7 @@ import {
   THREAD_NOTE_AUTHORS,
   type ThreadNoteAuthor,
   type ThreadsView,
+  type ThreadTiersView,
 } from '@software-factory/contract'
 import { dateIn, hostTimeZone } from '../domains/capacity/away.ts'
 import type { ArtifactId, CollectionId } from '../domains/checkpoints/artifact.ts'
@@ -83,7 +84,8 @@ import {
   type TraceLine,
 } from '../domains/threads/traces.ts'
 import { storeAnswer } from './thread-answer.ts'
-import type { Pressed } from './thread-sessions.ts'
+import { clockWords, type Pressed } from './thread-sessions.ts'
+import { type ChatSeat, type SeatedSession, tiersView } from '../domains/threads/model.ts'
 import { keepPicture, keepPictureBytes, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
 import { seatRepos } from '../domains/threads/seat.ts'
 import { finish, keptBy } from './thread-ending.ts'
@@ -124,6 +126,11 @@ import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 export interface ThreadsDeps {
+  /** what a chat's agent runs on when nobody chose, and whether any account is open */
+  model: {
+    factory(): Promise<Result<ChatSeat, PortError>>
+    account(): Promise<Result<{ account: string | null; opensAt: Date | null }, PortError>>
+  }
   uow: UnitOfWork<{
     threads: ThreadStore
     marks: Pick<MarkStore, 'toChat'>
@@ -339,6 +346,8 @@ export interface ThreadPage {
   rhythm: ReadRhythm | null
   /** what its agent is at; null: it has none */
   agent: (AgentNow & { session: string }) | null
+  /** his choice of tier and effort, and what the live session holds of it */
+  seat: { chosen: ChatSeat | null; session: SeatedSession | null }
 }
 
 /** A chat's rhythm as a read gives it. */
@@ -495,6 +504,10 @@ async function pageOf(
   const agent = agentNow(session, session ? ((await store.unanswered(thread.thread)).at(-1)?.heldWhy ?? null) : null)
   return {
     agent: agent && { session: `thread-${thread.thread}`, ...agent },
+    seat: {
+      chosen: await store.chosen(thread.thread),
+      session: session && { seat: session.seat, transcript: session.transcript },
+    },
     thread,
     ending: await store.ending(thread.thread),
     messages: messages.map((message) => ({
@@ -1203,6 +1216,15 @@ export function threads(deps: ThreadsDeps) {
     return run<Thread[]>(async (store, offOf) => ok((await store.threads(which)).filter((thread) => !offOf(thread))))
   }
 
+  /** sets the tier and effort the chat answers with from his next message; null: the factory's own choice */
+  const setSeat = (number: number, seat: ChatSeat | null) =>
+    inOpenThread<ThreadPage['seat']>(number, async (store) => {
+      await store.lock(number)
+      await store.setChosen(number, seat)
+      const session = await store.session(number)
+      return ok({ chosen: seat, session: session && { seat: session.seat, transcript: session.transcript } })
+    })
+
   return {
     documents,
 
@@ -1500,6 +1522,8 @@ export function threads(deps: ThreadsDeps) {
       products: readonly string[]
       /** a name no product has: the chat is for a new one, so `product` and `products` are empty */
       newProduct?: string
+      /** the tier and effort it answers with; left out: the factory's own choice */
+      seat?: ChatSeat
       author: ThreadAuthor
       files?: string[]
       about?: ThreadAbout[]
@@ -1544,6 +1568,7 @@ export function threads(deps: ThreadsDeps) {
             ...(input.about ? { about: input.about } : {}),
             at,
           })
+          if (input.seat) await store.setChosen(number, input.seat)
           // read after the message: the title is its start
           const thread = first && (await store.thread(number))
           return thread ? ok(await pageOf(stores, thread, { now: clock.now() })) : err({ kind: 'taken', id: input.id })
@@ -2150,6 +2175,34 @@ export function threads(deps: ThreadsDeps) {
         await store.lock(number)
         return putMessage(store, await addCard(store, number, found.value, clock.now()), cardId(number, found.value))
       })
+    },
+
+    setSeat,
+
+    /** `setSeat` for a probe chat only: what a lead tries a change of model with */
+    probeSeat: async (number: number, seat: ChatSeat | null) => {
+      const probe = await inThread<boolean>(number, async (store) => ok(await isProbe(store, number)))
+      if (!probe.ok) return probe
+      return probe.value ? setSeat(number, seat) : err({ kind: 'no_thread' as const, thread: number })
+    },
+
+    /** the choice and live session of each chat of a list */
+    seats: (numbers: readonly number[]) =>
+      run<Awaited<ReturnType<ThreadStore['seats']>>>(async (store) => ok(await store.seats(numbers))),
+
+    /** the factory's own choice: the role row a chat's agent runs on */
+    factorySeat: (): Promise<Result<ChatSeat, PortError>> => deps.model.factory(),
+
+    /** the tiers a chat may be set to, and why one cannot be served now */
+    tiers: async (): Promise<Result<ThreadTiersView, PortError>> => {
+      const [factory, account] = await Promise.all([deps.model.factory(), deps.model.account()])
+      if (!factory.ok) return factory
+      if (!account.ok) return account
+      const { account: open, opensAt } = account.value
+      // every tier runs on the same accounts: none open closes them all
+      const unavailable =
+        open !== null ? null : opensAt ? `no account until ${clockWords(opensAt, clock.now())}` : 'no account is open'
+      return ok(tiersView(factory.value, unavailable))
     },
 
     /** sets the chat's rhythm, replacing one it has; `off` takes it away */
