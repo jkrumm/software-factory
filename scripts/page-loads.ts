@@ -101,5 +101,6 @@ const worstP95 = p95s.length > 0 ? Math.max(...p95s) : null
 console.log(
   `${loads} loads: ${stalled} with every read over ${LIMIT_MS} ms, ${failed} failed reads, worst fastest read ${Math.max(...fastest)} ms, worst route p95 ${worstP95 ?? 'unknown'} ms over ${p95s.length} readings (${p95Unread} unreadable)`,
 )
-const slowRoutes = worstP95 === null || worstP95 >= P95_LIMIT_MS
+// a load whose /health could not be read is a load not judged, never one that passed
+const slowRoutes = worstP95 === null || worstP95 >= P95_LIMIT_MS || p95Unread > 0
 process.exit(stalled > 0 || failed > 0 || slowRoutes ? 1 : 0)
