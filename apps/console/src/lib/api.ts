@@ -253,10 +253,19 @@ async function getJson<T>(
   return parseShape(path, schema, await response.json(), () => newerServer?.())
 }
 
+/** What a person reads when a window with no token is refused: the server's own sentence names `FACTORY_TOKEN`, which a person on the Console cannot set. */
+export const READ_ONLY_WORDS = 'This window can only read. Open the Console through its tailnet address.'
+
+/** The words of a refusal the Console shows: a missing bearer token is said as what the person can do, never as the variable's name. */
+export function refusalWords(status: number, detail: string | null): string | null {
+  if (status === 401 && detail?.includes('FACTORY_TOKEN')) return READ_ONLY_WORDS
+  return detail
+}
+
 /** A refusal with what the API said about it. */
 async function refusedBy(response: Response, path: string): Promise<ApiError> {
   const refusal = ErrorBody.safeParse(await response.json().catch(() => null))
-  return new ApiError(response.status, path, refusal.success ? refusal.data.error : null)
+  return new ApiError(response.status, path, refusalWords(response.status, refusal.success ? refusal.data.error : null))
 }
 
 /**
