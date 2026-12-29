@@ -322,7 +322,9 @@ describe('factory hook', () => {
     await fire('stop', {})
     const took = performance.now() - started
     expect(took).toBeGreaterThanOrEqual(250)
-    expect(took).toBeLessThan(900)
+    // The server answers only after delayMs: a hook that waited for it would take at least that long. The bound is the
+    // server's delay, not a wall-clock budget, so a loaded runner cannot fail it.
+    expect(took).toBeLessThan(delayMs)
     expect(lines('s')).toHaveLength(1)
   })
 
