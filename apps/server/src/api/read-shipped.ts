@@ -2,6 +2,7 @@ import { ErrorBody, SHIPPED_FROM_MAX_DAYS, ShippedModel, ShippedQuery } from '@s
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
 import type { KeptPicture } from '../read/ship-shown.ts'
+import { loadProjects } from '../read/project-page.ts'
 import { productNamed } from '../read/roadmap.ts'
 import { cursorAt, readShipped } from '../read/shipped.ts'
 import { errorResponses } from './errors.ts'
@@ -50,7 +51,9 @@ export const shippedRoutes = (deps: ShippedDeps | undefined) =>
             now,
             from,
             to,
-            product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
+            product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
+              loadProjects(deps.sql),
+            ),
             seenBy: query.seenBy,
             cursor: query.cursor,
             thread: query.thread,

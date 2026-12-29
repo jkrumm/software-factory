@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { ProductModel, ProductsModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { productPageRoutes } from '../../src/api/read-product-page.ts'
+import { productNamed } from '../../src/read/roadmap.ts'
 import { shipped } from '../support/live-ships.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -63,6 +64,15 @@ test('every product answers by its key with one head; a product of work repos al
   expect(page.parts.map((part) => part.repo)).toEqual(['app', 'lib'])
   expect(page.lastShippedAt).not.toBeNull()
   expect(JSON.stringify(body)).not.toContain('work-app')
+})
+
+test('a product filter takes the key of the file, or of a repo no product lists', async () => {
+  const listed = async () => [{ name: 'my_tool' }, { name: 'app' }]
+  const file = join(dir, 'products.json')
+  expect(await productNamed(file, 'pair', listed)).toBe('The Pair')
+  expect(await productNamed(file, 'my-tool', listed)).toBe('my_tool')
+  expect(await productNamed(file, 'The Pair', listed)).toBe('The Pair')
+  expect(await productNamed(file, 'nothing', listed)).toBe('nothing')
 })
 
 test('an unknown key is a 404 with the nearest keys, and a name is no key', async () => {

@@ -107,7 +107,10 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
   }
   const buckets = factory.buckets.slice(-PRODUCT_HOURS)
   const at = now.toISOString()
-  const documentsOf = library.current.flatMap((group) => group.documents)
+  // the library puts a document under every plan it is current for
+  const documentsOf = [
+    ...new Map(library.current.flatMap((group) => group.documents).map((one) => [one.id, one])).values(),
+  ]
   const day = dayWords(now, options.zone)
 
   const pages: ProductModel[] = []

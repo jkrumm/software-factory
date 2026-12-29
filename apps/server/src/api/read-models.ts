@@ -700,7 +700,9 @@ export const readModelRoutes = (
       redact: caller(request) === 'read',
       plan: query.plan,
       repo: query.repo,
-      product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
+      product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
+        deps ? loadProjects(deps.sql) : [],
+      ),
       explain: query.explain === 'true',
       groups,
       productsFile,
@@ -768,7 +770,9 @@ export const readModelRoutes = (
         const model = await needsRun(`${redactKey(request)}|${pollMode(request)}`)
         if (!model) return unavailable
         // filtered after the redaction, so a product the caller may not read is never matched
-        const product = await productNamed(deps?.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product)
+        const product = await productNamed(deps?.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
+          deps ? loadProjects(deps.sql) : [],
+        )
         return Response.json(product === undefined ? model : needsOfProduct(model, product))
       },
       {
@@ -787,6 +791,9 @@ export const readModelRoutes = (
         if (!deps) return unavailable
         const look = deps.lastLook?.() ?? null
         const who = caller(request)
+        const product = await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
+          loadProjects(deps.sql),
+        )
         return Response.json(
           QueueListModel.parse(
             await readQueueList(
@@ -796,7 +803,11 @@ export const readModelRoutes = (
                 look: look && { at: look.at, queue: look.queue, reasons: queueReasonMap(look.queue) },
               },
               // a work repo's words are for the owner, his delegate and his Console alone
-              { now: now(), query, names: who === 'owner' || who === 'orchestrator' || who === 'console' },
+              {
+                now: now(),
+                query: { ...query, product },
+                names: who === 'owner' || who === 'orchestrator' || who === 'console',
+              },
             ),
           ),
         )
@@ -1349,7 +1360,9 @@ export const readModelRoutes = (
           now: now(),
           shelf,
           productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-          product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
+          product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
+            deps ? loadProjects(deps.sql) : [],
+          ),
           past: query.past === 'true',
           agents: query.agents === 'true',
         })
@@ -1408,7 +1421,9 @@ export const readModelRoutes = (
         const options = {
           ...(await horizonOptions()),
           slate: slateOf,
-          product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product),
+          product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
+            deps ? loadProjects(deps.sql) : [],
+          ),
         }
         return Response.json(PlanListModel.parse(await readPlanList(deps.sql, options)))
       },

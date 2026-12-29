@@ -670,7 +670,7 @@ export const checkpointRoutes = (
           query: query.q,
           retired: query.retired === 'true',
           limit: query.limit ?? SEARCH_LIMIT,
-          product: await productNamed(DEFAULT_PRODUCTS_FILE, query.product),
+          product: await productNamed(DEFAULT_PRODUCTS_FILE, query.product, async () => (await openProjects?.()) ?? []),
         })
         if (!result.ok) return failed(result.error)
         return Response.json(
