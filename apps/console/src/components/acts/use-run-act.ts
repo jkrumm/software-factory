@@ -56,9 +56,13 @@ function unmet(write: Write, answer: z.infer<typeof Answer>): { warning: string;
   return null
 }
 
+/** The helpers that go on after the write stopped their agent. */
+const goingOn = (does: Extract<Does, { kind: 'write' }>, answer: z.infer<typeof Answer>) =>
+  does.reads === 'stop-chat' ? (answer.running?.helpers ?? 0) : 0
+
 /** What a written act says it did. */
 function done(does: Extract<Does, { kind: 'write' }>, answer: z.infer<typeof Answer>): string {
-  const helpers = does.reads === 'stop-chat' ? (answer.running?.helpers ?? 0) : 0
+  const helpers = goingOn(does, answer)
   if (helpers === 0) return does.done
   return `${does.done}. ${helpers === 1 ? 'One agent goes' : `${helpers} agents go`} on`
 }
@@ -97,10 +101,12 @@ export function useRunAct(openDialog: OpenDialog) {
       const answer = await send(does.write)
       const missed = unmet(does.write, answer)
       const undo = does.undo
+      const rest = goingOn(does, answer) > 0 ? does.rest : undefined
       if (missed) warn(missed, () => void takeBack(does.write, 'Not stopped'))
       else
         notify('success', {
           message: done(does, answer),
+          ...(rest ? { autoClose: UNDO_MS, action: { label: rest.label, run: () => say.run(rest.say) } } : {}),
           ...(undo ? { autoClose: UNDO_MS, undo: { windowMs: UNDO_MS, revert: () => takeBack(undo) } } : {}),
         })
     } catch (error) {

@@ -37,7 +37,16 @@ export type Way =
   | { go: 'rename' | 'join' | 'move' }
 
 export type Does =
-  | { kind: 'write'; write: Write; done: string; failed: string; undo?: Write; reads?: 'stop-chat' }
+  | {
+      kind: 'write'
+      write: Write
+      done: string
+      failed: string
+      undo?: Write
+      reads?: 'stop-chat'
+      /** offered in the toast only while helpers of the stopped agent still run */
+      rest?: { label: string; say: Say }
+    }
   | { kind: 'say'; say: Say }
   /** a sentence that waits for his words: the chat's box opens with the start of it, nothing is sent */
   | { kind: 'box'; thread: number | null; product: string | null; text: string }
@@ -67,6 +76,7 @@ export type ActId =
   | 'what-waits'
   | 'stop-work'
   | 'work-again'
+  | 'its-plans'
   | 'ask'
   | 'open'
   | 'copy-link'
@@ -322,6 +332,7 @@ export function chatActs(chat: ChatFacts): Act[] {
         done: 'It stopped answering',
         failed: 'Not stopped',
         reads: 'stop-chat',
+        rest: { label: 'Stop them too', say: { to: { thread }, text: 'Stop the helpers you still have running too.' } },
       },
     },
     {
@@ -373,5 +384,12 @@ export function productActs(product: ProductFacts): Act[] {
       grey: noChat ?? (product.stop === null ? 'It is stopped already' : undefined),
       more: true,
     }),
+    // a plan table is one repo's: a product of several lists its open plans on its own page
+    pageWay(
+      'its-plans',
+      'Its plans',
+      { go: 'open', path: `/projects/${product.repos[0] ?? slug}/plan` },
+      { grey: product.repos.length > 1 ? 'Its page lists them by plan' : undefined, more: true },
+    ),
   ]
 }
