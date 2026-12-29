@@ -858,7 +858,7 @@ function blockers(graph: PlanGraphModel, id: string): string[] {
 export function stepLine(node: PlanGraphNode, graph: PlanGraphModel, now: number): string {
   if (node.closed) {
     if (node.outcome !== null && !SHIPPED.has(node.outcome)) return 'dropped'
-    return node.closedAt === null ? 'built' : `built, ${builtAt(node.closedAt, now)}`
+    return node.closedAt === null ? 'shipped' : `shipped, ${builtAt(node.closedAt, now)}`
   }
   if (node.issue !== null && pulseStateOf({ state: node.state, queueKind: null }) === 'running') return 'at work'
   const gate = node.root?.gate

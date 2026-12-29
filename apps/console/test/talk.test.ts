@@ -272,10 +272,10 @@ describe('the line under a step', () => {
     const at = '2026-12-27T08:00:00Z'
     const closed = { closed: true, state: 'closed', outcome: 'done' }
     expect(line(node('a', { ...closed, closedAt: at }))).toBe(
-      `built, ${format.time(new Date(at), { hour: '2-digit', minute: '2-digit' })}`,
+      `shipped, ${format.time(new Date(at), { hour: '2-digit', minute: '2-digit' })}`,
     )
-    expect(line(node('a', { ...closed, closedAt: '2026-12-20T08:00:00Z' }))).toStartWith('built, ')
-    expect(line(node('a', { closed: true, issue: null }))).toBe('built')
+    expect(line(node('a', { ...closed, closedAt: '2026-12-20T08:00:00Z' }))).toStartWith('shipped, ')
+    expect(line(node('a', { closed: true, issue: null }))).toBe('shipped')
     expect(line(node('a', { ...closed, outcome: 'dropped' }))).toBe('dropped')
   })
 

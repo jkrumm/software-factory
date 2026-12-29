@@ -9,7 +9,7 @@ import { PlanDetailBody } from '@/components/pulse/plan-detail'
 
 const INFO = [
   `A group of plans is one line that opens its plans. Plans not being built: first those finished in the last ${PLAN_ROADMAP_DAYS} days, latest first, then those proving or waiting, nearest date first. A plan that waits for you is under Building.`,
-  'Proving: built, its measurements wait for their date. Waiting: what is left waits for another plan, a release, a pull request, a date or a held row. Over: every row is closed.',
+  'Proving: shipped, its measurements wait for their date. Waiting: what is left waits for another plan, a release, a pull request, a date or a held row. Over: every row is closed.',
 ]
 
 const c = col<DoneRow>()
@@ -38,7 +38,7 @@ const COLUMNS = [
   // a line of its own, not the status's second line: a row stays one table row high, so the box holds every row it counts
   c.text('when', { header: 'When', priority: 3, card: 'meta' }),
   c.meter('built', {
-    header: 'Built',
+    header: 'Shipped',
     priority: 2,
     card: 'value',
     width: 12,
