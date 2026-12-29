@@ -2,7 +2,7 @@
 
 - Who: the owner, at the desk, on the tablet or the phone, about to say something to a product.
 - Question: for whom is this, and is that product at work?
-- Answer at rest: the button, with the chosen product's icon and name; no figure.
+- Answer at rest: the button, "For" and the chosen names ("Not said yet" on a new chat with none); no icon, no figure.
 
 ## Surface
 
