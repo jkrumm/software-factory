@@ -6,6 +6,8 @@
 import {
   type AtWork,
   AT_WORK_STATIONS,
+  REASONS,
+  reasonOf,
   THREAD_WORK_DONE_MAX,
   type ThreadWorkCounts,
   type ThreadWorkView,
@@ -16,6 +18,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { StoredWait } from './stored-wait.ts'
 import { decisionAtOwner } from './at-owner.ts'
+import { splitDecided } from './decided.ts'
 import { stateSentence } from './describe.ts'
 import { FILING_ACTS } from '../kernel/filing-acts.ts'
 import type { PortError } from '../kernel/result.ts'
@@ -38,7 +41,13 @@ const TITLE_MAX = 200
 
 const nullDate = z.coerce.date().nullable()
 const FiledRow = z.object({ thread: z.number().int(), issue_id: z.string(), at: z.date() })
-const Times = z.object({ issue_id: z.string(), filed_at: nullDate, begun_at: nullDate, live_at: nullDate })
+const Times = z.object({
+  issue_id: z.string(),
+  filed_at: nullDate,
+  begun_at: nullDate,
+  live_at: nullDate,
+  decided: z.array(z.string()).nullable(),
+})
 const RowFile = z.object({
   thread: z.number().int(),
   project: z.string(),
@@ -230,6 +239,12 @@ export const workCounts = (entries: readonly WorkEntry[]): ThreadWorkCounts => {
   return counts
 }
 
+/** A wait that stopped on something broken: the change stands still until it is seen to. */
+export const isStalled = (entry: WorkEntry): boolean =>
+  entry.group === 'waits' &&
+  entry.issue?.state === 'waiting' &&
+  reasonOf({ state: 'waiting', waitReason: entry.issue.wait_reason })?.word === REASONS.blocked.word
+
 const GROUPS: readonly WorkGroup[] = ['asks', 'atWork', 'waits', 'done']
 
 /** Asks first, then at work, then waits, each the longest first; then done, the newest first, at most `THREAD_WORK_DONE_MAX`. */
@@ -280,15 +295,21 @@ const stationOfState = (state: string): ThreadWorkView['station'] => {
   return state === 'working' ? 'unknown' : 'queued'
 }
 
-/** When each was filed, when its first lead began and when its first ship tried live was accepted. */
+/**
+ * When each was filed, when its first lead began and when its first ship tried live was accepted, with the choices its
+ * ships state.
+ */
 async function timesOf(sql: SQL, ids: readonly string[]): Promise<Map<string, z.infer<typeof Times>>> {
   if (ids.length === 0) return new Map()
   const rows: unknown[] = await sql`
     SELECT issue_id, min(at) AS filed_at,
       min(at) FILTER (WHERE to_state = 'working') AS begun_at,
-      min(at) FILTER (WHERE kind = 'shipped' AND payload->>'tried' = 'live') AS live_at
-    FROM factory.issue_events WHERE result = 'applied' AND issue_id IN ${sql([...ids])}
-    GROUP BY issue_id`
+      min(at) FILTER (WHERE kind = 'shipped' AND payload->>'tried' = 'live') AS live_at,
+      (SELECT jsonb_agg(d.line ORDER BY s.version, d.n) FROM factory.issue_events s
+        CROSS JOIN LATERAL jsonb_array_elements_text(s.payload->'decided') WITH ORDINALITY AS d(line, n)
+        WHERE s.issue_id = e.issue_id AND s.kind = 'shipped' AND s.result = 'applied' AND s.payload ? 'decided') AS decided
+    FROM factory.issue_events e WHERE result = 'applied' AND issue_id IN ${sql([...ids])}
+    GROUP BY e.issue_id`
   return new Map(rows.map((raw) => Times.parse(raw)).map((row) => [row.issue_id, row]))
 }
 
@@ -368,6 +389,8 @@ export async function readWorkViews(
         outcome: issue?.outcome ?? null,
         result: ship?.result ? plain(ship.result, TITLE_MAX) : null,
         picture: picture && sources.keptPicture ? await sources.keptPicture(picture) : false,
+        ...(isStalled(entry) ? { stalled: true } : {}),
+        ...(when?.decided ? { decided: when.decided.map((text) => ({ text, ...splitDecided(text) })) } : {}),
       }
     }),
   )

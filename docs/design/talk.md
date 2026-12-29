@@ -22,15 +22,22 @@ The same box stands at the foot of the Overview, a product, a plan, the page of 
 a document, each with its own hint. It begins a chat, and the thing shown goes with the message as `about`, with no chip,
 so the box stays one line. A room beside a chat has none.
 
-From 1200 px the talk (560 px, resizable) stands left and what it is about right, with tabs over the right pane (Plan,
-Agents, Result and Documents once the chat has one, Notes: `docs/design/chat-notes-agents.md`); below 1200 Talk is a tab
-beside them. The talk folds away (button, Mod+.). The standing chat has no tabs of its own (a search hit in its
+From 1200 px the talk stands left and a side of 480 px right, with tabs over it: Work, Results and Notes, each only
+where it holds something (Notes once written: `docs/design/chat-notes-agents.md`); with none the talk stands alone,
+centred, 720 px wide. While a change is open Work stands first, else Results. An open document or a room takes more
+width, and there the talk is resizable. Below 1200 Talk is a tab beside them. The talk folds away (button, Mod+.). The standing chat has no tabs of its own (a search hit in its
 notes opens them), but a room can stand beside it, as beside any chat (`docs/design/room-beside.md`). A hit in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
 
-**The Plan tab.** Question: where does this plan stand? Answer at rest: the bar with "14 of 18" and its end, under the
-outcome as title; then the roadmap's one sentence and the steps as `ChainView`, each with a title and one line. More
-than six plans are rows with a bar each, and the picker at the end of the tab row opens one. No plan: "No plan yet" and
-the agent's line. A pointer over one of the rows lifts the whole row.
+**The Work tab.** Question: what is being done for this chat, and does anything hang? Answer at rest: the chat's
+changes as rows in At work (a stuck one first, with the agent's sentence and its time against the usual), Can start,
+Cannot start yet with the cause, and Done folded; over them "The agents run on …" and, where the chat holds a plan,
+"List" or "Order". Under the rows "Decided for you" (folded; "Do it differently" starts the sentence in the box) and
+"The day of this chat", one bar a change over the last 24 hours with his messages on the first row. A question is the
+docked card, never a group.
+
+**Order** is the plan: the bar with "14 of 18" and its end, under the outcome as title; then the roadmap's one sentence
+and the steps as `ChainView`, each with a title and one line. More than six plans are rows with a bar each, and a picker
+over one opened plan switches.
 
 Under the steps, what was settled: **You said** (plan.md's `decided`, a click goes to the message) and **Decided for you**
 (ships and rows), five lines each and "n more", side by side from the `wide` container class. Undo sends one message and
@@ -38,20 +45,19 @@ the line reads "Asked to undo", then "Taken back in Issue n". "Change" in the pl
 on the box.
 
 The drawing is the second prototype ("Just talk" and the chat of the tablet scene) and "New chat". The rail is built
-(`docs/design/chat-rail.md`); the side panel's other tabs and pictures are later rows. Where it says nothing, `apps/console/DESIGN.md` holds.
+(`docs/design/chat-rail.md`); the side panel is `docs/design/clear.md`, "A chat is a captain". Where it says nothing, `apps/console/DESIGN.md` holds.
 
-**The Documents tab.** Question: what did this chat write, and what became of my comments on it? Answer at rest: the list
-(title, kind, age, open comments, New or Changed), at most 30, then "All documents"; the tab counts what he has not opened
-or what changed. One opened is the reader every document has, at the width of the pane: folding the talk gives it the whole
-width. A newer revision is offered by the reader itself, and an older one is picked by its number, which Back undoes. In the talk a
-link to a document opens it here, and comments on one document are one line. The document's own page says "In the chat
-<title>". The drawing is scene 3 of the second prototype.
+**Documents** stand under Results: title, kind, age, open comments, New or Changed, at most 30, then "All documents";
+the tab counts what he has not opened or what changed. One opened is the reader every document has, at the width of the
+pane: folding the talk gives it the whole width. A newer revision is offered by the reader itself, and an older one is
+picked by its number, which Back undoes. In the talk a link to a document opens it here, and comments on one document are
+one line. The document's own page says "In the chat <title>". The drawing is scene 3 of the second prototype.
 
 ## Cards
 
 - Question: what did this turn set going, is it running, and how do I stop it? Only what waits for him is a raised card.
 - A turn reads: his words, the answer, one line of work ("Worked for 4 min"), then what it set going.
-- A landed plan is one line of 40 px (name, marks, "5 of 14", "Stop the plan" or "Go on"; more steps than one row holds wrap, and the line grows) while the side shows the plan; a click opens the plan.
+- A landed plan is one line of 40 px (name, marks, "5 of 14", "Stop the plan" or "Go on"; more steps than one row holds wrap, and the line grows) while the side shows Work; a click opens the plan's order.
   Without a side (phone, folded talk tab, a room beside) it is a card: name, "Stop the plan" or "Go on", outcome, bar,
   key of the open steps, when it landed, its steps and dollars. A later landing of the same plan is one line under it.
 - A plan held before a step began waits for his start and is a card everywhere: its end if started now, hours and agents
@@ -72,20 +78,20 @@ are stepped through, "1 of 2"; 1 to 4 pick, Enter sends. The chat's own question
 the same card. The talk keeps what was asked where it says more than the card. Once it is answered, or he wrote instead, the talk keeps the question with its answers as a read-only list, the tapped one marked.
 The same card stands in the matter of Yours and under the head of the change.
 
-**The Result tab.** Question: what did this chat ship that I can look at, and what became of what I marked on it? Answer
-at rest: one result, its title, whether it was tried live, and its picture as wide as the pane; under it his marks, open
-ones with their crop, answered ones folded to words and state. A number stands on the picture at each mark's place where
-the picture is at least 400 px wide, else the marks stand below alone. "Full size" covers talk and rail (Escape goes
-back), "Open the real page" opens the address in a new tab; the page is never framed. Other results stand in one picker,
-by plan. An address without a picture is a card; a picture or crop that is gone says so in one line; no result in 30
-days, no tab. "Look at it" on a plan or Issue card opens it. In the talk a marks message is the same marks, open first,
-six at most.
+**The Results tab.** Question: what did this chat ship that I can look at? Answer at rest: the newest picture as wide
+as the side, with its title, "Open the real page" (a new tab; the page is never framed) and since when it is live; two
+smaller pictures; the ships without a picture as rows; then the documents. A press opens one result in place, with "All
+results" back: its title, whether it was tried live, its picture as wide as the pane; under it his marks, open ones with
+their crop, answered ones folded to words and state. A number stands on the picture at each mark's place where the picture
+is at least 400 px wide, else the marks stand below alone. "Full size" covers talk and rail (Escape goes back). An address
+without a picture is a card; a picture or crop that is gone says so in one line. "Look at it" on a plan or Issue card
+opens it. In the talk a marks message is the same marks, open first, six at most.
 
 **Points.** Question: where on this picture is it wrong? A tap on the picture sets a numbered point, a drag a box; the
 field for the words stands beside the place from 560 px of picture, else below it. On touch an up or
 down swipe scrolls, and a box is a drag that starts sideways. Esc takes the last one back. Send sends all of them as one message, whose text is the numbered list; unsent points stay on the device per picture. While
 a point is set, the marks rest. Under the picture each message with points on it is one row ("3 points sent 11:18"). In
-the talk the message names its result and shows the picture small with its numbers; a press opens it on the Result tab, each point with the part of the answer that names its number (the take asks the agent for one line a point).
+the talk the message names its result and shows the picture small with its numbers; a press opens it on the Results tab, each point with the part of the answer that names its number (the take asks the agent for one line a point).
 
 ## What the agent shows
 
@@ -94,9 +100,9 @@ the talk the message names its result and shows the picture small with its numbe
   "Tested, not tried live". A picture of the agent's: the picture, then what it shows; a click opens it large.
 - Each stands where its message stands (no bubble), with the time under it, as the drawing's `card` and `pic` kinds
   (the chats Mail and Sites). Title and state are the record's now; one that is gone says so and opens nothing.
-- A shipped card whose change is among the chat's results opens on the Result tab. Every other card opens in the peek
+- A shipped card whose change is among the chat's results opens in Results. Every other card opens in the peek
   beside the talk, as every link to a document or an Issue does; "Open full page" leads on. A document the chat lists opens
-  in its Documents tab, and a chat lists what it has shown.
+  under Results, and a chat lists what it has shown.
 - A picture keeps a fixed shape, so a late load moves no line, and is never wider than the talk.
 
 ## States

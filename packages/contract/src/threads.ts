@@ -394,6 +394,19 @@ export const ThreadWorkView = z
     result: z.string().nullable(),
     /** a picture of its ship is kept */
     picture: z.boolean(),
+    /** its wait is on something broken (the count a chat's head calls stuck); absent: not so */
+    stalled: z.boolean().optional(),
+    /** the choices its lead stated on its ships (`issue ship --decided`), oldest first; absent: none */
+    decided: z
+      .array(
+        z.object({
+          text: z.string(),
+          /** the text before its last "Revert:"; null for a line without that clause */
+          choice: z.string().nullable(),
+          revert: z.string().nullable(),
+        }),
+      )
+      .optional(),
   })
   .meta({ id: 'ThreadWorkView' })
 export type ThreadWorkView = z.infer<typeof ThreadWorkView>

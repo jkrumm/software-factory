@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
-import { addMessage, dropPlans, holdPlan, MAIL_PLAN, makeChat } from './seed-thread.ts'
+import { dropPlans, holdPlan, MAIL_PLAN, makeChat } from './seed-thread.ts'
 
 /** The plan beside a chat's talk, against the real server: two panes, the tabs below them, and what the address keeps. */
 
@@ -56,7 +56,7 @@ test.describe('the plan beside the talk', () => {
     await expect(page.getByTestId('plan-steps')).toContainText('waits for')
     await page.setViewportSize({ width: 390, height: 844 })
     await expect(title(page, MAIL_PLAN.outcome)).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: 'Work' })).toHaveAttribute('aria-selected', 'true')
     await expect(box(page)).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   })
@@ -65,8 +65,8 @@ test.describe('the plan beside the talk', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/chats/${thread}`)
     await box(page).pressSequentially('Half a thought')
-    await page.getByRole('tab', { name: 'Plan' }).click()
-    await expect(page).toHaveURL(/tab=plan/)
+    await page.getByRole('tab', { name: 'Work' }).click()
+    await expect(page).toHaveURL(/tab=work/)
     await page.getByRole('tab', { name: 'Talk' }).click()
     await expect(box(page)).toHaveValue('Half a thought')
     await page.goBack()
@@ -91,24 +91,14 @@ test.describe('the plan beside the talk', () => {
     await expect(title(page, MAIL_PLAN.outcome)).toBeVisible()
   })
 
-  test('a chat with no plan says what its agent does', async ({ page }) => {
+  test('a chat that ordered nothing is the talk alone, with no tab at either width', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
     await page.goto(`/chats/${await chatOf('No plan here')}`)
-    await expect(page.getByTestId('plan-none')).toContainText('No plan yet')
-    await expect(page.getByTestId('plan-none')).toContainText('Say what you want built')
-  })
-
-  test('with no plan, the panel repeats the line over the box only where the talk is not drawn', async ({ page }) => {
-    const chat = await chatOf('No plan, at work')
-    await withSql((sql) =>
-      addMessage(sql, chat, { id: `busy-${chat}`, kind: 'message', author: 'owner', text: 'Go.', at: new Date() }),
-    )
-    await page.setViewportSize({ width: 1800, height: 1200 })
-    await page.goto(`/chats/${chat}`)
-    await expect(page.getByTestId('talk-line')).toHaveText('Starting an agent')
-    await expect(page.getByTestId('plan-none')).not.toContainText('Starting an agent')
+    await expect(box(page)).toBeVisible()
+    await expect(page.getByRole('tab')).toHaveCount(0)
+    await expect(page.getByTestId('talk-side')).toHaveCount(0)
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('tab', { name: 'Plan' }).click()
-    await expect(page.getByTestId('plan-none')).toContainText('Starting an agent')
+    await expect(box(page)).toBeVisible()
+    await expect(page.getByRole('tab')).toHaveCount(0)
   })
 })

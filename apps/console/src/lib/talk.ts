@@ -805,17 +805,21 @@ export function agentWords(input: {
 // -- what stands beside the talk ------------------------------------------------------------------------------------------
 
 /** The tabs of a chat, in the order drawn; the first is the talk itself, which stands beside the others on a wide screen. */
-export const TALK_TABS = ['talk', 'plan', 'agents', 'result', 'docs', 'notes'] as const
+export const TALK_TABS = ['talk', 'work', 'result', 'notes'] as const
 export type TalkTab = (typeof TALK_TABS)[number]
 export type SideTab = Exclude<TalkTab, 'talk'>
 export const TAB_WORDS: Record<TalkTab, string> = {
   talk: 'Talk',
-  plan: 'Plan',
-  agents: 'Agents',
-  result: 'Result',
-  docs: 'Documents',
+  work: 'Work',
+  result: 'Results',
   notes: 'Notes',
 }
+
+/** What the address may name: the tabs, and those that stood here before, which old links still say. */
+export const TAB_ADDRESSES = [...TALK_TABS, 'plan', 'agents', 'docs'] as const
+const WAS: Partial<Record<(typeof TAB_ADDRESSES)[number], TalkTab>> = { plan: 'work', agents: 'work', docs: 'result' }
+export const tabOf = (address: (typeof TAB_ADDRESSES)[number]): TalkTab =>
+  WAS[address] ?? TALK_TABS.find((one) => one === address) ?? 'talk'
 
 /** How many documents of a chat stand in its list; the rest are behind "All documents". */
 export const DOCS_SHOWN = 30
@@ -830,9 +834,6 @@ export function unseenWords(document: Pick<ChatDocument, 'openedAt' | 'changedSi
 
 export const unseenCount = (documents: readonly ChatDocument[]): number =>
   documents.filter((one) => unseenWords(one) !== null).length
-
-/** The side tab a two-pane screen shows for the address's tab. */
-export const sideTabOf = (tab: TalkTab): SideTab => (tab === 'talk' ? 'plan' : tab)
 
 /** More plans than this are rows with a bar each before one is opened. */
 export const PLANS_AS_ROWS = 6

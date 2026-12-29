@@ -3,16 +3,27 @@ import { ChatCircleIcon, PencilSimpleIcon } from '@phosphor-icons/react'
 import { useNavigate } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { ChainView } from 'basalt-ui/cards'
+import { ControlHome } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Heading, QueryState } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
-import { useMemo, type ReactNode } from 'react'
+import { Select } from 'basalt-ui/ui/select'
+import { useMemo } from 'react'
 import { PlanBar } from '@/components/mark'
 import { ChainSkeleton } from '@/components/skeletons'
 import { AskAbout, useAsk, useChatsOn } from '@/components/talk/ask-about'
 import { PlanWords, type PlanWordsActs } from '@/components/talk/plan-words'
 import { openPeek } from '@/lib/peek'
-import { blockersInOrder, drawnSteps, openPlan, planEnd, planFigures, stepLine, type ChatPlan } from '@/lib/talk'
+import {
+  blockersInOrder,
+  drawnSteps,
+  openPlan,
+  PLANS_AS_ROWS,
+  planEnd,
+  planFigures,
+  stepLine,
+  type ChatPlan,
+} from '@/lib/talk'
 import { planCount } from '@/lib/plan-roadmap'
 import { usePlanGraph } from '@/queries/plans'
 import { usePlanRoadmap } from '@/queries/roadmap'
@@ -20,6 +31,9 @@ import { NOW_WORDS } from '@software-factory/contract'
 
 /** Wide enough for a title of five or six words and the line under it. */
 const STEP = { width: 200, height: 64 }
+
+/** The picker's value for "no plan named": the rows of an undertaking with many plans. */
+const ALL = 'all'
 
 /** More plans than a picker shows at a glance: one row each with its bar, a click opens it. */
 function PlanRows({
@@ -179,12 +193,11 @@ function OnePlan({
   )
 }
 
-/** The Plan tab of a chat; `idle` is what stands there while the chat has no plan. */
+/** The plans of a chat in the order of their steps: rows while none is picked, else the one plan with a picker. */
 export function PlanTab({
   plans,
   asked,
   onPick,
-  idle,
   acts,
   onChange,
 }: {
@@ -193,20 +206,37 @@ export function PlanTab({
   /** the plan the address names, else empty */
   asked: string
   onPick: (plan: string) => void
-  idle: ReactNode
   acts: PlanWordsActs
   /** he wants to say what is to change in this plan */
   onChange: (plan: ChatPlan) => void
 }) {
   const roadmap = usePlanRoadmap().data
   const open = openPlan(plans, asked)
-  if (plans.length === 0)
-    return (
-      <div className="flex min-w-0 flex-col gap-2" data-testid="plan-none" data-shot="plan-none">
-        <Heading level={2}>No plan yet</Heading>
-        {idle}
-      </div>
-    )
-  if (!open) return <PlanRows plans={plans} roadmap={roadmap} onPick={onPick} />
-  return <OnePlan key={open.plan} plan={open} roadmap={roadmap} acts={acts} onChange={onChange} />
+  const many = plans.length > PLANS_AS_ROWS
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {plans.length > 1 ? (
+        <div className="max-w-56 min-w-0 self-end">
+          <ControlHome home="view-mode">
+            <Select
+              aria-label="Plan"
+              size="sm"
+              className="w-full"
+              value={open?.plan ?? ALL}
+              onValueChange={(value) => onPick(value === ALL || value === null ? '' : value)}
+              options={[
+                ...(many ? [{ value: ALL, label: `All ${plans.length} plans` }] : []),
+                ...plans.map((one) => ({ value: one.plan, label: one.name })),
+              ]}
+            />
+          </ControlHome>
+        </div>
+      ) : null}
+      {open ? (
+        <OnePlan key={open.plan} plan={open} roadmap={roadmap} acts={acts} onChange={onChange} />
+      ) : (
+        <PlanRows plans={plans} roadmap={roadmap} onPick={onPick} />
+      )}
+    </div>
+  )
 }

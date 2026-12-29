@@ -522,7 +522,7 @@ describe('what a chat ordered', () => {
     for (const [kind, minutes, from, to, payload] of [
       ['filed', 55, null, 'queued', { title: 't', kind: 'feature', origin: 'you' }],
       ['lead_started', 40, 'queued', 'working', { attempt: 1 }],
-      ['shipped', 5, 'working', 'watching', { tried: 'live' }],
+      ['shipped', 5, 'working', 'watching', { tried: 'live', decided: ['One list. Revert: split it', 'A plain one'] }],
     ] as const)
       await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
         VALUES (${`ev_${++version}`}, 'issue_1', ${`k_${version}`}, ${kind}, ${payload}, 'factory', ${ago(minutes)}, 'applied',
@@ -540,7 +540,25 @@ describe('what a chat ordered', () => {
       orderedAt: ago(56).toISOString(),
       begunAt: ago(40).toISOString(),
       liveAt: ago(5).toISOString(),
+      decided: [
+        { text: 'One list. Revert: split it', choice: 'One list', revert: 'split it' },
+        { text: 'A plain one', choice: null, revert: null },
+      ],
     })
+  })
+
+  test('a wait on something broken says so, any other wait does not', async () => {
+    const thread = await chat('a')
+    const n = await say(thread, 'message', 'Please page the export.', { minutes: 60 })
+    for (const [at, reason] of ['blocked', 'timer'].entries()) {
+      await db.sql`INSERT INTO factory.issues (id, repo, state, version, wait_reason)
+        VALUES (${`issue_${at + 1}`}, 'poker', 'waiting', 1, ${reason})`
+      await db.sql`INSERT INTO factory.thread_acts (thread, act, target, message, at)
+        VALUES (${thread}, 'issue.new', ${`issue_${at + 1}`}, ${n}, ${ago(56 - at)})`
+    }
+    const page = ThreadView.parse(await (await call('owner', `/${thread}`)).json())
+    const stalled = (issue: string) => page.work?.find((one) => one.ref.issue === issue)?.stalled
+    expect([stalled('issue_1'), stalled('issue_2')]).toEqual([true, undefined])
   })
 
   test('a change names the chat that ordered it and his message word for word', async () => {

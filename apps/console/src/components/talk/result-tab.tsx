@@ -1,7 +1,6 @@
 import type { MarkView, ShippedLine, ThreadPoints, ThreadState, ThreadView } from '@software-factory/contract'
 import { ArrowLeftIcon, ArrowsInIcon, ArrowsOutIcon, ArrowSquareOutIcon, MapPinIcon } from '@phosphor-icons/react'
 import { vars } from 'basalt-ui/core/cn'
-import { ControlHome } from 'basalt-ui/controls'
 import { DividedItem, DividedList, Heading } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
 import { Badge, CountBadge } from 'basalt-ui/ui/badge'
@@ -9,7 +8,6 @@ import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Card } from 'basalt-ui/ui/card'
 import { Skeleton } from '@/components/kit/skeleton'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
-import { Select } from 'basalt-ui/ui/select'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -20,13 +18,13 @@ import { startFlight, useFlight } from '@/lib/flight'
 import { format } from '@/lib/format'
 import { base64Of, pictureSrc } from '@/lib/picture'
 import { partsOf } from '@/lib/points'
-import { issueNumber, marksOfResult, pinOf, resultsByPlan, triedWords } from '@/lib/result'
+import { issueNumber, marksOfResult, pinOf, triedWords } from '@/lib/result'
 import { webAddress } from '@/lib/shipped'
 import { pointStore, refusalOf } from '@/lib/talk'
 import { shipPictureQuery, useTalkMarks } from '@/queries/threads'
 
 /**
- * The Result tab of a chat: one shipped result at a time, its picture as wide as the pane or the window, the real page
+ * One result of the Results side: one shipped change, its picture as wide as the pane or the window, the real page
  * one click away, and his marks on that page with what became of each. The page itself is never framed.
  */
 
@@ -373,9 +371,8 @@ const sentWords = (message: ChatMessage): string => {
 export function ResultTab({
   thread,
   line,
-  lines,
   full,
-  onPick,
+  onBack,
   onFull,
   onClose,
   messageState,
@@ -389,10 +386,9 @@ export function ResultTab({
   onPoints: (message: number) => void
   thread: number
   line: ShippedLine
-  /** every result of the chat, newest first */
-  lines: readonly ShippedLine[]
   full: boolean
-  onPick: (issue: string) => void
+  /** back to all results */
+  onBack: () => void
   onFull: () => void
   onClose: () => void
   messageState: (mark: MarkView) => ThreadState | null | undefined
@@ -405,7 +401,6 @@ export function ResultTab({
   }))
   const hasPicture = line.picture || line.pictureGone
   const words = triedWords(line)
-  const others = lines.filter((one) => one.issue !== line.issue)
   const marksList = items.length > 0 ? <MarkList items={items} messageState={messageState} folds /> : null
   const below = (
     <>
@@ -424,6 +419,10 @@ export function ResultTab({
   )
   return (
     <div className="flex min-w-0 flex-col gap-3" data-testid="talk-result" data-shot="result-tab">
+      <Button variant="ghost" size="sm" className="self-start" onClick={onBack}>
+        <ArrowLeftIcon />
+        All results
+      </Button>
       <Heading level={2} size="headline">
         {line.title}
       </Heading>
@@ -432,7 +431,7 @@ export function ResultTab({
           {words}
         </p>
       ) : null}
-      {hasPicture || others.length > 0 ? (
+      {hasPicture ? (
         <div className="flex flex-wrap items-center gap-2">
           {line.picture ? (
             <Button variant="secondary" size="sm" onClick={onFull}>
@@ -440,25 +439,7 @@ export function ResultTab({
               Full size
             </Button>
           ) : null}
-          {hasPicture && address ? <RealPage address={address} /> : null}
-          {others.length > 0 ? (
-            <div className="ml-auto max-w-64 min-w-0">
-              <ControlHome home="view-mode">
-                <Select
-                  aria-label="Other results"
-                  size="sm"
-                  className="w-full"
-                  placeholder={`${others.length} other ${others.length === 1 ? 'result' : 'results'}`}
-                  value={null}
-                  onValueChange={(value) => onPick(value ?? '')}
-                  options={resultsByPlan(others).map((group) => ({
-                    label: group.plan,
-                    options: group.lines.map((one) => ({ value: issueNumber(one), label: one.title })),
-                  }))}
-                />
-              </ControlHome>
-            </div>
-          ) : null}
+          {address ? <RealPage address={address} /> : null}
         </div>
       ) : null}
       {hasPicture ? (

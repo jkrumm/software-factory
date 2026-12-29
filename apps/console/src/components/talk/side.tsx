@@ -1,28 +1,20 @@
 import { SidebarSimpleIcon } from '@phosphor-icons/react'
-import { ControlHome } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
-import { Select } from 'basalt-ui/ui/select'
 import { Tabs, TabsList, TabsTrigger } from 'basalt-ui/ui/tabs'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import type { ReactNode } from 'react'
-import { PLANS_AS_ROWS, TAB_WORDS, type ChatPlan, type TalkTab } from '@/lib/talk'
+import { TAB_WORDS, type TalkTab } from '@/lib/talk'
 
 /** The room's tab among the chat's own. */
 const ROOM_TAB = 'room'
 
-/** The picker's value for "no plan named": the rows of an undertaking with many plans. */
-const ALL = 'all'
-
-/** The row of tabs over what stands beside the talk, with the plan picker at its end. */
+/** The row of tabs over what stands beside the talk. */
 export function TabRow({
   tabs,
   tab,
   onTab,
-  plans,
-  plan,
-  onPlan,
   fold,
   counts,
   room,
@@ -33,11 +25,6 @@ export function TabRow({
   tabs: readonly TalkTab[]
   tab: TalkTab
   onTab: (tab: TalkTab) => void
-  /** in the order of the picker; empty where the tab shows no plan */
-  plans: readonly ChatPlan[]
-  /** the open plan, else null */
-  plan: string | null
-  onPlan: (plan: string) => void
   /** the button that folds the talk away, where there is one */
   fold?: { folded: boolean; toggle: () => void } | undefined
   /** the room beside the chat: its tab, whether it is the one drawn, and what its tab offers */
@@ -45,15 +32,9 @@ export function TabRow({
   /** the last tab, "+" */
   add?: ReactNode
 }) {
-  const many = plans.length > PLANS_AS_ROWS
   return (
-    // with a room's tab or a plan picker the row is long: its tabs, acts or picker take a second line before one is cut
-    <div
-      className={cn(
-        'flex min-w-0 items-center gap-2 pointer-coarse:min-h-11',
-        (room || plans.length > 1) && 'flex-wrap',
-      )}
-    >
+    // with a room's tab the row is long: its tabs or acts take a second line before one is cut
+    <div className={cn('flex min-w-0 items-center gap-2 pointer-coarse:min-h-11', room && 'flex-wrap')}>
       {fold ? (
         <Tooltip label={fold.folded ? 'Show the talk (Mod+.)' : 'Fold the talk away (Mod+.)'}>
           <Button
@@ -87,23 +68,6 @@ export function TabRow({
       </Tabs>
       {add}
       {room?.shown ? <div className="ml-auto flex items-center">{room.acts}</div> : null}
-      {plans.length > 1 ? (
-        <div className="ml-auto max-w-56 min-w-0">
-          <ControlHome home="view-mode">
-            <Select
-              aria-label="Plan"
-              size="sm"
-              className="w-full"
-              value={plan ?? (many ? ALL : (plans[0]?.plan ?? ALL))}
-              onValueChange={(value) => onPlan(value === ALL || value === null ? '' : value)}
-              options={[
-                ...(many ? [{ value: ALL, label: `All ${plans.length} plans` }] : []),
-                ...plans.map((one) => ({ value: one.plan, label: one.name })),
-              ]}
-            />
-          </ControlHome>
-        </div>
-      ) : null}
     </div>
   )
 }

@@ -1,6 +1,5 @@
 import type { MarkView, ThreadView } from '@software-factory/contract'
 import { createFileRoute, linkOptions, useLocation, useRouter } from '@tanstack/react-router'
-import { useQueryClient } from '@tanstack/react-query'
 import { notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
 import { batchWrites, navTarget } from 'basalt-ui/router'
@@ -8,7 +7,6 @@ import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/
 import { Skeleton } from '@/components/kit/skeleton'
 import { EmptyState, Page } from '@/components/page'
 import { AgentLine } from '@/components/talk/agent-line'
-import { AgentsTab } from '@/components/talk/agents-tab'
 import { AddRoom, RoomActs, RoomPane, useBeside } from '@/components/talk/beside'
 import { NotesTab } from '@/components/talk/notes-tab'
 import { RhythmLine } from '@/components/talk/rhythm-line'
@@ -22,6 +20,8 @@ import { useModelPicker } from '@/components/talk/model-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { PlanTab } from '@/components/talk/plan-tab'
 import { ResultTab, SentPoints } from '@/components/talk/result-tab'
+import { ResultsTab } from '@/components/talk/results-tab'
+import { WorkTab } from '@/components/talk/work-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
 import { lastChat } from '@/lib/about'
 import { choiceBefore, modelNote, type ModelChoice } from '@/lib/chat-model'
@@ -40,16 +40,17 @@ import { talkControls } from '@/lib/filters'
 import {
   askedOf,
   CHATS_OFF,
+  addToDraft,
   draftStore,
   useDraftAdded,
   openMessage,
   agentWords,
-  openPlan,
   placeStore,
   plansInOrder,
   refusalOf,
   talkItems,
   type SideTab,
+  tabOf,
   type TalkTab,
   type LookFor,
   underOf,
@@ -59,15 +60,27 @@ import {
 } from '@/lib/talk'
 import { chatQuestionKey, keepQuestionDraft } from '@/lib/outbox'
 import { pointsText } from '@/lib/points'
-import { issueNumber, marksOfResult, resultView } from '@/lib/result'
+import { issueNumber, marksOfResult, sideView } from '@/lib/result'
+import { agentsRun, dayOf, differently, workGroups } from '@/lib/chat-work'
+import { atWorkQuery } from '@/queries/now'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { isPlainClick, peekTarget } from '@/lib/peek'
 import { turnsWork } from '@/lib/work-lines'
 import { useStory } from '@/queries/story'
-import { holdFrom, threadKey, useOlder, useResults, useThread, useThreadDocuments, useThreads } from '@/queries/threads'
+import {
+  holdFrom,
+  threadKey,
+  useOlder,
+  useResults,
+  useThread,
+  useThreadDocuments,
+  useThreadNotes,
+  useThreads,
+} from '@/queries/threads'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 
-// the document reader and its Markdown are a chunk of their own, loaded when the tab is opened
-const DocsTab = lazy(async () => ({ default: (await import('@/components/talk/docs-tab')).DocsTab }))
+// the document reader and its Markdown are a chunk of their own, loaded when a document is opened
+const OpenDocument = lazy(async () => ({ default: (await import('@/components/talk/docs-tab')).OpenDocument }))
 
 /** One chat: the talk, and beside it what it is about. */
 export const Route = createFileRoute('/chats/$id')({
@@ -123,7 +136,6 @@ const CHATS = { label: 'Chats', href: navTarget(linkOptions({ to: '/chats' })) }
 const NEAR_TOP = 5
 /** Fewer lines than this may not fill the talk. */
 const FILL_ITEMS = 12
-const NO_PLAN = 'Say what you want built, and the plan appears here.'
 
 function Chat({ thread }: { thread: number }) {
   const client = useQueryClient()
@@ -208,7 +220,9 @@ function Chat({ thread }: { thread: number }) {
   }, [data, thread])
   const [linked, setLinked] = useState<string>()
   const wide = useSizeClass() === 'expanded'
-  const [tab, setTab] = useControl(talkControls.field.tab)
+  const [tabAt, setTab] = useControl(talkControls.field.tab)
+  const tab = tabOf(tabAt)
+  const [workView, setWorkView] = useControl(talkControls.field.order)
   const [askedPlan, setAskedPlan] = useControl(talkControls.field.plan)
   const [folds, setFolds] = useControl(talkControls.field.fold)
   const [at, setAt] = useControl(talkControls.field.at)
@@ -218,8 +232,9 @@ function Chat({ thread }: { thread: number }) {
   const moveRoom = useBeside(String(thread))
   const [offering, setOffering] = useState(false)
   useHotkey('B', () => setOffering(true), { meta: { name: 'Put a room beside' } })
-  const [askedIssue, setAskedIssue] = useControl(talkControls.field.issue)
   const [full, setFull] = useControl(talkControls.field.full)
+  const [askedIssue, setAskedIssue] = useControl(talkControls.field.issue)
+  const [pointsOf, setPointsOf] = useControl(talkControls.field.points)
   const [openDoc, setDoc] = useControl(talkControls.field.doc)
   const [askedRev, setRev] = useControl(talkControls.field.rev)
   const documents = useThreadDocuments(thread)
@@ -227,7 +242,9 @@ function Chat({ thread }: { thread: number }) {
   /** The Documents tab at one document, or at its list; one step of history. */
   const showDocument = (doc: string, rev?: number) =>
     batchWrites(() => {
-      setTab('docs')
+      setTab('result')
+      setAskedIssue('')
+      setPointsOf('')
       if (room) setBehind('yes')
       setDoc(doc)
       setRev(rev === undefined ? '' : String(rev))
@@ -254,33 +271,43 @@ function Chat({ thread }: { thread: number }) {
     window.addEventListener('click', onClick, true)
     return () => window.removeEventListener('click', onClick, true)
   }, [])
-  const [pointsOf, setPointsOf] = useControl(talkControls.field.points)
   const results = useResults(thread)
+  const notes = useThreadNotes(thread).data
   // the standing chat is the talk alone, whatever the address says of tabs, folds and results
   const standing = data?.standing === true
   // at the desk only its notes stand over a room of Just talk, which has no other tab of its own
   const roomShown = room !== null && (behind === 'no' || (standing && wide && tab !== 'notes'))
-  // a fold wants something at the right: Just talk has nothing there without a room
-  const foldable = !standing || room !== null
-  const view = resultView({
+  const atWorkRead = useQuery(atWorkQuery)
+  const groups = workGroups(data?.work ?? [], atWorkRead.data?.agents ?? [])
+  const openWork = groups.atWork.length + groups.canStart.length + groups.cannotStart.length > 0
+  const anyWork = openWork || groups.done.length > 0 || (data?.plans.length ?? 0) > 0
+  const view = sideView({
     standing,
     lines: results.data?.lines,
     asked: askedIssue,
     tab,
     full: full === 'yes' && !roomShown,
     wide,
-    docs: documents.isError || (docs?.length ?? 0) > 0,
+    work: anyWork ? (openWork ? 'open' : 'done') : 'none',
+    docs: documents.isError || (docs?.length ?? 0) > 0 || openDoc !== '',
+    notes: (notes?.version ?? 0) > 0,
   })
   const { lines, line: result, shownTab, side, tabs } = view
   const talkShown = !roomShown && shownTab === 'talk'
+  // nothing beside the talk: it stands alone
+  const alone = side === null && !room
   // a fold is of what stands at the right
-  const atRight = roomShown ? 'room' : side
+  const atRight = roomShown ? 'room' : (side ?? 'talk')
+  // a fold wants something at the right
+  const foldable = !alone && (!standing || room !== null)
   const router = useRouter()
   // one step of history, so Back returns to the talk as it was
   const openOn = (issue: string) =>
     batchWrites(() => {
       setTab('result')
       if (room) setBehind('yes')
+      setDoc('')
+      setRev('')
       setAskedIssue(issue)
       setPointsOf('')
     })
@@ -289,6 +316,8 @@ function Chat({ thread }: { thread: number }) {
     if (issue === undefined) return
     batchWrites(() => {
       setTab('result')
+      setDoc('')
+      setRev('')
       setAskedIssue(String(issue))
       if (room) setBehind('yes')
       setPointsOf(String(n))
@@ -472,6 +501,7 @@ function Chat({ thread }: { thread: number }) {
     )
   }
 
+  const addRoom = <AddRoom open={offering} onOpen={setOffering} onPick={(next) => moveRoom({ room: next })} />
   const head = data.standing ? null : (
     <ChatHead
       thread={thread}
@@ -479,6 +509,7 @@ function Chat({ thread }: { thread: number }) {
       products={
         data.newProduct === null ? products.join(', ') || 'Several products' : `${data.newProduct} · no repo yet`
       }
+      {...(alone ? { acts: addRoom } : {})}
     />
   )
 
@@ -487,12 +518,12 @@ function Chat({ thread }: { thread: number }) {
     <TalkPane thread={thread}>
       {({ kept, at, draft, place }) => (
         <div
-          className="mx-auto flex h-full min-h-0 w-full max-w-prose flex-1 flex-col gap-2 px-3 pb-2"
+          className="mx-auto flex h-full min-h-0 w-full max-w-180 flex-1 flex-col gap-2 px-3 pb-2"
           // a link to a document opens beside the talk, where something stands beside it
           {...(data.standing ? { 'data-shot': 'talk' } : { 'data-documents-here': true })}
         >
           {/* narrower than the split, the head stands over the tabs */}
-          {wide ? head : null}
+          {wide || (tabs.length === 1 && !room) ? head : null}
           <Talk
             standing={data.standing ? thread : null}
             documents={docs}
@@ -505,7 +536,7 @@ function Chat({ thread }: { thread: number }) {
               marked,
               pointed: lines.length > 0 ? openPoints : null,
               titleOf,
-              planBeside: wide && !folded && !roomShown && side === 'plan',
+              planBeside: wide && !folded && !roomShown && side === 'work',
               onChangePlan: (plan) => {
                 setChanging(plan)
                 wantsBox.current = true
@@ -604,15 +635,12 @@ function Chat({ thread }: { thread: number }) {
     </TalkPane>
   )
 
-  const tabRow = (tabs: readonly TalkTab[], shown: TalkTab) => (
+  const tabRow = (rowTabs: readonly TalkTab[], shown: TalkTab) => (
     <TabRow
-      tabs={tabs}
+      tabs={rowTabs}
       tab={shown}
       onTab={showTab}
-      counts={{ docs: unseenCount(docs ?? []) }}
-      plans={!roomShown && shown === 'plan' ? plans : []}
-      plan={openPlan(plans, askedPlan)?.plan ?? null}
-      onPlan={setAskedPlan}
+      counts={{ result: unseenCount(docs ?? []) }}
       fold={wide && foldable ? { folded, toggle: toggleFold } : undefined}
       room={
         room
@@ -624,11 +652,17 @@ function Chat({ thread }: { thread: number }) {
             }
           : undefined
       }
-      add={<AddRoom open={offering} onOpen={setOffering} onPick={(next) => moveRoom({ room: next })} />}
+      add={addRoom}
     />
   )
-  const planPane = () => (
-    <SideScroll>
+  /** A change to one of his words: the talk, with the words in the box for him to finish. */
+  const writeInBox = (words: string) => {
+    addToDraft(thread, words)
+    showTalk()
+    wantsBox.current = true
+  }
+  const order =
+    plans.length === 0 ? null : (
       <PlanTab
         plans={plans}
         asked={askedPlan}
@@ -651,130 +685,138 @@ function Chat({ thread }: { thread: number }) {
           showTalk()
           wantsBox.current = true
         }}
-        idle={
-          // beside the talk the line over its box says where the agent stands: it is repeated only out of sight
-          wide && !folded ? (
-            <p className="text-sm text-muted-foreground">{NO_PLAN}</p>
-          ) : (
-            <AgentLine
-              agent={data.agent}
-              open={open}
-              heardAt={story.data?.heardAt ?? null}
-              unreachable={unreachable}
-              idle={NO_PLAN}
-              beside
-            />
-          )
+      />
+    )
+  const workPane = () => (
+    <SideScroll>
+      <WorkTab
+        groups={groups}
+        agentsFailed={
+          atWorkRead.error ? { message: atWorkRead.error.message, retry: () => void atWorkRead.refetch() } : null
         }
+        run={agentsRun(data.work)}
+        // a link to a plan opens it in its order
+        view={workView === 'order' || tabAt === 'plan' || askedPlan !== '' ? 'order' : 'list'}
+        onView={(next) =>
+          batchWrites(() => {
+            setTab('work')
+            setWorkView(next)
+            if (next === 'list') setAskedPlan('')
+          })
+        }
+        order={order}
+        day={dayOf(
+          groups,
+          data.messages.filter((m) => m.author === 'owner').map((m) => ({ at: m.storedAt, text: m.text })),
+          now,
+        )}
+        onDifferently={(row) => writeInBox(differently(row))}
       />
     </SideScroll>
   )
-  const docsPane = () => (
-    <div className="flex min-h-0 flex-1 flex-col" data-documents-here={openDoc ? undefined : true}>
-      <Suspense fallback={<Skeleton height={160} width="100%" />}>
-        <DocsTab
-          documents={docs}
-          failed={documents.error && !docs ? documents.error.message : null}
-          onRetry={() => void documents.refetch()}
-          open={openDoc}
-          revision={Number(askedRev) || undefined}
-          onRevision={(rev) => showDocument(openDoc, rev)}
-          onClose={() => showDocument('')}
-        />
-      </Suspense>
-    </div>
-  )
   const sent = data.messages.find((m) => String(m.n) === pointsOf)
-  const resultPane = () => (
-    <SideScroll>
-      {sent?.points ? (
-        <SentPoints
-          key={sent.n}
-          message={{ ...sent, points: sent.points }}
-          answers={data.messages.filter((m) => m.to === sent.n && m.kind === 'answer')}
-          title={titleOf(sent.points.issue)}
-          onBack={() => setPointsOf('')}
-        />
-      ) : result ? (
-        <ResultTab
-          thread={thread}
-          line={result}
-          lines={lines}
-          full={full === 'yes'}
-          onPick={openOn}
-          sent={data.messages.filter((m) => String(m.points?.issue) === issueNumber(result))}
-          onPoints={openPoints}
-          onSendPoints={(points) => {
-            put({ text: pointsText(points.points), points })
-            // he reads it where he talks
-            if (!wide) setTab('talk')
-          }}
-          onFull={() => setFull('yes')}
-          onClose={closeFull}
-          messageState={(mark) => data.messages.find((m) => m.n === mark.message)?.state}
-        />
-      ) : results.error ? (
-        <p className="text-sm text-muted-foreground">The results could not be read.</p>
-      ) : (
-        <Skeleton height={160} width="100%" />
-      )}
-    </SideScroll>
-  )
-  const pane = (shown: SideTab) => {
-    if (shown === 'plan') return planPane()
-    if (shown === 'result') return resultPane()
-    if (shown === 'docs') return docsPane()
-    return <SideScroll>{shown === 'agents' ? <AgentsTab chat={data} /> : <NotesTab thread={thread} />}</SideScroll>
+  const resultPane = () => {
+    if (openDoc)
+      return (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <Suspense fallback={<Skeleton height={160} width="100%" />}>
+            <OpenDocument
+              key={openDoc}
+              id={openDoc}
+              revision={Number(askedRev) || undefined}
+              onRevision={(rev) => showDocument(openDoc, rev)}
+              onClose={() => showDocument('')}
+            />
+          </Suspense>
+        </div>
+      )
+    return (
+      <SideScroll>
+        {sent?.points ? (
+          <SentPoints
+            key={sent.n}
+            message={{ ...sent, points: sent.points }}
+            answers={data.messages.filter((m) => m.to === sent.n && m.kind === 'answer')}
+            title={titleOf(sent.points.issue)}
+            onBack={() => setPointsOf('')}
+          />
+        ) : result ? (
+          <ResultTab
+            thread={thread}
+            line={result}
+            full={full === 'yes'}
+            onBack={() => setAskedIssue('')}
+            sent={data.messages.filter((m) => String(m.points?.issue) === issueNumber(result))}
+            onPoints={openPoints}
+            onSendPoints={(points) => {
+              put({ text: pointsText(points.points), points })
+              // he reads it where he talks
+              if (!wide) setTab('talk')
+            }}
+            onFull={() => setFull('yes')}
+            onClose={closeFull}
+            messageState={(mark) => data.messages.find((m) => m.n === mark.message)?.state}
+          />
+        ) : results.data || results.error ? (
+          // the documents' own links open here, beside the talk
+          <div className="flex min-w-0 flex-col gap-4" data-documents-here>
+            {results.data ? null : <p className="text-sm text-muted-foreground">The results could not be read.</p>}
+            <ResultsTab
+              lines={lines}
+              documents={docs}
+              documentsFailed={documents.error && !docs ? documents.error.message : null}
+              onPick={openOn}
+            />
+          </div>
+        ) : (
+          <Skeleton height={160} width="100%" />
+        )}
+      </SideScroll>
+    )
   }
-  // the standing chat is the talk alone: beside it stands a room or nothing
-  const rowTabs: readonly TalkTab[] = !data.standing ? tabs : tab === 'notes' ? ['talk', 'notes'] : ['talk']
+  const pane = (shown: SideTab) => {
+    if (shown === 'work') return workPane()
+    if (shown === 'result') return resultPane()
+    return (
+      <SideScroll>
+        <NotesTab thread={thread} />
+      </SideScroll>
+    )
+  }
+  const sideTabs = tabs.filter((one) => one !== 'talk')
   const sidePane = () => (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b px-3 py-1">
-        {tabRow(
-          rowTabs.filter((one) => one !== 'talk'),
-          side,
-        )}
-      </div>
-      {roomShown ? <RoomPane chat={String(thread)} /> : data.standing && side !== 'notes' ? null : pane(side)}
+      <div className="border-b px-3 py-1">{tabRow(sideTabs, side ?? 'talk')}</div>
+      {roomShown ? <RoomPane chat={String(thread)} /> : side === null ? null : pane(side)}
     </div>
   )
-
-  return (
-    <BasaltPage fill>
-      <PageBar title={data.title} parent={CHATS} />
-      {data.standing && !room ? (
-        // the standing chat is the talk alone: no plan stands beside it; a search hit may open its notes
+  // a phone has one pane at a time: a tab row only where there is something beside the talk
+  const narrow = () => (
+    <div className="flex h-full min-h-0 flex-col">
+      {tabs.length > 1 || room ? head : null}
+      {tabs.length > 1 || room ? (
+        <div className="border-b px-3 py-1">{tabRow(tabs, shownTab)}</div>
+      ) : data.standing ? (
+        <div className="flex justify-end px-3 py-1">{addRoom}</div>
+      ) : null}
+      {roomShown ? <RoomPane chat={String(thread)} /> : shownTab === 'talk' ? talk() : pane(shownTab)}
+    </div>
+  )
+  const wideBody = () => {
+    if (alone)
+      return (
         <div className="flex h-full min-h-0 flex-col">
-          {/* "+" alone: the rooms can stand beside it too */}
-          <div className="border-b px-3 py-1">{tabRow(rowTabs, tab)}</div>
-          {tab === 'notes' ? (
-            <SideScroll>
-              <NotesTab thread={thread} />
-            </SideScroll>
-          ) : (
-            talk()
-          )}
+          {data.standing ? <div className="flex justify-end px-3 py-1">{addRoom}</div> : null}
+          {talk()}
         </div>
-      ) : !wide ? (
-        <div className="flex h-full min-h-0 flex-col">
-          {head}
-          <div className="border-b px-3 py-1">{tabRow(rowTabs, shownTab)}</div>
-          {roomShown ? (
-            <RoomPane chat={String(thread)} />
-          ) : shownTab === 'talk' || (data.standing && shownTab !== 'notes') ? (
-            talk()
-          ) : (
-            pane(shownTab)
-          )}
-        </div>
-      ) : folded ? (
-        sidePane()
-      ) : (
+      )
+    if (folded) return sidePane()
+    // a room and an open document want more width than the side: the talk keeps a size of its own and they get the rest
+    if (room || (side === 'result' && openDoc !== ''))
+      return (
         <SplitPage
           selected={false}
           scroll="panes"
-          // a room wants more width than a plan: it keeps a size of its own
           resize={
             room
               ? { id: 'talk-room', initial: 440, min: 400, max: 760 }
@@ -783,7 +825,20 @@ function Chat({ thread }: { thread: number }) {
           list={talk}
           detail={sidePane}
         />
-      )}
+      )
+    return (
+      // the side is 480 wide on every page, at the same place
+      <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_--spacing(120)]">
+        <div className="flex min-h-0 min-w-0 flex-col">{talk()}</div>
+        <div className="flex min-h-0 min-w-0 flex-col border-l">{sidePane()}</div>
+      </div>
+    )
+  }
+
+  return (
+    <BasaltPage fill>
+      <PageBar title={data.title} parent={CHATS} />
+      {wide ? wideBody() : narrow()}
     </BasaltPage>
   )
 }

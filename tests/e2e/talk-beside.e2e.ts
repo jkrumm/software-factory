@@ -62,7 +62,7 @@ test.describe('a room beside a chat', () => {
     await page.getByRole('button', { name: `Close ${ROOMS.at(-1)?.name}` }).click()
     await expect(page).toHaveURL(new RegExp(`/chats/${chat}$`))
     await expect(room(page)).toHaveCount(0)
-    await expect(page.getByRole('tab', { name: 'Plan' })).toHaveAttribute('aria-selected', 'true')
+    await expect(tabs(page)).toHaveCount(0)
   })
 
   test('a room keeps its hour into the chat, through a reload and Back, and leads on in its half', async ({ page }) => {

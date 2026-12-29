@@ -478,10 +478,11 @@ no agent works on, Documents and a document, where it begins a chat about what i
 
 **Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
 
-**Beside the talk:** Plan, Result, Documents, Agents, Notes, and any room brought there. **From 1200 px** the talk stands
-left (560 px, resizable) and its thing takes the rest, under one row of tabs; the talk folds away for a full document or
-result, which has "Open the real page". **Below 1200 px** (800x1280, 390) the tabs are Talk and Plan, one drawn at a time.
-A room (`docs/design/room-beside.md`) is one more tab on either, at its own address; "+" or `b` puts one there.
+**Beside the talk:** Work, Results and Notes, each only where it holds something, and any room brought there. With none
+the talk stands alone, centred, 720 px wide. **From 1200 px** the side is 480 px under one row of tabs; an open document
+or a room takes more, and there the talk's width is dragged. The talk folds away for a full document or result. **Below
+1200 px** (800x1280, 390) the tabs are Talk and those, one drawn at a time. A room (`docs/design/room-beside.md`) is one
+more tab on either, at its own address; "+" or `b` puts one there.
 
 **The talk's model** is T3 Code's screen (8): active work in view, settled chats folded away, no terminal in sight. The sessions
 stay in herdr-core (9). **Voice** (7): no recording in the page; the text comes from Iris or the keyboard's dictation.

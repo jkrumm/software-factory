@@ -3,7 +3,7 @@ import { PAGE_WINDOWS } from './shipped.ts'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
-import { TALK_TABS } from './talk.ts'
+import { TAB_ADDRESSES } from './talk.ts'
 import { IMPACT_WINDOW_LABELS, IMPACT_WINDOWS, WENT_BY, WENT_BY_LABELS } from './impact.ts'
 import { listStateOf } from './flow.ts'
 import { READING_TABS } from './reading-list.ts'
@@ -17,7 +17,9 @@ export const talkControls = defineControls({
   id: 'talk',
   scope: 'page',
   fields: {
-    tab: field.enum(TALK_TABS, 'talk', { history: 'push' }),
+    tab: field.enum(TAB_ADDRESSES, 'talk', { history: 'push' }),
+    /** the Work side as a list or in the order of the plan's steps */
+    order: field.enum(['list', 'order'], 'list', { history: 'push' }),
     plan: field.string('', { history: 'push' }),
     /** the message to go to, set by a link (a search hit) and dropped once the chat stands there */
     at: field.string(''),

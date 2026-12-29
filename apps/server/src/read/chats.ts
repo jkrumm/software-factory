@@ -13,7 +13,6 @@ import {
   type PlanEnd,
   type PlanStep,
   REASON_COUNT_WORDS,
-  REASONS,
   reasonOf,
   type ThreadListItemView,
   type ThreadPlanCard,
@@ -25,7 +24,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { END_IDS, ENDED_BY_HIM } from '../kernel/end-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
-import { readChatWork, type WorkEntry, workCounts } from './chat-work.ts'
+import { isStalled, readChatWork, type WorkEntry, workCounts } from './chat-work.ts'
 import type { QueueReasons } from './flow.ts'
 import { type HorizonOptions, readPlans, type SlateOf } from './horizon.ts'
 import { readGroupCounts } from './plan-group.ts'
@@ -97,11 +96,6 @@ function workAskOf(entries: readonly WorkEntry[]): Said | null {
   )
   return asks.toSorted((a, b) => a.at.getTime() - b.at.getTime())[0] ?? null
 }
-
-const isStalled = (entry: WorkEntry): boolean =>
-  entry.group === 'waits' &&
-  entry.issue?.state === 'waiting' &&
-  reasonOf({ state: 'waiting', waitReason: entry.issue.wait_reason })?.word === REASONS.blocked.word
 
 function workWaitOf(entries: readonly WorkEntry[], queue: QueueReasons | null): WorkWait | null {
   const waiting = entries.filter((entry) => entry.group === 'waits')

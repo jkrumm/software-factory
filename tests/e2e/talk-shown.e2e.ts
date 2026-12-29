@@ -32,11 +32,11 @@ test('a document, a shipped change and a picture the agent showed each open thei
   await expect(cards.first()).toContainText('min')
   // each opens beside the talk, in the panel every link to a document or an Issue opens
   const panel = page.getByRole('dialog').and(page.locator('[data-peek-panel]'))
-  // a document the chat lists opens in its Documents tab; the chat lists its documents after the page's first read, and a click
-  // before that opens the peek, so the test waits for the tab that appears with that list
-  await expect(page.getByRole('tab', { name: /^Documents/ })).toBeVisible()
+  // a document the chat lists opens beside the talk; the chat lists its documents after the page's first read, and a click
+  // before that opens the peek, so the test waits for the count of unread documents that comes with that list
+  await expect(page.getByRole('tab', { name: /^Results\s*\d/ })).toBeVisible()
   await cards.first().getByRole('link').click()
-  await expect(page).toHaveURL(/tab=docs.*doc=artifact_/)
+  await expect(page).toHaveURL(/tab=result.*doc=artifact_/)
   await expect(page.getByTestId('chat-document-open')).toBeVisible()
   await page.goto(`/chats/${shown}`)
   await cards.last().getByRole('link').click()
@@ -51,7 +51,7 @@ test('a document, a shipped change and a picture the agent showed each open thei
   await expect(page.getByRole('dialog')).toBeVisible()
 })
 
-test('the card of a document the chat lists opens it in the Documents tab', async ({ page, apiUrl }) => {
+test('the card of a document the chat lists opens it beside the talk', async ({ page, apiUrl }) => {
   const thread = await chatOf('The shown study')
   const title = 'A study shown as a card'
   const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
@@ -65,9 +65,9 @@ test('the card of a document the chat lists opens it in the Documents tab', asyn
       VALUES (${`shown-doc-${thread}`}, ${thread}, 'thread', 'news', 'Showed a document', ${artifact.id}, now())`,
   )
   await page.goto(`/chats/${thread}`)
-  await expect(page.getByRole('tab', { name: /^Documents/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /^Results/ })).toBeVisible()
   await page.getByTestId('talk-card').getByRole('link').click()
-  await expect(page).toHaveURL(new RegExp(`tab=docs.*doc=${artifact.id}`))
+  await expect(page).toHaveURL(new RegExp(`tab=result.*doc=${artifact.id}`))
   await expect(page.getByTestId('chat-document-open')).toContainText('One line of it.')
 })
 
@@ -97,7 +97,7 @@ test('a portrait picture stands whole in its card, a landscape one fills it from
 test.describe('on a wide window', () => {
   test.use({ viewport: { width: 1800, height: 1200 } })
 
-  test('a shown card of a change the results hold opens on the Result tab', async ({ page }) => {
+  test('a shown card of a change the results hold opens on the Results side', async ({ page }) => {
     const { thread } = await withSql((sql) => seedResults(sql, process.env.E2E_DATA_DIR ?? '', 8161))
     await withSql(
       async (sql) => sql`
