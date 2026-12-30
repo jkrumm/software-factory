@@ -352,9 +352,9 @@ export interface LeadCheckouts {
  */
 export interface LeadStepTwins {
   /** fetches the pushed snapshot, puts the step twin on it, rid of an earlier run's files, and installs it */
-  stepTwin(checkout: LeadCheckout, sha: string): Promise<Result<{ path: string }>>
+  stepTwin: (checkout: LeadCheckout, sha: string) => Promise<Result<{ path: string }>>
   /** the files under `returns` in the step twin, given back through the repo's hub as a commit of them alone */
-  stepReturns(checkout: LeadCheckout, returns: readonly string[]): Promise<Result<{ ref: string; sha: string }>>
+  stepReturns: (checkout: LeadCheckout, returns: readonly string[]) => Promise<Result<{ ref: string; sha: string }>>
 }
 
 /** What a step request is built from: the step twins, and the steps of the project in force (the default branch's). */
