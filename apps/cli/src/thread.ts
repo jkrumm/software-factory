@@ -1,4 +1,4 @@
-import { THREAD_SAY_KINDS } from '@software-factory/contract'
+import { THREAD_AGENT_TITLE_RULE, THREAD_SAY_KINDS } from '@software-factory/contract'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { usage } from './exit.ts'
@@ -159,7 +159,8 @@ export async function threadVerb(
     n?: string
     default?: boolean
   }
-  if (values.help) return io.out(`usage: ${shape}\n${exampleLine(`thread ${verb}`)}\n`)
+  const rule = verb === 'name' ? `${THREAD_AGENT_TITLE_RULE}\n` : ''
+  if (values.help) return io.out(`usage: ${shape}\n${rule}${exampleLine(`thread ${verb}`)}\n`)
   // the title is the last argument of `name`, the chat before it where it is given
   const clear = verb === 'name' && values.clear === true
   const title = verb === 'name' && !clear ? parsed.positionals.at(-1) : undefined

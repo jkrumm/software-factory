@@ -202,7 +202,14 @@ describe('a chat that ends by itself', () => {
 
   test('one nobody has written in is neither told of its plan nor asked to close', async () => {
     const page = value(
-      await chats().open({ id: 'carry', product: 'argo', title: 'Queue speed', notes: 'what stands', plans: [] }),
+      await chats().open({
+        id: 'carry',
+        product: 'argo',
+        title: 'Queue speed',
+        notes: 'what stands',
+        plans: [],
+        agent: false,
+      }),
     )
     await hold(page.thread.thread, 'talk', 'other')
     looks = [look('talk', { state: 'over', holds: false })]

@@ -10,7 +10,6 @@ import {
   THREAD_AUTHORS,
   THREAD_KINDS,
   THREAD_NOTE_AUTHORS,
-  THREAD_TITLE_CUT,
   ThreadAbout,
   ThreadOption,
   ThreadPoints,
@@ -38,6 +37,7 @@ import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
 import { keptMessage, shownMessage } from '../../read/chats.ts'
 import { shortOf } from '../../read/short-name.ts'
+import { unnamedTitle } from '../../read/unnamed-title.ts'
 
 const ThreadRow = z.object({
   thread: z.number().int(),
@@ -392,7 +392,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
   const select = () => tx`
     SELECT t.thread, t.product, t.products, t.new_product, t.standing, t.made_at, t.ended_at,
       COALESCE(t.title, (
-        SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
+        SELECT ${unnamedTitle(tx, tx`m.text`)}
         FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1
       ), '') AS title
     FROM factory.threads t`
@@ -647,7 +647,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       if (ns.length === 0) return []
       const rows: unknown[] = await tx`
         SELECT m.n, m.from_thread, m.from_n, c.thread AS passed, COALESCE(t.title, (
-            SELECT left(btrim(regexp_replace(f.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
+            SELECT ${unnamedTitle(tx, tx`f.text`)}
             FROM factory.thread_messages f WHERE f.thread = c.thread ORDER BY f.n LIMIT 1), '') AS title
         FROM factory.thread_messages m
         LEFT JOIN factory.thread_messages c ON c.from_n = m.n
@@ -954,7 +954,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         titled AS (SELECT t.thread FROM factory.threads t, asked WHERE factory.find_words(t.title) @@ asked.q)
         SELECT t.thread, t.product, t.products, t.new_product, t.standing, t.made_at, t.ended_at,
           COALESCE(t.title, (
-            SELECT left(btrim(regexp_replace(m.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
+            SELECT ${unnamedTitle(tx, tx`m.text`)}
             FROM factory.thread_messages m WHERE m.thread = t.thread ORDER BY m.n LIMIT 1), '') AS title,
           CASE WHEN n.thread IS NOT NULL THEN 'title' ELSE b.hit END AS found_in,
           CASE WHEN n.thread IS NOT NULL THEN NULL ELSE b.n END AS n,

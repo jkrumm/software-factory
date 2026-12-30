@@ -431,7 +431,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread landed <thread>` | tell the chat a plan its agent landed; the same commit again is the same act |
 | `factory thread list` | the chats by product, each with its state, one line, progress and whether the rail shows it; --ended &lt;days> adds the ended ones |
 | `factory thread move <thread>` | give a chat another home product |
-| `factory thread name <thread>` | give a chat its title, at most 60 characters |
+| `factory thread name <thread>` | give a chat its title: its agent at most 32 characters, anyone else at most 60 |
 | `factory thread new` | begin a chat with its first message; the same --id again answers the same chat |
 | `factory thread notes <thread>` | a chat's page of notes; --write takes the whole page on stdin |
 | `factory thread open` | open a chat with a title, notes and plans and no message; its first message starts the agent |

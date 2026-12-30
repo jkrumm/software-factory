@@ -645,7 +645,8 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       '/threads/open',
       async ({ request, body }) => {
         if (!threads) return unwired()
-        const done = await threads.open({ ...body, plans: body.plans ?? [] })
+        const agent = callerOf(request) === 'thread'
+        const done = await threads.open({ ...body, plans: body.plans ?? [], agent })
         return done.ok ? pageWithCards(done.value, request) : refused(done.error)
       },
       {
@@ -908,7 +909,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         const refusal = foreign(request, params.thread)
         if (refusal) return refusal
         if (!threads) return unwired()
-        const done = await threads.name(params.thread, body.title)
+        const done = await threads.name(params.thread, body.title, { agent: callerOf(request) === 'thread' })
         return done.ok ? Response.json(ThreadNamedView.parse(done.value)) : refused(done.error)
       },
       {
@@ -917,7 +918,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         response: { 200: ThreadNamedView, ...errorResponses(404, 409, 422, 503) },
         detail: {
           operationId: 'thread.name',
-          summary: 'give a chat its title, at most 60 characters',
+          summary: 'give a chat its title: its agent at most 32 characters, anyone else at most 60',
         },
       },
     )

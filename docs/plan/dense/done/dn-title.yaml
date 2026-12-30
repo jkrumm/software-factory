@@ -1,6 +1,8 @@
 title: "A chat is named in two to four words"
 name: "Short chat titles"
 repo: "software-factory"
+issue: 13296
+outcome: done
 facts:
   why: |-
     The median title has 39 characters and the rail shows 22 to 26. Nothing tells the agent how long a title may be.

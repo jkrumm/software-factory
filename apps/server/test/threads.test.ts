@@ -18,6 +18,7 @@ import {
   threadTakeText,
   ThreadView,
   ThreadFindView,
+  THREAD_AGENT_TITLE_RULE,
 } from '@software-factory/contract'
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -263,10 +264,10 @@ describe('beginning a chat', () => {
     expect(await list()).toEqual([])
   })
 
-  test('the list: the newest made first, ended ones on ask, a title or the first 60 characters', async () => {
+  test('the list: the newest made first, ended ones on ask, a title or the first four words', async () => {
     const [ended, long, named] = [
       await begun({ id: 'a', product: 'iris' }),
-      await begun({ id: 'b', text: `  two\n\nlines ${'ä'.repeat(80)}` }),
+      await begun({ id: 'b', text: `  two\n\nlines of ${'ä'.repeat(9)} and more words` }),
       await begun({ id: 'c' }),
     ]
     await stored(long.thread, { id: 'd', text: 'a later message' })
@@ -277,8 +278,33 @@ describe('beginning a chat', () => {
     expect(all.map((chat) => [chat.thread, chat.title, chat.endedAt])).toEqual([
       [ended.thread, 'hello', T0.toISOString()],
       [named.thread, 'Named', null],
-      [long.thread, `two lines ${'ä'.repeat(50)}`, null],
+      [long.thread, `two lines of ${'ä'.repeat(9)}`, null],
     ])
+  })
+})
+
+describe('the title of a chat, over HTTP', () => {
+  const agentName = (chat: number, title: string) =>
+    app.handle(
+      new Request(`http://localhost/v1/threads/${chat}/name`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${threadToken(TOKENS.owner, chat)}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ title }),
+      }),
+    )
+
+  test('the agent gives at most 32 characters and never begins with its product, he gives 60', async () => {
+    const chat = await begun({ id: 'a', product: 'planning-poker' })
+    const long = await agentName(chat.thread, 'x'.repeat(33))
+    expect(long.status).toBe(422)
+    expect(await error(long)).toBe(`the title is 33 characters: ${THREAD_AGENT_TITLE_RULE}`)
+    for (const title of ['Planning Poker votes', 'planning-poker: votes'])
+      expect(await error(await agentName(chat.thread, title))).toBe(
+        `the title begins with planning-poker: ${THREAD_AGENT_TITLE_RULE}`,
+      )
+    expect((await agentName(chat.thread, 'x'.repeat(32))).status).toBe(200)
+    expect((await call('owner', `/${chat.thread}/name`, { title: 'y'.repeat(60) })).status).toBe(200)
+    expect((await call('owner', `/${chat.thread}/name`, { title: 'y'.repeat(61) })).status).toBe(422)
   })
 })
 
@@ -366,7 +392,7 @@ describe('the standing chat', () => {
     expect(await sentence(call('owner', `/${thread}/join`, { into: other.thread }))).toContain('cannot be joined')
     expect(await sentence(call('owner', `/${other.thread}/join`, { into: thread }))).toContain('cannot be joined')
     expect(await sentence(call('owner', `/${thread}/move`, { product: 'iris' }))).toContain('cannot be moved')
-    const renamed = await chats.name(thread, 'Plans')
+    const renamed = await chats.name(thread, 'Plans', { agent: false })
     expect(renamed).toMatchObject({ ok: false, error: { detail: expect.stringContaining('cannot be renamed') } })
   })
 
@@ -2133,7 +2159,7 @@ describe('finding a chat by its words', () => {
     expect(await find('Übergabe store')).toEqual([
       {
         thread: his.thread,
-        title: 'the Übergabeprotokoll of thread-store.ts stands',
+        title: 'the Übergabeprotokoll of thread-store.ts',
         product: null,
         ended: false,
         where: 'message',

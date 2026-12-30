@@ -278,9 +278,21 @@ describe('a move and a name taken back', () => {
 
   test('a name answers the one before, and none sent back removes it', async () => {
     const thread = await answered()
-    expect(value(await chats().name(thread, 'Queue speed'))).toEqual({ thread, title: 'Queue speed', was: null })
-    expect(value(await chats().name(thread, 'Faster'))).toEqual({ thread, title: 'Faster', was: 'Queue speed' })
-    expect(value(await chats().name(thread, null))).toEqual({ thread, title: 'his words', was: 'Faster' })
+    expect(value(await chats().name(thread, 'Queue speed', { agent: false }))).toEqual({
+      thread,
+      title: 'Queue speed',
+      was: null,
+    })
+    expect(value(await chats().name(thread, 'Faster', { agent: false }))).toEqual({
+      thread,
+      title: 'Faster',
+      was: 'Queue speed',
+    })
+    expect(value(await chats().name(thread, null, { agent: false }))).toEqual({
+      thread,
+      title: 'his words',
+      was: 'Faster',
+    })
   })
 })
 
