@@ -66,7 +66,7 @@ export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   claim: 'the repo has all the places its `leads:` or, below it, its places count allows',
   window: "every account's 5-hour or weekly window is used up until its reset",
   cap: 'history: only intervals stored before 2026-12-01 carry it',
-  aim: 'as many leads run as the lead aim allows by the test line, the load, memory and the test slots (four more for a repo whose tests run on another host that is free), or two just started (its pace)',
+  aim: 'as many leads run as the lead aim allows by the test line, the load, memory and the test slots (four more for a repo whose tests run on another host that is free; a lead that ended its turn and runs no step is not counted), or two just started (its pace)',
 }
 
 export const QueueReason = z.object({

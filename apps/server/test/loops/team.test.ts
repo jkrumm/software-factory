@@ -97,6 +97,7 @@ function world() {
             latestReadings: async () => [reading({ readAt: clock.now(), sampledAt: clock.now(), open: facts.room })],
             leadAim: async () => ({ target: 4, since: null }),
             claims: async () => Array.from({ length: facts.leads }, () => ({}) as never),
+            restingLeads: async () => new Set(),
           },
         }),
       inTransaction: () => false,

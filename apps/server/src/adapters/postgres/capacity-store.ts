@@ -5,7 +5,7 @@ import { PLACES_MERGES, TURN_MIN_MINUTES } from '../../domains/capacity/places.t
 import { AwayRecord, drainLapsed, isPaused } from '@software-factory/contract'
 import type { AccountReading } from '../../domains/capacity/accounts.ts'
 import { type Away, type AwayLog, awayFromRecord, awayToRecord } from '../../domains/capacity/away.ts'
-import type { Claim } from '../../domains/capacity/claims.ts'
+import { type Claim, RESTING_AFTER_MS } from '../../domains/capacity/claims.ts'
 import type { PeakRun } from '../../domains/capacity/costs.ts'
 import { EVERY_PROJECT } from '../../domains/capacity/places-override.ts'
 import type { NextEntry } from '../../domains/capacity/queue-next.ts'
@@ -384,6 +384,21 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           lent: row.lent,
         }
       })
+    },
+
+    async restingLeads(now) {
+      const before = new Date(now.getTime() - RESTING_AFTER_MS)
+      const rows: unknown[] = await tx`
+        SELECT c.issue_id FROM factory.capacity_claims c
+        JOIN factory.issues i ON i.id = c.issue_id AND i.state = 'working'
+        CROSS JOIN LATERAL (SELECT attempt, worktree_path FROM factory.lead_attempts
+          WHERE issue_id = c.issue_id ORDER BY attempt DESC LIMIT 1) a
+        CROSS JOIN LATERAL (SELECT kind, at FROM factory.lead_hook_events
+          WHERE issue_id = c.issue_id AND attempt = a.attempt ORDER BY at DESC, seq DESC LIMIT 1) e
+        WHERE e.kind = 'turn_ended' AND e.at <= ${before} AND a.worktree_path IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM factory.capacity_slots s
+            WHERE s.cwd = a.worktree_path OR starts_with(s.cwd, a.worktree_path || '/'))`
+      return new Set(rows.map((raw) => idOf(IssueIdRow.parse(raw).issue_id)))
     },
 
     async takeClaim(claim) {

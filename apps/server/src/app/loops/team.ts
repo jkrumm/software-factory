@@ -1,6 +1,7 @@
 import type { SQL } from 'bun'
 import type { CapacityStore } from '../../domains/capacity/ports.ts'
 import { isFresh, isSpent, type AccountReading } from '../../domains/capacity/accounts.ts'
+import { countsForAim } from '../../domains/capacity/claims.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
 import { EPISODE_GAP_MS, errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
 import type { TeamStore } from '../../domains/team/ports.ts'
@@ -40,7 +41,10 @@ import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.
 export interface TeamLoopDeps {
   /** the members this server runs (`FACTORY_TEAM`): only theirs are checked */
   members: readonly MemberName[]
-  uow: UnitOfWork<{ team: TeamStore; capacity: Pick<CapacityStore, 'latestReadings' | 'claims' | 'leadAim'> }>
+  uow: UnitOfWork<{
+    team: TeamStore
+    capacity: Pick<CapacityStore, 'latestReadings' | 'claims' | 'leadAim' | 'restingLeads'>
+  }>
   clock: Clock
   /** `config/team.json`: shifts a member may begin in a host-local day */
   wakesPerDay: number
@@ -134,7 +138,8 @@ async function queueManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Res
       const accountHasRoom = (await capacity.latestReadings()).some((reading) => hasRoom(reading, now))
       const aim = await capacity.leadAim()
       // no aim stored yet says nothing about the host
-      const hostHasRoom = aim === null || (await capacity.claims()).length < aim.target
+      const hostHasRoom =
+        aim === null || countsForAim(await capacity.claims(), await capacity.restingLeads(now)) < aim.target
       candidates.push(...sweepWakes({ ...swept, accountHasRoom, hostHasRoom, now }))
     }
     return ok(await queueAll(team, deps, QUEUE_MANAGER, candidates, now))

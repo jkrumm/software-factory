@@ -54,6 +54,11 @@ export interface CapacityStore {
   latestReadings(): Promise<AccountReading[]>
 
   claims(): Promise<Claim[]>
+  /**
+   * The claims of working leads that rest: the newest hook event of the last attempt is a `turn_ended` older than
+   * `RESTING_AFTER_MS`, and no slot row's cwd is the attempt's worktree or below it. An attempt with no worktree rests never.
+   */
+  restingLeads(now: Date): Promise<Set<IssueId>>
   takeClaim(claim: Claim): Promise<void>
   /** gives these Issues' claims back; says which Issues held one */
   releaseClaims(issues: readonly IssueId[]): Promise<IssueId[]>
