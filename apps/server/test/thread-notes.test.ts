@@ -340,6 +340,11 @@ describe('what a take prints', () => {
     expect((await take()).state).not.toContain(ASK)
   })
 
+  test('a long title the orchestrator gives is an agent\'s', async () => {
+    await nameAs(TOKENS.orchestrator, LONG)
+    expect((await take()).state).toContain(ASK)
+  })
+
   test('the standing chat and a title nobody is known to have given are left alone', async () => {
     await openedBy(TOKENS.agent)
     await db.sql`UPDATE factory.threads SET title_by = NULL`

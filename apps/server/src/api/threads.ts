@@ -73,7 +73,7 @@ import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { toldLine } from '../domains/threads/told.ts'
 import { type ChatSeat, seatView, shownSeat } from '../domains/threads/model.ts'
-import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage } from '../domains/threads/thread.ts'
+import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage, type TitleBy } from '../domains/threads/thread.ts'
 import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { requestPart } from '../kernel/telemetry.ts'
@@ -301,6 +301,12 @@ const onChat = async <T>(
 }
 
 /** The chats over HTTP; unbound (the OpenAPI document alone), the routes answer 503. */
+/** Whose a title is that this request gives: anyone but the owner and his team writes as an agent. */
+const titleByOf = (request: Request): TitleBy => {
+  const caller = callerOf(request)
+  return caller === 'owner' || caller === 'console' || caller === 'member' ? 'owner' : 'agent'
+}
+
 export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps | undefined, atWork: AtWorkReader) => {
   /** what the agents of probe chats were handed since the server started: a figure of the doctor's, read by nothing else */
   const probeTakes = new Map<number, { messages: number[]; tokens: number }[]>()
@@ -645,13 +651,11 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       '/threads/open',
       async ({ request, body }) => {
         if (!threads) return unwired()
-        const caller = callerOf(request)
         const done = await threads.open({
           ...body,
           plans: body.plans ?? [],
-          agent: caller === 'thread',
-          // anyone but the owner and his team writes as an agent
-          titleBy: caller === 'owner' || caller === 'console' || caller === 'member' ? 'owner' : 'agent',
+          agent: callerOf(request) === 'thread',
+          titleBy: titleByOf(request),
         })
         return done.ok ? pageWithCards(done.value, request) : refused(done.error)
       },
@@ -915,7 +919,10 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         const refusal = foreign(request, params.thread)
         if (refusal) return refusal
         if (!threads) return unwired()
-        const done = await threads.name(params.thread, body.title, { agent: callerOf(request) === 'thread' })
+        const done = await threads.name(params.thread, body.title, {
+          agent: callerOf(request) === 'thread',
+          titleBy: titleByOf(request),
+        })
         return done.ok ? Response.json(ThreadNamedView.parse(done.value)) : refused(done.error)
       },
       {

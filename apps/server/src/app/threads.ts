@@ -2185,14 +2185,14 @@ export function threads(deps: ThreadsDeps) {
      * Gives the chat its title, null: the one of its first message again; `was` puts it back. `agent`: the chat's own
      * agent names it.
      */
-    name: (number: number, title: string | null, by: { agent: boolean }) =>
+    name: (number: number, title: string | null, by: { agent: boolean; titleBy?: TitleBy }) =>
       inThread<{ thread: number; title: string; was: string | null }>(number, async (store, chat) => {
         if (chat.standing) return err({ kind: 'move', detail: standingRefusal('renamed') })
         const agent = by.agent ? { products: [chat.product, chat.newProduct] } : undefined
         const refusal = title === null ? null : titleRefusal(title, agent)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
-        const was = await store.name(number, title?.trim() ?? null, by.agent ? 'agent' : 'owner')
+        const was = await store.name(number, title?.trim() ?? null, by.titleBy ?? null)
         return ok({ thread: number, title: (await store.thread(number))?.title ?? '', was })
       }),
 
