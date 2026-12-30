@@ -473,6 +473,16 @@ post_deploy_hook() { # $1 release dir, $2 sha
   log "post-deploy hook started: $POST_DEPLOY_HOOK (log: ~/Library/Logs/factory-post-deploy.log)"
 }
 
+# The lead image and the release's kit on every lead host (scripts/lead-kit.ts, which calls no host without `leads`). In the
+# background: a first image build takes minutes, and no failure of it touches a deploy. A rollback runs it too, so the
+# release it put back is the newest kit again.
+LEAD_KIT_LOG="$HOME/Library/Logs/factory-lead-kit.log"
+lead_kit() { # $1 release dir, $2 sha
+  [[ -f "$1/scripts/lead-kit.ts" ]] || return 0
+  ( bun "$1/scripts/lead-kit.ts" --release "$1" --sha "$2" >>"$LEAD_KIT_LOG" 2>&1 </dev/null & ) || true
+  log "lead kit started in the background (log: $LEAD_KIT_LOG)"
+}
+
 # Every ref of .env.tpl must resolve before anything is stopped: a missing secret refuses the deploy, never a rollback.
 # The refs of .env.server.tpl are optional: an unresolved one is a warning.
 check_refs() { # $1 release dir
@@ -718,6 +728,7 @@ rollback() {
     write_atomic "$SHA_FILE" "$prev" || die "writing $SHA_FILE failed"
     write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
     deploy_door "$release" "$prev"
+    lead_kit "$release" "$prev"
     log "rollback OK: ${prev:0:12} healthy; factory -> $CLI_LINK"
     return 0
   fi
@@ -781,6 +792,7 @@ main() {
     door_plan "$SELF_DIR/.." "$sha"
     act "launchctl bootout $DOOR_LABEL if loaded, then launchctl bootstrap it"
     act "wait up to ${DOOR_WAIT_SECS}s for an unauthenticated POST to 127.0.0.1:$DOOR_PORT/alert/kuma to answer 401; a door that does not start (no tokens file) is a warning, never a failed deploy"
+    act "start the lead-kit step in the background (scripts/lead-kit.ts: the lead image and the release's kit on every step host with leads; its failure never fails the deploy)"
     if [[ -x "$POST_DEPLOY_HOOK" ]]; then
       act "start the post-deploy hook $POST_DEPLOY_HOOK in the background (release dir and sha as arguments; its failure never fails the deploy)"
     else
@@ -875,6 +887,7 @@ main() {
   write_atomic "$SHA_FILE" "$sha" || die "writing $SHA_FILE failed"
   write_atomic "$STARTED_FILE" "$started_at" || die "writing $STARTED_FILE failed"
   deploy_door "$release" "$sha"
+  lead_kit "$release" "$sha"
   post_deploy_hook "$release" "$sha"
   prune_releases "$sha" "$(read_sha "$PREV_FILE")"
   log "deploy OK: ${sha:0:12} healthy; factory -> $CLI_LINK"

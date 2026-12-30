@@ -434,8 +434,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   may be named so) is a placement fault: it runs on the mini,
   benches nothing and asks for a trim.
 - **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running, but see below for the MacBook): a slot
-  copy idle 7 days goes, one idle a day while the host's disk is over 75 %, and while the step directory is over 30 GiB copies go
-  least recently used first. On a host with volumes a copy's `node_modules` volume counts into its size and into the 30 GiB and
+  copy idle 7 days goes, one idle a day while the host's disk is over 75 %, and while the step directory is over 20 GiB copies go
+  least recently used first. On a host with volumes a copy's `node_modules` volume counts into its size and into the 20 GiB and
   goes with it, neither size rule takes a project's last copy, and over 75 % of docker's disk copies go least recently used first
   whatever their age, after the images and the build cache, until the disk is under the line. Over that line it is also trimmed
   while steps run: a copy whose volume a container holds or whose `.run` is 15 minutes old or younger stays, and the bun cache
@@ -781,6 +781,22 @@ proves a branch live before it is merged.
 - The health wait is `HEALTH_WAIT_SECS` (180). Before it stops anything, a deploy or rollback waits up to `LOAD_WAIT_SECS`
   (600) for the one-minute load to fall to `LOAD_MAX` (8 per core, 0 = off) and otherwise refuses with the live service
   untouched (issue 885: at load 200+ the new release and its rollback both missed 60 s).
+
+## Lead hosts
+
+`scripts/lead-kit.ts` puts two things on every step host whose entry has `leads`; `--host <name>` does the same for one named
+step host that has none yet. `make deploy` and `make rollback` start it in the background once the release is healthy, so its
+failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`.
+
+- **The image** `factory-lead:<hash>` (`deploy/leads/Dockerfile`), built on the host on the step image. The hash covers the
+  Dockerfile, the node pin and the mini's Claude Code version, so it is rebuilt only when one of them changes. A first build takes
+  minutes.
+- **The kit** `~/factory-leads/kit/<sha>/`, mounted read-only into a lead: `bin/factory` compiled for the host's platform,
+  `config/roles.json`, `claude/` (the agent files, made by `scripts/lead-bundle.sh` of the dotfiles checkout, so a skill change
+  reaches leads at the next factory deploy) and `login.sh`.
+- **What goes:** kits and lead images beyond the two newest, never one a container still mounts or runs.
+- **Signing an account in** is done once per account, on the host: `~/factory-leads/kit/<sha>/login.sh <account>`. It needs the
+  docker network `factory-leads`.
 
 ## The data directory's size
 

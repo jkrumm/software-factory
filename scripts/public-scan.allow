@@ -21,3 +21,5 @@ tests/tailnet-proxy.ts ipv4  # a made-up peer in the tailnet's range: the proxy 
 tests/tailnet-proxy.ts tailnet  # the same made-up peer
 .claude/skills/basalt-app/references/setup.md host  # shipped by basalt-ui and rewritten by `basalt-ui sync`: the flagged word is a file name, not a host
 apps/server/src/domains/checkpoints/decision.ts work-repo  # the list of product names he reads as words: one is a code forge product, not a work repo
+deploy/leads/Dockerfile home-path  # the home of the lead user inside the image, not a person's
+deploy/leads/login.sh home-path  # the account folder's mount point inside the container, not a person's home

@@ -77,7 +77,7 @@ export const COPY_IDLE_DAYS = 7
  */
 export const DISK_TRIM_PCT = 75
 export const PRESSURE_IDLE_DAYS = 1
-export const ROOT_CAP_GIB = 30
+export const ROOT_CAP_GIB = 20
 
 /**
  * A scratch directory `~/exp<issue>` of the VPS's home (a lead's experiment for that Issue: bench logs, bundles, a clone with
