@@ -365,7 +365,8 @@ test('a late stream and a silent one poll as today and say so; on time again, th
   expect(interval(client, 'yours')).toBe(300_000)
 })
 
-test('a list a change alters is read at once, then no more than once a minute, however busy the factory is', async () => {
+/** The reads of `root` over two minutes of a change every second. */
+async function busyReads(root: string): Promise<number> {
   const clock = fakeClock()
   let send = () => {}
   const transport: Transport = async function* ({ signal }) {
@@ -389,7 +390,7 @@ test('a list a change alters is read at once, then no more than once a minute, h
   }
   const client = createQueryClient()
   cleanups.push(() => client.clear())
-  const needs = watched(client)
+  const needs = watched(client, root)
   const seen = recorded(client, { transport, scheduler: clock.scheduler })
   await until(() => seen.greeted === 1 && needs.fetches > 0)
   await until(() => client.isFetching() === 0)
@@ -401,8 +402,20 @@ test('a list a change alters is read at once, then no more than once a minute, h
     clock.advance(1_000)
     await until(() => client.isFetching() === 0)
   }
-  expect(needs.fetches - before).toBeGreaterThanOrEqual(2)
-  expect(needs.fetches - before).toBeLessThanOrEqual(3)
+  return needs.fetches - before
+}
+
+test('a list a change alters is read at once, then no more than once a minute, however busy the factory is', async () => {
+  const reads = await busyReads('needs')
+  expect(reads).toBeGreaterThanOrEqual(2)
+  expect(reads).toBeLessThanOrEqual(3)
+})
+
+test('the queue waits for the reads due together, and a read no page shows sets no pace', async () => {
+  const reads = await busyReads('queue')
+  expect(reads).toBeGreaterThanOrEqual(2)
+  // never more often than the spacing of the due reads lets a request out: a chat's words, shown nowhere here, hurry none
+  expect(reads).toBeLessThanOrEqual(120_000 / DUE_SPACING_MS + 1)
 })
 
 test('the reads due together go out in one request, and then no sooner than the spacing', async () => {
