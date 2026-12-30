@@ -113,7 +113,7 @@ function Steps({ graph }: { graph: PlanGraphModel }) {
   const blockers = useMemo(() => blockersInOrder(graph), [graph])
   const open = (step: PlanGraphNode) => {
     if (step.issue !== null) openPeek({ kind: 'issue', id: String(step.issue) })
-    else void navigate({ to: '/projects/$name/plan', params: { name: step.repo } })
+    else void navigate(planPage(graph.plan))
   }
   return (
     <div className="flex min-w-0 flex-col gap-2" data-testid="plan-steps" data-shot="plan-steps">
