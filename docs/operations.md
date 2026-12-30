@@ -346,7 +346,7 @@ core of its own, only with `HC_CONTRACT=1 HC_BIN=<hc>`, and only on Linux: on th
 macOS core would take the live core's launchd label.
 
 The rest (`check-fast-steps`) edits
-nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a free step host takes it first (the mini only when none has room or its own runs show the host more than a fifth slower, or 3 times while a queued Issue waits for the mini), it runs on the step host over
+nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a free step host takes it first (the mini only after it has waited for one, **The mini's places** below), it runs on the step host over
 the tree as just formatted (`step_placements`, the Factory page's "Steps by host"; the step image carries Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
 
@@ -559,7 +559,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   line, or name any git command but a read (`status`, `log`, `diff`, `rev-parse`, …): a commit or rebase on a host never comes back.
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test), and a red whose output says a process could not be spawned for want of memory (ENOMEM; `ranOutOfSpawnMemory`), goes into the
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it (bar `slot run --off-mini`, which has no second run: "Merging", NL88; a full disk is a placement fault, above; and bar a trusted red, below).
-- **Confirming a red**: a red off the mini is not yet a red. The call asks once more (`confirms`), and another step host that takes the step at that moment runs it, worth it or not, on trial or not; no host confirms itself and the caller never waits for one. Red again there is the answer, with no mini run, and records `disagreed: false` against the first host (on the same tree).
+- **Confirming a red**: a red off the mini is not yet a red. The call asks once more (`confirms`), and another step host that takes the step at that moment runs it, worth it or not, on trial or not; no host confirms itself. With every other serving host full the caller waits for one as long as the step runs there (**The mini's places**), else it does not wait. Red again there is the answer, with no mini run, and records `disagreed: false` against the first host (on the same tree).
   The mini confirms, and its result is the one that counts, when no other host takes the step, when its platforms or image keep it off the other, when the second host fails, cannot start it or is red by its own fault (offline, disk full, out of memory), when the two disagree (red, then green), after a red that wanted the network or a run that wrote files, and with `--confirm`. A green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing). The call exits 0 then, and its last line says which red it overruled: the red run's own `make: *** Error` stays in the output above.
 - **Held host** (`kernel/host-hold.ts`): `factory slot run` tells the server whether a run on a step host reached its step's command
   (`POST /slots/:id/start`). One that did not (ssh, the image, the push, the install) is kept (its error scrubbed) in
