@@ -32,10 +32,8 @@ export const PLACES = [
     id: 'results',
     name: 'Results',
     views: [
-      { name: 'Shipped', sentence: 'What came out, and who can see it', to: '/results' },
-      { name: 'Look at', sentence: 'What is new to look at, and what you looked at', to: '/results/look' },
-      ROOM.delivery,
       ROOM.impact,
+      ROOM.delivery,
       { name: 'Figures', sentence: 'The machines, the projects and the team', to: '/factory' },
     ],
   },

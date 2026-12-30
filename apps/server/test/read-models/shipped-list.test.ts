@@ -197,6 +197,20 @@ test('outcome=dropped lists the dropped changes with why, as many as the count b
     WHERE id = ${gone} OR (repo = 'secret' AND outcome = 'dropped')`
 })
 
+test('person, unchecked, q and order=newest filter the lines, never the counts', async () => {
+  const all = await shipped()
+  const person = await shipped({ seenBy: 'person', order: 'newest' })
+  expect(person.lines.map((line) => line.issue)).toEqual([ids.him, ids.deleted].map(String))
+  const unchecked = await shipped({ seenBy: 'unchecked', order: 'newest' })
+  expect(unchecked.lines.map((line) => line.issue)).toContain(ids.unsaid as never)
+  expect(all.unchecked).toBe(all.total - all.otherWork)
+  const words = await shipped({ q: 'CHANGE 1' })
+  expect(words.lines.map((line) => line.issue)).toContain(ids.him as never)
+  expect([person.counts, unchecked.counts, words.counts]).toEqual([all.counts, all.counts, all.counts])
+  // `all` lists what nobody sees too, which the default only counts
+  expect((await shipped({ seenBy: 'all' })).lines.length).toBe(all.lines.length + all.counts.nobody)
+})
+
 test('a window is the from it stands for, and is refused beside a from or a filter of dropped', async () => {
   expect((await shipped({ window: '14d' })).from).toBe(since(14 * DAY))
   expect((await get(`shipped?window=7d&from=${since(DAY)}`)).status).toBe(422)

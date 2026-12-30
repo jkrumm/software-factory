@@ -7,6 +7,7 @@ import {
   RESULT_MAX,
   SHIPPED_ORDER,
   SHIPPED_PAGE,
+  type ShippedFilter,
   type ShippedGroup,
   type ShippedLine,
   type ShippedModel,
@@ -34,7 +35,11 @@ export interface ShippedOptions {
   /** absent: up to now, a close stamped later (clock skew) included */
   to?: Date | undefined
   product?: string | undefined
-  seenBy?: ShippedGroup | undefined
+  seenBy?: ShippedFilter | undefined
+  /** words of the title */
+  q?: string | undefined
+  /** by time alone */
+  newest?: boolean | undefined
   cursor?: string | undefined
   /** a chat: its results alone, newest first, in one page */
   thread?: number | undefined
@@ -95,6 +100,10 @@ const before = (a: Omit<Change, 'product' | 'project'>, b: Omit<Change, 'product
   b.pictured - a.pictured ||
   b.at - a.at ||
   a.id.localeCompare(b.id)
+
+/** Newest first, then the Issue. */
+const byTime = (a: Pick<Change, 'at' | 'id'>, b: Pick<Change, 'at' | 'id'>): number =>
+  b.at - a.at || a.id.localeCompare(b.id)
 
 const cursorOf = (change: Change): string => `${change.group}|${change.at}|${change.id}|${change.pictured}`
 
@@ -270,20 +279,21 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
 
   const ids = mine.map((change) => change.id)
   const seen = await seenOf(sql, ids)
-  // a chat's results are what there is something to look at, and a picture-first list orders by it: read first then
-  const shownAll = ofChat || options.picturesFirst ? await shownOf(sql, ids) : null
+  // what every ship shows: whether it was tried live, a chat's results and the order with pictures first read it
+  const shownAll = await shownOf(sql, ids)
   const changes: Change[] = mine
     .filter((change) => {
-      const shown = shownAll?.get(change.id)
+      const shown = shownAll.get(change.id)
       return ofChat === null || Boolean(shown?.look || shown?.picture)
     })
     .map((change) => ({
       ...change,
       group: seen.get(change.id)?.word ?? 'notSaid',
-      pictured: options.picturesFirst && shownAll?.get(change.id)?.picture ? 1 : 0,
+      pictured: options.picturesFirst && shownAll.get(change.id)?.picture ? 1 : 0,
     }))
   const counts = emptySeen()
   for (const change of changes) counts[change.group]++
+  const unchecked = changes.filter((change) => shownAll.get(change.id)?.tried !== 'live').length
 
   const found: unknown[] = await sql`
     SELECT i.id, i.repo, i.closed_at AS at,
@@ -317,16 +327,26 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     sql,
     of.map((change) => change.id),
   )
-  const bumps = of.filter((change) => bumpKey(nameOf.get(change.id)?.title ?? '') !== null)
-  const showOf = new Map(
-    drops
-      ? []
-      : (shownAll ??
-          (await shownOf(
-            sql,
-            bumps.map((change) => change.id),
-          ))),
-  )
+  const showOf = new Map(drops ? [] : shownAll)
+  const words = options.q?.toLowerCase()
+  const wanted = (change: Change): boolean => {
+    if (words !== undefined) {
+      const name = nameOf.get(change.id)
+      if (!`${name?.name ?? ''} ${name?.title ?? ''}`.toLowerCase().includes(words)) return false
+    }
+    switch (options.seenBy) {
+      case undefined:
+        return drops || change.group !== 'nobody'
+      case 'all':
+        return true
+      case 'person':
+        return change.group === 'others' || change.group === 'him'
+      case 'unchecked':
+        return showOf.get(change.id)?.tried !== 'live'
+      default:
+        return change.group === options.seenBy
+    }
+  }
   // with pictures first, a dependency update has nothing to show: it ranks after every other change
   const dependencies = options.picturesFirst
     ? await dependencyOnly(
@@ -335,15 +355,12 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
       )
     : new Set<string>()
   const ranked = of.map((change) => (dependencies.has(change.id) ? { ...change, pictured: -1 } : change))
+  const order = options.newest ? byTime : before
   const listed = ofChat
-    ? changes.toSorted((a, b) => b.at - a.at || a.id.localeCompare(b.id))
-    : folded(
-        ranked.filter((change) => (options.seenBy ? change.group === options.seenBy : change.group !== 'nobody')),
-        nameOf,
-        showOf,
-      )
-        .filter((change) => after === null || before(change, after) > 0)
-        .sort(before)
+    ? changes.toSorted(byTime)
+    : folded(ranked.filter(wanted), nameOf, showOf)
+        .filter((change) => after === null || order(change, after) > 0)
+        .sort(order)
   const page = listed.slice(0, SHIPPED_PAGE)
   const last = ofChat ? undefined : page.at(-1)
   const unread = page.flatMap((change) => (showOf.has(change.id) ? [] : change.id))
@@ -358,6 +375,7 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     newestAt: changes.length === 0 ? null : new Date(Math.max(...changes.map((change) => change.at))).toISOString(),
     counts,
     otherWork,
+    unchecked,
     dropped: droppedOf.length + droppedWork,
     droppedWork,
     products: [...products].sort((a, b) => a.localeCompare(b, 'en')),

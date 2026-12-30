@@ -16,6 +16,10 @@ export const SHIPPED_ORDER = ['others', 'him', 'library', 'notSaid', 'agents'] a
 export const SHIPPED_GROUPS = [...SHIPPED_ORDER, 'nobody'] as const
 export type ShippedGroup = (typeof SHIPPED_GROUPS)[number]
 
+/** `person`: what others or the owner can see; `unchecked`: what its ship did not try on the running product. */
+export const SHIPPED_FILTERS = [...SHIPPED_GROUPS, 'person', 'unchecked', 'all'] as const
+export type ShippedFilter = (typeof SHIPPED_FILTERS)[number]
+
 export const SHIPPED_PAGE = 200
 /** How far back `GET /v1/shipped?from=` may reach. */
 export const SHIPPED_FROM_MAX_DAYS = 31
@@ -28,7 +32,11 @@ export const ShippedQuery = z.object({
   from: instant.optional(),
   to: instant.optional(),
   product: z.string().min(1).optional(),
-  seenBy: z.enum(SHIPPED_GROUPS).optional(),
+  seenBy: z.enum(SHIPPED_FILTERS).optional(),
+  /** words of the title, any case: the lines are filtered, the counts are not */
+  q: z.string().min(1).max(200).optional(),
+  /** `newest`: by time alone, not by who sees them */
+  order: z.enum(['newest']).optional(),
   cursor: z.string().min(1).optional(),
   /** a chat: the shipped changes of its plans and of the Issues it filed that show a picture or an address, newest first */
   thread: ThreadNumber.optional(),
@@ -102,6 +110,8 @@ export const ShippedModel = z
     counts: SeenCounts,
     /** the changes of work repos, one count */
     otherWork: count,
+    /** of the changes counted in `counts`, those not tried on the running product; absent from an older server */
+    unchecked: count.optional(),
     /** closed dropped in the window: with `outcome=dropped` the lines' changes (a fold's members) plus `droppedWork` */
     dropped: count,
     /** the dropped changes of work repos, which have no line */

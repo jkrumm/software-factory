@@ -1,14 +1,16 @@
 import type { Page } from '@playwright/test'
-import type {
-  DecisionResultsModel,
-  FindersModel,
-  FixFollowModel,
-  Insight,
-  InsightsModel,
-  SeenCounts,
-  ShipSplitModel,
-  ShippedModel,
-  WeekSpendModel,
+import {
+  emptySeen,
+  emptyUpkeep,
+  type DecisionResultsModel,
+  type FindersModel,
+  type FixFollowModel,
+  type Insight,
+  type InsightsModel,
+  type SeenCounts,
+  type ShipSplitModel,
+  type ShippedModel,
+  type WeekSpendModel,
 } from '@software-factory/contract'
 import { pictureFixture, shippedFixture } from './shipped-fixture.ts'
 import type { ShotAnswer } from './shot-answers.ts'
@@ -97,7 +99,18 @@ export function impactWent(): ShipSplitModel {
     from: new Date(Date.now() - 28 * DAY).toISOString(),
     to: new Date().toISOString(),
     days,
-    projects: [],
+    projects: ['app', 'other'].map((project, at) => ({
+      project,
+      planned: days.length * 9,
+      upkeep: { ...emptyUpkeep(), you: days.length * 2 },
+      days: days.map((one, n) => ({
+        day: one,
+        planned: 9,
+        upkeep: { ...emptyUpkeep(), you: 2 },
+        seen: { ...emptySeen(), others: 1 + ((n + at) % 3), him: 1, agents: 2, nobody: 6 - ((n + at) % 3) },
+      })),
+      weeks: [],
+    })),
     went: PRODUCTS.map((product, at) => ({
       product,
       project: 'app',

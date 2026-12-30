@@ -10,7 +10,6 @@ import {
   GraphIcon,
   LightningIcon,
   MagnifyingGlassIcon,
-  TargetIcon,
   type Icon,
 } from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
@@ -27,7 +26,6 @@ const ICON = {
   '/documents': FileTextIcon,
   '/factory': CpuIcon,
   '/limits/subscriptions': CreditCardIcon,
-  '/results/impact': TargetIcon,
   '/chats': ChatsIcon,
   '/limits/machines': DesktopIcon,
 } as const satisfies Record<ScreenTarget, Icon>

@@ -1,32 +1,45 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
-import { HALF_UNSAID, INSIGHTS, type ImpactAnswers, serveImpact } from './impact-fixture.ts'
+import { INSIGHTS, type ImpactAnswers, serveImpact } from './impact-fixture.ts'
 
-/** Impact: who can see the work, what is worth an act, and what the page says when a read is short or refused. */
+/** Beside "What came out": what is worth an act, what came of decisions, and done twice on "How fast". */
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] })
 
 const open = async (page: Page, answers: ImpactAnswers = {}) => {
   await serveImpact(page, answers)
-  await page.goto('/results/impact')
+  await page.goto('/results')
 }
 
-const sentence = (page: Page) => page.getByTestId('impact-sentence')
+const sentence = (page: Page) => page.getByTestId('shipped-total')
 const insights = (page: Page) => page.getByTestId('insight')
 
-test('the sentence on top, then where the work went, decisions and helpers', async ({ page }) => {
+test('beside the rows: what is worth an act, what came of decisions, and where the work went', async ({ page }) => {
   await open(page)
-  await expect(sentence(page)).toHaveText('A person can see about one change in five')
-  await expect(page.getByTestId('impact-went')).toBeVisible()
   await expect(page.getByTestId('impact-decisions')).toContainText('A guest joins a room without an account.')
+  await page.getByRole('button', { name: 'Where the work went, four weeks' }).click()
+  await expect(page.getByTestId('impact-went')).toBeVisible()
+  await page.getByText('By undertaking', { exact: true }).click()
+  await expect(page).toHaveURL(/by=/)
+  await page.getByRole('button', { name: 'What the helpers moved' }).click()
   await expect(page.getByTestId('impact-helpers')).toContainText('The helpers filed 69 changes so far')
+})
+
+test('one slow read holds back its own block and no other', async ({ page }) => {
+  await serveImpact(page, {})
+  // registered last, so it wins over the fixture's answer: this read never comes
+  await page.route(/\/v1\/insights\b/, () => {})
+  await page.goto('/results')
+  await expect(sentence(page)).toBeVisible()
+  await expect(page.getByTestId('impact-decisions')).toBeVisible()
+  await expect(insights(page)).toHaveCount(0)
 })
 
 test('no insight: the part is absent', async ({ page }) => {
   await open(page, { insights: [] })
   await expect(sentence(page)).toBeVisible()
-  await expect(page.getByTestId('impact-went')).toBeVisible()
+  await expect(page.getByTestId('impact-decisions')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Worth an act' })).toHaveCount(0)
   await expect(insights(page)).toHaveCount(0)
 })
@@ -36,21 +49,6 @@ test('four insights: three show, and "1 more" shows the fourth', async ({ page }
   await expect(insights(page)).toHaveCount(3)
   await page.getByRole('button', { name: '1 more' }).click()
   await expect(insights(page)).toHaveCount(4)
-})
-
-test('half of the words not said: the sentence says "at least", and the bar names them', async ({ page }) => {
-  await open(page, { counts: HALF_UNSAID })
-  await expect(sentence(page)).toContainText('at least')
-  await expect(page.getByTestId('impact-bar')).toContainText('Not said')
-})
-
-test('a part of the bar opens its changes, and Close takes them away', async ({ page }) => {
-  await open(page)
-  await page.getByTestId('impact-bar').getByRole('link', { name: /You/ }).first().click()
-  await expect(page).toHaveURL(/part=him/)
-  await expect(page.getByTestId('impact-changes')).toContainText('what an agent is doing')
-  await page.getByTestId('impact-changes').getByRole('button', { name: 'Close' }).click()
-  await expect(page.getByTestId('impact-changes')).toHaveCount(0)
 })
 
 test('an act copies the command that says it, and Why opens what could be wrong', async ({ page }) => {
@@ -70,18 +68,6 @@ test('a done-twice insight says its share, and Why lists the changes it counted'
   await expect(insights(page)).not.toContainText('15 % done twice')
   await page.getByRole('button', { name: 'Why', exact: true }).click()
   await expect(page.getByTestId('insight-why')).toContainText('A waiting row no longer says the wrong reason')
-})
-
-test('a part of the bar keeps the window of 4 weeks, and closes again', async ({ page }) => {
-  await serveImpact(page)
-  await page.goto('/results/impact?window=28d')
-  const you = page.getByTestId('impact-bar').getByRole('link', { name: /You/ }).first()
-  await you.click()
-  await expect(page).toHaveURL(/part=him/)
-  await expect(page).toHaveURL(/window=28d/)
-  await expect(page.getByTestId('impact-under')).toContainText('4 weeks')
-  await you.click()
-  await expect(page.getByTestId('impact-changes')).toHaveCount(0)
 })
 
 test('Not useful takes the insight away', async ({ page }) => {
@@ -138,14 +124,4 @@ test('at 390 and 1024 a long act stays inside its column, and Why lists five cha
   await expect(page.getByTestId('impact-pairs').locator('li')).toHaveCount(5)
   await page.getByRole('button', { name: '3 more changes' }).click()
   await expect(page.getByTestId('impact-pairs').locator('li')).toHaveCount(8)
-})
-
-test('at 390 the head and the insights stand first, the rest one tap below', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await open(page)
-  await expect(sentence(page)).toBeVisible()
-  await expect(insights(page).first()).toBeVisible()
-  await expect(page.getByTestId('impact-went')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Where the work went, decisions and helpers' }).click()
-  await expect(page.getByTestId('impact-went')).toBeVisible()
 })

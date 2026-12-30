@@ -1,3 +1,5 @@
+import type { ShippedAsk } from '@/lib/shipped'
+import { useShipped } from '@/queries/shipped'
 import {
   type FlowListKey,
   type MacbookMode,
@@ -6,14 +8,7 @@ import {
   type TeamModel,
   type WayWindow,
 } from '@software-factory/contract'
-import {
-  keepPreviousData,
-  queryOptions,
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { useLibrary } from './library.ts'
 import { liveQuery, shotState } from 'basalt-ui/data'
@@ -47,23 +42,14 @@ import {
 import {
   decisionLines,
   helpersOf,
-  type ImpactWindow,
   insightCard,
   noFigureWords,
   quotaNote,
   twiceOf,
-  WINDOW_DAYS_OF,
   type WentBy,
   wentOf,
 } from '@/lib/impact'
-import {
-  decisionResultsQuery,
-  fixFollowQuery,
-  impactFindersQuery,
-  impactShippedQuery,
-  insightsQuery,
-  shipWentQuery,
-} from './impact.ts'
+import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery, shipWentQuery } from './impact.ts'
 import { useThreads } from './threads.ts'
 import { actsOf, atWorkList, beltReading, stuckReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
@@ -122,7 +108,7 @@ export const atWorkQuery = liveQuery(
 )
 
 /** Who sees what shipped in the last day: a list, so paced like one (`PACE_MS`). */
-const SHIPPED_DAY = { window: '24h', from: '', to: '', product: '', seenBy: '' } as const
+const SHIPPED_DAY = { window: '24h', from: '', to: '', product: '', seenBy: '', q: '' } as const
 
 /** How work flows: paced in `lib/live.ts` (`NOW_GAP_MS`), as it shows where each change stands. */
 const flowMapQuery = liveQuery(
@@ -170,6 +156,16 @@ function useMain<D>({ data, isPending, error }: { data: D | undefined; isPending
     /** the last read failed, whether or not an older answer is still shown */
     missed: error !== null,
   }
+}
+
+/** What came out, as one reading: the head, the bar and the rows open the same answer. */
+export function useCameOutReading(ask: ShippedAsk) {
+  const now = useNow(CLOCK_MS)
+  const feed = useShipped(ask)
+  const { query, note } = useMain(feed)
+  const first = query.data?.pages[0]
+  const reading = readingOf({ data: first, isError: query.isError }, now, (model) => ({ at: model.at, value: model }))
+  return { feed, reading, note }
 }
 
 /**
@@ -561,29 +557,6 @@ export function useWeekSpendReading() {
 const FINDERS_OLD_MS = 15 * 60_000
 
 /** The counts of the window by who sees a change, and the changes of the part that is open (`seenBy`; empty: none). */
-export function useImpactShippedReading(window: ImpactWindow) {
-  const now = useNow(CLOCK_MS)
-  const { query, note } = useMain(shotState(useInfiniteQuery(impactShippedQuery(window, ''))))
-  const first = query.data?.pages[0]
-  const reading = readingOf({ data: first, isError: query.isError }, now, (model) => ({ at: model.at, value: model }))
-  return { reading, note }
-}
-
-export function usePartReading(window: ImpactWindow, seenBy: string) {
-  const now = useNow(CLOCK_MS)
-  const query = shotState(useInfiniteQuery({ ...impactShippedQuery(window, seenBy), enabled: seenBy !== '' }))
-  const pages = query.data?.pages
-  const reading = readingOf(query, now, () => ({
-    at: pages?.[0]?.at ?? '',
-    value: pages?.flatMap((page) => page.lines) ?? [],
-  }))
-  return {
-    reading,
-    more: query.hasNextPage ? () => void query.fetchNextPage() : null,
-    busy: query.isFetchingNextPage,
-  }
-}
-
 export function useInsightsReading() {
   const now = useNow(CLOCK_MS)
   return readingOf(shotState(useQuery(insightsQuery)), now, (model) => ({
@@ -638,9 +611,10 @@ export function useDecisionsReading() {
   }))
 }
 
-export function useTwiceReading(window: ImpactWindow) {
+/** What had to be done twice over the last week. */
+export function useTwiceReading() {
   const now = useNow(CLOCK_MS)
-  return readingOf(shotState(useQuery(fixFollowQuery(WINDOW_DAYS_OF[window]))), now, (model) => ({
+  return readingOf(shotState(useQuery(fixFollowQuery(7))), now, (model) => ({
     at: model.at,
     value: twiceOf(model),
   }))

@@ -28,6 +28,8 @@ export const ProductCounts = z
     shipped: count.nullable(),
     /** the same over 7 days, as `/v1/now?window=7d` counts them */
     shippedWeek: count,
+    /** of those, what others or the owner can see; absent from an older server */
+    seenWeek: count.optional(),
   })
   .meta({ id: 'ProductCounts' })
 export type ProductCounts = z.infer<typeof ProductCounts>

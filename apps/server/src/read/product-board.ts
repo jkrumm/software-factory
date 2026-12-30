@@ -24,7 +24,7 @@ import { loadProjects } from './project-page.ts'
 import { readProductRows } from './product-rows.ts'
 import { readProductsFile } from './roadmap.ts'
 import type { KeptPicture } from './ship-shown.ts'
-import { shippedSince } from './ship-split.ts'
+import { seenOf, shippedSince } from './ship-split.ts'
 import { readShipped } from './shipped.ts'
 
 /**
@@ -105,11 +105,19 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
   const weekFrom = now.getTime() - 7 * DAY_MS
   const week = new Map<string, number>()
   const month = new Set<string>()
+  const seen = await seenOf(
+    sql,
+    closed.filter((issue) => issue.at.getTime() >= weekFrom).map((issue) => issue.id),
+  )
+  const seenWeek = new Map<string, number>()
   for (const issue of closed) {
     const name = rows.rowOf(issue.repo)
     if (!name) continue
     month.add(name)
-    if (issue.at.getTime() >= weekFrom) week.set(name, (week.get(name) ?? 0) + 1)
+    if (issue.at.getTime() < weekFrom) continue
+    week.set(name, (week.get(name) ?? 0) + 1)
+    const word = seen.get(issue.id)?.word
+    if (word === 'others' || word === 'him') seenWeek.set(name, (seenWeek.get(name) ?? 0) + 1)
   }
   const buckets = factory.buckets.slice(-PRODUCT_HOURS)
   const at = now.toISOString()
@@ -144,6 +152,7 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
       cannotYet: figure(row?.cannotYet, 'queue'),
       shipped: figure(row?.shipped24h, 'clock'),
       shippedWeek: week.get(name) ?? 0,
+      seenWeek: seenWeek.get(name) ?? 0,
     }
     const series = (values: readonly number[] | undefined) =>
       values ? values.slice(-PRODUCT_HOURS) : buckets.map(() => 0)

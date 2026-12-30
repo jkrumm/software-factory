@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 
 /**
  * The absence the tab's last visit mark ended, kept while the away head is on screen: twenty minutes, or until he opens
- * a place other than the Overview or Look at (`/results/look`). Its `since` goes to `GET /v1/now`, so a later poll does not lose the head.
+ * a place other than the Overview or "What came out" (`/results`). Its `since` goes to `GET /v1/now`, so a later poll does not lose the head.
  */
 
 const SHOWN_MS = 20 * 60_000
@@ -34,7 +34,7 @@ export function markingVisit(): (answer: { awayFrom: string | null; awayMs: numb
 }
 
 /** The Overview and the whole of its "Look at": the absence stands on both. */
-const HEAD: ReadonlySet<string> = new Set(['/', '/results/look'])
+const HEAD: ReadonlySet<string> = new Set(['/', '/results'])
 
 /** Whether going from one path to another ends the away head. */
 export const endsTheHead = (from: string, to: string): boolean => HEAD.has(from) && !HEAD.has(to)

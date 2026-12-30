@@ -28,14 +28,6 @@ export const deskAnswer = (errands: number): string =>
 export const atWorkAnswer = (agents: number): string =>
   agents === 0 ? 'No agent is at work' : `${count(agents, 'agent')} ${NOW_WORDS.atWork.word}`
 
-export function lookAnswer({ entries, minutes }: { entries: readonly unknown[]; minutes: number }): Said {
-  if (entries.length === 0) return { sentence: 'Nothing new to look at' }
-  return {
-    sentence: `${count(entries.length, 'thing')} to look at`,
-    facts: [minutes > 0 ? `About ${count(minutes, 'minute')} of reading` : null],
-  }
-}
-
 /** The documents that hold now, over every plan. */
 export function libraryAnswer({ current, asks }: Pick<LibraryModel, 'current' | 'asks'>): Said {
   const documents = current.reduce((sum, plan) => sum + plan.documents.length, 0)

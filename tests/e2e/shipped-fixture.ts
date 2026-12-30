@@ -49,12 +49,21 @@ const COUNTS: Record<ShippedGroup, number> = { others: 3, him: 2, library: 2, no
 export const OTHER_WORK = 38
 
 export function shippedFixture(search: URLSearchParams, now = Date.now()): ShippedModel {
-  const seenBy = search.get('seenBy') as ShippedGroup | null
-  const groups = seenBy ? [seenBy] : SHIPPED_ORDER
+  const seenBy = search.get('seenBy')
+  const picked: readonly ShippedGroup[] =
+    seenBy === 'person'
+      ? ['others', 'him']
+      : seenBy === null || seenBy === 'unchecked' || seenBy === 'all'
+        ? SHIPPED_ORDER
+        : [seenBy as ShippedGroup]
   let at = 0
-  const lines = groups.flatMap((group) =>
+  const listed = picked.flatMap((group) =>
     Array.from({ length: seenBy === 'nobody' ? 4 : COUNTS[group] }, (_, index) => line(group, index, now, at++)),
   )
+  const q = search.get('q')?.toLowerCase()
+  const lines = (
+    search.get('outcome') === 'dropped' ? listed.slice(0, 4).map((one) => ({ ...one, line: 'Gone on master' })) : listed
+  ).filter((one) => q === undefined || one.title.toLowerCase().includes(q))
   const total = Object.values(COUNTS).reduce((sum, n) => sum + n, OTHER_WORK)
   return {
     at: new Date(now).toISOString(),
@@ -63,6 +72,7 @@ export function shippedFixture(search: URLSearchParams, now = Date.now()): Shipp
     total,
     counts: COUNTS,
     otherWork: OTHER_WORK,
+    unchecked: 131,
     dropped: 4,
     droppedWork: 0,
     products: PRODUCTS,

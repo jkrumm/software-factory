@@ -11,9 +11,6 @@ import { fetchMachine } from '@/lib/api'
 import { createLive } from '@/lib/live'
 import { startMarksSwitch } from '@/lib/marks-switch'
 import { markRecovered } from '@/lib/restart'
-import { bootImpactWindow } from '@/lib/impact'
-import { leadsTo } from '@/lib/old-addresses'
-import { impactShippedQuery } from '@/queries/impact'
 import { needsQuery } from '@/queries/needs'
 import { yoursQuery } from '@/queries/yours'
 import { nowQuery } from '@/queries/now'
@@ -53,13 +50,6 @@ router.subscribe('onBeforeLoad', ({ fromLocation, toLocation, pathChanged }) => 
 })
 
 // the first screen's data is requested now, in parallel with the rest of the boot
-// Impact's head before the shell's own reads: behind them it waited for one of the browser's six connections to this host,
-// and the server answered it last
-// an old address leads on, and its page reads as early
-const opened = leadsTo(location.pathname, {})?.to ?? location.pathname
-if (opened === '/results/impact') {
-  void queryClient.infiniteQuery(impactShippedQuery(bootImpactWindow(location.search), '')).catch(() => undefined)
-}
 void queryClient.query(needsQuery).catch(() => undefined)
 void queryClient.query(yoursQuery).catch(() => undefined)
 if (location.pathname === '/') void queryClient.query(nowQuery(bootWindow(location.search))).catch(() => undefined)

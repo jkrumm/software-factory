@@ -277,7 +277,7 @@ The places and their views (`lib/views.ts`), the first view at the place's own a
 | Factory `/` | none |
 | Yours `/yours` | none |
 | Work `/work` | List, Queued `/work/queued`, At work `/work/at-work`, Flow `/work/flow` |
-| Results `/results` | Shipped, Look at `/results/look`, How fast `/results/fast`, Impact `/results/impact`; Figures `/factory` until its parts have moved |
+| Results `/results` | What came out, How fast `/results/fast`; Figures `/factory` until its parts have moved |
 | Limits `/limits` | Bottleneck, Machines `/limits/machines`, Subscriptions `/limits/subscriptions` |
 | Documents `/documents` | Library, Reading `/documents/reading` |
 
@@ -380,7 +380,8 @@ Each screen answers one question. The question is the design's, and no screen pr
 |-|-|
 | `/queue`, `/at-work`, `/flow` | `/work/queued`, `/work/at-work`, `/work/flow` |
 | `/flow?project=`, `?origin=`, `?state=` (the list that stood there once; `?class=` or `?q=` alone: `/`) | `/work` |
-| `/shipped`, `/look`, `/delivery`, `/impact` | `/results`, `/results/look`, `/results/fast`, `/results/impact` |
+| `/shipped`, `/look`, `/results/look`, `/impact`, `/results/impact` | `/results` |
+| `/delivery` | `/results/fast` |
 | `/changes`, `/results/changes` | `/results/fast?open=changes` |
 | `/changes/<id>` | `/results/changes/<id>` |
 | `/pulse`, `/results/delivery` | `/results/fast` |
@@ -403,7 +404,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 
 ## The Overview and its rooms
 
-"Shipped" opens its list, `/results` (`docs/design/shipped.md`): from the count on the Overview, from a bar of the clock (a stretch in the address) and from a product's 24 h figure under it (`?product=`).
+"Shipped" opens "What came out", `/results` (`docs/design/results.md`): from the count on the Overview, from a bar of the clock (a stretch in the address) and from a product's 24 h figure under it (`?product=`).
 
 This section and the next four are the new pages, as the owner's prototype draws them ("as drawn, with my comments",
 2026-12-26) with his 13 points of that day; a number in brackets is the point. Where a point and the drawing differ, the point
@@ -426,7 +427,7 @@ right. Each name's sentence is its tooltip, and no line of text stands under the
 | How fast | How long a change takes until it is live, and what takes longest |
 | Machines | How loaded each machine is, what runs there and who waits |
 | Subscriptions | Whether the accounts last, and what would expire |
-| Impact | Who can see the work, and what came of decisions |
+| What came out | What came out, who can see it and what is worth an act |
 | Flow | Where work comes from, where it stands against the usual, what went back and which standing agent acts |
 
 **The Overview** (`docs/design/overview.md`), one column at every width: the sentence; what is broken while it is; Yours
@@ -441,7 +442,6 @@ and what would expire. Machines: one row per place (GitHub's jobs and reads are 
 why not elsewhere; a silent machine is hatched and its row says what happened to its work. Flow (13): sources, queue, one band
 of stations with a mark an agent placed by its time against the usual (in Proving by the share of its watch), the returns drawn, the standing agents in one strip below
 and what just moved; its head is the Overview's verdict (`docs/design/flow.md`).
-Impact shows the links a product's project names; the factory asks for no analytics tool (6).
 
 **Fresh** (2): every page is fed by the change stream (`apps/console/src/lib/live.ts`); while the stream is open a figure on screen
 is at most 5 seconds behind a change, and nobody reloads.
