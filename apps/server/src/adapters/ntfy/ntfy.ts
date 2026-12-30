@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type { PageAction } from '../../domains/checkpoints/page.ts'
+import { type Message, type PageAction, SITTING_NOTICE } from '../../domains/checkpoints/page.ts'
 import type { Line } from '../../domains/checkpoints/ports.ts'
 import { loadConsoleSettings } from '../../console-settings.ts'
 import { parseEnv } from '../../kernel/env.ts'
@@ -11,6 +11,7 @@ const SEND_TIMEOUT_MS = 10_000
 const MAX_BODY_BYTES = 4000
 
 const TOPIC = /^[A-Za-z0-9_-]{1,64}$/
+const SEQUENCE_ID = /^[-_A-Za-z0-9]{1,64}$/
 
 const Env = z.object({
   /** the ntfy server the owner's line posts to; unset, nothing is pushed */
@@ -82,6 +83,18 @@ const actionsHeader = (actions: PageAction[]): string =>
   ).replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`)
 
 /**
+ * What makes a page stay on the phone and the Mac, and a repeat replace it: a question or a step for him at priority 4
+ * (high), a review and the sitting notice at 3, each in its checkpoint's sequence. A letter has neither.
+ */
+function standingHeaders({ kind, checkpoint }: Message): Record<string, string> {
+  if (kind === 'letter') return {}
+  return {
+    Priority: kind === 'review' || checkpoint === SITTING_NOTICE ? '3' : '4',
+    ...(checkpoint !== undefined && SEQUENCE_ID.test(checkpoint) && { 'X-Sequence-ID': checkpoint }),
+  }
+}
+
+/**
  * Publishes a page to `<url>/<topic>` with a bearer token; the `Click` header is the deep link and `Actions` its buttons. The token never appears
  * in an error. At-least-once: the outbox may send a page again after a crash between the send and its record.
  */
@@ -97,6 +110,7 @@ function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeout
             Title: headerSafe(page.title),
             Click: headerSafe(page.link),
             Tags: page.kind,
+            ...standingHeaders(page),
             ...(page.actions.length > 0 && { Actions: actionsHeader(page.actions) }),
           },
           signal: AbortSignal.timeout(timeoutMs),

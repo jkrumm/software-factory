@@ -23,7 +23,11 @@ export interface Page {
 }
 
 /** What the line itself needs of a message: a page, or the daily letter (`app/loops/letter.ts`). */
-export type Message = Pick<Page, 'title' | 'body' | 'link' | 'actions'> & { kind: PageKind }
+export type Message = Pick<Page, 'title' | 'body' | 'link' | 'actions'> & {
+  kind: PageKind
+  /** what it is about; the daily letter has none */
+  checkpoint?: string
+}
 
 /** A button on a message: a JSON `POST` of `body` to `url`. */
 export interface PageAction {
