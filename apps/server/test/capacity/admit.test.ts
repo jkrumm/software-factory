@@ -1,3 +1,4 @@
+import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
   accountOf,
@@ -134,6 +135,7 @@ describe("the drill's scratch project", () => {
                 ...stores.capacity,
                 slots: async () => [row(1, asked), row(null, asked), row(null, asked), row(null, asked)],
                 stepMedianMs: async () => 30_000,
+                stepShares: async () => [],
               },
             }),
           ),
@@ -169,6 +171,51 @@ describe("the drill's scratch project", () => {
     expect(result.queue.find((e) => e.issue === normal)?.reason?.kind).toBe('tests')
     // with the line clear the same normal Issue meets the aim: it did bind for the scratch Issue
     expect(value(await admissionPass(world.deps)).queue.find((e) => e.issue === normal)?.reason?.kind).toBe('aim')
+  })
+
+  const roomElsewhere = (): Partial<CapacityDeps> => ({
+    runsAway: async (_store, probed) => ({
+      shares: new Map([['/src/app', 0.7]]),
+      hosts: probed.map((host) => ({ ...host, holding: 0, pressure: pressureThreshold(null) })),
+    }),
+    stepHosts: () => [
+      {
+        name: 'vps',
+        projects: ['app'],
+        answer: {
+          reading: {
+            at: world.clock.now(),
+            cores: 16,
+            load1: 1,
+            ramMib: 32_768,
+            availableMib: 20_000,
+            diskSizeBytes: 100,
+            diskUsedBytes: 10,
+            memoryPressure: 0,
+            ioPressure: 0,
+          },
+        },
+      },
+    ],
+  })
+
+  test('a repo whose tests run elsewhere starts behind refused Issues of one that tests on the mini, above the aim', async () => {
+    world.accounts.rows = [account('a'), account('b')]
+    // one lead runs and the count is one: the aim binds
+    await aim(5)
+    await world.queued({ repo: 'app' })
+    expect(value(await admissionPass(world.deps)).admitted).toHaveLength(1)
+    nextSample()
+    await aim(1)
+    const held = [
+      await world.queued({ repo: 'solo' }),
+      await world.queued({ repo: 'solo' }),
+      await world.queued({ repo: 'solo' }),
+    ]
+    const away = await world.queued({ repo: 'app' })
+    const result = value(await admissionPass(longLine(roomElsewhere())))
+    expect(result.admitted.map((a) => [a.issue, a.beside])).toEqual([[away, 'vps']])
+    for (const issue of held) expect(result.queue.find((e) => e.issue === issue)?.reason?.kind).toBe('tests')
   })
 
   test('the load tripwire and the memory reading still keep it out', async () => {

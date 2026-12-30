@@ -12,6 +12,7 @@ import type { StepHostSample } from './kernel/host-lines.ts'
 import { DISK_FULL_REASON } from './kernel/host-lines.ts'
 import {
   diskFullWhy,
+  hostLabel,
   LEGACY_HOST,
   REMOTE_READING_MAX_AGE_MS,
   type RemoteOffer,
@@ -32,6 +33,7 @@ import {
   readMachine,
 } from './app/capacity-admit.ts'
 import { type QueueLook, queueLooks } from './app/queue-look.ts'
+import { runsAwayReader } from './app/capacity-runs-away.ts'
 import { capacityForLeads } from './app/capacity-leads.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
@@ -168,6 +170,13 @@ export function composePlanning(input: {
     ...(doctor ? { doctor } : {}),
     accounts: deskAccountSource(desk),
     desk,
+    runsAway: runsAwayReader(),
+    stepHosts: () =>
+      slots.remote.map((entry) => ({
+        name: entry.name ?? LEGACY_HOST,
+        projects: entry.projects,
+        answer: entry.probe.peek?.() ?? null,
+      })),
   }
   /** The memory line of each server step host as `GET /v1/machines` reads it, re-read at most every 5 minutes. */
   const memoryLines = new Map<string, { at: number; value: number }>()
@@ -274,7 +283,12 @@ export function composePlanning(input: {
     if (!watched.ok) problems.push(`quiet window: ${watched.error.detail}`)
     const admitted = await admissionPass(capacity)
     if (!admitted.ok) problems.push(`admission pass: ${admitted.error.detail}`)
-    else problems.push(...admitted.value.notes.map((n) => `admission pass: ${n}`))
+    else {
+      problems.push(...admitted.value.notes.map((n) => `admission pass: ${n}`))
+      for (const { issue, beside } of admitted.value.admitted)
+        if (beside)
+          localLine('warn', `admission: ${issue}: Started beside a full mini: its tests run on ${hostLabel(beside)}`)
+    }
     return problems
   }
 

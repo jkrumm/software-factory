@@ -28,6 +28,7 @@ import type { RemoteOffer } from '../../kernel/step-hosts.ts'
 import type { RemoteReading } from './remote.ts'
 import type { LedgerEvent, RedRecord } from '../../kernel/remote-bench.ts'
 import type { AimState, LeadAim } from './slot-aim.ts'
+import type { StepShareRow } from './runs-away.ts'
 import type { SlotHold, SlotRow, StepHost, WaitKind } from './slots.ts'
 import type { OpenWait, WaitPlan, SampleRow } from './waits.ts'
 
@@ -180,6 +181,8 @@ export interface CapacityStore {
   clearHostStartFaults(host: string, at: Date): Promise<void>
   /** the median run of every step that ended since `since`, in ms; null when none did */
   stepMedianMs(since: Date): Promise<number | null>
+  /** the measured step CPU since `since`, summed per repo (its absolute path) and host; null host: the mini */
+  stepShares(since: Date): Promise<StepShareRow[]>
   /** the same for every step of a repo (its absolute path): each name, the worktree names of old rows read as `project`'s, with its newest peaks, of the runs since `since` */
   projectPeaks(
     repo: string,

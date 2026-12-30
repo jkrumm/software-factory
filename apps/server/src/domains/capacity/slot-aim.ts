@@ -398,9 +398,9 @@ function leadAimMove(
     // a step-down episode opens, or a memory episode does (also in one the line or the load had opened)
     const first = !open || (memory !== null && pendingEpisode(state, at) === undefined)
     const fromRunning = Math.max(1, first ? running - 1 : running)
-    // while a memory episode is pending no step-down raises the count, so it stays under the count the episode began at
-    const from = memory || first ? fromRunning : target
-    const down = memory || episode ? Math.min(target, from) : from
+    // no step-down raises the count: more leads run than it allows where some passed it (a fix, the drill, a lead whose
+    // tests run elsewhere), and trouble must not make their number the aim
+    const down = Math.min(target, memory || first ? fromRunning : target)
     if (open && down === target)
       return { state: { target, since: null }, reason: `${trouble}: already stepped down, held` }
     return { state: { target: down, since: null }, reason: `${trouble}: ${running} leads run, down to ${down}` }

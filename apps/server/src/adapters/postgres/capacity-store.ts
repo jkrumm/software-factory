@@ -23,6 +23,13 @@ import { storeTestResults } from './test-results.ts'
 const parsed = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
 
 const OwnerActorWord = z.enum(['owner', 'orchestrator', 'owner:hermes'])
+const StepShareSqlRow = z.object({
+  repo: z.string(),
+  host: z.string().nullable(),
+  cpu_seconds: z.number(),
+  runs: z.number(),
+})
+
 const AwayRow = z.object({
   from_at: z.date(),
   until_at: z.date(),
@@ -992,6 +999,17 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         WHERE at >= ${since} AND (call_id IS NULL OR exit_code IS NOT NULL) AND stopped IS NOT TRUE`
       const ms = z.object({ ms: z.number().nullable() }).parse(raw ?? { ms: null }).ms
       return ms === null ? null : Math.round(ms)
+    },
+
+    async stepShares(since) {
+      const rows: unknown[] = await tx`
+        SELECT repo, host, sum(cpu_seconds)::float8 AS cpu_seconds, count(cpu_seconds)::int AS runs FROM factory.step_costs
+        WHERE at >= ${since} AND repo IS NOT NULL AND cpu_seconds IS NOT NULL
+        GROUP BY repo, host`
+      return rows.map((raw) => {
+        const row = StepShareSqlRow.parse(raw)
+        return { repo: row.repo, host: row.host, cpuSeconds: row.cpu_seconds, runs: row.runs }
+      })
     },
 
     async projectPeaks(repo, project, since, limit, swapoutCeilingMb) {

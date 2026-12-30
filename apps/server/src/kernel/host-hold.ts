@@ -45,3 +45,17 @@ export function holdWords(hold: HostHold, label: string, now: Date): string {
   return `${label} is held after ${hold.ends} runs ended before the step started, ${next} (last: ${hold.error})`
 }
 import { whenWords } from '@software-factory/contract'
+import { hostLabel } from './step-hosts.ts'
+
+/**
+ * Why a held host takes no step of a new caller now: none until the hold ends, then one at a time, so an empty host takes
+ * a trial. Undefined: it takes steps.
+ */
+export function heldHostWhy(
+  faults: readonly HostStartFault[],
+  { host, holding, now }: { host: string; holding: number; now: Date },
+): string | undefined {
+  const hold = hostHold(faults, host)
+  if (hold === null || (now >= hold.until && holding === 0)) return undefined
+  return holdWords(hold, hostLabel(host), now)
+}
