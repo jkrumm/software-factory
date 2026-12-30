@@ -305,3 +305,16 @@ export function chainPicks(by: {
     return named || (by.productsOnly && repo !== null && by.products.includes(by.productOf(repo)))
   }
 }
+
+export type Reads = { state: 'answered' } | { state: 'loading' } | { state: 'failed'; message: string }
+
+/**
+ * The one answer over every read a row can come from: the list and the filtered chain may say "nothing" only when it is
+ * `answered`. `unread`: the queue answered, but admission has not looked yet.
+ */
+export function readsOf(sources: readonly { answered: boolean; failed: boolean }[], unread: boolean): Reads {
+  if (!unread && sources.every((source) => source.answered)) return { state: 'answered' }
+  if (sources.some((source) => !source.answered && source.failed))
+    return { state: 'failed', message: 'The changes of this filter were not read' }
+  return unread ? { state: 'failed', message: 'The queue is not read yet' } : { state: 'loading' }
+}

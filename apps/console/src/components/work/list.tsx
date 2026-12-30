@@ -26,6 +26,7 @@ import {
   cannotGroups,
   chainPicks,
   type Known,
+  type Reads,
   type CannotGroup,
   STATION_LABELS,
   STATIONS,
@@ -201,14 +202,17 @@ function QueueSteps({ series }: { series: { at: Date; queued: number }[] }) {
  * The chain of the changes the filters keep. A plan row is no change and has a repo alone, so it stays only while the
  * product is all that narrows.
  */
-/** How the reads a filter picks its changes from stand. */
-interface OwnReads {
-  answered: boolean
-  failed: string | null
+function Chain({
+  items,
+  filtered,
+  reads,
+  retry,
+}: {
+  items: readonly WorkItem[]
+  filtered: boolean
+  reads: Reads
   retry: () => void
-}
-
-function Chain({ items, filtered, own }: { items: readonly WorkItem[]; filtered: boolean; own: OwnReads }) {
+}) {
   const chain = useChain()
   const screen = useScreen(chain)
   const note = useScreenNote(screen, chain.error)
@@ -225,12 +229,12 @@ function Chain({ items, filtered, own }: { items: readonly WorkItem[]; filtered:
   const failed =
     screen === 'failed'
       ? { message: note ?? '', retry: () => void chain.refetch() }
-      : filtered && !own.answered && own.failed
-        ? { message: own.failed, retry: own.retry }
+      : filtered && reads.state === 'failed'
+        ? { message: reads.message, retry }
         : undefined
   return (
     <WorkChain
-      data={filtered && !own.answered ? undefined : chain.data}
+      data={filtered && reads.state !== 'answered' ? undefined : chain.data}
       filters={filters}
       states={states}
       failed={failed}
@@ -294,7 +298,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
   // a filter that leaves one side empty gives its width away
   const answered = (part: PartRead) => part.state === 'live' || part.state === 'old'
   const known: Known = { agents: answered(read.agents), queue: answered(read.queue) && !read.unread }
-  const listShown = !filtered || groups.length > 0 || !read.settled
+  const listShown = !filtered || groups.length > 0 || read.reads.state !== 'answered'
   const sideShown = !filtered || cannot > 0 || !known.queue
   const wide = size === 'expanded' && listShown && sideShown
   const before = read.queuedSeries[0]?.queued
@@ -320,23 +324,10 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         {views.tabs?.render()}
         {views.chips}
         {view === 'chain' ? (
-          <Chain
-            items={rows}
-            filtered={filtered}
-            own={{
-              answered: read.settled,
-              failed:
-                read.agents.state === 'failed' || read.queue.state === 'failed' || read.missing.some(Boolean)
-                  ? 'The changes of this filter were not read'
-                  : read.unread
-                    ? 'The queue is not read yet'
-                    : null,
-              retry: read.retry,
-            }}
-          />
+          <Chain items={rows} filtered={filtered} reads={read.reads} retry={read.retry} />
         ) : (
           <>
-            {filtered && read.settled && groups.length === 0 && cannot === 0 ? (
+            {filtered && read.reads.state === 'answered' && groups.length === 0 && cannot === 0 ? (
               <p className="text-sm text-muted-foreground">No change matches these filters.</p>
             ) : null}
             <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>

@@ -61,7 +61,7 @@ import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery
 import { useThreads } from './threads.ts'
 import { actsOf, beltReading, stuckReading } from '@/lib/at-work'
 import { workRows } from '@/lib/work'
-import { closedItems, workItems } from '@/lib/work-list'
+import { closedItems, readsOf, workItems } from '@/lib/work-list'
 import { useFlow } from './work.ts'
 import { useAwaySince } from '@/lib/away'
 import type { Hours } from '@/lib/hours'
@@ -734,13 +734,16 @@ export function useWorkList(productOf: (repo: string) => string) {
       void yours.refetch()
       void flow.refetch()
     },
-    /** every read a row can come from has answered, so an empty result means nothing is there */
-    settled:
-      work !== undefined &&
-      line !== undefined &&
-      line.look.state !== 'unread' &&
-      flow.data !== undefined &&
-      yours.data !== undefined,
+    /** over every read a row can come from */
+    reads: readsOf(
+      [
+        { answered: work !== undefined, failed: agents.query.isError },
+        { answered: line !== undefined, failed: queue.query.isError },
+        { answered: yours.data !== undefined, failed: yours.isError },
+        { answered: flow.data !== undefined, failed: flow.isError },
+      ],
+      line?.look.state === 'unread',
+    ),
     /** the reads beside the two parts that failed, in words */
     missing: [yours.isError ? 'Yours was not read' : null, flow.isError ? 'What closed was not read' : null],
     shipped: day.data?.counts.shipped24h ?? null,

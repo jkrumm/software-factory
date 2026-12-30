@@ -1,7 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
 import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
-import { CAUSES, cannotGroups, chainPicks, closedItems, workItems, workSentence } from '../src/lib/work-list.ts'
+import {
+  CAUSES,
+  cannotGroups,
+  chainPicks,
+  closedItems,
+  readsOf,
+  workItems,
+  workSentence,
+} from '../src/lib/work-list.ts'
 import type { WorkRow } from '../src/lib/work.ts'
 import { oldWorkSearch, productFilterOfRepos } from '../src/lib/work-url.ts'
 
@@ -96,6 +104,15 @@ describe('the one list of Work', () => {
     expect(picks({ id: 'secret/row', kind: 'row', repo: 'secret' })).toBe(true)
     expect(picks({ id: 'issue_1', kind: 'issue', repo: 'argo' })).toBe(true)
     expect(picks({ id: 'issue_3', kind: 'issue', repo: 'argo' })).toBe(false)
+  })
+
+  test('says nothing is there only when every read a row can come from answered', () => {
+    const ok = { answered: true, failed: false }
+    expect(readsOf([ok, ok], false)).toEqual({ state: 'answered' })
+    expect(readsOf([ok, { answered: false, failed: false }], false)).toEqual({ state: 'loading' })
+    expect(readsOf([ok, { answered: false, failed: true }], false).state).toBe('failed')
+    expect(readsOf([ok, { answered: true, failed: true }], false).state).toBe('answered')
+    expect(readsOf([ok, ok], true).state).toBe('failed')
   })
 
   test('keeps the filters of the lists that are gone', () => {
