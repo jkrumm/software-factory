@@ -1,6 +1,34 @@
 import { describe, expect, test } from 'bun:test'
 import { loadOwnersLine, makeNotifier } from '../src/adapters/ntfy/ntfy.ts'
-import { answerLink, decisionPage, deepLink } from '../src/domains/checkpoints/page.ts'
+import {
+  answerLink,
+  decisionPage,
+  deepLink,
+  errandPage,
+  type Message,
+  reviewPage,
+  sittingPage,
+} from '../src/domains/checkpoints/page.ts'
+
+/** The headers each of the messages is published with, in order. */
+async function publishedAs(messages: Message[]): Promise<Headers[]> {
+  const seen: Headers[] = []
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: (request) => {
+      seen.push(request.headers)
+      return new Response('ok')
+    },
+  })
+  try {
+    const notifier = makeNotifier(loadOwnersLine({ FACTORY_NTFY_URL: server.url.href, NTFY_TOKEN: 'test' }))
+    for (const message of messages) expect((await notifier.send(message)).ok).toBe(true)
+    return seen
+  } finally {
+    await server.stop(true)
+  }
+}
 
 describe("the owner's line", () => {
   test('the buttons go as a Latin-1 safe Actions header that holds the answer route', async () => {
@@ -37,6 +65,60 @@ describe("the owner's line", () => {
     } finally {
       await server.stop(true)
     }
+  })
+
+  const about = { issue: { id: 'issue_3', repo: 'example' }, link: 'http://127.0.0.1:7795/yours' }
+  const errand = errandPage({
+    link: about.link,
+    errand: 'errand_1',
+    act: 'Approve',
+    minutes: 2,
+    stops: null,
+    endsAt: null,
+  })
+
+  test('an Errand and a Decision go at priority 4, a review and the sitting notice at 3, a letter at none', async () => {
+    const seen = await publishedAs([
+      decisionPage({
+        ...about,
+        decision: 'decision_1',
+        question: 'Which one?',
+        options: [],
+        default: null,
+        answerUrl: '',
+        form: 'f1',
+      }),
+      errand,
+      reviewPage({ ...about, artifact: 'artifact_1', revision: 2, kind: 'spec', title: 'Build' }),
+      sittingPage({ consoleUrl: 'http://127.0.0.1:7795', minutes: 5, at: new Date(0) }),
+      { kind: 'letter', title: 'Factory', body: 'Today', link: about.link, actions: [] },
+    ])
+    expect(seen.map((headers) => headers.get('priority'))).toEqual(['4', '4', '3', '3', null])
+  })
+
+  test('a checkpoint names the sequence a repeat replaces, where ntfy takes it', async () => {
+    const seen = await publishedAs([
+      decisionPage({
+        ...about,
+        decision: 'decision_1',
+        question: 'Which one?',
+        options: [],
+        default: null,
+        answerUrl: '',
+        form: 'f1',
+      }),
+      errand,
+      reviewPage({ ...about, artifact: 'artifact_1', revision: 2, kind: 'spec', title: 'Build' }),
+      { ...errand, checkpoint: 'errand/1' },
+      { kind: 'letter', title: 'Factory', body: 'Today', link: about.link, actions: [] },
+    ])
+    expect(seen.map((headers) => headers.get('x-sequence-id'))).toEqual([
+      'decision_1',
+      'errand_1',
+      'artifact_1',
+      null,
+      null,
+    ])
   })
 
   test('the checkpoint link defaults to the Console listener on its port, which serves the page at its root', () => {
