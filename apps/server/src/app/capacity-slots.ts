@@ -913,22 +913,23 @@ export async function touchSlot(
       const dir = copyDirOf(project, slot, rootOf(host))
       const probed = probes.get(name) ?? null
       const heldNow = heldMibOf(holding, probed)
+      const holds = holding.map((row, i) => {
+        const heldMib = heldNow.get(row.id)
+        const { mib = 0, cores = 0 } = sizes[i] ?? {}
+        return { peakMib: mib, cores, grantedAt: row.grantedAt, ...(heldMib === undefined ? {} : { heldMib }) }
+      })
       const room = decideRemote({
         host: name,
         pressure: pressureThreshold(lines.get(name) ?? null),
         reading: probed?.reading ?? null,
         now,
-        holders: holding.map((row, i) => {
-          const heldMib = heldNow.get(row.id)
-          const { mib = 0, cores = 0 } = sizes[i] ?? {}
-          return { peakMib: mib, cores, ...(heldMib === undefined ? {} : { heldMib }) }
-        }),
+        holders: holds,
         step: { peakMib: mine.mib, cores: mine.cores },
         copyExists: probed?.copies.includes(dir) ?? false,
         offer: probed?.offer,
         heldWhy: await heldWhy(name),
       })
-      return { ...option, room, slot, dir, probed, slowdown: await slowdownOf(host) }
+      return { ...option, room, slot, dir, probed, holders: holds, slowdown: await slowdownOf(host) }
     }
     let outlook: (Awaited<ReturnType<typeof lookAt>> & { worth: boolean; trialHeld: boolean })[] | undefined
     const rankedHosts = async () => {
@@ -1146,7 +1147,7 @@ export async function touchSlot(
         dir: taker.dir,
         ...(taker.probed?.docker ? { docker: taker.probed.docker } : {}),
         memoryMib: memoryCeilingMib(mine.mib, mine.maxMib, taker.minMib),
-        cores: taker.probed ? grantedCores(taker.probed.reading) : 1,
+        cores: taker.probed ? grantedCores({ reading: taker.probed.reading, holders: taker.holders, now }) : 1,
       },
     })
   })

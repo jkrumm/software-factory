@@ -33,6 +33,10 @@ const PROBE_EVERY_MS = 30_000
 const PROBE_TIMEOUT_MS = 15_000
 /** A container younger than this may belong to a holder whose first renewal has not come yet. */
 const REAP_AFTER_MS = 120_000
+/** A MacBook's mean busy share: over its last this many served readings, under this old, and from this many on. */
+const BUSY_SAMPLES = 4
+const BUSY_MEAN_MIN = 3
+const BUSY_SAMPLE_MAX_AGE_MS = 180_000
 /**
  * The retention pass walks a cache of a million files and removes whole trees on a busy host: nothing waits for it, so it
  * is waited for. Past 5 minutes it used to run on unwatched and its lines were lost (issue 6927).
@@ -226,6 +230,15 @@ export function sshProbe(input: {
   let failed = false
   // the slot ids of the last slot call, which a read's own ask (`look`) reaps by while they are as new as a probe
   let held: { ids: readonly string[]; at: number } | null = null
+  // the busy shares of a runner-mode host's last served readings, for the mean the placement reads (`cpuBusyMeanPct`)
+  let busyShares: { at: number; pct: number }[] = []
+  const busyMeanOf = (at: number, pct: number | undefined): number | undefined => {
+    const kept = busyShares.filter((share) => at - share.at < BUSY_SAMPLE_MAX_AGE_MS)
+    busyShares = (pct === undefined ? kept : [...kept, { at, pct }]).slice(-BUSY_SAMPLES)
+    if (busyShares.length < BUSY_MEAN_MIN) return undefined
+    const mean = busyShares.reduce((sum, share) => sum + share.pct, 0) / busyShares.length
+    return Math.round(mean * 10) / 10
+  }
   let trimmedAt = 0
   let trimming = false
   // whether the last trim began with the disk over its line, so crossing it trims at once and staying over does not
@@ -309,7 +322,10 @@ export function sshProbe(input: {
     }
     reach(null)
     const offer = offerOf(status)
-    if (!offer.serving || status.vm.docker === null) return unservedAnswer({ status, offer, at: now() })
+    if (!offer.serving || status.vm.docker === null) {
+      busyShares = []
+      return unservedAnswer({ status, offer, at: now() })
+    }
     const result = await run(
       [
         ...ssh,
@@ -323,7 +339,13 @@ export function sshProbe(input: {
       input.log?.(`steps VM probe of ${label} failed ${ended(result)}`)
       return null
     }
-    return { ...parsed, offer, docker: status.vm.docker }
+    const mean = busyMeanOf(parsed.reading.at.getTime(), parsed.reading.cpuBusyPct)
+    return {
+      ...parsed,
+      reading: { ...parsed.reading, ...(mean === undefined ? {} : { cpuBusyMeanPct: mean }) },
+      offer,
+      docker: status.vm.docker,
+    }
   }
   const refresh = async (live: ReadonlySet<string> | null): Promise<void> => {
     const parsed = await read()

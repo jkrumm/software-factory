@@ -1,6 +1,8 @@
 title: "The MacBook takes a step while its processors are really free"
 repo: software-factory
 prio: 14
+issue: 13073
+outcome: done
 facts:
   why: |-
     Over the last 24 hours the MacBook refused a step 272 times with "no idle cores". That rule takes the load average for busy cores, but the load counts waiting threads too: at a load of 10 to 11 its steps used 4.6 to 4.7 of 10 cores. The step then waits on the mini.

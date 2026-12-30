@@ -151,6 +151,7 @@ describe('the probe of the MacBook', () => {
     const calls: string[] = []
     const asked: { script: string; expected: boolean }[] = []
     let current = says
+    let vmOut = vm
     let now = AT.getTime()
     const run: RunProcess = async (command, _timeoutMs, _env, options) => {
       const script = String(command.at(-1))
@@ -159,7 +160,7 @@ describe('the probe of the MacBook', () => {
       if (script.includes('runner-mode status')) return { exit: 0, stdout: current }
       return {
         exit: 0,
-        stdout: script.includes('colima ssh') ? vm : 'trim: removed 0 idle slot copies and 0 bun cache entries',
+        stdout: script.includes('colima ssh') ? vmOut : 'trim: removed 0 idle slot copies and 0 bun cache entries',
       }
     }
     const logs: string[] = []
@@ -181,6 +182,9 @@ describe('the probe of the MacBook', () => {
       set: (next: string) => {
         current = next
       },
+      setVm: (next: string) => {
+        vmOut = next
+      },
       probe,
       later(ms: number) {
         now += ms
@@ -193,6 +197,42 @@ describe('the probe of the MacBook', () => {
       },
     }
   }
+
+  // the VM's CPU counters, two readings apart, whose busy share is `pct`
+  const busyVm = (pct: number) => `${VM_OUT}\ncpu  0 0 0 0 0 0 0 0 0 0\ncpu  ${pct} 0 0 ${100 - pct} 0 0 0 0 0 0`
+
+  test('a served reading carries the mean of its last busy shares, from three readings under three minutes old', async () => {
+    const h = harness(JSON.stringify(status()))
+    const mean = async (pct: number) => {
+      h.setVm(busyVm(pct))
+      return (await h.ask())?.reading.cpuBusyMeanPct
+    }
+    expect(await mean(20)).toBeUndefined()
+    expect(await mean(40)).toBeUndefined()
+    expect(await mean(60)).toBe(40)
+    expect(await mean(80)).toBe(50)
+    // the last four only: 40, 60, 80, 100
+    expect(await mean(100)).toBe(70)
+    // four readings of 31 s and more: the three minutes have passed for all of them
+    h.later(4 * 60_000)
+    expect(await mean(10)).toBeUndefined()
+  })
+
+  test('a host that stops serving empties its busy shares', async () => {
+    const h = harness(JSON.stringify(status()))
+    for (const pct of [20, 40]) {
+      h.setVm(busyVm(pct))
+      await h.ask()
+    }
+    h.setVm(busyVm(60))
+    expect((await h.ask())?.reading.cpuBusyMeanPct).toBe(40)
+    h.set(JSON.stringify(status({ state: 'blocked', reasons: ['lid-closed'] }, { offered: 0 })))
+    expect((await h.ask())?.reading.cpuBusyMeanPct).toBeUndefined()
+    // back at one reading: the 60 and 20 of before are gone, so no mean
+    h.set(JSON.stringify(status()))
+    h.setVm(busyVm(90))
+    expect((await h.ask())?.reading.cpuBusyMeanPct).toBeUndefined()
+  })
 
   test('asks the status first, as one sh -c word, and reads the VM only while it serves', async () => {
     const h = harness(JSON.stringify(status()))
