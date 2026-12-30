@@ -310,6 +310,11 @@ A picture taken to be looked at: a throwaway `tests/e2e/<name>.e2e.ts` writes it
 `make e2e E2E_FILES=<name>`, never to `/tmp` and never with `--mac`. That folder alone comes back from a step host
 (`returns` of `e2e-files`); a named file with a literal `/tmp` path gets one stderr line (`scripts/e2e-tmp-line.sh`).
 A lead runs the Playwright files of what it touched, `make e2e E2E_FILES="work phone-fit"`, and leaves the whole suite to CI.
+One test `make check-fast` runs by itself, after the unit tests and outside CI: the tablet's 44 px test at both widths, when the
+branch changed `apps/console/src` or the basalt-ui version (`scripts/tablet-touch.sh`, step `e2e-files`). It was the most frequent
+named red of a branch (12 pull request runs on 12 branches in 24 hours, none run before). It reports and never fails the
+check. It runs once per tree: a step that needs the network answers no repeat, so the script stamps the tree it judged in the
+worktree's git directory.
 A red run ends with the line that repeats its first failed test alone (`E2E_TEST="<words of its title>"`, `tests/e2e/again-reporter.ts`):
 after a red run repeat the one test with the line it prints, then run the file once.
 Every pull request walks all screens twice, `screenshots-phone-dark` and `screenshots-desktop-light`; the walks at the

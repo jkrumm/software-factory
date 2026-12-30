@@ -550,6 +550,7 @@ never on the page.
    in the factory's home directory) and this file, fixes what falls short, shoots again, and writes down what it compared.
 3. The rounds' verdicts (each round's findings P0 to P3 and what changed) are in the evidence; the last round is clean
    in both passes.
-4. `make check-fast` passes (the copy rules with it), and so do the Playwright files of what you touched, `phone-fit` among them:
+4. `make check-fast` passes (the copy rules with it); read its report of the tablet's 44 px test and fix a red one, and so do
+   the Playwright files of what you touched, `phone-fit` among them:
    `make e2e E2E_FILES="work phone-fit wide/phone-fit screenshots wide/screenshots"`. CI runs the suite on the pull request, all but `tests/e2e/wide/`; do not run it here (one red
    whole run held a test slot for up to 28 minutes).
