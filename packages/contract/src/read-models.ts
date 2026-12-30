@@ -727,6 +727,10 @@ export const ChainNode = z
     short: z.string(),
     /** an Issue's state, or a row's: `filable` or `waiting` (stored names; a screen shows `stands` or `planned`) */
     state: z.string(),
+    /** how a closed Issue ended (its stored outcome) */
+    ended: z.string().optional(),
+    /** a waiting Issue that waits for the owner: a wait of his, or something it asked him */
+    onOwner: z.boolean().optional(),
     /** a plan row's Planned and why: `due` (to file now), `issue` (after another Issue) or `date` (not before a time); null for an Issue */
     planned: z.enum(['due', 'issue', 'date']).nullable(),
     /** an open Issue's count and reason (`reasonOf`); null for a closed Issue and for a row */

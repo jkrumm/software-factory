@@ -487,6 +487,10 @@ describe('the fixture', () => {
     expect(byId('issue_2')).toMatchObject({ waitReason: 'decision', notBefore: null, since: expect.any(String) })
     expect(byId('issue_5')).toMatchObject({ issueKind: 'bug', since: ago(3.9).toISOString(), waitReason: null })
     expect(byId('issue_1')?.issueKind).toBe('feature')
+    // what a linked change says beside its name: how a closed one ended, whether a waiting one asks him
+    expect(byId('issue_1')?.ended).toBe('done')
+    expect(byId('issue_2')?.onOwner).toBe(true)
+    expect(byId('issue_5')).not.toHaveProperty('onOwner')
   })
 
   test('chain narrowed: one Issue answers its connected nodes, one repo its own', async () => {

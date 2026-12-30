@@ -1,7 +1,8 @@
 // scans: apps/console/src/lib/change-entry.ts
 import { expect, test } from 'bun:test'
-import type { AtWorkAgent, ReadIssueDetail } from '@software-factory/contract'
-import { changeEntry, factLines, placeWords, STATIONS } from '../src/lib/change-entry.ts'
+import type { AtWorkAgent, ChainNode, ReadIssueDetail } from '@software-factory/contract'
+import { changeEntry, factLines, linkedWord, placeWords, STATIONS } from '../src/lib/change-entry.ts'
+import { chainAround } from '../src/lib/issue-page.ts'
 
 const issue = {
   state: 'working',
@@ -75,6 +76,26 @@ test('a path starts with the page the panel lies over', () => {
   expect(placeWords('/chats/4')).toBe('Chat')
   expect(placeWords('/products/argo')).toBe('Products')
   expect(placeWords('/needs-you')).toBe('Needs you')
+})
+
+test('a linked change says its own state, also once the wait on it is over', () => {
+  const node = (id: string, more: object) =>
+    ({ id, kind: 'issue', title: id, state: 'working', waitReason: null, ...more }) as unknown as ChainNode
+  const chain = {
+    nodes: [node('me', {}), node('open', {})],
+    // satisfied: the wait is over, the other change is still being built
+    edges: [{ from: 'open', to: 'me', closed: true }],
+  }
+  const [link] = chainAround({ chain, ref: 'me' }).blocks
+  expect(link && linkedWord(link.node, agent)).toBe('Checking')
+  expect(link && linkedWord(link.node)).toBe('At work')
+  const word = (more: object) => linkedWord(node('x', more))
+  expect(word({ state: 'queued' })).toBe('Queued')
+  expect(word({ state: 'watching' })).toBe('Proving')
+  expect(word({ state: 'waiting', waitReason: 'decision', onOwner: true })).toBe('Asks you')
+  expect(word({ state: 'closed', ended: 'done' })).toBe('Shipped')
+  expect(word({ state: 'closed', ended: 'dropped' })).toBe('Dropped')
+  expect(word({ kind: 'row', state: 'filable' })).toBe('Planned')
 })
 
 test('a filed fact reads a line each', () => {

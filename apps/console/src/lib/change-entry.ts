@@ -1,4 +1,4 @@
-import type { AtWorkAgent, QueueListEntry, ReadIssueDetail, ReadShipLine } from '@software-factory/contract'
+import type { AtWorkAgent, ChainNode, QueueListEntry, ReadIssueDetail, ReadShipLine } from '@software-factory/contract'
 import { AT_WORK_STATIONS, NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
 import { format } from './format.ts'
 import { figureWords, stayOf } from './stay.ts'
@@ -32,6 +32,12 @@ export interface EntryReads {
   /** its line in the queue, while it waits for a start */
   queued?: QueueListEntry | undefined
   now: number
+}
+
+/** What the word of where a change stands is made of. */
+interface StandsReads {
+  issue: Pick<ReadIssueDetail, 'state' | 'outcome' | 'reason' | 'waitingOnOwner'>
+  agent?: AtWorkAgent | undefined
 }
 
 export interface Line {
@@ -90,7 +96,7 @@ function waitWord(issue: Pick<ReadIssueDetail, 'reason' | 'waitingOnOwner'>): st
 
 const minutesWords = (minutes: number): string => `${Math.round(minutes)} min`
 
-function stationOf({ issue, agent }: EntryReads): number | null {
+function stationOf({ issue, agent }: StandsReads): number | null {
   if (issue.state === 'watching') return PROVING
   if (issue.state === 'closed') return issue.outcome === 'done' ? STATIONS.length : null
   if (!agent || agent.station === 'unknown') return null
@@ -143,11 +149,26 @@ function lineOf(reads: EntryReads, station: number | null): Line | null {
   return null
 }
 
-function wordOf({ issue }: EntryReads, station: number | null): string {
+function wordOf({ issue }: StandsReads, station: number | null): string {
   if (issue.state === 'closed') return issue.outcome === 'done' ? 'Shipped' : capital(issue.outcome ?? 'closed')
   if (issue.state === 'queued' || issue.state === 'settling') return STATE_LABELS.queued
   if (issue.state === 'waiting') return waitWord(issue)
   return station === null ? STATE_LABELS.atWork : (STATIONS[station] ?? STATE_LABELS.atWork)
+}
+
+/** A change another page links to, in the word of its own page: its state, never the state of the wait on it. */
+export function linkedWord(node: ChainNode, agent?: AtWorkAgent): string {
+  if (node.kind === 'row') return 'Planned'
+  const reads: StandsReads = {
+    issue: {
+      state: node.state as ReadIssueDetail['state'],
+      outcome: node.ended ?? null,
+      reason: node.waitReason,
+      waitingOnOwner: node.onOwner ?? false,
+    },
+    agent,
+  }
+  return wordOf(reads, stationOf(reads))
 }
 
 /** What the time here stands against; at building a long stay's line says it already. */
@@ -159,7 +180,7 @@ function againstWords(agent: AtWorkAgent): string | null {
 
 function factsOf({ issue, agent, queued }: EntryReads): ChangeEntry['facts'] {
   const seat = issue.ranOn ?? issue.leadSeat ?? null
-  const plan = issue.plan?.split('/').at(-1) ?? queued?.plan ?? null
+  const plan = issue.planName ?? issue.plan?.split('/').at(-1) ?? queued?.plan ?? null
   const here =
     agent?.hereMinutes == null
       ? null

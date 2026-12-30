@@ -425,6 +425,8 @@ export const ReadIssueDetail = ReadIssueCard.extend({
   filer: Filer.nullable().default(null),
   /** the plan it was filed into, as `<project>/<plan>`; null outside a plan, and always for the read token */
   plan: z.string().nullable().default(null),
+  /** that plan's name; absent outside a plan or where none is stored */
+  planName: z.string().optional(),
   /** the tier and effort the latest lead actually started on, and the table row it came from (`lead`, `light`, or the filed seat's role; null when unknown); null before one started (or for an older lead) */
   ranOn: z
     .object({

@@ -1,5 +1,6 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { ArrowCounterClockwiseIcon, HammerIcon } from '@phosphor-icons/react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Stepper } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
@@ -9,10 +10,11 @@ import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
 import { type ReactNode, useState } from 'react'
 import { useActs } from '@/components/acts/context'
 import { useThingActs } from '@/components/acts/use-thing-acts'
-import { STATIONS } from '@/lib/change-entry'
+import { linkedWord, STATIONS } from '@/lib/change-entry'
 import { splitDecided, splitLeft } from '@/lib/change-page'
 import { issueNumber } from '@/lib/chain'
 import type { ChainLink } from '@/lib/issue-page'
+import { atWorkQuery } from '@/queries/now'
 
 /** The parts a change's panel and its page both draw. */
 
@@ -164,6 +166,7 @@ export function LeftOver({ issue, lines }: { issue: ReadIssueDetail; lines: stri
 }
 
 export function ChainGroup({ title, links }: { title: string; links: ChainLink[] }) {
+  const work = useQuery({ ...atWorkQuery, enabled: links.some((link) => link.node.state === 'working') })
   if (links.length === 0) return null
   return (
     <Section divided title={title} headingLevel={3}>
@@ -180,7 +183,12 @@ export function ChainGroup({ title, links }: { title: string; links: ChainLink[]
                 ) : (
                   <span className="min-w-0">{link.node.title}</span>
                 )}
-                <span className="text-muted-foreground">{link.closed ? 'Done' : 'Open'}</span>
+                <span className="text-muted-foreground">
+                  {linkedWord(
+                    link.node,
+                    work.data?.agents.find((one) => one.issue === link.node.id),
+                  )}
+                </span>
               </span>
             </DividedItem>
           )
