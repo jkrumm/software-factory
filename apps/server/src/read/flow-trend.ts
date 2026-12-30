@@ -7,6 +7,7 @@ import {
   type TrendSeriesKey,
   trendSeriesOfState,
 } from '@software-factory/contract'
+import { edgesOf, levelsOf } from './now-means.ts'
 import { readDrains } from './roadmap.ts'
 import { countedShipped } from './ship-split.ts'
 
@@ -39,8 +40,6 @@ export function bucketStarts(
   return Array.from({ length: count }, (_, i) => last - (count - 1 - i) * size)
 }
 
-const round2 = (value: number): number => Math.round(value * 100) / 100
-
 /**
  * The six series per bucket, and what shipped in it (`closes`: the instants Issues closed done or healed) (running, not started, checking, At work, which running and the waits make up, waiting, and with a lead) from the
  * Issues' state intervals. An instant counts an Issue once in each series its state belongs to (`trendSeriesOfState`), however many events put it there; the peak is the most at any instant of the
@@ -61,57 +60,37 @@ export function trendOf(
   const size = BUCKET_MS[bucket]
   const origin = starts[0] ?? nowMs
 
-  // per count: the change of the count at each instant, an interval of any of its states adding one from its start to its end
-  const changes: Record<TrendSeriesKey, Map<number, number>> = {
-    running: new Map(),
-    notStarted: new Map(),
-    checking: new Map(),
-    inWork: new Map(),
-    waiting: new Map(),
-    withLead: new Map(),
-  }
+  // per count: the starts and ends of its stretches, an interval of any of its states adding one of each
+  const stretches = () => ({ from: [] as number[], to: [] as number[] })
+  const counts = {
+    running: stretches(),
+    notStarted: stretches(),
+    checking: stretches(),
+    inWork: stretches(),
+    waiting: stretches(),
+    withLead: stretches(),
+  } satisfies Record<TrendSeriesKey, ReturnType<typeof stretches>>
   // Queued less the Issues of a drained project: what a lead may take
-  const startable = new Map<number, number>()
-  const step = (map: Map<number, number>, from: number, to: number) => {
-    map.set(from, (map.get(from) ?? 0) + 1)
-    map.set(to, (map.get(to) ?? 0) - 1)
+  const startable = stretches()
+  const step = (into: ReturnType<typeof stretches>, from: number, to: number) => {
+    into.from.push(from)
+    into.to.push(to)
   }
   for (const interval of intervals) {
     const from = Math.max(interval.from.getTime(), origin)
     const to = Math.min(interval.to?.getTime() ?? nowMs, nowMs)
     if (to <= from) continue
     for (const series of trendSeriesOfState(interval.state)) {
-      step(changes[series], from, to)
+      step(counts[series], from, to)
       if (series === 'notStarted' && !interval.held) step(startable, from, to)
     }
   }
 
   /** Per bucket: the most at any instant, and the mean over the part of the bucket that has passed. */
-  const perBucketOf = (changesOf: Map<number, number>): { peak: number; avg: number }[] => {
-    const steps = [...changesOf].sort((a, b) => a[0] - b[0])
-    let next = 0
-    let level = 0
-    const perBucket = starts.map((start) => {
-      const end = Math.min(start + size, nowMs)
-      // everything at or before the bucket's start is already in the level
-      while (next < steps.length && (steps[next]?.[0] ?? Infinity) <= start) level += steps[next++]?.[1] ?? 0
-      let peak = level
-      let area = 0
-      let cursor = start
-      while (next < steps.length && (steps[next]?.[0] ?? Infinity) < end) {
-        const [at, delta] = steps[next++] ?? [end, 0]
-        area += level * (at - cursor)
-        cursor = at
-        level += delta
-        peak = Math.max(peak, level)
-      }
-      area += level * (end - cursor)
-      const covered = end - start
-      return { peak, avg: round2(covered > 0 ? area / covered : level) }
-    })
-    return perBucket
-  }
-  const points = Object.fromEntries(TREND_SERIES_KEYS.map((count) => [count, perBucketOf(changes[count])])) as Record<
+  const windows = starts.map((start) => ({ from: start, to: Math.min(start + size, nowMs) }))
+  const perBucketOf = ({ from, to }: ReturnType<typeof stretches>): { peak: number; avg: number }[] =>
+    levelsOf(windows, edgesOf(from, to)).map(({ mean, most }) => ({ peak: most, avg: mean }))
+  const points = Object.fromEntries(TREND_SERIES_KEYS.map((count) => [count, perBucketOf(counts[count])])) as Record<
     TrendSeriesKey,
     { peak: number; avg: number }[]
   >
