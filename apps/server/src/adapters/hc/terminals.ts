@@ -812,6 +812,8 @@ export class HcTerminals implements Terminals {
       // FACTORY_SESSION switches the hooks on: they report this session's events under the key.
       FACTORY_SESSION: input.key,
       FACTORY_ROLE: input.member?.role ?? 'lead',
+      // `factory --help` lists a member its own verbs, not a lead's; a chat is told by FACTORY_THREAD first.
+      ...(input.member ? { FACTORY_CALLER: 'member' } : {}),
       ...(token ? { FACTORY_TOKEN: token } : {}),
       ...(this.options.apiUrl ? { FACTORY_URL: this.options.apiUrl } : {}),
     }

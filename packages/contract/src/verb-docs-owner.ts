@@ -3,8 +3,9 @@ import type { VerbEntry } from './verb-docs.ts'
 /**
  * The verbs the owner's and the orchestrator's index lists, by command (`queue order`): the generated verbs whose policy row
  * leaves out the lead's agents, and the hand-written verbs. Each is indexed to the owner and the orchestrator, bar a verb
- * whose policy row is the owner's alone (`apps/cli/test/index-callable.test.ts` refuses a class the row does). Exceptions: `read team` is indexed to a member too, and `read open-for-you` is callable by an
- * agent. The policy row is the caller's truth, not this file. Filled by plan row cli-verb-docs-owner.
+ * whose policy row is the owner's alone (`apps/cli/test/index-callable.test.ts` refuses a class the row does).
+ * A member's and a chat's index name the verbs they use beside the owner's. `read open-for-you` is callable by an agent.
+ * The policy row is the caller's truth, not this file. Filled by plan row cli-verb-docs-owner.
  */
 export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   'away get': {
@@ -85,7 +86,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'file',
     line: 'file an Issue: repo, title, facts, lead seat, waits-for',
     example: 'factory issue new --repo software-factory --title "Keep the queue order stable"',
-    index: ['owner', 'orchestrator', 'hermes'],
+    index: ['owner', 'orchestrator', 'hermes', 'thread', 'member'],
   },
   'issue spans': {
     task: 'read',
@@ -103,7 +104,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'stop',
     line: 'end an Issue: its lead, worktree and claim are finalized',
     example: 'factory issue cancel issue_5301 --reason "superseded by issue_5310"',
-    index: ['owner', 'orchestrator', 'hermes'],
+    index: ['owner', 'orchestrator', 'hermes', 'member'],
   },
   'issue refile': {
     task: 'plan',
@@ -127,7 +128,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'steer',
     line: "set an Issue's priority: higher runs first in its plan rank",
     example: 'factory issue prio issue_5301 5',
-    index: ['owner', 'orchestrator', 'hermes'],
+    index: ['owner', 'orchestrator', 'hermes', 'member'],
   },
   'issue reopen': {
     task: 'steer',
@@ -151,13 +152,13 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'steer',
     line: 'change what an Issue was filed with: facts or text',
     example: 'factory issue amend issue_5301 --text "Also cover the Errand view." --reason "scope note"',
-    index: ['owner', 'orchestrator', 'hermes'],
+    index: ['owner', 'orchestrator', 'hermes', 'member'],
   },
   'plan after': {
     task: 'plan',
     line: 'make a queued Issue wait for others to close (no cycles)',
     example: 'factory plan after --issue issue_5301 --after issue_5299',
-    index: ['owner', 'orchestrator', 'hermes'],
+    index: ['owner', 'orchestrator', 'hermes', 'member'],
   },
   'plan rank': {
     task: 'plan',
@@ -233,7 +234,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     line: 'put an Issue first, before every plan rank',
     example: 'factory queue next 5128 --why "the merge line waits for it"',
     callers: ['owner', 'orchestrator', 'member', 'agent', 'thread'],
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'member'],
   },
   'queue places': {
     task: 'steer',
@@ -385,19 +386,19 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'decide',
     line: 'decline a referral, with the reason',
     example: 'factory team decline --referral ref_0007 --reason "no access to that repo"',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'member'],
   },
   'team log': {
     task: 'file',
     line: "a member's closing line of a shift: end state and Issues",
     example: 'factory team log --end-state acted --line "reviewed the queue" --issues issue_5301',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'member'],
   },
   'team note': {
     task: 'file',
     line: 'free words in the team record; a note wakes no one',
     example: 'factory team note --text "the mini was quiet tonight"',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'member'],
   },
   'team pause': {
     task: 'wait',
@@ -409,7 +410,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'steer',
     line: 'ask a member or planning for one thing, by a date',
     example: 'factory team refer --to planning --about argo --ask "plan rows" --by 2026-12-08',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'member'],
   },
   'team resume': {
     task: 'steer',
@@ -421,7 +422,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'decide',
     line: 'take a referral (its key from refer)',
     example: 'factory team take --referral ref_0007',
-    index: ['owner', 'orchestrator'],
+    index: ['owner', 'orchestrator', 'member'],
   },
   'door token new': {
     task: 'steer',

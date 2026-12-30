@@ -36,6 +36,19 @@ const LEAD_OUT_OF_INDEX = [
   'plan split',
 ]
 
+/** What a chat reads and files beside its own verbs. */
+const CHAT_READS = [
+  'issue show',
+  'issue list',
+  'issue new',
+  'plan show',
+  'plan list',
+  'read now',
+  'read shipped',
+  'read needs',
+  'read product',
+]
+
 const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member' | 'read' | 'hermes') =>
   listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
 
@@ -122,8 +135,24 @@ describe('factory --help', () => {
     }
   })
 
+  test("a chat's index names the reads and the filing of Issues and plans, in at most 4,000 bytes", async () => {
+    const { out } = await cli(['--help'], { FACTORY_THREAD: '7', FACTORY_SESSION: 'thread-7' })
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    for (const command of CHAT_READS) expect(out).toContain(`\n  ${command} `)
+  })
+
+  test("a member's session reads a member's index by task, in at most 4,000 bytes", async () => {
+    const member = { FACTORY_CALLER: 'member', FACTORY_SESSION: 'team-x' }
+    const { out } = await cli(['--help'], member)
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(4000)
+    expect(callsIn(out).length).toBeGreaterThanOrEqual(25)
+    expect(out).toContain('\n  team log ')
+    expect(out).not.toContain('issue ship')
+    expect((await cli(['issue', '--help'], member)).out).not.toContain('issue ship')
+  })
+
   test('an index with no one-word verb has no empty row for them', async () => {
-    expect((await cli(['--help'], { FACTORY_CALLER: 'member' })).out).not.toMatch(/^ {2}also/m)
+    expect((await cli(['--help'], { FACTORY_CALLER: 'machine' })).out).not.toMatch(/^ {2}also/m)
   })
 
   test("the read caller's index lists the read verbs it may call, in at most 4,000 bytes", async () => {
