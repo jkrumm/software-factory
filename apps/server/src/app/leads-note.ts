@@ -1,4 +1,6 @@
 import { holdsClaim, WAKE_RETRY_MS } from '../domains/capacity/claims.ts'
+import type { Filer } from '@software-factory/contract'
+import { field, type HistoryRecord } from '../domains/leads/history.ts'
 import { movedNote, noteText } from '../domains/leads/note.ts'
 import { leadKey, tabName } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
@@ -64,6 +66,16 @@ type Look =
     }
 
 /**
+ * What a wake's range carries that the lead is not told: a silent or partial note, and what the lead's own session said
+ * (`own`: its key and its Claude session). A wake itself has no filer, so a wait's end is always told.
+ */
+function unheard(record: HistoryRecord, own: readonly (string | null)[]): boolean {
+  if (record.kind === 'noted' && (field(record, 'silent') || field(record, 'partial'))) return true
+  const session = (field(record, 'filer') as Filer | undefined)?.session
+  return session !== undefined && own.includes(session)
+}
+
+/**
  * `note_lead`: the Issue's events from `from` to `version` typed into the lead's terminal, once. The effect's key is the
  * delivery's key, claimed before the typing, so a replay finds it: typed already is done, a turn begun since `sentAt` (the
  * last call that may have reached the lead) is delivered, and a claim with no `sentAt` or no turn since is typed again. A lead mid-turn is asked again until its turn ends (the outbox
@@ -113,10 +125,11 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
         idleSince,
       })
     }
-    const text = noteText(
-      issue,
-      loaded.history.filter((record) => record.version >= from && record.version <= version),
-    )
+    const range = loaded.history.filter((record) => record.version >= from && record.version <= version)
+    const news = range.filter((record) => !unheard(record, [name, view.claudeSession]))
+    // Nothing in the range asks anything of the lead: no turn is spent on it.
+    if (range.length > 0 && news.length === 0) return ok({ done: true })
+    const text = noteText(issue, news)
     const claimedAt = deps.clock.now()
     await leads.claimDelivery({ key: deliveryKey, issueId: issue, attempt, kind: 'note', text, claimedAt })
     const dormant = dormantOf(row, loaded.issue, view.claudeSession)

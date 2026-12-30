@@ -176,6 +176,30 @@ exec "$LAND_REAL_GIT" "$@"
     expect(allowed.code).toBe(0)
   })
 
+  test('a refusal on a red branch names the Issue that fixes it, by the built-in guard and by make merge-guard', async () => {
+    await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]')
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ redBranchFix: 'issue_3' }))
+    const builtIn = await land().done
+    expect(builtIn.code).toBe(1)
+    expect(builtIn.err).toContain('the fix: issue_3')
+    expect(builtIn.err).toContain('factory issue defer issue_7 --attempt 1 --after issue_3')
+
+    await writeFile(join(work, 'Makefile'), 'merge-guard:\n\t@exit 1\n')
+    await git(work, 'add', 'Makefile')
+    await git(work, 'commit', '--quiet', '-m', 'chore: guard')
+    const own = await land().done
+    expect(own.code).toBe(1)
+    expect(own.err).toContain('make merge-guard refused (its reasons are above); the fix: issue_3')
+  })
+
+  test('a refusal on a red branch with no note says where to find the fix', async () => {
+    await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]')
+    await writeFile(join(state, 'issue-show'), JSON.stringify({ redBranchFix: null }))
+    const refused = await land().done
+    expect(refused.err).not.toContain('the fix:')
+    expect(refused.err).toContain('factory issue list --repo')
+  })
+
   test('a red master run no runner took is not counted', async () => {
     await writeFile(
       join(state, 'master-runs'),

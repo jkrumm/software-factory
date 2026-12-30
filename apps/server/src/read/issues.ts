@@ -677,6 +677,7 @@ export async function issueDetails(
   const atOwner = await atOwnerOfIssues(sql, ids)
   const questions = await questionsOfIssues(sql, ids)
   const eventsOf = byIssue(ids, events, (event) => event.issue_id)
+  const redFixes = await redFixesOfIssues(sql, events)
   const proofOf = byIssue(ids, proof, (line) => line.issue_id)
   const decisionsOf = byIssue(ids, decisions, (decision) => decision.issue_id)
   const details = await Promise.all(
@@ -708,6 +709,7 @@ export async function issueDetails(
         },
         triage: triage.get(row.id) ?? [],
         notes: notes.get(row.id) ?? [],
+        redBranchFix: redFixes.get(row.id) ?? null,
         timeline: timelineOf(row.id, own),
         evidence: evidenceOf(proofOf.get(row.id) ?? []),
         asks: asksOf(decisionsOf.get(row.id) ?? []),
@@ -727,6 +729,22 @@ export async function issueDetails(
     }),
   )
   return new Map(details.flatMap((entry) => (entry ? [entry] : [])))
+}
+
+/** Per Issue, the fix of its latest red-branch note (`noted:red-branch:<fix>:<noted>`) that is still open. */
+async function redFixesOfIssues(
+  sql: SQL,
+  events: readonly (SheetRecord & { issue_id: string })[],
+): Promise<Map<string, string>> {
+  const noted = events.flatMap((event) => {
+    const [kind, source, fix] = event.key?.split(':') ?? []
+    return kind === 'noted' && source === 'red-branch' && fix ? [{ issue: event.issue_id, fix }] : []
+  })
+  if (noted.length === 0) return new Map()
+  const open: { id: string }[] = await sql`
+    SELECT id FROM factory.issues WHERE id IN ${sql(noted.map((note) => note.fix))} AND state <> 'closed'`
+  const openIds = new Set(open.map((row) => row.id))
+  return new Map(noted.filter((note) => openIds.has(note.fix)).map((note) => [note.issue, note.fix]))
 }
 
 const timelineOf = (id: string, events: readonly SheetRecord[]): ReadTimelineLine[] =>

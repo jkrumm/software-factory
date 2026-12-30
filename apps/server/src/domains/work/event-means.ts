@@ -18,7 +18,7 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   named:
     "The short name pages show (`short`) was set or changed (`issue name`, a plan row's `name:`); no lead hears it and no state moves; a closed Issue refuses it",
   noted:
-    'An amend or a note is recorded and typed to the lead; while it waits, when the wait ends. A note that every alert is up again (`recovered`) is recorded and typed to no watching lead, whose Watch reads the alerts; one that only some are (`partial`) is typed to no working or watching lead',
+    'An amend or a note is recorded and typed to the lead; while it waits, when the wait ends. A note that asks nothing of a lead at work is typed to no working or watching lead: that every alert, or only some, is up again (`recovered`, `partial`), or a `silent` one, such as the red default branch, whose fix `factory land` names when its merge guard refuses. A lead is never typed its own note',
   amended:
     'What the Issue was filed with changed (`issue amend`): the whole facts and the free text as they stand, each changed key with its new text, the reason and the filer; the earlier text stays in the log. A brief built afterwards quotes the latest only; a working or watching lead hears the changed keys as a note, a waiting one when the wait ends. The state does not move; one that changes nothing is ignored, a closed Issue refuses it. `steward` is the one key a caller inside the server writes (`amendStewardKey`), shown apart; a filer may only remove it',
   ask_refused:

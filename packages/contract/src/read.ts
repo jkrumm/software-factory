@@ -439,6 +439,8 @@ export const ReadIssueDetail = ReadIssueCard.extend({
   triage: z.array(ReadTriageLine),
   /** the owner's notes to the lead, oldest first */
   notes: z.array(ReadNoteLine),
+  /** the open Issue fixing the red default branch this Issue's lead was noted of, the latest; `factory land` names it */
+  redBranchFix: z.string().nullable().default(null),
   timeline: z.array(ReadTimelineLine),
   evidence: z.array(ReadEvidenceLine),
   asks: z.array(ReadAskLine),

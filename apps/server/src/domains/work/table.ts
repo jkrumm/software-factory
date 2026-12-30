@@ -218,20 +218,18 @@ const seatTaken = (ctx: Ctx<'seated'>): Cell =>
     `it is ${ctx.issue.state} (attempt ${ctx.issue.attempt}): the seat is set only while it is settling or queued; ${show(ctx.issue)} names the seat it runs on`,
   )
 
-const noteWorking = (ctx: Ctx<'noted'>): Cell => ({
-  to: 'working',
-  effects: ctx.event.payload.partial
-    ? []
-    : [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
-})
-/** A shipped Issue's lead has no turn to take on a recovery: its Watch reads the alerts. */
-const noteWatching = (ctx: Ctx<'noted'>): Cell => ({
-  to: 'watching',
-  effects:
-    ctx.event.payload.recovered || ctx.event.payload.partial
-      ? []
-      : [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
-})
+/** A note that asks nothing of a lead at work is typed to none: silent, or an alert reading up again. */
+const heard =
+  (to: 'working' | 'watching') =>
+  (ctx: Ctx<'noted'>): Cell => ({
+    to,
+    effects:
+      ctx.event.payload.silent || ctx.event.payload.recovered || ctx.event.payload.partial
+        ? []
+        : [noteLead(ctx.issue.id, ctx.issue.attempt, next(ctx.issue), next(ctx.issue))],
+  })
+const noteWorking = heard('working')
+const noteWatching = heard('watching')
 
 /** An amend that leaves every fact as it was is no event of the Issue's. */
 const changing =
