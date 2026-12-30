@@ -25,6 +25,7 @@ import {
 } from '../domains/leads/light.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
+import { senderOf } from '../domains/leads/note.ts'
 import {
   type BriefSignal,
   type BriefReport,
@@ -140,13 +141,12 @@ function notesBefore(history: readonly AppliedRecord[], attempt: number, replace
     .map((record) => ({
       at: record.at,
       text: String((record.payload as { text?: unknown }).text ?? ''),
-      // the orchestrator and Hermes are the owner's delegates: their steer has the owner's budget in the brief
-      fromOwner: record.actor === 'owner' || record.actor === 'orchestrator' || record.actor === 'owner:hermes',
+      sender: senderOf(record),
     }))
   // Each kind has its own budget: a run of alert repeats must not push the owner's steer out of the brief.
-  const owner = fitNotes(notes.filter((note) => note.fromOwner))
-  const others = fitNotes(notes.filter((note) => !note.fromOwner))
-  return { shown: [...owner.shown, ...others.shown], more: owner.more + others.more }
+  const binding = fitNotes(notes.filter((note) => note.sender !== 'data'))
+  const others = fitNotes(notes.filter((note) => note.sender === 'data'))
+  return { shown: [...binding.shown, ...others.shown], more: binding.more + others.more }
 }
 
 /**

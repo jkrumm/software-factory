@@ -1,8 +1,10 @@
 title: "A lead sees whether a note is his own words or a session steering it"
 repo: software-factory
 lane: spine
-after: [in-lead-ship, in-note-noise]
+after: [ in-lead-ship, in-note-noise ]
 prio: 7
+issue: 13287
+outcome: done
 facts:
   why: |-
     Every note of the owner's token, of the orchestrator and of Hermes reaches a lead as "a note from the owner". In three days 91 were a supervising session's and 26 were his. A lead that must weigh two notes cannot tell which he wrote. Both bind; only the name is wrong.

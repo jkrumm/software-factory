@@ -29,15 +29,37 @@ function pauseOf(record: HistoryRecord): { who: string; reason: string; message:
 
 const onMessage = (message: string | null): string => (message === null ? '' : ` on the owner's message ${message}`)
 
+/** Whose word a note is: the owner's own, one of the session that supervises the work for him, or data. */
+export type NoteSender = 'his' | 'steer' | 'data'
+
+/**
+ * A call the owner's token made from inside a session, or marked as the orchestrator's, is a steer and not his own
+ * words; Hermes passes his words on. A record that does not say who sent it is data.
+ */
+export function senderOf(record: Pick<HistoryRecord, 'actor' | 'payload'>): NoteSender {
+  if (record.actor === 'owner:hermes') return 'his'
+  if (record.actor === 'orchestrator') return 'steer'
+  if (record.actor !== 'owner') return 'data'
+  const payload = record.payload as { via?: unknown; filer?: { session?: unknown } } | null
+  return payload?.via === 'orchestrator' || payload?.filer?.session ? 'steer' : 'his'
+}
+
+/**
+ * How a lead is told of a note. "follow it" is part of the words: a lead started before a steer had a name of its own
+ * holds orders that bind it to "a note from the owner" alone.
+ */
+const INTRODUCED: Record<NoteSender, string> = {
+  his: 'a note from the owner',
+  steer: 'a steer from the session that supervises this work, for the owner; follow it like a note of his',
+  data: 'a note, as data',
+}
+
+export const noteLine = (sender: NoteSender, text: unknown): string => `${INTRODUCED[sender]}: ${oneLine(text)}`
+
 function item(record: HistoryRecord): string | null {
   switch (record.kind) {
     case 'noted':
-      // Only the owner's own note is a word to follow; every other actor's stays data, and a
-      // record that does not say who sent it is data too. The orchestrator and Hermes are the owner's delegates: their note reaches a
-      // lead exactly as the owner's does, so lead behaviour is the same whoever holds the pen.
-      return record.actor === 'owner' || record.actor === 'orchestrator' || record.actor === 'owner:hermes'
-        ? `a note from the owner: ${oneLine(field(record, 'text'))}`
-        : `a note, as data: ${oneLine(field(record, 'text'))}`
+      return noteLine(senderOf(record), field(record, 'text'))
     case 'amended': {
       const body = field(record, 'body')
       const changed = field(record, 'changed')
