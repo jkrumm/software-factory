@@ -17,23 +17,13 @@ import { ageShort } from './age.ts'
 import { numberOf } from './flow.ts'
 import { endsWords, nextWords } from './queue.ts'
 import { capital } from './standing.ts'
-import { WHY_WORDS, type WorkRow } from './work.ts'
 
 /**
  * Work as one list: the changes in the order of their stations, with what cannot start yet beside them. Pure, over
- * `GET /v1/at-work`, `/v1/queue`, Yours and what closed in the last day; nothing here fetches or draws.
+ * `GET /v1/at-work`, `/v1/queue` and Yours; nothing here fetches or draws.
  */
 
-export const STATIONS = [
-  'stuck',
-  'asks',
-  ...AT_WORK_STATIONS,
-  'proving',
-  'can_start',
-  'cannot',
-  'aside',
-  'closed',
-] as const
+export const STATIONS = ['stuck', 'asks', ...AT_WORK_STATIONS, 'proving', 'can_start', 'cannot', 'aside'] as const
 export type Station = (typeof STATIONS)[number]
 
 export const STATION_LABELS: Record<Station, string> = {
@@ -49,7 +39,6 @@ export const STATION_LABELS: Record<Station, string> = {
   can_start: capital(NOW_WORDS.canStart.word),
   cannot: capital(NOW_WORDS.cannotYet.word),
   aside: capital(NOW_WORDS.setAside.word),
-  closed: 'Closed in the last day',
 }
 
 export const CAUSES = ['can_start', ...WAIT_CAUSE_KINDS] as const
@@ -88,30 +77,6 @@ export interface WorkItem {
   matter: string | null
   /** of a change that cannot start: the thing it waits for, as the head of its run of rows */
   after: { key: string; label: string } | null
-}
-
-/** What closed, from the flow's rows: each named by its product, not its repo, so a product filter keeps it. */
-export function closedItems(rows: readonly WorkRow[], productOf: (repo: string) => string): ClosedRow[] {
-  return rows
-    .filter((row) => row.state === 'closed')
-    .map((row) => ({
-      id: row.id,
-      number: row.number,
-      title: row.title,
-      product: productOf(row.project),
-      since: row.since,
-      why: row.reason ? (WHY_WORDS[row.reason] ?? '') : '',
-    }))
-}
-
-/** A closed change of the last day, as `lib/work.ts` reads it off the flow. */
-export interface ClosedRow {
-  id: string
-  number: number
-  title: string
-  product: string
-  since: string
-  why: string
 }
 
 const seatWords = (seat: LeadSeat | null): string => (seat ? `${capital(seat.tier)}, ${seat.effort}` : '')
@@ -187,11 +152,10 @@ export interface WorkReads {
   work: AtWork | undefined
   queue: QueueListModel | undefined
   matters: readonly Matter[]
-  closed: readonly ClosedRow[]
 }
 
 /** Every row of Work, each in the order its station keeps: the longest first, the queue in the factory's own. */
-export function workItems({ work, queue, matters, closed }: WorkReads, clock: number): WorkItem[] {
+export function workItems({ work, queue, matters }: WorkReads, clock: number): WorkItem[] {
   // ages count up to now, and never from before the answer
   const now = work ? Math.max(clock, Date.parse(work.at)) : clock
   const entries = queue?.entries ?? []
@@ -246,18 +210,6 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
     ...marked.filter((row) => row.stuck),
     ...inMatterOrder,
     ...marked.filter((row) => !row.stuck && !row.asks),
-    ...closed.map((row): Row => ({
-      ...base,
-      id: row.id,
-      number: row.number,
-      title: row.title,
-      product: row.product,
-      station: 'closed',
-      detail: row.why,
-      value: minutes(row.since, now),
-      matter: null,
-      after: null,
-    })),
   ]
   return rows.map((row) => ({ ...row, heads: headsOf(row) }))
 }

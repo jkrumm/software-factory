@@ -70,6 +70,7 @@ import {
 } from './plain-forms.ts'
 import {
   artifactShowPlain,
+  endedPlain,
   errandListPlain,
   leadLivePlain,
   nowPlain,
@@ -393,6 +394,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.now': { plain: nowPlain },
   'read.test-failures': { plain: testFailuresPlain },
   'read.at-work': { plain: atWorkPlain },
+  'read.ended': { plain: endedPlain },
   'read.product': { plain: productPlain },
   'read.product-places': { plain: productPlacesPlain },
   'thread.list': { plain: threadListPlain },

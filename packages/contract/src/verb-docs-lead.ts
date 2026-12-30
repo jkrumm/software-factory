@@ -658,6 +658,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read done --format plain',
     index: ['read', 'hermes'],
   },
+  'read ended': {
+    task: 'read',
+    line: 'agents that ended in the last 24 hours',
+    example: 'factory read ended --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'read way': {
     task: 'read',
     line: 'how long a change takes until it is live',

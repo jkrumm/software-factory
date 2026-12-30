@@ -33,6 +33,7 @@ export const PACE_MS: Readonly<Record<string, number>> = {
   changes: HISTORY_MS,
   'thread-results': LIST_MS,
   product: LIST_MS,
+  ended: LIST_MS,
   products: HISTORY_MS,
   'flow-shipped': LIST_MS,
 }
@@ -283,6 +284,7 @@ const BY_ROOT: Record<string, RootRule> = {
   'standing-agent': on('issue', 'agent'),
   team: on('agent', 'issue'),
   shipped: on('issue'),
+  ended: on('issue'),
   'flow-shipped': on('issue'),
   'thread-results': on('issue'),
   'products-live': on('issue', 'plan'),

@@ -39,6 +39,7 @@ import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
 import { type DoneDeps, doneRoutes } from './read-done.ts'
+import { type EndedDeps, endedRoutes } from './read-ended.ts'
 import { type ShippedDeps, shippedRoutes } from './read-shipped.ts'
 import { type LookAtDeps, lookAtRoutes } from './read-look-at.ts'
 import { type ProductsDeps, productsRoutes } from './read-products.ts'
@@ -112,6 +113,8 @@ export interface ApiDeps {
   team?: TeamApi
   /** what was done in a fixed window, `GET /v1/done`; unbound, the route answers 503 */
   done?: DoneDeps
+  /** the agents that ended, `GET /v1/ended`; unbound, the route answers 503 */
+  ended?: EndedDeps
   /** the list of what shipped, `GET /v1/shipped`; unbound, the route answers 503 */
   shipped?: ShippedDeps
   /** `GET /v1/look-at` and `POST /v1/looked`; unbound, the routes answer 503 */
@@ -207,6 +210,7 @@ export function createApp(deps: ApiDeps) {
   // the day's reads in one plugin: the chain below is as long as Elysia's types can follow
   const dayReads = new Elysia()
     .use(doneRoutes(deps.done))
+    .use(endedRoutes(deps.ended))
     .use(shippedRoutes(deps.shipped))
     .use(lookAtRoutes(deps.lookAt))
     .use(productsRoutes(deps.products))

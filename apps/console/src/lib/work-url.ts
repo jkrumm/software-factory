@@ -37,8 +37,8 @@ export function shortFilterParams<S>(codec: Codec<S>): Codec<S> {
   }
 }
 
-/** Work filtered to one project, what a project's page links for its Issues; `done` lists what closed. */
-export const projectWorkSearch = (project: string, tab?: 'done') => (tab ? { station: 'closed', project } : { project })
+/** Work filtered to one project, what a project's page links for its Issues. */
+export const projectWorkSearch = (project: string) => ({ project })
 
 // an agent whose station is not known is at work too
 export const AT_STATIONS = 'building,checking,reviewing,landing,going_live,unknown'

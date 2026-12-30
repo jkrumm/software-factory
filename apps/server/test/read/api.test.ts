@@ -439,7 +439,7 @@ describe('the live sessions list', () => {
     await lead(302, { tried: 3, events: [started(3), ['session_ended', 2]] })
     // ended and started again without a source, at the same instant: the order of arrival decides
     await lead(303, { tried: 3, events: [started(3), ['session_ended', 2], ['session_started', 2]] })
-    // started two days ago and still running, its Issue just closed
+    // closed mid-turn, so no end was reported: a closed change has no agent at work
     await lead(304, { tried: 48, closed: 1, events: [started(48)] })
     // an old one of a closed Issue that never got its end
     await lead(305, { tried: 72, closed: 48, events: [started(72)] })
@@ -451,7 +451,7 @@ describe('the live sessions list', () => {
       events: [started(3), ['session_ended', 2], ['session_started', 1, { source: 'compact' }]],
     })
 
-    const live = ['lead-1-1', 'lead-2-1', 'lead-301-1', 'lead-303-1', 'lead-304-1', 'lead-306-1']
+    const live = ['lead-1-1', 'lead-2-1', 'lead-301-1', 'lead-303-1', 'lead-306-1']
     // the limit is exactly their number: what is not live is left out before it, or it would push a live one off the page
     const page = await json(`/v1/sessions?live=1&limit=${live.length}`)
     expect(page.body.sessions.map((s: { id: string }) => s.id).sort()).toEqual(live)

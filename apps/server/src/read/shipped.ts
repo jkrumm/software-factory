@@ -142,6 +142,7 @@ const Dropped = z.object({
   repo: z.string(),
   at: z.date(),
   reason: z.string().nullable(),
+  led: z.boolean(),
 })
 /** A bound past every stored instant, for a window with no end. */
 const NO_END = new Date('9999-01-01T00:00:00Z')
@@ -274,12 +275,14 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
 
   const found: unknown[] = await sql`
     SELECT i.id, i.repo, i.closed_at AS at,
+      EXISTS (SELECT 1 FROM factory.lead_attempts a WHERE a.issue_id = i.id) AS led,
       (SELECT e.payload->>'reason' FROM factory.issue_events e
         WHERE e.issue_id = i.id AND e.result = 'applied' AND e.to_state = 'closed'
         ORDER BY e.version DESC LIMIT 1) AS reason
     FROM factory.issues i
     WHERE i.state = 'closed' AND i.outcome = 'dropped' AND i.closed_at >= ${from} AND i.closed_at < ${to ?? NO_END}`
   let droppedWork = 0
+  let droppedUnled = 0
   const droppedOf: Change[] = []
   const why = new Map<string, string>()
   for (const raw of found) {
@@ -288,10 +291,13 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     const project = rows.projectName(issue.repo)
     if (row === null || project === undefined) continue
     if (row === '') {
-      if (product === undefined) droppedWork++
+      if (product !== undefined) continue
+      droppedWork++
+      if (!issue.led) droppedUnled++
       continue
     }
     if (product !== undefined && row !== product) continue
+    if (!issue.led) droppedUnled++
     droppedOf.push({ id: issue.id, at: issue.at.getTime(), product: row, project, group: 'notSaid', pictured: 0 })
     if (issue.reason) why.set(issue.id, plain(issue.reason, RESULT_MAX))
   }
@@ -355,6 +361,7 @@ export async function readShipped(sql: SQL, options: ShippedOptions): Promise<Sh
     unchecked,
     dropped: droppedOf.length + droppedWork,
     droppedWork,
+    droppedUnled,
     products: [...products].sort((a, b) => a.localeCompare(b, 'en')),
     lines: await linesOf(sql, page, showOf, nameOf, options.keptPicture, drops ? why : undefined),
     next: last && listed.length > page.length ? cursorOf(last) : null,

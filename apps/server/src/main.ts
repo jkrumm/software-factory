@@ -1127,6 +1127,7 @@ async function serve(booted: Booted): Promise<void> {
       seatTable,
     },
     done: { sql, projectGroupsFile: settings.projectGroupsFile },
+    ended: { sql },
     shipped: { sql, keptPicture: (name) => pictures.has(name) },
     lookAt: { sql, keptPicture: (name) => pictures.has(name) },
     products: { sql },

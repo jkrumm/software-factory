@@ -189,6 +189,8 @@ test('outcome=dropped lists the dropped changes with why, as many as the count b
   const model = await shipped({ outcome: 'dropped', window: '24h' })
   expect(model.lines).toHaveLength(model.dropped - model.droppedWork)
   expect(model.droppedWork).toBe(1)
+  // none had a lead, so the Ended page would list none
+  expect(model.droppedUnled).toBe(model.dropped)
   expect(model.lines.find((line) => line.issue === gone)).toMatchObject({ line: 'Gone on master', seenBy: null })
   expect(JSON.stringify(model)).not.toContain('secret')
   expect((await shipped()).counts).toEqual(model.counts)

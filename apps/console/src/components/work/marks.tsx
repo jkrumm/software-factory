@@ -29,5 +29,7 @@ export const SIGNS: Record<Station, ReturnType<typeof mark>> = {
   can_start: mark('ready'),
   cannot: mark('blocked'),
   aside: mark('blocked'),
-  closed: mark('shipped'),
 }
+
+/** A change that shipped: the grey square, on the Ended page. */
+export const SHIPPED_SIGN = mark('shipped')
