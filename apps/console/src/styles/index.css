@@ -295,39 +295,6 @@
   background-color: var(--basalt-console-s2);
 }
 
-/* A change to the machine by its verdict, on the clock and on its page: green worked, red worse, grey no effect and taken
-   back, an outline waiting for proof, a hatched one never measured. */
-@utility verdict-worked {
-  /* a thick ring: told from "waiting" (a thin dashed one) without the hue */
-  border-width: 2px;
-  border-color: var(--basalt-good);
-  color: var(--basalt-good);
-}
-@utility verdict-worse {
-  /* a thick ring and a fill: told from "worked" (no fill) and "no effect" (no ring) without the hue */
-  border-width: 2px;
-  border-color: var(--basalt-bad);
-  background-color: color-mix(in srgb, var(--basalt-bad) 28%, transparent);
-  color: var(--basalt-ink);
-}
-@utility verdict-quiet {
-  border-color: transparent;
-  background-color: color-mix(in srgb, var(--basalt-ink-muted) 40%, transparent);
-  color: var(--basalt-ink);
-}
-@utility verdict-waiting {
-  border-style: dashed;
-  border-color: var(--basalt-ink-muted);
-}
-@utility verdict-unmeasured {
-  border-color: var(--basalt-ink-muted);
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--basalt-ink-muted) 22%, transparent) 0 1.5px,
-    transparent 1.5px 5px
-  );
-}
-
 /* A thumb opens an artifact's folded blocks and writes its general comment (ov-fit-tablet). */
 @media (pointer: coarse) {
   .artifact-prose summary,
@@ -402,7 +369,23 @@
   background-color: var(--basalt-limit-rest);
 }
 
-/* the band ends at the present: the room of the hours ahead, as a share of the plot right of the gutter */
-@utility band-ahead {
-  padding-right: calc((100% - var(--gutter)) * var(--ahead));
+/* a change that shipped falls into this hour's bar once; with reduced motion the bar only grows */
+@keyframes overview-fall {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 var(--fall);
+  }
+}
+
+@utility overview-fall {
+  left: var(--fall-x);
+  /* 320 ms: four fifths of the slow step, which is 0 where motion is reduced */
+  animation: overview-fall calc(var(--basalt-dur-slow) * 0.8) var(--basalt-ease-enter) 1 forwards;
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
 }

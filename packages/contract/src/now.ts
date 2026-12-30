@@ -343,6 +343,11 @@ export const NowModel = z
         /** the means over `from` to `to` */
         atWork: z.number().min(0),
         queued: z.number().min(0),
+        /**
+         * The usual day: the median of the same hour over the seven days before, of ships and of the agents at work. Only
+         * the hourly window has it; absent from an older server.
+         */
+        usual: z.strictObject({ shipped: z.number().min(0), atWork: z.number().min(0) }).optional(),
       }),
     ),
     /** "The week": given for `window=7d` and after an absence of `NOW_WEEK_AWAY_MS`; null: not read */

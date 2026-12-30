@@ -2,18 +2,18 @@ import type { LimitHourView } from '@software-factory/contract'
 import { ArrowRightIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
-import { BandStrip, type BandStripSeries } from 'basalt-ui/charts'
-import { cn, vars } from 'basalt-ui/core/cn'
+import { CartesianChart, rect, text } from 'basalt-ui/charts'
+import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
+import { alpha, BASALT } from 'basalt-ui/tokens'
 import { useMemo } from 'react'
-import tokens from '@/basalt.tokens'
+import type tokens from '@/basalt.tokens'
 import { SERIES } from '@/components/kit/series'
 import { Part } from '@/components/overview/part'
 import {
   type Band,
   BAND_LABELS,
-  BAND_STATES,
   type BandBucket,
   type BandState,
   bandOf,
@@ -25,20 +25,19 @@ import {
   proofLines,
   stateWords,
   stretchAt,
+  stretches,
 } from '@/lib/band'
 import { bottleneckFilters, overviewFilters } from '@/lib/filters'
 import { bucketName, type Clock as ClockModel, hourName } from '@/lib/now'
 import { type Reading, tickWords } from '@/lib/sealed'
 
-const HEIGHT = 32
+/** The pane's height: a 16 px lane with its name over it. */
+const HEIGHT = 40
 
-function statesOf(absentLabel: string): (BandStripSeries<BandBucket> & { key: BandState })[] {
-  const format = (bucket: BandBucket) => bucket.words
-  return BAND_STATES.map((key) => {
-    if (key === 'none') return { key, label: absentLabel, color: SERIES.blank, format }
-    return { key, ...BAND_LABELS[key], color: tokens.series.limit[LIMIT_HUES[key]], format }
-  })
-}
+const hueOf = (state: Exclude<BandState, 'none'>): string => `var(--basalt-limit-${LIMIT_HUES[state]})`
+const tintOf = (color: string): string => `color-mix(in srgb, ${color} 30%, transparent)`
+/** A letter of the words in a stretch is about this wide, px. */
+const LETTER_PX = 6.5
 
 interface BandProps {
   clock: ClockModel
@@ -46,50 +45,139 @@ interface BandProps {
   /** the cursor shared with the panes of the clock */
   cursor: string
   gutter: number
+  /** the lane is named in the column left of the plot, else above it */
+  beside: boolean
   /** false: the stretches open nothing */
   open: boolean
 }
 
-function Strip({ band, clock, cursor, gutter, open }: Omit<BandProps, 'limits'> & { band: Band }) {
+interface Piece {
+  x1: Date
+  x2: Date
+  y1: number
+  y2: number
+  fill: string
+}
+
+/** One stretch: its tint and solid foot, or two halves with a solid edge each; an hour nobody judged is an empty track. */
+function piecesOf(run: BandBucket[]): Piece[] {
+  const [first] = run
+  const last = run.at(-1)
+  if (!first || !last) return []
+  const at = { x1: first.from, x2: last.to }
+  if (first.state === 'none') return [{ ...at, y1: 0, y2: 1, fill: alpha(BASALT.inkMuted, 0.08) }]
+  const color = hueOf(first.state)
+  if (first.second === null || first.second === 'none')
+    return [
+      { ...at, y1: 0, y2: 1, fill: tintOf(color) },
+      { ...at, y1: 0, y2: 0.2, fill: color },
+    ]
+  const other = hueOf(first.second)
+  return [
+    { ...at, y1: 0.5, y2: 1, fill: tintOf(color) },
+    { ...at, y1: 0.85, y2: 1, fill: color },
+    { ...at, y1: 0, y2: 0.5, fill: tintOf(other) },
+    { ...at, y1: 0, y2: 0.15, fill: other },
+  ]
+}
+
+const hoursOf = (run: BandBucket[]): number => run.reduce((sum, bucket) => sum + bucket.hours.length, 0)
+
+/** The words of a stretch, the longest that fits its width; empty: none. A stretch of two causes says neither. */
+function wordsIn(run: BandBucket[], width: number): string {
+  const [first] = run
+  if (!first || first.state === 'none' || first.second !== null) return ''
+  const hours = hoursOf(run)
+  const { label, short } = BAND_LABELS[first.state]
+  const fits = [hours > 1 ? `${label}, ${hours} h` : label, label, short]
+  return fits.find((words) => words.length * LETTER_PX + 8 <= width) ?? ''
+}
+
+function Strip({ band, clock, cursor, gutter, beside, open }: Omit<BandProps, 'limits'> & { band: Band }) {
   const [stretch, setStretch] = useControl(overviewFilters.field.stretch)
-  const states = useMemo(() => statesOf(band.absentLabel), [band.absentLabel])
-  const selected = open ? band.buckets.find((bucket) => bucket.key === stretch) : undefined
-  // the strip paints its buckets evenly across its box, so the box ends where the hours do, not where the axis does
-  // the last bucket's end, not the present: an old reading has no bucket for the hours since
-  const until = clock.points.at(-1)?.to ?? clock.present
-  const ahead = (+clock.end - +until) / (+clock.end - +clock.start)
+  const runs = useMemo(() => stretches(band), [band])
+  const selected = open ? (band.buckets.find((bucket) => bucket.key === stretch) ?? null) : null
   return (
-    <div
-      data-testid="overview-band"
-      className="band-ahead"
-      style={vars({ '--gutter': `${gutter}px`, '--ahead': `${ahead}` })}
-    >
-      <BandStrip
+    <div data-testid="overview-band">
+      <CartesianChart
         label="What limited each hour"
+        height={HEIGHT}
         data={band.buckets}
         x={{
           value: (bucket) => bucket.from,
-          domain: [clock.start, until],
+          end: (bucket) => bucket.to,
+          domain: [clock.start, clock.end],
           format: (x) => {
             const bucket = band.buckets.find((candidate) => +candidate.from === +x)
             return bucket ? bucketName(bucket, clock.bucket) : tickWords(new Date(+x), clock.bucket)
           },
           ticks: [],
         }}
-        y={{ gutter }}
-        height={HEIGHT}
-        states={states}
-        getBand={(bucket) => ({ state: bucket.state })}
-        absentState="none"
-        absent="hatched"
-        labels
-        legend={false}
+        // beside the plot the lane is named in the name column, else above the plot
+        y={{
+          ...(beside ? {} : { title: 'Held back by' }),
+          gutter,
+          domain: [0, 1],
+          ticks: [],
+          format: () => '',
+        }}
+        series={[
+          {
+            mark: 'custom',
+            key: 'held',
+            label: 'Held back by',
+            legend: false,
+            swatch: 'band',
+            color: SERIES.blank,
+            y: () => 1,
+            format: (_value, bucket) => bucket.words,
+            draw: ({ plot }) => {
+              const labels = runs.flatMap((run) => {
+                const [first] = run
+                const last = run.at(-1)
+                if (!first || !last) return []
+                const left = plot.x(first.from)
+                const right = plot.x(last.to)
+                if (left === null || right === null) return []
+                const words = wordsIn(run, right - left)
+                return words === '' ? [] : [{ at: first.from, words }]
+              })
+              // a mark takes one fill, so the pieces are drawn a color at a time
+              const pieces = Map.groupBy(runs.flatMap(piecesOf), (piece) => piece.fill)
+              return [
+                ...[...pieces].map(([fill, same]) =>
+                  rect(same, {
+                    x1: (piece) => piece.x1,
+                    x2: (piece) => piece.x2,
+                    y1: (piece) => piece.y1,
+                    y2: (piece) => piece.y2,
+                    fill,
+                  }),
+                ),
+                text(labels, {
+                  x: (label) => label.at,
+                  y: () => 0.6,
+                  text: (label) => label.words,
+                  anchor: 'start',
+                  dx: 4,
+                  fill: BASALT.ink,
+                  fontSize: BASALT.text.micro,
+                }),
+              ]
+            },
+          },
+        ]}
+        naming="legend"
         cursor={cursor}
+        // the lane's words stand in a box beside the pointer: a label on the mark would lie over the word of a stretch
         {...(open
           ? {
               selection: {
-                selected: selected ? { first: selected, last: selected } : null,
-                onSelect: (picked: { first: BandBucket } | null) => setStretch(picked?.first.key ?? ''),
+                selected,
+                onSelect: (picked: BandBucket | null | undefined) => {
+                  const run = picked ? runs.find((one) => one.includes(picked)) : undefined
+                  setStretch(run?.[0]?.key ?? '')
+                },
               },
             }
           : {})}
@@ -98,7 +186,7 @@ function Strip({ band, clock, cursor, gutter, open }: Omit<BandProps, 'limits'> 
   )
 }
 
-/** The band under the bars: what held each bucket back. Absent until the first hour has a verdict. */
+/** The lane under the bars: what held each bucket back. Absent until the first hour has a verdict. */
 export function BandPane({ limits, ...props }: BandProps) {
   return (
     <Part name="band" reading={limits} height={HEIGHT}>

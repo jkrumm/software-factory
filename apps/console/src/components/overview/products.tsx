@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { planPage } from '@/lib/plan-page'
 import { MiniBars, type FocusScope } from 'basalt-ui/charts'
-import { cn, vars } from 'basalt-ui/core/cn'
+import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { DividedItem, DividedList } from 'basalt-ui/page'
+import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { useState } from 'react'
-import { InfoHint } from '@/components/kit/info-hint'
 import { OldStamp, Part } from '@/components/overview/part'
 import { AskAbout } from '@/components/talk/ask-about'
 import { bucketName, type ClockPoint } from '@/lib/now'
@@ -22,16 +22,12 @@ import { NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
  * It holds a name and, at its right end, the room of a product's chat control.
  */
 export const NAME_WIDTH = 160
-/**
- * What stands right of the bars, where the clock ends: lasts and three figures (`w-24 w-9 w-13 w-13`), and on a wide
- * container its own limit (`w-28`), which else stands under the name.
- */
-export const TRAIL_ROOM = 'pr-59 @wide:pr-87'
+/** What stands right of the bars, where the clock ends: three figures (`w-9 w-13 w-13`). */
 /** The same room as a width, for what stands in it beside the clock. */
-export const TRAIL_WIDTH = 'w-59 @wide:w-87'
+export const TRAIL_WIDTH = 'w-35'
 
-/** The outline of 48 hours in px. */
-const LASTS_PX = 48
+/** The shared cursor of the clock's panes, so one line runs through them and the rows. */
+export const CURSOR = 'overview-clock'
 const ROW = 'relative flex min-h-7 min-w-0 items-center pointer-coarse:min-h-11'
 const NAME = 'min-w-0 truncate pr-2'
 const nameWidth = (phone: boolean): string => (phone ? 'flex-1' : 'w-40 shrink-0')
@@ -46,16 +42,26 @@ interface ListProps {
   plans: Reading<Record<string, PlanLine[]>>
 }
 
-function Bars({ row, table, scope }: { row: ProductRow } & Pick<ListProps, 'table' | 'scope'>) {
+/** The clock's step: one bucket. */
+const STEP_MS = { hour: 3_600_000, '3h': 3 * 3_600_000, day: 24 * 3_600_000 } as const
+
+function Bars({
+  row,
+  table,
+  scope,
+}: { row: Pick<ProductRow, 'name' | 'bars' | 'day'> } & Pick<ListProps, 'table' | 'scope'>) {
   return (
     // above the row's link, so an hour can be pointed at
     <div data-column="bars" className="relative z-1 min-w-0 flex-1">
       <MiniBars
-        points={[
-          ...table.points.map((point, i) => ({ value: row.bars[i] ?? 0, label: bucketName(point, table.bucket) })),
-          // an old reading ends before the axis does
-          ...Array.from({ length: table.gaps }, () => ({ value: null, label: 'not known' })),
-        ]}
+        points={table.points.map((point, i) => ({
+          value: row.bars[i] ?? 0,
+          at: point.from,
+          label: bucketName(point, table.bucket),
+        }))}
+        x={{ domain: table.domain, step: STEP_MS[table.bucket] }}
+        y={{ gutter: 0, gutterEnd: 0 }}
+        cursor={CURSOR}
         max={table.most}
         height={20}
         highlight={-1}
@@ -67,33 +73,14 @@ function Bars({ row, table, scope }: { row: ProductRow } & Pick<ListProps, 'tabl
   )
 }
 
-function Lasts({ lasts }: Pick<ProductRow, 'lasts'>) {
-  return (
-    <div data-column="lasts" className="flex w-24 shrink-0 items-center gap-1 pl-1">
-      {/* a pixel an hour, its figure right after it */}
-      {lasts.share === null ? null : (
-        <span
-          aria-hidden
-          className="block h-2 w-(--lasts) min-w-2 shrink-0 rounded-full border border-muted-foreground"
-          style={vars({ '--lasts': `${lasts.share * LASTS_PX}px` })}
-        />
-      )}
-      <span className="truncate text-xs text-muted-foreground tabular-nums">
-        {lasts.words ? <span className="sr-only">Lasts </span> : null}
-        {lasts.words}
-      </span>
-    </div>
-  )
-}
-
 function Figures({
   day,
   atWork,
   queued,
   listed,
   hours,
-}: Pick<ProductRow, 'day' | 'atWork' | 'queued'> &
-  Pick<ProductsTable, 'hours'> & {
+  note = '',
+}: Pick<ProductRow, 'day' | 'atWork' | 'queued'> & { note?: string } & Pick<ProductsTable, 'hours'> & {
     /** the product whose count opens the list it counted */
     listed?: string
   }) {
@@ -125,8 +112,16 @@ function Figures({
         <span className="sr-only"> {NOW_WORDS.atWork.word}</span>
       </div>
       <div data-column="queued" className="w-13 shrink-0 text-right text-muted-foreground tabular-nums">
-        {queued}
+        {note === '' ? (
+          queued
+        ) : (
+          // above the row's link, so the pointer reaches it
+          <Tooltip label={note}>
+            <span className="relative z-1 inline-block min-h-6 min-w-6 content-center">{queued}</span>
+          </Tooltip>
+        )}
         <span className="sr-only"> {NOW_WORDS.queued.word}</span>
+        {note === '' ? null : <span className="sr-only">. {note}</span>}
       </div>
     </>
   )
@@ -151,9 +146,6 @@ function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & L
           ) : (
             <span className="text-muted-foreground">{row.name}</span>
           )}
-          {row.own ? (
-            <span className="block truncate text-xs text-muted-foreground @wide:hidden">{row.own}</span>
-          ) : null}
         </div>
         {/* at the end of the name's cell, off the bars so each stays pointable; with a mouse only under the pointer and by keyboard */}
         {project ? (
@@ -171,28 +163,22 @@ function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & L
             </span>
           </span>
         ) : null}
-        {phone ? null : (
-          <>
-            <Bars row={row} table={table} scope={scope} />
-            <Lasts lasts={row.lasts} />
-          </>
-        )}
+        {phone ? null : <Bars row={row} table={table} scope={scope} />}
         <Figures
           day={row.day}
           atWork={row.atWork}
           queued={row.queued}
+          note={row.note}
           hours={table.hours}
           {...(project ? { listed: row.name } : {})}
         />
-        {phone ? null : (
-          <div
-            data-column="own"
-            className="hidden w-28 shrink-0 truncate pl-3 text-xs text-muted-foreground @wide:block"
-          >
-            {row.own}
-          </div>
-        )}
       </div>
+      {/* a phone has no room beside the name: the hours stand under it, on the clock's own */}
+      {phone ? (
+        <div className="flex min-w-0 pb-1 pl-11">
+          <Bars row={row} table={table} scope={scope} />
+        </div>
+      ) : null}
       {table.plans && project ? <Plans product={row.name} plans={plans} /> : null}
     </DividedItem>
   )
@@ -226,36 +212,23 @@ function Captions({ table, phone, plans }: Pick<ListProps, 'table' | 'phone' | '
         {table.plans ? <OldStamp reading={plans} /> : null}
       </div>
       {phone ? null : (
-        <>
-          <div data-testid="products-scale" className="min-w-0 flex-1 truncate">
-            Shipped {BUCKET_WORDS[table.bucket]}, one scale to {table.most}{' '}
-          </div>
-          <div className="flex w-24 shrink-0 items-center gap-1 pl-1">
-            {table.hours ? null : (
-              <>
-                Lasts <InfoHint word="lasts" />
-              </>
-            )}
-          </div>
-        </>
+        <div data-testid="products-scale" className="min-w-0 flex-1 truncate">
+          Shipped {BUCKET_WORDS[table.bucket]}, one scale to {table.most}{' '}
+        </div>
       )}
       <div className="w-9 shrink-0 text-right">{table.hours ? 'Ships' : '24 h'}</div>
       <div className="w-13 shrink-0 text-right">{STATE_LABELS.atWork}</div>
       <div className="w-13 shrink-0 text-right">{STATE_LABELS.queued}</div>
-      {phone ? null : (
-        <div className="hidden w-28 shrink-0 truncate pl-3 @wide:block">{table.hours ? null : 'Its own limit'}</div>
-      )}
     </div>
   )
 }
 
-// padded as the card of the clock pads its plot, so the columns meet
 function ProductList(props: ListProps) {
   const { table, phone } = props
   const [open, setOpen] = useState(false)
   const { folded, other } = table
   return (
-    <div className={cn('flex min-w-0 flex-col text-sm', !phone && 'px-4')}>
+    <div className="flex min-w-0 flex-col text-sm">
       {table.hours ? (
         <p className="pb-1 text-xs text-muted-foreground">At work and queued are averages over these hours.</p>
       ) : null}
@@ -268,15 +241,21 @@ function ProductList(props: ListProps) {
         {folded ? (
           <DividedItem>
             <div data-testid="products-fold" className={ROW}>
-              <div className="min-w-0 flex-1">
+              <div className={cn(NAME, nameWidth(phone))}>
                 <Button variant="link" size="sm" data-basalt-hit="" aria-expanded={open} onClick={() => setOpen(!open)}>
                   {open ? 'Fold the quieter ones' : folded.label}
                 </Button>
               </div>
+              {open || phone ? null : (
+                <Bars
+                  row={{ name: folded.label, bars: folded.bars, day: folded.day }}
+                  table={table}
+                  scope={props.scope}
+                />
+              )}
               {open ? null : (
                 <Figures day={folded.day} atWork={folded.atWork} queued={folded.queued} hours={table.hours} />
               )}
-              {phone ? null : <div className="hidden w-28 shrink-0 @wide:block" />}
             </div>
           </DividedItem>
         ) : null}

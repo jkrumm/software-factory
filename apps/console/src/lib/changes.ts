@@ -50,17 +50,15 @@ export interface Point {
   at: number
   /** one change, or neighbours merged into one with a count */
   changes: ChangeView[]
-  /** its number on the clock; null: an order, or a merged point */
-  number: number | null
 }
 
-/** More numbered points than this in a window: neighbours become one point with a count. */
+/** More points than this in a window: neighbours become one point with a count. */
 export const POINTS_MAX = 9
 
 const meanAt = (a: Point, b: Point): number =>
   (a.at * a.changes.length + b.at * b.changes.length) / (a.changes.length + b.changes.length)
 
-const merge = (a: Point, b: Point): Point => ({ at: meanAt(a, b), changes: [...a.changes, ...b.changes], number: null })
+const merge = (a: Point, b: Point): Point => ({ at: meanAt(a, b), changes: [...a.changes, ...b.changes] })
 
 /** Merges the closest two neighbours until at most `max` are left and no two lie nearer than `gap`; `keep` stays alone. */
 function cluster(points: Point[], max: number, gap: number, keep?: string): Point[] {
@@ -81,35 +79,20 @@ function cluster(points: Point[], max: number, gap: number, keep?: string): Poin
   return out
 }
 
-/**
- * The points above the bars: the tunings numbered in the order of their time, the orders small and without a number.
- * `gap` is the least distance of two points, as a share of the clock.
- */
+/** The points above the bars, in the order of their time. `gap` is the least distance of two, as a share of the clock. */
 export function pointsOf(
   changes: readonly ChangeView[],
   clock: { start: Date; end: Date },
   gap: number,
   keep?: string,
-): { numbered: Point[]; orders: Point[] } {
+): Point[] {
   const [start, end] = [clock.start.getTime(), clock.end.getTime()]
-  const inside = changes
+  const points = changes
     .filter((change) => Date.parse(change.at) >= start && Date.parse(change.at) < end)
     .toSorted((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key))
-  const point = (change: ChangeView, number: number | null): Point => ({
-    at: (Date.parse(change.at) - start) / (end - start),
-    changes: [change],
-    number,
-  })
-  const tunings = inside.filter((change) => change.kind !== 'order').map((change, i) => point(change, i + 1))
-  const orders = inside.filter((change) => change.kind === 'order').map((change) => point(change, null))
-  return { numbered: cluster(tunings, POINTS_MAX, gap, keep), orders: cluster(orders, POINTS_MAX * 2, gap, keep) }
+    .map((change): Point => ({ at: (Date.parse(change.at) - start) / (end - start), changes: [change] }))
+  return cluster(points, POINTS_MAX, gap, keep)
 }
-
-/** The verdict a merged point shows: the one that asks for the most, so a worse change never hides among others. */
-const LOUDEST: readonly ChangeWord[] = ['worse', 'waiting', 'worked', 'never measured', 'no effect', 'taken back']
-
-export const loudest = (changes: readonly ChangeView[]): ChangeWord =>
-  LOUDEST.find((verdict) => changes.some((change) => change.verdict === verdict)) ?? 'no effect'
 
 /** The clock beside a change: from six hours before it to twelve after. */
 export const AROUND = { before: 6 * HOUR_MS, after: 12 * HOUR_MS } as const

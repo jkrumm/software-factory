@@ -28,12 +28,9 @@ export const ROWS_TITLE: Record<SeenFilter, string> = {
   dropped: 'Dropped without a change',
 }
 
-/** The windows the Overview offers; the reads take more. */
-export const PAGE_WINDOWS = ['24h', '7d', '30d'] as const satisfies readonly NowWindow[]
-/** The windows of "What came out"; `30d` is only kept where a link of the Overview names it. */
+/** The windows of "What came out"; `30d` is its own, the Overview's clock offers the others. */
 export const RESULT_WINDOWS = ['24h', '7d', '14d', '30d'] as const satisfies readonly NowWindow[]
 export type ResultWindow = (typeof RESULT_WINDOWS)[number]
-export type PageWindow = (typeof PAGE_WINDOWS)[number]
 
 export const WINDOW_PHRASE: Record<NowWindow, string> = {
   '24h': 'in the last 24 hours',

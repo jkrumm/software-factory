@@ -12,6 +12,8 @@ export const SERIES = {
   quiet: token(BASALT.inkMuted),
   ink: token(BASALT.ink),
   faint: token(BASALT.inkFaint),
+  /** the usual day, a thin line behind today's figures */
+  usual: token(alpha(BASALT.inkMuted, 0.45)),
   /** a state that is not the answer (away, off, full): the same quiet grey in both schemes, under the ink's weight */
   idle: token(alpha(BASALT.inkMuted, 0.5)),
   /** nothing was measured: a band barely there */

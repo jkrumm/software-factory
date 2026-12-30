@@ -55,20 +55,18 @@ describe('the largest words', () => {
 })
 
 describe('the dates ahead', () => {
-  test('the chart runs on a third of its window, and two dates within half an hour share one rule', () => {
+  test('the axis ends at now, and two dates within half an hour are named once', () => {
     const clock = must(clockOf(day(), NOW))
-    expect(clock.end.getTime() - clock.present.getTime()).toBe(8 * HOUR)
-    expect(clock.rules.map(({ words, needsHim }) => [words, needsHim])).toEqual([
+    expect(clock.end.getTime()).toBe(NOW)
+    // the archived Finances is another wait's end: no name
+    expect(clock.next.map(({ words, needsHim }) => [words, needsHim])).toEqual([
       [`${hhmm(NOW + 29 * 60_000)} your free reset ends, 1 more`, true],
-      [`${hhmm(NOW + 5 * HOUR)} Finances stays archived`, false],
     ])
-    // the archived Finances is another wait's end: a rule, no name
-    expect(clock.next.map((date) => date.words)).toEqual([`${hhmm(NOW + 29 * 60_000)} your free reset ends, 1 more`])
   })
 
   test('a date that has passed goes', () => {
     const clock = must(clockOf(day(), NOW + HOUR))
-    expect(clock.rules.map((rule) => rule.words)).toEqual([`${hhmm(NOW + 5 * HOUR)} Finances stays archived`])
+    expect(clock.next).toEqual([])
   })
 })
 
@@ -109,16 +107,16 @@ test("at work stands against the read's own usual, never a mean the Console make
 describe('the clock', () => {
   const clock = (window: '24h' | '7d' | '30d' = '24h'): Clock => must(clockOf(day({ window }), NOW))
 
-  test('reaches the hour the present is in, and its last point the reading', () => {
-    const { present: end, points, readAt } = clock()
-    expect(end.toISOString()).toBe('2026-12-26T15:00:00.000Z')
-    expect(+must(points.at(-1)).at).toBeLessThan(+readAt)
+  test('ends at now, and the running bucket ends at the reading', () => {
+    const { end, points, readAt } = clock()
+    expect(+end).toBe(NOW)
+    expect(+must(points.at(-1)).until).toBe(+readAt)
   })
 
   test('two hours after the reading the axis runs to now and the points stay where they were', () => {
     const late = must(clockOf(day(), NOW + 2 * HOUR))
-    expect(late.present.toISOString()).toBe('2026-12-26T17:00:00.000Z')
-    expect(+must(late.points.at(-1)).at).toBeLessThan(NOW)
+    expect(+late.end).toBe(NOW + 2 * HOUR)
+    expect(+must(late.points.at(-1)).until).toBeLessThanOrEqual(NOW)
   })
 
   test('an hour in the address opens its bucket, in the window it belongs to', () => {
@@ -141,8 +139,8 @@ describe('the clock', () => {
 
   test('the axis names each time once, and midnight by its date', () => {
     for (const window of ['24h', '7d', '30d'] as const) {
-      const { bucket, start, present } = clock(window)
-      const names = clockTicks({ bucket, start, end: present }).map((at) => tickWords(at, bucket))
+      const { bucket, start, end } = clock(window)
+      const names = clockTicks({ bucket, start, end }).map((at) => tickWords(at, bucket))
       expect(names.length).toBeGreaterThanOrEqual(4)
       expect(names.length).toBeLessThanOrEqual(5)
       expect(new Set(names).size).toBe(names.length)
@@ -243,13 +241,13 @@ describe('the products under the clock', () => {
       0,
     )
 
-  test('40 products: sixteen rows by what shipped, the rest in one line, and every column adds up to the head', () => {
+  test('40 products: six rows by what shipped, the rest in one line, and every column adds up to the head', () => {
     const { model, table: got } = table({ productCount: 40 })
-    expect(got.rows).toHaveLength(16)
+    expect(got.rows).toHaveLength(6)
     const window = got.rows.map((row) => row.bars.reduce((sum, n) => sum + n, 0))
     expect(window).toEqual(window.toSorted((a, b) => b - a))
     expect(got.rows[0]?.name).toBe('alpha')
-    expect(must(got.folded).label).toMatch(/^24 more, \d+ shipped$/)
+    expect(must(got.folded).label).toBe('34 more')
     expect(column(got, 'day')).toBe(must(model.counts.shipped24h))
     expect(column(got, 'atWork')).toBe(must(model.counts.atWork))
     expect(column(got, 'queued')).toBe(must(model.counts.queued))
@@ -257,7 +255,9 @@ describe('the products under the clock', () => {
     model.buckets.forEach((bucket, i) => {
       expect(every(got).reduce((sum, row) => sum + (row.bars[i] ?? 0), 0)).toBe(bucket.shipped)
     })
-    expect(got.most).toBe(Math.max(...every(got).flatMap((row) => row.bars)))
+    // one scale for what is drawn: the rows, the folded line's sum and the other work
+    const drawn = [...got.rows, ...(got.other ? [got.other] : [])].flatMap((row) => row.bars)
+    expect(got.most).toBe(Math.max(...drawn, ...must(got.folded).bars))
   })
 
   test('4 products: every one has its row, with its plans, and nothing folds', () => {
@@ -273,26 +273,16 @@ describe('the products under the clock', () => {
     const { model, table: got } = table({ productCount: 40, noShip: true })
     expect(got.rows.length).toBeGreaterThan(0)
     for (const row of got.rows) expect([row.day, row.atWork === '0']).toEqual(['0', false])
-    expect(must(got.folded).label).toEndWith(' more, 0 shipped')
+    expect(must(got.folded).label).toEndWith(' more')
+    expect(must(got.folded).day).toBe('0')
     expect(column(got, 'atWork')).toBe(must(model.counts.atWork))
     expect(got.most).toBe(1)
   })
 
-  test('lasts is drawn up to 48 hours and then only said; its own limit only where it is another', () => {
-    const { table: got } = table({ productCount: 40, limit: limitFixture(NOW) })
-    const named = (name: string) => must(got.rows.find((row) => row.name === name))
-    const [alpha, gamma, delta] = [named('alpha'), named('gamma'), named('delta')]
-    expect(alpha.lasts).toEqual({ words: '17 h', share: 17 / 48 })
-    expect(gamma.lasts).toEqual({ words: '3 d', share: null })
-    expect([gamma.own, delta.own]).toEqual(['merge line full', null])
-    const held = table({ productCount: 40, limit: { ...limitFixture(NOW), kind: 'line' } }).table
-    expect(must(held.rows.find((row) => row.name === 'gamma')).own).toBeNull()
-  })
-
-  test('two hours after the reading the bars end where it did', () => {
+  test("two hours after the reading the rows keep the clock's axis, which runs to now", () => {
     const model = day({ productCount: 4 })
-    // the two hours without a reading, and the third of the window the axis runs on for the dates ahead
-    expect(productsTableOf(model, must(clockOf(model, NOW + 2 * HOUR))).gaps).toBe(2 + 8)
+    const { domain } = productsTableOf(model, must(clockOf(model, NOW + 2 * HOUR)))
+    expect(+domain[1]).toBe(NOW + 2 * HOUR)
     expect(read(model, NOW + 2 * HOUR).products.state).toBe('old')
     expect(read(model).products.state).toBe('live')
   })

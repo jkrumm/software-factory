@@ -27,6 +27,9 @@ test.use({ serviceWorkers: 'block' })
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`)
 const sentence = (page: Page) => page.getByTestId('overview-sentence')
 const hour = (page: Page) => page.getByTestId('overview-hour')
+/** The clock is drawn: its line at rest holds no figure. */
+const drawn = (page: Page) =>
+  expect(page.getByTestId('overview-clock').getByRole('group', { name: /^Shipped/ })).toBeVisible()
 const station = (page: Page, id: string) => page.locator(`[data-station="${id}"]`)
 const counted = (page: Page, id: string) => station(page, id).getByTestId('belt-count')
 
@@ -45,8 +48,9 @@ test('a busy day: what shipped, what is at work, the belt and the clock, all liv
   const counts = await causes.allInnerTexts()
   expect(counts.reduce((sum, words) => sum + Number.parseInt(words, 10), 0)).toBe(174)
   await expect(station(page, 'proving')).toContainText('11')
-  await expect(page.getByTestId('overview-clock').getByRole('heading', { name: 'Clock' })).toBeVisible()
-  await expect(hour(page)).toHaveText(/ so far: \d+ shipped, on average .* at work and .* queued$/)
+  await expect(page.getByTestId('overview-clock').getByRole('heading', { name: 'The last 24 hours' })).toBeVisible()
+  // nothing is pointed at: the line in the head holds no figure the belt already has
+  await expect(hour(page)).toHaveText('')
   await expect(page.locator('[data-reading="old"], [data-reading="failed"]')).toHaveCount(0)
   // an empty slot is not drawn: his list, what to look at and the writing box
   await expect(page.locator('[data-slot-id]')).toHaveCount(3)
@@ -69,13 +73,13 @@ test('after a night at 08:30: what came out, the clock that needs him and what t
     'href',
     'https://claude.ai/settings/usage',
   )
-  // the names stand under the chart, never on it; two dates within half an hour are one; another wait's end has no name
+  // the names stand in the head, never on the chart; two dates within half an hour are one; another wait's end has no name
   const dates = page.getByTestId('overview-next')
-  await expect(dates.getByRole('listitem')).toHaveText([/08:59 your free reset ends, 1 more/])
+  await expect(dates.getByRole('listitem')).toHaveText(['Next:', /08:59 your free reset ends, 1 more/])
   await expect(page.getByTestId('overview-clock').locator('svg', { hasText: 'free reset' })).toHaveCount(0)
   await expect(dates).not.toContainText('Finances')
   await page.setViewportSize({ width: 390, height: 844 })
-  await expect(dates.getByRole('listitem')).toHaveCount(1)
+  await expect(dates.getByRole('listitem')).toHaveCount(2)
 })
 
 test('after five days: the head names the plans done and the week stands above the clock, rows against head', async ({
@@ -180,41 +184,49 @@ test('a cold link opens its window and its hour; the window is a filter of the a
   await page.goto(`/?window=7d&at=${day}T09:00Z`)
   await expect(station(page, 'shipped')).toContainText('Shipped, 7 days')
   await expect(hour(page)).toHaveText(/ \d{1,2}:\d\d to \d{1,2}:\d\d: \d+ shipped, /)
-  await page.getByRole('group', { name: 'Window' }).getByRole('button', { name: '30 days' }).click()
-  await expect(page).toHaveURL(/window=30d/)
-  await expect(station(page, 'shipped')).toContainText('Shipped, 30 days')
+  await page.getByRole('group', { name: 'Window' }).getByRole('button', { name: '14 days' }).click()
+  await expect(page).toHaveURL(/window=14d/)
+  await expect(station(page, 'shipped')).toContainText('Shipped, 14 days')
+  // the list behind it holds the same fourteen days
+  await expect(station(page, 'shipped').getByRole('link')).toHaveAttribute('href', /[?&]window=14d/)
   // an hour the window does not hold is said, never drawn as another
   await page.goto('/?at=2026-01-01T09:00Z')
   await expect(hour(page)).toHaveText('The linked hour is not in the last 24 hours')
 })
 
-test('a bucket opened on the clock stands in the address, and Back takes it and the scroll back', async ({ page }) => {
-  // low enough that the page scrolls to reach the meters; the scroll is taken where they stand in view
-  await page.setViewportSize({ width: 1280, height: 640 })
+test('an hour opens its results, stays marked while he reads there, and Esc lets it go', async ({ page }) => {
   await serveNow(page)
   await page.goto('/')
-  await expect(hour(page)).toContainText('so far')
+  await drawn(page)
   const chart = page.getByTestId('overview-clock').getByRole('group', { name: /^Shipped/ })
   await chart.focus()
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/[?&]at=/)
-  await expect(hour(page)).not.toContainText('so far')
-
-  const scroller = page.locator('main')
-  const meters = page.getByRole('link', { name: 'Load of the machines and GitHub' })
-  await meters.scrollIntoViewIfNeeded()
-  const top = await scroller.evaluate((el) => el.scrollTop)
-  expect(top).toBeGreaterThan(0)
-  await meters.click()
-  await expect(page).toHaveURL(/\/limits\/machines$/)
-  await page.goBack()
-  await expect(page).toHaveURL(/[?&]at=/)
-  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(top)
-  await page.goBack()
-  await expect(page).not.toHaveURL(/[?&]at=/)
-  await expect(hour(page)).toContainText('so far')
+  await expect(page).toHaveURL(/\/results\?.*from=/)
+  await expect(page.getByTestId('held-hour')).toContainText(/ \d{1,2}:\d\d to \d{1,2}:\d\d/)
+  await nav(page)
+    .getByRole('link', { name: /^Limits/ })
+    .click()
+  await expect(page.getByTestId('held-hour')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('held-hour')).toHaveCount(0)
+  // on the Overview itself Escape lets it go too
+  await page.goto('/')
+  await drawn(page)
+  await chart.focus()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('held-hour')).toBeVisible()
+  await nav(page)
+    .getByRole('link', { name: /^Overview/ })
+    .click()
+  await drawn(page)
+  await page.keyboard.press('Escape')
+  await nav(page)
+    .getByRole('link', { name: /^Limits/ })
+    .click()
+  await expect(page.getByTestId('held-hour')).toHaveCount(0)
 })
 
 test('the meters say the load against its limit, and since when a machine is away', async ({ page }) => {
@@ -353,16 +365,16 @@ const shown = async (page: Page, column: string) => {
   return texts.reduce((sum, text) => sum + Number(/\d+/.exec(text)?.[0] ?? 0), 0)
 }
 
-test('40 products: sixteen rows on the clock’s own columns, the rest in one line, and the columns add up', async ({
+test('40 products: six rows on the clock’s own columns, the rest in one line, and the columns add up', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1800, height: 1200 })
   await serveNow(page, { productCount: 40 })
   await page.goto('/')
-  await expect(rows(page)).toHaveCount(17)
+  await expect(rows(page)).toHaveCount(7)
   await expect(rows(page).last()).toContainText('Other work')
   const fold = page.getByTestId('products-fold').getByRole('button')
-  await expect(fold).toHaveText(/^24 more, \d+ shipped$/)
+  await expect(fold).toHaveText('34 more')
   expect(await shown(page, 'day')).toBe(216)
   expect(await shown(page, 'at-work')).toBe(32)
   expect(await shown(page, 'queued')).toBe(212)
@@ -374,7 +386,7 @@ test('40 products: sixteen rows on the clock’s own columns, the rest in one li
   await fold.click()
   await expect(rows(page)).toHaveCount(41)
   expect(await shown(page, 'day')).toBe(216)
-  // an hour pointed at in a row is the hour the line under the clock reads
+  // an hour pointed at in a row is the hour the line in the head reads
   const before = await hour(page).innerText()
   await rows(page)
     .first()
@@ -404,17 +416,19 @@ test('4 products: each with its open plans', async ({ page }) => {
 test('a Sunday without a ship: those at work keep their rows', async ({ page }) => {
   await serveNow(page, { productCount: 40, noShip: true })
   await page.goto('/')
-  await expect(page.getByTestId('products-fold').getByRole('button')).toHaveText(/ more, 0 shipped$/)
+  await expect(page.getByTestId('products-fold').getByRole('button')).toHaveText(/^\d+ more$/)
   await expect(rows(page).first().locator('[data-column="day"]')).toHaveText(/^0/)
   expect(await shown(page, 'at-work')).toBe(32)
 })
 
-test('the phone reads a product, its day, who is at work and what is queued, without the bars', async ({ page }) => {
+test('the phone reads a product, its day, who is at work and what is queued, the bars under the name', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await serveNow(page, { productCount: 40 })
   await page.goto('/')
-  await expect(rows(page)).toHaveCount(17)
-  await expect(page.getByTestId('overview-products').locator('[data-column="bars"]')).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(7)
+  await expect(page.getByTestId('overview-products').locator('[data-column="bars"]').first()).toBeVisible()
   expect(await shown(page, 'queued')).toBe(212)
 })
 
@@ -430,7 +444,15 @@ test('a change ships while the page is open: counts and clock show it within 5 s
   const before = await shippedNow(apiUrl)
   await expect(counted(page, 'shipped')).toHaveText(String(before))
   await page.evaluate('window.__kept = true')
-  const inHour = async () => Number(/: (\d+) shipped/.exec(await hour(page).innerText())?.[1])
+  // the hour that runs is read by pointing at the last bar
+  const inHour = async () => {
+    await page
+      .getByTestId('overview-clock')
+      .getByRole('group', { name: /^Shipped/ })
+      .focus()
+    await page.keyboard.press('End')
+    return Number(/: (\d+) shipped/.exec(await hour(page).innerText())?.[1])
+  }
   const hourBefore = await inHour()
 
   await ship()
@@ -704,7 +726,7 @@ async function drag(page: Page, from: number, to: number): Promise<void> {
 
 test('a drag over the clock asks for those hours: the address keeps them, Esc and Back end it', async ({ page }) => {
   await page.goto('/')
-  await expect(hour(page)).toContainText('so far')
+  await drawn(page)
   const heading = sentence(page).getByRole('heading', { level: 2 })
   const column = page.getByTestId('overview-stretch')
   await drag(page, 0.35, 0.55)
@@ -767,7 +789,7 @@ test('a drag over the clock asks for those hours: the address keeps them, Esc an
 
 test('by keyboard the hours take focus, Shift and an arrow widen, Enter sets', async ({ page }) => {
   await page.goto('/')
-  await expect(hour(page)).toContainText('so far')
+  await drawn(page)
   await page
     .getByTestId('overview-clock')
     .getByRole('group', { name: /^Shipped/ })
@@ -786,7 +808,7 @@ test.describe('on a phone by touch', () => {
 
   test('a tap on a bar sets one hour and opens no list', async ({ page }) => {
     await page.goto('/')
-    await expect(hour(page)).toContainText('so far')
+    await drawn(page)
     // the blocks above the clock arrive on their own: a tap into a page still settling lands elsewhere
     await networkQuiet(page)
     const pane = page.getByTestId('overview-clock').getByRole('group', { name: /^Shipped/ })

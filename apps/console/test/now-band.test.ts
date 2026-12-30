@@ -1,17 +1,8 @@
 import type { ChangeView, ChangeWord, LimitHourView, LimitKind, LimitParts } from '@software-factory/contract'
 import { CHANGE_WORDS } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { bandOf, heldBack, stretchAt } from '../src/lib/band.ts'
-import {
-  changeById,
-  changeId,
-  loudest,
-  pointsOf,
-  POINTS_MAX,
-  undoOf,
-  VERDICT_WORDS,
-  windowAround,
-} from '../src/lib/changes.ts'
+import { bandOf, heldBack, stretchAt, stretches } from '../src/lib/band.ts'
+import { changeById, changeId, pointsOf, POINTS_MAX, undoOf, VERDICT_WORDS, windowAround } from '../src/lib/changes.ts'
 import { aroundClock, type Clock, pointWords } from '../src/lib/now.ts'
 
 const HOUR = 3_600_000
@@ -55,6 +46,19 @@ const points = (count: number, size = 1) =>
     from: new Date(START + i * size * HOUR),
     to: new Date(START + (i + 1) * size * HOUR),
   }))
+
+describe('the band', () => {
+  test('an hour with two causes is one stretch of both, and a corrected one has one', () => {
+    const limits = [hour(0, 'merge', { second: 'ci' }), hour(1, 'merge', { second: 'ci' }), hour(2, 'merge')]
+    const band = bandOf(points(3), limits, LATER)
+    if (!band) throw new Error('no band')
+    expect(stretches(band).map((run) => [run.length, run[0]?.state, run[0]?.second])).toEqual([
+      [2, 'merge', 'ci'],
+      [1, 'merge', null],
+    ])
+    expect(band.buckets[0]?.words).toBe('merge line and CI runners')
+  })
+})
 
 describe('the band', () => {
   test('neighbouring hours of one kind are one stretch', () => {
@@ -157,32 +161,25 @@ const change = (id: number, at: number, verdict: ChangeWord, over: Partial<Chang
 const DAY = { start: new Date(START), end: new Date(START + 24 * HOUR) }
 
 describe('the changes', () => {
-  test('tunings are numbered in the order of their time, orders are points without a number', () => {
-    const { numbered, orders } = pointsOf(
+  test('the points stand in the order of their time, an order among the tunings', () => {
+    const points = pointsOf(
       [change(2, 10, 'worked'), change(1, 2, 'worse'), change(3, 5, 'waiting', { kind: 'order' })],
       DAY,
       0,
     )
-    expect(numbered.map((p) => [p.number, p.changes[0]?.id])).toEqual([
-      [1, 1],
-      [2, 2],
-    ])
-    expect(orders.map((p) => p.number)).toEqual([null])
+    expect(points.map((p) => p.changes[0]?.id)).toEqual([1, 3, 2])
   })
 
   test('twelve changes of a day merge neighbours into points with a count', () => {
     const twelve = Array.from({ length: 12 }, (_, i) => change(i + 1, i * 1.5, 'worked'))
-    const { numbered } = pointsOf(twelve, DAY, 0)
-    expect(numbered).toHaveLength(POINTS_MAX)
-    expect(numbered.reduce((sum, p) => sum + p.changes.length, 0)).toBe(12)
-    expect(numbered.some((p) => p.number === null && p.changes.length > 1)).toBe(true)
+    const points = pointsOf(twelve, DAY, 0)
+    expect(points).toHaveLength(POINTS_MAX)
+    expect(points.reduce((sum, p) => sum + p.changes.length, 0)).toBe(12)
   })
 
-  test('a merged point shows the worst of its verdicts, and the change looked at keeps its own point', () => {
+  test('the change looked at keeps its own point', () => {
     const twelve = Array.from({ length: 12 }, (_, i) => change(i + 1, i * 1.5, i === 3 ? 'worse' : 'worked'))
-    expect(loudest(twelve)).toBe('worse')
-    const { numbered } = pointsOf(twelve, DAY, 0.5, 'act-4')
-    const own = numbered.find((p) => p.changes.some((c) => c.id === 4))
+    const own = pointsOf(twelve, DAY, 0.5, 'act-4').find((p) => p.changes.some((c) => c.id === 4))
     expect(own?.changes).toHaveLength(1)
   })
 
@@ -226,11 +223,12 @@ describe('the changes', () => {
         queued: 0,
         running: false,
         counted: COUNTED,
+        until: p.to,
+        usualShipped: null,
+        usualAtWork: null,
       })),
       start: new Date(START),
       end: new Date(START + 48 * HOUR),
-      present: new Date(START + 48 * HOUR),
-      rules: [],
       next: [],
       readAt: new Date(START + 48 * HOUR),
       limit: null,
@@ -252,6 +250,9 @@ describe('the changes', () => {
       queued: 135.2,
       running: false,
       counted: COUNTED,
+      until: first.to,
+      usualShipped: null,
+      usualAtWork: null,
     }
     expect(pointWords(point)).toBe('3 shipped, on average 16 at work and 135 queued')
   })

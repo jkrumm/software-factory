@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { CartesianChart, ChartCard, type Series, useChartFocus, useFocusScope } from 'basalt-ui/charts'
 import { Section } from 'basalt-ui/page'
 import { useMemo } from 'react'
+import { useHeldHour } from '@/components/held-hour'
 import { SERIES } from '@/components/kit/series'
 import { LINK } from '@/components/project/parts'
 import { clockTicks, mean, scaleTicks } from '@/lib/now'
@@ -34,6 +35,7 @@ export function ProductHours({ product }: { product: ProductModel }) {
   const points = useMemo(() => productPoints(product), [product])
   const scope = useFocusScope(points, { announce: read })
   const focus = useChartFocus(scope)
+  const pointed = useHeldHour()
   const first = points[0]
   const last = points.at(-1)
   if (!first || !last)
@@ -93,6 +95,12 @@ export function ProductHours({ product }: { product: ProductModel }) {
                           series={[seriesOf(lane)]}
                           cursor={CURSOR}
                           focus={scope}
+                          // the hour he pointed at on the Overview keeps a thin rule
+                          refLines={
+                            pointed && pointed.to > first.from && pointed.from < last.to
+                              ? [{ value: new Date((+pointed.from + +pointed.to) / 2), axis: 'x', color: SERIES.faint }]
+                              : []
+                          }
                           // the line under the chart reads the hour for all three
                           tooltip={false}
                         />
