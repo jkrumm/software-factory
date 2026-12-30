@@ -8,7 +8,7 @@ import { StaysOnMini, WhoWorks, WorkOverTime } from '@/components/capacity/machi
 import { MiniChart } from '@/components/capacity/machines'
 import { limitHeadline } from '@/lib/capacity'
 import { factoryFilters, hoursOf } from '@/lib/filters'
-import { machineWords, shareSentence } from '@/lib/machines'
+import { machineWords, shareSentence, totalCpuHours } from '@/lib/machines'
 import { epochLine, windowName } from '@/lib/throughput'
 import { useCapacityLoop, useMachines, useMachineUse, useThroughput } from '@/queries/figures'
 import { usePulse } from '@/queries/pulse'
@@ -25,7 +25,10 @@ function LimitLine() {
     )
   return (
     <p data-testid="factory-limit" className="min-w-0 text-sm break-words">
-      <span className="font-medium">Likely limit: {limitHeadline(model.limit)}.</span>
+      <span className="font-medium">
+        Likely limit: {limitHeadline(model.limit)}
+        {model.limit === null ? ', nothing is judged yet' : ''}.
+      </span>
     </p>
   )
 }
@@ -42,6 +45,8 @@ export function MachinesSection({ now }: { now: Date }) {
   const machines = shotState(useMachines())
   const use = shotState(useMachineUse(hours))
   const model = throughput.data
+  // with nothing measured the chart's empty state says so, once
+  const measured = use.data !== undefined && totalCpuHours(use.data) > 0
   return (
     <Section
       title="Machines"
@@ -49,7 +54,7 @@ export function MachinesSection({ now }: { now: Date }) {
       controls={filters([filter(factoryFilters.field.hours, 'Window', { as: 'segmented' })])}
     >
       <div className="grid min-w-0 gap-4 @container">
-        {use.data && !machines.isPending ? (
+        {use.data && measured && !machines.isPending ? (
           <p data-testid="factory-shares" className="min-w-0 text-sm font-medium break-words">
             {shareSentence(use.data, machineWords(machines.data?.machines))}
           </p>

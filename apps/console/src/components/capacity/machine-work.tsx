@@ -18,7 +18,7 @@ const NO_STEP = 'No step ran in this window. Choose a longer window above.'
 /** Who does the work: one row a machine with its state, steps now, and over the window its CPU hours and red runs. */
 export function WhoWorks({ machines, use, now }: { machines: UseQueryResult<MachinesModel>; use: Use; now: Date }) {
   const items = machines.data ? workRows(machines.data, use.data, (at) => ageWords(now.getTime() - Date.parse(at))) : []
-  // a row's second line never wraps, so a reason stands under the card, whole
+  // a row's second line is short, so a reason stands under the card, whole
   // the MacBook's Away and Off say why themselves
   const reasons = resourceReasons(
     (machines.data?.machines ?? []).filter((m) => m.presence === null || m.state === 'constrained'),
@@ -28,7 +28,7 @@ export function WhoWorks({ machines, use, now }: { machines: UseQueryResult<Mach
       <RowList
         title="Who does the work"
         // the period of the rows' CPU hours and red runs, once: a phone's row line has no room for it
-        subtitle={use.data ? `CPU, red runs: ${windowName(use.data.hours)}` : ''}
+        subtitle={use.data && totalCpuHours(use.data) > 0 ? `CPU, red runs: ${windowName(use.data.hours)}` : ''}
         info={LANGUAGE.resource}
         // the rows wait for both reads, and either one's failure is the card's
         phase={machines.data && !use.data ? use : machines}
@@ -144,9 +144,9 @@ export function StaysOnMini({ use }: { use: Use }) {
       <BarList
         title="Still on the mini"
         // the mini's total is its row's figure; this card says what it is made of
-        subtitle={use.data ? `CPU over ${windowName(use.data.hours)}` : ''}
+        subtitle={use.data && causes.length > 0 ? `CPU over ${windowName(use.data.hours)}` : ''}
         phase={use}
-        empty={{ cause: 'No step ran on the mini in this window.', when: () => causes.length === 0 }}
+        empty={{ cause: 'Nothing to split by cause.', when: () => causes.length === 0 }}
         format={hoursWords}
         bodyRows={Math.max(causes.length, 3)}
         items={causes.map((cause) => ({ label: CAUSE_WORDS[cause.cause], value: cause.cpuHours }))}

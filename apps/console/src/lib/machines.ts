@@ -79,6 +79,8 @@ export interface WorkRow {
   key: string
   label: string
   detail: string
+  /** the line wraps on a phone, where leads, steps and red runs do not fit beside the state */
+  detailLines: 2
   status: { tone: 'good' | 'warn' | 'neutral'; label: string }
   value: string
 }
@@ -91,7 +93,15 @@ function statusOf(machine: MachineEntry): WorkRow['status'] {
   return { tone, label: PRESENCE_WORDS[machine.presence] }
 }
 
-/** One row a machine: steps now of the slots offered, its red runs and when it takes none its last answer. */
+/** "2 of 2 leads", "3 leads" with no ceiling stated, null for a machine that takes none. */
+function leadWords(seats: MachineEntry['leadSeats']): string | null {
+  if (seats === null) return null
+  const { running, atMost } = seats
+  if (atMost !== null) return `${running} of ${atMost} leads`
+  return `${running} ${running === 1 ? 'lead' : 'leads'}`
+}
+
+/** One row a machine: its leads, steps now of the slots offered, its red runs and when it takes none its last answer. */
 export function workRows(
   machines: MachinesModel,
   use: MachineUseModel | undefined,
@@ -108,11 +118,13 @@ export function workRows(
         : `${running.length}/${slots} steps`
     const gone = machine.state === 'off'
     const seen = machine.lastContactAt === null ? 'never heard' : `seen ${ago(machine.lastContactAt)}`
-    const failed = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
+    // unbroken, so a wrapped line moves the whole phrase; none says nothing
+    const failed = !own?.redRuns ? null : `${own.redRuns}\u00a0red\u00a0${own.redRuns === 1 ? 'run' : 'runs'}`
     return {
       key: machine.name,
       label: word(machine.name),
-      detail: [gone ? seen : steps, failed].filter((part) => part !== null).join(' · '),
+      detail: [leadWords(machine.leadSeats), gone ? seen : steps, failed].filter((part) => part !== null).join(' · '),
+      detailLines: 2,
       status: statusOf(machine),
       value: own === undefined ? '–' : `${hoursWords(own.cpuHours)} CPU`,
     }

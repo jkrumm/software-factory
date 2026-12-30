@@ -171,9 +171,9 @@ test('the machine reads say when they are empty and when they failed', async ({ 
   )
   await page.goto('/factory')
   await settled(page)
-  await expect(page.getByTestId('factory-shares')).toHaveText('Over 24 hours no test work was measured.')
+  await expect(page.getByTestId('factory-shares')).toHaveCount(0)
   await expect(card(page, 'CPU hours by machine')).toContainText('No step ran in this window.')
-  await expect(page.getByRole('main')).toContainText('No step ran on the mini in this window.')
+  await expect(page.getByRole('main')).toContainText('Nothing to split by cause.')
   await page.route('**/v1/machine-use?**', (route) => route.fulfill({ status: 500, json: {} }))
   // the snapshot of the empty answer would stand in for the failed one
   await page.addInitScript(() => localStorage.clear())

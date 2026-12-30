@@ -12,6 +12,7 @@ const use = (...machines: MachineUse[]) => ({ hours: 168, machines }) as Machine
 const machine = (patch: Partial<MachineEntry>): MachineEntry => ({
   name: 'vps',
   leads: null,
+  leadSeats: null,
   role: 'step-host',
   state: 'available',
   reason: null,
@@ -39,17 +40,23 @@ describe('who does the work', () => {
   })
   test('a row says the steps now, the hours and the red runs', () => {
     expect(rows(machine({}))[0]).toMatchObject({
-      detail: '1/4 steps · 2 red runs',
+      detail: '1/4 steps · 2\u00a0red\u00a0runs',
       status: { label: 'Available' },
       value: '12.3 h CPU',
     })
+  })
+  test('a row says its leads against the ceiling, without one, or nothing for a machine that takes none', () => {
+    const detail = (leadSeats: MachineEntry['leadSeats']) => rows(machine({ leadSeats }))[0]?.detail
+    expect(detail({ running: 2, atMost: 2 })).toBe('2 of 2 leads · 1/4 steps · 2\u00a0red\u00a0runs')
+    expect(detail({ running: 1, atMost: null })).toBe('1 lead · 1/4 steps · 2\u00a0red\u00a0runs')
+    expect(detail(null)).toBe('1/4 steps · 2\u00a0red\u00a0runs')
   })
   test('the MacBook says in use, idle, away or off, with its last contact once it takes none', () => {
     const mac = (presence: MachineEntry['presence'], state: MachineEntry['state'] = 'available') =>
       rows(machine({ name: 'mac', role: 'runner-mode', presence, state }))[0]
     expect(mac('in_use')?.status.label).toBe('In use')
     expect(mac('idle')?.status.label).toBe('Idle')
-    expect(mac('away', 'off')).toMatchObject({ status: { label: 'Away' }, detail: 'seen 3 h ago · 0 red runs' })
+    expect(mac('away', 'off')).toMatchObject({ status: { label: 'Away' }, detail: 'seen 3 h ago' })
     expect(mac('off', 'off')?.status.label).toBe('Off')
   })
   test('a row calls the machine by the owner’s word, an unknown one by its own name', () => {
