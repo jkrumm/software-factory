@@ -358,6 +358,7 @@ docs-check` fails when it is stale):
 | `product-live` | 1 h | none |
 | `worth` | 24 h | none |
 | `threads` | 2 s | none |
+| `chat-posts` | 10 s | none |
 
 <!-- loops-table:end -->
 
