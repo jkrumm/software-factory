@@ -39,6 +39,7 @@ export const machinesFixture = (): MachinesModel => ({
         seats: null,
         silenceMinutes: 20,
         issues: ['issue_101', 'issue_102'],
+        link: { up: true, since: new Date().toISOString() },
       },
       leadSeats: { running: 2, atMost: 8 },
     }),
