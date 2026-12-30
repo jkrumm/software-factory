@@ -3,6 +3,8 @@ repo: software-factory
 paths:
   - apps/server/src/domains/threads/thread.ts
   - apps/server/src/app/thread-hooks.ts
+issue: 13111
+outcome: done
 facts:
   why: |-
     Two of two questions of 29 December got a second report beside them (24 and 749 characters); filler is dropped only up to 100. And "[#n goes on]" with nothing running leaves the message open, so its line is typed again.
