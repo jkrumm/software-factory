@@ -3115,7 +3115,12 @@ describe("the owner's line", () => {
     value(await lookAtCheckpoints(deps))
     value(
       await deps.uow.run(async ({ checkpoints }) =>
-        ok(await checkpoints.planPage(sittingPage({ consoleUrl: deps.consoleUrl, minutes: 3, at: clock.now() }), clock.now())),
+        ok(
+          await checkpoints.planPage(
+            sittingPage({ consoleUrl: deps.consoleUrl, minutes: 3, at: clock.now() }),
+            clock.now(),
+          ),
+        ),
       ),
     )
     expect(value(await sendDuePages(deps)).sent).toHaveLength(2)
@@ -3148,7 +3153,7 @@ describe("the owner's line", () => {
   })
 
   test('a review with a newer open revision is not cleared', async () => {
-    const { issueId, id } = await pagedReview()
+    const { id } = await pagedReview()
     value(await giveVerdict(deps, { artifactId: id, verdict: 'changes', note: 'Name the lock.', revision: null }))
     value(
       await reviseArtifact(deps, {
