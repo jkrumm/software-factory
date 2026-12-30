@@ -24,6 +24,7 @@ import { openPeek } from '@/lib/peek'
 import { SERIES } from '@/components/kit/series'
 import {
   cannotGroups,
+  chainPicks,
   type Known,
   type CannotGroup,
   STATION_LABELS,
@@ -217,16 +218,9 @@ function Chain({ items, filtered, own }: { items: readonly WorkItem[]; filtered:
   const states = new Map((flow.data ? workRows(flow.data, now, true) : []).map((row) => [row.id, row.state]))
   const products = state.request.filters.find((one) => one.id === 'product')?.values ?? []
   const productOf = useProductOf()
-  // a repo passes by its product's name, "Other work" where it is in none, or its own, as an old address names it
-  const ofProducts = (repo: string) => products.includes(repo) || products.includes(productOf(repo))
-  const rowsToo = state.request.q === '' && state.request.filters.every((one) => one.id === 'product')
+  const productsOnly = state.request.q === '' && state.request.filters.every((one) => one.id === 'product')
   const ids = new Set(items.map((item) => (item.number === null ? item.id : `issue_${item.number}`)))
-  const filters: ChainFilters = filtered
-    ? {
-        own: (node) =>
-          node.kind === 'row' ? rowsToo && node.repo !== null && ofProducts(node.repo) : ids.has(node.id),
-      }
-    : {}
+  const filters: ChainFilters = filtered ? { own: chainPicks({ ids, productsOnly, products, productOf }) } : {}
   // a filter picks its changes from the list's two reads: until they answer, the drawing has nothing to say
   const failed =
     screen === 'failed'

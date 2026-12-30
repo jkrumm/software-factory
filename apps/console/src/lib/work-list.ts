@@ -287,3 +287,21 @@ export function workSentence(items: readonly WorkItem[], known: Known): string {
   if (ready === 0 && of('cannot').length > 0) return `${count(agents, 'agent', 'agents')} at work, nothing can start`
   return 'Everything moves'
 }
+
+/**
+ * Which nodes of the chain a filter picks. A change passes as a row of the list, or, where only products narrow, by its
+ * repo: a repo of no product is "Other work" on its rows, so its own name, as an old address has it, matches no row.
+ */
+export function chainPicks(by: {
+  ids: ReadonlySet<string>
+  /** only products narrow: plan rows are no rows of the list, so they pass by their repo alone */
+  productsOnly: boolean
+  products: readonly unknown[]
+  productOf: (repo: string) => string
+}): (node: { id: string; kind: string; repo: string | null }) => boolean {
+  return ({ id, kind, repo }) => {
+    const named = by.productsOnly && repo !== null && by.products.includes(repo)
+    if (kind !== 'row') return named || by.ids.has(id)
+    return named || (by.productsOnly && repo !== null && by.products.includes(by.productOf(repo)))
+  }
+}

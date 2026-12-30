@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
 import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
-import { CAUSES, cannotGroups, closedItems, workItems, workSentence } from '../src/lib/work-list.ts'
+import { CAUSES, cannotGroups, chainPicks, closedItems, workItems, workSentence } from '../src/lib/work-list.ts'
 import type { WorkRow } from '../src/lib/work.ts'
 import { oldWorkSearch, productFilterOfRepos } from '../src/lib/work-url.ts'
 
@@ -87,6 +87,15 @@ describe('the one list of Work', () => {
     const productOf = (repo: string) => ({ 'argo-web': 'Argo', argo: 'Argo' })[repo] ?? 'Other work'
     expect(productFilterOfRepos('argo,argo-web,secret', productOf, false)).toBe('Argo,Other work')
     expect(productFilterOfRepos('argo,secret', productOf, true)).toBe('Argo,secret')
+  })
+
+  test('picks the changes of a repo of no product into the chain by the repo its filter names', () => {
+    const productOf = () => 'Other work'
+    const picks = chainPicks({ ids: new Set(['issue_1']), productsOnly: true, products: ['secret'], productOf })
+    expect(picks({ id: 'issue_2', kind: 'issue', repo: 'secret' })).toBe(true)
+    expect(picks({ id: 'secret/row', kind: 'row', repo: 'secret' })).toBe(true)
+    expect(picks({ id: 'issue_1', kind: 'issue', repo: 'argo' })).toBe(true)
+    expect(picks({ id: 'issue_3', kind: 'issue', repo: 'argo' })).toBe(false)
   })
 
   test('keeps the filters of the lists that are gone', () => {
