@@ -94,9 +94,7 @@ const Row = z.object({
   answered_at: z.date().nullable(),
   stopped_at: z.date().nullable(),
   gone_on_at: z.date().nullable(),
-  trace: z
-    .object({ offer: z.object({ issue: z.string(), at: z.string() }).optional(), fault: z.string().optional() })
-    .nullable(),
+  trace: z.object({ fault: z.string().optional() }).nullable(),
 })
 
 function messageOf(raw: unknown): ThreadMessage {
