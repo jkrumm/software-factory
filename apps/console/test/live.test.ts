@@ -411,11 +411,10 @@ test('a list a change alters is read at once, then no more than once a minute, h
   expect(reads).toBeLessThanOrEqual(3)
 })
 
-test('the queue waits for the reads due together, and a read no page shows sets no pace', async () => {
+test('a busy factory moves the queue with every change, and it is read once a minute', async () => {
   const reads = await busyReads('queue')
   expect(reads).toBeGreaterThanOrEqual(2)
-  // never more often than the spacing of the due reads lets a request out: a chat's words, shown nowhere here, hurry none
-  expect(reads).toBeLessThanOrEqual(120_000 / DUE_SPACING_MS + 1)
+  expect(reads).toBeLessThanOrEqual(3)
 })
 
 test('the reads due together go out in one request, and then no sooner than the spacing', async () => {
@@ -443,6 +442,8 @@ test('the reads due together go out in one request, and then no sooner than the 
     [
       { root: 'yours', gap: 0, moved: () => true },
       { root: 'thread', gap: 0, moved: () => true },
+      // no page shows it: it costs no request and sets the pace of none
+      { root: 'talk-marks', gap: 0, urgent: true, moved: () => true },
     ],
     clock.scheduler,
   )

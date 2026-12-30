@@ -96,6 +96,8 @@ const PACED: readonly { root: string; gap: number; moved: Moved }[] = [
   { root: 'flow-map', gap: NOW_GAP_MS, moved: altersFlowMap },
 ]
 
+export const PACED_ROOTS: ReadonlySet<string> = new Set(PACED.map((paced) => paced.root))
+
 /** One read that falls due with the others: no sooner than `gap` after its last. */
 export interface Lane {
   root: string
@@ -118,8 +120,6 @@ const DUE: readonly Lane[] = [
   { root: 'now', gap: COUNTS_GAP_MS, moved: altersNow, skip: carriedNow },
   ...Object.entries(PACE_MS).map(([root, gap]) => ({ root, gap, moved: listed(root) })),
   { root: 'threads', gap: THREADS_GAP_MS, moved: threadsMoved },
-  // what stands in line moves with every change a busy factory makes: it rides with the others
-  { root: 'queue', gap: THREADS_GAP_MS, moved: listed('queue') },
   ...(['threads', 'thread'] as const).map((root) => ({
     root,
     gap: CHAT_GAP_MS,
@@ -141,7 +141,7 @@ const DUE: readonly Lane[] = [
 ]
 
 /** The roots `DUE` reads: the binding reads none of them at once. */
-const DUE_ROOTS: ReadonlySet<string> = new Set(DUE.map((lane) => lane.root))
+export const DUE_ROOTS: ReadonlySet<string> = new Set(DUE.map((lane) => lane.root))
 
 const REAL_CLOCK: Scheduler = {
   set: (run, ms) => setTimeout(run, ms),
