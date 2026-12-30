@@ -120,6 +120,9 @@ beforeAll(async () => {
     VALUES ('h_open', 'lead-7', 'issue_7', 1, 'turn_started', ${ago(100)}, ${ago(100)})`
   await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
     VALUES ('h_work', 'lead-8', 'issue_8', 1, 'turn_started', ${ago(80)}, ${ago(80)})`
+  // both leads' lines are read: mid-turn, one nobody hears is never stuck
+  await sql`INSERT INTO factory.session_story_cursors (session, file, read_to, state)
+    VALUES ('lead-7-1', 'f', 0, '{}'::jsonb), ('lead-8-1', 'f', 0, '{}'::jsonb)`
   await teamEvent('queue-manager', 'paused', { target: 'queue-manager', reason: 'too loud', by: 'owner' })
   await teamEvent('queue-manager', 'referred', { to: 'planning', about: 'x', ask: 'y', by: ago(-60).toISOString() })
   for (const [name, loopName] of [

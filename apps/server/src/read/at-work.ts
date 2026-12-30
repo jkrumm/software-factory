@@ -363,12 +363,13 @@ function standingAt(stay: number | null, hereMinutes: number | null, silentMs: n
   return { long, stuck: long && !runs && silentMs !== null && silentMs > limit * 1000 }
 }
 
-/** Whether the lead's last turn ended and left something running (an hour-long measurement, a land) that will wake it. */
-function inBackground(hooks: readonly z.infer<typeof HookRow>[], attempt: number | undefined): boolean {
+/** Where the lead's last one stands by its hooks: in a turn, or after one. */
+function lastHook(hooks: readonly z.infer<typeof HookRow>[], attempt: number | undefined) {
   // one session's rows are in order; `session_started` of a new session is later than the last turn of the old one
-  const last = hooks.filter((h) => h.attempt === attempt).toSorted((a, b) => a.at.getTime() - b.at.getTime())
-  const end = last.at(-1)
-  return end?.kind === 'turn_ended' && end.background === true
+  return hooks
+    .filter((h) => h.attempt === attempt)
+    .toSorted((a, b) => a.at.getTime() - b.at.getTime())
+    .at(-1)
 }
 
 /** The check or merge wait that runs now, by name (without its repo's). */
@@ -533,11 +534,15 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const said = agent === null ? undefined : saidBy.get(agent)
     const heard = heardOf(hooks, attempt, said, state === undefined ? null : (options.heard?.(state, now) ?? null))
     // a command of its own runs while its story's call is open (`heard` is now); these run without one
+    const last = lastHook(hooks, attempt?.attempt)
     const runs =
       openSpan(found.spans, row.repo) !== null ||
       Boolean(line?.deployingSince && !line.heldSince) ||
-      inBackground(hooks, attempt?.attempt)
-    const standing = standingAt(figures.stay, here.minutes, heard && now.getTime() - heard.getTime(), runs)
+      // its turn ended and left something running (an hour-long measurement, a land) that will wake it
+      (last?.kind === 'turn_ended' && last.background === true)
+    // without a story nobody here reads its lines mid-turn (a lead on another machine, or of another program)
+    const silent = state === undefined && last?.kind === 'turn_started' ? null : heard
+    const standing = standingAt(figures.stay, here.minutes, silent && now.getTime() - silent.getTime(), runs)
     return {
       ...at,
       station: found.station,

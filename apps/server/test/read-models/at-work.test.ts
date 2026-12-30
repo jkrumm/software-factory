@@ -44,6 +44,12 @@ async function hook(number: number, kind: string, minutes: number, session = `le
     VALUES (${`hk_${next()}`}, ${session}, ${`issue_${number}`}, 1, ${kind}, ${ago(minutes)}, ${ago(minutes)})`
 }
 
+/** The story of a change's lead, as the factory keeps it for one whose live file it reads. */
+async function heardHere(number: number) {
+  await sql`INSERT INTO factory.session_story_cursors (session, file, read_to, state)
+    VALUES (${`lead-${number}-1`}, 'f', 0, '{}'::jsonb)`
+}
+
 async function slot(number: number, granted: boolean, minutes: number) {
   await sql`INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, cwd)
     VALUES (${`slot_${number}`}, 'app check-fast', ${ago(minutes)}, ${NOW}, ${granted ? number : null},
@@ -82,6 +88,8 @@ beforeAll(async () => {
   for (let i = 1; i <= 10; i++) await finished(950 + i, { checking: [60] })
   await change(1, 'working')
   await hook(1, 'turn_started', 60)
+  // its lines are read, as of a lead on this machine
+  await heardHere(1)
   await change(2, 'working')
   await hook(2, 'turn_started', 4)
   await change(3, 'working')
@@ -184,11 +192,16 @@ describe('at work', () => {
           heard: () => heard,
         }),
       ).agents.find((a) => a.issue === 'issue_1')
-    await sql`INSERT INTO factory.session_story_cursors (session, file, read_to, state)
-      VALUES ('lead-1-1', 'f', 0, '{}'::jsonb) ON CONFLICT DO NOTHING`
     expect(await of(ago(1))).toMatchObject({ station: 'building', long: true, stuck: false, stayMinutes: 9.1 })
     expect(await of(ago(30))).toMatchObject({ long: true, stuck: true, heardAt: ago(30).toISOString() })
+  })
+
+  test('a change whose lead nobody here reads mid-turn is long there, never stuck', async () => {
+    const of = async () => (await read(jam)).agents.find((a) => a.issue === 'issue_1')
     await sql`DELETE FROM factory.session_story_cursors WHERE session = 'lead-1-1'`
+    expect(await of()).toMatchObject({ long: true, stuck: false })
+    await heardHere(1)
+    expect(await of()).toMatchObject({ stuck: true })
   })
 
   test('a change whose agent left a command running is long there, never stuck', async () => {
@@ -252,7 +265,8 @@ describe('at work', () => {
       words: 'Changing app.ts',
       at: ago(3).toISOString(),
     })
-    expect(opened).toHaveLength(1)
+    // asked of the two agents with a stored story, and of no other
+    expect(opened).toHaveLength(2)
     const { agents } = await read(jam)
     const of = (id: string) => agents.find((a) => a.issue === id)?.say
     expect(of('issue_1')).toEqual({ words: 'Reading story.ts now.', at: ago(5).toISOString() })
