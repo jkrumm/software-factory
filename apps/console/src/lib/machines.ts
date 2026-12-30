@@ -118,7 +118,8 @@ export function workRows(
         : `${running.length}/${slots} steps`
     const gone = machine.state === 'off'
     const seen = machine.lastContactAt === null ? 'never heard' : `seen ${ago(machine.lastContactAt)}`
-    const failed = own === undefined ? null : `${own.redRuns} red ${own.redRuns === 1 ? 'run' : 'runs'}`
+    // unbroken, so a wrapped line moves the whole phrase; none says nothing
+    const failed = !own?.redRuns ? null : `${own.redRuns}\u00a0red\u00a0${own.redRuns === 1 ? 'run' : 'runs'}`
     return {
       key: machine.name,
       label: word(machine.name),
