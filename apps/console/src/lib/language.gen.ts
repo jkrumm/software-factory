@@ -250,7 +250,7 @@ export const LANGUAGE = {
   'session state':
     "What a lead's session is, derived from its hook events: starting (no hook yet), working (a turn is running), idle (its last turn ended), compacted (its context was just compacted, no turn since), walled (its account hit a limit), gone (its session ended or its terminal is gone)",
   'set by you':
-    'What he told the factory to keep to, under the closed line "What you told it to keep to" at the foot of Yours: each standing word (with what it covers, since when, how often used and Take back), each project whose queue switch is not run (with who set it and why, and Undo into its product\'s chat) and each Issue you paused, with since when; then each server setting written with an end, until that end. Shown, never counted and never paged',
+    'What he told the factory to keep to, under the closed line "What you told it to keep to" at the foot of Yours: each standing word (with what it covers, since when, how often used and Undo), each project whose queue switch is not run (with who set it and why, and Undo into its product\'s chat) and each Issue you paused, with since when; then each server setting written with an end, until that end. Shown, never counted and never paged',
   settle:
     "Triage and the chain finishing for an Issue: it leaves settling (the event settled, factory plan settle). The word's one sense",
   settling: 'State: triage is not done; shown as queued, cannot run here',

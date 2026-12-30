@@ -1,4 +1,5 @@
-import type { Matter } from '@software-factory/contract'
+import type { Matter, OwnerLoad } from '@software-factory/contract'
+import { format } from './format.ts'
 
 /** What a row says its matter is. */
 export const KIND_WORD: Record<Matter['kind'], string> = {
@@ -101,4 +102,16 @@ export function stepParts(step: string): { words: string; url: string | null; co
     url: /https?:\/\/[^\s)>"'`]*[^\s)>"'`.,;:]/.exec(step)?.[0] ?? null,
     copy: /`([^`]+)`/.exec(step)?.[1] ?? null,
   }
+}
+
+const DAY_WORDS: Readonly<Record<number, string>> = { 1: 'day', 7: 'seven days', 14: '14 days' }
+
+/** "Of 3,091 changes in seven days, 60 needed a word of yours: 2 in 100." */
+export function reachesWords({ days, ownerActs: { shipped, neededHim } }: OwnerLoad): string {
+  if (neededHim === null) return 'Too few changes to say yet.'
+  const span = DAY_WORDS[days] ?? `${days} days`
+  const needed = Math.round(neededHim * shipped)
+  const share = Math.round(neededHim * 100)
+  const rate = needed === 0 ? 'none' : share === 0 ? 'fewer than 1 in 100' : `${share} in 100`
+  return `Of ${format.number(shipped)} changes in ${span}, ${needed} needed a word of yours: ${rate}.`
 }

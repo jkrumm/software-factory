@@ -342,6 +342,8 @@ export const SettledBack = z
       /** a Decision (`decision_…`) or a gate (`gate_…`), with the answers that are not the one that holds */
       id: z.string(),
       options: z.array(z.string()),
+      /** its change is closed or watched: turning it files a new one */
+      files: z.boolean(),
     }),
     z.strictObject({ kind: z.literal('reopen'), errands: z.array(z.string()) }),
     z.strictObject({ kind: z.literal('resume'), command: z.string() }),
@@ -364,6 +366,8 @@ export const SettledEntry = z
     at,
     /** what ended, made in code from the record */
     words: z.string(),
+    /** what was taken, as the line under `words`; null where the proof or who ended it stands there */
+    taken: z.string().nullable(),
     /** the check's or the closer's own sentence, at most 200 characters; null when none was said */
     proof: z.string().nullable(),
     /** who ended it */
@@ -380,11 +384,17 @@ export const SettledEntry = z
   .meta({ id: 'SettledEntry' })
 export type SettledEntry = z.infer<typeof SettledEntry>
 
+/** Who settled it: the proposed answer, his standing word, an agent, a check or the factory's own cure or lending. */
+export const ANSWERERS = ['answer', 'word', 'agent', 'check', 'factory'] as const
+export type Answerer = (typeof ANSWERERS)[number]
+
 export const SettledModel = z
   .strictObject({
     asOf: at,
     days: z.number().int(),
     entries: z.array(SettledEntry),
+    /** every one of the days, also those past the cap of `entries`: when and by whom */
+    tally: z.array(z.strictObject({ at, by: z.enum(ANSWERERS) })),
     /** older entries past the cap of ${SETTLED_MAX_ENTRIES} */
     omitted: z.number().int().min(0),
   })

@@ -21,22 +21,30 @@ hashes, paths, flags and check output stand only in the closed "The whole text".
 MacBook's, and after an answer the next matter opens. An answer without a connection is kept on the device and sent once;
 unsent words stay on the device.
 
-## What he told it to keep to
-
-At the foot of the page one closed line, "What you told it to keep to, 7". Open: his standing words (his words, what they
-cover, since when, how often used, Take back), then what he set himself (switches, pauses, settings) with the command that
-lifts each. Under it the line of the kept marks. Beside a Decision's options the tick "And from now on", off each time,
-with the line that says what it covers; a work project shows none. "Do it yourself" leaves a word by itself and its toast
-takes it back.
-
 ## Settled without you
 
-Below the list, on the page only: what ended without his answer (`GET /v1/settled`, seven days). Who and why: he is to
-trust what he no longer sees. A line is one sentence, its proof under it, its time and one way back at the right: Undo (a
-Decision's other options in the row), Still needed (his words, then back on his list), Copy command (a pause), Stop or
-Write back (a chat). Since yesterday, six lines; "n more" unfolds the seven days. A week with nothing is one line. Nothing
-here is new, unread or counted. A pressed line stays and reads what it did. The queue cures of one stretch of one limit are
-one line, and its Undo takes back every one still waiting.
+Under the list, on the page only: what ended without his answer (`GET /v1/settled`, seven days). Who and why: he is to
+trust what he no longer sees. "You may see it differently" comes first (a change he, others or a library's users notice,
+or nobody has said), "Technical" (only agents or nobody notice it) behind a closed fold; six lines of each, then "n more".
+A line is the thing, under it what was taken (else its proof), its product, its time and one way back as plain text: Undo
+(a Decision's other options open in the row; on a shipped change the row says that this files a new one), Still needed
+(his words, then back on his list), Copy command (a pause), Stop or Write back (a chat). The line's name opens the change
+in the panel, where the whole proof stands. A week with nothing is one line. Nothing here is new, unread or counted as
+his. A pressed line stays and reads what it did. The queue cures of one stretch of one limit are one line, and its Undo
+takes back every one still waiting. The matters and these lines stand in one column track (`components/yours/track.ts`).
+
+## Beside the list
+
+At the side from 800 px of page, else under the lists: how many were settled on each of the seven days, who settled them
+(the proposed answer, his standing word, an agent, a check, the factory), "What reaches you" (changes of the week against
+those that needed a word of his, the owner-load figures of `read needs`), and what he told it to keep to.
+
+## What he told it to keep to
+
+One closed line, "What you told it to keep to, 7". Open: his standing words (his words, what they cover, since when, how
+often used, Undo), then what he set himself (switches, pauses, settings) with the command that lifts each. Under it the
+line of the kept marks. Beside a Decision's options the tick "And from now on", off each time, with the line that says
+what it covers; a work project shows none. "Do it yourself" leaves a word by itself and its toast takes it back.
 
 ## On the Overview
 
@@ -59,3 +67,7 @@ exists (`dk-yours-sitting`). The rail's badge, the block and the page count the 
 
 - 2026-12-27 compact layout, seeded and live, three rounds: no P1 of this change open. Carried: the solid accent primary
   button, which is the app-wide theme bridge (Issue 1802).
+- 2026-12-30 settled and the side, seeded and live data, 1800, 1280, 800 and 390, light and dark, beside the drawing's
+  #yours. Named differences: the figures stand in cards, not flat; "Who settled it" is a ranked list, not a split bar; the
+  times read as ages ("2 d ago"); "keep to" is closed at every width; Undo has the shared ghost button's hover ground and
+  focus ring, not a frame. 311 words on the live page before, 332 after (the drawing: 426), so not the half.

@@ -1,6 +1,8 @@
 title: "Under Yours: what was settled without him and what he told it to keep"
 repo: "software-factory"
-after: ["cl-yours"]
+after: [ "cl-yours" ]
+issue: 13139
+outcome: done
 facts:
   why: |-
     What was decided for him stands as a wall of framed buttons, louder than what is his.

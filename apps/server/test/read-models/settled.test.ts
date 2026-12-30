@@ -130,9 +130,9 @@ test('a Decision settled without him offers the other options until it is change
   await decision('decision_1', 'default')
   await decision('decision_2', 'orchestrator', { changedTo: 'winston', answered: 100 })
   const [first, second] = await entries()
-  expect(first?.back).toEqual({ kind: 'change', id: 'decision_1', options: ['winston'] })
+  expect(first?.back).toEqual({ kind: 'change', id: 'decision_1', options: ['winston'], files: false })
   expect(first?.proof).toBe('Both were measured.')
-  expect(second?.words).toBe('Which logger? Changed to: winston.')
+  expect([second?.words, second?.taken]).toEqual(['Which logger?', 'Changed to: winston.'])
   expect(second?.back).toBeNull()
 })
 
@@ -217,6 +217,9 @@ test('150 entries are cut to the newest 100 and the rest is counted', async () =
   const model = await read()
   expect(model.entries).toHaveLength(100)
   expect(model.omitted).toBe(50)
+  // the figures count every one, also those past the cap
+  expect(model.tally).toHaveLength(150)
+  expect(model.tally[0]?.by).toBe('check')
   expect(model.entries[0]?.id).toBe('errand_1')
 })
 
@@ -247,4 +250,22 @@ test('technical: a lent place, or every change shipped for agents or nobody; uns
     errand_6: false,
     lent: true,
   })
+})
+
+test('a Decision on a watched change says that turning it files a new one', async () => {
+  await sql`UPDATE factory.issues SET state = 'watching' WHERE id = 'issue_1'`
+  await decision('decision_1', 'default')
+  expect((await entries())[0]?.back).toMatchObject({ kind: 'change', files: true })
+})
+
+test('a Decision on a closed change says that turning it files a new one', async () => {
+  await sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = 'issue_1'`
+  await decision('decision_1', 'default')
+  expect((await entries())[0]?.back).toMatchObject({ kind: 'change', files: true })
+})
+
+test('each Decision is counted by who settled it, the Judge as a check', async () => {
+  for (const [n, by] of ['default', 'judge', 'policy', 'permission', 'orchestrator'].entries())
+    await decision(`decision_${n}`, by, { answered: 10 + n })
+  expect((await read()).tally.map((one) => one.by)).toEqual(['answer', 'check', 'factory', 'word', 'agent'])
 })

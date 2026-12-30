@@ -1,4 +1,4 @@
-import { ArrowUUpLeftIcon, ChatIcon, CheckIcon, PaperPlaneTiltIcon, StopIcon } from '@phosphor-icons/react'
+import { PaperPlaneTiltIcon } from '@phosphor-icons/react'
 import type { SettledBack, SettledEntry } from '@software-factory/contract'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -20,10 +20,10 @@ import {
   sendThreadMessage,
 } from '@/lib/api'
 import { errorWords, issueNumber, OWNER_ROOTS } from '@/lib/needs'
-import { TONE_TEXT } from '@/components/kit/tone'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { agoWords } from '@/lib/issue'
-import { BACK_LABEL, proofWords } from '@/lib/settled'
+import { BACK_LABEL, secondLine } from '@/lib/settled'
+import { TRACK } from './track.ts'
 
 /** What a press did, and the entry as it was: a line stays until the page is left, also when the read drops it. */
 export interface Done {
@@ -88,15 +88,17 @@ function useSettledAct(entry: SettledEntry, onDone: (done: Done) => void) {
 
 export function SettledRows({
   entries,
+  label,
   done,
   onDone,
 }: {
   entries: readonly SettledEntry[]
+  label: string
   done: ReadonlyMap<string, Done>
   onDone: (done: Done) => void
 }) {
   return (
-    <DividedList label="Settled without you" padding="compact">
+    <DividedList label={label} padding="none">
       {entries.map((entry) => (
         <DividedItem key={entry.id}>
           <SettledRow entry={entry} done={done.get(entry.id)?.words} onDone={onDone} />
@@ -106,7 +108,7 @@ export function SettledRows({
   )
 }
 
-/** A line: the sentence, its proof, its time and the one way back at the right; what needs a choice opens under it. */
+/** A line: what was settled, the line under it, its product, its time and the one way back; a choice opens under it. */
 function SettledRow({
   entry,
   done,
@@ -123,37 +125,48 @@ function SettledRow({
   const back = done === undefined ? entry.back : null
   const number = entry.issue === null ? null : issueNumber(entry.issue)
   return (
-    <div className="flex min-w-0 items-start gap-3 text-sm" data-testid="settled-row">
-      <span className="flex h-5 shrink-0 items-center">
-        <CheckIcon aria-hidden className={cn('size-4', TONE_TEXT.good)} />
-      </span>
-      <div className="grid min-w-0 flex-1 gap-1">
-        {number === null ? (
-          <span className="wrap-anywhere">{entry.words}</span>
-        ) : (
-          <Link
-            to="/issues/$id"
-            params={{ id: number }}
-            className="min-h-6 rounded-sm wrap-anywhere focus-ring hover:underline"
-          >
-            {entry.words}
-          </Link>
-        )}
-        <span className="text-xs wrap-anywhere text-muted-foreground">{proofWords(entry, (at) => f.time(at))}</span>
-        {done === undefined ? null : <output>{done}</output>}
-        {open && back ? <Way back={back} pending={act.pending} send={act.send} /> : null}
-        {act.error ? <span className="text-muted-foreground">{act.error}</span> : null}
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1">
+    <div className="min-w-0 text-sm" data-testid="settled-row">
+      <div className={TRACK.row}>
+        <span aria-hidden className={TRACK.sign} />
+        <div className={TRACK.name}>
+          {number === null ? (
+            <span className="wrap-anywhere">{entry.words}</span>
+          ) : (
+            <Link
+              to="/issues/$id"
+              params={{ id: number }}
+              data-keynav=""
+              className="line-clamp-2 min-h-6 rounded-sm wrap-anywhere focus-ring hover:underline"
+            >
+              {entry.words}
+            </Link>
+          )}
+          <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground @regular:line-clamp-1">
+            {secondLine(entry, (at) => f.time(at))}
+          </span>
+          {entry.product === null ? null : (
+            <span className="text-xs text-muted-foreground @regular:hidden">{entry.product}</span>
+          )}
+        </div>
+        <span className={TRACK.product}>{entry.product}</span>
         <Tooltip label={f.dateTime(new Date(entry.at), 'long')}>
-          <time dateTime={entry.at} data-shot-tooltip="" className="text-xs text-muted-foreground tabular-nums">
+          <time dateTime={entry.at} data-shot-tooltip="" className={cn(TRACK.kind, 'block tabular-nums')}>
             {agoWords(entry.at, now)}
           </time>
         </Tooltip>
-        {back === null ? null : (
-          <BackButton back={back} open={open} pending={act.pending} send={act.send} toggle={() => setOpen(!open)} />
-        )}
+        <div className={TRACK.end}>
+          {back === null ? null : (
+            <BackButton back={back} open={open} pending={act.pending} send={act.send} toggle={() => setOpen(!open)} />
+          )}
+        </div>
       </div>
+      {done === undefined && act.error === null && !(open && back) ? null : (
+        <div className="grid min-w-0 gap-1 pr-2 pb-2 pl-9">
+          {done === undefined ? null : <output>{done}</output>}
+          {open && back ? <Way back={back} pending={act.pending} send={act.send} /> : null}
+          {act.error ? <span className="text-muted-foreground">{act.error}</span> : null}
+        </div>
+      )}
     </div>
   )
 }
@@ -178,18 +191,17 @@ function BackButton({
       <Button
         variant="ghost"
         size="sm"
+
         disabled={pending}
         onClick={() =>
           send(back.kind === 'stop' ? { kind: 'stop', plan: back.plan } : { kind: 'undo_next', issues: back.issues })
         }
       >
-        {back.kind === 'stop' ? <StopIcon /> : <ArrowUUpLeftIcon />}
         {label}
       </Button>
     )
   return (
     <Button variant="ghost" size="sm" aria-expanded={open} onClick={toggle}>
-      {back.kind === 'say' ? <ChatIcon /> : <ArrowUUpLeftIcon />}
       {label}
     </Button>
   )
@@ -200,7 +212,8 @@ function Way({ back, pending, send }: { back: SettledBack; pending: boolean; sen
   const [words, setWords] = useState('')
   if (back.kind === 'change')
     return (
-      <div className="flex flex-wrap gap-2 pt-1">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        {back.files ? <span className="text-muted-foreground">This files a new change.</span> : null}
         {back.options.map((option) => (
           <Button
             key={option}

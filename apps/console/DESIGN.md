@@ -301,7 +301,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 
 - **Overview** (home, `/`; screen plan `docs/design/overview.md`, the rooms below in "The Overview and its rooms"). An old `?show=`, `?state=`, `?project=` or `?origin=` address on `/` leads to Work.
 - **How fast** (`/results/fast`, a view of Results; plan `docs/design/fast.md`): the head from `factory read way`, every change seen live as a dot by product (`Strips`), what takes longest (`BarList`), then closed folds named in the address (`?open=`): Targets, Factory changed (with Undo), Wasted work and Plans (rules in `docs/design/pulse.md`). The window (24 h, 7 d) is the page's one control.
-- **Yours** (`/yours`, the rail's place; `docs/design/yours.md`): the one list of what waits for him; a matter opens in a panel over the page (`?item=`, elsewhere `?yours=`). No filter, no kind view. `/needs-you` leads here.
+- **Yours** (`/yours`, the rail's place; `docs/design/yours.md`): the one list of what waits for him; a matter opens in a panel over the page (`?item=`, elsewhere `?yours=`). Under the list what was settled without him, and at the side by day, by whom, what reaches him and what he told it to keep to. No filter, no kind view. `/needs-you` leads here.
 - **Work** (`/work`; screen plan `docs/design/work.md`): one list of every open change in the order of its stations, and
   beside it what is queued and cannot start yet. **Chain** (`/work/chain`) draws who waits on whom under the list's own
   filters, until a plan's page draws its order. On a phone the chain is a nested list and, below the regular width, its

@@ -354,9 +354,9 @@ test('an answer with the tick is kept to until he takes it back; without the tic
     await keptTo(page).click()
     await expect(standing(page).getByText(/^Questions about direction in/)).toBeVisible()
     await expect(standing(page).getByText(/^Since .*, not used yet$/)).toBeVisible()
-    await standing(page).getByRole('button', { name: 'Take back' }).click()
+    await standing(page).getByRole('button', { name: 'Undo' }).click()
     await expect(page.getByText(/^Taken back\. It comes to you again/).first()).toBeVisible()
-    await expect(standing(page).getByRole('button', { name: 'Take back' })).toHaveCount(0)
+    await expect(standing(page).getByRole('button', { name: 'Undo' })).toHaveCount(0)
     expect(await wordsOf(apiUrl)).toHaveLength(before)
   } finally {
     // a word left standing would answer the other tests' asks of this class
@@ -748,7 +748,7 @@ test('a press on a line whose Issue closed meanwhile is refused and said', async
         (SELECT id FROM factory.issues WHERE state = 'closed' ORDER BY id LIMIT 1) WHERE ref = ${words}`,
     )
     await row.getByRole('button', { name: 'no flag' }).click()
-    await expect(row).toContainText(/closed/i)
+    await expect(row).toContainText('Already answered elsewhere')
     await expect(row.getByRole('button', { name: 'Undo' })).toHaveCount(0)
   } finally {
     await dropGate(words)
@@ -766,7 +766,7 @@ test('the Overview counts what was settled and leads to it', async ({ page }) =>
 
 test('a week with nothing settled is one line', async ({ page }) => {
   await page.route('**/v1/settled', async (route) =>
-    route.fulfill({ json: { asOf: new Date().toISOString(), days: 7, entries: [], omitted: 0 } }),
+    route.fulfill({ json: { asOf: new Date().toISOString(), days: 7, entries: [], tally: [], omitted: 0 } }),
   )
   await page.goto('/yours')
   await expect(page.getByText('Nothing was settled for you.')).toBeVisible()
