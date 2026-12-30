@@ -1,0 +1,3 @@
+# The scratch repo of the factory drills. With a file of its own and no `work: true` its lead may be placed on a lead host.
+apiVersion: factory/v2
+name: factory-gameday

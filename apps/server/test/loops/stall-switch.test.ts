@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { clearStallSwitches, stallSwitch } from '../../src/adapters/loops/stall-switch.ts'
+import { clearStallSwitches, linkCut, stallSwitch } from '../../src/adapters/loops/stall-switch.ts'
 import { createLoopRunner, type LoopSpec } from '../../src/app/loops/runner.ts'
 import { passHungFindings } from '../../src/domains/improve/selfwatch.ts'
 import { systemClock } from '../../src/kernel/clock.ts'
@@ -100,8 +100,11 @@ test('a pass released from the hold is judged by its own limit again, not the st
 test('boot removes every stall file and leaves the rest of the data directory alone', async () => {
   await writeFile(file('reaper'), '')
   await writeFile(file('selfwatch'), '5000')
+  await writeFile(join(dataDir, 'drill', 'cut-box'), '')
   await writeFile(join(dataDir, 'drill', 'notes.txt'), 'kept')
+  expect(linkCut(dataDir, 'box')()).toBe(true)
   clearStallSwitches(dataDir)
+  expect(linkCut(dataDir, 'box')()).toBe(false)
   expect(existsSync(file('reaper'))).toBe(false)
   expect(existsSync(file('selfwatch'))).toBe(false)
   expect(existsSync(join(dataDir, 'drill', 'notes.txt'))).toBe(true)

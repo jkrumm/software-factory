@@ -899,6 +899,29 @@ in software-factory (`--from agent:software-factory`) with its scrubbed timeline
 - **Schedule:** `make drill-setup` (main checkout only) installs `deploy/com.jkrumm.software-factory-drill.plist.template` as a
   jobrun under launchd, Sunday 04:30, `--every 604800`. Its registry entry is `software-factory-drill` in dotfiles' `config/mini/services.yaml`.
 
+## The host drill
+
+`make host-drill HOST=<name>` (`scripts/gameday/host-drill.sh`) breaks a lead host on purpose, on the mini's main checkout, with a
+scratch lead of `factory-gameday` on it. One line per case, `GREEN`, `NOT GREEN` or `SKIPPED`, exit 1 when one is not green; the
+evidence is `~/.local/share/factory/gameday-evidence/host-drill-<utc>/`, scrubbed. It files no signal and has no schedule.
+`DRY_RUN=1` prints the cases. Each scratch lead writes a file it does not commit and ends its turn; nothing is broken before
+the mini holds that file in the attempt's save ref, and it must be what lands.
+
+| Case | What it does | Green when |
+|-|-|-|
+| link cut for 3 minutes | cuts the server's link to the host | the same attempt goes on and lands the file |
+| link cut past the allowed silence | the same, until the attempt ends (the entry's `silenceMinutes`, so this case takes that long) | it ended `host_lost`, the next attempt lands the file, and the old container is gone once the link is back |
+| lead container killed | `docker rm -f` of the lead's container over ssh | the Issue closes done with the file |
+
+- **The host must be the drill's alone:** it takes `factory-gameday` (`leads.projects`), and a case is SKIPPED while any other
+  Issue has a lead there, running or asleep. Nothing is cut or filed then. A lead placed between the check and the cut gets
+  the link back at once.
+- **The cut** is the file `data/drill/cut-<host>`: the server's link closes its ssh master and opens none while it exists
+  (`adapters/remote/link.ts`), and boot removes it. A deploy during a case therefore ends the cut early. The drill's own ssh,
+  step runs and the hosts' herdr-core are not touched; the drill stops no herdr-core and reboots nothing.
+- **The scratch project** needs a committed `project.yaml` with no `work: true`, or its lead never leaves the mini; the drill
+  commits `scripts/gameday/template/`'s `AGENTS.md`, `Makefile` and `project.yaml` there.
+
 ## Logs and traces
 
 Where to look when the server failed or did something odd. ClickStack first, the local files for the words.
