@@ -1,6 +1,6 @@
+import type { PageLinkTabs } from 'basalt-ui/page'
 import { linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
-import type { Tools } from '@/components/page'
 
 /** The views of one product, each an address. */
 export type ProductView = 'overview' | 'plans' | 'work' | 'documents' | 'setup'
@@ -13,7 +13,7 @@ const VIEWS = [
   ['setup', 'Setup', '/products/$name/setup'],
 ] as const
 
-export const productTabs = (key: string, current: ProductView): Tools['tabs'] => ({
+export const productTabs = (key: string, current: ProductView): PageLinkTabs => ({
   label: 'Product sections',
   links: VIEWS.map(([view, label, to]) => ({
     label,

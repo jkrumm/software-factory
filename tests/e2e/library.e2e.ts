@@ -50,7 +50,7 @@ test('a document opens and Back returns to its row; new and changed leave once o
   await expect(page).toHaveURL(/\/documents$/)
   await expect(link(page, id).last()).toBeInViewport()
   await expect(page.locator(`main li[data-document="${id}"][data-mark]`)).toHaveCount(0)
-  // he had it open: it stands among the four to open again
+  // he had it open: it stands among the three to open again
   await expect(page.getByRole('region', { name: 'Open again' }).locator(`a[data-document="${id}"]`)).toBeVisible()
 
   await api(apiUrl, `/v1/artifacts/${id}/revisions`, { content: '# Fresh\n\nA month now.\n', note: 'A month' })
@@ -63,13 +63,13 @@ test('a document opens and Back returns to its row; new and changed leave once o
   await expect(page.locator(`main li[data-document="${id}"][data-mark]`)).toHaveCount(0)
 })
 
-test('on a phone the Back of the page returns to the Library', async ({ page, apiUrl }) => {
+test('on a phone the Back of the page returns to Documents', async ({ page, apiUrl }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const id = await file(apiUrl, `Phone notes ${Date.now()}`)
   await api(apiUrl, `/v1/artifacts/${id}/revisions`, { content: '# Phone\n\nA second one.\n', note: 'Two' })
   await page.goto('/documents')
   await link(page, id).first().click()
-  // another revision is the same document: Back still leads to the Library
+  // another revision is the same document: Back still leads to Documents
   await page.getByRole('button', { name: 'What you can do' }).click()
   await page.getByRole('menuitem', { name: 'Versions' }).click()
   await page.getByRole('menuitemradio', { name: 'Version 1' }).click()
@@ -99,20 +99,16 @@ test('past documents unfold by month, and stay unfolded on the way back', async 
     await route.fulfill({ response, json: model })
   })
   await page.goto('/documents')
-  await page.getByRole('button', { name: /^1 past document/ }).click()
+  // the older ones and the past ones stand behind the last fold under the plans
+  await page
+    .getByRole('region', { name: 'By plan' })
+    .getByRole('button', { name: /^\d+ more$/ })
+    .last()
+    .click()
   await expect(page.getByRole('region', { name: '2026-11' })).toContainText('November 2026')
   await page.getByRole('region', { name: '2026-11' }).locator(`li[data-document="${id}"] a`).click()
   await page.goBack()
   await expect(page.getByRole('region', { name: '2026-11' })).toBeVisible()
-})
-
-test('the old list keeps its address and stands beside the Library as a view', async ({ page }) => {
-  await page.goto('/artifacts?kind=report')
-  await expect(page).toHaveURL(/\/documents\/reading\?kind=report/)
-  await page.goto('/documents')
-  await page.locator('[data-slot="page-bar-tabs"] nav').getByRole('link', { name: 'Reading' }).click()
-  await expect(page).toHaveURL(/\/documents\/reading/)
-  await expect(page.locator('[data-reading-list]').getByRole('table')).toBeVisible()
 })
 
 test('while the server is away the last list stays, with its age', async ({ page, apiUrl }) => {

@@ -294,7 +294,7 @@ export function useGoFigures(enabled: boolean) {
   const since = useAwaySince()
   const now = useQuery({ ...nowQuery('24h', since), enabled }).data
   const work = useQuery({ ...atWorkQuery, enabled }).data
-  const documents = useLibrary('', enabled).data
+  const documents = useLibrary('', { enabled }).data
   return {
     atWork: work?.agents.length ?? null,
     queued: now?.counts.queued ?? null,

@@ -32,7 +32,7 @@ import type { ImageComment } from '@/lib/review'
 import type { ChangeMark } from '@/lib/document-changes'
 import { isPlainClick } from '@/lib/peek'
 import { READING_PX, type ReadingSize } from '@/lib/reading'
-import { keepPlace, placeOf } from '@/lib/tabs'
+import { keepPlace, keepStop, partOf, placeOf } from '@/lib/tabs'
 import { currentTheme, onThemeChange } from '@/lib/theme'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
@@ -718,7 +718,10 @@ function HtmlContent({
       }
       if (message?.type === 'click' && primary) handlers.current.onPress?.()
       if (message?.type === 'escape' && primary) handlers.current.onEscape?.()
-      if (message?.type === 'scrolled' && primary && place) keepPlace(place, message.top)
+      if (message?.type === 'scrolled' && primary && place) {
+        keepPlace(place, message.top)
+        if (message.most !== undefined) keepStop(place, { part: partOf(message.top, message.most) })
+      }
       if (message?.type === 'places' && primary) {
         places.current[message.of] = new Map(message.places.map(({ id, top }) => [id, top]))
         handlers.current.onPlaces?.(new Map([...places.current.text, ...places.current.picture]))

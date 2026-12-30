@@ -171,7 +171,6 @@ const PATHS = [
   '/documents',
   '/chats',
   '/chats/talk',
-  '/documents/reading',
   '/products/argo',
   '/products/argo/plans',
   '/products/argo/work',

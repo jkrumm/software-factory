@@ -6,7 +6,7 @@ import { api } from './seed.ts'
 
 /** one repo per lead these artifacts need: a project takes one lead at a time (the lab is started with them) */
 export const ARTIFACT_REPOS = ['ember', 'flint', 'forge', 'gable', 'haven']
-/** A project name of 28 characters: the Reading card's Kind word must stay whole beside it (the shot of /reading reads it) */
+/** A project name of 28 characters: a row's words must stay whole beside it */
 export const LONG_REPO = 'harbor-cargo-tracking-system'
 
 export const SPEC_QUOTE = 'We keep the queue in Postgres because it is already running.'

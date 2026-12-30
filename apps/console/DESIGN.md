@@ -35,7 +35,7 @@ Set here once, so no lead stops to ask for it.
 
 ## How a screen is built
 
-With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/basalt-design` skill (with `/basalt-charts` for a chart and `/basalt-app` for the install), the `basalt-*` rules and the `basalt-design-reviewer` subagent, all placed by `basalt-ui init` in `.claude/` and listed in the managed block of `AGENTS.md`. The repo-level record (identity, series, reasoned deviations) is `DESIGN.md` at the repo root; this file is the Console's screen-by-screen brief, and where the two meet the root file wins on the shipped law and this one on the screens. The method applies as written: a concept per screen before code, `data-shot` anchors with their states, `make shot` each round into `apps/console/.shots/seeded` (emptied first): a seeded world and `basalt-ui shot <route> --base --profile app`, since `--dist` has no data; the round draws four widths (390, 1024, 1280, 1800) and the named `states` of `.basalt/` (Work's `as`, Reading's `who`), and `basalt-ui shot detect --out .shots/seeded` lists what moves between each pair (the peek is not named: it needs an Issue id); review by the reviewer subagent over the boards plus `basalt-ui shot detect`, at least three rounds, at most five before showing the owner. `basalt-ui lint` holds the Console's code and stylesheets: a waiver or a seam is a line of `.basalt/record.txt`, and what predates the laws (the Console's own components on Base UI and Tailwind, and the pages built from them) is counted per file and rule in `.basalt/baseline.json`, which only goes down. Two additions:
+With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/basalt-design` skill (with `/basalt-charts` for a chart and `/basalt-app` for the install), the `basalt-*` rules and the `basalt-design-reviewer` subagent, all placed by `basalt-ui init` in `.claude/` and listed in the managed block of `AGENTS.md`. The repo-level record (identity, series, reasoned deviations) is `DESIGN.md` at the repo root; this file is the Console's screen-by-screen brief, and where the two meet the root file wins on the shipped law and this one on the screens. The method applies as written: a concept per screen before code, `data-shot` anchors with their states, `make shot` each round into `apps/console/.shots/seeded` (emptied first): a seeded world and `basalt-ui shot <route> --base --profile app`, since `--dist` has no data; the round draws four widths (390, 1024, 1280, 1800) and the named `states` of `.basalt/` (Work's `as`), and `basalt-ui shot detect --out .shots/seeded` lists what moves between each pair (the peek is not named: it needs an Issue id); review by the reviewer subagent over the boards plus `basalt-ui shot detect`, at least three rounds, at most five before showing the owner. `basalt-ui lint` holds the Console's code and stylesheets: a waiver or a seam is a line of `.basalt/record.txt`, and what predates the laws (the Console's own components on Base UI and Tailwind, and the pages built from them) is counted per file and rule in `.basalt/baseline.json`, which only goes down. Two additions:
 
 - **Score against references, not in a vacuum.** The reviewer sees the round's shots beside the owner's reference images
   and the previous round, ranks each screen against them, and is not told a target score.
@@ -118,13 +118,13 @@ frame: they are the Figures page's and the Subscriptions page's.
   Overview is the first thing under the row, never above the head.
 - **Tool row.** One line under the head (`PageHead` `tools`, basalt-ui's `PageBar`), sticky, only where a page has tools:
   tabs at the left, then search, filters, the period and a page act at the right. The tabs are the views of the place
-  (`components/views.tsx`), and the row has no other: what narrows a list is a filter (the verdict of Changes, Reading's "Written for",
-  the product of the Library), and Work's saved views stand over its list. The Overview is a place with no views and has none, its row as high
+  (`components/views.tsx`), and the row has no other: what narrows a list is a filter (the verdict of Changes,
+  the product of Documents), and Work's saved views stand over its list. The Overview is a place with no views and has none, its row as high
   as the others. Tabs that are addresses (the views, a project's sections) are links (PageBar's `{ label, links }`): a right click, a new tab and Back work on them; on a
   phone they scroll sideways and the open one stands in view. Under the head the band keeps to the content's width, its
   tabs are underlined on its rule and 16 px stay under it. Filters are written to the address, so a filtered view is a
-  link: Work's filters (Product, Waits for, Agent, Only), Reading's kind, project and "Show
-  all". The row folds them: several share a "Filters" button where the container is narrow. The Figures page's windows
+  link: Work's filters (Product, Waits for, Agent, Only), the product of Documents
+  (its All, Plans, Pictures and By agents are tabs, each an address). The row folds them: several share a "Filters" button where the container is narrow. The Figures page's windows
   (machines) stand in the section that owns each, and the targets’ in their fold on How fast. An old address (`?days=30`, `?hours=168`) opens what it
   opened. A project or origin list is a select: its choices come from the data. Beside a chat a room keeps its answer and
   its filters; the chat's tabs name the room.
@@ -149,7 +149,7 @@ frame: they are the Figures page's and the Subscriptions page's.
   none; Escape
   closes the topmost layer only (a popup, an open matter, the peek), then goes back from a page of
   one thing; `j` and `k` move through the
-  rows a page marks (`data-keynav`), a table's rows or a flat list's, Enter opens one (in Reading a collection beside its list opens as they step); `[` and `]` step a chart's window shorter or longer (the targets on How fast). A key that runs an action is a command; the row and window keys (`useHotkey` from
+  rows a page marks (`data-keynav`), a table's rows or a flat list's, Enter opens one; `[` and `]` step a chart's window shorter or longer (the targets on How fast). A key that runs an action is a command; the row and window keys (`useHotkey` from
   `basalt-ui/shell`) are not in the list. None fires inside a text field.
 
 ## Buttons
@@ -221,7 +221,7 @@ click, and keeps the working screen where it was.
   (the artifact's). A reload or a shared link restores it. Navigating to another page drops it.
 - **One handler.** A plain click on any link to `/issues/<n>` or `/artifacts/<id>` opens the peek (`components/peek/host.tsx`),
   so no screen wires it and a new link gets it free. Not intercepted: a modifier or middle click, a link with a `target`
-  or `data-peek="off"`, a comparison (`compare=`), and every link on Reading, the Issue's or an artifact's own page (it is already the
+  or `data-peek="off"`, a comparison (`compare=`), and every link on a collection's page, the Issue's or an artifact's own page (it is already the
   full view). Find opens a change in the panel too.
 - **History.** Opening from a closed panel pushes one entry; swapping replaces it. Escape, the close button and the
   browser's back all close it, and Escape and the button step back the one entry, so the list is exactly as it was: the page
@@ -284,7 +284,7 @@ The places and their views (`lib/views.ts`), the first view at the place's own a
 | Work `/work` | List, Flow `/work/flow`, Chain `/work/chain` |
 | Results `/results` | What came out, How fast `/results/fast`; Figures `/factory` until its parts have moved |
 | Limits `/limits` | Bottleneck, Machines `/limits/machines`, Subscriptions `/limits/subscriptions` |
-| Documents `/documents` | Library, Reading `/documents/reading` |
+| Documents `/documents` | none |
 
 A change (`/issues/<n>`) and a document (`/artifacts/<id>`) keep their address, as page and as panel.
 
@@ -296,8 +296,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 | How fast | How fast does work get live, and what takes longest? |
 | Yours | What can only I do, how long will it take, and can I do it from here? |
 | Work | Which Issue needs a move, and what holds it? |
-| Documents | What did he read, what changed, and where is it? |
-| Reading | What changed since you looked, and what is there to read? |
+| Documents | What is new to him, where did he stop, and where is the one he means? |
 | Figures | What do the factory's machines and accounts carry? |
 | Products | What moves in each product, what waits and what is his? |
 
@@ -319,8 +318,7 @@ Each screen answers one question. The question is the design's, and no screen pr
   group opens in place into its rows; "Fold all" closes them. Folds never show an internal id; the note over the graph
   says how many nodes are folded. Under it a schedule puts every row that waits on a date on a time axis from now, with a
   gridline and a label per tick from `chartLabels.axis` (a row past 120 days sits in "Later", after a break mark on the axis).
-- **Documents** (`/documents`, its first view the Library): search over text and comments, the product as a filter, four to open again, the current documents under their plan and what asks him. Its page plan is `docs/design/library.md`.
-- **Reading** (`/documents/reading`, the second view of Documents): the index is one table (`DataTable`), its filter "Written for" picks For you (what is addressed to the owner, `forOwner`: a Report no Issue owns that asks for comments or has one of his, or a collection holding one) or Agent output (the rest, lead evidence included), each with its count, and a search over titles. A row is an artifact or a collection (a collection stands for its pages; a pinned one leads and says so, shelves are rows): an unread dot and the title, bold while something in it is unread (the server's `changedSinceSeen`, a never-opened item included), the project, the kind with its pages, pin, author and why Show all brought it back, the revision chip (tinted when a revision exists that his last look did not include), when it last changed, when and at which revision he read it (or Never), and the open comments; a row's menu marks it read or pins a collection. Newest change first. The table keeps what it can at the width: at 1800 all columns; at 1180 the project, when he read it and the comments leave (priority 3); on a phone a row is two lines (title and age; project and kind). Enter or a click opens the item at its own address (`/artifacts/<id>`, `/artifacts/collections/<id>`) and marks it read. A document takes the whole page, with "Documents" as the way back (`docs/design/reading.md`, "A document"); a collection becomes a split page (`SplitPage`): the same table, as cards, on the left. `j` and `k` move through the rows of the table. Kind, project and "Show all" are the page bar's; "Show all" brings back the Specs of closed Issues and replaced copies (lead evidence stays in Agent output). Nothing here waits for an answer: that is Yours. Its page plan is `docs/design/reading.md`.
+- **Documents** (`/documents`): the head says how many documents are new and the minutes they take; tabs All, Plans, Pictures, By agents; a search over text and comments and the product filter; three to open again, each with where he stopped (kept on the device); what is new to him; then by plan with its progress and reading minutes; beside it "Your comments" and what became of them; the writing box at the foot. A document takes the whole page, with "Documents" as the way back (`docs/design/reading.md`, "A document"); a collection keeps a page of its own, without a list beside it. Its page plan is `docs/design/library.md`.
 - **A plan's page** (`/products/<key>/plans/<plan>`; plan `docs/design/plan.md`): when it ends and what it hangs on, one mark a step, the order (a drawing under 25 open steps, else its chapters), the steps by where they stand, its chat, documents, days and what was decided. A finished plan leads with its targets. Every link to a plan opens it; the side panel of the Overview and the Pulse links on to it. Right click offers Stop the plan or Go on, Ask about it, Open and the copies.
 - **Products** (`/products`, the rail's "All N"; plan `docs/design/products.md`): one row of 40 a product with its 24 hours (shipped as bars, agents at work a strip under them), shipped, at work, queued, how long the work lasts, next plan with progress and end, live since, upkeep found and what is his; what asks him, is stuck or moves first, the others below "No agent at work"; the work repos as one row. Search, Only and Order stand in the address.
 - **A product's page** (`/products/<name>`; plan `docs/design/product.md`): how one product stands (the server's sentence), what came out in pictures, its open plans and its last 24 hours; at the side what is his, what is at work, its chats, documents and parts. A second tab, Setup (`/products/<key>/setup?repo=`, "Setup" in the plan), is one repo's settings as one form with its health beside it: changed fields marked, one foot button says the change to the product's chat. `/projects/<name>` of one of its repos leads here.
@@ -380,7 +378,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 | `/bottleneck`, `/machines`, `/machines/<place>` | `/limits`, `/limits/machines`, `/limits/machines/<place>` |
 | `/subscriptions`, `/accounts` | `/limits/subscriptions` |
 | `/library` | `/documents` |
-| `/reading`, `/artifacts` | `/documents/reading` |
+| `/documents/reading`, `/reading`, `/artifacts` | `/documents` (`who=agent` opens By agents) |
 | `/?show=`, `?state=`, `?project=`, `?origin=` | `/work` |
 | `/work?as=board`, `?as=list` | `/work` |
 | `/needs-you` | `/yours` |
@@ -492,13 +490,12 @@ thin line.
 
 ## Documents
 
-The Library, a place in the rail, the same Cmd K finds. **Order:** title; one search over text and comments; the product filter
-(a searchable list, 3); "Open again" (up to four cards); "Current", by plan, comments as work. Every document row and page
-carries the live line of its plan (ring and "4 of 17 shipped"). **A document** is its own page: contents left, the text in the reading measure,
+A place in the rail, the same Cmd K finds. **Order:** the head; the tool row (tabs, one search over text and comments, the
+product filter); "Open again" (three cards); "New to you"; "By plan"; "Your comments" at the side. **A document** is its own page: contents left, the text in the reading measure,
 each comment at the height of its place in the right margin; answered ones fold.
 
-**At 1800** two columns below "Open again"; the document with contents and margin. **At 1280x800** the same. **At
-800x1280 and 390** one column: the margin folds into the numbers in the text, comments open from below. An unknown address says so and
+**At 1800** and **1280** two columns, the comments at the side; the document with contents and margin. **At
+800x1280 and 390** one column, the cards scrolling sideways on a phone: the margin folds into the numbers in the text, comments open from below. An unknown address says so and
 offers Documents.
 
 ## Tablet

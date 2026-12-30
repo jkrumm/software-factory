@@ -13,7 +13,7 @@ raised correctness from 52 % to 80 %. A view is that spec: a closed catalogue of
 
 ## The spec
 
-A view is a JSON object: `version` (1), `title` and `blocks`, at most 40. The Reading place stores it as an artifact of
+A view is a JSON object: `version` (1), `title` and `blocks`, at most 40. The Documents place stores it as an artifact of
 the format `view` beside markdown and html; only a Report is a view, because a Concept or Spec is read and judged as text.
 
 | Block | Shows | Binds |
@@ -64,7 +64,7 @@ is no number. The same artifact revision and caller share one reading for 60 sec
 
 ## Drawing a view
 
-The Reading place opens an artifact of the format `view` through `GET /v1/artifacts/<id>/view` and draws each resolved block with the
+The Documents place opens an artifact of the format `view` through `GET /v1/artifacts/<id>/view` and draws each resolved block with the
 part the Console already uses (`apps/console/src/components/view/`, one file per block):
 
 | Block | Drawn as |

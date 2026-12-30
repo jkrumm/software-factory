@@ -228,10 +228,9 @@ itself the pages read and a send is refused. Plan: `docs/design/talk.md`.
 
 ## Documents
 
-`/documents` is the place (`g l`): search over text and comments, the products, the four documents he had open, the current
-ones under their plan, and beside them what asks him, what became of his comments and what was measured
-(`docs/design/library.md`). `/documents/reading`, the list of every artifact and collection with its document beside it, is
-its second view.
+`/documents` is the place (`g l`), one list: three "Open again" cards with where he stopped, what is new to him, the rest
+by plan, and beside them what became of his comments; search, the tabs All, Plans, Pictures and By agents, a product filter
+and the writing box (`docs/design/library.md`). A document and a collection are pages of their own.
 
 ## Reading
 

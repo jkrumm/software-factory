@@ -16,27 +16,25 @@ import { queryClient } from '@/queries/client'
 type RowListItem = RowListProps['items'][number]
 
 /**
- * A collection beside the list: what it holds, and what changed in it. Opening it (not a `glance`)
- * marks it read; the changes shown are the ones from before that mark.
+ * A collection: what it holds, and what changed in it. Opening it marks it read; the changes shown are the ones
+ * from before that mark.
  */
 export function CollectionPane({
   entry,
   loading,
   hidden,
   now,
-  glance,
   older = 'done',
 }: {
   entry: CollectionEntry | undefined
   loading: boolean
   hidden: ReadonlyMap<string, Hidden>
   now: number
-  glance?: boolean
   /** whether the older artifacts, which may hold its pages, have arrived */
   older?: Older
 }) {
   const id = entry?.collection.id
-  // the changes as they stood when the pane opened: the mark below clears them from the list
+  // the changes as they stood when the page opened: the mark below clears them from the list
   const [seen, setSeen] = useState<{ id: string; texts: string[] } | null>(null)
   if (entry && seen?.id !== entry.collection.id)
     // "not opened yet" is no change to list: it is the whole collection
@@ -45,11 +43,11 @@ export function CollectionPane({
       texts: entry.collection.changedSinceSeen.changes.flatMap((c) => (c.kind === 'new' ? [] : [c.text])),
     })
   useEffect(() => {
-    if (glance || id === undefined || writesRefused()) return
+    if (id === undefined || writesRefused()) return
     void markCollectionRead(id)
       .then(() => refreshOwnerReads(queryClient, 'artifact-collections'))
       .catch(() => undefined)
-  }, [id, glance])
+  }, [id])
 
   if (!entry)
     return loading ? (
@@ -58,7 +56,7 @@ export function CollectionPane({
         <Loading height={240} />
       </div>
     ) : (
-      <Missing says="No such collection" why="It may have been renamed or removed. Pick one from the list." />
+      <Missing says="No such collection" why="It may have been renamed or removed. Find it in Documents." />
     )
 
   const { collection, members } = entry
@@ -94,7 +92,7 @@ export function CollectionPane({
           </div>
           <PinButton collection={collection} />
         </div>
-        {changes.length > 0 && !glance ? (
+        {changes.length > 0 ? (
           <Section title="Changed since you looked" headingLevel={3}>
             <ul className="flex max-w-prose list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
               {changes.map((text) => (

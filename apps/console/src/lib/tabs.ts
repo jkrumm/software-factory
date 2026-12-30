@@ -21,3 +21,25 @@ export function keepPlace(key: string, top: number): void {
   const rest = places.get().filter(([kept]) => kept !== key)
   places.set([...rest, [key, top] as [string, number]].slice(-PLACE_LIMIT))
 }
+
+/** Where he stopped in a document, whatever its revision: the heading he was under and how far down, 0 to 1. */
+const stops = persisted<[id: string, stop: { at: string | null; part: number }][]>('console-reading-stops', {
+  version: 1,
+  initial: [],
+  schema: z.array(z.tuple([z.string(), z.object({ at: z.string().nullable(), part: z.number() })])),
+})
+
+export const stopOf = (id: string): { at: string | null; part: number } | null =>
+  stops.get().find(([kept]) => kept === id)?.[1] ?? null
+
+/** Notes what is known now, under a key of `placeKey` or a document's id; at the top no heading holds. */
+export function keepStop(key: string, change: { at?: string | null; part?: number }): void {
+  const id = key.split('@')[0] ?? key
+  const rest = stops.get().filter(([kept]) => kept !== id)
+  const next = { at: null, part: 0, ...stopOf(id), ...change }
+  if (next.part < 0.02) next.at = null
+  stops.set([...rest, [id, next] as [string, { at: string | null; part: number }]].slice(-PLACE_LIMIT))
+}
+
+/** How far down a scroll box is: what is above the view, over all that can be scrolled. */
+export const partOf = (top: number, most: number): number => (most > 0 ? Math.min(1, top / most) : 0)

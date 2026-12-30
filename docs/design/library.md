@@ -1,35 +1,42 @@
-# Documents (the Library, `/documents`)
+# Documents (`/documents`)
 
-The page plan of the Console's Documents place (basalt-design's order). The look is the owner's drawing of 2026-12-25; this
-file holds what the page answers and where it departs.
+The page plan of the Console's Documents place (basalt-design's order). The look is scene #documents of the owner's
+`clear` drawing; this file holds what the page answers and where it departs.
 
 ## Question
 
-The owner, looking for a document at the desk or on the sofa: **where is the one I mean, and what waits on me beside it?**
-He leaves with a document open, in two clicks or one search.
-
-The answer is the order itself: what he had open last (four cards), then the current documents under the plan they belong to.
+Who: the owner, at the desk or on the sofa.
+Question: **what is new to me, where did I stop, and where is the one I mean?**
+Figures: documents new to him and the minutes they take; documents kept; his comments and what became of them; per plan,
+steps shipped of steps.
 
 ## Data
 
-- Row: a document (`GET /v1/library`): a Report that was written to be read, a Concept, or a collection's lead page.
-- Measures: minutes to read, steps of its plan built and total; neither adds across rows.
-- Dimensions: product (the choice above), plan, month (past only).
-- Reference: his own last look (new, changed) and the plan's step number when the text was written (written for N steps).
+- Row: a document (`GET /v1/library`): a Report written to be read, a Concept, or a collection's lead page.
+- Measures: minutes to read, steps of its plan shipped and total; neither adds across rows.
+- Dimensions: product (the filter), plan, month (past only), kind (the tab: all, plans, pictures, by agents).
+- Reference: his own last look (new, changed) and the plan's step count when the text was written.
 
 ## Surface
 
-One page. The bar holds the search over text and comments; under it the products (`?product=`, the words in `?q=`). Where the
-page is wide, Asks you, Your comments and Measured for you stand at the right; else they follow Open again. At most ten
-plans stand open; plans that only measure and the documents beyond the first eight without a plan fold into one line each;
-past documents unfold by month. A search of three letters or more replaces the shelves with what it found.
+The head (a sentence and one line of facts), then the tool row: the tabs All, Plans, Pictures, By agents, the search over
+text and comments (`?q=`) and the product (`?product=`). "Open again" holds three cards, each with where he stopped: the
+heading, "6 of 16 min" or "read", kept in the browser. "New to you" is up to eight rows. "By plan" holds a plan's name and
+progress beside its documents, the rest and the past behind one "N more". "Your comments" stands at the side on a wide page
+and after the list on a narrow one. The writing box stands at the foot. A search of three letters or more replaces all of it
+with what was found. "By agents" is one list, newest first: what agents wrote for their own work.
+
+A product's Documents tab is the same page held to that product, without the foot box of its own.
 
 ## Marks
 
 One a row, the first that holds: comments of his that are sent and not answered, new, changed, written for another number
-of steps (amber: a new text would help).
+of steps.
 
-## Not here
+## Reasoned deviations
 
-The palette's search (dk-lib-find), the end of the old list, Reading (dk-end-reading; the second view of Documents), a
-product's documents on its page (ov-product-page).
+- "New to you" is a list of its own, where the drawing marks new rows inside their plan with a dot: the plan row asks for
+  "New to him" before "by plan".
+- Rows carry no "..." (`acts.md`): right click, long press and Shift F10 open a document's acts.
+- The search and the product filter stand after the tabs, where basalt-ui's `PageBar` puts them.
+- A collection's page has no list beside it, and no list names collections: Find (Cmd K) and its address lead to it.

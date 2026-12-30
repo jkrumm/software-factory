@@ -39,7 +39,6 @@ function artifactScreens() {
   }
   return [
     { name: 'library', path: '/documents' },
-    { name: 'reading', path: '/documents/reading' },
     { name: 'artifact-collection', path: `/artifacts/collections/${ids.collections.pinned.id}` },
     { name: 'artifact-report', path: `/artifacts/${ids.shotReport}` },
     { name: 'artifact-compare', path: `/artifacts/${ids.revised}?revision=2&compare=1` },

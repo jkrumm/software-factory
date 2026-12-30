@@ -1,16 +1,21 @@
 import { describe, expect, test } from 'bun:test'
-import { libraryAnswer, readingAnswer, yoursAnswer } from '../src/lib/answers.ts'
+import { libraryAnswer, yoursAnswer } from '../src/lib/answers.ts'
 
 const shown = (facts: (string | null)[] | undefined) => (facts ?? []).filter((fact) => fact !== null)
 
 describe('the first sentence of a page', () => {
+  const empty = { current: [], asks: [], past: { count: 0 }, agents: { count: 0 } }
+  const library = (kind: 'all' | 'agents' = 'all') => libraryAnswer(empty, { kind, product: '', newest: () => 'today' })
+
   test('one thing and several read as a sentence', () => {
-    expect(readingAnswer(4)).toBe('4 documents for you')
+    const one = { ...empty, current: [{ documents: [{ id: 'a', mark: 'new', minutes: 4 }] }] }
+    expect(libraryAnswer(one as never, { kind: 'all', product: 'argo', newest: () => 'today' }).sentence).toBe(
+      'One document of argo is new to you',
+    )
   })
 
   test('nothing is said in words, never as a zero', () => {
-    const none = [libraryAnswer({ current: [], asks: [] }).sentence, readingAnswer(0)]
-    for (const sentence of none) expect(sentence).toMatch(/^(No|Nothing)\b[^0]*$/)
+    for (const sentence of [library().sentence, library('agents').sentence]) expect(sentence).toMatch(/^[^0]*$/)
   })
 
   test('his list says why its figures are grey', () => {

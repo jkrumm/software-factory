@@ -8,6 +8,10 @@ import type {
   ProductModel,
 } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
+import { RowList } from 'basalt-ui/cards'
+import { navTarget } from 'basalt-ui/router'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
+import { linkOptions } from '@tanstack/react-router'
 import { filter, filters } from 'basalt-ui/controls'
 import { EmptyState, Heading, QueryState, Section } from 'basalt-ui/page'
 import { Card } from 'basalt-ui/ui/card'
@@ -18,15 +22,32 @@ import { DocumentLink, DocumentRows, PlanBlock, PlanName } from '@/components/li
 import { Answer, Page, PageHead } from '@/components/page'
 import { productTabs } from '@/components/product/product-tabs'
 import { useViewHead } from '@/components/product/view-head'
-import { viewTabs } from '@/components/views'
 import { libraryAnswer } from '@/lib/answers'
 import { ageWords } from '@/lib/age'
 import { libraryFilters } from '@/lib/filters'
+import { stopOf } from '@/lib/tabs'
 import { format } from '@/lib/format'
-import { commentWords, measuredOf, plainDays, plainSentence, planStateWords, shelvesOf, whenWords } from '@/lib/library'
+import {
+  commentWords,
+  DOCUMENT_KINDS,
+  type DocumentKind,
+  ofKind,
+  plainDays,
+  plainSentence,
+  shelvesOf,
+  stopWords,
+  whenWords,
+} from '@/lib/library'
 import { pick } from '@/lib/pick-control'
 import { useScreen, useScreenNote } from '@/lib/screen'
 import { SEARCH_MIN, useDocumentSearch, useLibrary, usePastDocuments } from '@/queries/library'
+
+const KIND_LABELS: Record<DocumentKind, string> = {
+  all: 'All',
+  plans: 'Plans',
+  pictures: 'Pictures',
+  agents: 'By agents',
+}
 
 /** The folds he opened, kept while the app runs: Back from a document finds its row where he left it. */
 const openFolds = new Set<string>()
@@ -60,103 +81,114 @@ function Unfold({
   )
 }
 
+/** A card's right hand: where he stopped, as this device kept it, else when he had it open. */
+const stoppedAt = (document: LibraryDocument, now: number): string =>
+  stopWords(stopOf(document.id), document.minutes) ?? (document.openedAt ? whenWords(document.openedAt, now) : '')
+
+/** What he had open last, each a thing opened as a whole; on a phone they stand beside each other. */
 function OpenAgain({ documents, now }: { documents: readonly LibraryDocument[]; now: number }) {
   return (
     <Section title="Open again">
       {documents.length === 0 ? (
         <EmptyState tier="line" cause="Documents you open will appear here." />
       ) : (
-        <div className="grid min-w-0 grid-cols-2 gap-3 @regular:grid-cols-4">
-          {documents.map((document) => (
-            <Card key={document.id} className="relative min-w-0">
-              <div className="flex min-w-0 flex-col gap-1">
-                <p className="font-semibold wrap-anywhere">
-                  <DocumentLink id={document.id}>{document.title}</DocumentLink>
+        <ScrollArea orientation="horizontal" fit="wrap" aria-label="Cards">
+          <div className="flex w-0 min-w-full gap-3 p-1">
+            {documents.map((document) => (
+              <Card key={document.id} className="relative min-w-56 flex-1 @regular:min-w-0">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="truncate font-semibold">
+                    <DocumentLink id={document.id}>{document.title}</DocumentLink>
+                  </p>
+                  <p className="line-clamp-2 text-sm text-muted-foreground">{plainSentence(document.sentence)}</p>
+                </div>
+                <p className="mt-auto flex justify-between gap-2 pt-2 text-sm text-muted-foreground">
+                  <span className="shrink-0">{document.product ?? ''}</span>
+                  <span className="truncate tabular-nums">{stoppedAt(document, now)}</span>
                 </p>
-                <p className="line-clamp-3 text-sm text-muted-foreground">{plainSentence(document.sentence)}</p>
-              </div>
-              <p className="mt-auto flex justify-between gap-2 pt-2 text-sm text-muted-foreground">
-                <span className="truncate">{document.product ?? ''}</span>
-                <span className="shrink-0 tabular-nums">
-                  {document.openedAt ? whenWords(document.openedAt, now) : ''}
-                </span>
-              </p>
-            </Card>
-          ))}
-        </div>
+              </Card>
+            ))}
+          </div>
+        </ScrollArea>
       )}
     </Section>
   )
 }
 
-/** The rows of a side block that show before the rest fold. */
-const SIDE_ROWS = 5
+/** The rows of a list that show before the rest fold. */
+const NEW_ROWS = 8
+const COMMENT_ROWS = 7
+const AGENT_ROWS = 30
 
-/** One block at the side; a quiet one is a single line. */
-function Side({ title, note, quiet, rows }: { title: string; note?: string; quiet: string; rows: ReactNode[] }) {
-  const summary = rows.length === 0 ? quiet : note
-  const more = rows.slice(SIDE_ROWS)
+/** The first rows, and the rest behind "N more". */
+function Capped<T>({
+  name,
+  items,
+  cap,
+  draw,
+}: {
+  name: string
+  items: readonly T[]
+  cap: number
+  draw: (some: readonly T[]) => ReactNode
+}) {
+  const more = items.slice(cap)
   return (
-    <Section title={title} {...(summary ? { summary } : {})}>
-      {rows.length > 0 ? <ul className="min-w-0">{rows.slice(0, SIDE_ROWS)}</ul> : null}
+    <>
+      {draw(items.slice(0, cap))}
       {more.length > 0 ? (
-        <Unfold name={title} title={`${more.length} more`}>
-          {(open) => (open ? <ul className="min-w-0">{more}</ul> : null)}
+        <Unfold name={name} title={`${more.length} more`}>
+          {(open) => (open ? draw(more) : null)}
         </Unfold>
       ) : null}
+    </>
+  )
+}
+
+/** His comments of the last two weeks and the open ones, with what became of them. */
+function Comments({ comments, now }: { comments: LibraryModel['comments']; now: number }) {
+  const total = (entry: LibraryModel['comments'][number]): number =>
+    entry.count + entry.applied + entry.deferred + entry.declined
+  const sum = comments.reduce((all, entry) => all + total(entry), 0)
+  return (
+    <Section title="Your comments" {...(sum > 0 ? { summary: String(sum) } : {})}>
+      {comments.length === 0 ? (
+        <EmptyState tier="line" cause="No comments in the last two weeks." />
+      ) : (
+        <Capped
+          name="comments"
+          items={comments}
+          cap={COMMENT_ROWS}
+          draw={(some) => (
+            <RowList
+              size={48}
+              label="Your comments"
+              items={some.map((entry) => ({
+                key: entry.id,
+                label: entry.title,
+                detail: commentWords(entry, now),
+                href: navTarget(
+                  linkOptions({ to: '/artifacts/$id', params: { id: entry.id }, state: { fromLibrary: true } }),
+                ),
+                data: { 'data-peek': 'off', 'data-document': entry.id },
+              }))}
+            />
+          )}
+        />
+      )}
     </Section>
-  )
-}
-
-function SideRow({ id, title, words }: { id: string; title: string; words: string }) {
-  return (
-    <li className="relative min-h-11 rounded-md border-t py-2 hover:bg-accent">
-      <p className="line-clamp-1 text-sm font-medium wrap-anywhere @regular:line-clamp-none">
-        <DocumentLink id={id}>{title}</DocumentLink>
-      </p>
-      <p className="text-sm text-muted-foreground wrap-anywhere">{words}</p>
-    </li>
-  )
-}
-
-function Sides({ model, now }: { model: LibraryModel; now: number }) {
-  const open = model.comments.reduce((sum, entry) => sum + entry.count, 0)
-  return (
-    <aside className="flex min-w-0 flex-col gap-6">
-      <Side
-        title="Asks you"
-        {...(model.asks.length > 0 ? { note: String(model.asks.length) } : {})}
-        quiet="No document waits for an answer."
-        rows={model.asks.map((document) => (
-          <SideRow key={document.id} id={document.id} title={document.title} words={plainSentence(document.sentence)} />
-        ))}
-      />
-      <Side
-        title="Your comments"
-        {...(open > 0 ? { note: `${open} open` } : {})}
-        quiet="None in the last two weeks."
-        rows={model.comments.map((entry) => (
-          <SideRow key={entry.id} id={entry.id} title={entry.title} words={commentWords(entry, now)} />
-        ))}
-      />
-      <Side
-        title="Measured for you"
-        quiet="No figure for a current plan."
-        rows={measuredOf(model).map((one) => (
-          <SideRow key={one.id} id={one.id} title={one.plan} words={one.words} />
-        ))}
-      />
-    </aside>
   )
 }
 
 function PastMonths({
   product,
+  kind,
   open,
   sent,
   now,
 }: {
   product: string
+  kind: DocumentKind
   open: boolean
   sent: ReadonlyMap<string, number>
   now: number
@@ -169,9 +201,12 @@ function PastMonths({
     ) : (
       <Loading height={80} />
     )
+  const months = past.data.past.months
+    .map(({ month, documents }) => ({ month, documents: documents.filter((one) => ofKind(one, kind)) }))
+    .filter(({ documents }) => documents.length > 0)
   return (
     <div className="flex flex-col gap-4">
-      {past.data.past.months.map(({ month, documents }) => (
+      {months.map(({ month, documents }) => (
         <section key={month} aria-label={month} className="min-w-0">
           <Heading level={3}>
             {format.date(new Date(`${month}-01T12:00:00Z`), 'day', { month: 'long', year: 'numeric', day: undefined })}
@@ -183,9 +218,10 @@ function PastMonths({
   )
 }
 
-interface CurrentProps {
+interface ListProps {
   model: LibraryModel
   product: string
+  kind: DocumentKind
   now: number
 }
 
@@ -200,62 +236,109 @@ function Plans({
 }) {
   return (
     <>
-      {groups.map((group) =>
-        group.documents.length > 0 ? (
-          <PlanBlock
-            key={group.plan}
-            name={<PlanName group={group} />}
-            group={group}
-            documents={group.documents}
-            sent={sent}
-            now={now}
-          />
-        ) : (
-          <p key={group.plan} className="border-t py-2 text-sm">
-            <PlanName group={group} />
-            <span className="text-muted-foreground"> · {planStateWords(group)}</span>
-          </p>
-        ),
-      )}
+      {groups.map((group) => (
+        <PlanBlock
+          key={group.plan}
+          name={<PlanName group={group} />}
+          group={group}
+          documents={group.documents}
+          sent={sent}
+          now={now}
+        />
+      ))}
     </>
   )
 }
 
-function Current({ model, product, now }: CurrentProps) {
+/** New to him, then every other document under its plan; the older ones behind "N more". */
+function Current({ model, product, kind, now }: ListProps) {
   const sent = new Map(model.comments.map((entry) => [entry.id, entry.count] as const))
-  const shelves = shelvesOf(model)
-  const pastWords = `${model.past.count} past ${model.past.count === 1 ? 'document' : 'documents'}`
+  const shelves = shelvesOf(model, kind)
+  const planOf = new Map(
+    model.current.flatMap((group) =>
+      group.name ? group.documents.map((document) => [document.id, group.name ?? ''] as const) : [],
+    ),
+  )
+  const hidden =
+    shelves.rest.plans.reduce((sum, group) => sum + group.documents.length, 0) +
+    shelves.rest.loose.length +
+    (kind === 'all' ? model.past.count : 0)
+  const behind = hidden > 0 || (kind !== 'all' && model.past.count > 0)
+  const none = shelves.fresh.length === 0 && shelves.plans.length === 0 && shelves.loose.length === 0
+  // with everything new to him the heading would stand over nothing
+  const listed = shelves.plans.length > 0 || shelves.loose.length > 0
   return (
-    <Section title="Current" summary="by plan">
-      {model.current.length === 0 ? (
-        <EmptyState tier="line" cause="No current document here. Search finds the past ones." />
+    <>
+      {shelves.fresh.length > 0 ? (
+        <Section title="New to you">
+          <Capped
+            name="new"
+            items={shelves.fresh}
+            cap={NEW_ROWS}
+            draw={(some) => (
+              <DocumentRows
+                documents={some}
+                sent={sent}
+                label="New to you"
+                place={(document) => planOf.get(document.id) ?? document.product}
+                now={now}
+              />
+            )}
+          />
+        </Section>
       ) : null}
-      <Plans groups={shelves.plans} sent={sent} now={now} />
-      {shelves.morePlans.length > 0 ? (
-        <Unfold name="plans" title={`${shelves.morePlans.length} more plans`}>
-          {(open) => (open ? <Plans groups={shelves.morePlans} sent={sent} now={now} /> : null)}
-        </Unfold>
+      {listed || behind || shelves.fresh.length === 0 ? (
+        <Section title="By plan">
+          {none ? <EmptyState tier="line" cause={behind ? 'No current document here.' : 'None of this kind.'} /> : null}
+          <Plans groups={shelves.plans} sent={sent} now={now} />
+          {shelves.loose.length > 0 ? (
+            <PlanBlock name="Without a plan" documents={shelves.loose} sent={sent} now={now} />
+          ) : null}
+          {behind ? (
+            <Unfold key={kind} name={`more-${kind}`} title={hidden > 0 ? `${hidden} more` : 'Past documents'}>
+              {(open) =>
+                open ? (
+                  <>
+                    <Plans groups={shelves.rest.plans} sent={sent} now={now} />
+                    {shelves.rest.loose.length > 0 ? (
+                      <PlanBlock name="Without a plan" documents={shelves.rest.loose} sent={sent} now={now} />
+                    ) : null}
+                    <PastMonths product={product} kind={kind} open={open} sent={sent} now={now} />
+                  </>
+                ) : null
+              }
+            </Unfold>
+          ) : null}
+        </Section>
       ) : null}
-      {shelves.measuring.length > 0 ? (
-        <Unfold
-          name="measuring"
-          title="Shipped and being measured"
-          summary={shelves.measuring.map((g) => g.name).join(', ')}
-        >
-          {(open) => (open ? <Plans groups={shelves.measuring} sent={sent} now={now} /> : null)}
-        </Unfold>
-      ) : null}
-      {shelves.loose.length > 0 ? <PlanBlock name="No plan" documents={shelves.loose} sent={sent} now={now} /> : null}
-      {shelves.moreLoose.length > 0 ? (
-        <Unfold name="loose" title={`${shelves.moreLoose.length} more without a plan`}>
-          {(open) => (open ? <DocumentRows documents={shelves.moreLoose} sent={sent} now={now} /> : null)}
-        </Unfold>
-      ) : null}
-      {model.past.count > 0 ? (
-        <Unfold name="past" title={pastWords}>
-          {(open) => <PastMonths product={product} open={open} sent={sent} now={now} />}
-        </Unfold>
-      ) : null}
+    </>
+  )
+}
+
+/** What agents wrote for agents, newest first: specs, evidence and measured figures. */
+function ByAgents({ model, now }: { model: LibraryModel; now: number }) {
+  const documents = model.agents.documents
+  if (!documents) return <Loading height={200} />
+  return (
+    <Section title="Newest first">
+      {documents.length === 0 ? (
+        <EmptyState tier="line" cause="Nothing was written for agents here." />
+      ) : (
+        <Capped
+          name="agents"
+          items={documents}
+          cap={AGENT_ROWS}
+          draw={(some) => (
+            <DocumentRows
+              documents={some}
+              sent={new Map()}
+              label="Written by agents"
+              place={(document) => document.product}
+              now={now}
+            />
+          )}
+        />
+      )}
     </Section>
   )
 }
@@ -295,35 +378,38 @@ function Found({ words, product }: { words: string; product: string }) {
   )
 }
 
-/** Open again, then what waits beside it, then the current documents: one order, two columns where there is room. */
-function Shelves({ model, product, now }: CurrentProps) {
+/** What he can open again, then the documents, and beside them what became of his comments. */
+function Shelves({ model, product, kind, now, again }: ListProps & { again: boolean }) {
   return (
-    <div className="grid min-w-0 items-start gap-6 @wide:grid-cols-4">
-      <div className="@container min-w-0 @wide:col-span-3 @wide:col-start-1 @wide:row-start-1">
-        <OpenAgain documents={model.again} now={now} />
+    <div className="grid min-w-0 items-start gap-6 @wide:grid-cols-3">
+      <div className="@container flex min-w-0 flex-col gap-6 @wide:col-span-2">
+        {again ? <OpenAgain documents={model.again.slice(0, 3)} now={now} /> : null}
+        {kind === 'agents' ? (
+          <ByAgents model={model} now={now} />
+        ) : (
+          <Current model={model} product={product} kind={kind} now={now} />
+        )}
       </div>
-      <div className="min-w-0 @wide:col-start-4 @wide:row-span-2 @wide:row-start-1">
-        <Sides model={model} now={now} />
-      </div>
-      <div className="@container min-w-0 @wide:col-span-3 @wide:col-start-1 @wide:row-start-2">
-        <Current model={model} product={product} now={now} />
-      </div>
+      <aside className="min-w-0">
+        <Comments comments={model.comments} now={now} />
+      </aside>
     </div>
   )
 }
 
-/** The Library: search, what he had open, the current documents by their plan, and what waits beside them. */
+/** Documents: what he can open again, what is new to him, every document by its plan, and his comments beside them. */
 export function LibraryPage({ product: at }: { product?: ProductModel }) {
   const [picked] = useControl(libraryFilters.field.product)
   const product = at?.name ?? picked
   const bar = useViewHead(at, 'Documents')
   const [q] = useControl(libraryFilters.field.q)
-  const query = useLibrary(product)
+  const [kind] = useControl(libraryFilters.field.kind)
+  const query = useLibrary(product, { agents: kind === 'agents' })
   const screen = useScreen(query)
   const failureWords = useScreenNote(screen, query.error)
   const now = useNow(30_000)
   const model = query.data
-  const said = model ? libraryAnswer(model) : null
+  const said = model ? libraryAnswer(model, { kind, product, newest: (iso) => whenWords(iso, now) }) : null
   // the list stays on screen while the server is away, with its age
   const away =
     model && (query.isError || query.failureCount > 0)
@@ -335,17 +421,23 @@ export function LibraryPage({ product: at }: { product?: ProductModel }) {
       <PageHead
         {...bar}
         tools={{
-          tabs: at ? productTabs(at.key, 'documents') : viewTabs('/documents'),
-          ...(model && !at
+          tabs: at ? productTabs(at.key, 'documents') : { state: libraryFilters.field.kind, label: 'Show' },
+          ...(model
             ? {
                 controls: filters([
-                  filter(libraryFilters.field.product, 'Product', {
-                    as: pick,
-                    options: [
-                      { value: '', label: 'All products' },
-                      ...model.products.map((name) => ({ value: name, label: name })),
-                    ],
-                  }),
+                  // a product's page has its own tabs, so the kind stands beside the search there
+                  at
+                    ? filter(libraryFilters.field.kind, 'Show', {
+                        as: pick,
+                        options: DOCUMENT_KINDS.map((value) => ({ value, label: KIND_LABELS[value] })),
+                      })
+                    : filter(libraryFilters.field.product, 'Product', {
+                        as: pick,
+                        options: ['', ...model.products].map((name) => ({
+                          value: name,
+                          label: name || 'All products',
+                        })),
+                      }),
                 ]),
               }
             : {}),
@@ -361,13 +453,11 @@ export function LibraryPage({ product: at }: { product?: ProductModel }) {
       </PageHead>
       <div className="@container flex min-w-0 flex-col gap-4">
         {model ? (
-          <>
-            {q.trim().length >= SEARCH_MIN ? (
-              <Found words={q} product={product} />
-            ) : (
-              <Shelves model={model} product={product} now={now} />
-            )}
-          </>
+          q.trim().length >= SEARCH_MIN ? (
+            <Found words={q} product={product} />
+          ) : (
+            <Shelves model={model} product={product} kind={kind} now={now} again={kind === 'all'} />
+          )
         ) : screen === 'failed' ? (
           <QueryState
             phase={{ tag: 'error', message: failureWords ?? '', retry: () => void query.refetch() }}

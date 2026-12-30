@@ -47,10 +47,10 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/machines/mini', '/limits/machines/mini', 'Machines'],
   ['/subscriptions?weeks=month', '/limits/subscriptions?weeks=month', 'Subscriptions'],
   ['/accounts?account=me', '/limits/subscriptions?account=me', 'Subscriptions'],
-  ['/library?product=Argo', '/documents?product=Argo', 'Library'],
-  ['/library?q=week', '/documents?q=week', 'Library'],
-  ['/reading?who=agent&kind=report', '/documents/reading?who=agent&kind=report', 'Reading'],
-  ['/artifacts?kind=report', '/documents/reading?kind=report', 'Reading'],
+  ['/library?product=Argo', '/documents?product=Argo', null],
+  ['/library?q=week', '/documents?q=week', null],
+  ['/reading?who=agent&kind=report', '/documents?kind=agents', null],
+  ['/artifacts?kind=report', '/documents', null],
   ['/kit', '/', null],
   ['/', '/', null],
   ['/find', '/find', null],
@@ -115,7 +115,8 @@ test('a change and a document keep their address, as page and as panel', async (
 })
 
 test('the tabs of a place walk its views, and Back walks them too', async ({ page }) => {
-  for (const { name, views } of PLACES) {
+  // a place of one view has no tabs
+  for (const { name, views } of PLACES.filter((place) => place.views.length > 1)) {
     await page.goto('/yours')
     await nav(page)
       .getByRole('link', { name: new RegExp(`^${name}\\b`) })

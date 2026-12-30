@@ -51,45 +51,62 @@ export function planStateWords(plan: Pick<LibraryPlan, 'state' | 'built' | 'tota
   return [word, figure].filter(Boolean).join(', ')
 }
 
+/** The tabs of the page: every document, the plans, the pictures, and what agents wrote for agents. */
+export const DOCUMENT_KINDS = ['all', 'plans', 'pictures', 'agents'] as const
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number]
+
+export const ofKind = (document: LibraryDocument, kind: DocumentKind): boolean =>
+  kind === 'plans' ? document.kind === 'plan' : kind === 'pictures' ? document.kind === 'pictures' : true
+
+const newestFirst = (a: LibraryDocument, b: LibraryDocument): number =>
+  b.at.localeCompare(a.at) || b.id.localeCompare(a.id)
+
 export interface LibraryShelves {
+  /** never opened, newest first; not repeated under its plan */
+  fresh: LibraryDocument[]
   plans: LibraryPlan[]
-  morePlans: LibraryPlan[]
-  /** built and being measured, or with figures and no document: one line */
-  measuring: LibraryPlan[]
   /** the documents without a plan, newest first */
   loose: LibraryDocument[]
-  moreLoose: LibraryDocument[]
+  /** behind "N more": the plans past the first ten or being measured, and the older documents without a plan */
+  rest: { plans: LibraryPlan[]; loose: LibraryDocument[] }
 }
 
-export function shelvesOf(model: Pick<LibraryModel, 'current'>): LibraryShelves {
-  const planned = model.current.filter((group) => group.plan !== null)
-  const quiet = (group: LibraryPlan): boolean => group.state === 'proving' || group.documents.length === 0
-  const shown = planned.filter((group) => !quiet(group))
-  const loose = model.current
-    .filter((group) => group.plan === null)
-    .flatMap((group) => group.documents)
-    .toSorted((a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id))
+/** Every document stands once: new to him first, else under the first plan that holds it. */
+export function shelvesOf(model: Pick<LibraryModel, 'current' | 'asks'>, kind: DocumentKind): LibraryShelves {
+  const all = [...model.current.flatMap((group) => group.documents), ...model.asks]
+  const fresh = [...new Map(all.filter((one) => one.mark === 'new').map((one) => [one.id, one])).values()]
+    .filter((one) => ofKind(one, kind))
+    .toSorted(newestFirst)
+  const taken = new Set(fresh.map((one) => one.id))
+  const own = (documents: readonly LibraryDocument[]): LibraryDocument[] =>
+    documents.filter((one) => {
+      if (taken.has(one.id) || !ofKind(one, kind)) return false
+      taken.add(one.id)
+      return true
+    })
+  const planned = model.current
+    .filter((group) => group.plan !== null)
+    .map((group) => ({ ...group, documents: own(group.documents) }))
+    .filter((group) => group.documents.length > 0)
+  const shown = planned.filter((group) => group.state !== 'proving').slice(0, OPEN_PLANS)
+  const loose = own(model.current.filter((group) => group.plan === null).flatMap((group) => group.documents)).toSorted(
+    newestFirst,
+  )
   return {
-    plans: shown.slice(0, OPEN_PLANS),
-    morePlans: shown.slice(OPEN_PLANS),
-    measuring: planned.filter(quiet),
+    fresh,
+    plans: shown,
     loose: loose.slice(0, OPEN_LOOSE),
-    moreLoose: loose.slice(OPEN_LOOSE),
+    rest: { plans: planned.filter((group) => !shown.includes(group)), loose: loose.slice(OPEN_LOOSE) },
   }
 }
 
-/** The figures measured for him, newest first, with the plan each stands at. */
-export function measuredOf(model: Pick<LibraryModel, 'current'>) {
-  const seen = new Map<string, { id: string; words: string; plan: string; at: string }>()
-  for (const group of model.current)
-    for (const one of group.measurements)
-      seen.set(one.id, {
-        id: one.id,
-        words: plainSentence(one.sentence) || one.title,
-        plan: group.name ?? '',
-        at: one.at,
-      })
-  return [...seen.values()].toSorted((a, b) => b.at.localeCompare(a.at))
+/** Where he stopped in a document, as its card says it; null where nothing was kept. */
+export function stopWords(stop: { at: string | null; part: number } | null, minutes: number): string | null {
+  if (!stop) return null
+  if (stop.part >= 0.95) return 'read'
+  if (stop.at) return `at "${stop.at}"`
+  const done = Math.round(stop.part * minutes)
+  return done > 0 ? `${done} of ${minutes} min` : null
 }
 
 /** What became of his comments on one document, as a sentence. */

@@ -475,7 +475,8 @@ hr { border-color: var(--fd-border) !important; }
         queued = true
         requestAnimationFrame(() => {
           queued = false
-          parent.postMessage({ type: 'factory.scrolled', top: window.scrollY }, '*')
+          const most = document.documentElement.scrollHeight - window.innerHeight
+          parent.postMessage({ type: 'factory.scrolled', top: window.scrollY, most }, '*')
         })
       },
       { passive: true },

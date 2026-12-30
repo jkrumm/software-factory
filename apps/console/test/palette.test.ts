@@ -224,7 +224,7 @@ describe('a closed palette reads nothing', () => {
     // the figures' three reads, the library's too, stay closed with it
     const figures = read('queries/now.ts').split('export function useGoFigures')[1]?.split('\n}\n')[0] ?? ''
     expect(figures.match(/enabled/g)).toHaveLength(4)
-    expect(figures).toContain("useLibrary('', enabled)")
+    expect(figures).toContain("useLibrary('', { enabled })")
     expect(palette).not.toContain('useFlow')
   })
 })

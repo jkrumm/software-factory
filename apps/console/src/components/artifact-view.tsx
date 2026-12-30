@@ -24,7 +24,7 @@ import { scrollParentOf } from '@/lib/toc'
 import { createDrafts, type Drafts, hold, release } from '@/lib/drafts'
 import { changeMarks, usePlain } from '@/lib/document-changes'
 import { useKeptPlace } from '@/lib/kept-place'
-import { placeKey } from '@/lib/tabs'
+import { keepStop, placeKey } from '@/lib/tabs'
 import { useWidth } from '@/lib/width'
 import { useFilled, useReadingSize } from '@/lib/reading'
 import { useNow } from 'basalt-ui'
@@ -109,10 +109,8 @@ export interface ArtifactViewProps {
   onAtRead?: () => void
   /** the way back to where he came from, on the document's own page */
   onBack?: () => void
-  /** inside the peek panel; else the view is Reading's detail pane and its panes follow the pane's own width */
+  /** inside the peek panel; else the view is the document's own page and its panes follow its width */
   peek?: boolean
-  /** shown before the reader chose it (Reading's first item): no read mark */
-  glance?: boolean
   /**
    * beside the talk of a chat: the address is the chat's, so revisions are picked through `onPick`, none is set beside
    * another, and no way leads back to that chat
@@ -178,18 +176,7 @@ function FrameMargin({ top, children }: { top: number; children: React.ReactNode
   )
 }
 
-function ArtifactViewOf({
-  id,
-  revision,
-  compare,
-  onPick,
-  at,
-  onAtRead,
-  onBack,
-  peek,
-  glance,
-  beside,
-}: ArtifactViewProps) {
+function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, onBack, peek, beside }: ArtifactViewProps) {
   // read anew on every visit: the saved copy of the page says nothing of when he last looked
   const live = useArtifact(id, revision, true, true)
   // the page holds the revision it opened with: a newer one is offered in a line above, the text never changes by itself
@@ -199,15 +186,15 @@ function ArtifactViewOf({
     if (beside) keepRevision(id, held)
   }, [id, beside, held])
   // a view is drawn from its latest revision alone, so it follows the newest
-  const holds = !peek && !glance && revision === undefined && live.data?.artifact.format !== 'view'
+  const holds = !peek && revision === undefined && live.data?.artifact.format !== 'view'
   if (holds && held === undefined && live.data && live.isFetchedAfterMount) setHeld(live.data.revision)
   const holding = revision === undefined && held !== undefined
   const pinned = useArtifact(id, held, holding)
   const primary = holding && pinned.data ? pinned : live
   const planState = useArtifactPlans(id)
   const screen = useScreen(live)
-  // opening an artifact is the owner's look at it (a peek and a pre-chosen item are a glance): the revision shown is marked seen, and the lists refresh
-  const shown = peek || glance ? undefined : primary.data?.revision
+  // opening an artifact is the owner's look at it (a peek is a glance): the revision shown is marked seen, and the lists refresh
+  const shown = peek ? undefined : primary.data?.revision
   useEffect(() => {
     // a page with no way to write (opened on the server's host) is refused: it reads without the mark
     if (shown === undefined || writesRefused()) return
@@ -276,6 +263,11 @@ function ArtifactViewOf({
   const [toc, setToc] = useState<TocItem[]>([])
   const [section, setSection] = useState<string | null>(null)
   const [jump, setJump] = useState<{ id: string; tick: number } | null>(null)
+  // the heading he reads is where the Documents page says he stopped
+  const heading = section === null ? undefined : toc.find((entry) => entry.id === section)?.text
+  useEffect(() => {
+    if (place && heading) keepStop(place, { at: heading })
+  }, [place, heading])
   const paned = !peek && width >= PANE_PANED
   const tocSide = paned && width >= PANE_TOC
   // the document scrolls on its own only where the reader is wide enough
@@ -320,8 +312,7 @@ function ArtifactViewOf({
   const newest = Math.max(0, ...(live.data?.artifact.revisions.map((r) => r.n) ?? []))
   const offered = holding && newest > held ? newest : undefined
   // marks stand on the newest revision as he opened it, never beside another one
-  const marked =
-    !peek && !glance && compare === undefined && revision === undefined && !drawn ? detail?.revision : undefined
+  const marked = !peek && compare === undefined && revision === undefined && !drawn ? detail?.revision : undefined
   const changed = useArtifactChanges(id, held === undefined ? undefined : marked)
   const newer = useArtifactChanges(id, offered, held)
   const changes = changed.data && changed.data.to === marked ? changed.data : undefined

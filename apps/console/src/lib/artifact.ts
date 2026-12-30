@@ -90,7 +90,12 @@ const FrameHeadings = z.object({
 })
 const FrameClick = z.object({ type: z.literal('factory.click') })
 const FrameEscape = z.object({ type: z.literal('factory.escape') })
-const FrameScrolled = z.object({ type: z.literal('factory.scrolled'), top: z.number().min(0) })
+/** `most` is how far the document can be scrolled; a frame script from before it does not say. */
+const FrameScrolled = z.object({
+  type: z.literal('factory.scrolled'),
+  top: z.number().min(0),
+  most: z.number().finite().optional(),
+})
 /** Where the numbers of a frame's script stand, in the frame's document coordinates; `of` says which script. */
 const FramePlaces = z.object({
   type: z.literal('factory.places'),
@@ -127,7 +132,7 @@ export type FrameMessage =
   /** Esc was pressed inside the document */
   | { type: 'escape' }
   /** how far down the frame's document the owner is */
-  | { type: 'scrolled'; top: number }
+  | { type: 'scrolled'; top: number; most?: number }
   | { type: 'places'; of: 'text' | 'picture'; places: ReadonlyArray<{ id: string; top: number }> }
   | { type: 'view'; top: number; height: number }
   /** the owner asked to comment on a picture (and a spot on it): where, and which one */
@@ -175,7 +180,10 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
       items: headings.data.items.map((item) => ({ level: item.level, text: normalizeQuote(item.text) })),
     }
   const scrolled = FrameScrolled.safeParse(data)
-  if (scrolled.success) return { type: 'scrolled', top: scrolled.data.top }
+  if (scrolled.success) {
+    const { top, most } = scrolled.data
+    return { type: 'scrolled', top, ...(most === undefined ? {} : { most }) }
+  }
   const places = FramePlaces.safeParse(data)
   if (places.success) return { type: 'places', of: places.data.of, places: places.data.places }
   const view = FrameView.safeParse(data)

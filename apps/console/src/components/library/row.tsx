@@ -30,19 +30,21 @@ export function DocumentLink({ id, className, children }: { id: string; classNam
   )
 }
 
-/** One document: title, first sentence, its one mark, when and how long it takes to read. */
+/** One line of a document: title and first sentence, its mark or place, minutes to read and when it was written. */
 function rowOf(
   document: LibraryDocument,
-  { sent, planSteps, planName, now }: { sent: number; planSteps: number | null; planName: string | null; now: number },
+  { sent, planSteps, planName, place, now }: RowFacts & { sent: number },
 ): NonNullable<RowListProps['items']>[number] {
+  // where the rows name their place, the section says what they are and the mark is not said again
   const mark = markOf(document, sent, planSteps)
   const sentence = plainSentence(document.sentence)
+  const at = place ? place(document) : (mark?.words ?? null)
   return {
     key: document.id,
     label: titleIn(document.title, planName),
     ...(sentence ? { detail: sentence } : {}),
-    ...(mark ? { place: mark.words } : {}),
-    seat: `takes ${document.minutes} min`,
+    ...(at ? { place: at } : {}),
+    seat: `${document.minutes} min`,
     value: whenWords(document.at, now),
     // the page, not the peek, and the page knows that Back leads here
     href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: document.id }, state: { fromLibrary: true } })),
@@ -50,11 +52,20 @@ function rowOf(
   }
 }
 
+interface RowFacts {
+  planSteps: number | null
+  planName: string | null
+  /** what stands in the place column instead of the row's mark */
+  place: ((document: LibraryDocument) => string | null) | undefined
+  now: number
+}
+
 export function DocumentRows({
   documents,
   sent,
   planSteps = null,
   planName = null,
+  place,
   now,
   label = 'Documents',
 }: {
@@ -62,15 +73,16 @@ export function DocumentRows({
   sent: ReadonlyMap<string, number>
   planSteps?: number | null
   planName?: string | null
+  place?: (document: LibraryDocument) => string | null
   now: number
   label?: string
 }) {
   return (
     <RowList
-      size={48}
+      size={32}
       label={label}
       items={documents.map((document) =>
-        rowOf(document, { sent: sent.get(document.id) ?? 0, planSteps, planName, now }),
+        rowOf(document, { sent: sent.get(document.id) ?? 0, planSteps, planName, place, now }),
       )}
     />
   )
@@ -85,7 +97,7 @@ export function PlanName({ group }: { group: LibraryPlan }) {
   )
 }
 
-/** A plan's name, product and state at the left, its documents at the right; on a phone the name stands above them. */
+/** A plan's name and how far it is at the left, its documents at the right; on a phone the name stands above them. */
 export function PlanBlock({
   name,
   group,
@@ -99,13 +111,13 @@ export function PlanBlock({
   sent: ReadonlyMap<string, number>
   now: number
 }) {
-  const facts = group ? [group.product, planStateWords(group)].filter(Boolean).join(' · ') : ''
+  const facts = group ? planStateWords(group) : ''
   return (
-    <div className="grid min-w-0 gap-x-6 border-t py-1 @regular:grid-cols-4" data-plan={group?.plan ?? ''}>
-      <div className="min-w-0 pt-2">
-        <p className="font-semibold wrap-anywhere">{name}</p>
-        {facts ? <p className="text-sm text-muted-foreground">{facts}</p> : null}
-      </div>
+    <div className="grid min-w-0 gap-x-4 border-t @regular:grid-cols-4" data-plan={group?.plan ?? ''}>
+      <p className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 self-start py-1.5 text-sm text-muted-foreground">
+        <span className="min-w-0 wrap-anywhere">{name}</span>
+        {facts ? <span className="tabular-nums">{facts}</span> : null}
+      </p>
       <div className="min-w-0 @regular:col-span-3">
         <DocumentRows
           documents={documents}
