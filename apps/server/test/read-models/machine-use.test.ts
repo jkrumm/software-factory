@@ -148,6 +148,16 @@ test('a slow host with a small start: the start alone, and how much slower than 
   expect(vps).toMatchObject({ name: 'vps', medianStartMs: 60_000, medianSlowerThanMiniMs: 600_000 })
 })
 
+test('one hour: a run that ended 30 minutes ago counts, one that ended 90 minutes ago does not, the series is by the hour', async () => {
+  await run('app unit', null, 30, 5, 600)
+  await run('app unit', null, 90, 5, 600)
+  const model = MachineUseModel.parse(await machineUseReader()(sql, { now: NOW, hours: 1, hosts: [], open: null }))
+  expect(model.hours).toBe(1)
+  expect(model.series.bucket).toBe('hour')
+  expect(model.machines.find((m) => m.name === 'mini')).toMatchObject({ runs: 1 })
+  expect(model.series.points.reduce((sum, point) => sum + (point.cpuHours.mini ?? 0), 0)).toBeCloseTo(600 / 3600, 2)
+})
+
 test('a work repo’s steps are named only as one, and a new run is read', async () => {
   await seed()
   const reader = machineUseReader()
