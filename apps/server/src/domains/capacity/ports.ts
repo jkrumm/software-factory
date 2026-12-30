@@ -39,6 +39,8 @@ export interface Assignment {
   account: string
   repo: string
   assignedAt: Date
+  /** the lead host admission placed the attempt on; null or absent: the mini */
+  host?: string | null
 }
 
 /**

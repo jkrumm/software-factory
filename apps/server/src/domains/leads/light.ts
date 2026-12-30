@@ -108,7 +108,23 @@ export const OPEN_LIGHT_ROLE = 'open-light'
 export const OPEN_LEAD_ROLE = 'open-lead'
 export const OPEN_STRONG_ROLE = 'open-strong'
 /** The light rung's row before the ladder: filed seats and events of before still name it, and it reads as `open-light`. */
-export const LEGACY_OPEN_ROLE = 'open'
+const LEGACY_OPEN_ROLE = 'open'
+/** The Claude row of the rung a role stands on: an open row's stand-in, any other role itself. */
+export function claudeRowOf(role: string): string {
+  if (role === OPEN_LIGHT_ROLE || role === LEGACY_OPEN_ROLE) return LIGHT_ROLE
+  if (role === OPEN_LEAD_ROLE) return LEAD_ROLE
+  return role === OPEN_STRONG_ROLE ? STRONG_ROLE : role
+}
+
+/**
+ * The row a filed seat names now; null: it names a tier alone. The light rung's row was called `open` before the ladder: a
+ * seat filed on it (or on the tier alone) reads as `open-light`.
+ */
+export function filedRoleOf(seat: { tier: string; role?: string | undefined }): string | null {
+  const legacy = seat.role === LEGACY_OPEN_ROLE || (seat.tier === 'open' && !seat.role)
+  return legacy ? OPEN_LIGHT_ROLE : (seat.role ?? null)
+}
+
 /** A rung of the role ladder: the Claude row it names is what the open row is shown against. */
 export type Rung = 'light' | 'lead' | 'strong'
 /** OpenCode leads that may run at once: each runs a private server. */

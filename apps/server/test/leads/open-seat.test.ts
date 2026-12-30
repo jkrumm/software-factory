@@ -103,6 +103,13 @@ describe('seatOf', () => {
     )
   })
 
+  test('a lead on a lead host never takes the open seat: its program has no container there', async () => {
+    const loaded = await w.deps.uow.run(async ({ work }) => ok(await loadIssue(work, await docs())))
+    if (!loaded.ok || !loaded.value) throw new Error('no Issue')
+    const seat = await seatOf(w.deps, loaded.value.issue, NO_ORIGIN, { repo: 'example', attempt: 1, onHost: true })
+    expect(seat).toMatchObject({ ok: true, value: { role: 'light', rule: 'kind:docs' } })
+  })
+
   test('a lead-row Issue of an open project starts on the open-lead row, asking for the move-up', async () => {
     expect(await seatOfIssue(await feature())).toEqual(
       ok({

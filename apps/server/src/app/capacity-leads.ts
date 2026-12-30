@@ -3,6 +3,7 @@ import type { PortError, Result } from '../kernel/result.ts'
 import {
   accountOf,
   moveSpent,
+  type MoveDeps,
   moveWalled,
   type FreshPick,
   pickFreshAccount,
@@ -24,7 +25,7 @@ import {
  * terminal's launcher picks. Admission by the pass always stores one.
  */
 export function capacityForLeads(
-  deps: ResumeDeps,
+  deps: ResumeDeps & MoveDeps,
   /** marks an account limit-hit until a time: the package's `exhausted` */
   exhaust: (account: string, until: Date) => Result<void, PortError>,
 ): {

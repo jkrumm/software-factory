@@ -31,6 +31,10 @@ import {
 } from '../domains/capacity/host.ts'
 import { STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { type LaneInput, laneRoom } from '../domains/capacity/lanes.ts'
+import { accountsOn, type LeadHost, placements } from '../domains/capacity/placement.ts'
+import type { RemoteReading } from '../domains/capacity/remote.ts'
+import { pressureThreshold } from '../kernel/remote-pressure.ts'
+import type { HostLeads, RemoteOffer } from '../kernel/step-hosts.ts'
 import type { AccountDesk, AccountSource, Assignment, HostReader } from '../domains/capacity/ports.ts'
 import { effectiveScope, type QueueStates, WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
 import { quietLeadRefusal, quietPhase } from '../domains/capacity/quiet-window.ts'
@@ -100,6 +104,10 @@ export interface CapacityDeps extends PlanningDeps {
   /** the repos' away shares, and the step hosts as their newest probe answered; absent: no lead runs away (`runs-away.ts`) */
   runsAway?: RunsAwayReader
   stepHosts?: () => readonly ProbedHost[]
+  /** the step hosts that take leads, each asked for a current reading; absent: every lead runs on the mini */
+  leadHosts?: () => Promise<readonly LeadHostAnswer[]>
+  /** the role each of these queued Issues' leads would start on (`capacity-seats.ts`), for a host that lists seats */
+  seatRoles?: (issues: readonly IssueId[]) => Promise<ReadonlyMap<IssueId, string>>
   accounts: AccountSource
   /** the accounts' read model and the mode override, from `packages/accounts` (`GET /v1/accounts`) */
   desk: AccountDesk
@@ -108,6 +116,13 @@ export interface CapacityDeps extends PlanningDeps {
   looks?: QueueLooks
   /** the merge lines as they stand, for the queue order; absent: the order looks at none */
   mergeLines?: MergeLines
+}
+
+export interface LeadHostAnswer {
+  name: string
+  leads: HostLeads
+  linkUp: boolean
+  answer: { reading: RemoteReading; offer?: RemoteOffer | undefined } | null
 }
 
 /** What the host said this pass; a reading that could not be taken is null and admission goes on without it. */
@@ -137,6 +152,10 @@ export interface HostInputs {
   away?: RunsAway
   /** per project name: the landings waiting in its merge line; absent: not looked at, or unread */
   lineWaiting?: ReadonlyMap<string, number>
+  /** the hosts that take leads; absent or empty: every lead starts on the mini */
+  leadHosts?: readonly LeadHost[]
+  /** per queued Issue the role of its lead; read only when a lead host lists seats */
+  seatRoles?: ReadonlyMap<IssueId, string>
   notes: string[]
 }
 
@@ -204,6 +223,8 @@ export interface QueueEntry {
   lent?: boolean
   /** let in above the lead aim: the step host its tests run on */
   beside?: string
+  /** let in on a lead host; absent: the mini */
+  host?: string
 }
 
 interface Snapshot {
@@ -220,6 +241,10 @@ interface Snapshot {
   assignments: Assignment[]
   /** the account each owed lead resumes on: its newest assignment, however old */
   owedAccounts: Map<IssueId, string>
+  /** the lead host each owed lead is on, by its newest assignment; one on the mini is absent */
+  owedHosts: ReadonlyMap<IssueId, string>
+  /** the queued Issues whose last attempt left a kept worktree on the mini */
+  keptOnMini: ReadonlySet<IssueId>
   /** the Issues with a note still to be delivered to their lead (`wokenLeads`) */
   waking: ReadonlySet<IssueId>
   /** each Issue's gates (`planning_gates`), passed or not */
@@ -290,9 +315,22 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
   }
   const uptime = await deps.host.uptimeMs()
   if (!uptime.ok) notes.push(`uptime reading failed (${uptime.error.detail}): the boot grace does not apply this pass`)
+  // asked before the clock is read, so a probe's answer is never newer than the look
+  const answers = (await deps.leadHosts?.()) ?? []
   const now = deps.clock.now()
-  const facts = await deps.uow.run(async ({ capacity, planning }) =>
+  const facts = await deps.uow.run(async ({ capacity, planning, reads }) =>
     ok({
+      leadHosts: await Promise.all(
+        answers.map(async ({ answer, ...host }) => ({
+          ...host,
+          reading: answer?.reading ?? null,
+          offer: answer?.offer,
+          pressure: pressureThreshold(await capacity.pressureBaseline(now, host.name)),
+        })),
+      ),
+      queued: answers.some((host) => host.leads.seats !== null)
+        ? (await reads.open()).filter((row) => row.state === 'queued').map((row) => row.id)
+        : [],
       projects: deps.doctor ? await planning.projects() : [],
       recent: await capacity.recentHostSamples(RECENT_SAMPLES),
       slots: await capacity.slots(),
@@ -309,6 +347,7 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
   const doctors = await readDoctors(deps.doctor, facts.ok ? facts.value.projects : [])
   const lines = await deps.mergeLines?.lines()
   if (lines && !lines.ok) notes.push(`merge lines unread (${lines.error.detail}): the queue order looks at none`)
+  const seatRoles = facts.ok && facts.value.queued.length > 0 ? await deps.seatRoles?.(facts.value.queued) : undefined
   const disk = deps.host.disk ? await deps.host.disk() : null
   if (disk && !disk.ok) notes.push(`disk reading failed (${disk.error.detail}): new leads are admitted without it`)
   return {
@@ -333,6 +372,8 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
     loadTrip: facts.ok ? loadTrip(facts.value.recent, deps.limits.loadCeiling, now, load.ok ? load.value : null) : null,
     tests: facts.ok ? { ...testLineOf(facts.value.slots, now), stepMs: facts.value.stepMs } : null,
     ...(facts.ok && facts.value.away ? { away: facts.value.away } : {}),
+    ...(facts.ok ? { leadHosts: facts.value.leadHosts } : {}),
+    ...(seatRoles ? { seatRoles } : {}),
     notes,
   }
 }
@@ -419,6 +460,7 @@ async function snapshotOf(
   const planOf = await stores.planning.issuePlans()
   const planEvents = await stores.planning.planEvents()
   const later = await laterPlansOf(stores)
+  const owedAssignments = await stores.capacity.latestAssignments(owedIds)
   return {
     now,
     projects,
@@ -430,7 +472,9 @@ async function snapshotOf(
     readings: await stores.capacity.latestReadings(),
     states: await stores.capacity.queueStates(now),
     assignments: await stores.capacity.recentAssignments(),
-    owedAccounts: latestAccounts(await stores.capacity.latestAssignments(owedIds)),
+    owedAccounts: latestAccounts(owedAssignments),
+    owedHosts: new Map(owedAssignments.flatMap((a) => (a.host ? [[a.issue, a.host] as const] : []))),
+    keptOnMini: new Set(await stores.reads.keptOnMini()),
     waking: new Set(await stores.capacity.wakingIssues()),
     doctorFixes: new Set(await stores.reads.doctorFixIssues()),
     securityFixes: new Set(await stores.reads.securityFixIssues()),
@@ -711,6 +755,17 @@ export function sent(reason: ChainReason, repo: string, projects: readonly Store
   return { ...rest, cause: held ? { ...cause, title: null, short: null } : cause }
 }
 
+/** The rules that read the mini's room, left out: boot, load, memory, disk, the test line and the lead aim. */
+const UNREAD_HOST = {
+  boot: null,
+  load: null,
+  loadTrip: null,
+  memory: null,
+  diskFit: null,
+  tests: null,
+  leadAim: null,
+}
+
 /**
  * Every queued Issue in queue order with the reason it stays queued, or nothing when it may be admitted. Each Issue is
  * decided as if the ones before it were admitted (they take a claim and an account), so the reasons of the later ones
@@ -762,7 +817,10 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       !taken.has(i.id) &&
       i.project !== null,
   )
-  const wokenRows = wokenLeads(snap)
+  // the mini's aim, pace and disk count its own leads only
+  const wokenRows = wokenLeads(snap).filter((row) => !snap.owedHosts.has(row.id))
+  const miniClaims = (): Claim[] => claims.filter((claim) => !claim.host)
+  const miniAssignments = snap.assignments.filter((a) => !a.host)
   const woken = wokenRows.length
   const wokenLandings = wokenRows.filter((row) => row.lightLanding).length
   const landings = lightLandings(snap)
@@ -772,7 +830,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       ? { leads: project.project.leads, counted: false }
       : roomOf(snap, project)
   // The boot grace's gap: the newest admission of any lead, and each one this look admits in turn.
-  let lastAdmittedAt: Date | null = snap.assignments.reduce<Date | null>(
+  let lastAdmittedAt: Date | null = miniAssignments.reduce<Date | null>(
     (newest, a) => (newest === null || a.assignedAt > newest ? a.assignedAt : newest),
     null,
   )
@@ -783,7 +841,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
 
   /** The leads the aim counts whose tests run elsewhere now, by the rule of `besideOf`; a resting one is out of the count already. */
   const awayLeads = (): number =>
-    claims.filter((claim) => {
+    miniClaims().filter((claim) => {
       if (snap.resting.has(claim.issue)) return false
       const project = projectByName.get(projectOf.get(claim.issue) ?? '')
       return project !== undefined && besideOf(project) !== null
@@ -811,8 +869,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
           attempts: worktree?.attempts ?? 0,
           freeMib: host.disk.freeMib,
           headroomMib: diskHeadroomMib(host.disk.totalMib, worktree?.mib ?? null),
-          running: claims.length,
-          growingMib: youngDiskMib(claims, snap, host),
+          running: miniClaims().length,
+          growingMib: youngDiskMib(miniClaims(), snap, host),
         }
       : null
     const scope = effectiveScope(snap.states, project.name)
@@ -867,7 +925,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
               away: awayLeads(),
               woken,
               wokenLandings,
-              started: leadStarts(claims, snap.assignments, landings),
+              started: leadStarts(miniClaims(), miniAssignments, landings),
               pace: limits.leadPace,
             }
           : null,
@@ -881,10 +939,39 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
 
   const verdictFor = (issue: OpenIssue, project: StoredProject, room = roomFor(issue, project), hostless = false) => {
     const inputs = inputsFor(issue, project, room)
-    if (!hostless) return checkAdmission(inputs)
-    const unread = { boot: null, load: null, loadTrip: null, memory: null, diskFit: null, tests: null, leadAim: null }
-    return checkAdmission({ ...inputs, ...unread })
+    return checkAdmission(hostless ? { ...inputs, ...UNREAD_HOST } : inputs)
   }
+
+  /** The lead host the candidate starts on and the account there; null: it is judged as a lead of the mini. */
+  const onLeadHost = (issue: OpenIssue, project: StoredProject, room: Room) => {
+    if (!host.leadHosts?.length) return null
+    const candidate = {
+      project,
+      role: host.seatRoles?.get(issue.id) ?? null,
+      lane: laneByIssue.get(issue.id) ?? null,
+      staysOnMini: (issue.landing ?? false) || snap.keptOnMini.has(issue.id),
+    }
+    const onHost = ({ name, reading }: LeadHost) => {
+      const here = claims.filter((claim) => claim.host === name)
+      return {
+        leads: here.length + owed.filter((o) => snap.owedHosts.get(o.id) === name).length,
+        unsampled: reading ? here.filter((claim) => claim.takenAt >= reading.at).length : 0,
+      }
+    }
+    for (const at of placements(host.leadHosts, candidate, onHost, snap.now)) {
+      // the mini's host rules say nothing of a lead elsewhere
+      const verdict = checkAdmission({
+        ...inputsFor(issue, project, room),
+        ...UNREAD_HOST,
+        allowed: accountsOn(project, at.leads.accounts),
+      })
+      if (verdict.admit) return { ...verdict, host: at.name }
+    }
+    return null
+  }
+
+  const decide = (issue: OpenIssue, project: StoredProject, room = roomFor(issue, project)) =>
+    onLeadHost(issue, project, room) ?? { ...verdictFor(issue, project, room), host: undefined }
 
   // A queued landing counts as running for the aim until its claim, unless a drain or a red doctor of its project, or its repo's
   // `leads:`, its lane or its accounts, holds it: those keep back only its own repo's leads, so no other repo's lead waits for them.
@@ -935,12 +1022,12 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       if (row.reason.kind !== 'chain') return { ...base, reason, account: null }
       // Held by its edges: would it run without them? Nothing of the chain's keeps it out and the rules let it in.
       const held = issue.project === null ? undefined : projectByName.get(issue.project)
-      const ready = row.withoutEdges === null && held !== undefined && verdictFor(issue, held).admit
+      const ready = row.withoutEdges === null && held !== undefined && decide(issue, held).admit
       return { ...base, reason, account: null, readyWithoutEdges: ready }
     }
     const project = issue.project === null ? undefined : projectByName.get(issue.project)
     if (!project) return { ...base, reason: null, account: null }
-    const verdict = verdictFor(issue, project)
+    const verdict = decide(issue, project)
     if (!verdict.admit) {
       const reason = placed(verdict.refusal)
       const rest = admissionRefusals(inputsFor(issue, project)).slice(1)
@@ -948,20 +1035,28 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
       return wantsPlace(issue, project) ? { ...refused, wantsPlace: true } : refused
     }
+    const at = verdict.host
     // before its own claim counts among the running
-    const beside = startedBeside(issue, project)
+    const beside = at ? null : startedBeside(issue, project)
     claims.push({
       issue: issue.id,
       repo: project.repo,
       urgent: isUrgent(issue),
       account: verdict.account.account,
       takenAt: snap.now,
+      host: at ?? null,
     })
     waitingLandings.delete(issue.id)
     loaded.add(verdict.account.account)
     ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
-    lastAdmittedAt = snap.now
-    return { ...base, reason: null, account: verdict.account.account, ...(beside ? { beside } : {}) }
+    if (!at) lastAdmittedAt = snap.now
+    return {
+      ...base,
+      reason: null,
+      account: verdict.account.account,
+      ...(beside ? { beside } : {}),
+      ...(at ? { host: at } : {}),
+    }
   })
 
   /**
@@ -988,10 +1083,16 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       if (overrideOf(snap, project) || roomOf(snap, project).counted) continue
       if ([...startable].some((name) => name !== project.name)) continue
       if (claims.filter((c) => c.lent && c.repo === project.repo).length >= LENT_MAX) continue
-      const verdict = verdictFor(issue, project, { leads: roomFor(issue, project).leads + 1, counted: false })
+      const verdict = decide(issue, project, { leads: roomFor(issue, project).leads + 1, counted: false })
       if (!verdict.admit) continue
       const { reason: _reason, reasons: _reasons, wantsPlace: _wants, ...held } = entry
-      entries[at] = { ...held, reason: null, account: verdict.account.account, lent: true }
+      entries[at] = {
+        ...held,
+        reason: null,
+        account: verdict.account.account,
+        lent: true,
+        ...(verdict.host ? { host: verdict.host } : {}),
+      }
       return
     }
   }
@@ -1000,6 +1101,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
 }
 
 export interface Admitted {
+  /** the lead host it starts on; absent: the mini */
+  host?: string
   issue: IssueId
   attempt: number
   account: string
@@ -1070,6 +1173,7 @@ async function admitOne(
       account: next.account,
       takenAt: now,
       lent: next.lent ?? false,
+      host: next.host ?? null,
     })
     if (next.lent && next.project !== null) await openStretch(stores, snap, next.project, next.issue)
     // at the start's own time: `reopenMovedUp` reads which attempt spent the entry
@@ -1080,6 +1184,7 @@ async function admitOne(
       account: next.account,
       repo: next.repo,
       assignedAt: now,
+      host: next.host ?? null,
     })
     return ok<Step>({
       admitted: {
@@ -1088,6 +1193,7 @@ async function admitOne(
         account: next.account,
         repo: next.repo,
         ...(next.beside ? { beside: next.beside } : {}),
+        ...(next.host ? { host: next.host } : {}),
       },
       skipped: null,
       queue,
@@ -1273,7 +1379,7 @@ export async function capacityFacts(deps: CapacityDeps): Promise<Result<Capacity
   return deps.uow.run(async (stores) => {
     const snap = await snapshotOf(stores, deps.clock.now())
     return ok({
-      leads: snap.claims.length,
+      leads: snap.claims.filter((claim) => !claim.host).length,
       // one held by its filed date or a gate waits for the world outside, not for capacity; a later plan's is counted out
       queued: evaluateQueue(snap, NO_HOST, deps.limits).filter(
         (entry) => !['date', 'gate', 'plan_later'].includes(entry.reason?.kind ?? ''),
@@ -1457,13 +1563,19 @@ async function wakeHold(
   if (!aim) return null
   // A lead still waiting (a note into a Decision wait) has no wait end: it is behind every woken lead.
   const self = claimantOf(row.id, row, row.state === 'waiting' ? null : row.since)
-  const ahead = wokenLeads(snap).filter((o) => o.id !== row.id && claimOrder(claimantOf(o.id, o, o.since), self) < 0)
+  const ahead = wokenLeads(snap).filter(
+    (o) => o.id !== row.id && !snap.owedHosts.has(o.id) && claimOrder(claimantOf(o.id, o, o.since), self) < 0,
+  )
   const gate = {
     target: aim.target,
     running: countsForAim(snap.claims, snap.resting),
     woken: ahead.length,
     wokenLandings: ahead.filter((o) => o.lightLanding).length,
-    started: leadStarts(snap.claims, snap.assignments, lightLandings(snap).add(row.id)),
+    started: leadStarts(
+      snap.claims.filter((claim) => !claim.host),
+      snap.assignments.filter((a) => !a.host),
+      lightLandings(snap).add(row.id),
+    ),
     pace,
   }
   const held = aimRefusal(gate, true) ?? paceRefusal(gate, snap.now)?.message
@@ -1505,15 +1617,17 @@ export async function resumeClaim(deps: ResumeDeps, issue: IssueId): Promise<Res
     const block = resumeBlock(snap, row, project)
     // not the outbox's doubling backoff, up to five minutes: a freed place is taken within a minute
     if (block) return err({ ...portError('refused', block), retryAfterMs: WAKE_RETRY_MS })
-    const held = await wakeHold(stores, snap, row, project, deps.limits?.leadPace)
-    if (held) return err({ ...portError('refused', held), retryAfterMs: WAKE_RETRY_MS })
     const assignment = await stores.capacity.latestAssignment(issue)
+    // the lead aim is the mini's: a lead on another host is not held by it
+    const held = assignment?.host ? null : await wakeHold(stores, snap, row, project, deps.limits?.leadPace)
+    if (held) return err({ ...portError('refused', held), retryAfterMs: WAKE_RETRY_MS })
     await stores.capacity.takeClaim({
       issue,
       repo: project.repo,
       urgent: isUrgent(row),
       account: assignment?.account ?? null,
       takenAt: deps.clock.now(),
+      host: assignment?.host ?? null,
     })
     return ok<ResumeClaim>({ result: 'taken' })
   })
@@ -1598,6 +1712,11 @@ export async function windowHit(
   return marked.ok ? ok({ until }) : marked
 }
 
+export type MoveDeps = PlanningDeps & {
+  /** the accounts signed in on a lead host; absent or unknown host: a lead there does not move */
+  leadHostAccounts?: (host: string) => readonly string[]
+}
+
 export interface AccountMove {
   from: string
   to: string
@@ -1615,7 +1734,7 @@ export interface AccountMove {
  * The caller wakes the Issue afterwards; a pass that dies between the two is found by the next, which sees the new account open.
  */
 export async function moveWalled(
-  deps: PlanningDeps,
+  deps: MoveDeps,
   input: { issue: IssueId; attempt: number },
 ): Promise<Result<AccountMove | null, PortError>> {
   return deps.uow.run(async (stores) => {
@@ -1626,7 +1745,7 @@ export async function moveWalled(
     if (row?.state !== 'waiting' || row.waitReason !== 'wall') return ok(null)
     const latest = await stores.capacity.latestAssignment(input.issue)
     if (!latest || latest.attempt !== input.attempt) return ok(null)
-    return ok(await reassignElsewhere(stores, snap, latest))
+    return ok(await reassignElsewhere(stores, snap, latest, deps.leadHostAccounts))
   })
 }
 
@@ -1637,7 +1756,7 @@ export async function moveWalled(
  * is open.
  */
 export async function moveSpent(
-  deps: PlanningDeps,
+  deps: MoveDeps,
   input: { issue: IssueId; attempt: number },
 ): Promise<Result<AccountMove | null, PortError>> {
   return deps.uow.run(async (stores) => {
@@ -1647,7 +1766,7 @@ export async function moveSpent(
     if (!latest || latest.attempt !== input.attempt) return ok(null)
     const reading = snap.readings.find((r) => r.account === latest.account)
     if (!reading || !isSpent(reading, snap.now)) return ok(null)
-    return ok(await reassignElsewhere(stores, snap, latest))
+    return ok(await reassignElsewhere(stores, snap, latest, deps.leadHostAccounts))
   })
 }
 
@@ -1701,12 +1820,16 @@ async function reassignElsewhere(
   stores: PlanningStores,
   snap: Snapshot,
   latest: Assignment,
+  hostAccounts: MoveDeps['leadHostAccounts'],
 ): Promise<AccountMove | null> {
   const projectName = snap.issues.find((i) => i.id === latest.issue)?.project
   const project = snap.projects.find((p) => p.name === projectName)
+  // a lead on a lead host stays within the accounts signed in there
+  const onHost = latest.host && project ? accountsOn(project, hostAccounts?.(latest.host) ?? []) : null
+  if (latest.host && !onHost?.length) return null
   const pick = pickAccount({
     readings: snap.readings.filter((r) => r.account !== latest.account),
-    allowed: project?.project.accounts ?? null,
+    allowed: onHost ?? project?.project.accounts ?? null,
     ...accountLoad(snap),
     now: snap.now,
   })

@@ -20,6 +20,7 @@ import {
   type RemoteOffer,
   STEP_ROOT,
   stepRootOf,
+  type HostLeads,
 } from './kernel/step-hosts.ts'
 import {
   giveLeadSlotBack,
@@ -44,6 +45,7 @@ import {
 import { type QueueLook, queueLooks } from './app/queue-look.ts'
 import { runsAwayReader } from './app/capacity-runs-away.ts'
 import { capacityForLeads } from './app/capacity-leads.ts'
+import { seatRolesOf } from './app/capacity-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
 import { type AwayDeps, endAway, getAway, setAway } from './app/away.ts'
 import type { QueuePlacesApi } from './api/queue-places.ts'
@@ -135,6 +137,8 @@ export function composePlanning(input: {
   /** the unit of work with the lead store: what the quiet window reads turns from */
   leadsUow: QuietDeps['uow']
   roles: SeatRoles
+  /** the light seat's gate (`lightReaders`), for the role a queued Issue's lead would start on */
+  lightGate?: (() => Promise<boolean>) | undefined
   /** the ports of the gates the planning pass reads beside the ones wired here (`pr`) */
   gates?: GatePorts
   settings: PlanningSettings
@@ -194,6 +198,22 @@ export function composePlanning(input: {
         projects: entry.projects,
         answer: entry.probe.peek?.() ?? null,
       })),
+    leadHosts: () =>
+      Promise.all(
+        slots.remote.flatMap((entry) =>
+          entry.leads === null
+            ? []
+            : [
+                (async () => ({
+                  name: entry.name,
+                  leads: entry.leads as HostLeads,
+                  linkUp: links.get(entry.name)?.state().up ?? false,
+                  answer: (await entry.probe.look?.()) ?? null,
+                }))(),
+              ],
+        ),
+      ),
+    seatRoles: (issues: readonly IssueId[]) => seatRolesOf({ uow: input.leadsUow, lightGate: input.lightGate }, issues),
   }
   /** The memory line of each server step host as `GET /v1/machines` reads it, re-read at most every 5 minutes. */
   const memoryLines = new Map<string, { at: number; value: number }>()
@@ -464,7 +484,14 @@ export function composePlanning(input: {
       },
       recordMergeWindow: (window) => recordMergeWindow(writes, window),
     },
-    leads: capacityForLeads({ ...writes, limits }, (account, until) => desk.exhaust(account, until)),
+    leads: capacityForLeads(
+      {
+        ...writes,
+        limits,
+        leadHostAccounts: (host) => settings.stepHosts.find((entry) => entry.name === host)?.leads?.accounts ?? [],
+      },
+      (account, until) => desk.exhaust(account, until),
+    ),
     capacityFacts: () => capacityFacts(capacity),
     claimQueued: () => claimQueued(capacity),
     freeButForCapacity: () => freeButForCapacity(capacity),

@@ -11,9 +11,11 @@ import { filedSource, releaseBumpOf } from '../domains/basalt/bumps.ts'
 import { type BriefInput, buildBrief, fitNotes, MAX_BRIEF_SIGNALS } from '../domains/leads/brief.ts'
 import {
   HANDOVER_TURN_GRACE_MS,
+  claudeRowOf,
+  filedRoleOf,
+  type LightFacts,
   LEAD_ROLE,
   LIGHT_ROLE,
-  LEGACY_OPEN_ROLE,
   lightRule,
   OPEN_LEAD_ROLE,
   OPEN_LIGHT_ROLE,
@@ -148,6 +150,34 @@ function notesBefore(history: readonly AppliedRecord[], attempt: number, replace
 }
 
 /**
+ * What the light rule reads of an Issue's origin for this attempt: what it was filed with, then the notes recorded
+ * before the attempt's admission (all of them while it is not admitted yet).
+ */
+export function seatOrigin(history: readonly AppliedRecord[], attempt: number, found: SeatOrigin): SeatOrigin {
+  const notes = notesBefore(history, attempt, amendedBrief(history)?.replaced).shown
+  return { ...found, text: [found.text, ...notes.map((note) => note.text)].join('\n') }
+}
+
+/** Whether the filed seat still holds: one that asked for the move-up is a start, not a verdict. */
+export const holdsFiledSeat = <T extends Pick<Issue, 'seat' | 'movedUp'>>(
+  issue: T,
+): issue is T & { seat: NonNullable<Issue['seat']> } => !!issue.seat && !(issue.seat.moveUp && issue.movedUp > 0)
+
+/** The facts the light rule judges an Issue by. */
+export const lightFactsOf = (issue: Issue, origin: SeatOrigin, tripwire: boolean): LightFacts => ({
+  kind: issue.kind,
+  size: issue.size ?? null,
+  gate: issue.checkpoint === 'gate',
+  hygieneKey: origin.hygieneKey,
+  unroutedMonitor: origin.unroutedMonitor,
+  movedUp: issue.movedUp,
+  title: issue.title,
+  text: `${issue.title}\n${origin.text}`,
+  amended: origin.amended,
+  tripwire,
+})
+
+/**
  * What an amended Issue's brief shows instead of its facts notes: the latest facts, an amend recorded since the admission
  * included, since the lead has not started yet. `replaced` are the notes they hold. Null while nobody amended it.
  */
@@ -197,14 +227,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const filedReport = await leads.filedReportOf(issue)
     const found = await leads.originOf(issue)
     // An Issue the owner or an agent filed carries its text as notes, not as a signal: the light rule reads both.
-    const amended = amendedBrief(loaded.history)
-    const origin = {
-      ...found,
-      text: [
-        found.text,
-        ...notesBefore(loaded.history, attempt, amended?.replaced).shown.map((note) => note.text),
-      ].join('\n'),
-    }
+    const origin = seatOrigin(loaded.history, attempt, found)
     // A handed-over landing keeps its handover through a lost session, so it is the newest one, not the previous attempt's.
     const handed =
       loaded.issue.landing && !loaded.issue.landing.spent
@@ -324,7 +347,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       })
       if (!saved.ok) return err(stepError(START_STEPS.record, saved.error))
     }
-    const role = await seatFor(deps, current, origin, { repo: repoPath, attempt })
+    const role = await seatFor(deps, current, origin, { repo: repoPath, attempt, onHost: row.host !== null })
     if (!role.ok) return fail(role.error, START_STEPS.roles)
     const brought = movedFrom && (await movedUpOf(deps, issue, movedFrom))
     const movedUp = movedFrom?.landing ? null : brought
@@ -445,7 +468,11 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
 
   // Attached: the terminal runs already. The fact is recorded again if a crash came between the two transactions, with
   // the seat decided again (the rule reads stored facts); a table that cannot be read leaves the filed seat, or none.
-  const decided = await seatFor(deps, current, origin, { repo: row.repoPath ?? current.repo, attempt })
+  const decided = await seatFor(deps, current, origin, {
+    repo: row.repoPath ?? current.repo,
+    attempt,
+    onHost: row.host !== null,
+  })
   const seat = decided.ok ? decided.value : current.seat
   const recorded = await deps.uow.run(async ({ work }) => {
     const first = await recordStarted(work, deps, issue, attempt, row.terminal ?? name, seat)
@@ -485,6 +512,8 @@ export interface LeadSeat {
 export interface SeatPlace {
   repo: string
   attempt: number
+  /** the lead runs on a lead host, in a container */
+  onHost?: boolean
 }
 
 /**
@@ -527,7 +556,8 @@ async function openRow(
   place: SeatPlace | undefined,
   input: { role: string; rung: Rung },
 ): Promise<Result<{ tier: Tier; effort: Effort; program?: string } | null, PortError>> {
-  if (!place || !deps.openSeat || issue.movedUp > 0) return ok(null)
+  // the open seat's program has no container, so a lead on a lead host starts on the rung's Claude row
+  if (!place || place.onHost || !deps.openSeat || issue.movedUp > 0) return ok(null)
   const row = await deps.roles.role(input.role)
   if (!row.ok) return row.error.kind === 'refused' ? ok(null) : row
   if (!row.value.program || !(await opensSeat(deps, issue, place, row.value.program, input.rung))) return ok(null)
@@ -571,12 +601,12 @@ export async function seatOf(
     if (row.ok) return ok({ ...row.value, role: issue.movedTo, rule: null })
     if (row.error.kind !== 'refused') return row
   }
-  // A filed seat that asked for the move-up is a start, not a verdict: once it was moved up, the next lead takes the lead row.
-  if (issue.seat && !(issue.seat.moveUp && issue.movedUp > 0)) {
-    // The light rung's row was called `open` before the ladder: a seat filed on it (or on the tier alone) reads as `open-light`.
-    const legacy = issue.seat.role === LEGACY_OPEN_ROLE || (issue.seat.tier === 'open' && !issue.seat.role)
-    const filedRole = legacy ? OPEN_LIGHT_ROLE : issue.seat.role
-    const filedTier: Tier = legacy ? 'open-light' : issue.seat.tier
+  // Once a seat that asked for the move-up was moved up, the next lead takes the lead row.
+  if (holdsFiledSeat(issue)) {
+    const filedRole = filedRoleOf(issue.seat) ?? undefined
+    // a seat of the legacy `open` row reads as `open-light`, tier and all
+    const filedTier: Tier =
+      filedRole === OPEN_LIGHT_ROLE && issue.seat.role !== OPEN_LIGHT_ROLE ? 'open-light' : issue.seat.tier
     // The filed seat names no program: only the row it was resolved from does. A row the table lost or no longer has a
     // profile for starts on the default program; a table that cannot be read is tried again.
     const row = filedRole ? await deps.roles.role(filedRole) : null
@@ -619,18 +649,7 @@ export async function seatOf(
       ...(issue.seat.moveUp ? { moveUp: true as const } : {}),
     })
   }
-  const rule = lightRule({
-    kind: issue.kind,
-    size: issue.size ?? null,
-    gate: issue.checkpoint === 'gate',
-    hygieneKey: origin.hygieneKey,
-    unroutedMonitor: origin.unroutedMonitor,
-    movedUp: issue.movedUp,
-    title: issue.title,
-    text: `${issue.title}\n${origin.text}`,
-    amended: origin.amended,
-    tripwire: await (deps.lightGate?.().catch(() => false) ?? false),
-  })
+  const rule = lightRule(lightFactsOf(issue, origin, await (deps.lightGate?.().catch(() => false) ?? false)))
   if (rule) {
     const open = await openRow(deps, issue, place, { role: OPEN_LIGHT_ROLE, rung: 'light' })
     if (!open.ok) return open
@@ -649,7 +668,8 @@ export async function seatOf(
 }
 
 /**
- * The seat the lead starts on: `seatOf`, except that a work project's Issue never starts on another program than Claude Code
+ * The seat the lead starts on: `seatOf`, except that a lead on a lead host never starts on another program than Claude
+ * Code (no other has a container), and a work project's Issue
  * (the open seat sends its text through the gateway to an open model: the work repos' text stays on the subscriptions). It starts on
  * the lead row instead, and `note` says why, for the Issue's notes. A repo no project names counts as a work project.
  */
@@ -661,6 +681,18 @@ async function seatFor(
 ): Promise<Result<LeadSeat & { note?: string }, PortError>> {
   const seat = await seatOf(deps, issue, origin, place)
   if (!seat.ok || !seat.value.program || seat.value.program === DEFAULT_PROGRAM) return seat
+  if (place.onHost) {
+    const role = claudeRowOf(seat.value.role ?? LEAD_ROLE)
+    const row = await deps.roles.role(role)
+    const claude = row.ok || row.error.kind !== 'refused' ? row : await deps.roles.lead()
+    if (!claude.ok) return claude
+    return ok({
+      ...claude.value,
+      role: row.ok ? role : LEAD_ROLE,
+      rule: seat.value.rule,
+      note: `Seat: this Issue was seated on role "${seat.value.role ?? 'unknown'}" (program ${seat.value.program}), which does not run on a lead host: the lead runs on the ${row.ok ? role : LEAD_ROLE} row.`,
+    })
+  }
   const work = await deps.checks.work(place.repo)
   if (!work.ok) return work
   if (!work.value) return seat
