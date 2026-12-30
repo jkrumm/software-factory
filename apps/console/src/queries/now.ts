@@ -731,8 +731,10 @@ export function useWorkList(productOf: (repo: string) => string) {
     retry: () => {
       void atWork.refetch()
       void queued.refetch()
+      void yours.refetch()
+      void flow.refetch()
     },
-    /** what a list can be drawn from has answered, so an empty one means nothing is there */
+    /** every read a row can come from has answered, so an empty result means nothing is there */
     settled:
       work !== undefined &&
       line !== undefined &&

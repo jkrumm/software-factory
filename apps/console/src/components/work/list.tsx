@@ -221,11 +221,11 @@ function Chain({ items, filtered, own }: { items: readonly WorkItem[]; filtered:
   const productsOnly = state.request.q === '' && state.request.filters.every((one) => one.id === 'product')
   const ids = new Set(items.map((item) => (item.number === null ? item.id : `issue_${item.number}`)))
   const filters: ChainFilters = filtered ? { own: chainPicks({ ids, productsOnly, products, productOf }) } : {}
-  // a filter picks its changes from the list's two reads: until they answer, the drawing has nothing to say
+  // a filter picks its changes from the list's reads: until they answer, the drawing has nothing to say
   const failed =
     screen === 'failed'
       ? { message: note ?? '', retry: () => void chain.refetch() }
-      : filtered && own.failed
+      : filtered && !own.answered && own.failed
         ? { message: own.failed, retry: own.retry }
         : undefined
   return (
@@ -324,9 +324,9 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
             items={rows}
             filtered={filtered}
             own={{
-              answered: known.agents && known.queue,
+              answered: read.settled,
               failed:
-                read.agents.state === 'failed' || read.queue.state === 'failed'
+                read.agents.state === 'failed' || read.queue.state === 'failed' || read.missing.some(Boolean)
                   ? 'The changes of this filter were not read'
                   : read.unread
                     ? 'The queue is not read yet'
