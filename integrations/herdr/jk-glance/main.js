@@ -9,15 +9,15 @@
 //                                keep it out of a layout that already has the bar.
 // A click on a row opens the factory Console at that place in the default browser (`open` on this computer). Read-only:
 // links, no controls. No per-lead row anywhere: the leads show as a count, by project in the popover.
-// Every 15 s ONE `curl` on the mini reads needs, overview (counts, health, the open Issues), issues, sessions and machine
+// Every 60 s ONE `curl` on the mini reads needs, overview (counts, health, the open Issues), issues, sessions and machine
 // from the Console listener on loopback (no token), then the Console's base URL
-// (FACTORY_CONSOLE_URL in the mini's ~/.config/factory/env). Every 60 s a second call reads flow: the 7-day
+// (FACTORY_CONSOLE_URL in the mini's ~/.config/factory/env). A second call, every 60 s too, reads flow: the 7-day
 // trend, the last day's shipped Issues (by hour and project), the work counts and the projects whose
 // production is red. Each part parses on
-// its own and keeps its last good answer; no good poll for 2 min dims the bar. API text is data, never interpreted; no ticket
+// its own and keeps its last good answer; no good poll for 3 min dims the bar. API text is data, never interpreted; no ticket
 // title or summary is ever drawn (an item shows as its kind, repo and age, a project as its name and a count).
-// The 15 s poll also publishes shared("jk.factory.terminals"), the feed jk-pane's header and the tab's Console link show
-// (only when it changed).
+// The poll of the five reads also publishes shared("jk.factory.terminals"), the feed jk-pane's header and the tab's
+// Console link show (only when it changed).
 import { View, div } from 'gpui-kit'
 import { v_flex, h_flex } from 'gpui-base'
 import { exec, theme, machines, shared, setShared, props as rawProps, openOverlay, closeOverlay } from 'herdr'
@@ -40,7 +40,6 @@ const CMD =
 const FLOW_CMD = `${API}; ${CURL} "$u/flow"`
 // </commands>
 
-const POLL_MS = 15000
 const FLOW_MS = 60000
 
 // <glance> pure helpers (integrations/herdr/jk-glance.test.ts runs this block on its own: no imports, no gpui)
@@ -50,8 +49,9 @@ const sum = (values) => values.reduce((total, n) => total + n, 0)
 
 const ADDR = /^t[0-9a-z]+$/
 
-// No good poll for 2 min dims the bar; a trend older than 10 min is dropped.
-const STALE_MS = 2 * 60000
+const POLL_MS = 60000
+// No good poll for 3 min (two missed polls) dims the bar; a trend older than 10 min is dropped.
+const STALE_MS = 3 * 60000
 const FLOW_STALE_MS = 10 * 60000
 
 // The Console's page for a health line: it has none yet. Set the path (e.g. '/health') when it gets one.
@@ -749,7 +749,7 @@ function glanceModel({ needs, overview, flow, machine, base, at, now, flowAt }) 
   const stale = now - at > STALE_MS
   const trend = flow && now - flowAt <= FLOW_STALE_MS ? flow : null
   const unset = 'FACTORY_CONSOLE_URL is not set on the mini (~/.config/factory/env)'
-  const staleTip = stale ? 'No fresh answer from the factory for 2 min' : null
+  const staleTip = stale ? 'No fresh answer from the factory for 3 min' : null
   const n = needsCount(overview, needs)
   const cells = Object.fromEntries(kpiCells(overview, trend).map((c) => [c.key, c]))
   const fig = (v) => (v === null || v === undefined ? '–' : String(v))
