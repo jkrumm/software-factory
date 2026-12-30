@@ -1,16 +1,26 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import * as z from 'zod'
-import { ArtifactDetail, ErrandList, LeadLive, QueueOrder, SignalList } from '@software-factory/contract'
+import {
+  ArtifactDetail,
+  ErrandList,
+  LeadLive,
+  NowModel,
+  QueueOrder,
+  SignalList,
+  TestFailuresModel,
+} from '@software-factory/contract'
 import { OPERATION_EXTENSIONS } from '../src/filing.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import {
   artifactShowPlain,
   errandListPlain,
   leadLivePlain,
+  nowPlain,
   queueOrderNotice,
   queueOrderPlain,
   signalListPlain,
+  testFailuresPlain,
 } from '../src/plain-lists.ts'
 import { capPlain, PLAIN_LIMIT } from '../src/output.ts'
 import { run } from '../src/run.ts'
@@ -49,7 +59,6 @@ const KNOWN_WITHOUT: readonly string[] = [
   'read machine-use',
   'read machines',
   'mark list',
-  'read now',
   'read overview',
   'permission list',
   'read places',
@@ -66,7 +75,6 @@ const KNOWN_WITHOUT: readonly string[] = [
   'lead story',
   'read settled',
   'read shipped',
-  'read test-failures',
   'thread tiers',
   'read way',
 ]
@@ -108,6 +116,8 @@ describe('plain forms of the list reads', () => {
     expect(OPERATION_EXTENSIONS['errand.list']?.plain).toBe(errandListPlain)
     expect(OPERATION_EXTENSIONS['signal.list']?.plain).toBe(signalListPlain)
     expect(OPERATION_EXTENSIONS['lead.live']?.plain).toBe(leadLivePlain)
+    expect(OPERATION_EXTENSIONS['read.now']?.plain).toBe(nowPlain)
+    expect(OPERATION_EXTENSIONS['read.test-failures']?.plain).toBe(testFailuresPlain)
   })
 
   test('artifact show: no line is JSON, and the ids are all there', () => {
@@ -214,6 +224,58 @@ describe('plain forms of the list reads', () => {
   })
 })
 
+describe('read now and read test-failures: plain forms', () => {
+  test('read now: no line is JSON, the headline, the counts, then a line per product', () => {
+    const model = NowModel.parse(fixture('now'))
+    const text = nowPlain(model)
+    const lines = text.split('\n')
+    expect(noJsonLine(text)).toBe(true)
+    expect(lines[0]).toBe('The host is the limit\tThree Issues wait for the machine.')
+    expect(lines[1]).toContain('at work 4, proving 2, queued 13, can start 3, cannot yet 10, shipped 21')
+    expect(lines).toHaveLength(2 + model.cannotYetReasons.length + model.products.length + 1)
+    expect(lines[lines.length - 1]).toBe('other\t0\t0\t0\t0\t-')
+  })
+
+  test('read now: a part the newest read did not answer is named, with when it was read', () => {
+    const model = NowModel.parse(fixture('now'))
+    const lines = nowPlain({
+      ...model,
+      parts: { ...model.parts, queue: { state: 'old', readAt: '2026-12-30T08:00:00Z' } },
+    }).split('\n')
+    expect(lines.filter((line) => line.startsWith('part\t'))).toHaveLength(1)
+    expect(lines.some((line) => line.startsWith('part\tqueue\told\t'))).toBe(true)
+  })
+
+  test('read now: a figure the server did not read is a dash, and a product with no holding reason says so', () => {
+    const model = NowModel.parse(fixture('now'))
+    const product = { ...model.products[1], shipped: null }
+    const lines = nowPlain({ ...model, products: [product] }).split('\n')
+    expect(lines).toContain('Factory\t2\t1\t8\t-\t-')
+  })
+
+  test('read test-failures: no line is JSON, the counts come first, then a line per red run', () => {
+    const model = TestFailuresModel.parse(fixture('test-failures'))
+    const text = testFailuresPlain(model)
+    const lines = text.split('\n')
+    expect(noJsonLine(text)).toBe(true)
+    expect(lines[0]).toContain('software-factory')
+    expect(lines.filter((line) => line.startsWith('step\t'))).toHaveLength(model.byStep.length)
+    expect(lines.filter((line) => line.startsWith('test\t'))).toHaveLength(model.byTest.length)
+    expect(lines.filter((line) => line.startsWith('run\t'))).toHaveLength(model.runs.length)
+    expect(text).toContain('plain-lists artifact show: no line is JSON')
+    expect(text).toContain('no test named')
+  })
+
+  test('read test-failures: an empty answer says so in words', () => {
+    const model = TestFailuresModel.parse(fixture('test-failures'))
+    const empty = { ...model, totalRuns: 0, totalTests: 0, byStep: [], byHost: [], byTest: [], runs: [] }
+    expect(testFailuresPlain(empty)).toBe('no red runs of software-factory in 24 h')
+    expect(testFailuresPlain({ ...empty, test: 'flaky' })).toBe(
+      'no red run of software-factory in 24 h with a failed test matching flaky',
+    )
+  })
+})
+
 describe('every list read has a plain form or is in KNOWN_WITHOUT', () => {
   type Schema = Record<string, unknown>
   const defsOf = (root: Schema): Record<string, Schema> => (root.$defs ?? {}) as Record<string, Schema>
@@ -263,9 +325,17 @@ describe('every list read has a plain form or is in KNOWN_WITHOUT', () => {
     expect(KNOWN_WITHOUT.filter((command) => !withoutForm.includes(command))).toEqual([])
   })
 
-  test('the five verbs are list reads with a form', () => {
+  test('the seven verbs are list reads with a form', () => {
     const commands = listReads.map((read) => read.command)
-    for (const command of ['artifact show', 'queue order', 'errand list', 'signal list', 'lead live']) {
+    for (const command of [
+      'artifact show',
+      'queue order',
+      'errand list',
+      'signal list',
+      'lead live',
+      'read now',
+      'read test-failures',
+    ]) {
       expect(commands).toContain(command)
     }
   })

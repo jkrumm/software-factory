@@ -72,9 +72,11 @@ import {
   artifactShowPlain,
   errandListPlain,
   leadLivePlain,
+  nowPlain,
   queueOrderNotice,
   queueOrderPlain,
   signalListPlain,
+  testFailuresPlain,
 } from './plain-lists.ts'
 
 const POINTER = 'factory issue schema'
@@ -387,6 +389,8 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'errand.list': { plain: errandListPlain, narrow: '--issue or --open' },
   'signal.list': { plain: signalListPlain, narrow: '--state' },
   'lead.live': { plain: leadLivePlain },
+  'read.now': { plain: nowPlain },
+  'read.test-failures': { plain: testFailuresPlain },
   'read.at-work': { plain: atWorkPlain },
   'read.product-places': { plain: productPlacesPlain },
   'thread.list': { plain: threadListPlain },

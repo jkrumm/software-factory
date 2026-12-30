@@ -2,8 +2,11 @@ import {
   type ArtifactDetail,
   type ErrandList,
   type LeadLive,
+  NOW_WORDS,
+  type NowModel,
   type QueueOrder,
   type SignalList,
+  type TestFailuresModel,
   whenWords,
 } from '@software-factory/contract'
 import type * as z from 'zod'
@@ -151,4 +154,87 @@ export function leadLivePlain(data: unknown): string {
       : ['no steps yet']),
     ...(live.skipped > 0 ? [`skipped\t${live.skipped} lines of the file could not be read`] : []),
   ].join('\n')
+}
+
+/** A figure the server did not read is a dash, never a zero. */
+const figure = (value: number | null): string => (value === null ? '-' : String(value))
+
+/** One figure beside its word, as the screen words it: "at work 4". */
+const worded = (word: string, value: number | null): string => `${word} ${figure(value)}`
+
+type FigureRow = { atWork: number | null; proving: number | null; queued: number | null; shipped: number | null }
+
+const figureLine = (name: string, row: FigureRow, holds: string): string =>
+  [name, figure(row.atWork), figure(row.proving), figure(row.queued), figure(row.shipped), holds].join('\t')
+
+/**
+ * `read now --format plain`: the head's title and line, one line of counts in the screen's words, a line for each part the newest read did not answer (its state, when it was read), a line
+ * per queue reason that cannot start (its kind, its words, its count), then a line per product and one for the work
+ * repos (other): at work, proving, queued, shipped and the reason that holds most of its queue, a dash with none.
+ */
+export function nowPlain(data: unknown): string {
+  const now = data as Of<typeof NowModel>
+  const { counts, head } = now
+  const headline = [oneLine(head.title), head.line ? oneLine(head.line) : '-'].join('\t')
+  const figures = [
+    worded(NOW_WORDS.atWork.word, counts.atWork),
+    worded(NOW_WORDS.proving.word, counts.proving),
+    worded(NOW_WORDS.queued.word, counts.queued),
+    worded(NOW_WORDS.canStart.word, counts.canStart),
+    worded(NOW_WORDS.cannotYet.word, counts.cannotYet),
+    worded(NOW_WORDS.shipped.word, counts.shipped),
+  ].join(', ')
+  const stale = (['work', 'queue', 'clock', 'lasts'] as const)
+    .map((name) => ({ name, part: now.parts[name] }))
+    .filter(({ part }) => part.state !== 'ok')
+    .map(({ name, part }) => ['part', name, part.state, part.readAt ? whenWords(part.readAt) : 'never'].join('\t'))
+  const reasons = now.cannotYetReasons.map((reason) => [reason.kind, oneLine(reason.words), reason.count].join('\t'))
+  const products = now.products.map((product) =>
+    figureLine(oneLine(product.product), product, product.own ? oneLine(product.own.words) : '-'),
+  )
+  const other = now.other ? [figureLine('other', now.other, '-')] : []
+  return [headline, figures, ...stale, ...reasons, ...products, ...other].join('\n')
+}
+
+const testName = (test: { suite: string; name: string }): string =>
+  oneLine([test.suite, test.name].filter(Boolean).join(' '))
+
+/**
+ * `read test-failures --format plain`: a head (repo, red runs, failed tests, hours, the test asked for), the
+ * counts by step and by test, then a line per red run: when, step, exit code, branch, its failed tests, and how many
+ * more of them the run had past those named. A run that named no test says why.
+ */
+export function testFailuresPlain(data: unknown): string {
+  const model = data as Of<typeof TestFailuresModel>
+  if (model.totalRuns === 0) {
+    return model.test
+      ? `no red run of ${model.repo} in ${model.hours} h with a failed test matching ${oneLine(model.test)}`
+      : `no red runs of ${model.repo} in ${model.hours} h`
+  }
+  const head = [
+    model.repo,
+    `${model.totalRuns} red runs`,
+    `${model.totalTests} failed tests`,
+    `${model.hours} h`,
+    model.test ? `test ${oneLine(model.test)}` : '-',
+  ].join('\t')
+  const steps = model.byStep.map((step) => ['step', oneLine(step.step), `${step.runs} runs`].join('\t'))
+  const tests = model.byTest.map((test) =>
+    ['test', testName(test), `${test.runs} runs`, `${test.failedRuns} failed`].join('\t'),
+  )
+  const runs = model.runs.map((run) => {
+    const named = run.tests.map((test) => `${test.status === 'flaky' ? 'flaky ' : ''}${testName(test)}`)
+    const more = run.omitted > 0 ? `+${run.omitted} more` : ''
+    const failed = [...named, more].filter((part) => part !== '').join('; ')
+    const why = run.results === 0 ? 'no test named' : 'failed outside a test'
+    return [
+      'run',
+      whenWords(run.at),
+      oneLine(run.step),
+      figure(run.exitCode),
+      run.branch ? oneLine(run.branch) : '-',
+      failed === '' ? why : cut(failed, 200),
+    ].join('\t')
+  })
+  return [head, ...steps, ...tests, ...runs].join('\n')
 }
