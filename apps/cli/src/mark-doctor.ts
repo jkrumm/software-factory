@@ -3,8 +3,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import * as z from 'zod'
 import { authHint, type Credential, credentialOf } from './credentials.ts'
+import { endpointFetch, endpointOf } from './endpoint.ts'
 import { EXIT, usage } from './exit.ts'
-import { DEFAULT_URL, type Io } from './operation.ts'
+import { type Io } from './operation.ts'
 import { type Format, render } from './output.ts'
 
 /**
@@ -293,9 +294,9 @@ export async function markDoctorVerb(
   const results = await doctorMarks({
     repo,
     marks: `http://127.0.0.1:${io.env.FACTORY_MARKS_PORT || DEFAULT_MARKS_PORT}`,
-    api: (io.env.FACTORY_URL || DEFAULT_URL).replace(/\/+$/, ''),
+    api: endpointOf(io.env).base.replace(/\/+$/, ''),
     credential: () => (credential ??= credentialOf(io.env)),
-    fetch: (url, init) => fetch(url, init),
+    fetch: endpointFetch(endpointOf(io.env)),
     now: () => new Date(),
     sleep: (ms, signal) => delay(ms, undefined, { signal }),
     ...injected,

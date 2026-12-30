@@ -226,6 +226,7 @@ and no OpenAPI route.
   and on the owner's word it gives a gate's verdict, marks an artifact read and approves an Errand (recorded as relayed by it). In that session `FACTORY_TOKEN= factory …` resolves
   the owner token and is recorded as the owner: do not use it to close an Errand. In a lead's session it resolves the agent
   token. The owner's own shell has no `FACTORY_TOKEN` and resolves his. Offline verbs and `health get` never resolve one.
+- With `FACTORY_API_SOCKET` set, every call of the CLI goes to that unix socket (`apps/cli/src/endpoint.ts`), and it wins over `FACTORY_URL`. No token is read, resolved or sent, because the socket a call arrives on names the caller. The CLI waits out a missing or stale socket file as it would a restarting server. `factory hook` has its own variable, `FACTORY_SOCKET`.
 - The CLI is the one vocabulary on the host: `rd` keeps only the owner's terminal verbs. An unknown role is exit 4.
 - The role table governs the terminals the factory spawns (the lead, `rd --role`); an Issue's or plan row's `seat`
   overrides the lead row for that Issue; with none, `apps/server/src/domains/leads/light.ts` may start it on the `light`

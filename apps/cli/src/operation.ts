@@ -6,6 +6,7 @@ import { namedBody, replayableOf } from './ask-again.ts'
 import { authHint, type Credential, credentialOf, tokenFromEnv } from './credentials.ts'
 import { restartPatience } from './restart-wait.ts'
 import { repoNameOfCheckout } from './checkout.ts'
+import { endpointName, endpointOf } from './endpoint.ts'
 import { FactoryError, kindForStatus, noticeLine, usage } from './exit.ts'
 import { OPERATION_EXTENSIONS } from './filing.ts'
 import { type HeldLines, sayInPassing, sayNotice } from './held.ts'
@@ -162,8 +163,6 @@ export interface FixContext {
 export const extensionOf = (op: Operation): OperationExtension | undefined => OPERATION_EXTENSIONS[op.operationId]
 
 const BIN = 'factory'
-
-export const DEFAULT_URL = 'http://127.0.0.1:7793'
 
 /**
  * Operations whose server side waits on git, agw or a running pass for up to the server's idle timeout (255 s,
@@ -593,7 +592,7 @@ function callerHeaders(io: Io): Record<string, string> {
  * `details` = `{status, ...body.details}`) and the exit code of its status.
  */
 export async function runOperation(op: Operation, invocation: Invocation, io: Io): Promise<void> {
-  const base = io.env.FACTORY_URL || DEFAULT_URL
+  const endpoint = endpointOf(io.env)
   const sent = await request(op, invocation, io).catch((error: unknown) => {
     if (!(error instanceof FactoryError) || error.kind !== 'usage') throw error
     const context = { op, invocation, env: io.env, message: error.message }
@@ -605,7 +604,7 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
     op.operationId === 'health.get' ? { token: tokenFromEnv(io.env) } : await credentialOf(io.env)
   const answer = await sendPatient(
     {
-      base,
+      ...endpoint,
       method: op.method,
       path,
       query,
@@ -619,7 +618,7 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
     op.operationId === 'health.get' ? { limitMs: () => 0 } : restartPatience(io.env, (text) => sayInPassing(io, text)),
   )
   if (!answer.reached) {
-    throw new FactoryError('network', `server unreachable at ${base}: ${answer.reason}`, {
+    throw new FactoryError('network', `server unreachable at ${endpointName(endpoint)}: ${answer.reason}`, {
       hint: 'is the server up? make verify checks the deployment; factory version works offline',
     })
   }
@@ -671,7 +670,9 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
     throw new FactoryError(kind, `${path} answered ${answer.status}`, { details: { status: answer.status } })
   }
   const error = ErrorBody.safeParse(answer.json)
+  // a status hint that asks for a token says nothing true over the socket
   const hint =
+    (answer.status === 401 && endpoint.unix ? authHint(credential.failure) : undefined) ??
     extensionOf(op)?.statusHints?.[answer.status] ??
     (answer.status === 401 ? authHint(credential.failure) : undefined) ??
     (error.success

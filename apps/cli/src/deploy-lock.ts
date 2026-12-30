@@ -10,9 +10,10 @@ import {
   whenWords,
 } from '@software-factory/contract'
 import { credentialOf } from './credentials.ts'
+import { endpointOf } from './endpoint.ts'
 import { announceHolder, watchHolder } from './deploy-holder.ts'
 import { usage } from './exit.ts'
-import { DEFAULT_URL, type Io } from './operation.ts'
+import { type Io } from './operation.ts'
 import { callerCwd, EX_TEMPFAIL, exitCodeOf, signalGroup } from './slot.ts'
 import { type Line, lineOf } from './merge-heads.ts'
 import { enterLine, leaveLine, lockPid, reason, releaseLock, tryTake, waitersAhead } from './pid-lock.ts'
@@ -176,11 +177,12 @@ async function reportWindow(
   } & Partial<WindowFacts>,
 ): Promise<void> {
   try {
+    const endpoint = endpointOf(io.env)
     const { token } = await credentialOf(io.env)
-    if (!token) return
+    if (!token && !endpoint.unix) return
     const cwd = callerCwd()
     await send({
-      base: io.env.FACTORY_URL || DEFAULT_URL,
+      ...endpoint,
       method: 'POST',
       path: '/merge-windows',
       token,

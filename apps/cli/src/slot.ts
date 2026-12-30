@@ -17,7 +17,8 @@ import {
 } from '@software-factory/contract'
 import { usage } from './exit.ts'
 import { credentialOf } from './credentials.ts'
-import { DEFAULT_URL, type Io } from './operation.ts'
+import { type Endpoint, endpointOf } from './endpoint.ts'
+import { type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
 import { footprintMibOf, footprintReader } from './footprint.ts'
 import { cpuOfRun, lastTree, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
@@ -395,13 +396,13 @@ async function acquireQuick(input: {
 
 /** The finished step's cost, appended to the server's ledger. Best effort: a failure changes nothing. */
 async function reportCost(input: {
-  base: string
+  endpoint: Endpoint
   path: string
   token: string | undefined
   cost: StepCost
 }): Promise<void> {
   try {
-    await send({ base: input.base, method: 'POST', path: `${input.path}/cost`, body: input.cost, token: input.token })
+    await send({ ...input.endpoint, method: 'POST', path: `${input.path}/cost`, body: input.cost, token: input.token })
   } catch {
     // the ledger is a convenience
   }
@@ -409,13 +410,13 @@ async function reportCost(input: {
 
 /** Whether a run on a step host reached its command. Best effort, as the cost is. */
 async function reportStart(input: {
-  base: string
+  endpoint: Endpoint
   path: string
   token: string | undefined
   run: StepStart
 }): Promise<void> {
   try {
-    await send({ base: input.base, method: 'POST', path: `${input.path}/start`, body: input.run, token: input.token })
+    await send({ ...input.endpoint, method: 'POST', path: `${input.path}/start`, body: input.run, token: input.token })
   } catch {
     // an older server has no such route
   }
@@ -695,7 +696,7 @@ async function slotRun(
     }
   }
 
-  const base = io.env.FACTORY_URL || DEFAULT_URL
+  const endpoint = endpointOf(io.env)
   const { token, failure } = await credentialOf(io.env)
   const name = (input.name ?? unnamedStep(program, args)).slice(0, MAX_SLOT_NAME)
   // an Apple step is one at a time on the host (its simulators and signing keychain): the quick lane does not hold that
@@ -799,7 +800,7 @@ async function slotRun(
     const answered =
       tree === null
         ? null
-        : await answeredByRun({ base, token, name: recordedName, make, cwd, root: repoRoot, tree, commandKey })
+        : await answeredByRun({ endpoint, token, name: recordedName, make, cwd, root: repoRoot, tree, commandKey })
     if (answered !== null) {
       io.err(answered.lines)
       return answered.exitCode
@@ -845,7 +846,7 @@ async function slotRun(
   const ask = async (): Promise<Asked> => {
     const answer =
       handed === undefined
-        ? await send({ base, method: 'PUT', path, body: slotBody(), token })
+        ? await send({ ...endpoint, method: 'PUT', path, body: slotBody(), token })
         : { reached: true as const, status: 200, json: handed }
     handed = undefined
     if (!answer.reached) return { kind: 'outage', why: answer.reason, away: true }
@@ -854,7 +855,9 @@ async function slotRun(
       return {
         kind: 'outage',
         away: false,
-        why: `the server refused the token (${answer.status}): set FACTORY_TOKEN${failure ? ` (${failure})` : ''}`,
+        why: endpoint.unix
+          ? `the server refused the call over the socket (${answer.status})`
+          : `the server refused the token (${answer.status}): set FACTORY_TOKEN${failure ? ` (${failure})` : ''}`,
       }
     }
     const parsed = Slot.safeParse(answer.json)
@@ -895,12 +898,12 @@ async function slotRun(
     while (places.length < split && !halted()) {
       const more = newId()
       const morePath = `/slots/${encodeURIComponent(more)}`
-      const answer = await send({ base, method: 'PUT', path: morePath, body: slotBody(), token })
+      const answer = await send({ ...endpoint, method: 'PUT', path: morePath, body: slotBody(), token })
       const parsed = answer.reached ? Slot.safeParse(answer.json) : undefined
       const granted = parsed?.success === true && parsed.data.granted && !(offMini && parsed.data.host === 'mini')
       if (!answer.reached || !granted) {
         // no waiting for a further place: the line it just joined is left
-        await send({ base, method: 'DELETE', path: morePath, token })
+        await send({ ...endpoint, method: 'DELETE', path: morePath, token })
         break
       }
       places.push({ id: more, answer: answer.json })
@@ -916,7 +919,7 @@ async function slotRun(
   const release = async (): Promise<void> => {
     if (!engaged) return
     engaged = false
-    await send({ base, method: 'DELETE', path, token })
+    await send({ ...endpoint, method: 'DELETE', path, token })
   }
   // A signal while waiting leaves the line; while the command runs it is passed on to the command (from the terminal it
   // reaches the command as well, and a command that is told twice still ends), and the slot goes back when it has ended.
@@ -1042,7 +1045,7 @@ async function slotRun(
       // a start counts however the run ended; a run the caller or the limit ended before it says nothing of the host
       if (result.started === true || (result.started === false && !limited && !stopped))
         await reportStart({
-          base,
+          endpoint,
           path,
           token,
           run: {
@@ -1128,7 +1131,7 @@ async function slotRun(
       const agreed = confirmed && confirms.red.judged && ranOn.tree !== null && ranOn.tree === confirms.red.tree
       const cut = cutShort && !cancelled && !limited && exitCode !== 0
       await reportCost({
-        base,
+        endpoint,
         path,
         token,
         cost: {
@@ -1284,7 +1287,7 @@ async function slotRun(
         // a part that never came to give its place back
         await Promise.all(
           places.map((place) =>
-            send({ base, method: 'DELETE', path: `/slots/${encodeURIComponent(place.id)}`, token }),
+            send({ ...endpoint, method: 'DELETE', path: `/slots/${encodeURIComponent(place.id)}`, token }),
           ),
         )
         return stopped ? 128 + (constants.signals[stopped] ?? 1) : code
@@ -1526,7 +1529,7 @@ async function slotRun(
       const proved = await provedBy(ranTree)
       const cut = cutShort && !cancelled && !limited && overMib === undefined && exitCode !== 0
       await reportCost({
-        base,
+        endpoint,
         path,
         token,
         cost: {

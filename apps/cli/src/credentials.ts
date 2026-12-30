@@ -13,8 +13,12 @@ export interface Credential {
   failure?: string
 }
 
-/** The token the caller put in the environment: the owner's (or a lead's, or the orchestrator's), else the read token. */
-export const tokenFromEnv = (env: Env): string | undefined => env.FACTORY_TOKEN || env.FACTORY_READ_TOKEN || undefined
+/** Why a call over the socket has no token. */
+const OVER_SOCKET = 'over FACTORY_API_SOCKET no token is read or sent: the socket names the caller'
+
+/** The token the caller put in the environment: the owner's (or a lead's, or the orchestrator's), else the read token. Over the socket there is none. */
+export const tokenFromEnv = (env: Env): string | undefined =>
+  env.FACTORY_API_SOCKET ? undefined : env.FACTORY_TOKEN || env.FACTORY_READ_TOKEN || undefined
 
 /** The deployed release's env template: the one list of refs the factory's own launcher resolves. */
 function templateOf(env: Env): string | undefined {
@@ -42,6 +46,7 @@ function tokenRefIn(template: string, name: string): string | undefined {
  * agent's and never the owner's. Anywhere else there is no token and the server answers 401.
  */
 export async function credentialOf(env: Env): Promise<Credential> {
+  if (env.FACTORY_API_SOCKET) return { token: undefined, failure: OVER_SOCKET }
   const given = tokenFromEnv(env)
   if (given) return { token: given }
   // the agent of a chat acts under its own name: resolving the owner's or a lead's token would record it as theirs
@@ -83,4 +88,6 @@ export async function credentialOf(env: Env): Promise<Credential> {
 
 /** The 401 hint of every online command: what to set, and what the host tried. */
 export const authHint = (failure?: string): string =>
-  `set FACTORY_TOKEN (FACTORY_READ_TOKEN reads only); on the host, when neither is set, the CLI resolves the owner token from the release's .env.tpl through secrets-run, and in a session the factory started (FACTORY_SESSION) the agent token, never the owner's${failure ? ` (${failure})` : ''}`
+  failure === OVER_SOCKET
+    ? OVER_SOCKET
+    : `set FACTORY_TOKEN (FACTORY_READ_TOKEN reads only); on the host, when neither is set, the CLI resolves the owner token from the release's .env.tpl through secrets-run, and in a session the factory started (FACTORY_SESSION) the agent token, never the owner's${failure ? ` (${failure})` : ''}`
