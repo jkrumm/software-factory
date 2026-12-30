@@ -304,7 +304,7 @@ export interface LeadCheckouts {
    */
   fetchBranch(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
   /** fetches, then makes the twin if there is none and installs it where its lockfile changed */
-  twin(checkout: LeadCheckout): Promise<Result<{ path: string }>>
+  twin(checkout: LeadCheckout): Promise<Result<{ path: string; head: string }>>
   /**
    * Gives the mini's branch and default branch back through the repo's hub: `ref` in the hub names `sha`. It writes
    * nothing to the out repo, whose hooks and config are the lead's.
@@ -312,6 +312,47 @@ export interface LeadCheckouts {
   giveBack(checkout: LeadCheckout): Promise<Result<{ ref: string; sha: string }>>
   /** removes the clone and the out repo, only once the mini holds every commit of them */
   remove(checkout: LeadCheckout): Promise<Result<LeadCheckoutRemoval>>
+}
+
+/** A land or deploy a lead on another machine asked the mini for, as its folder under the data directory holds it. */
+export interface LeadRequestRecord {
+  id: string
+  kind: 'land' | 'deploy'
+  flags: string[]
+  /** the commit the twin stood at when the land started; null for a deploy */
+  head: string | null
+  checkout: LeadCheckout
+  startedAt: string
+  /** the command ended and, for a land, the branches were written back (or were given up on) */
+  settled: boolean
+  notice: string | null
+  /** where the hub holds the branch after the land, and its commit; null: the mini gave none back */
+  written: { ref: string; sha: string } | null
+  /** times the branches could not be written back, and when the next try is due */
+  tries: number
+  retryAt: string | null
+}
+
+/** The folders of those requests: the record, the command's output and its exit code, one per attempt and kind. */
+export interface LeadRequestFiles {
+  keys(): Promise<Result<string[]>>
+  read(key: string): Promise<Result<LeadRequestRecord | null>>
+  write(key: string, record: LeadRequestRecord): Promise<Result<void>>
+  /** removes output and exit code of an earlier request, before the next one starts */
+  clear(key: string): Promise<Result<void>>
+  paths(key: string): { log: string; exit: string }
+  /** null: the command has written none */
+  exit(key: string): Promise<Result<number | null>>
+  /** ends a command that left none: the line goes to the output, then the code */
+  giveUp(key: string, line: string, code: number): Promise<Result<void>>
+  /** the output from `offset`, at most `max` bytes, and its size now */
+  output(key: string, offset: number, max: number): Promise<Result<{ data: Uint8Array; size: number }>>
+}
+
+/** The terminals the requests run in: a server restart ends none of them. */
+export interface RequestTerminals {
+  run(input: { key: string; argv: string[]; cwd: string; env: Record<string, string> }): Promise<Result<void>>
+  live(key: string): Promise<Result<boolean>>
 }
 
 export interface Worktree {

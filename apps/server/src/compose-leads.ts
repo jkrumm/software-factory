@@ -5,7 +5,12 @@ import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { readClaudeShort } from './app/open-seat.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { sshLeadCheckouts } from './adapters/remote/lead-checkout.ts'
+import { hcRequestTerminals } from './adapters/hc/request-terminals.ts'
+import { leadRequestFiles } from './adapters/leads/request-files.ts'
+import { leadRequests } from './app/lead-requests.ts'
 import { basaltUiSkill } from './adapters/basalt/ui.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
@@ -200,6 +205,28 @@ export function composeLeads(input: {
     archiveDir: s.archiveDir,
     projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
   })
+  const requestTerminals = hcRequestTerminals({ bin: s.hcBin, ...(s.hcSession ? { session: s.hcSession } : {}) })
+  const checkouts = sshLeadCheckouts({
+    links: input.hostLinks ?? (() => null),
+    target: (name) => input.stepHosts?.find((host) => host.name === name && host.leads)?.target ?? null,
+    // the two need each other: a fetch asks whether a request runs, a request fetches
+    requestRuns: (issue, attempt) => requests.runs(issue, attempt),
+  })
+  const ownBin = join(s.home, '.local', 'bin')
+  const bin = join(ownBin, 'factory')
+  const requests = leadRequests({
+    checkouts,
+    terminals: requestTerminals,
+    files: leadRequestFiles(join(input.team.dataDir, 'lead-requests')),
+    attempt: (issue, attempt) => input.uow.run(async ({ leads }) => ok(await leads.attempt(issue, attempt))),
+    agentToken: s.agentToken,
+    apiUrl: s.apiUrl,
+    factoryBin: existsSync(bin) ? bin : 'factory',
+    path: [ownBin, join(s.home, '.bun', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH ?? ''].join(
+      ':',
+    ),
+    now: () => input.clock.now(),
+  })
   const deps: LeadDeps = {
     uow: input.uow,
     clock: input.clock,
@@ -217,10 +244,7 @@ export function composeLeads(input: {
     live,
     stories,
     worktrees: gitWorktrees({ archiveDir: s.archiveDir }),
-    checkouts: sshLeadCheckouts({
-      links: input.hostLinks ?? (() => null),
-      target: (name) => input.stepHosts?.find((host) => host.name === name && host.leads)?.target ?? null,
-    }),
+    checkouts,
     branches: gitBranches(input.github),
     repos: rootedRepos(s.repoRoots, s.repoAllow),
     checks: input.checks,
@@ -290,8 +314,16 @@ export function composeLeads(input: {
     spoolReplayed = true
     return replayed
   }
-  const tick = (signal?: AbortSignal) =>
-    leadTick({
+  const tick = (signal?: AbortSignal) => {
+    // a lead that stopped reading still gets its branches written back; beside the pass, which runs no git
+    void requests.settleAll().then(
+      (problems) => {
+        for (const problem of problems) reportLine('error', `leads: ${problem}`, 'leads.requests')
+      },
+      (error: unknown) =>
+        reportLine('error', `leads: settling the requests failed: ${String(error)}`, 'leads.requests'),
+    )
+    return leadTick({
       leads: deps,
       ports,
       replaySpool,
@@ -300,6 +332,7 @@ export function composeLeads(input: {
       archiveTidy: tidy,
       ...(signal ? { signal } : {}),
     })
+  }
 
   return {
     routes: {
@@ -315,6 +348,7 @@ export function composeLeads(input: {
       live: (session) => leadLive({ uow: deps.uow, live }, session),
       screen: (session) => sessionScreen({ ...deps, threadUow: input.threadUow }, session),
       changes: (session) => leadChanges({ ...deps, changes: gitChanges() }, session),
+      requests,
     },
     story: (session, after) => stories.story(session, after),
     tick,

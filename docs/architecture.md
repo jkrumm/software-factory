@@ -586,6 +586,15 @@ host, counting the steps sent there, the leads' steps together within half of it
 grant on the mini, so the CLI runs the command in the container. Its costs are stored on that host and size the step;
 they answer no later call and prove nothing off the mini.
 
+Such a lead lands and deploys by request (`app/lead-requests.ts`). `factory land` there pushes to the attempt's out repo
+and asks the mini, which runs `factory land` with the same flags in the twin; `factory deploy-lock ... -- make deploy`
+asks it to run the project's `make deploy` from its main checkout under the deploy lock. The server builds both command
+lines, takes only land's own flags and gives the terminal the agent token, no lead's session (so no hand-over). One
+request per attempt and kind runs at a time and a repeat attaches. Each runs in a herdr-core terminal, its record, output
+and exit code in `lead-requests/` under the data directory, so a restart ends none. After a land, red or not, the mini writes
+the branch and the default branch to the hub (`giveBack`); the CLI streams the output, ends with the same code, moves the
+clone there and pushes it to the out repo itself.
+
 The marks listener (loopback, port 7796) has no identity and no CORS: a page reaches it only through
 a dev server's pass-through of `/marks`, or the Console listener's, and it holds no token (`docs/operations.md` "The marks listener").
 
