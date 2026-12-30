@@ -3,6 +3,8 @@ name: "A page hears what it asked for"
 kind: bug
 repo: software-factory
 prio: 20
+issue: 13102
+outcome: done
 facts:
   why: |-
     On 29 December two tabs on an older build made about two thirds of the day's requests: a new frame (`beat`, every 5 s) went to every page, they could not read it, and an unreadable frame reads everything again. Any new frame does this to every open older tab.
