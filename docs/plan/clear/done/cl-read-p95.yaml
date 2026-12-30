@@ -2,6 +2,8 @@ title: "The needs, now, thread and roadmap reads answer under 200 ms on a loaded
 name: "Reads under 200 ms"
 kind: "bug"
 repo: "software-factory"
+issue: 12955
+outcome: done
 facts:
   why: |-
     After #2623 (issue 12871) a page's reads still wait at p95 while the host's load is 40 to 50: a cold ask of a chat or the roadmap takes about a second.
