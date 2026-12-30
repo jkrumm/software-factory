@@ -233,6 +233,7 @@ const entryView = (entry: QueueEntry) => ({
   prio: entry.prio,
   projectPrio: entry.projectPrio,
   byProjectPrio: entry.byProjectPrio,
+  lineWaiting: entry.lineWaiting,
   reason: entry.reason ? reasonView(entry.reason) : null,
   reasons: entry.reasons?.map(reasonView),
   account: entry.account,

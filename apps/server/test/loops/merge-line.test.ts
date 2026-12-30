@@ -3,10 +3,10 @@ import { chmodSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, sym
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FIX_SHIFT_MS } from '@software-factory/contract'
-import { hostMergeLine } from '../../src/adapters/selfwatch/merge-line.ts'
+import { hostMergeLine, keptLines } from '../../src/adapters/selfwatch/merge-line.ts'
 import { countLiveWork, type Idle, type LiveWorkDeps } from '../../src/app/loops/steward.ts'
 import { decideIdle, DEFAULT_STEWARD_RULES } from '../../src/domains/planning/stall.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
 
 const NOW = new Date('2026-11-29T19:00:00Z')
 const STARTED = 'Sun Nov 29 18:00:00 2026'
@@ -319,4 +319,28 @@ describe('who holds the merge window', () => {
       rmSync(lock)
     }
   })
+})
+
+test('the merge lines are read once for some seconds, and a failed read is read again', async () => {
+  let reads = 0
+  let fails = true
+  let now = NOW.getTime()
+  const kept = keptLines(
+    {
+      lines: async () => {
+        reads++
+        return fails ? err(portError('timeout', 'ps did not answer')) : ok([])
+      },
+    },
+    { now: () => new Date(now) },
+    10_000,
+  )
+  expect((await kept.lines()).ok).toBe(false)
+  fails = false
+  await kept.lines()
+  await kept.lines()
+  expect(reads).toBe(2)
+  now += 10_000
+  await kept.lines()
+  expect(reads).toBe(3)
 })

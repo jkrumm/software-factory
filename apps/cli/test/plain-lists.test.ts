@@ -159,6 +159,13 @@ describe('plain forms of the list reads', () => {
     model.queue.forEach((entry, i) => expect(lines[i]).toContain(entry.issue.replace('issue_', '#')))
   })
 
+  test('queue order: a line a crowded merge line moved says so', () => {
+    const [entry] = QueueOrder.parse(fixture('queue-order')).queue
+    expect(queueOrderPlain({ queue: [{ ...entry, lineWaiting: 3 }], notes: [] })).toEndWith(
+      'nothing holds it; later because 3 landings wait in its merge line',
+    )
+  })
+
   test('queue order: its notes go to stderr as one line', () => {
     const model = QueueOrder.parse(fixture('queue-order'))
     expect(queueOrderNotice(model)).toContain('"notice"')

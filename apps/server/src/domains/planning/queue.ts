@@ -110,6 +110,8 @@ export interface Ordered {
   planRank: number
   /** true when the project priorities put this Issue in another place, ahead or behind, than it would have with every project at 0 */
   byProjectPrio: boolean
+  /** set when its repo's merge line put it later than it would stand: the landings waiting there */
+  lineWaiting?: number
   /** set when `queue next` put it, or what waits for it, before every plan rank: the entry's place, 0 the oldest */
   next: number | null
   /** set when the chain keeps this Issue out of the candidates */
@@ -155,6 +157,9 @@ const YIELD_MS = 3 * 3_600_000
 const SIZE_RANK: Record<IssueSize, number> = { small: 0, medium: 1, large: 2 }
 const UNSIZED_RANK = SIZE_RANK.medium
 
+/** From this many landings waiting in a repo's merge line a new lead there adds little: its repo goes after an equal one. */
+const CROWDED_LINE = 2
+
 /** A queued Issue moves up one size rank for every this long it has waited, so a large one is not starved (12 hours at most). */
 const AGEING_STEP_MS = 6 * 3_600_000
 
@@ -195,7 +200,9 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
  * handed-over landing (built, waits only to land), then
  * dependencies (an Issue with an open blocker or a date still ahead is no candidate: it follows the others, carrying its reason), then the
  * effective plan rank (`effectiveRanks`: its plan's, or that of what waits on it; a rank behind upkeep lasts `YIELD_MS`), then the
- * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then age (the lower Issue number). Each Issue carries the chain's
+ * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then, for a plain candidate
+ * (no fix, landing or `queue next`), the repo whose merge line is free before one with `CROWDED_LINE` or more landings waiting,
+ * then age (the lower Issue number). Each Issue carries the chain's
  * reason when it is not a candidate.
  *
  * Within one rank, project and prio a loop's Issue stands behind the others (`loopBehind`: an order, nothing is held), and
@@ -225,6 +232,8 @@ export function orderQueue(input: {
   next?: readonly IssueId[] | undefined
   /** the steps of its plan that wait behind each Issue (`stepsBehind`); absent: the order looks at none */
   behind?: ReadonlyMap<IssueId, number> | undefined
+  /** per project name: the landings waiting in its merge line; absent (no look at it, or unread): the order ignores it */
+  lineWaiting?: ReadonlyMap<string, number> | undefined
 }): Ordered[] {
   const nextPlaces = placesOfNext(input.next ?? [], input.edges)
   const stopped = stoppedProjects(input.open, input.edges, input.now)
@@ -284,8 +293,17 @@ export function orderQueue(input: {
     }
   }
 
-  /** The order the rules give, the project priority counted as `projectPrioOf` says. */
-  const place = (projectPrioOf: (row: Ordered) => number): Ordered[] => {
+  /** The landings waiting in the row's repo, for a plain candidate whose line is crowded; else 0. */
+  const crowdedBy = (row: Ordered): number => {
+    const waiting = row.issue.project === null ? 0 : (input.lineWaiting?.get(row.issue.project) ?? 0)
+    return rank(row) === 2 && waiting >= CROWDED_LINE ? waiting : 0
+  }
+
+  /**
+   * The order the rules give, the project priority counted as `projectPrioOf` says and a crowded line as `crowded` says
+   * (yes or no: how long the line is orders nothing).
+   */
+  const place = (projectPrioOf: (row: Ordered) => number, crowded: (row: Ordered) => boolean): Ordered[] => {
     const sorted = [...rows].sort(
       (a, b) =>
         rank(a) - rank(b) ||
@@ -293,6 +311,7 @@ export function orderQueue(input: {
         a.planRank - b.planRank ||
         b.prio - a.prio ||
         projectPrioOf(b) - projectPrioOf(a) ||
+        Number(crowded(a)) - Number(crowded(b)) ||
         issueNumber(a.issue.id) - issueNumber(b.issue.id),
     )
     const groups = new Map<string, number[]>()
@@ -314,11 +333,15 @@ export function orderQueue(input: {
     return placed
   }
 
-  const placed = place((row) => row.projectPrio)
+  const ownPrio = (row: Ordered): number => row.projectPrio
+  const isCrowded = (row: Ordered): boolean => crowdedBy(row) > 0
+  const placed = place(ownPrio, isCrowded)
   // The project priority decided a place when a row stands elsewhere than it would with every project at priority 0.
-  const without = new Map(place(() => 0).map((row, at) => [row.issue.id, at]))
+  const without = new Map(place(() => 0, isCrowded).map((row, at) => [row.issue.id, at]))
+  const freeLines = new Map(place(ownPrio, () => false).map((row, at) => [row.issue.id, at]))
   placed.forEach((row, at) => {
     row.byProjectPrio = without.get(row.issue.id) !== at
+    if (at > (freeLines.get(row.issue.id) as number) && isCrowded(row)) row.lineWaiting = crowdedBy(row)
   })
   return placed
 }

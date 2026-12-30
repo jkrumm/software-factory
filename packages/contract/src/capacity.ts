@@ -92,6 +92,8 @@ export const QueueEntry = z
     projectPrio: z.number().int().default(0),
     /** true when the project priorities put it in another place, ahead or behind, than it would have with every project at 0 */
     byProjectPrio: z.boolean().default(false),
+    /** the landings waiting in its repo's merge line, when they put it later than it would stand; absent: they moved nothing */
+    lineWaiting: z.number().int().optional(),
     /** null: nothing keeps it out, it is admitted when it is its turn */
     reason: QueueReason.nullable(),
     /** every admission rule that holds it, `reason` first; absent when none was asked (nothing holds it, or the chain, a date or a plan does) */
