@@ -29,7 +29,7 @@ const CALLERS_OUTPUT = join(
 const RESERVED_GROUPS = ['version', 'role', 'help', 'hook', 'slot', 'follow']
 
 /** Flags the CLI itself owns (`run.ts`); a query parameter or a body property may not take one. */
-const RESERVED_FLAGS = ['format', 'help', 'body', 'schema']
+const RESERVED_FLAGS = ['format', 'help', 'body', 'schema', 'sentences']
 
 const OPERATION_ID = /^([a-z][a-z0-9-]*)\.([a-z][a-z0-9-]*)$/
 const METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const

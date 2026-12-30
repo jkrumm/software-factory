@@ -47,6 +47,8 @@ const Env = z.object({
   FACTORY_TEAM: z.string().optional(),
   /** the products whose chats are on, comma-separated slugs (`planning-poker`), or `all` (no work repo, a checkout here) with `-<slug>` to leave one out; unset: none */
   FACTORY_THREADS: z.string().optional(),
+  /** the devices whose spoken memo is the owner's word behind a write of Hermes, comma-separated */
+  FACTORY_IRIS_DEVICES: z.string().default('iphone,macbook'),
   /** the agw binary the server calls for agent work */
   FACTORY_AGW_BIN: z.string().min(1).optional(),
   /** moves the server's clock by this many ms; honored only with FACTORY_TEST_MODE=1 */
@@ -93,6 +95,8 @@ export interface Settings {
   team: readonly MemberName[]
   /** the products whose chats are on (`FACTORY_THREADS`) */
   threads: readonly string[]
+  /** the devices whose memo counts as his word (`FACTORY_IRIS_DEVICES`) */
+  irisDevices: readonly string[]
   /** the agw binary the review reads go through */
   agwBin: string
   /** moves the server's clock; only ever non-zero in a test (`FACTORY_TEST_MODE=1`), to reach a date a real clock would take 30 days to */
@@ -162,6 +166,9 @@ export function loadSettings(env: Environment): Settings {
     threads: (data.FACTORY_THREADS ?? '')
       .split(',')
       .map((slug) => slug.trim())
+      .filter(Boolean),
+    irisDevices: data.FACTORY_IRIS_DEVICES.split(',')
+      .map((device) => device.trim())
       .filter(Boolean),
     tokens: {
       owner: data.FACTORY_TOKEN,

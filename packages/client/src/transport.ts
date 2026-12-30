@@ -1,6 +1,6 @@
 /** What one call to the server came back with, before any schema has looked at it. */
 export type Answer =
-  | { reached: true; status: number; json: unknown; text: string }
+  | { reached: true; status: number; json: unknown; text: string; header?: string }
   /**
    * `nothingSent`: the connection was refused, so no byte of the request reached any server and a retry cannot run it
    * twice. `timedOutMs`: no answer came within this deadline.
@@ -16,6 +16,8 @@ export interface Call {
   /** the path with its parameters filled in */
   path: string
   query?: Record<string, string>
+  /** a response header to hand back, as `header` of an answer that has it */
+  readHeader?: string
   /** sent as JSON */
   body?: unknown
   /** more request headers */
@@ -90,7 +92,8 @@ export async function send(call: Call): Promise<Answer> {
   } catch {
     // Not JSON: the caller's schema refuses it and the text says what came instead.
   }
-  return { reached: true, status: response.status, json, text }
+  const header = call.readHeader === undefined ? null : response.headers.get(call.readHeader)
+  return { reached: true, status: response.status, json, text, ...(header === null ? {} : { header }) }
 }
 
 /** Why a call is being asked again: nothing listened, no answer in time, or the connection ended without one. */

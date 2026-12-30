@@ -229,6 +229,18 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
       'factory queue quiet --project basalt-native-lab --at 2026-12-27T01:00:00Z --minutes 240 --reason "campaign"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'word list': {
+    task: 'read',
+    line: "Hermes' writes, each with his sentences or none",
+    example: 'factory word list --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
+  'word show': {
+    task: 'read',
+    line: "a memo's sentences, numbered for --sentences",
+    example: 'factory word show 0199a2 --format plain',
+    index: ['owner', 'orchestrator', 'hermes'],
+  },
   'queue next': {
     task: 'steer',
     line: 'put an Issue first, before every plan rank',

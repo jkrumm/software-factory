@@ -64,7 +64,12 @@ const UNDO = operation('next-undo', {
 export function parseQueueNextArgs(argv: readonly string[]) {
   return parseArgs({
     args: [...argv],
-    options: { why: { type: 'string' }, undo: { type: 'boolean' }, format: { type: 'string' } },
+    options: {
+      why: { type: 'string' },
+      undo: { type: 'boolean' },
+      format: { type: 'string' },
+      sentences: { type: 'string' },
+    },
     allowPositionals: true,
     strict: true,
   })
@@ -84,7 +89,8 @@ export async function queueNextVerb(argv: readonly string[], io: Io): Promise<nu
   } catch (error) {
     throw usage(`queue next: ${error instanceof Error ? error.message : String(error)}`, USAGE)
   }
-  const { why, undo, format = 'plain' } = parsed.values
+  const { why, undo, sentences, format = 'plain' } = parsed.values
+  const meant: Record<string, string> = sentences === undefined ? {} : { sentences }
   const [given, ...more] = parsed.positionals
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
   if (more.length > 0) throw usage('queue next takes one Issue', USAGE)
@@ -101,7 +107,9 @@ export async function queueNextVerb(argv: readonly string[], io: Io): Promise<nu
   const issue = issueIdOf(given)
   if (undo && why !== undefined) throw usage('--undo takes no --why', USAGE)
   if (!undo && why === undefined) throw usage('queue next: --why says why it goes first', USAGE)
-  const call = undo ? answer(UNDO, [issue], {}, io) : answer(ADD, [], { body: JSON.stringify({ issue, why }) }, io)
+  const call = undo
+    ? answer(UNDO, [issue], meant, io)
+    : answer(ADD, [], { ...meant, body: JSON.stringify({ issue, why }) }, io)
   const reply = QueueNextReply.parse(
     await call.catch((error: unknown) => {
       throw onHisWord(error, ['queue', 'next', ...argv])

@@ -98,6 +98,9 @@ import { githubCiTimes } from './adapters/selfwatch/github.ts'
 import { githubMeter } from './adapters/github/meter.ts'
 import { routeTimer } from './api/route-timer.ts'
 import { postgresRefusalSink } from './adapters/postgres/refusal-sink.ts'
+import { postgresWordStore } from './adapters/postgres/word-store.ts'
+import { irisPostPort } from './adapters/iris/posts.ts'
+import { words } from './app/words.ts'
 import { MainCheckoutLines } from './app/loops/checkout-lines.ts'
 import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { packetReader, shiftPacket } from './compose-packet.ts'
@@ -1065,6 +1068,13 @@ async function serve(booted: Booted): Promise<void> {
     threads: conversations,
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
     queueNext: queueNext(writes),
+    words: words({
+      // short: a write of Hermes waits for this read
+      iris: checkpointSettings.iris ? irisPostPort(checkpointSettings.iris, 4_000) : null,
+      devices: settings.irisDevices,
+      store: postgresWordStore(sql),
+      clock: writes.clock,
+    }),
     queuePlaces: planning.queuePlaces,
     macbook,
     limits: limitHours({ uow: writes.uow, sql, clock: writes.clock, ciCapJobs: planningEnv.ciCapJobs }),

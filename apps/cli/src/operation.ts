@@ -1,5 +1,13 @@
 import { sendPatient } from '@software-factory/client'
-import { type CallerClass, ErrorBody, FILER_HEADER, filerHeader, Health } from '@software-factory/contract'
+import {
+  type CallerClass,
+  ErrorBody,
+  FILER_HEADER,
+  filerHeader,
+  Health,
+  SENTENCE_RANGE,
+  WORD_HEADER,
+} from '@software-factory/contract'
 import { basename } from 'node:path'
 import type * as z from 'zod'
 import { namedBody, replayableOf } from './ask-again.ts'
@@ -575,13 +583,24 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
  * Who calls, as every write says it: the Claude Code session whose shell runs the command, else the lead's key, and the
  * working directory's base name. The home directory is left out: its base name is the user's.
  */
-function callerHeaders(io: Io): Record<string, string> {
+function callerHeaders(io: Io, flags: Invocation['flags']): Record<string, string> {
+  const memo = io.env.FACTORY_MEMO || undefined
+  const sentences = typeof flags.sentences === 'string' ? flags.sentences : undefined
+  if (sentences !== undefined && !SENTENCE_RANGE.test(sentences))
+    throw usage(`--sentences takes a number or a range like 3-5, got: ${sentences}`)
+  if (sentences !== undefined && !memo)
+    sayNotice(
+      io,
+      `${noticeLine({ kind: 'correction', message: 'no word of his: --sentences names no memo without FACTORY_MEMO', fix: '' })}\n`,
+    )
   const cwd = io.cwd?.()
   const value = filerHeader({
     session: io.env.CLAUDE_CODE_SESSION_ID || io.env.FACTORY_SESSION,
     folder: cwd && cwd !== io.env.HOME ? basename(cwd) : undefined,
     // the owner's message the agent of a chat acts on; what is no whole number is dropped
     message: io.env.FACTORY_MESSAGE ? Number(io.env.FACTORY_MESSAGE) : undefined,
+    memo,
+    sentences,
   })
   return value ? { [FILER_HEADER]: value } : {}
 }
@@ -609,10 +628,12 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
       path,
       query,
       body,
-      ...(op.method === 'GET' ? {} : { headers: callerHeaders(io) }),
+      ...(op.method === 'GET' ? {} : { headers: callerHeaders(io, invocation.flags) }),
       token: credential.token,
       timeoutMs: timeoutOf(op),
       replayable: replayableOf(op.operationId, body),
+      // whose word a write carries, or why none
+      readHeader: WORD_HEADER,
     },
     // `health get` is what monitors and `make verify` read to learn the server is down: it never waits.
     op.operationId === 'health.get' ? { limitMs: () => 0 } : restartPatience(io.env, (text) => sayInPassing(io, text)),
@@ -622,6 +643,8 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
       hint: 'is the server up? make verify checks the deployment; factory version works offline',
     })
   }
+  // whose word the write carries, or why none (`x-factory-word`)
+  if (answer.header) sayNotice(io, `${noticeLine({ kind: 'correction', message: answer.header, fix: '' })}\n`)
   const schema = op.responses[answer.status]
   const parsed = schema?.safeParse(answer.json)
   if (answer.status >= 200 && answer.status < 300) {

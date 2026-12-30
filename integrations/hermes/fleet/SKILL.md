@@ -1,7 +1,7 @@
 ---
 name: fleet
 description: Hermes's door to the software factory. Read ("what is the factory doing", "what the factory needs", "how is X going", "any alerts?", "what ran overnight", "how is a plan going, what he is building, how long the work lasts") over `factory read`. File ("do X in <repo>") as one signal with `factory signal file`. Steer only on his explicit words.
-version: 3.1.0
+version: 3.2.0
 metadata:
   hermes:
     tags: [fleet, factory, issue, signal, agent, needs, decision, flow, chain, queue, health, overnight, status, alerts, overview, plan, roadmap, runway, outcome]
@@ -110,6 +110,10 @@ Hermes relays the owner's act; it never makes one. Use the owner verbs (answer a
 A Decision: `factory decision show <id> --format json`. Say `question`, each `options[].label` with its `cost`, then `recommendation`. Answer with `factory decision answer <id> "<label>"` only on an option he names.
 
 Never on your own judgment, never an artifact verdict, never an Errand approved or marked done: those are the Console's. A refused steer is reported verbatim and filed as friction.
+
+## His words
+
+A write you make for him names the memo he spoke it in: set `FACTORY_MEMO` to the id in the turn's `[Memo: <id>, …]` line, and add `--sentences 3` or `--sentences 3-5` when only a part of it is meant (`factory word show <id> --format plain` numbers them). Never type his words yourself: the factory cuts them from the memo. stderr says what it took, or why it took none; the write runs either way. `factory word list` shows your writes. A typed chat with no memo line needs nothing.
 
 ## File
 

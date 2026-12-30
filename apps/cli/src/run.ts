@@ -521,6 +521,8 @@ function optionsOf(op: Operation): ParseArgsOptionsConfig {
     schema: { type: 'boolean' },
     all: { type: 'boolean' },
     full: { type: 'boolean' },
+    // every write takes it: which sentences of the memo `FACTORY_MEMO` names are meant (`factory word show`)
+    ...(op.method === 'GET' ? {} : { sentences: { type: 'string' as const } }),
     ...Object.fromEntries(op.queryParams.map((name) => [name, { type: 'string' }])),
     ...Object.fromEntries(Object.keys(extensionOf(op)?.flagAliases ?? {}).map((name) => [name, { type: 'string' }])),
     // A boolean takes `--flag`, `--flag true` and `--flag false`, which parseArgs' boolean type cannot: see `bareFlagsIn`.

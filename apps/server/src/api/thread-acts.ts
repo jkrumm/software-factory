@@ -1,9 +1,11 @@
 import { Elysia, ElysiaCustomStatusResponse } from 'elysia'
 import type { Threads } from '../app/threads.ts'
+import type { Words } from '../app/words.ts'
 import type { Tokens } from '../settings.ts'
 import { resolvePrincipal } from './auth.ts'
 import { callerFilerOf } from './filer.ts'
 import { admitWrite, threadCallOf } from './thread-gate.ts'
+import { admitWord, wordCallOf } from './word-hook.ts'
 
 /**
  * The routes whose writes are no act: the chat's own verbs store what they say, a test slot is a lease, and a sync, a pass
@@ -53,27 +55,37 @@ function targetOf(route: string, params: unknown, made: Record<string, unknown>,
  * Stores each write the agent of a chat made as an act of that chat, after a 2xx answer and before the caller has it, so
  * its next take sees what this one set going. One hook for every route: a row of the policy table is all a new one needs.
  * The write has happened, so an act that cannot be stored is logged and the answer stands.
+ *
+ * A write of Hermes is looked up and recorded the same way (`word-hook.ts`): the memo it names gives the handlers the
+ * owner's sentences, and every 2xx one stores a row with them or with none. Its filings come under the signal token.
  */
+/** Hermes holds two tokens: its own for the owner's verbs, the signal token for its filings. */
+const isHermes = (caller: string | undefined): boolean => caller === 'hermes' || caller === 'signal'
+
 export const threadActs = (options: {
   tokens: Tokens | undefined
   threads: Pick<Threads, 'admit' | 'record'> | undefined
+  words?: Words | undefined
   /** `<METHOD> <route>` to the operation id */
   operations: ReadonlyMap<string, string>
   log: (message: string) => void
 }) =>
   new Elysia({ name: 'thread-acts' })
-    .onBeforeHandle({ as: 'global' }, ({ request, route, params, body }) => {
-      const thread = resolvePrincipal(options.tokens, request.headers.get('authorization'))?.thread
-      if (thread === undefined) return
-      return admitWrite(options.threads, { request, route, thread, params, body })
+    .onBeforeHandle({ as: 'global' }, ({ request, route, params, body, set }) => {
+      const principal = resolvePrincipal(options.tokens, request.headers.get('authorization'))
+      if (isHermes(principal?.caller))
+        return options.words && request.method !== 'GET' ? admitWord(options.words, request, set.headers) : undefined
+      if (principal?.thread === undefined) return
+      return admitWrite(options.threads, { request, route, thread: principal.thread, params, body })
     })
     .onAfterHandle({ as: 'global' }, async (context) => {
       const { request, set, params, body, route } = context
-      const { threads, tokens, operations, log } = options
-      if (!threads || request.method === 'GET') return
-      if (isNoAct(route)) return
+      const { threads, words, tokens, operations, log } = options
+      if (request.method === 'GET') return
       const principal = resolvePrincipal(tokens, request.headers.get('authorization'))
-      if (principal?.thread === undefined) return
+      const hermes = isHermes(principal?.caller) ? words : undefined
+      const chat = principal?.thread !== undefined && !isNoAct(route) ? threads : undefined
+      if (!hermes && !chat) return
       const response: unknown = context.response
       // a handler's `status(403, …)` is no Response and has not set `set.status` yet
       const status =
@@ -83,11 +95,26 @@ export const threadActs = (options: {
             ? Number(response.code)
             : Number(set.status ?? 200)
       if (status < 200 || status > 299) return
+      if (hermes) {
+        try {
+          await hermes.record({
+            route: `${request.method} ${route}`,
+            target: targetOf(route, params, await answered(response), body),
+            word: wordCallOf(request),
+          })
+        } catch (error) {
+          log(
+            `the write of Hermes on ${route} is not stored: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        }
+        return
+      }
+      if (!chat || principal?.thread === undefined) return
       const operation = operations.get(`${request.method} ${route}`) ?? `${request.method} ${route}`
       // one route both pauses and runs a queue, and the chat page tells them apart
       const act = operation === 'queue.set' ? (fields(body).state === 'run' ? 'queue.run' : 'queue.pause') : operation
       try {
-        const done = await threads.record(principal.thread, {
+        const done = await chat.record(principal.thread, {
           act,
           target: targetOf(route, params, await answered(response), body),
           message: callerFilerOf(request)?.message ?? null,

@@ -31,9 +31,15 @@ const plain = (text: string): string =>
 /** The expression starting at a position: up to a comma or semicolon, or the bracket that closes the call around it. */
 export function expressionAt(text: string, start: number): string {
   let depth = 0
+  let quote = ''
   let out = ''
   for (const c of text.slice(start)) {
     if (c === '\n') break
+    if (quote || c === "'" || c === '"' || c === '`') {
+      quote = c === quote ? '' : quote || c
+      out += c
+      continue
+    }
     if ('([{'.includes(c)) depth++
     if (')]}'.includes(c)) {
       if (depth === 0) break

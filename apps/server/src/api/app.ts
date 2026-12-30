@@ -59,6 +59,8 @@ import type { LimitHours } from '../app/limit-hours.ts'
 import { threadRoutes } from './threads.ts'
 import { threadActs } from './thread-acts.ts'
 import type { Threads } from '../app/threads.ts'
+import type { Words } from '../app/words.ts'
+import { wordRoutes } from './words.ts'
 import { viewRoutes, type ViewTransport } from './read-views.ts'
 import type { ReadApi } from '../read/reader.ts'
 import { databaseFault } from '../kernel/database-fault.ts'
@@ -129,6 +131,8 @@ export interface ApiDeps {
   /** `not useful` on an insight; unbound, the route answers 503 */
   insights?: InsightVerbs
   queueNext?: QueueNext
+  /** the owner's words behind Hermes' writes; unbound, nothing is recorded and `/v1/words` answers 503 */
+  words?: Words
   queuePlaces?: QueuePlacesApi
   /** absent: no step host is a MacBook */
   macbook?: MacbookModes | undefined
@@ -253,7 +257,7 @@ export function createApp(deps: ApiDeps) {
       })
         // inside this step: one more `.use` on the chain is past TypeScript's instantiation depth
         .use(remoteLeadScope({ checkpoints: deps.checkpoints, marks: deps.marks, openProjects: deps.openProjects }))
-        .use(threadActs({ tokens: deps.tokens, threads: deps.threads, operations, log })),
+        .use(threadActs({ tokens: deps.tokens, threads: deps.threads, words: deps.words, operations, log })),
     )
     .onError(({ code, error, set, request }) => {
       if (error instanceof Refusal) {
@@ -366,6 +370,7 @@ export function createApp(deps: ApiDeps) {
         .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
         .use(batchRoutes(batch))
         .use(macbookRoutes(deps.macbook))
+        .use(wordRoutes(deps.words))
         .use(findRoutes(deps.readModels, deps.threads)),
     )
     .use(limitRoutes(deps.limits, deps.insights))
