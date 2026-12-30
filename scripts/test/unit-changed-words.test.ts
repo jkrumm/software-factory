@@ -65,9 +65,15 @@ describe('a direct make test-unit-changed takes the unit-changed slot and hands 
 describe('project.yaml declares the unit-changed step remote, with the variables it reads', () => {
   test('steps.unit-changed runs the run target, remote, with the three vars', async () => {
     const text = await readFile(join(ROOT, 'project.yaml'), 'utf8')
-    expect(text).toMatch(
-      /^ {2}unit-changed: \{ make: test-unit-changed-run, remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, UNIT_SINCE, TEST_TIMEOUT_MS\] \}/m,
-    )
+    expect(Bun.YAML.parse(text)).toMatchObject({
+      steps: {
+        'unit-changed': {
+          make: 'test-unit-changed-run',
+          remote: true,
+          vars: ['CHECK_FAST_ALL', 'UNIT_BAIL', 'UNIT_SINCE', 'TEST_TIMEOUT_MS'],
+        },
+      },
+    })
   })
 
   test('steps.shot stays at home: its pictures are written into the tree', async () => {
