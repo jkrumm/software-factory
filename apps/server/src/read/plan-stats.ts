@@ -4,7 +4,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { issueId } from '../kernel/ids.ts'
 import { followFigures, readFollowShips } from './fix-follow.ts'
-import { appetitesOf, figureOf, type HorizonOptions, longest, productOfPlan, readPlans, round } from './horizon.ts'
+import { appetitesOf, figureOf, type HorizonOptions, longest, productsOfPlans, readPlans, round } from './horizon.ts'
 import { firstWatches, passedWithCiRead } from './kpis-flow.ts'
 import { costOfIssueAttempts } from './kpis-seats.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
@@ -103,11 +103,12 @@ export async function readPlanStats(
     ),
   )
   const scope = name.includes('/') ? 'plan' : 'product'
-  const plans = [...known].filter((id) => (scope === 'plan' ? id === name : productOfPlan(read, id) === name)).sort()
+  const productOf = productsOfPlans(read)
+  const plans = [...known].filter((id) => (scope === 'plan' ? id === name : productOf(id) === name)).sort()
   const isProduct = read.open.some((p) => read.products.productOf(p.name) === name)
   if (plans.length === 0 && !(scope === 'product' && isProduct)) return null
   const selected = new Set(plans)
-  const product = scope === 'product' ? name : productOfPlan(read, name)
+  const product = scope === 'product' ? name : productOf(name)
 
   const rows = allRows.filter((row) => selected.has(row.plan))
   const rowIssues = [...new Set(rows.flatMap((row) => row.issue ?? []))]

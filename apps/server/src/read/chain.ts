@@ -461,15 +461,16 @@ export async function readChain(
   }
   const read: ChainModel = { at: now.toISOString(), nodes, edges: unique, blocking, ...shared }
   const redactedFor: RedactedChain = (openProjects) => redacted(read, unfiled, openProjects)
-  options.onRedactable?.(redactedFor)
+  // paths were made of what this caller reads, so a chain that holds them is offered to no other
+  if (!options.paths) options.onRedactable?.(redactedFor)
   return options.redact ? redactedFor(openProjects) : read
 }
 
 /**
  * A node of a work repo keeps its place and loses its words: its repo, its titles and its gates' refs. A row's id carries
  * its project's name and its key, so it becomes an opaque one everywhere it appears, and a row of a work project is
- * hidden whatever repo it files in. Paths and overlaps are passed through: a chain read with `paths` holds those of the
- * nodes its own caller could read, so this is for a chain read without them, as `onRedactable`'s taker is.
+ * hidden whatever repo it files in. Paths and overlaps are passed through: those a chain holds
+ * were made of the nodes its own caller could read.
  */
 function redacted(
   chain: ChainModel,

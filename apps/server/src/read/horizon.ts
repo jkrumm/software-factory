@@ -196,15 +196,17 @@ export async function plansRead(sql: SQL, options: HorizonOptions) {
   }
 }
 
+type ProductsOfRead = Pick<Reading['read'], 'products' | 'open' | 'plans'>
+
 /** The product a plan builds: its first stored `about` repo that is an open project, else the project that hosts it. */
-export const productOfPlan = (read: Pick<Reading['read'], 'products' | 'open' | 'plans'>, plan: string): string => {
-  const project = plan.slice(0, plan.indexOf('/'))
-  const stored = read.plans.find((row) => row.id === plan)
-  return productOfStored(read.products, {
-    about: stored?.about,
-    project,
-    open: new Set(read.open.map((p) => p.name)),
-  })
+export const productOfPlan = (read: ProductsOfRead, plan: string): string => productsOfPlans(read)(plan)
+
+/** `productOfPlan` for a caller that asks for many plans: the stored rows are indexed once. */
+export function productsOfPlans(read: ProductsOfRead): (plan: string) => string {
+  const about = new Map(read.plans.map((row) => [row.id, row.about]))
+  const open = new Set(read.open.map((p) => p.name))
+  return (plan) =>
+    productOfStored(read.products, { about: about.get(plan), project: plan.slice(0, plan.indexOf('/')), open })
 }
 
 export interface Reading {
@@ -426,7 +428,7 @@ export async function readHorizonDated(
   const plans = planIds(found).filter((plan) => !later.has(plan))
   const names = [...new Set(read.open.map((p) => read.products.productOf(p.name)))].sort()
   // each plan's product is asked once: asked per product, it parsed every plan's stored `about` as often as there are
-  const byProduct = Map.groupBy(plans, (plan) => productOfPlan(read, plan))
+  const byProduct = Map.groupBy(plans, productsOfPlans(read))
   const products = names.map((product) => {
     const own = byProduct.get(product) ?? []
     const ownPlans = new Set(own)
@@ -508,8 +510,9 @@ export async function readPlanList(
 ): Promise<PlanListModel> {
   const found = await readPlans(sql, options)
   const { read, counted, paths, shipped } = found
+  const productOf = productsOfPlans(read)
   const slate = (await readSlate(sql, found, options.slate)).filter(
-    (entry) => options.product === undefined || productOfPlan(read, entry.plan) === options.product,
+    (entry) => options.product === undefined || productOf(entry.plan) === options.product,
   )
 
   const appetites = appetitesOf(read.plans)
@@ -543,7 +546,7 @@ export async function readPlanList(
     at: options.now.toISOString(),
     queueRead: (options.queue ?? null) !== null,
     plans: slate.map((entry): PlanListEntry => {
-      const product = productOfPlan(read, entry.plan)
+      const product = productOf(entry.plan)
       const issues = counted.filter((issue) => issue.plan === entry.plan)
       const figure = figureOf({
         issues,
