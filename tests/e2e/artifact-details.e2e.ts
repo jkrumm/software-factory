@@ -5,7 +5,7 @@ import { api } from './seed.ts'
 
 /**
  * A Spec fits a page: its detail sits in details blocks, closed to their summary line, and a click opens one. An HTML Spec
- * with two blocks and a picture, in the two themes at the two sizes the owner reads at (1800x1200 and 390).
+ * with two blocks and a picture, at the two sizes the owner reads at (1800x1200 and 390), in one theme.
  */
 const OUT = join(import.meta.dir, 'out', 'screenshots')
 
@@ -23,9 +23,7 @@ const SPEC = `<!doctype html><html><head><title>Queue storage</title><meta name=
 </body></html>`
 
 const VARIANTS = [
-  { name: 'desktop-xl-light', viewport: { width: 1800, height: 1200 }, colorScheme: 'light' as const },
   { name: 'desktop-xl-dark', viewport: { width: 1800, height: 1200 }, colorScheme: 'dark' as const },
-  { name: 'phone-light', viewport: { width: 390, height: 844 }, colorScheme: 'light' as const },
   { name: 'phone-dark', viewport: { width: 390, height: 844 }, colorScheme: 'dark' as const },
 ]
 

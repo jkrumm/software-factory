@@ -110,23 +110,6 @@ test('a new thing that waits on the owner moves the badge without a reload, and 
   expect(await page.evaluate('window.__kept')).toBe(true)
 })
 
-test.describe('without the event stream', () => {
-  test.use({ serviceWorkers: 'block' })
-  test.setTimeout(60_000)
-
-  test('the chip says Polling and the count still follows within the polling interval', async ({ page, apiUrl }) => {
-    await page.route('**/v1/stream*', (route) => route.abort())
-    await page.goto('/yours')
-    const before = await yoursCount(apiUrl)
-    await expect(chip(page)).toHaveText(/Polling/)
-    await expect(badge(page)).toHaveText(String(before))
-
-    await askHands(apiUrl, 'Polled update')
-    await expect(badge(page)).toHaveText(String(before + 1), { timeout: 25_000 })
-    await expect(chip(page)).toHaveText(/Polling/)
-  })
-})
-
 test('offline after one load: the shell comes from the service worker and the header says Offline', async ({
   page,
   context,

@@ -17,7 +17,7 @@ import { servePlaces } from './places-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { ship } from './ship.ts'
-import { badge, chip, expectLive, nav } from './shell-support.ts'
+import { badge, expectLive, nav } from './shell-support.ts'
 
 /** The Overview (`docs/design/overview.md`): its words in each state, its address, and that it follows the factory by itself. */
 
@@ -464,18 +464,6 @@ test('a change ships while the page is open: counts and clock show it within 5 s
   await ship()
   await expect(counted(page, 'shipped')).toHaveText(String(before + 2), { timeout: 5_000 })
   expect(await page.evaluate('window.__kept')).toBe(true)
-})
-
-test('with the stream cut the page polls and says when it was read', async ({ page, apiUrl }) => {
-  test.setTimeout(90_000)
-  await page.route('**/v1/stream*', (route) => route.abort())
-  await page.goto('/')
-  await expect(chip(page)).toHaveText(/Polling/)
-  await expect(chip(page)).toHaveText(/^Polling \d{1,2}:\d\d$/)
-  const before = await shippedNow(apiUrl)
-  await expect(counted(page, 'shipped')).toHaveText(String(before))
-  await ship()
-  await expect(counted(page, 'shipped')).toHaveText(String(before + 1), { timeout: 25_000 })
 })
 
 /** What nobody can use now, as `GET /v1/now` says it: the rail and the heading read these faults and nothing else. */

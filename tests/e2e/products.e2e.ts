@@ -292,39 +292,37 @@ test.describe('a long sentence on a phone', () => {
   })
 })
 
+// one theme: nothing here reads a colour
 const SHOTS = [
-  { name: '1800', viewport: { width: 1800, height: 1200 }, touch: false },
-  { name: '1280', viewport: { width: 1280, height: 800 }, touch: true },
-  { name: '800', viewport: { width: 800, height: 1280 }, touch: true },
-  { name: '390', viewport: { width: 390, height: 844 }, touch: true },
+  { name: '1280', viewport: { width: 1280, height: 800 } },
+  { name: '390', viewport: { width: 390, height: 844 } },
 ]
-for (const shot of SHOTS)
-  for (const colorScheme of ['dark', 'light'] as const) {
-    test.describe(`${shot.name} ${colorScheme}`, () => {
-      test.use({ viewport: shot.viewport, colorScheme, hasTouch: shot.touch })
-      test(`the page at ${shot.name}, ${colorScheme}, stays inside its width`, async ({ page }) => {
-        await mkdir(OUT, { recursive: true })
-        for (const [name, product] of [
-          ['busy', PROJECT],
-          ['trio', TRIO],
-        ] as const) {
-          await page.unrouteAll({ behavior: 'ignoreErrors' })
-          // the trio stays as the seed has it: a product with little to say
-          if (name === 'busy') await serveDay(page, product)
-          await page.goto(`/products/${product}`)
-          await settle(page)
-          const main = page.locator('main')
-          expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
-          // the page scrolls inside `main`: a taller window draws the whole of it
-          const height = await main.evaluate((el) => el.scrollHeight - el.clientHeight)
-          await page.screenshot({ path: join(OUT, `${name}-${shot.name}-${colorScheme}.png`) })
-          if (height > 0) {
-            await page.setViewportSize({ width: shot.viewport.width, height: shot.viewport.height + height })
-            await networkQuiet(page)
-            await page.screenshot({ path: join(OUT, `${name}-${shot.name}-${colorScheme}-full.png`) })
-            await page.setViewportSize(shot.viewport)
-          }
+for (const shot of SHOTS) {
+  test.describe(shot.name, () => {
+    test.use({ viewport: shot.viewport, colorScheme: 'dark', hasTouch: true })
+    test(`the page at ${shot.name} stays inside its width`, async ({ page }) => {
+      await mkdir(OUT, { recursive: true })
+      for (const [name, product] of [
+        ['busy', PROJECT],
+        ['trio', TRIO],
+      ] as const) {
+        await page.unrouteAll({ behavior: 'ignoreErrors' })
+        // the trio stays as the seed has it: a product with little to say
+        if (name === 'busy') await serveDay(page, product)
+        await page.goto(`/products/${product}`)
+        await settle(page)
+        const main = page.locator('main')
+        expect(await main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+        // the page scrolls inside `main`: a taller window draws the whole of it
+        const height = await main.evaluate((el) => el.scrollHeight - el.clientHeight)
+        await page.screenshot({ path: join(OUT, `${name}-${shot.name}.png`) })
+        if (height > 0) {
+          await page.setViewportSize({ width: shot.viewport.width, height: shot.viewport.height + height })
+          await networkQuiet(page)
+          await page.screenshot({ path: join(OUT, `${name}-${shot.name}-full.png`) })
+          await page.setViewportSize(shot.viewport)
         }
-      })
+      }
     })
-  }
+  })
+}

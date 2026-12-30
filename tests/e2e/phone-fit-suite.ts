@@ -17,7 +17,12 @@ import { api } from './seed.ts'
  * scroll sideways (and that scroller itself ends inside the viewport).
  *
  * The seed is short, and short content fits by luck: the live Console clipped Improve by 45 px and a Review card by 16 px
- * while this file passed. So the tests also run against content as long as the live data (see `liveShaped`).
+ * while this file passed. So the places are walked with content as long as the live data (see `liveShaped`).
+ *
+ * The Shell is `h-dvh` and only its `main` scrolls: anything that makes the document itself larger than the viewport gives
+ * a second scroll container, so the walk over the places holds the document to the viewport too.
+ *
+ * The phone and both tablets run on every pull request, 900 and 1800 wide nightly (`wide/phone-fit-*`).
  */
 const PHONE = 390
 const VIEWPORTS = {
@@ -69,6 +74,21 @@ const overhang = (page: Page, root = 'main'): Promise<string[]> =>
 const settle = async (page: Page) => {
   await shellReady(page)
   await networkQuiet(page)
+}
+
+/** Nothing reaches past the right edge, and the document is exactly the viewport. */
+const fits = async (page: Page) => {
+  expect(await overhang(page)).toEqual([])
+  const { height, width, ...inner } = await page.evaluate<Record<string, number>>(`({
+    height: document.scrollingElement?.scrollHeight ?? -1,
+    width: document.scrollingElement?.scrollWidth ?? -1,
+    innerHeight: window.innerHeight,
+    innerWidth: window.innerWidth,
+  })`)
+  expect({ height, width }, 'the document is as large as the viewport, so only main scrolls').toEqual({
+    height: inner.innerHeight,
+    width: inner.innerWidth,
+  })
 }
 
 /** What the live Console had on 2026-11-09: a Review as long as a sentence on an Issue with a long title, 489 Issues counted, 4-digit figures, refusals named by their whole sentence. */
@@ -169,21 +189,20 @@ export function phoneFitSuite(name: keyof typeof VIEWPORTS) {
     test.use({ viewport, ...(touch ? TOUCH : {}) })
 
     for (const path of PATHS) {
-      // the short seed is tried on the phone alone: content as long as the live data is the stricter case
-      if (viewport.width === PHONE)
-        test(`nothing reaches past the right edge on ${path}`, async ({ page }) => {
-          await page.goto(path)
-          await settle(page)
-          expect(await overhang(page)).toEqual([])
-        })
-
       test(`nothing reaches past the right edge on ${path} with content as long as the live data`, async ({ page }) => {
         await liveShaped(page)
         await page.goto(path)
         await settle(page)
-        expect(await overhang(page)).toEqual([])
+        await fits(page)
       })
     }
+
+    test('an artifact page fits the viewport', async ({ page }) => {
+      const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { spec: string }
+      await page.goto(`/artifacts/${spec}`)
+      await settle(page)
+      await fits(page)
+    })
 
     test('a chat of a whole day stays inside the viewport', async ({ page }) => {
       const { day } = JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat
