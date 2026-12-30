@@ -26,6 +26,7 @@ import { sameSeat } from '../domains/threads/model.ts'
 import {
   type DueThread,
   isStopped,
+  isTalk,
   pointerLine,
   pointingOf,
   POINTERS_ONLY,
@@ -248,7 +249,7 @@ export function threadSessions(deps: ThreadSessionDeps) {
       return holdBack(chat, opensAt ? `no account until ${clockWords(opensAt, now)}` : 'no account is open')
     const { member, charterParts, ...seat } = threadSeat({
       thread: chat.thread,
-      standing: chat.standing,
+      talk: isTalk(chat),
       repos,
       checkout: checkout.value,
       factory: factory.value,

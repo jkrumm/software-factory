@@ -93,7 +93,7 @@ beforeAll(async () => {
     await fetch(`${lw.server.url}/v1/threads`, {
       method: 'POST',
       headers: { ...bearer(), 'content-type': 'application/json' },
-      body: JSON.stringify({ id: 'question-chat', text: 'fix the login page', products: [] }),
+      body: JSON.stringify({ id: 'question-chat', text: 'fix the login page', product: 'example' }),
     })
   ).json()) as { thread: number | { thread: number } }
   const chat = typeof made.thread === 'number' ? made.thread : made.thread?.thread

@@ -191,6 +191,23 @@ describe('what holds a chat', () => {
 })
 
 describe('a chat that ends by itself', () => {
+  test('a talk is never asked, a chat over several products is', async () => {
+    const talks = [await begun(null), await begun(null)]
+    const several = value(
+      await chats().create({
+        id: 'many',
+        text: 'w',
+        product: null,
+        products: ['argo', 'software-factory'],
+        author: 'host',
+      }),
+    )
+    for (const talk of talks) await answer(talk.thread, talk.n)
+    await answer(several.thread.thread, several.messages[0]?.n ?? 0)
+    expect(await woken(3 * DAY)).toEqual([several.thread.thread])
+    for (const talk of talks) expect(await asks(talk.thread)).toEqual([])
+  })
+
   test('without a plan it is asked after two quiet days, once', async () => {
     const thread = await answered()
     expect(await woken(2 * DAY - 2 * MIN)).toEqual([])

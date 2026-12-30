@@ -11,7 +11,7 @@ import {
   mayEnd,
 } from '../domains/threads/ending.ts'
 import type { PlanLook } from '../domains/threads/news.ts'
-import { ENDED_QUIET, type ThreadStore } from '../domains/threads/thread.ts'
+import { ENDED_QUIET, isTalk, type ThreadStore } from '../domains/threads/thread.ts'
 import { storeAnswer } from './thread-answer.ts'
 
 /**
@@ -53,8 +53,8 @@ export async function endingStep(
 ): Promise<boolean> {
   await store.lock(thread)
   const chat = await store.thread(thread)
-  // the standing chat never ends by itself
-  if (chat?.endedAt !== null || chat.standing) return false
+  // a talk is never asked to close
+  if (chat?.endedAt !== null || isTalk(chat)) return false
   // a chat nobody has written in waits for him: asking it to close would start its agent
   if (!(await store.spoken(thread))) return false
   const { facts, ask } = await store.endingFacts(thread)

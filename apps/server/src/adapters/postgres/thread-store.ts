@@ -270,7 +270,7 @@ const DueRow = z.object({
   thread: z.number().int(),
   product: z.string().nullable(),
   products: z.array(z.string()),
-  standing: z.boolean(),
+  new_product: z.string().nullable(),
   id: z.unknown(),
   chosen_tier: Tier.nullable(),
   chosen_effort: Effort.nullable(),
@@ -286,9 +286,10 @@ const DueRow = z.object({
 })
 
 function dueOf(raw: unknown): DueThread {
-  const { id, ended_at, end_why, chosen_tier, chosen_effort, ...row } = DueRow.parse(raw)
+  const { id, ended_at, end_why, chosen_tier, chosen_effort, new_product, ...row } = DueRow.parse(raw)
   return {
     ...row,
+    newProduct: new_product,
     chosen: seatOfRow(chosen_tier, chosen_effort),
     session: id === null ? null : sessionOf(raw),
     ...(ended_at ? { ended: { at: ended_at, byAgent: end_why === ENDED_BY_AGENT } } : {}),
@@ -1222,7 +1223,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async due() {
       const rows: unknown[] = await tx`
-        SELECT t.thread, t.product, t.products, t.standing, t.ended_at, t.end_why, t.tier AS chosen_tier, t.effort AS chosen_effort,
+        SELECT t.thread, t.product, t.products, t.new_product, t.ended_at, t.end_why, t.tier AS chosen_tier, t.effort AS chosen_effort,
           s.id, s.tier, s.effort, s.address, s.account, s.transcript, s.started_at, s.last_hook,
           s.last_hook_at, s.state_at, s.background, s.walled_at, s.screen_seen, s.screen_at, s.tries, s.typings, s.resumes,
           s.resumed_at, COALESCE(o.open, '[]'::jsonb) AS open

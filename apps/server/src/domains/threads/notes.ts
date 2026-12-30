@@ -81,14 +81,14 @@ export function titleRefusal(title: string, agent?: { products: readonly (string
 
 /**
  * The line of a take, printed last, that asks a chat's agent to name it: it has no title of its own, or one its agent gave that is
- * refused today. A title of the owner, or of nobody known, is never asked about, and the standing chat keeps its own.
+ * refused today. A title of the owner, or of nobody known, is never asked about.
  */
 export function namingAsk(
   own: { title: string | null; by: TitleBy },
-  chat: { standing: boolean; product: string | null; newProduct: string | null },
+  chat: { product: string | null; newProduct: string | null },
 ): string | null {
   const refused = (title: string) => titleRefusal(title, { products: [chat.product, chat.newProduct] }) !== null
-  if (chat.standing || (own.title !== null && !(own.by === 'agent' && refused(own.title)))) return null
+  if (own.title !== null && !(own.by === 'agent' && refused(own.title))) return null
   const wrong = own.title === null ? 'This chat has no title' : 'This chat has a title the rule refuses'
   return `${wrong}: run \`factory thread name "<title>"\` in this turn, also when you answer in one line. Two to four words in his language, at most ${THREAD_AGENT_TITLE_MAX} characters, without the product's name.`
 }

@@ -51,8 +51,8 @@ import {
   OWN_IDS,
   PACE_DAYS,
   paceKey,
-  standingRefusal,
   TALK_TITLE,
+  isTalk,
   type TitleBy,
   paceWords,
   cardId,
@@ -593,7 +593,7 @@ async function landing(store: ThreadStore, number: number): Promise<number[]> {
 
 const DAY_MS = 86_400_000
 
-/** The id the standing chat is made under, once for good. */
+/** The id the first talk is made under, once for good. */
 const TALK_ID = `${OWN_IDS}talk`
 
 /** The number as a message of the owner in this chat, else null and the number kept to be told. */
@@ -647,8 +647,8 @@ type Written = (ThreadNotes & { note: string | null }) | { newer: ThreadNotes }
 async function notesOf(store: ThreadStore, thread: Thread): Promise<ThreadNotes> {
   const stored = await store.notes(thread.thread)
   if (stored) return stored
-  // the standing chat's notes are what the agent wrote down to remember, with no headings and nothing made up for it
-  if (thread.standing) return { version: 0, text: '', author: 'factory', at: thread.madeAt }
+  // a talk's notes are what the agent wrote down to remember, with no headings and nothing made up for it
+  if (isTalk(thread)) return { version: 0, text: '', author: 'factory', at: thread.madeAt }
   const opening = (await store.first(thread.thread))?.text ?? ''
   return { version: 0, text: firstNotes(opening), author: 'factory', at: thread.madeAt }
 }
@@ -1540,8 +1540,8 @@ export function threads(deps: ThreadsDeps) {
         if (!repos.ok) return repos
         const rights = rightsOf(repos.value.map(rightsRepo), thread.products)
         if (!rights.allowed) return err({ kind: 'work_repo', repo: rights.repo })
-        // the standing chat has no product and gains none
-        const joins = thread.standing ? [] : rights.joins
+        // a talk files at the product and stays without one
+        const joins = isTalk(thread) ? [] : rights.joins
         const given = refs.message ?? null
         const message = given === null ? null : await store.get(given)
         const his =
@@ -1569,7 +1569,7 @@ export function threads(deps: ThreadsDeps) {
     },
 
     /**
-     * Makes the standing chat once, as soon as chats are on for any product. Asked before it is made, so a pass burns no
+     * Makes the first talk once, as soon as chats are on for any product. Asked before it is made, so a pass burns no
      * chat number.
      */
     stand: async (): Promise<Result<void, PortError>> => {
@@ -1876,7 +1876,6 @@ export function threads(deps: ThreadsDeps) {
       )
       return kicked(
         await inThread<{ thread: number; ended: boolean; lines: string | null }>(number, async (store, chat) => {
-          if (chat.standing) return err({ kind: 'kept', detail: standingRefusal('ended') })
           if (input.probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
           await store.lock(number)
           if ((await store.thread(number))?.endedAt !== null)
@@ -2006,7 +2005,6 @@ export function threads(deps: ThreadsDeps) {
       run<{ thread: number; product: string | null; was: ThreadHome[] }>(async (store, offOf) => {
         const chat = await store.thread(number)
         if (chat === null || offOf(chat)) return err({ kind: 'no_thread', thread: number })
-        if (chat.standing) return err({ kind: 'move', detail: standingRefusal('moved') })
         const { product } = input
         const back = input.products !== undefined || (input.newProduct ?? null) !== null
         const exact = back
@@ -2247,9 +2245,9 @@ export function threads(deps: ThreadsDeps) {
           return err({ kind: 'text', detail: 'name `base`: the version of the notes you read' })
         // only what the server showed it counts for the agent, never what it names; with no live session it was shown nothing
         const base = agent ? (session?.seen ?? 0) : (input.base ?? 0)
-        let text = thread.standing ? input.text.trimEnd() : withHeadings(input.text)
+        let text = isTalk(thread) ? input.text.trimEnd() : withHeadings(input.text)
         let rewritten = 0
-        if (input.author !== 'owner' && !thread.standing) {
+        if (input.author !== 'owner' && !isTalk(thread)) {
           const own = await store.ownMessages(number, namedMessages(text))
           ;({ text, rewritten } = checkDecided(text, new Set(own), current.text))
         }
@@ -2284,7 +2282,6 @@ export function threads(deps: ThreadsDeps) {
      */
     name: (number: number, title: string | null, by: { agent: boolean; titleBy?: TitleBy }) =>
       inThread<{ thread: number; title: string; was: string | null }>(number, async (store, chat) => {
-        if (chat.standing) return err({ kind: 'move', detail: standingRefusal('renamed') })
         const agent = by.agent ? { products: [chat.product, chat.newProduct] } : undefined
         const refusal = title === null ? null : titleRefusal(title, agent)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
@@ -2352,8 +2349,7 @@ export function threads(deps: ThreadsDeps) {
         for (const product of joins) {
           await store.act(number, { act: JOIN_ACT, target: product, message, wrong: null, detail: {}, at })
         }
-        // news of Issues never goes into the standing chat
-        if (!chat.standing) await recordPace({ threads: store, changes }, number, at)
+        await recordPace({ threads: store, changes }, number, at)
         return ok(null)
       }),
 
@@ -2431,12 +2427,12 @@ export function threads(deps: ThreadsDeps) {
         const { plan, commit, added, changed, dropped, dollars = null } = input
         const detail = { plan, commit, added, changed, dropped, dollars }
         await store.act(number, { act: LANDED_ACT, target, message, wrong, detail, at })
-        // the standing chat holds no plan: it would stand on its page and bring its news there
-        if (!chat.standing) {
+        // a talk holds no plan: it would stand on its page and bring its news there
+        if (!isTalk(chat)) {
           const [project = '', key = ''] = plan.split('/')
           await store.holdPlan({ thread: number, project, plan: key, at })
-          await recordPace({ threads: store, changes }, number, at)
         }
+        await recordPace({ threads: store, changes }, number, at)
         return ok({ stored: true })
       }),
 

@@ -12,7 +12,13 @@ import {
   QUESTIONS_SINCE,
 } from '../domains/threads/questions.ts'
 import { endId, endText, lookId, lookText, rhythmStep } from '../domains/threads/rhythm.ts'
-import type { PlanHolding, StoredRhythm, Thread, ThreadStore } from '../domains/threads/thread.ts'
+import {
+  isTalk,
+  type PlanHolding,
+  type StoredRhythm,
+  type Thread,
+  type ThreadStore,
+} from '../domains/threads/thread.ts'
 import type { Clock } from '../kernel/clock.ts'
 import { endingStep } from './thread-ending.ts'
 import { addCard } from './thread-cards.ts'
@@ -107,10 +113,10 @@ export function threadWakes(deps: ThreadWakesDeps) {
 
   /**
    * What the news of one set comes to; true when a message was stored. An ended chat is not opened again, and one
-   * opened again is not told what ended before that. The standing chat gets no news.
+   * opened again is not told what ended before that. A talk gets no news.
    */
   async function orderOf(chat: Thread, order: Order): Promise<Result<boolean>> {
-    if (chat.endedAt !== null || chat.standing) return ok(false)
+    if (chat.endedAt !== null || isTalk(chat)) return ok(false)
     return deps.uow.run(async ({ threads }) => {
       await threads.lock(chat.thread)
       if ((await threads.thread(chat.thread))?.endedAt !== null) return ok(false)
@@ -201,7 +207,7 @@ export function threadWakes(deps: ThreadWakesDeps) {
         if (!stored.ok) return stored
         if (stored.value) woken.push(chat.thread)
       }
-      const open = [...byNumber.values()].filter((chat) => chat.endedAt === null && !chat.standing)
+      const open = [...byNumber.values()].filter((chat) => chat.endedAt === null && !isTalk(chat))
       const asked = await deps.questions(
         open.map((chat) => chat.thread),
         QUESTIONS_SINCE,

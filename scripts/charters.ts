@@ -11,7 +11,7 @@
  * - the word steward names no member (the plan steward loop and the steward loop keep it).
  * A verb of the `team` group with no operation yet is listed in NOT_BUILT; the entry fails once the operation exists.
  *
- * The charter of a chat's agent is `config/thread/charter.md`, or `talk.md` for the standing chat, with `words.md` after it
+ * The charter of a chat's agent is `config/thread/charter.md`, or `talk.md` for a talk, with `words.md` after it
  * (`domains/threads/seat.ts`). Each pair as it starts has its own shape: at most 6 KB, and every `factory <noun> <verb>`
  * it names in backticks is a command of the CLI that the policy row allows `thread`. `talk.md` alone is at most 60 lines.
  * Usage: `bun scripts/charters.ts [file ...]` (default: every `team/*.md` and the chat's); exits 1 on a problem. Run by make check-quick.
@@ -198,7 +198,7 @@ export function chatCharter(file: string): string {
   return [file, join(dirname(file), 'words.md')].map((part) => readFileSync(part, 'utf8')).join('\n')
 }
 
-/** The problems of one chat charter file, as a session gets it; the standing chat's own file is short too. */
+/** The problems of one chat charter file, as a session gets it; a talk's own file is short too. */
 export function chatProblemsOf(file: string): string[] {
   const problems = threadProblemsOf(chatCharter(file))
   const lines = readFileSync(file, 'utf8').trimEnd().split('\n').length

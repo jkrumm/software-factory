@@ -56,16 +56,19 @@ export interface Thread {
   newProduct: string | null
   madeAt: Date
   endedAt: Date | null
-  /** the one chat that is only for talking: no product, no plan, always there */
+  /** marks the first talk, for the page; nothing the factory does depends on it (`isTalk`) */
   standing: boolean
 }
 
-/** The standing chat's title. */
+/** The first talk's title. */
 export const TALK_TITLE = 'Just talk'
 
-/** What refuses to end, join, move or rename the standing chat. */
-export const standingRefusal = (verb: 'ended' | 'joined' | 'moved' | 'renamed'): string =>
-  `${TALK_TITLE} is the chat that stays: it cannot be ${verb}`
+/**
+ * A talk: a chat about no product, not even one that has no repo yet. It starts in the owner's notes, is never asked to
+ * close, gains no product and holds no plan. A chat over several products has no home product either and is none.
+ */
+export const isTalk = (chat: Pick<Thread, 'products' | 'newProduct'>): boolean =>
+  chat.products.length === 0 && chat.newProduct === null
 
 /** Who gave a chat its own title; null: the factory's words, or nobody knows. */
 export type TitleBy = 'agent' | 'owner' | null
@@ -425,7 +428,7 @@ export interface DueThread {
   thread: number
   product: string | null
   products: string[]
-  standing: boolean
+  newProduct: string | null
   /** the tier and effort he set for the chat; null: the factory's own choice */
   chosen: ChatSeat | null
   /** the chat is off now (its product left the list): its agent is closed and none is started */

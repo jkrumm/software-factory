@@ -172,7 +172,7 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
     }
     const series = (values: readonly number[] | undefined) =>
       values ? values.slice(-PRODUCT_HOURS) : buckets.map(() => 0)
-    const own = chats.filter((chat) => !chat.standing && chat.product === key && chat.state !== 'ended')
+    const own = chats.filter((chat) => chat.product === key && chat.state !== 'ended')
     const broken = faults.faults.filter(
       (fault) => fault.endedAt === null && fault.projects.some((repo) => repos.includes(repo)),
     )
