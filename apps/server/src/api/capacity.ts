@@ -132,6 +132,7 @@ export interface CapacityApi {
       peakRssMib: number | undefined
       holding: boolean | undefined
       remote: boolean | undefined
+      native: boolean | undefined
       stays: string | undefined
       installs: boolean | undefined
       hostTool: boolean | undefined
@@ -679,6 +680,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
             peakRssMib: body.peakRssMib,
             holding: body.holding,
             remote: body.remote,
+            native: body.native,
             stays: body.stays,
             installs: body.installs,
             hostTool: body.hostTool,

@@ -486,7 +486,7 @@ export function remoteScript(input: {
  * a removed file: a green step then printed `error: packfile … index unavailable` many times (issue 10483). The trim
  * packs instead, with no step running (`adapters/remote/trim.ts`).
  */
-const NO_AUTO_PACK = ['receive.autogc false', 'gc.auto 0', 'maintenance.auto false']
+export const NO_AUTO_PACK = ['receive.autogc false', 'gc.auto 0', 'maintenance.auto false']
 
 const BUILDING_IMAGE = 'building the step image'
 
@@ -1358,6 +1358,147 @@ export async function copyBack(input: {
   return { ...finishedRun, codeTree }
 }
 
+/** A run that is the host's failure, with nothing measured. */
+export const hostFailedRun = (why: string): RemoteRun => ({
+  exitCode: 255,
+  hostFailed: true,
+  why,
+  peakRssMib: null,
+  cpuSeconds: null,
+  tree: null,
+  output: [],
+  failedFiles: [],
+})
+
+/** A failure between the host's preparation and the step's start: it counts towards the host's hold. */
+const unstartedRun = (why: string, said: string): RemoteRun => ({
+  ...hostFailedRun(why),
+  started: false,
+  startError: startErrorOf(said.split('\n'), why),
+})
+
+/** The time since the last call: the client's part of the phases. */
+export function lapClock(started: number): () => number {
+  let mark = started
+  return () => {
+    const now = Date.now()
+    const ms = now - mark
+    mark = now
+    return ms
+  }
+}
+
+/** The host's preparation: what it said is passed on, and a host that is not ready ends the run as its own failure. */
+export async function prepareHost(input: {
+  command: readonly string[]
+  stdin?: string | undefined
+  err: (line: string) => void
+}): Promise<{ stderr: string } | { failed: RemoteRun }> {
+  const prepared = await collect([...input.command], {
+    timeoutMs: PREPARE_TIMEOUT_MS,
+    ...(input.stdin === undefined ? {} : { stdin: input.stdin }),
+  })
+  if (prepared.stderr.trim() !== '') input.err(`${prepared.stderr.trim()}\n`)
+  // from here to the step's start every failure is the host's: it counts towards the host's hold
+  if (prepared.code !== 0)
+    return { failed: unstartedRun(`the step host was not ready (exit ${prepared.code})`, prepared.stderr) }
+  return { stderr: prepared.stderr }
+}
+
+/** The worktree's snapshot taken and pushed to the prepared host, and the line saying it got there. */
+export async function shipSnapshot(
+  input: Parameters<typeof runRemoteStep>[0] & { ssh: readonly string[] },
+  timed: { started: number; lap: () => number; prepareMs: number; preparedStderr: string },
+): Promise<{ sha: string; tree: string; snapshotMs: number; pushMs: number } | { failed: RemoteRun }> {
+  // what the step returns travels there too, git-ignored or not: the mirror back then deletes only what the step removed
+  const snap = await snapshot({
+    root: input.root,
+    carry: [...input.grant.carry, ...(input.grant.returns ?? [])],
+    env: input.env,
+  })
+  if ('failed' in snap) return { failed: hostFailedRun(snap.failed) }
+  const base = await collect(['git', '-C', input.root, 'rev-parse', '--abbrev-ref', 'origin/HEAD'], {
+    timeoutMs: 10_000,
+    env: input.env,
+  })
+  const defaultRef = base.code === 0 && base.stdout.trim().startsWith('origin/') ? base.stdout.trim() : null
+  const snapshotMs = timed.lap()
+  const pushed = await pushSnapshot({ ...input, sha: snap.sha, defaultRef })
+  if (pushed.code !== 0)
+    return { failed: unstartedRun(`the snapshot push failed: ${lastLine(pushed.stderr)}`, pushed.stderr) }
+  const pushMs = timed.lap()
+  input.err(
+    reachedLine(Date.now() - timed.started, [
+      preparePart(timed.prepareMs, timed.preparedStderr),
+      pushPart(pushMs, pushed.stderr),
+    ]),
+  )
+  return { sha: snap.sha, tree: snap.tree, snapshotMs, pushMs }
+}
+
+/** The ssh that carries the step, to its end: the output reaches the caller as it comes, and its last lines are kept. */
+export async function streamRun(
+  proc: ReturnType<typeof Bun.spawn>,
+  input: { redirect?: Redirect | null | undefined; cwd: string; err: (line: string) => void },
+) {
+  const output: string[] = []
+  const failedFiles = new Set<string>()
+  const disk = { full: false, noMemory: false }
+  // opened after the snapshot: the file is no part of what travelled
+  const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
+  let startedAt: number | undefined
+  const stderr = (proc.stderr as ReadableStream<Uint8Array> | undefined)?.pipeThrough(
+    cutStartMark(() => {
+      startedAt = Date.now()
+    }),
+  )
+  const copied = Promise.all([
+    tee(proc.stdout as ReadableStream<Uint8Array> | undefined, sinks.out, output, failedFiles, disk),
+    tee(stderr, sinks.err, output, failedFiles, disk),
+  ]).catch(() => undefined)
+  const exitCode = await proc.exited
+  // a process that outlives ssh and holds its pipe open must not hold the result back
+  await Promise.race([copied, new Promise((resolve) => setTimeout(resolve, 2000))])
+  sinks.close()
+  return { exitCode, output, failedFiles, disk, startedAt }
+}
+
+/** The shell line, run in the step's `.run` directory, that prints what the host measured (read by `measuredRun`). */
+export const STATS_LINE = `printf '%s|%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')" "$(cat oom 2>/dev/null)"`
+
+/** What a run measured, from its stream and the words `STATS_LINE` printed; `phases` is filled with the host's part. */
+export function measuredRun(input: {
+  run: Awaited<ReturnType<typeof streamRun>>
+  stats: string
+  tree: string
+  snapshotMs: number
+  prepareMs: number
+  pushMs: number
+  resultsMs: number
+}) {
+  const { run, snapshotMs, prepareMs, pushMs } = input
+  // without the run directory there are no words
+  const fields = input.stats.split('|')
+  const [anon = '', cpu = '', marks = '', wroteRaw = '', oom = ''] = fields.length >= 6 ? fields : []
+  const phases: StepPhases = { snapshotMs, prepareMs, pushMs, ...parsePhases(marks), resultsMs: input.resultsMs }
+  // no mark in the stream and a failed exit: the run ended before its command, whatever ended it (ssh, docker, the install)
+  const reached = run.startedAt !== undefined ? true : run.exitCode !== 0 ? false : undefined
+  return {
+    ...(reached === undefined ? {} : { started: reached }),
+    ...(reached === false ? { startError: startErrorOf(run.output, `the step host answered ${run.exitCode}`) } : {}),
+    ...(run.startedAt === undefined ? {} : { startedAt: run.startedAt }),
+    ...parseStats(anon, cpu),
+    phases,
+    tree: input.tree,
+    output: run.output.slice(-OUTPUT_KEPT_LINES),
+    failedFiles: [...run.failedFiles],
+    full: run.disk.full,
+    noMemory: run.disk.noMemory,
+    wrote: parseWrote(wroteRaw),
+    ...(Number(oom) > 0 ? { oomKilled: true } : {}),
+  }
+}
+
 /**
  * Runs the step on the step host: the image and the bare repository prepared, the snapshot pushed (only the objects the
  * host lacks travel; the default branch goes with it, so a step that diffs against it can), then the install and the
@@ -1383,63 +1524,27 @@ export async function runRemoteStep(input: {
 }): Promise<RemoteRun> {
   const { grant } = input
   const ssh = input.ssh ?? ['ssh', ...sshOptions()]
-  const failed = (why: string): RemoteRun => ({
-    exitCode: 255,
-    hostFailed: true,
-    why,
-    peakRssMib: null,
-    cpuSeconds: null,
-    tree: null,
-    output: [],
-    failedFiles: [],
-  })
   const returns = grant.returns ?? []
   const spec = stepSpecOf({ id: input.id, grant, root: input.root })
-  if ('why' in spec) return failed(spec.why)
+  if ('why' in spec) return hostFailedRun(spec.why)
   const { bun, image } = spec
   const started = Date.now()
-  let mark = started
-  // the time since the last lap: the client's part of the phases
-  const lap = (): number => {
-    const now = Date.now()
-    const ms = now - mark
-    mark = now
-    return ms
-  }
-  const prepared = await collect([...ssh, grant.target, viaSh(prepareScript({ grant, tag: image.tag, bun }))], {
+  const lap = lapClock(started)
+  const prepared = await prepareHost({
+    command: [...ssh, grant.target, viaSh(prepareScript({ grant, tag: image.tag, bun }))],
     stdin: image.dockerfile,
-    timeoutMs: PREPARE_TIMEOUT_MS,
+    err: input.err,
   })
-  if (prepared.stderr.trim() !== '') input.err(`${prepared.stderr.trim()}\n`)
-  // from here to the step's container every failure is the host's: it counts towards the host's hold
-  const unstarted = (why: string, said: string): RemoteRun => ({
-    ...failed(why),
-    started: false,
-    startError: startErrorOf(said.split('\n'), why),
-  })
-  if (prepared.code !== 0) return unstarted(`the step host was not ready (exit ${prepared.code})`, prepared.stderr)
+  if ('failed' in prepared) return prepared.failed
   const prepareMs = lap()
-  // what the step returns travels there too, git-ignored or not: the mirror back then deletes only what the step removed
-  const snap = await snapshot({ root: input.root, carry: [...grant.carry, ...returns], env: input.env })
-  if ('failed' in snap) return failed(snap.failed)
-  const base = await collect(['git', '-C', input.root, 'rev-parse', '--abbrev-ref', 'origin/HEAD'], {
-    timeoutMs: 10_000,
-    env: input.env,
-  })
-  const defaultRef = base.code === 0 && base.stdout.trim().startsWith('origin/') ? base.stdout.trim() : null
-  const snapshotMs = lap()
-  const pushed = await pushSnapshot({ ...input, ssh, sha: snap.sha, defaultRef })
-  if (pushed.code !== 0) return unstarted(`the snapshot push failed: ${lastLine(pushed.stderr)}`, pushed.stderr)
-  const pushMs = lap()
-  input.err(
-    reachedLine(Date.now() - started, [preparePart(prepareMs, prepared.stderr), pushPart(pushMs, pushed.stderr)]),
-  )
+  const shipped = await shipSnapshot({ ...input, ssh }, { started, lap, prepareMs, preparedStderr: prepared.stderr })
+  if ('failed' in shipped) return shipped.failed
   let proc: ReturnType<typeof Bun.spawn>
   try {
     const script = remoteScript({
       id: input.id,
       grant,
-      sha: snap.sha,
+      sha: shipped.sha,
       image: image.tag,
       root: input.root,
       cwd: input.cwd,
@@ -1453,29 +1558,11 @@ export async function runRemoteStep(input: {
       detached: true,
     })
   } catch (error) {
-    return failed(`ssh did not start: ${error instanceof Error ? error.message : String(error)}`)
+    return hostFailedRun(`ssh did not start: ${error instanceof Error ? error.message : String(error)}`)
   }
   input.spawned(proc)
-  // the output reaches the caller as it comes; the last lines are kept to say what a red run failed on
-  const output: string[] = []
-  const failedFiles = new Set<string>()
-  const disk = { full: false, noMemory: false }
-  // opened after the snapshot: the file is no part of what travelled
-  const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
-  let startedAt: number | undefined
-  const stderr = (proc.stderr as ReadableStream<Uint8Array> | undefined)?.pipeThrough(
-    cutStartMark(() => {
-      startedAt = Date.now()
-    }),
-  )
-  const copied = Promise.all([
-    tee(proc.stdout as ReadableStream<Uint8Array> | undefined, sinks.out, output, failedFiles, disk),
-    tee(stderr, sinks.err, output, failedFiles, disk),
-  ]).catch(() => undefined)
-  const exitCode = await proc.exited
-  // a process that outlives ssh and holds its pipe open must not hold the result back
-  await Promise.race([copied, new Promise((resolve) => setTimeout(resolve, 2000))])
-  sinks.close()
+  const run = await streamRun(proc, input)
+  const { exitCode } = run
   lap() // the remote script ran; its own parts are timed on the host
   const stats = await collect(
     [
@@ -1492,47 +1579,35 @@ export async function runRemoteStep(input: {
           `sync; docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `${stepGitEnv(shq(grant.repo))} git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
           `${stepGitEnv(shq(grant.repo))} git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id}-green 2>/dev/null; ` +
-          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')" "$(cat oom 2>/dev/null)"); printf '%s' "$up"`,
+          `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && ${STATS_LINE}); printf '%s' "$up"`,
       ),
     ],
     { timeoutMs: READ_TIMEOUT_MS },
   )
-  // without the run directory the output is the `up` word alone
-  const fields = stats.stdout.split('|')
-  const [anon = '', cpu = '', marks = '', wroteRaw = '', oom = ''] = fields.length >= 6 ? fields : []
-  const up = fields.at(-1) ?? ''
+  const up = stats.stdout.split('|').at(-1) ?? ''
   if (input.junitDir !== undefined)
     await collect(
       ['rsync', '-a', '-e', ssh.map(shq).join(' '), `${grant.target}:${grant.dir}.run/junit/`, `${input.junitDir}/`],
       { timeoutMs: READ_TIMEOUT_MS },
     )
-  const phases: StepPhases = { snapshotMs, prepareMs, pushMs, ...parsePhases(marks), resultsMs: lap() }
-  // no mark in the stream and a failed exit: the run ended before its command, whatever ended it (ssh, docker, the install)
-  const reached = startedAt !== undefined ? true : exitCode !== 0 ? false : undefined
-  const measured = {
-    ...(reached === undefined ? {} : { started: reached }),
-    ...(reached === false ? { startError: startErrorOf(output, `the step host answered ${exitCode}`) } : {}),
-    ...(startedAt === undefined ? {} : { startedAt }),
-    ...parseStats(anon, cpu),
-    phases,
-    tree: snap.tree,
-    output: output.slice(-OUTPUT_KEPT_LINES),
-    failedFiles: [...failedFiles],
-    full: disk.full,
-    noMemory: disk.noMemory,
-    wrote: parseWrote(wroteRaw),
-    ...(Number(oom) > 0 ? { oomKilled: true } : {}),
-  }
+  const measured = measuredRun({
+    ...shipped,
+    run,
+    stats: stats.stdout,
+    prepareMs,
+    resultsMs: lap(),
+  })
+  const { phases } = measured
   if (isHostFailure(exitCode))
     return {
-      ...failed(`the step host answered ${exitCode} (ssh, docker or the install, not the step)`),
+      ...hostFailedRun(`the step host answered ${exitCode} (ssh, docker or the install, not the step)`),
       ...measured,
       exitCode,
     }
   // a step that ended red where the host itself has gone since (it does not answer, or its docker does not): the host's failure, not a result
   if (exitCode !== 0 && hostGone({ code: stats.code, up }))
     return {
-      ...failed(`the step host went away during the step (the step ended ${exitCode})`),
+      ...hostFailedRun(`the step host went away during the step (the step ended ${exitCode})`),
       ...measured,
       exitCode: 255,
     }
@@ -1542,7 +1617,7 @@ export async function runRemoteStep(input: {
     ssh,
     dir: grant.dir,
     returns,
-    tree: snap.tree,
+    tree: shipped.tree,
     finishedRun: finished,
     measured,
   })

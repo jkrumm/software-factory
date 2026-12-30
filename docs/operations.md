@@ -409,7 +409,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   a slot is free) plus the mini run, so it can go there with a free mini slot. A step declared remote (or with two green runs off the mini) is preferred there: a host with room takes it with a free mini slot too, unless the step's own runs of the last 7 days show that host more than a fifth slower than the mini (median run, tree sync included, from at least 5 runs on the host and one on the mini; with fewer runs the host is tried). While the mini is short (a queued Issue waits for its load, memory or lead aim) the margin is 3 times instead: a slower step there frees the mini's memory and CPU for a waiting lead (`PREFER_SHORT_TOLERANCE`). While a queued Issue waits for the mini's load, memory or lead aim, a
   free slot is not free: the step goes while the host's run is at most 1.7 times that, and so does a step whose run is unlearned on the mini or on
   that host. `mac`, `apple`,
-  `secrets` and `services` steps never leave the mini, and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` leaves only for a warm box (below). A step runs as the first platform of the host entry's `platform` list that
+  `secrets` and `services` steps never leave the mini (bar a `mac` step with `native: true`, "Native steps" below), and a package install (`bun`, `npm`, `pnpm` or `yarn` with `install`, `i`, `ci` or `add` among its words) under `factory slot run` leaves only for a warm box (below). A step runs as the first platform of the host entry's `platform` list that
   its `platforms` names (default: both on the factory's image, `linux/amd64` alone on a repo's own `dockerfile`), so an arm64 machine listing `linux/arm64` first and
   `linux/amd64` (emulated) second takes every step, and runs the factory's image natively; a slot copy's `node_modules` is dropped when its platform changes. A step with `minMemory` goes to no host whose RAM plus swap (the probe's `MemTotal` and `SwapTotal`) is below it, pinned or not: it waits for the mini. On a host that takes it, `minMemory` is also the floor of the container's memory ceiling.
 - **This repo's suites** (`project.yaml` `steps.scenarios` and `steps.e2e`, Issue 9896): `factory slot run --name
@@ -436,6 +436,17 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   the home's `exp<n>` directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its
   docker, and a red step on a host that does not answer is a host failure: the step goes back to the line with the host in `notOn`.
   `factory read capacity-loop` shows each host's steps running now, and for this one whether it serves and what it offers.
+- **Native steps** (`steps.<name>.native: true` with `needs: [mac]`, `apps/cli/src/native-step.ts`): the step runs on the
+  MacBook's macOS itself, in no container, and on no other host. Nothing goes there until a step says so. The tree travels
+  as for a container step into `~/.factory-steps/native`, and every run gets a fresh copy, its own `HOME`, `TMPDIR` and
+  JUnit directory, and a cache per project (emptied over 5 GiB). `sandbox-exec` lets the step write those alone, read
+  nothing else under `/Users` or `/Volumes`, and reach no network, loopback included, unless it `needs: [network]`; with it,
+  loopback reaches the Mac's own services. bun is the pinned release, downloaded once; other tools are the Mac's (`/opt/homebrew`,
+  `/usr/bin`), and `bun install --frozen-lockfile --ignore-scripts` runs first, sandboxed, with the network. At most two
+  native steps run at once, one while somebody is at its keyboard (the status's `slots.why`); their cores count beside the
+  VM's, and their whole learned peak against its free memory. macOS sets no memory ceiling, so the run is killed when its
+  process group holds more than its grant. A host that hears nothing from the caller for 60 s ends the step. A MacBook that
+  closes or leaves is a host failure, as for a container step. A warm box, an install and `--mac` are no part of it.
 - **Docker's disk** is what counts on a host with volumes: the probe reads `df /var/lib/docker` inside the steps VM, never
   the Mac's volume (the VPS: the home's, the same disk). Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS
   already stops at 85 %), `factory read machines` says why and the health line `step-host:<name>` stands at once. A red off

@@ -42,7 +42,16 @@ describe('the status of runner mode', () => {
   test('serving offers what slots.offered says, with the VM socket', () => {
     const parsed = parseRunnerStatus(JSON.stringify(status()))
     expect(parsed).toMatchObject({ state: 'serving', offered: 4, vm: { running: true, cpus: 8, docker: DOCKER } })
-    expect(parsed && offerOf(parsed)).toEqual({ serving: true, offered: 4, why: 'offers 4, idle', reasons: [] })
+    // idle at its keyboard: two native steps, else one
+    expect(parsed && offerOf(parsed)).toEqual({
+      serving: true,
+      offered: 4,
+      why: 'offers 4, idle',
+      reasons: [],
+      native: 2,
+    })
+    const typing = parseRunnerStatus(JSON.stringify(status({}, { why: 'in-use' })))
+    expect(typing && offerOf(typing).native).toBe(1)
   })
 
   test("a blocked or off host serves nothing and says why in the status's words", () => {

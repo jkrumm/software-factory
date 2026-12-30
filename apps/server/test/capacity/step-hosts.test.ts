@@ -458,6 +458,71 @@ describe('a list of step hosts', () => {
     })
   })
 
+  describe('a step that needs macOS and may run natively', () => {
+    const laptop = (serving: boolean, native = 2): RemoteProbeAnswer => ({
+      ...answer(AT),
+      offer: { serving, offered: serving ? 6 : 0, why: serving ? 'offers 6, idle' : 'blocked (lid-closed)', native },
+    })
+    beforeEach(async () => {
+      hosts = [
+        {
+          name: 'laptop',
+          target: 'laptop',
+          projects: ['p'],
+          kind: 'runner-mode',
+          probe: { latest: () => probed.laptop ?? null },
+        },
+      ]
+      const project = {
+        apiVersion: 'factory/v2',
+        name: 'p',
+        steps: {
+          unit: { make: 'test', needs: ['mac'], native: true },
+          kept: { make: 'kept', needs: ['mac'] },
+        },
+      }
+      await world.db.sql`UPDATE factory.planning_projects SET project = ${JSON.stringify(project)}::text::jsonb`
+    })
+
+    test('goes to a serving MacBook while the mini is busy, with a grant of its own folder and no container', async () => {
+      probed = { laptop: laptop(true) }
+      await fillMini()
+      const granted = value(await step({ native: true }))
+      expect(granted).toMatchObject({
+        granted: true,
+        host: 'laptop',
+        remote: { repo: '.factory-steps/native/p.git', dir: '.factory-steps/native/p/1', native: true, network: false },
+      })
+      expect(granted.remote?.docker).toBeUndefined()
+      expect(granted.remote?.volumes).toBeUndefined()
+      const [row] = await world.db.sql`SELECT host FROM factory.capacity_slots WHERE id = 'c'`
+      expect(row.host).toBe('laptop')
+    })
+
+    test('without the field it never leaves the mini, and an older CLI gets no native grant', async () => {
+      probed = { laptop: laptop(true) }
+      await fillMini()
+      expect(value(await step({ name: 'p kept', native: true })).granted).toBe(false)
+      expect(value(await step({ id: 'd' })).granted).toBe(false)
+    })
+
+    test('an away MacBook gives it back to the mini', async () => {
+      probed = { laptop: laptop(false) }
+      expect(value(await step({ native: true }))).toMatchObject({ granted: true, host: 'mini' })
+    })
+
+    test('a third native step waits', async () => {
+      probed = { laptop: laptop(true) }
+      await fillMini()
+      expect(value(await step({ id: 'a', native: true })).host).toBe('laptop')
+      expect(value(await step({ id: 'b', native: true })).host).toBe('laptop')
+      const third = value(await step({ id: 'e', native: true }))
+      expect(third.granted).toBe(false)
+      // six places are offered and two are taken: only the native count refuses it
+      expect(third.why).toContain('laptop offers no free slot')
+    })
+  })
+
   describe('the platform a step runs as', () => {
     const declare = async (platforms: string[] | undefined, dockerfile: string | undefined = 'Dockerfile') => {
       const step = {

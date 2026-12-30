@@ -7,7 +7,7 @@ import { BOX_DIR_LABEL, BOX_LABEL, MACBOOK_MODES, type MacbookMode } from '@soft
 import { helperEnv, type RunProcess } from '../intake/process.ts'
 import { viaSh } from './trim.ts'
 import type { MacbookControl } from '../../domains/capacity/ports.ts'
-import type { RemoteOffer } from '../../kernel/step-hosts.ts'
+import { NATIVE_STEPS, type RemoteOffer } from '../../kernel/step-hosts.ts'
 
 /** The two readings of the kernel's CPU counters a second apart that a probe's `cpuBusyPct` is made of. */
 export const CPU_COMMAND = 'head -1 /proc/stat; sleep 1; head -1 /proc/stat'
@@ -101,6 +101,8 @@ export function offerOf(status: RunnerStatus): RemoteOffer {
   return {
     serving: true,
     offered: status.offered,
+    // `in-use`: somebody is at its keyboard
+    native: NATIVE_STEPS[status.why === 'idle' ? 'idle' : 'in-use'],
     why: `offers ${status.offered}${status.why ? `, ${status.why}` : ''}`,
     reasons: status.reasons.length === 0 && status.offered === 0 && status.why ? [status.why] : status.reasons,
   }

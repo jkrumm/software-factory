@@ -426,6 +426,11 @@ export const RemoteGrant = z
      * and the bun cache are docker volumes on the VM's own disk, so an install writes no file of that machine.
      */
     volumes: z.boolean().optional(),
+    /**
+     * A step its project calls `native`: it runs on the MacBook's macOS itself, in a sandbox, under `root`, in no
+     * container. Granted only to a call that says `native`.
+     */
+    native: z.boolean().optional(),
     /** the project is on FACTORY_STEP_BOX_PROJECTS: the step runs in the worktree's warm box, else the old way */
     box: z.boolean().optional(),
     /**
@@ -471,6 +476,8 @@ export const SlotBody = z
     holding: z.boolean().optional(),
     /** the caller can run its step off the mini (a CLI that knows `RemoteGrant`); absent: the mini only */
     remote: z.boolean().optional(),
+    /** the caller can run a native grant (`RemoteGrant.native`); absent: an older CLI, which gets none */
+    native: z.boolean().optional(),
     /**
      * Why a mini grant is no move off it: without `remote`, why the caller keeps the step there (a path outside the
      * worktree, its own setting); with `confirms`, the red the mini would confirm

@@ -1,0 +1,196 @@
+import { afterAll, describe, expect, test } from 'bun:test'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { RemoteGrant } from '@software-factory/contract'
+import { nativeScript, nativeWord, runNativeStep, sandboxProfile } from '../src/native-step.ts'
+
+const made: string[] = []
+const dirOf = (name: string): string => {
+  // the script says where it is by its real path, and macOS's temp folder lies behind a link
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), `native-${name}-`)))
+  made.push(dir)
+  return dir
+}
+afterAll(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true })
+})
+
+const script = (path: string, body: string): string => {
+  writeFileSync(path, `#!/bin/bash\n${body}\n`)
+  chmodSync(path, 0o755)
+  return path
+}
+
+const git = (cwd: string, ...args: string[]): void => {
+  const run = Bun.spawnSync(['git', '-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args])
+  if (run.exitCode !== 0) throw new Error(run.stderr.toString())
+}
+
+/** A worktree, and a step host that is a folder here: its ssh runs the line in it, its sandbox-exec only runs the command. */
+function world() {
+  const root = dirOf('tree')
+  const home = dirOf('home')
+  const bin = dirOf('bin')
+  git(root, 'init', '-q', '-b', 'main')
+  // the snapshot commits as the worktree's own git does, and a step image has no identity of its own
+  git(root, 'config', 'user.name', 't')
+  git(root, 'config', 'user.email', 't@example.com')
+  writeFileSync(join(root, '.gitignore'), 'out/\n')
+  writeFileSync(join(root, 'input.txt'), 'from the worktree\n')
+  mkdirSync(join(root, 'sub'))
+  writeFileSync(join(root, 'sub', 'keep'), '')
+  git(root, 'add', '-A')
+  git(root, 'commit', '-qm', 'one')
+  const ssh = script(
+    join(bin, 'ssh'),
+    `while [ "$1" = -o ]; do shift 2; done; shift; export HOME=${home}; cd "$HOME" && exec /bin/bash -c "$*"`,
+  )
+  const sandbox = script(join(bin, 'sandbox-exec'), 'while [ "$1" = -p ] || [ "$1" = -D ]; do shift 2; done; exec "$@"')
+  return { root, home, ssh, sandbox }
+}
+
+const grant = (over: Partial<RemoteGrant> = {}): RemoteGrant => ({
+  target: 'step-host',
+  repo: 'factory-steps/native/p.git',
+  dir: 'factory-steps/native/p/1',
+  root: 'factory-steps/native',
+  bun: null,
+  dockerfile: null,
+  carry: [],
+  memoryMib: 2048,
+  cores: 4,
+  network: false,
+  native: true,
+  ...over,
+})
+
+async function run(at: ReturnType<typeof world>, command: string[], over: Partial<RemoteGrant> = {}, cwd?: string) {
+  const said: string[] = []
+  const result = await runNativeStep({
+    id: '123-abc',
+    grant: grant(over),
+    root: at.root,
+    cwd: cwd ?? at.root,
+    command,
+    env: { ...process.env, TERM: 'xterm' },
+    junitDir: undefined,
+    err: (line) => said.push(line),
+    spawned: () => undefined,
+    finished: () => true,
+    ssh: [at.ssh],
+    sandbox: at.sandbox,
+  })
+  return { result, said: said.join('') }
+}
+
+describe('a native step', () => {
+  test('runs in a copy of the tree, its own HOME, and the caller paths point into the copy', async () => {
+    const at = world()
+    const { result } = await run(
+      at,
+      ['sh', '-c', 'cat "$1"; echo "home $HOME cwd $(pwd)"; exit 3', 'sh', `${at.root}/input.txt`],
+      {},
+      join(at.root, 'sub'),
+    )
+    expect(result.exitCode).toBe(3)
+    expect(result.hostFailed).toBe(false)
+    const out = result.output.join('\n')
+    expect(out).toContain('from the worktree')
+    expect(out).toContain(`home ${at.home}/factory-steps/native/p/1.run/home`)
+    expect(out).toContain(`cwd ${at.home}/factory-steps/native/p/1/sub`)
+    // nothing of the run stays but the repository and the cache
+    expect(existsSync(join(at.home, 'factory-steps/native/p/1'))).toBe(false)
+    expect(existsSync(join(at.home, 'factory-steps/native/p/1.run'))).toBe(false)
+    expect(existsSync(join(at.home, 'factory-steps/native/p/1.done'))).toBe(false)
+    expect(existsSync(join(at.home, 'factory-steps/native/p.cache'))).toBe(true)
+  }, 60_000)
+
+  test('copies back what the step returns and names what else it wrote', async () => {
+    const at = world()
+    const { result } = await run(at, ['sh', '-c', 'mkdir out && echo built > out/report.txt && echo x > stray.txt'], {
+      returns: ['out'],
+    })
+    expect(result.exitCode).toBe(0)
+    expect(readFileSync(join(at.root, 'out/report.txt'), 'utf8')).toBe('built\n')
+    expect(result.wrote).toEqual(['stray.txt'])
+  }, 60_000)
+
+  test('never reads a returned path through a link the step made', async () => {
+    const at = world()
+    const secret = dirOf('secret')
+    writeFileSync(join(secret, 'key'), 'secret\n')
+    const { result } = await run(at, ['ln', '-s', secret, 'out'], { returns: ['out'] })
+    expect(result.exitCode).toBe(0)
+    expect(existsSync(join(at.root, 'out'))).toBe(false)
+  }, 60_000)
+
+  test('a step over its memory is killed and says so', async () => {
+    const at = world()
+    const { result } = await run(at, ['sleep', '30'], { memoryMib: 0 })
+    expect(result.exitCode).toBe(137)
+    expect(result.oomKilled).toBe(true)
+  }, 60_000)
+
+  test('ends when its caller is gone', async () => {
+    const at = world()
+    await run(at, ['true'])
+    const commit = Bun.spawnSync(['git', '-C', join(at.home, 'factory-steps/native/p.git'), 'for-each-ref'])
+    const sha = commit.stdout.toString().split(' ')[0] ?? ''
+    const line = nativeScript({
+      id: '123-abc',
+      grant: grant(),
+      sha,
+      bun: null,
+      root: at.root,
+      cwd: at.root,
+      command: ['sleep', '45'],
+      env: {},
+      sandbox: at.sandbox,
+    })
+    const started = Date.now()
+    // stdin closed, as when ssh ends
+    const proc = Bun.spawnSync(['/bin/bash', '-c', line], { env: { ...process.env, HOME: at.home }, stdin: 'ignore' })
+    expect(proc.exitCode).not.toBe(0)
+    expect(Date.now() - started).toBeLessThan(30_000)
+  }, 60_000)
+
+  test('a host with no sandbox takes no step', async () => {
+    const at = world()
+    const { result } = await run({ ...at, sandbox: join(at.home, 'none') }, ['true'])
+    expect(result.hostFailed).toBe(true)
+  }, 60_000)
+})
+
+describe('the sandbox of a native step', () => {
+  test('reads nothing of the home and reaches no network without needs: [network]', () => {
+    expect(sandboxProfile(false)).toContain('(deny file-read* (subpath "/Users") (subpath "/Volumes")')
+    expect(sandboxProfile(false)).toContain('(deny network*)')
+    expect(sandboxProfile(true)).not.toContain('(deny network*)')
+    expect(sandboxProfile(true)).toContain('(deny network-outbound (remote unix-socket))')
+  })
+
+  test('keeps its own folders in place, hides preferences and resolves its own path', () => {
+    const profile = sandboxProfile(false)
+    // a step that could swap its copy for a link would have the copy back read wherever it points
+    expect(profile).toContain('(deny file-write-unlink (literal (param "COPY")) (literal (param "JUNIT"))')
+    expect(profile).toContain('(deny user-preference-read user-preference-write)')
+    expect(profile).toContain('com.apple.cfprefsd')
+    expect(profile).toContain('(path-ancestors (param "BASE"))')
+  })
+
+  test('a word of the caller keeps its quoting around the copy path', () => {
+    expect(nativeWord("--out=/w/t/a b's", '/w/t')).toBe(`'--out='"$C"'/a b'\\''s'`)
+    expect(nativeWord('/w/t-other/x', '/w/t')).toBe("'/w/t-other/x'")
+    expect(nativeWord('', '/w/t')).toBe("''")
+  })
+})
