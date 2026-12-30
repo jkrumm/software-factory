@@ -304,7 +304,7 @@ export interface ImproveStore {
   /** stores each worktree's size, keeping the largest it ever measured (`migrations/1055_worktree_sizes.sql`) */
   recordWorktreeSizes(at: Date, sizes: readonly WorktreeSizeRow[]): Promise<void>
   pruneWorktreeSizes(before: Date): Promise<number>
-  /** drops the test results older than `before`; how many */
+  /** drops the test results older than `before` and the cases none of the kept ones names; how many rows */
   pruneTestResults(before: Date): Promise<number>
   /** the class rows and the notable processes of the minute at `at`; a process already stored at `at` is ignored */
   recordClassSnapshot(

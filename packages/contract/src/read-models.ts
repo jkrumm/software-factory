@@ -1206,7 +1206,7 @@ export type TestFailuresQuery = z.infer<typeof TestFailuresQuery>
 
 /**
  * The `factory slot run` steps of one repo that went red (an exit code other than 0) or recorded a failed or flaky test,
- * newest first, from `step_costs` and `test_results`. Dirty runs are included. `byStep` and `byHost` count every such
+ * newest first, from `step_costs` and `test_result_rows`. Dirty runs are included. `byStep` and `byHost` count every such
  * run of the window, most first, and each sums to `totalRuns`; `byTest` counts them per test. With `test`, the runs
  * are those where a matching test failed or was flaky, and only matching tests are named and counted.
  */
@@ -2678,7 +2678,7 @@ export const ThroughputModel = z
       ),
     }),
     /**
-     * Test runs per project and the flaky tests, from `step_costs` and `test_results` over the same window (by `at`, the
+     * Test runs per project and the flaky tests, from `step_costs` and the stored test results over the same window (by `at`, the
      * end of a run). A run is a row of `step_costs`; it failed when its exit code is not 0 (a run killed at its limit is 124).
      * A test is its file, suite and name. A flake is a test that, at one commit and over clean-tree runs only, passed on a
      * retry within a run (a `flaky` result) or has both a pass and a fail; a run counts a test once, failed when any of its

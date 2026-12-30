@@ -152,7 +152,7 @@ async function readRows(tx: SQL, issue: string, now: Date) {
       ? parse(
           StepRow,
           await tx`SELECT c.at, c.name, c.duration_ms, c.wait_ms, c.exit_code, c.host, c.cwd, c.head, p.reason AS placement,
-              coalesce((SELECT json_agg(t.test_suite_name || ' ' || t.test_case_name) FROM factory.test_results t
+              coalesce((SELECT json_agg(t.test_suite_name || ' ' || t.test_case_name) FROM factory.test_result_rows t
                 WHERE c.exit_code <> 0 AND t.step_cost_id = c.id AND t.test_case_result_status = 'fail'), '[]') AS failed
             FROM (SELECT r.id, r.at, r.name, r.duration_ms, r.wait_ms, r.exit_code, r.host, r.cwd,
               -- uncommitted files make the commit say nothing: a rerun after an edit is another tree

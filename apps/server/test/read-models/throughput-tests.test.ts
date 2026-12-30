@@ -1,23 +1,24 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
-import { startMigratedCluster } from '../support/migrated-cluster.ts'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { STORED_AS, storeAs, type StoredAs } from '../support/stored-results.ts'
 import type { SQL } from 'bun'
 import { readThroughput } from '../../src/read/throughput.ts'
 import { redactThroughput } from '../../src/read/throughput-redact.ts'
 
 /**
- * Test runs per project, failed-run minutes and flaky tests, over seeded `step_costs` and `test_results` rows. A flake is a
+ * Test runs per project, failed-run minutes and flaky tests, over seeded `step_costs` and their results in each stored form. A flake is a
  * test with both results at one commit in clean-tree runs; the failed-run minutes are restated in plain SQL over `step_costs`.
  */
 let db: TestCluster
 let sql: SQL
+let stored: StoredAs
 const NOW = new Date('2026-11-07T12:00:00Z')
 const at = (hhmm: string, day = '11-07'): Date => new Date(`2026-${day}T${hhmm}:00Z`)
 
 beforeAll(async () => {
   db = await startMigratedCluster()
   sql = db.sql
-  await seed()
 })
 afterAll(() => db.stop())
 
@@ -40,11 +41,9 @@ async function run(input: {
     VALUES (${input.at}, 'app check', ${input.repo}, ${input.ms}, ${input.wait ?? 0}, ${input.exit}, ${input.commit ?? null}, ${input.dirty ?? null},
       ${input.host ?? null}, ${input.disagreed ?? null}, ${input.results?.length ?? 0})
     RETURNING id`
-  for (const [suite, name, status] of input.results ?? [])
-    await sql`
-      INSERT INTO factory.test_results (step_cost_id, at, repo, vcs_ref_head_revision, dirty, test_suite_name, test_case_name,
-        test_case_result_status, duration_ms)
-      VALUES (${row.id}, ${input.at}, ${input.repo}, ${input.commit ?? null}, ${input.dirty ?? null}, ${suite}, ${name}, ${status}, 5)`
+  const { at, repo, commit = null, dirty = null } = input
+  const results = (input.results ?? []).map(([suite, name, status]) => ({ suite, name, status, durationMs: 5 }))
+  await storeAs(sql, stored, { id: Number(row.id), at, repo, commit, dirty }, results)
 }
 
 async function seed() {
@@ -132,7 +131,13 @@ async function seed() {
 
 const read = (hours = 24) => readThroughput(sql, { now: NOW, hours })
 
-describe('readThroughput tests', () => {
+describe.each([...STORED_AS])('readThroughput tests, results stored as %s', (form) => {
+  beforeAll(async () => {
+    stored = form
+    await resetMigrated(sql)
+    await seed()
+  })
+
   test("a run the caller's signal ended is no failed run, and its minutes are read apart", async () => {
     const [row] = await sql`
       INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, stopped)
@@ -250,11 +255,12 @@ describe('readThroughput tests', () => {
       const [row] = await sql`
         INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty, test_results)
         VALUES (${at_}, 'retry check', ${repo}, 1000, 0, 0, 'r1', false, ${results.length}) RETURNING id`
-      for (const [path, status] of results)
-        await sql`
-          INSERT INTO factory.test_results (step_cost_id, at, repo, vcs_ref_head_revision, dirty, test_suite_name,
-            test_case_name, test_case_result_status, duration_ms, test_case_file)
-          VALUES (${row.id}, ${at_}, ${repo}, 'r1', false, 's', 'N', ${status}, 5, ${path})`
+      await storeAs(
+        sql,
+        stored,
+        { id: Number(row.id), at: at_, repo, commit: 'r1', dirty: false },
+        results.map(([path, status]) => ({ suite: 's', name: 'N', status, durationMs: 5, file: path })),
+      )
     }
     // a.ts retried in its first run, passed in the second; b.ts and c.ts passed once
     await seeded(at('11:40'), [

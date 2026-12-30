@@ -174,10 +174,15 @@ test('the JUnit a step leaves in FACTORY_JUNIT_DIR is stored with its cost; a st
     env,
   )
   expect(result.code).toBe(1)
+  const passes = await sql()`
+    SELECT k.test_suite_name AS suite, k.test_case_name AS name, k.test_case_file AS file, c.test_results AS stored
+    FROM factory.test_passes p JOIN factory.step_costs c ON c.id = p.step_cost_id JOIN factory.test_cases k ON k.id = ANY(p.passed)
+    WHERE c.name = 'with-junit'`
+  expect([...passes]).toEqual([{ suite: 'a.test.ts', name: 'ok', file: null, stored: 4 }])
   const rows = await sql()`
     SELECT t.test_suite_name AS suite, t.test_case_name AS name, t.test_case_result_status AS status, t.duration_ms,
       t.test_case_file AS file, t.attempts, c.test_results AS stored
-    FROM factory.test_results t JOIN factory.step_costs c ON c.id = t.step_cost_id
+    FROM factory.test_notable t JOIN factory.step_costs c ON c.id = t.step_cost_id
     WHERE c.name = 'with-junit' ORDER BY t.id`
   expect(
     rows.map((r: Record<string, unknown>) => [
@@ -190,13 +195,14 @@ test('the JUnit a step leaves in FACTORY_JUNIT_DIR is stored with its cost; a st
       r.stored,
     ]),
   ).toEqual([
-    ['a.test.ts', 'ok', 'pass', 500, null, 1, 4],
     ['a.test.ts', 'bad', 'fail', 100, null, 1, 4],
     ['a.test.ts', 'later', 'skip', 0, null, 1, 4],
     ['a.test.ts', 'again', 'flaky', 0, 'a.test.ts', 3, 4],
   ])
   await lab.cli(['slot', 'run', '--name', 'no-junit', '--', 'true'], env)
   expect(
-    await sql()`SELECT 1 FROM factory.test_results t JOIN factory.step_costs c ON c.id = t.step_cost_id WHERE c.name = 'no-junit'`,
+    await sql()`SELECT 1 FROM factory.step_costs c WHERE c.name = 'no-junit' AND (c.test_results > 0
+      OR EXISTS (SELECT 1 FROM factory.test_notable t WHERE t.step_cost_id = c.id)
+      OR EXISTS (SELECT 1 FROM factory.test_passes p WHERE p.step_cost_id = c.id))`,
   ).toHaveLength(0)
 }, 30_000)

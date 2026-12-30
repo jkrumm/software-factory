@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { THROUGHPUT_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
 import type { CiLedgerRun, ImproveStore } from '../../domains/improve/ports.ts'
 import { LOCKS } from './locks.ts'
+import { pruneTestResults } from './test-results.ts'
 
 const AttemptWorktreeRow = z.object({
   worktree_path: z.string(),
@@ -240,10 +241,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       return classes.length + processes.length
     },
 
-    async pruneTestResults(before) {
-      const rows: unknown[] = await tx`DELETE FROM factory.test_results WHERE at < ${before} RETURNING id`
-      return rows.length
-    },
+    pruneTestResults: (before) => pruneTestResults(tx, before),
 
     async pruneClassHours(before) {
       const rows: unknown[] = await tx`DELETE FROM factory.host_class_hours WHERE hour < ${before} RETURNING hour`

@@ -28,6 +28,7 @@ const KEYS_AND_INPUT: Record<string, readonly string[]> = {
   'apps/server/src/adapters/hygiene/fix-commits.ts': ['--since='],
   'apps/server/src/adapters/intake/github.ts': ['&since='],
   'apps/server/src/adapters/otel/console.ts': ['atStart'],
+  'apps/server/src/adapters/postgres/test-results.ts': ['AT TIME ZONE'],
   'apps/server/src/adapters/selfwatch/github.ts': ['actions/runs'],
   'apps/server/src/app/loops/throughput.ts': ['nightly:'],
   'apps/server/src/app/macbook-mode.ts': ['macbook-mode:'],
