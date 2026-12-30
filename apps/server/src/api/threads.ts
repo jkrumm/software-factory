@@ -69,7 +69,6 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../app/threads.ts'
-import { offerNow } from '../app/thread-traces.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { toldLine } from '../domains/threads/told.ts'
@@ -95,7 +94,6 @@ import { readFaults } from '../read/faults.ts'
 import { minutesOf } from '../app/library-shelf.ts'
 import { readShownCards } from '../read/chat-shown.ts'
 import { readProductsFile } from '../read/roadmap.ts'
-import { readOffers } from '../read/thread-traces.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import type { AtWorkReader } from './read-at-work.ts'
@@ -388,27 +386,15 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
     if (key === null) return null
     return figures(JSON.stringify([key, thread.madeAt.toISOString(), now().toISOString().slice(0, 10)]))
   }
-  /** What the lines of the factory on a page are about, read now: what became of an offer, the times of a fault. */
+  /** The times of the faults the lines on a page are about, read now. */
   const traceViews = async (messages: ThreadPage['messages']): Promise<ReadonlyMap<number, ThreadTraceView>> => {
-    const traced = messages.flatMap((m) => (m.trace ? [{ n: m.n, ...m.trace }] : []))
+    const traced = messages.flatMap((m) => (m.trace?.fault ? [{ n: m.n, fault: m.trace.fault }] : []))
     if (!reads || traced.length === 0) return new Map()
-    const offers = await readOffers(reads.sql, [...new Set(traced.flatMap((one) => one.offer?.issue ?? []))])
-    const faults = traced.some((one) => one.fault) ? (await readFaults(faultSources(reads), now())).faults : []
+    const { faults } = await readFaults(faultSources(reads), now())
     return new Map(
-      traced.map((one) => {
-        const offered = one.offer && offers.get(one.offer.issue)
+      traced.flatMap((one) => {
         const fault = faults.find((each) => each.id === one.fault)
-        const offer = offered && {
-          issue: Number(offered.id.replace('issue_', '')),
-          became: offerNow({
-            shippedAt: offered.shipped_at,
-            closedAt: offered.closed_at,
-            same: offered.put_at?.toISOString() === one.offer?.at,
-            endedAt: offered.ended_at,
-            endedHow: offered.ended_how,
-          }),
-        }
-        return [one.n, { ...(offer ? { offer } : {}), ...(fault ? { fault } : {}) }] as const
+        return fault ? [[one.n, { fault }] as const] : []
       }),
     )
   }

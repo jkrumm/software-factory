@@ -36,7 +36,7 @@ import { PROBE_IDS } from '../../domains/threads/probes.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
-import { shownMessage } from '../../read/chats.ts'
+import { keptMessage, shownMessage } from '../../read/chats.ts'
 import { shortOf } from '../../read/short-name.ts'
 
 const ThreadRow = z.object({
@@ -1377,7 +1377,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async page(thread, { before, limit }) {
       const below = before === undefined ? tx`` : tx`AND n < ${before}`
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.thread_messages WHERE thread = ${thread} ${below} ORDER BY n DESC LIMIT ${limit}`
+        SELECT * FROM factory.thread_messages m WHERE thread = ${thread} AND ${keptMessage(tx)} ${below}
+        ORDER BY n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
     },
 

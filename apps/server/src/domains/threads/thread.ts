@@ -360,13 +360,13 @@ export const filedBy = (act: Pick<ThreadAct, 'act' | 'detail'>): number => {
 const PACE_FLOOR = 20
 export const PACE_DAYS = 14
 
-export const paceWords = (today: number, busiest: number): string | null =>
+export const paceWords = (thread: number, today: number, busiest: number): string | null =>
   today > PACE_FLOOR && today > 2 * busiest
-    ? `${today} Issues and plan rows from this chat today; its busiest day of the last ${PACE_DAYS} had ${busiest}. Nothing is limited.`
+    ? `Chat ${thread} filed ${today} Issues and plan rows today; its busiest day of the last ${PACE_DAYS} had ${busiest}. Nothing is limited.`
     : null
 
-/** The id of a chat's pace notice: one a day. */
-export const paceId = (thread: number, day: string): Key => `${OWN_IDS}pace:${thread}:${day}` as Key
+/** The key of a chat's pace entry in the record of changes: one a day. */
+export const paceKey = (thread: number, day: string): string => `chat pace:${thread}:${day}`
 
 /** The line typed into the agent's terminal for a waiting message: a pointer, never the words of the message. */
 export const pointerLine = (n: number): string => `Message ${n} waits. Run: factory thread take`

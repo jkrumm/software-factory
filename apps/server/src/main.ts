@@ -73,7 +73,6 @@ import { threadTraces } from './app/thread-traces.ts'
 import { threadWakes } from './app/thread-wakes.ts'
 import { threads } from './app/threads.ts'
 import { readFaults } from './read/faults.ts'
-import { readTraceEvents } from './read/thread-traces.ts'
 import { readPlanNews } from './read/plan-news.ts'
 import { readWithin, threadFiles } from './adapters/shell/thread-files.ts'
 import { stoppingSql } from './read/bounded.ts'
@@ -648,7 +647,6 @@ async function serve(booted: Booted): Promise<void> {
   })
   const chatTraces = threadTraces({
     clock: systemClock,
-    events: (since) => readTraceEvents(sql, since),
     faults: async (now) =>
       (
         await readFaults(
