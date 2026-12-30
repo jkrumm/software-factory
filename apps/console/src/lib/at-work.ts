@@ -2,7 +2,6 @@ import {
   AT_WORK_STATIONS,
   type AtWork,
   type AtWorkAgent,
-  type AtWorkStation,
   type LimitKind,
   type NowLimit,
   type NowModel,
@@ -12,15 +11,13 @@ import {
   NOW_WORDS,
   STATE_LABELS,
 } from '@software-factory/contract'
-import { ageShort } from './age.ts'
 import { format } from './format.ts'
 import { numberOf } from './flow.ts'
-import { figureWords, stayOf } from './stay.ts'
+import { stayOf } from './stay.ts'
 import { agentsOld } from './now.ts'
 import { FAILED, isOld, LOADING, type Reading, seal, timeWords } from './sealed.ts'
-import { REASON_WORDS } from './work.ts'
 
-// The belt of stations and the list of agents at work, as pure functions over `GET /v1/at-work` (and the now read for what
+// The belt of stations and the one stuck change, as pure functions over `GET /v1/at-work` (and the now read for what
 // no agent has yet, and what shipped). Nothing here fetches or draws; every value leaves as a sealed `Reading`.
 
 /** The belt in its order: Proving stands apart at the end, and Not known is last and absent while empty. */
@@ -62,12 +59,6 @@ export const limitStation = (limit: Pick<NowLimit, 'kind'> | null): BeltStation 
 
 const count = (n: number): string => format.number(n)
 const OTHER = 'Other'
-
-/** Minutes since a time; null where nothing says. */
-const minutesSince = (at: string | null, now: number): number | null =>
-  at === null ? null : Math.max(0, (now - Date.parse(at)) / 60_000)
-
-const span = (minutes: number): string => ageShort(minutes * 60_000)
 
 /** One cause a queued change cannot start yet, by its first reason: the filter of the Queued list. */
 export interface Cause {
@@ -289,89 +280,4 @@ export function stuckReading(work: Query<AtWork>, clock: number): Reading<{ stuc
     { stuck: stuckOf(work.data, readingTime(work.data, clock)) },
     { at: work.data.at, old: isOld(work.data.at, clock) },
   )
-}
-
-// -- the list ------------------------------------------------------------------------------------------------------------
-
-export interface AtWorkRow {
-  id: string
-  number: number
-  agent: string | null
-  title: string
-  product: string
-  station: AtWorkStation
-  /** minutes at this station in all its visits; null where nothing says */
-  here: number | null
-  all: number | null
-  usual: number | null
-  stuck: boolean
-  /** "42 min", and "42 min, usually 6 min" for a stuck one */
-  hereWords: string
-  allWords: string
-  usualWords: string
-}
-
-export interface WaitingRow {
-  id: string
-  number: number
-  title: string
-  product: string
-  words: string
-}
-
-export interface AtWorkList {
-  rows: AtWorkRow[]
-  aside: WaitingRow[]
-  proving: WaitingRow[]
-}
-
-const DASH = '–'
-
-function rowOf(agent: AtWorkAgent, now: number): AtWorkRow {
-  const here = agent.hereMinutes
-  const all = minutesSince(agent.startedAt, now)
-  const { workedMinutes: worked, waitedMinutes: waited } = agent
-  const apart =
-    worked != null && waited != null && waited >= 1 ? ` (${span(worked)} worked, ${span(waited)} waited)` : ''
-  const hereWords = here === null ? DASH : `${span(here)}${apart}`
-  const figure = figureWords(agent.station, agent.usualMinutes, agent.stayMinutes)
-  return {
-    id: agent.issue,
-    number: numberOf(agent.issue),
-    agent: agent.agent,
-    title: agent.title,
-    product: agent.product ?? OTHER,
-    station: agent.station,
-    here,
-    all,
-    // the column sorts by the figure its cell shows
-    usual: agent.station === 'building' ? (agent.stayMinutes ?? null) : agent.usualMinutes,
-    stuck: agent.stuck,
-    hereWords: (agent.long ?? agent.stuck) && figure !== null ? `${hereWords}, ${figure}` : hereWords,
-    allWords: all === null ? DASH : span(all),
-    // the column is named "Usually": at building it says what nine in ten stay under
-    usualWords: figure === null ? DASH : figure.replace(/^usually /, ''),
-  }
-}
-
-/** What each waiting reason is, in the words of Work's "why"; a kind nobody worded is said as it is stored. */
-const waitWords = (reason: string): string => (REASON_WORDS as Partial<Record<string, string>>)[reason] ?? reason
-
-export function atWorkList(work: AtWork, now: number): AtWorkList {
-  const at = readingTime(work, now)
-  const rank = (station: AtWorkStation) => AT_WORK_STATIONS.indexOf(station)
-  const change = (c: AtWork['aside'][number] | AtWork['proving'][number], words: string): WaitingRow => ({
-    id: c.issue,
-    number: numberOf(c.issue),
-    title: c.title,
-    product: c.product ?? OTHER,
-    words,
-  })
-  return {
-    rows: work.agents
-      .toSorted((a, b) => rank(a.station) - rank(b.station) || longestFirst(a, b))
-      .map((agent) => rowOf(agent, at)),
-    aside: work.aside.map((c) => change(c, `${waitWords(c.reason)}, since ${timeWords(c.since, at)}`)),
-    proving: work.proving.map((c) => change(c, c.until === null ? 'no end known' : `until ${timeWords(c.until, at)}`)),
-  }
 }

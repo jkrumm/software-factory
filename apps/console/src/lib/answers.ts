@@ -1,7 +1,5 @@
 import type { LibraryModel, ProjectPageModel, YoursModel } from '@software-factory/contract'
 import { productionHeadline } from './project.ts'
-import type { WorkState } from './work.ts'
-import { NOW_WORDS } from '@software-factory/contract'
 
 // The first sentence of the pages whose read has none of its own: one sentence out of the read's figures, never written by an agent.
 
@@ -12,9 +10,6 @@ export interface Said {
   sentence: string
   facts?: (string | null)[]
 }
-
-export const atWorkAnswer = (agents: number): string =>
-  agents === 0 ? 'No agent is at work' : `${count(agents, 'agent')} ${NOW_WORDS.atWork.word}`
 
 /** The documents that hold now, over every plan. */
 export function libraryAnswer({ current, asks }: Pick<LibraryModel, 'current' | 'asks'>): Said {
@@ -27,14 +22,6 @@ export function libraryAnswer({ current, asks }: Pick<LibraryModel, 'current' | 
 
 export const readingAnswer = (forYou: number): string =>
   forYou === 0 ? 'Nothing is addressed to you' : `${count(forYou, 'document')} for you`
-
-export function workAnswer({ held, closed, ...moving }: Record<WorkState, number>): Said {
-  const open = Object.values(moving).reduce((sum, n) => sum + n, held)
-  return {
-    sentence: open === 0 ? 'No change is open' : `${count(open, 'change')} ${open === 1 ? 'is' : 'are'} open`,
-    facts: [closed === 0 ? null : `${closed} closed in the last day`],
-  }
-}
 
 export function projectAnswer({ production, shipped }: Pick<ProjectPageModel, 'production' | 'shipped'>): Said {
   const week = shipped.days.reduce((sum, n) => sum + n, 0)
