@@ -1951,6 +1951,8 @@ export const MachineEntry = z
         silenceMinutes: z.number().int(),
         /** the Issues with an attempt on it whose lead is not gone */
         issues: z.array(z.string()),
+        /** the mini's ssh link to it, up or down and since when; null: none is kept */
+        link: z.strictObject({ up: z.boolean(), since: at }).nullable(),
       })
       .nullable(),
   })

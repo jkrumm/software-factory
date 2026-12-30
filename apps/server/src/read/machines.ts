@@ -11,6 +11,7 @@ import {
   type StepHostKind,
   WAITER_TTL_MS,
 } from '../kernel/step-hosts.ts'
+import type { HostLinkState } from '../kernel/host-link.ts'
 import { boundedRead } from './bounded.ts'
 import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'
@@ -28,6 +29,8 @@ export interface StepHostReading {
   memoryPressureLine: number
   /** null: it takes no lead */
   leads: HostLeads | null
+  /** the link to a host that takes leads; null: none */
+  link: HostLinkState | null
 }
 
 type Pressure = MachineEntry['usage']['memoryPressure']
@@ -102,7 +105,7 @@ function stepHostEntry(input: {
   issues: readonly string[]
 }): MachineEntry {
   const { host, now, stored, steps } = input
-  const { answer, leads } = host
+  const { answer, leads, link } = host
   const answered = answer?.reading.at ?? null
   const last = [answered, stored].reduce<Date | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null)
   const base = {
@@ -117,6 +120,7 @@ function stepHostEntry(input: {
       seats: leads.seats && [...leads.seats],
       silenceMinutes: leads.silenceMinutes,
       issues: [...input.issues],
+      link: link && { up: link.up, since: link.since.toISOString() },
     },
   }
   const offered = answer?.offer?.offered ?? null

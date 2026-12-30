@@ -18,9 +18,14 @@ export function fakeHostLink(since: Date, answer: (argv: readonly string[]) => P
     state: () => state,
     run: (argv) => act(`run ${argv.join(' ')}`, () => ({ exit: 0, stdout: '', stderr: '', ...answer(argv) })),
     copy: (from, to, direction: HostCopyDirection) => act(`copy ${direction} ${from} ${to}`, () => undefined),
-    addForward: (key, remoteSocket, localSocket) =>
-      act(`addForward ${key}`, () => void forwards.set(key, { remoteSocket, localSocket })),
-    dropForward: (key) => act(`dropForward ${key}`, () => void forwards.delete(key)),
+    addForward: (key, remoteSocket, localSocket) => {
+      forwards.set(key, { remoteSocket, localSocket })
+      return act(`addForward ${key}`, () => undefined)
+    },
+    dropForward: (key) => {
+      forwards.delete(key)
+      return act(`dropForward ${key}`, () => undefined)
+    },
   }
   return {
     link,
