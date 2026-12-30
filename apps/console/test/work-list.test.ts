@@ -131,9 +131,10 @@ describe('the one list of Work', () => {
     const stuck = { ...work, agents: [{ ...agent, stuck: true }] }
     const rows = workItems({ work: stuck, queue, matters: [matter as never], closed: [] }, NOW)
     const number = Number(agent.issue.replace('issue_', ''))
-    expect(rows.filter((row) => row.number === number).map((row) => [row.id, row.stuck])).toEqual([
-      ['matter_need_1', true],
+    expect(rows.filter((row) => row.number === number).map((row) => [row.id, row.stuck, row.detail])).toEqual([
+      ['matter_need_1', true, 'Say yes'],
     ])
+    expect(workSentence(rows, BOTH)).toBe(`${agent.short} is stuck, the rest moves`)
   })
 
   test('keeps the filters of the lists that are gone', () => {

@@ -190,11 +190,16 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
   // what he put first stands first at once, before the factory's next look orders it
   const inLine = [...line.filter((entry) => entry.next), ...line.filter((entry) => !entry.next)]
   const agents = (work?.agents ?? []).toSorted((a, b) => (b.hereMinutes ?? -1) - (a.hereMinutes ?? -1))
-  // a stuck change that asks him stays at the head
-  const stuckAt = new Set(agents.filter((agent) => agent.stuck).map((agent) => numberOf(agent.issue)))
+  // a stuck change that asks him stays at the head, under its own name, with what it asks as its line
+  const stuckAt = new Map(
+    agents.filter((agent) => agent.stuck).map((agent) => [numberOf(agent.issue), agentItem(agent)]),
+  )
   const asked = matters
     .map(matterItem)
-    .map((row) => (row.number !== null && stuckAt.has(row.number) ? { ...row, stuck: true as const } : row))
+    .map((row): WorkItem => {
+      const change = row.number === null ? undefined : stuckAt.get(row.number)
+      return change ? { ...row, stuck: true, title: change.title, detail: row.title } : row
+    })
     .toSorted((a, b) => Number(b.stuck ?? false) - Number(a.stuck ?? false))
   // a change that asks him stands once, where it asks
   const asking = new Set(asked.flatMap((row) => (row.number === null ? [] : [row.number])))
