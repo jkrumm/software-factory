@@ -17,8 +17,9 @@ export interface ProductPlans {
 
 export function plansOfProduct(model: PlanRoadmapModel, product: string): ProductPlans {
   const own = model.entries.filter((entry) => entry.product === product && entry.phase !== 'done')
+  const open = own.filter((entry) => entry.paused !== true)
   return {
-    open: own.filter((entry) => entry.paused !== true),
+    open: movingFirst(open, open),
     paused: own.filter((entry) => entry.paused === true),
     done: model.recent.filter((plan) => plan.product === product),
     later: model.later.filter((plan) => plan.product === product),
@@ -29,6 +30,26 @@ const atWorkIn = (entry: PlanRoadmapEntry): number =>
   entry.steps.filter((step) => step.kind === 'at_work' || step.kind === 'stuck').length
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** 0: steps at work or stuck; 1: a step can start; 2: waits for a date or other work; 3: all built, only the read left. */
+const groupOf = (entry: PlanRoadmapEntry): number => {
+  if (atWorkIn(entry) > 0) return 0
+  if (entry.built >= entry.buildTotal) return 3
+  return entry.steps.some((step) => step.kind === 'can_start') ? 1 : 2
+}
+
+/** A product's open plans, the ones at work first; inside a group the order given stays. No entries yet: that order. */
+export function movingFirst<T extends { plan: string }>(
+  plans: readonly T[],
+  entries: readonly PlanRoadmapEntry[] | undefined,
+): T[] {
+  const places = new Map(entries?.map((entry) => [entry.plan, { group: groupOf(entry), atWork: atWorkIn(entry) }]))
+  return plans.toSorted((a, b) => {
+    const one = places.get(a.plan)
+    const other = places.get(b.plan)
+    return (one?.group ?? 2) - (other?.group ?? 2) || (other?.atWork ?? 0) - (one?.atWork ?? 0)
+  })
+}
 
 /** The sentence over the tab and the facts under it. */
 export function plansHead({ open, paused, done }: ProductPlans): { sentence: string; facts: string[] } {
