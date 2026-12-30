@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock old-bundle shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -16,6 +16,7 @@ help:
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
 	@echo "make e2e-walks  the screen walks no pull request runs (tests/e2e/wide: the other widths and themes), one at a time (nightly on master)"
 	@echo "make e2e-clock  the browser files that read the clock, run in the time zones where it is now 00, 06 and 23 o'clock (nightly on master, not per pull request)"
+	@echo "make old-bundle  the Console of an older commit (BASE=<commit>, by default the newest at least 24 hours old) on today's server: fails when its open Overview reads more than 60 times in a minute, shows the error page or misses new Errands in its count (tests/e2e/old-bundle.ts)"
 	@echo "make shot  the design round's basalt-ui shot over one seeded world at 390, 1024, 1280 and 1800 wide plus the manifest's named states (apps/console/.shots/seeded; SHOT_ROUTES=\"/ /work\" walks those alone, a bare run / and every named state); basalt-ui shot detect --out .shots/seeded in apps/console lists what moves between each pair"
 	@echo "make words  the words a person reads in the main area of each place at 1800x1200 over one seeded world (tests/e2e/words.ts; WORDS_ROUTES=\"/ /work\", default the five places)"
 	@echo "make demo    one Issue from filed to verified on fakes (no agw, terminal host or account; needs Bun, git and a local Postgres install): builds the Console, runs the real server on a private Postgres, prints each step and the Console address, stays up until interrupted (DEMO_ONCE=1 exits 0 once the Issue has closed done)"
@@ -275,6 +276,18 @@ e2e-clock:
 	  echo "==> e2e at $$h o'clock (TZ=$$zone)"; \
 	  TZ="$$zone" $(MAKE) --no-print-directory e2e E2E_FILES='$(E2E_CLOCK_FILES)' || exit 1; \
 	done
+
+# A page stays open while the server moves on: the Console of an older commit on today's server (tests/e2e/old-bundle.ts).
+# The old commit is built in a temporary folder with its own locked dependencies; the folder goes with the recipe.
+old-bundle:
+	@base=$$(if [ -n '$(BASE)' ]; then git rev-parse --verify --quiet '$(BASE)^{commit}'; else git rev-list -1 --before='24 hours ago' HEAD; fi); \
+	  [ -n "$$base" ] || { echo "old-bundle: no commit for BASE=$(BASE) (a shallow clone holds none a day old)" >&2; exit 1; }; \
+	  old=$$(mktemp -d) && trap 'rm -rf "$$old"' EXIT INT TERM && \
+	  echo "==> the Console of $$(git log -1 --format='%h, %ci, %s' $$base)" && \
+	  git archive $$base | tar -x -C "$$old" && \
+	  (cd "$$old" && bun install --frozen-lockfile && bun run --cwd apps/console build) && \
+	  bun run --cwd apps/console build && $(MAKE) --no-print-directory marks-bar && \
+	  $(SLOT) bun tests/e2e/old-bundle.ts "$$old/apps/console/dist"
 
 # The design round's shots over one seeded world (tests/e2e/shot.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
 shot:
