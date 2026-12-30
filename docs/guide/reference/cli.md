@@ -189,6 +189,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory lead changes <id>` | what a lead's worktree has changed since its branch left the default branch, texts too |
+| `factory lead check-room --host <name>` | run every probe of config/lead-parity.json in a container started as a lead’s on the host, one line each (exit 1: a red one); the result is stored for the host and kit, and a host whose newest kit is red or unchecked gets no new lead; minutes |
 | `factory lead get <id>` | the current attempt's lead and its session state |
 | `factory lead live <id>` | what a lead said and did last |
 | `factory lead screen <id>` | what the terminal of a lead (lead-&lt;n>-&lt;attempt>) or a chat's agent (thread-&lt;n>) shows now |
