@@ -413,7 +413,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     notice: syncNotice,
   },
   'issue.show': {
-    rules: ["The id is the number or issue_<n>, never a plan row's key or a session key."],
+    rules: [
+      "The id is the number or issue_<n>, never a plan row's key or a session key.",
+      'Several ids (`1 2 3` or `1,2,3`, up to 30) read the Issues in one request.',
+    ],
     help: "`edges.after` lists what the Issue waits on and `edges.before` the open Issues that wait on it: stored `after` edges (`via: edge`, what `factory issue replan` edits) and a lead's own dependency wait (`via: wait`). `factory read chain --issue <id> --format plain` shows the whole chain around it. `errands` lists the Issue's Errands with `lastCheckedAt`, the check's `checkNote` and `nextCheckAt` (the desk pass runs the check then at the latest; `factory errand check <id>` runs it now). The id is the number or `issue_<number>`, never a plan row's key (`ren-...`) or a session key: `factory plan show <project>` maps a row to its Issue, and any other text answers 400 (`invalid_request`). A number no Issue has answers 404 (`not_found`); `factory issue list --state all` lists the Issues to pick from.",
     plain: issueShowPlain,
   },

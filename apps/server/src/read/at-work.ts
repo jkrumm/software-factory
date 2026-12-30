@@ -32,6 +32,7 @@ import {
 } from './issue-spans.ts'
 import { readProductRows } from './product-rows.ts'
 import { type OpenStep, sayLine, stationWords } from './say.ts'
+import { lastSentences } from './sentences.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { percentile } from './stats.ts'
 import { REDACTED_TITLE } from './work.ts'
@@ -169,16 +170,7 @@ async function readRows(tx: SQL) {
     const last = attempts.map((row) => AttemptRow.parse(row)).findLast((a) => a.issue_id === id)
     return last ? [leadKeyOf(id, last.attempt)] : []
   })
-  const said: unknown[] =
-    sessions.length === 0
-      ? []
-      : await tx`
-          SELECT s.session, x.text, x.from_at AS at FROM unnest(${tx.array(sessions, 'TEXT')}) AS s(session)
-          CROSS JOIN LATERAL (
-            SELECT text, from_at FROM factory.session_story
-            -- n + 0 keeps the planner on (session, n): in order of n alone it walks the whole table backwards by its key
-            WHERE session = s.session AND kind = 'sentence' AND text IS NOT NULL ORDER BY n + 0 DESC LIMIT 1
-          ) x`
+  const said = await lastSentences(tx, sessions)
   const cursors: unknown[] =
     sessions.length === 0
       ? []

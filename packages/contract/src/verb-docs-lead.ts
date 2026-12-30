@@ -474,8 +474,8 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'issue show': {
     task: 'read',
-    line: 'one Issue, its timeline, asks and Errands',
-    example: 'factory issue show 5128 --format plain',
+    line: 'Issues: timeline, asks, Errands',
+    example: 'factory issue show 5128 5101 --format plain',
     index: ['agent', 'owner', 'orchestrator', 'hermes', 'read'],
   },
   'issue withdraw': {

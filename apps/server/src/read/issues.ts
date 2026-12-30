@@ -15,7 +15,6 @@ import {
   type ReadIssueCard,
   type ReadGateLine,
   type ReadIssueDetail,
-  type ReadSessionCard,
   type ReadTimelineLine,
 } from '@software-factory/contract'
 import { basename } from 'node:path'
@@ -24,13 +23,13 @@ import type { IssueId } from '../kernel/ids.ts'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { currentSheet, type SheetRecord } from '../kernel/sheet.ts'
 import { filedByOf } from './filing-agent.ts'
-import { loadArtifacts, loadNotes, loadShipping, loadTriage } from './issue-history.ts'
+import { artifactsOfIssues, byIssue, notesOfIssues, shippingOfIssues, triageOfIssues } from './issue-history.ts'
 import { shipShown } from './ship-shown.ts'
 import { shownOf } from './shipped.ts'
-import { loadAtOwner } from './at-owner.ts'
+import { atOwnerOfIssues } from './at-owner.ts'
 import { questionsOfIssues } from './questions.ts'
 import type { StoredWait } from './stored-wait.ts'
-import { orderedByOfIssue } from './ordered-by.ts'
+import { orderedByOfIssues } from './ordered-by.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import { describeEvent, startFaultSentence, stateSentence } from './describe.ts'
 import type { QueueReasons } from './flow.ts'
@@ -168,9 +167,12 @@ async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
   return rows
 }
 
-async function rowOf(sql: SQL, id: string): Promise<IssueRow | undefined> {
-  const rows: IssueRow[] = await sql`SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE i.id = ${id}`
-  return rows[0]
+/** The rows of the Issues asked, in the order asked; an id with no Issue has none. */
+async function rowsOf(sql: SQL, ids: readonly string[]): Promise<IssueRow[]> {
+  const rows: IssueRow[] = await sql`
+    SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE i.id IN ${sql([...ids])}`
+  const found = new Map(rows.map((row) => [row.id, row]))
+  return ids.flatMap((id) => found.get(id) ?? [])
 }
 
 /** Reads why each queued Issue stays queued; null when it cannot. */
@@ -365,6 +367,8 @@ async function build(
   queueOf: QueueOf | undefined,
   /** the read token asks: a ref names nothing of a work repo */
   redact: boolean,
+  /** the window share is a slower view: an Issue's page reads it, a list does not */
+  points = rows.length === 1,
 ): Promise<Cards> {
   const ids = rows.map((row) => row.id)
   // the queue order reads the host, so it is asked only when a queued card is in the page
@@ -382,8 +386,7 @@ async function build(
     loadExtras(deps.sql, ids),
     readLeadSeats(deps.sql, ids, deps.seatTable),
   ])
-  // the window share is a slower view: one Issue's page reads it, a list does not
-  const derived = await deriveLeads(deps, { attempts, briefs, quota, points: rows.length === 1 })
+  const derived = await deriveLeads(deps, { attempts, briefs, quota, points })
   const leads = new Map<string, LeadSession[]>()
   for (const lead of derived.leads) {
     const list = leads.get(lead.card.issueRef ?? '') ?? []
@@ -421,6 +424,7 @@ export async function listCards(
 }
 
 interface DecisionRow {
+  issue_id: string
   id: string
   recommendation: string
   checked: string
@@ -442,18 +446,38 @@ interface DecisionRow {
  * the open Issues that wait on it.
  */
 export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['edges']> {
-  const stored: { other: string; open: boolean; satisfied: boolean; held: boolean; side: 'after' | 'before' }[] =
-    await sql`
-    SELECT e.after_issue AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
+  return (await edgesOfIssues(sql, [id])).get(id) ?? { after: [], before: [] }
+}
+
+interface StoredEdge {
+  self: string
+  other: string
+  open: boolean
+  satisfied: boolean
+  held: boolean
+  side: 'after' | 'before'
+}
+interface DependencyWait {
+  id: string
+  after: unknown
+}
+
+const afterOf = (wait: DependencyWait | undefined): string[] =>
+  Array.isArray(wait?.after) ? wait.after.filter((v): v is string => typeof v === 'string') : []
+
+async function edgesOfIssues(sql: SQL, ids: readonly string[]): Promise<Map<string, ReadIssueDetail['edges']>> {
+  const asked = [...ids]
+  const stored: StoredEdge[] = await sql`
+    SELECT e.issue_id AS self, e.after_issue AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
       (e.held_at IS NOT NULL AND e.satisfied_at IS NULL) AS held, 'after' AS side
     FROM factory.planning_edges e JOIN factory.issues o ON o.id = e.after_issue
-    WHERE e.issue_id = ${id} AND e.kind IN ('after', 'needs')
+    WHERE e.issue_id IN ${sql(asked)} AND e.kind IN ('after', 'needs')
     UNION ALL
-    SELECT e.issue_id AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
+    SELECT e.after_issue AS self, e.issue_id AS other, (o.state <> 'closed') AS open, (e.satisfied_at IS NOT NULL) AS satisfied,
       (e.held_at IS NOT NULL AND e.satisfied_at IS NULL) AS held, 'before' AS side
     FROM factory.planning_edges e JOIN factory.issues o ON o.id = e.issue_id AND o.state <> 'closed'
-    WHERE e.after_issue = ${id} AND e.kind IN ('after', 'needs')`
-  const waits: { id: string; after: unknown }[] = await sql`
+    WHERE e.after_issue IN ${sql(asked)} AND e.kind IN ('after', 'needs')`
+  const waits: DependencyWait[] = await sql`
     SELECT i.id, e.wait->'after' AS after
     FROM factory.issues i
     JOIN LATERAL (
@@ -461,15 +485,41 @@ export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['
       WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
     ) e ON true
     WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'
-      AND (i.id = ${id} OR e.wait->'after' @> ${JSON.stringify([id])}::text::jsonb)`
+      AND (i.id IN ${sql(asked)} OR e.wait->'after' ?| ${sql.array(asked, 'TEXT')})`
   const states = new Map<string, boolean>()
-  const afterIds = waits.find((wait) => wait.id === id)?.after
-  const own = Array.isArray(afterIds) ? afterIds.filter((v): v is string => typeof v === 'string') : []
-  if (own.length > 0) {
+  const waitedOn = [...new Set(waits.filter((wait) => ids.includes(wait.id)).flatMap(afterOf))]
+  if (waitedOn.length > 0) {
     const rows: { id: string; state: string }[] =
-      await sql`SELECT id, state FROM factory.issues WHERE id IN ${sql(own)}`
+      await sql`SELECT id, state FROM factory.issues WHERE id IN ${sql(waitedOn)}`
     for (const row of rows) states.set(row.id, row.state !== 'closed')
   }
+  const storedOf = byIssue(ids, stored, (edge) => edge.self)
+  return new Map(
+    ids.map((id) => [
+      id,
+      edgesAt({
+        own: afterOf(waits.find((wait) => wait.id === id)),
+        stored: storedOf.get(id) ?? [],
+        dependents: waits.filter((wait) => wait.id !== id && afterOf(wait).includes(id)).map((wait) => wait.id),
+        states,
+      }),
+    ]),
+  )
+}
+
+function edgesAt({
+  own,
+  stored,
+  dependents,
+  states,
+}: {
+  /** what the Issue's own dependency wait names */
+  own: readonly string[]
+  stored: readonly StoredEdge[]
+  /** the Issues whose dependency wait names this one */
+  dependents: readonly string[]
+  states: ReadonlyMap<string, boolean>
+}): ReadIssueDetail['edges'] {
   const line = (
     issue: string,
     via: 'edge' | 'wait',
@@ -484,7 +534,7 @@ export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['
     held,
   })
   // a lead's wait has an edge of its own (`recordDeferral`): the pair is shown once, as the wait
-  const waiting = new Set(waits.filter((wait) => wait.id !== id).map((wait) => wait.id))
+  const waiting = new Set(dependents)
   const after = [
     ...stored
       .filter((e) => e.side === 'after' && !own.includes(e.other))
@@ -495,13 +545,14 @@ export async function loadEdges(sql: SQL, id: string): Promise<ReadIssueDetail['
     ...stored
       .filter((e) => e.side === 'before' && !waiting.has(e.other))
       .map((e) => line(e.other, 'edge', true, e.satisfied, e.held)),
-    ...waits.filter((wait) => wait.id !== id).map((wait) => line(wait.id, 'wait', true, false)),
+    ...dependents.map((issue) => line(issue, 'wait', true, false)),
   ]
   const order = (a: ReadEdgeLine, b: ReadEdgeLine) => issueNumberOf(a.issue) - issueNumberOf(b.issue)
   return { after: after.sort(order), before: before.sort(order) }
 }
 
 interface ErrandRow {
+  issue_id: string
   id: string
   summary: string
   raised_at: Date
@@ -520,13 +571,18 @@ interface ErrandRow {
  * pass at the latest (the owner's return, or `factory errand check`, runs it sooner), at once when that is already past.
  */
 export async function loadErrands(sql: SQL, id: string, now: Date): Promise<ReadErrandLine[]> {
+  return (await errandsOfIssues(sql, [id], now)).get(id) ?? []
+}
+
+async function errandsOfIssues(sql: SQL, ids: readonly string[], now: Date): Promise<Map<string, ReadErrandLine[]>> {
   const rows: ErrandRow[] = await sql`
-    SELECT id, summary, raised_at, done_at, closed_kind, answered, reached_owner_at, check_command, done_when, check_at, check_note
-    FROM factory.errands WHERE issue_id = ${id} ORDER BY raised_at, id`
-  if (rows.length === 0) return []
+    SELECT issue_id, id, summary, raised_at, done_at, closed_kind, answered, reached_owner_at, check_command, done_when,
+      check_at, check_note
+    FROM factory.errands WHERE issue_id IN ${sql([...ids])} ORDER BY raised_at, id`
+  if (rows.length === 0) return byIssue<ReadErrandLine>(ids, [], () => '')
   const [pass]: { at: Date }[] = await sql`SELECT at FROM factory.desk_pass`
   const next = new Date(Math.max(now.getTime(), (pass?.at.getTime() ?? 0) + DESK_EVERY_MS))
-  return rows.map((row) => ({
+  const lineOf = (row: ErrandRow): ReadErrandLine => ({
     id: row.id,
     summary: row.summary,
     state: row.done_at ? 'closed' : 'open',
@@ -539,23 +595,27 @@ export async function loadErrands(sql: SQL, id: string, now: Date): Promise<Read
     lastCheckedAt: row.check_at?.toISOString() ?? null,
     checkNote: row.check_note,
     nextCheckAt: !row.done_at && (row.done_when ?? row.check_command) !== null ? next.toISOString() : null,
-  }))
+  })
+  return new Map([...byIssue(ids, rows, (row) => row.issue_id)].map(([id, own]) => [id, own.map(lineOf)]))
 }
 
-async function loadOwnerGates(sql: SQL, id: string): Promise<ReadGateLine[]> {
-  const rows: {
-    id: string | number | bigint
-    ref: string
-    default_answer: string | null
-    due: Date | null
-    outcome: string | null
-    answered_by: string | null
-    answered_at: Date | null
-    note: string | null
-  }[] = await sql`
-    SELECT id, ref, default_answer, due, outcome, answered_by, answered_at, note FROM factory.planning_gates
-    WHERE issue_id = ${id} AND kind = 'owner' ORDER BY created_at, id`
-  return rows.map((row) => ({
+interface GateRow {
+  issue_id: string
+  id: string | number | bigint
+  ref: string
+  default_answer: string | null
+  due: Date | null
+  outcome: string | null
+  answered_by: string | null
+  answered_at: Date | null
+  note: string | null
+}
+
+async function gatesOfIssues(sql: SQL, ids: readonly string[]): Promise<Map<string, ReadGateLine[]>> {
+  const rows: GateRow[] = await sql`
+    SELECT issue_id, id, ref, default_answer, due, outcome, answered_by, answered_at, note FROM factory.planning_gates
+    WHERE issue_id IN ${sql([...ids])} AND kind = 'owner' ORDER BY created_at, id`
+  const lineOf = (row: GateRow): ReadGateLine => ({
     id: `gate_${row.id}`,
     question: row.ref,
     default: row.default_answer,
@@ -564,48 +624,132 @@ async function loadOwnerGates(sql: SQL, id: string): Promise<ReadGateLine[]> {
     answeredBy: row.answered_by,
     answeredAt: row.answered_at?.toISOString() ?? null,
     note: row.note,
-  }))
+  })
+  return new Map([...byIssue(ids, rows, (row) => row.issue_id)].map(([id, own]) => [id, own.map(lineOf)]))
+}
+
+interface DetailInput {
+  quota: ReadonlyMap<string, ReadAccountQuota>
+  queue?: QueueOf
+  redact?: boolean
 }
 
 /** `GET /v1/issues/:id`: the card with its timeline, evidence, asks and sessions; undefined for no such Issue. */
 export async function issueDetail(
   deps: SessionDeps,
-  input: { id: string; quota: ReadonlyMap<string, ReadAccountQuota>; queue?: QueueOf; redact?: boolean },
+  { id, ...input }: DetailInput & { id: string },
 ): Promise<ReadIssueDetail | undefined> {
+  return (await issueDetails(deps, { ...input, ids: [id] })).get(id)
+}
+
+/** `issueDetail` of several Issues with the queries of one: each reads all the ids at once. An id with no Issue has no entry. */
+export async function issueDetails(
+  deps: SessionDeps,
+  input: DetailInput & { ids: readonly string[] },
+): Promise<Map<string, ReadIssueDetail>> {
   const { sql } = deps
-  const row = await rowOf(sql, input.id)
-  if (!row) return undefined
-  const { cards, leads } = await build(deps, [row], input.quota, input.queue, input.redact === true)
-  const card = cards[0]
-  if (!card) return undefined
-  const events: SheetRecord[] = await sql`
-    SELECT at, kind, payload, actor, version, key FROM factory.issue_events
-    WHERE issue_id = ${row.id} AND result = 'applied' ORDER BY version`
-  const timeline: ReadTimelineLine[] = events.map((event) => {
+  const rows = await rowsOf(sql, input.ids)
+  if (rows.length === 0) return new Map()
+  const ids = rows.map((row) => row.id)
+  const { cards, leads } = await build(deps, rows, input.quota, input.queue, input.redact === true, true)
+  const events: (SheetRecord & { issue_id: string })[] = await sql`
+    SELECT issue_id, at, kind, payload, actor, version, key FROM factory.issue_events
+    WHERE issue_id IN ${sql(ids)} AND result = 'applied' ORDER BY issue_id, version`
+  const proof: { issue_id: string; kind: string; at: Date; payload: unknown }[] = await sql`
+    SELECT issue_id, kind, at, payload FROM factory.quality_evidence WHERE issue_id IN ${sql(ids)} ORDER BY at`
+  const decisions: DecisionRow[] = await sql`
+    SELECT d.issue_id, d.id, d.recommendation, d.checked, d.settled_by, d.answered_at, d.withdrawn_at, d.question, d.options,
+      d.no_answer, d.holding_answer AS answer, d.asked_at, p.words AS under_words, p.given_at AS under_given
+    FROM factory.decisions d
+    -- the standing word it was settled under; its source begins with the word's id
+    LEFT JOIN factory.permissions p ON d.settled_by = 'permission' AND p.id = split_part(d.source, ' ', 1)
+    WHERE d.issue_id IN ${sql(ids)} ORDER BY d.asked_at`
+  const [triage, notes, artifacts, shipping] = await Promise.all([
+    triageOfIssues(sql, ids),
+    notesOfIssues(sql, ids),
+    artifactsOfIssues(sql, ids),
+    shippingOfIssues(sql, ids),
+  ])
+  const gates = await gatesOfIssues(sql, ids)
+  const orderedBy = await orderedByOfIssues(sql, rows)
+  const errands = await errandsOfIssues(sql, ids, deps.clock.now())
+  const edges = await edgesOfIssues(sql, ids)
+  const atOwner = await atOwnerOfIssues(sql, ids)
+  const questions = await questionsOfIssues(sql, ids)
+  const eventsOf = byIssue(ids, events, (event) => event.issue_id)
+  const proofOf = byIssue(ids, proof, (line) => line.issue_id)
+  const decisionsOf = byIssue(ids, decisions, (decision) => decision.issue_id)
+  const details = await Promise.all(
+    rows.map(async (row, index): Promise<[string, ReadIssueDetail] | null> => {
+      const card = cards[index]
+      if (!card) return null
+      const own = eventsOf.get(row.id) ?? []
+      const { facts } = currentSheet(own).sheet
+      const ownerGates = gates.get(row.id) ?? []
+      const started = own.findLast((event) => event.kind === 'lead_started')
+      const ranOn = isRecord(started?.payload) ? seatOf(started.payload.seat) : null
+      const filer = Filer.safeParse(row.filed?.filer)
+      const ship = own.findLast((event) => event.kind === 'shipped')
+      const detail: ReadIssueDetail = {
+        ...card,
+        ...(facts.length > 0 ? { facts } : {}),
+        why: whyOf(facts),
+        filer: filer.success ? filer.data : null,
+        plan: row.plan,
+        orderedBy: orderedBy.get(row.id) ?? null,
+        ranOn: ranOn && {
+          tier: ranOn.tier,
+          effort: ranOn.effort,
+          role: ranOn.role,
+          program:
+            isRecord(started?.payload) && isRecord(started.payload.seat)
+              ? (text(started.payload.seat.program) ?? DEFAULT_PROGRAM)
+              : DEFAULT_PROGRAM,
+        },
+        triage: triage.get(row.id) ?? [],
+        notes: notes.get(row.id) ?? [],
+        timeline: timelineOf(row.id, own),
+        evidence: evidenceOf(proofOf.get(row.id) ?? []),
+        asks: asksOf(decisionsOf.get(row.id) ?? []),
+        artifacts: artifacts.get(row.id) ?? [],
+        shipping: shipping.get(row.id) ?? [],
+        shown: ship ? await shipShown(ship.payload, deps.keptPicture) : null,
+        errands: errands.get(row.id) ?? [],
+        sessions: (leads.get(row.id) ?? []).map((lead) => lead.card),
+        edges: edges.get(row.id) ?? { after: [], before: [] },
+        atOwner: {
+          ...(atOwner.get(row.id) ?? { decisions: [], review: null }),
+          questions: questions.filter((question) => question.issue === row.id),
+        },
+        ...(ownerGates.length > 0 ? { ownerGates } : {}),
+      }
+      return [row.id, detail]
+    }),
+  )
+  return new Map(details.flatMap((entry) => (entry ? [entry] : [])))
+}
+
+const timelineOf = (id: string, events: readonly SheetRecord[]): ReadTimelineLine[] =>
+  events.map((event) => {
     const attempt = isRecord(event.payload) ? event.payload.attempt : undefined
     return {
       at: event.at.toISOString(),
       kind: event.kind,
       text: describeEvent(event.kind, event.payload, event.actor),
-      session: typeof attempt === 'number' ? leadKeyOf(row.id, attempt) : null,
+      session: typeof attempt === 'number' ? leadKeyOf(id, attempt) : null,
     }
   })
-  const proof: { kind: string; at: Date; payload: unknown }[] = await sql`
-    SELECT kind, at, payload FROM factory.quality_evidence WHERE issue_id = ${row.id} ORDER BY at`
-  const evidence: ReadEvidenceLine[] = proof.map((line) => ({
+
+const evidenceOf = (proof: readonly { kind: string; at: Date; payload: unknown }[]): ReadEvidenceLine[] =>
+  proof.map((line) => ({
     kind: line.kind,
     link: null,
     note: isRecord(line.payload) ? (text(line.payload.note) ?? text(line.payload.summary)) : null,
     at: line.at.toISOString(),
   }))
-  const decisions: DecisionRow[] = await sql`
-    SELECT d.id, d.recommendation, d.checked, d.settled_by, d.answered_at, d.withdrawn_at, d.question, d.options, d.no_answer,
-      d.holding_answer AS answer, d.asked_at, p.words AS under_words, p.given_at AS under_given
-    FROM factory.decisions d
-    -- the standing word it was settled under; its source begins with the word's id
-    LEFT JOIN factory.permissions p ON d.settled_by = 'permission' AND p.id = split_part(d.source, ' ', 1)
-    WHERE d.issue_id = ${row.id} ORDER BY d.asked_at`
-  const asks: ReadAskLine[] = decisions.map((d) => ({
+
+const asksOf = (decisions: readonly DecisionRow[]): ReadAskLine[] =>
+  decisions.map((d) => ({
     id: d.id,
     recommendation: d.recommendation,
     checked: d.checked,
@@ -623,49 +767,3 @@ export async function issueDetail(
       ? { under: { given: d.under_given.toISOString(), words: d.under_words } }
       : {}),
   }))
-  const sessions: ReadSessionCard[] = (leads.get(row.id) ?? []).map((lead) => lead.card)
-  const [triage, notes, artifacts, shipping] = await Promise.all([
-    loadTriage(sql, row.id),
-    loadNotes(sql, row.id),
-    loadArtifacts(sql, row.id),
-    loadShipping(sql, row.id),
-  ])
-  const ownerGates = await loadOwnerGates(sql, row.id)
-  const orderedBy = await orderedByOfIssue(sql, { id: row.id, plan: row.plan })
-  const { facts } = currentSheet(events).sheet
-  const started = events.findLast((event) => event.kind === 'lead_started')
-  const ranOn = isRecord(started?.payload) ? seatOf(started.payload.seat) : null
-  const filer = Filer.safeParse(row.filed?.filer)
-  const ship = events.findLast((event) => event.kind === 'shipped')
-  const shown = ship ? await shipShown(ship.payload, deps.keptPicture) : null
-  return {
-    ...card,
-    ...(facts.length > 0 ? { facts } : {}),
-    why: whyOf(facts),
-    filer: filer.success ? filer.data : null,
-    plan: row.plan,
-    orderedBy,
-    ranOn: ranOn && {
-      tier: ranOn.tier,
-      effort: ranOn.effort,
-      role: ranOn.role,
-      program:
-        isRecord(started?.payload) && isRecord(started.payload.seat)
-          ? (text(started.payload.seat.program) ?? DEFAULT_PROGRAM)
-          : DEFAULT_PROGRAM,
-    },
-    triage,
-    notes,
-    timeline,
-    evidence,
-    asks,
-    artifacts,
-    shipping,
-    shown,
-    errands: await loadErrands(sql, row.id, deps.clock.now()),
-    sessions,
-    edges: await loadEdges(sql, row.id),
-    atOwner: { ...(await loadAtOwner(sql, row.id)), questions: await questionsOfIssues(sql, [row.id]) },
-    ...(ownerGates.length > 0 ? { ownerGates } : {}),
-  }
-}

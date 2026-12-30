@@ -6,17 +6,20 @@ import {
   type ReadHealthLine,
   type ReadIssueCard,
   type ReadIssueDetail,
+  type ReadIssueSet,
   type ReadOverview,
   type ReadSessionCard,
   type ReadUptime,
   workCountsOf,
   type StreamAsk,
 } from '@software-factory/contract'
+import type { SQL } from 'bun'
+import * as z from 'zod'
 import { readAccounts } from './accounts.ts'
 import { readAsks } from './asks.ts'
 import { stoppingSql } from './bounded.ts'
 import { countYours } from './needs.ts'
-import { DEFAULT_LIMIT, issueDetail, type IssueScope, listCards, MAX_LIMIT } from './issues.ts'
+import { DEFAULT_LIMIT, issueDetail, issueDetails, type IssueScope, listCards, MAX_LIMIT } from './issues.ts'
 import type { QueueReasons } from './flow.ts'
 import { type LineSources, readHealthLines } from './lines.ts'
 import { redactHealth, redactIssueCard, redactIssueDetail, redactOverview, redactSessionCard } from './surface.ts'
@@ -25,6 +28,8 @@ import type { AtWorkFeed } from './at-work-push.ts'
 import type { NowFeed } from './now-push.ts'
 import { follow, resolveCursor, type StreamEvent } from './stream.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
+import { sayLine } from './say.ts'
+import { lastSentences } from './sentences.ts'
 
 export interface ReadDeps extends SessionDeps, LineSources {
   /** how often the change stream looks for news */
@@ -60,6 +65,8 @@ export interface ReadApi {
   ): Promise<ReadIssueCard[]>
   /** `issue_12` or `12`; null when there is no such Issue or the text is no Issue; `signal` aborted, no further query is sent */
   issue(input: Surface & { id: string; signal?: AbortSignal }): Promise<ReadIssueDetail | null>
+  /** several Issues in the order asked (`issue_<n>`), each with its running lead's last sentence; `signal` as of `issue` */
+  issueSet(input: Surface & { ids: readonly string[]; signal?: AbortSignal }): Promise<ReadIssueSet>
   sessions(
     input: Surface & { issue?: string; role?: string; live?: boolean; limit?: number; before?: Date },
   ): Promise<SessionPage | null>
@@ -75,6 +82,19 @@ export interface ReadApi {
     atWork?: AtWorkFeed
     now?: NowFeed
   }): Promise<AsyncGenerator<StreamEvent>>
+}
+
+const Sentence = z.object({ session: z.string(), text: z.string(), at: z.coerce.date() })
+
+/** Each session's last sentence as its one line; a session that said nothing has no entry. */
+async function saidOf(sql: SQL, sessions: readonly string[]): Promise<Map<string, { words: string; at: string }>> {
+  const rows = (await lastSentences(sql, sessions)).map((row) => Sentence.parse(row))
+  return new Map(
+    rows.flatMap((row) => {
+      const words = sayLine(row.text)
+      return words === null ? [] : [[row.session, { words, at: row.at.toISOString() }] as const]
+    }),
+  )
 }
 
 export function createReader(deps: ReadDeps): ReadApi {
@@ -196,6 +216,27 @@ export function createReader(deps: ReadDeps): ReadApi {
       const detail = await issueDetail(own, { id: ref, quota: await quotaOf(own.sql), queue: queueOf, redact })
       if (!detail) return null
       return redact ? redactIssueDetail(detail) : detail
+    },
+
+    async issueSet({ redact, ids, signal }) {
+      const own = signal ? { ...deps, sql: stoppingSql(sql, signal) } : deps
+      const found = await issueDetails(own, { ids, quota: await quotaOf(own.sql), queue: queueOf, redact })
+      const said = await saidOf(
+        own.sql,
+        // a work repo's words are not the read token's; `visible` is the card's work flag
+        [...found.values()].flatMap((detail) => (detail.lead && !(redact && detail.visible) ? [detail.lead] : [])),
+      )
+      return {
+        at: clock.now().toISOString(),
+        issues: ids.map((id) => {
+          const detail = found.get(id)
+          return {
+            id,
+            issue: detail ? (redact ? redactIssueDetail(detail) : detail) : null,
+            said: (detail?.lead && said.get(detail.lead)) || null,
+          }
+        }),
+      }
     },
 
     async session({ redact, id }) {

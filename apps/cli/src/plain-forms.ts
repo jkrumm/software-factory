@@ -62,6 +62,7 @@ import type {
   ProjectView,
   ReadIssueCards,
   ReadIssueDetail,
+  ReadIssueSet,
   SeatsModel,
   SeatTierShare,
   ShipAnswer,
@@ -366,7 +367,17 @@ function shipOf(issue: ReadIssueDetail): string | null {
  * five timeline events, newest first; `ship:` the accepted ship; `more:` names what stays in the JSON.
  */
 export function issueShowPlain(data: unknown): string {
-  const issue = data as ReadIssueDetail
+  return issueText(data as ReadIssueDetail, null)
+}
+
+/** `issue show` of several Issues, or of one with its lead's last sentence: each as above, a blank line between. */
+export function issueSetPlain(data: ReadIssueSet): string {
+  return data.issues
+    .map((entry) => (entry.issue ? issueText(entry.issue, entry.said) : `${entry.id}: not found`))
+    .join('\n\n')
+}
+
+function issueText(issue: ReadIssueDetail, said: ReadIssueSet['issues'][number]['said']): string {
   const seat = issue.leadSeat ? `${issue.leadSeat.tier} ${issue.leadSeat.effort} (${issue.leadSeat.role})` : '-'
   const lines = [
     [
@@ -384,6 +395,7 @@ export function issueShowPlain(data: unknown): string {
   }
   const waits = waitsOf(issue)
   if (waits) lines.push(`waits:\t${waits}`)
+  if (said) lines.push(`said:\t${cut(said.words)} (${whenWords(said.at)})`)
   for (const ask of issue.asks) if (ask.status === 'open') lines.push(`ask:\t${ask.id}\t${cut(ask.question)}`)
   for (const gate of issue.ownerGates ?? []) {
     const by = gate.by === null ? 'no date' : `by ${whenWords(gate.by)}`

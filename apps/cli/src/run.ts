@@ -42,6 +42,7 @@ import { queueNextVerb } from './queue-next.ts'
 import { queueLendVerb, queuePlacesVerb } from './queue-places.ts'
 import { retroVerb } from './retro.ts'
 import { extensionOf, type FlagValue, type Io, type Operation, runOperation } from './operation.ts'
+import { issueShowVerb } from './issue-show.ts'
 import { type Format, render } from './output.ts'
 import { retiredHint } from './retired.ts'
 import { DEFAULT_ROLES_FILE, loadRoleTable } from './roles.ts'
@@ -796,7 +797,8 @@ async function dispatch(argv: string[], io: Io, operations: readonly Operation[]
       }
       const given = parsed.values.format
       const format = formatOf(typeof given === 'string' ? given : undefined)
-      await runOperation(
+      const verb = op.operationId === 'issue.show' ? issueShowVerb : runOperation
+      await verb(
         op,
         {
           args: parsed.positionals.slice(2),

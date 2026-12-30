@@ -17,12 +17,20 @@ import { leadKeyOf } from './sessions.ts'
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
+/** The rows of each Issue asked, in the query's order; an Issue with none has an empty list. */
+export function byIssue<T>(ids: readonly string[], rows: readonly T[], issueOf: (row: T) => string): Map<string, T[]> {
+  const found = new Map<string, T[]>(ids.map((id) => [id, []]))
+  for (const row of rows) found.get(issueOf(row))?.push(row)
+  return found
+}
+
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 
 /** The signals routed to the Issue, oldest first: the first filed it, the rest amended it. */
-export async function loadTriage(sql: SQL, issue: string): Promise<ReadTriageLine[]> {
+export async function triageOfIssues(sql: SQL, ids: readonly string[]): Promise<Map<string, ReadTriageLine[]>> {
   const rows: {
+    issue_id: string
     received_at: Date
     state: ReadTriageLine['outcome']
     title: string
@@ -33,9 +41,9 @@ export async function loadTriage(sql: SQL, issue: string): Promise<ReadTriageLin
     kind: string
     link: string | null
   }[] = await sql`
-    SELECT received_at, state, title, text, origin, trust, source, kind, link FROM factory.intake_signals
-    WHERE issue_id = ${issue} ORDER BY received_at, id`
-  return rows.map((r) => ({
+    SELECT issue_id, received_at, state, title, text, origin, trust, source, kind, link FROM factory.intake_signals
+    WHERE issue_id IN ${sql([...ids])} ORDER BY received_at, id`
+  const lineOf = (r: (typeof rows)[number]): ReadTriageLine => ({
     at: r.received_at.toISOString(),
     outcome: r.state,
     title: r.title,
@@ -45,7 +53,8 @@ export async function loadTriage(sql: SQL, issue: string): Promise<ReadTriageLin
     source: r.source,
     kind: r.kind,
     link: r.link,
-  }))
+  })
+  return new Map([...byIssue(ids, rows, (r) => r.issue_id)].map(([id, own]) => [id, own.map(lineOf)]))
 }
 
 /** A note's words; an amend reads as its reason and then the facts as they stand after it. */
@@ -62,12 +71,39 @@ function noteWords({ kind, payload }: { kind: string; payload: unknown }): strin
  * delivery. An Issue never working after the note has none, and the next brief carries it.
  */
 export async function loadNotes(sql: SQL, issue: string): Promise<ReadNoteLine[]> {
-  const events: { at: Date; version: number; kind: string; payload: unknown }[] = await sql`
-    SELECT at, version, kind, payload FROM factory.issue_events
-    WHERE issue_id = ${issue} AND kind IN ('noted', 'amended') AND actor IN ('owner', 'orchestrator', 'owner:hermes') AND key NOT LIKE 'noted:signal:%' AND result = 'applied' ORDER BY version`
-  if (events.length === 0) return []
-  const deliveries: { key: string; attempt: number; typed_at: Date | null }[] = await sql`
-    SELECT key, attempt, typed_at FROM factory.lead_deliveries WHERE issue_id = ${issue} AND kind = 'note'`
+  return (await notesOfIssues(sql, [issue])).get(issue) ?? []
+}
+
+interface NoteEvent {
+  issue_id: string
+  at: Date
+  version: number
+  kind: string
+  payload: unknown
+}
+interface NoteDelivery {
+  issue_id: string
+  key: string
+  attempt: number
+  typed_at: Date | null
+}
+
+export async function notesOfIssues(sql: SQL, ids: readonly string[]): Promise<Map<string, ReadNoteLine[]>> {
+  const events: NoteEvent[] = await sql`
+    SELECT issue_id, at, version, kind, payload FROM factory.issue_events
+    WHERE issue_id IN ${sql([...ids])} AND kind IN ('noted', 'amended') AND actor IN ('owner', 'orchestrator', 'owner:hermes') AND key NOT LIKE 'noted:signal:%' AND result = 'applied' ORDER BY version`
+  const deliveries: NoteDelivery[] =
+    events.length === 0
+      ? []
+      : await sql`
+          SELECT issue_id, key, attempt, typed_at FROM factory.lead_deliveries
+          WHERE issue_id IN ${sql([...ids])} AND kind = 'note'`
+  const eventsOf = byIssue(ids, events, (e) => e.issue_id)
+  const deliveriesOf = byIssue(ids, deliveries, (d) => d.issue_id)
+  return new Map(ids.map((id) => [id, noteLines(id, eventsOf.get(id) ?? [], deliveriesOf.get(id) ?? [])]))
+}
+
+function noteLines(issue: string, events: readonly NoteEvent[], deliveries: readonly NoteDelivery[]): ReadNoteLine[] {
   const byKey = new Map(deliveries.map((d) => [d.key, d]))
   const versioned = deliveries
     .map((d) => ({ d, version: Number(d.key.slice(d.key.lastIndexOf(':') + 1)) }))
@@ -87,8 +123,9 @@ export async function loadNotes(sql: SQL, issue: string): Promise<ReadNoteLine[]
 }
 
 /** Concepts, Specs and Reports (a Decision is an ask), with their revision count and the owner's latest verdict. */
-export async function loadArtifacts(sql: SQL, issue: string): Promise<ReadArtifactLine[]> {
+export async function artifactsOfIssues(sql: SQL, ids: readonly string[]): Promise<Map<string, ReadArtifactLine[]>> {
   const rows: {
+    issue_id: string
     id: string
     kind: string
     title: string
@@ -98,15 +135,18 @@ export async function loadArtifacts(sql: SQL, issue: string): Promise<ReadArtifa
     verdict_by: string | null
     linked: boolean
   }[] = await sql`
-    SELECT a.id, a.kind, a.title, a.created_at, a.issue_id IS DISTINCT FROM ${issue} AS linked,
+    SELECT of.issue_id, a.id, a.kind, a.title, a.created_at, a.issue_id IS DISTINCT FROM of.issue_id AS linked,
       (SELECT count(*) FROM factory.artifact_revisions r WHERE r.artifact_id = a.id)::text AS revisions,
       (SELECT v.verdict FROM factory.verdicts v WHERE v.artifact_id = a.id ORDER BY v.at DESC, v.revision DESC LIMIT 1) AS verdict,
       (SELECT v.by FROM factory.verdicts v WHERE v.artifact_id = a.id ORDER BY v.at DESC, v.revision DESC LIMIT 1) AS verdict_by
-    FROM factory.artifacts a
-    WHERE (a.issue_id = ${issue} OR EXISTS (
-        SELECT 1 FROM factory.artifact_links l WHERE l.artifact_id = a.id AND l.issue_id = ${issue}))
-      AND a.kind <> 'decision' ORDER BY a.created_at, a.id`
-  return rows.map((r) => ({
+    FROM (
+      SELECT x.id AS artifact_id, x.issue_id FROM factory.artifacts x WHERE x.issue_id IN ${sql([...ids])}
+      UNION
+      SELECT l.artifact_id, l.issue_id FROM factory.artifact_links l WHERE l.issue_id IN ${sql([...ids])}
+    ) of
+    JOIN factory.artifacts a ON a.id = of.artifact_id
+    WHERE a.kind <> 'decision' ORDER BY a.created_at, a.id`
+  const lineOf = (r: (typeof rows)[number]): ReadArtifactLine => ({
     id: r.id,
     kind: r.kind,
     title: r.title,
@@ -116,10 +156,12 @@ export async function loadArtifacts(sql: SQL, issue: string): Promise<ReadArtifa
       r.verdict_by === 'factory' || r.verdict_by === 'owner' || r.verdict_by === 'orchestrator' ? r.verdict_by : null,
     at: r.created_at.toISOString(),
     linked: r.linked,
-  }))
+  })
+  return new Map([...byIssue(ids, rows, (r) => r.issue_id)].map(([id, own]) => [id, own.map(lineOf)]))
 }
 
 interface ShipRow {
+  issue_id: string
   event_key: string
   at: Date
   attempt: number
@@ -128,6 +170,7 @@ interface ShipRow {
   reported: unknown
 }
 interface WatchRow {
+  issue_id: string
   key: string
   started_at: Date
   window_ms: string
@@ -190,25 +233,71 @@ function acceptanceOf(payload: unknown): ReadShipLine['acceptance'] {
   }))
 }
 
+interface ProofRow {
+  issue_id: string
+  source_key: string
+  kind: string
+  payload: unknown
+}
+interface StatedRow {
+  issue_id: string
+  key: string
+  payload: unknown
+}
+interface RunRow {
+  issue_id: string
+  watch_key: string
+  at: Date
+  outcome: string
+  checks: unknown
+}
+
+interface ShipRows {
+  ships: readonly ShipRow[]
+  proof: readonly ProofRow[]
+  stated: readonly StatedRow[]
+  watches: readonly WatchRow[]
+  runs: readonly RunRow[]
+}
+
 /**
  * Every call of ship, oldest first, with the commits and review it proved, the watch it opened (the first watch begun at
  * or after the ship and before the next accepted ship) and that watch's verify runs.
  */
-export async function loadShipping(sql: SQL, issue: string): Promise<ReadShipLine[]> {
+export async function shippingOfIssues(sql: SQL, ids: readonly string[]): Promise<Map<string, ReadShipLine[]>> {
+  const asked = [...ids]
   const ships: ShipRow[] = await sql`
-    SELECT event_key, at, attempt, result, detail, reported FROM factory.quality_ships
-    WHERE issue_id = ${issue} ORDER BY at, id`
-  if (ships.length === 0) return []
-  const proof: { source_key: string; kind: string; payload: unknown }[] = await sql`
-    SELECT source_key, kind, payload FROM factory.quality_evidence WHERE issue_id = ${issue}`
-  const stated: { key: string; payload: unknown }[] = await sql`
-    SELECT key, payload FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'shipped' AND result = 'applied'`
+    SELECT issue_id, event_key, at, attempt, result, detail, reported FROM factory.quality_ships
+    WHERE issue_id IN ${sql(asked)} ORDER BY at, id`
+  if (ships.length === 0) return byIssue<ReadShipLine>(ids, [], () => '')
+  const proof: ProofRow[] = await sql`
+    SELECT issue_id, source_key, kind, payload FROM factory.quality_evidence WHERE issue_id IN ${sql(asked)}`
+  const stated: StatedRow[] = await sql`
+    SELECT issue_id, key, payload FROM factory.issue_events
+    WHERE issue_id IN ${sql(asked)} AND kind = 'shipped' AND result = 'applied'`
   const watches: WatchRow[] = await sql`
-    SELECT key, started_at, window_ms::text AS window_ms, answer, answered_at FROM factory.quality_watches
-    WHERE issue_id = ${issue} ORDER BY started_at, watch`
-  const runs: { watch_key: string; at: Date; outcome: string; checks: unknown }[] = await sql`
-    SELECT c.watch_key, c.at, c.outcome, c.checks FROM factory.quality_checks c
-    JOIN factory.quality_watches w ON w.key = c.watch_key WHERE w.issue_id = ${issue} ORDER BY c.watch_key, c.n`
+    SELECT issue_id, key, started_at, window_ms::text AS window_ms, answer, answered_at FROM factory.quality_watches
+    WHERE issue_id IN ${sql(asked)} ORDER BY started_at, watch`
+  const runs: RunRow[] = await sql`
+    SELECT w.issue_id, c.watch_key, c.at, c.outcome, c.checks FROM factory.quality_checks c
+    JOIN factory.quality_watches w ON w.key = c.watch_key WHERE w.issue_id IN ${sql(asked)} ORDER BY c.watch_key, c.n`
+  const of = <T extends { issue_id: string }>(rows: readonly T[]) => byIssue(ids, rows, (row) => row.issue_id)
+  const [shipsOf, proofOf, statedOf, watchesOf, runsOf] = [of(ships), of(proof), of(stated), of(watches), of(runs)]
+  return new Map(
+    ids.map((id) => [
+      id,
+      shipLines({
+        ships: shipsOf.get(id) ?? [],
+        proof: proofOf.get(id) ?? [],
+        stated: statedOf.get(id) ?? [],
+        watches: watchesOf.get(id) ?? [],
+        runs: runsOf.get(id) ?? [],
+      }),
+    ]),
+  )
+}
+
+function shipLines({ ships, proof, stated, watches, runs }: ShipRows): ReadShipLine[] {
   const accepted = ships.filter((s) => s.result === 'accepted')
   return ships.map((ship) => {
     // an event key is unique among accepted ships only: a refused one never reads another call's evidence

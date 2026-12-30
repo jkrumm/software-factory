@@ -63,7 +63,7 @@ describe('factory --help', () => {
     expect(calls.length).toBeGreaterThanOrEqual(25)
     expect(calls.length).toBe(commandsFor('agent').length)
     expect(out).toContain('\nstop:\n')
-    expect(out).toContain('\n  issue show 5128 --format plain  # ')
+    expect(out).toContain('\n  issue show 5128 5101 --format plain  # ')
     expect(out).not.toContain('issue new')
   })
 
