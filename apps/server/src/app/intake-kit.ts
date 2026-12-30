@@ -52,6 +52,7 @@ export type RequestCaller =
   | 'member'
   | 'thread'
   | 'hermes'
+  | 'iris'
   | 'console'
 
 export type IntakeError = IssueWriteError | PortError | IntakeRefusal

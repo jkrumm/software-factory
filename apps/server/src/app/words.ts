@@ -19,7 +19,8 @@ export type MemoRead =
 /** What a write's named memo came to: his word, none and why, or a range the memo does not have. */
 export type Said =
   | { kind: 'word'; word: Word; note: string }
-  | { kind: 'none'; why: string }
+  /** `unread`: Iris was not set up or did not answer, so another try may count it */
+  | { kind: 'none'; why: string; unread?: true }
   | { kind: 'outside'; why: string }
 
 const UNREAD = {
@@ -68,9 +69,13 @@ export function words(deps: {
     read,
 
     async say({ memo, sentences }) {
-      const none = (why: string): Said => ({ kind: 'none', why: `no word of his: memo ${memo} ${why}` })
+      const none = (why: string): Extract<Said, { kind: 'none' }> => ({
+        kind: 'none',
+        why: `no word of his: memo ${memo} ${why}`,
+      })
       const found = await read(memo)
-      if (found.kind !== 'read') return none(UNREAD[found.kind])
+      if (found.kind !== 'read')
+        return found.kind === 'unknown' ? none(UNREAD.unknown) : { ...none(UNREAD[found.kind]), unread: true }
       if (found.refusal !== null) return none(found.refusal)
       const range = sentences === undefined ? null : parseRange(sentences)
       const cut = sentences !== undefined && !range ? null : cutSentences(found.sentences, range)

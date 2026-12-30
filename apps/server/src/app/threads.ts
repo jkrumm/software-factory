@@ -245,7 +245,7 @@ export interface SayInput {
         new?: boolean | undefined
       }
     | undefined
-  /** how a message of Hermes came in */
+  /** how a message of Hermes or the Iris server came in */
   via?: ThreadVia | undefined
   /** the conversation of Iris's his memo was spoken in */
   conversation?: string | null | undefined
@@ -1360,7 +1360,7 @@ export function threads(deps: ThreadsDeps) {
           return chat?.product !== product && !chat?.products.includes(product)
         }
         const known = await store.byId(id)
-        // the console's ids are random: only Hermes, whose ids are a memo's, can name one for a second chat
+        // the console's ids are random: only Hermes and the Iris server, whose ids are a memo's, can name one for a second chat
         if (known && via && (await elsewhere(known))) return err({ kind: 'told_elsewhere', id, thread: known.thread })
         if (known) return answer(known)
 

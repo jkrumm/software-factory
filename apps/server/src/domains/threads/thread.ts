@@ -93,7 +93,7 @@ export interface ThreadMessage {
   plan: string | null
   author: ThreadAuthor
   kind: ThreadKind
-  /** how a message of Hermes came in; null for every other message */
+  /** how a message of Hermes or the Iris server came in; null for every other message */
   via: ThreadVia | null
   to: number | null
   text: string

@@ -190,10 +190,10 @@ export const ThreadPoints = z
   .meta({ id: 'ThreadPoints' })
 export type ThreadPoints = z.infer<typeof ThreadPoints>
 
-/** How a message of Hermes came in; `memo` and `sentences` only when the factory cut his words from it. */
+/** How a message passed on by Hermes or the Iris server came in; `memo` only when the factory read his words from it, `sentences` for Hermes' cut. */
 export const ThreadVia = z
   .object({
-    by: z.literal('owner:hermes'),
+    by: z.enum(['owner:hermes', 'iris']),
     memo: z.string().optional(),
     sentences: z.string().optional(),
     /** how many sentences of the memo are not shown; only for a range */
@@ -259,6 +259,8 @@ export const ThreadOwnerSayBody = z
     id: Name.optional(),
     /** Hermes' own words beside his, printed to the agent as Hermes' */
     note: z.string().min(1).max(500).optional(),
+    /** the Iris server's: the id of a memo of his, which the factory reads whole; it sends `to` and this alone */
+    memo: Name.optional(),
   })
   .meta({ id: 'ThreadOwnerSayBody' })
 export type ThreadOwnerSayBody = z.infer<typeof ThreadOwnerSayBody>
@@ -1070,6 +1072,7 @@ const AUTHOR_WORDS: Readonly<Record<ThreadAuthor, string>> = {
 /** Whose words a message is, as its heading in a take says. */
 const whoWords = (message: Pick<ThreadTakenView, 'author' | 'via'>): string => {
   if (!message.via) return AUTHOR_WORDS[message.author]
+  if (message.via.by === 'iris') return 'the owner, spoken to Iris; expect hearing errors'
   return message.via.memo
     ? 'the owner, spoken to Iris, passed on by Hermes; expect hearing errors'
     : 'from Hermes, not his word: information'

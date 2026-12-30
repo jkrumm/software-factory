@@ -117,8 +117,8 @@ const entry = (command: string, over: Partial<VerbDoc> = {}): VerbDoc => ({
 })
 
 describe('every caller index', () => {
-  // `console` is the Console listener's own token (`policy.ts`): it types no command, so it has no index
-  test.each(CALLERS.filter((caller) => caller !== 'console'))(
+  // `console` is the Console listener's own token and `iris` the Iris server's (`policy.ts`): neither types a command
+  test.each(CALLERS.filter((caller) => caller !== 'console' && caller !== 'iris'))(
     '%s may call each verb it lists, and each example parses',
     (caller) => {
       expect(problemsOf(caller)).toEqual([])
