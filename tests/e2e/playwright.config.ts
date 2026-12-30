@@ -18,6 +18,8 @@ const notWide = process.env.E2E_WIDE === '1' ? [] : ['**/wide/**']
  * seeds it; the tests reach it through `E2E_CONSOLE_URL` (see fixtures.ts). `*.e2e.ts` keeps `bun test ./tests` away.
  */
 export default defineConfig({
+  // E2E_TEST: the words of one test's title, matched as plain text
+  ...(process.env.E2E_TEST ? { grep: new RegExp(process.env.E2E_TEST.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) } : {}),
   testDir: import.meta.dir,
   testMatch: '**/*.e2e.ts',
   outputDir: join(import.meta.dir, 'out', 'results'),
@@ -35,8 +37,12 @@ export default defineConfig({
   expect: { timeout: patient(10_000) },
   // `factory slot run` sets FACTORY_JUNIT_DIR and posts what is left there as the run's test results.
   reporter: process.env.FACTORY_JUNIT_DIR
-    ? [['list'], ['junit', { outputFile: `${process.env.FACTORY_JUNIT_DIR}/e2e.xml`, includeRetries: true }]]
-    : [['list']],
+    ? [
+        ['list'],
+        ['junit', { outputFile: `${process.env.FACTORY_JUNIT_DIR}/e2e.xml`, includeRetries: true }],
+        ['./again-reporter.ts'],
+      ]
+    : [['list'], ['./again-reporter.ts']],
   use: {
     ...devices['Desktop Chrome'],
     viewport: { width: 1800, height: 1200 },

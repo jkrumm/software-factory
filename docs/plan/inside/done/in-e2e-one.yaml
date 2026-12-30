@@ -1,7 +1,9 @@
 title: "An agent repeats one failed browser test, not the whole file"
 repo: software-factory
-after: [in-ci-walks]
+after: [ in-ci-walks ]
 prio: 15
+issue: 13137
+outcome: done
 facts:
   why: |-
     41 % of 1,435 browser runs of leads were red since 27 December and took 46 of 135 processor hours. After a red run 141 of 257 next red runs failed on the same test: a lead can only name files, so it pays for the whole file to see one test again.
