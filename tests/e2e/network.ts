@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import type { Page, Request } from '@playwright/test'
 
 /**
- * The change stream is a `fetch` that stays open, so Playwright's `networkidle` never comes (it leaves out only an
+ * The change stream (and the story stream of an agent at work) is a `fetch` that stays open, so Playwright's `networkidle` never comes (it leaves out only an
  * `EventSource`). This is the same wait without the stream: no other request open for half a second.
  */
 const QUIET_MS = 500
@@ -14,7 +14,8 @@ export function watchNetwork(page: Page): void {
   const seen = { requests: new Set<Request>(), changedAt: Date.now() }
   open.set(page, seen)
   page.on('request', (request) => {
-    if (request.url().includes('/v1/stream')) return
+    // the change stream, and the story stream of an agent at work
+    if (/\/v1\/(stream|sessions\/[^/]+\/story\/stream)/.test(request.url())) return
     seen.requests.add(request)
     seen.changedAt = Date.now()
   })

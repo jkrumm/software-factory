@@ -197,6 +197,7 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/sessions/:id/screen', OWNER_AND_DELEGATE),
   // its sentences and kinds of work, a work repo's too: the read token never sees them
   rule('GET', '/v1/sessions/:id/story', SHARED),
+  rule('GET', '/v1/sessions/:id/story/stream', SHARED),
   // a lead's tree as it stands, file texts too: the same two as its terminal
   rule('GET', '/v1/sessions/:id/changes', OWNER_AND_DELEGATE),
   // the standing words hold his own words, as a Decision does

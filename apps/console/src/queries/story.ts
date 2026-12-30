@@ -1,16 +1,18 @@
-import type { SessionStory } from '@software-factory/contract'
 import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
+import { useSyncExternalStore } from 'react'
+import { afterRead, type Story, storyFollow } from '@/lib/story-follow'
 import { POLL_MS } from '@/lib/policy'
 import { fetchLeadChanges, fetchChat, fetchScreen, fetchSpans, fetchStory } from '@/lib/api'
 import { fed, retryUnlessMissing } from './client.ts'
 
-/** How often an agent at work is read; the hooks write as it works. Hidden tabs ask nothing (a ticker skips them). */
+/** How often an agent at work is read while its story is not pushed (`lib/story-follow.ts`). Hidden tabs ask nothing. */
 const AT_WORK_MS = 1_000
 const OVER_MS = 30_000
 
-/** The story as the page holds it: every entry read so far, and whether older ones were never read. */
-export type Story = SessionStory & { earlier: boolean }
+export type { Story }
+
+const unfollowed = () => () => undefined
 
 /** Reads what is new behind the entries already held and appends it. */
 async function readStory(client: QueryClient, session: string, signal: AbortSignal): Promise<Story> {
@@ -26,11 +28,15 @@ async function readStory(client: QueryClient, session: string, signal: AbortSign
       entries.push(...read.entries)
     }
   }
-  return { ...read, entries, earlier }
+  return afterRead(held, client.getQueryData<Story>(['story', session]), { ...read, entries, earlier })
 }
 
 export function useStory(session: string, atWork: boolean) {
   const client = useQueryClient()
+  const follow = storyFollow(client, session)
+  // the push appends to a story already read, so the first one is a read
+  const followed = atWork && client.getQueryData(['story', session]) !== undefined
+  const pushed = useSyncExternalStore(followed ? follow.subscribe : unfollowed, follow.live, follow.live)
   return useQuery(
     liveQuery(
       queryOptions({
@@ -38,7 +44,7 @@ export function useStory(session: string, atWork: boolean) {
         queryFn: ({ signal }) => readStory(client, session, signal),
         retry: retryUnlessMissing,
       }),
-      { class: 'ticker', every: atWork ? AT_WORK_MS : OVER_MS },
+      { class: 'ticker', every: atWork && !pushed ? AT_WORK_MS : OVER_MS },
     ),
   )
 }
