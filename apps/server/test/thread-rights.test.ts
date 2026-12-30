@@ -11,6 +11,7 @@ import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.t
 import { createApp } from '../src/api/app.ts'
 import type { CapacityApi } from '../src/api/capacity.ts'
 import { setQueueState } from '../src/app/capacity-queue.ts'
+import { queueNext } from '../src/app/queue-next.ts'
 import { ruleFor } from '../src/api/policy.ts'
 import { type NewIssueDeps } from '../src/app/issue-new.ts'
 import { recordIssueEvent } from '../src/app/issues.ts'
@@ -656,6 +657,96 @@ describe('the queue switch', () => {
   })
 })
 
+describe('the order of the queue', () => {
+  let places: { places: number; by: string; why: string | null }[]
+  beforeEach(() => {
+    places = []
+    wire({
+      queueNext: queueNext({ ...writes, uow: composeUow(db.sql) }),
+      queuePlaces: {
+        set: async (input) => {
+          places.push(input)
+          return ok({ project: input.project, override: null, stored: true, notice: null })
+        },
+        clear: async ({ project }) => ok({ project, override: null, stored: true, notice: null }),
+        lend: async () => {
+          throw new Error('never a chat')
+        },
+      },
+    })
+  })
+  const next = (issue: IssueId, options: { message?: number } = {}) =>
+    post('/v1/queue/next', { issue, why: 'he waits' }, options)
+  const undo = (issue: IssueId, options: { message?: number } = {}) =>
+    post(`/v1/queue/next/${issue.slice('issue_'.length)}`, {}, { ...options, method: 'DELETE' })
+  const setPlaces = (options: { message?: number } = {}, project = 'poker') =>
+    post(`/v1/queue/places/${project}`, { places: 8, until: '2026-12-26T00:00:00Z' }, { ...options, method: 'PUT' })
+  const whyOf = async (issue: IssueId) =>
+    (
+      (await db.sql`SELECT why FROM factory.queue_next WHERE issue_id = ${issue} AND ended_at IS NULL`) as {
+        why: string
+      }[]
+    )[0]?.why
+
+  test('an Issue the chat filed goes first without a message, and back', async () => {
+    const mine = (await filed('poker', 'mine')).issue
+    expect((await next(mine)).status).toBe(200)
+    expect(await whyOf(mine)).toBe(`chat ${chat}: he waits`)
+    expect((await undo(mine)).status).toBe(200)
+  })
+
+  test('one a chat joined into this one filed, and its replacement, are its own', async () => {
+    const theirs = (await filed('poker', 'joined', { owner: true })).issue
+    const again = (await filed('poker', 'filed again', { owner: true })).issue
+    const [other] = (await db.sql`
+      INSERT INTO factory.threads (made_id, products, made_at, joined_into)
+      VALUES ('gone', '{}', ${T0}, ${chat}) RETURNING thread`) as { thread: number }[]
+    await db.sql`
+      INSERT INTO factory.thread_acts (thread, act, target, at) VALUES (${other?.thread}, 'issue.new', ${theirs}, ${T0})`
+    expect((await next(theirs)).status).toBe(200)
+    expect((await next(again)).status).toBe(403)
+    await db.sql`
+      INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at)
+      VALUES (${again}, ${theirs}, 'supersedes', ${T0})`
+    expect((await next(again)).status).toBe(200)
+  })
+
+  test("another's Issue moves only on a message of his, which the stored why names", async () => {
+    const theirs = (await filed('poker', 'theirs', { owner: true })).issue
+    const refused = await next(theirs)
+    expect(refused.status).toBe(403)
+    expect(await refused.json()).toMatchObject({ error: expect.stringContaining('set FACTORY_MESSAGE') })
+    const message = await said('put this first')
+    const unknown = await next(theirs, { message: 999 })
+    expect(unknown.status).toBe(403)
+    expect(await unknown.json()).toMatchObject({
+      error: expect.stringContaining('message 999 is none of his'),
+      details: { hisMessage: message },
+    })
+    expect((await undo(theirs)).status).toBe(403)
+    expect((await next(theirs, { message })).status).toBe(200)
+    expect(await whyOf(theirs)).toBe(`chat ${chat}, message ${message}: put this first`)
+    expect((await undo(theirs, { message })).status).toBe(200)
+    const acts = (await db.sql`SELECT act, target FROM factory.thread_acts WHERE act LIKE 'queue.%' ORDER BY id`) as {
+      act: string
+      target: string
+    }[]
+    expect([...acts]).toContainEqual({ act: 'queue.next-add', target: theirs })
+  })
+
+  test('places move only on a message of his, as his order, and never on a work repo', async () => {
+    await filed('poker', 'mine')
+    expect((await setPlaces()).status).toBe(403)
+    const message = await said('8 leads')
+    expect((await setPlaces({ message }, 'day-job')).status).toBe(403)
+    expect(places).toEqual([])
+    expect((await setPlaces({ message })).status).toBe(200)
+    expect(places).toMatchObject([{ places: 8, by: 'owner', why: `chat ${chat}, message ${message}: 8 leads` }])
+    expect((await post('/v1/queue/places/poker', {}, { method: 'DELETE' })).status).toBe(403)
+    expect((await post('/v1/queue/places/poker', {}, { method: 'DELETE', message })).status).toBe(200)
+  })
+})
+
 describe('his hands', () => {
   const errandRow = async (id: string) =>
     (
@@ -827,8 +918,6 @@ test('nothing that answers, approves or steers the factory itself is open to the
     ['POST', '/v1/since/visit'],
     ['PUT', '/queue/prio'],
     ['PUT', '/queue/quiet'],
-    ['POST', '/v1/queue/next'],
-    ['DELETE', '/v1/queue/next/:issue'],
     ['POST', '/capacity/admit'],
     ['POST', '/capacity/refresh'],
     ['PUT', '/v1/away'],

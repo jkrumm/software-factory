@@ -1,3 +1,5 @@
+import { FactoryError } from './exit.ts'
+
 /**
  * What an error line's `fix` is built from: a shell word, a command line, and the nearest word of a list. A fix is a
  * command the caller can run as it is, so every word is quoted the way a shell reads it back.
@@ -14,6 +16,12 @@ export function shellWord(word: string): string {
 
 /** `factory <words>` as one line a shell runs back to the same arguments. */
 export const commandLine = (bin: string, words: readonly string[]): string => [bin, ...words.map(shellWord)].join(' ')
+
+/** A chat's refusal for want of the owner's message carries his last one: the same command on it, else the error as is. */
+export const onHisWord = (error: unknown, words: readonly string[]): unknown =>
+  error instanceof FactoryError && typeof error.details.hisMessage === 'number'
+    ? error.withFix(`FACTORY_MESSAGE=${error.details.hisMessage} ${commandLine('factory', words)}`)
+    : error
 
 /** Edit distance with insertion, deletion, substitution and the swap of two neighbours. */
 export function editDistance(a: string, b: string): number {

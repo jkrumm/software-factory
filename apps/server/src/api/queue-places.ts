@@ -6,6 +6,7 @@ import type { OwnerActor } from '../kernel/events.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { ownerActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
+import { chatWhy, threadCallOf } from './thread-gate.ts'
 
 type Refused = PortError | { kind: 'unknown_project'; detail: string }
 
@@ -56,7 +57,13 @@ export const queuePlacesRoutes = (api: QueuePlacesApi | undefined) =>
       '/places/:project',
       async ({ params, body, request }) => {
         if (!api) return unwired()
-        const done = await api.set({ ...body, project: params.project, by: ownerActorOf(request) })
+        // a chat's agent sets places only on a message of his (`thread-gate.ts`), so the order is his
+        const call = threadCallOf(request)
+        const done = await api.set({
+          ...body,
+          project: params.project,
+          ...(call ? { by: 'owner', why: chatWhy(call, body.why) } : { by: ownerActorOf(request) }),
+        })
         return done.ok ? placesReply(done.value) : refused(done.error)
       },
       {

@@ -23,10 +23,12 @@ async function answered(response: unknown): Promise<Record<string, unknown>> {
   return fields(await response.clone().json())
 }
 
+const isIssueRoute = (route: string): boolean => /^\/(v1\/)?issues\/|^\/v1\/queue\/next/.test(route)
+
 /** What a write acted on: what its path names, else what its answer or its body does. */
 function targetOf(route: string, params: unknown, made: Record<string, unknown>, sent: unknown): string {
   const named = text(Object.values(fields(params))[0])
-  if (named) return /^\/(v1\/)?issues\//.test(route) && /^\d+$/.test(named) ? `issue_${named}` : named
+  if (named) return isIssueRoute(route) && /^\d+$/.test(named) ? `issue_${named}` : named
   const body = fields(sent)
   return (
     text(fields(made.artifact).id) ??
@@ -35,7 +37,7 @@ function targetOf(route: string, params: unknown, made: Record<string, unknown>,
     text(made.issue) ??
     text(made.id) ??
     text(body.plan) ??
-    text(body.issue) ??
+    (isIssueRoute(route) ? text(body.issue)?.replace(/^(?=\d+$)/, 'issue_') : text(body.issue)) ??
     text(body.project) ??
     ''
   )

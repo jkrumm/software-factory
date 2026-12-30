@@ -8,6 +8,7 @@ import type { PortError } from '../kernel/result.ts'
 import { callerOf, collabActorOf } from './auth.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
+import { chatWhy, threadCallOf } from './thread-gate.ts'
 import { type QueuePlacesApi, queuePlacesRoutes } from './queue-places.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
@@ -60,7 +61,8 @@ export const queueNextRoutes = (next: QueueNext | undefined, places?: QueuePlace
         const issue = issueRef(body.issue)
         if (!issue) return noIssue(body.issue)
         const by = callerOf(request) === 'agent' ? 'agent' : collabActorOf(request)
-        const done = await next.add({ issue, why: body.why, by })
+        const call = threadCallOf(request)
+        const done = await next.add({ issue, why: call ? chatWhy(call, body.why) : body.why, by })
         return done.ok ? reply(done.value) : refused(done.error)
       },
       {

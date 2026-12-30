@@ -232,14 +232,14 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     task: 'steer',
     line: 'put an Issue first, before every plan rank',
     example: 'factory queue next 5128 --why "the merge line waits for it"',
-    callers: ['owner', 'orchestrator', 'member', 'agent'],
+    callers: ['owner', 'orchestrator', 'member', 'agent', 'thread'],
     index: ['owner', 'orchestrator'],
   },
   'queue places': {
     task: 'steer',
     line: "a product's places until a time, or back to its own",
     example: 'factory queue places 6 --project software-factory --until 2026-12-26T08:00:00+01:00 --why "one night"',
-    callers: ['owner', 'orchestrator'],
+    callers: ['owner', 'orchestrator', 'thread'],
     index: ['owner', 'orchestrator'],
   },
   'queue lend': {

@@ -98,6 +98,19 @@ describe('a positional query parameter', () => {
 })
 
 describe('hand-written verbs', () => {
+  test("a chat refused for want of the owner's message gets the same command on it as its fix", async () => {
+    const env = { FACTORY_TOKEN: 'x'.repeat(20) }
+    for (const [argv, line] of [
+      [['queue', 'next', '12940', '--why', 'he waits'], 'factory queue next 12940 --why "he waits"'],
+      [['queue', 'places', '8', '--project', 'shutterflow'], 'factory queue places 8 --project shutterflow'],
+    ] as const) {
+      answer = { status: 403, body: { error: 'set FACTORY_MESSAGE', code: 'forbidden', details: { hisMessage: 7 } } }
+      const refused = await cli([...argv], env)
+      expect(refused.code).not.toBe(0)
+      expect(JSON.parse(refused.err)).toMatchObject({ error: { fix: `FACTORY_MESSAGE=7 ${line}` } })
+    }
+  })
+
   test('version prints {"version"} in json and the bare version in plain', async () => {
     expect(await cli(['version'])).toEqual({ code: 0, out: '{"version":"0.0.0"}\n', err: '' })
     expect(await cli(['version', '--format', 'plain'])).toEqual({ code: 0, out: '0.0.0\n', err: '' })
