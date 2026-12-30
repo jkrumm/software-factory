@@ -1,0 +1,19 @@
+title: "The pages lose what stands elsewhere or helps nobody"
+name: "Pages cut"
+repo: "software-factory"
+after: ["cl-change-run"]
+facts:
+  why: |-
+    The owner: "Many view are a bit loaded with things eventually not really necessary". These parts repeat a neighbour or were never pressed.
+  what: |-
+    components/work/list.tsx and lib/work-list.ts (group Asks you, the model on each row, the queue's curve), components/impact/insights.tsx:73 (Copy command), components/results/came-out.tsx:83 (not checked live yet on each row), components/issue/side.tsx and main.tsx (the whole order and his dictation in full).
+  change: |-
+    Remove the group Asks you, the curve and the model from Work; the model stands on the change. A change that asks stands in its station with what it asks as its line; a matter of no change is on Yours alone; ?station=asks still answers. "Ask about it" opens a chat box holding the card's sentence (the act kind box, lib/acts.ts:231); other Copy command acts stay. Remove "not checked live yet" from each row of Results (came-out.tsx:83); the head's count and the Seen by filter stay. What he said and the order are cut at three lines with "All of it", on running and queued changes alike; 13227 may have done the first already, then only the order. Update tests/e2e/work.e2e.ts and worth.e2e.ts, docs/design/work.md and clear.md.
+  acceptance: |-
+    Words of the first windows of Work and Results at 1800 by 1200, inside main, stand before and after in the pull request; Results loses at least 15 %.
+    A table in the pull request names for each thing that left the place it has now.
+    No sentence of a row of Work stands on more than a third of the rows; product and time do not count.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Yours, its settled part and Do them now: cl-yours-settled holds them. Limits (dn-limits). The tabs Chain and Figures (dn-tabs).

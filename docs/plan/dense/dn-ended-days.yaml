@@ -1,0 +1,19 @@
+title: "Ended agents of thirty days, by day, product and word"
+name: "Ended agents, all days"
+repo: "software-factory"
+after: ["dn-ended"]
+facts:
+  why: |-
+    One day is one page; an agent of last week is found only by whoever remembers its change.
+  what: |-
+    apps/server/src/read (a read of ended changes by day), read/find.ts:246 (state = working), apps/console/src/routes/work.ended, lib/find-rows.ts.
+  change: |-
+    A read by day, 50 rows at a time: change, product, plan or chat, time worked, reason, filter by outcome and product, search in title and in what the agent said. The page groups by day and loads as he scrolls; filters stand in the address. Find offers an ended change with its sign and day and opens its panel. What the agent said is factory.session_story.text (kind sentence, migration 1219); it has no search index, so add one. The route needs its row in api/policy.ts, and a work repo's words never reach the read token (read/surface.ts). Find itself does not search sentences.
+  acceptance: |-
+    Open /work/ended, type a word an agent said five days ago, and it is listed.
+    A test seeds 30 days at live size (5,000 ended changes with their sentences): a page under 300 ms, a search under a second; the live times are read after the deploy and written on the pull request.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit ended (~/.local/state/factory-design/dense/ended.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Keeping an agent's words longer than 30 days.

@@ -1,0 +1,19 @@
+title: "A chat that asks shows its question, however long ago it asked"
+name: "The question card"
+repo: "software-factory"
+after: ["dn-cut-talk"]
+facts:
+  why: |-
+    The worst flow of the walk: the rail says "Asks you", the chat opens without a question, and Yours sends him back to that same place. He cannot answer an older question without scrolling far up.
+  what: |-
+    apps/console/src/routes/chats.$id.tsx:212 (askedOf reads only loaded messages), lib/talk.ts:755, components/yours/reply-other.tsx:123; apps/server/src/read/chats.ts, read/yours.ts:308. components/questions/card.tsx, packages/contract/src/threads.ts, components/yours/reply.tsx:111.
+  change: |-
+    ThreadView gets a field asked (n, text, options, storedAt) for the open question of the chat, and the matter of a chat in Yours carries the same (ThreadView.questions already means the questions of agents). Use the card that exists, ChatAsked in components/questions/card.tsx over QuestionCard of basalt-ui: over the box of the chat, and in Yours in place of ChatReply. Who asked and when in its who line, the reason in why, one answer a row with what follows in its label and a key 1 to 4, a field for his own words; "Show it in the chat" stands under the card. At most 40 % of the pane. States: nothing chosen, sending, refused with his words kept, answered elsewhere. "Open its chat" leads to the message.
+  acceptance: |-
+    A browser test: a question 60 messages old is answered from the chat and from Yours without scrolling.
+    Answered in one tab, the other says so.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit question (~/.local/state/factory-design/dense/question.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Errands and approvals. A new part in basalt-ui: More and answers of two lines wait for it.

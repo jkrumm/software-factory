@@ -1,0 +1,19 @@
+title: "Just talk is a group of as many chats as he likes"
+name: "Several talks"
+repo: "software-factory"
+after: ["dn-rail","dn-cut-talk"]
+facts:
+  why: |-
+    Nobody can tell that an empty "For" is allowed, and the box fills in the last product, so a question becomes factory work.
+  what: |-
+    components/talk/new-chat.tsx, for-picker.tsx, own-chat.tsx, lib/for-picker.ts, for-choice.ts, chats-page.ts, routes/chats.index.tsx, components/palette.tsx, components/shell.tsx:144, lib/iris.ts:19; apps/server/src/app/thread-moves.ts (splitChat); docs/design/talk.md; tests/e2e/addresses.e2e.ts, talk.e2e.ts, talk-beside.e2e.ts.
+  change: |-
+    "Just talk" is the first line under For and stands there when the page names no product; the last product is no longer guessed. A chat with no product at all reads "Just talk" everywhere; one over several keeps "Several products". The former standing chat is the first row and opens at /chats/<n>; a room address under /chats/talk/ leads to that number; stop writing threads.standing. /chats/talk is the page of the group: the box, "Find a word", then Today, Yesterday, the last 7 days and months; rows of 36 px with sign, title, one line, time. One talk is a column of 720 px without a side. "Own chat from here" under an answer starts a talk with what was said up to there, with no dialog. A split from a talk copies every message up to that answer and leaves the source as it is.
+  acceptance: |-
+    Three talks started in a row, each from the plus in the rail or N, all in the group and on the page.
+    The former standing chat opens from the first row of the page.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit just-talk (~/.local/state/factory-design/dense/just-talk.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The group in the rail (dn-rail).

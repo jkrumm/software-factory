@@ -1,0 +1,19 @@
+title: "Work has a tab Ended and nothing that ended still reads as at work"
+name: "Ended agents, first step"
+repo: "software-factory"
+after: ["cl-change-run","cl-product-tabs","dn-menus"]
+facts:
+  why: |-
+    The owner misses "seeing ended agents". The list exists as a filter that no place names: /work?station=closed shows about 300 rows of the last day.
+  what: |-
+    apps/console/src/routes/work.index.tsx, components/work/list.tsx, lib/work-list.ts, lib/old-addresses.ts, components/rail.tsx; apps/server/src/read/sessions.ts (stateOf never asks whether the change is closed).
+  change: |-
+    Route /work/ended, tab Ended beside List and Flow; the old filter address leads there. Its head: "130 agents ended today", then "296 in 24 hours: 287 shipped, 9 dropped". Rows of 32 px: sign, title, product, plan or chat, worked, ended. Shipped is a grey square and says no word; dropped is a crossed square with its reason. Agents set aside are not in it. The rail gets a row "Ended agents, 130 today" under All chats. In the window of 24 hours "N dropped" on Results links here. A new read in apps/server/src/read, contract and policy row first: changes closed in the last 24 hours that had a lead's attempt, with product, plan or ordering chat, worked time, end and reason. The head and the rail count its rows; today is since local midnight. In every read a closed change has no agent at work; find why the ended event was missing for 12834, 12840 and 12900 and say it in the pull request.
+  acceptance: |-
+    No closed change appears in factory read sessions --live.
+    The rail's count equals the head's.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit ended (~/.local/state/factory-design/dense/ended.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Older days, filters and search (dn-ended-days). The agent block in the panel (dn-change-agent).

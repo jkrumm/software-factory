@@ -1,0 +1,19 @@
+title: "Each machine shows its running checks and agents as a line beside its load"
+name: "Lines for the machines"
+repo: "software-factory"
+after: ["dn-limits","dn-series"]
+facts:
+  why: |-
+    The owner on the plan: "those line graphs of epseically working agents are maybe useful for machines as well eventually?" The load bars say how full a machine is, not with how much work.
+  what: |-
+    components/overview/machines.tsx, apps/server/src/read/places.ts, now.ts (the series of dn-series), factory.slot_holds (host, granted_at, released_at; migration 1082), packages/contract.
+  change: |-
+    On Machines each of mini, VPS and MacBook gets a second lane under its load bars, on the same hours: one line for the checks running there, and one for agents where the record says on which machine an agent runs. Points every 20 minutes, the mean of the hour, as on the Overview. The hover reads both lanes at one time, and names the products of the checks. Colours are the tokens the Overview gives the same series. A machine without a record is a gap. The load bars stay as they are.
+  acceptance: |-
+    At a chosen half hour the line equals the mean of the running checks counted from slot_holds, in a test.
+    The read takes at most 50 ms more than before, median of 20 calls.
+    Shots of the live page at 1800 and 390, light and dark, in the pull request.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    A page a machine. Products as own lines.

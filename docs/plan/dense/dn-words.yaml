@@ -1,0 +1,16 @@
+title: "One word and one filter for each cause of waiting"
+name: "Words for waiting"
+repo: "software-factory"
+facts:
+  why: |-
+    "A stopped line" and "A drain" open the same list; two pages use two vocabularies for one thing. He had no way to know what "lead aim" or "merge line" means.
+  what: |-
+    packages/contract/src/reasons.ts:40, wait-cause.ts:74, apps/server/src/read/words.ts, wait-cause.ts, the Console's belt and Work filter. apps/console/src/lib/flow.ts, lib/work-list.ts, lib/work.ts.
+  change: |-
+    One function gives a cause its word and its filter, for belt, Work, Limits and the command line. Starts held back, Waiting to land, Agents at once in <product>, Subscriptions, Tests at GitHub, Its test place is taken, Paused by you, Waits for a change, Waits for a date, Waits for you. quick check, browser tests and code checks for the check names. The kinds in the record stay. Replaces Issue 13160. First write into docs/language.md a table of every queue kind, wait kind and limit kind with its word and filter; a kind not listed above keeps today's word; where one cause holds two words, the filter goes by the queue kind. Flow uses the same words.
+  acceptance: |-
+    A test walks every kind: one word, one filter, and the number on the belt equals the rows behind it.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Renaming kinds, events or verbs.

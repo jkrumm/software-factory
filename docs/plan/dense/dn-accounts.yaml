@@ -1,0 +1,18 @@
+title: "Each subscription has its own past and forecast"
+name: "Subscriptions, the read"
+repo: "software-factory"
+facts:
+  why: |-
+    The owner: "Maybe would be nice to select only specific subs in the chart". The read holds one past for all accounts together, and a reset is drawn as a slope of up to a day.
+  what: |-
+    packages/accounts (pool.ts, status.ts), apps/server/src/app/accounts-view.ts, api/capacity.ts, api/policy.ts (its row first), packages/contract.
+  change: |-
+    A read of its own: for each account, used in percent by the hour for 14 days back and 14 ahead, with its resets at their minute; and all together. The forecast already simulates each account by the hour; keep it instead of throwing it away. GET /v1/accounts, which every page reads, does not grow. Each line is a start, a step of one hour and an array of numbers; resets are a separate list of exact times with the value before them.
+  acceptance: |-
+    A test with stored samples: a reset at 17:00 falls from its last value to 0 between two points at 17:00.
+    All together is 100 minus pool.left as a percent of pool.units, equal at every time of pool.past and at now.
+    The answer is under 60 KB.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The chart (dn-accounts-chart).

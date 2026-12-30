@@ -1,0 +1,19 @@
+title: "Three silent defaults of basalt-ui are said out loud"
+name: "Library: three defaults"
+repo: "basalt-ui"
+facts:
+  why: |-
+    Each caused a fault the owner named: steps in a chart, two chats sharing one scroll place, headings with gaps between words.
+  what: |-
+    packages/basalt-ui/src/charts/parts/cartesian.tsx:855 (steps on an axis of slots), src/ai/conversation.tsx (its scroller has no restoration name), src/css/generate.ts:248 (word-head adds 0.12em meant for Hubot Sans).
+  change: |-
+    With x.end, series is SlotSeries<D>[] (exported), where a line requires curve "linear" or "stepAfter"; the type says when a mean is a line and a count is steps. Conversation gives its scroller a data-scroll-restoration-id unique to each mount; no prop. word-head reads --basalt-font-head-word-space, 0.12em by default; sync writes 0em when the app sets its own head face.
+  acceptance: |-
+    A type test: a line with x.end and no curve does not compile.
+    A jsdom test finds the restoration id on the scroller.
+    The word space of a head in Nunito Sans is 0.
+    A Breaking changie fragment with this Issue's id names the Console's overview/clock.tsx and product/hours.tsx.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The Console's own way in 13235, which the bump removes later (dn-rail).

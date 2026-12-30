@@ -1,0 +1,17 @@
+title: "Every row of the rail and every product answers a right click with its own acts"
+name: "One menu everywhere"
+repo: "software-factory"
+facts:
+  why: |-
+    The owner: "Often richt click are useless". Rows of chats still say Open twice, products on the Overview have no menu, and the keys printed in a menu run the page's acts.
+  what: |-
+    components/rail.tsx, components/acts/host.tsx (skips rail rows), lib/thing.ts (knows /products/ only), components/overview/products.tsx:143 (links /projects/), lib/acts.ts.
+  change: |-
+    Chat rows go through the Console's own handler as product heads do since 13234; the rail draws no second menu. The product rows of the Overview link /products/<key>, the key from /v1/now; other /projects links stay. The menu takes the focus when it opens, also while facts load, so a printed key runs its act. lib/thing.ts reads /chats/talk as the standing chat, which gets New chat first; its exception in styles/index.css goes. A row's "..." goes through the host too (host.tsx:57-62 takes heads only).
+  acceptance: |-
+    A test walks every route with a parameter and finds a kind in lib/thing.ts or a named exception.
+    A browser test opens the menu of a chat, a product in the rail, a product on the Overview and a change: no label twice, focus inside, one printed key runs its act.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Menus for messages, pictures and hours. Machines and subscriptions (dn-status).

@@ -1,0 +1,17 @@
+title: "A chat is named in two to four words"
+name: "Short chat titles"
+repo: "software-factory"
+facts:
+  why: |-
+    The median title has 39 characters and the rail shows 22 to 26. Nothing tells the agent how long a title may be.
+  what: |-
+    config/thread/charter.md and config/thread/talk.md say only that a chat has a name; packages/contract/src/threads.ts THREAD_TITLE_CUT = 60; apps/server/src/app/threads.ts.
+  change: |-
+    Both charters: "Two to four words, about 24 characters, in his language. Name the subject and what shall come of it. Leave out the product, how the work is done, and any colon. Never copy the start of his message. Name the chat with the first answer, and again only when the subject changes." The name verb refuses a title of an agent over 32 characters or one that begins with its product's name, and the refusal states the rule; his own may have 60. Until a chat is named, its title is the first four words of his message. charter.md has 5 bytes free (THREAD_CHARTER_MAX in scripts/charters.ts): cut as many elsewhere in it, never raise the cap. The unnamed title is cut in four reads (adapters/postgres/thread-store.ts:395,650,957 and read/ordered-by.ts:27): change those, leave THREAD_TITLE_CUT, update apps/server/test/threads.test.ts:266. The routes of thread name and thread open pass the caller's role: a thread may give 32, every other caller 60.
+  acceptance: |-
+    Tests: 33 characters from an agent are refused with the rule, 60 from the owner are taken, an unnamed chat shows four words.
+    factory thread name --help says the rule in one line.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The titles of changes. Renaming the open chats: the agent of chat 124 does it once this is live.

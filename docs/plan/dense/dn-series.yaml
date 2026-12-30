@@ -1,0 +1,17 @@
+title: "Agents at work, the queue and the load come in steps of twenty minutes"
+name: "More data for the clock"
+repo: "software-factory"
+facts:
+  why: |-
+    The owner wants "more data in the day of line charts e.g. At work". The server knows every start and end and averages over whole hours.
+  what: |-
+    apps/server/src/read/now.ts, now-means.ts, flow-trend.ts:147, places.ts; packages/contract; docs/design/overview.md.
+  change: |-
+    GET /v1/now gains a series of 72 points a day: the mean of the hour around each point and the most in it, for at work and queued, and the load of mini, VPS and MacBook as a share of its limit from the stored minutes. A machine without a reading is a gap. The full window is covered, its first hour included. For 7 and 14 days a point stands for three hours. A point's hour is clipped to now. Load before the oldest stored minute is a gap; the 30-day window gets no series. The running checks of each machine come in the same points, from factory.slot_holds.
+  acceptance: |-
+    Points stand at :10, :30 and :50; at each :30 of a full hour the point equals that hour's bucket, in a test.
+    The read takes at most 50 ms more than before, median of 20 calls, both figures in the pull request.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Drawing it (dn-overview).

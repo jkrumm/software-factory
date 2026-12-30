@@ -1,0 +1,19 @@
+title: "All products stand on one page with eight columns"
+name: "All products"
+repo: "software-factory"
+after: ["cl-products","dn-names","dn-ended-days"]
+facts:
+  why: |-
+    The owner is "missing a projects overview". 12953 builds the page; with ten columns and "No agent at work" it would call 20 of 22 products quiet on a day when 17 shipped.
+  what: |-
+    components/products of 12953, routes of /products, components/product/hours.tsx.
+  change: |-
+    Columns: name with its sign (broken, stuck, open in production), 24 hours (shipped as bars, agents as a strip), at work, shipped, queued, next plan, chats, last ship, yours. Lasts, Ends, Upkeep and Live since go to the hover and to Setup. Head: "2 of 22 products have agents at work", then what waits for him, what is broken, what shipped. Order: broken, yours, at work, shipped today, then "Quiet for a day"; A to Z is the other choice; the order holds while the page is open. A quiet product's own page says "Nothing moved in 24 hours. Last ship 27 December" in place of flat charts, and links to its ended agents.
+  acceptance: |-
+    All products end above 1,100 px at 1800 by 1200 without scrolling.
+    Each number opens what it counts.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit products (~/.local/state/factory-design/dense/products.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Tabs of one product (cl-product-tabs).

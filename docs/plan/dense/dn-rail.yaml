@@ -1,0 +1,20 @@
+title: "The sidebar shows thirteen chats with whole titles"
+name: "The sidebar"
+repo: "software-factory"
+after: ["dn-ui-rail","dn-ui-fix","dn-names","dn-talk-server","dn-ended","dn-opened"]
+facts:
+  why: |-
+    The owner: "The sidebar could be way more improved", "unnecessary spacing lost", "see more then 3 words". A chat also leaves the rail once he has read it.
+  what: |-
+    components/rail.tsx, lib/rail-list.ts (wanted leaves out waits), lib/rail.ts, components/shell.tsx, components/talk/chat-rail.tsx, routes/chats.index.tsx; docs/design/chat-rail.md and clear.md "The frame" (240 px, fifteen chats); apps/console/test/rail-list.test.ts:87.
+  change: |-
+    Width 280. Places of 28 px. Then the group Just talk with a plus and at most five chats and "n earlier"; then Products with "All 22"; under each product its chats; last All chats and Ended agents. One line a chat, no second line; the sign says the state, the right end says when, and a chat at work has nothing there. Listed: asks, stuck, at work, waits, new, pinned, on screen, or written in or opened within 24 hours. A product stays six hours after its last agent. A row may appear at any time and leaves only when he changes the page. The plus on a product starts a chat for it; its number opens its work. Facts on hover: full title, its sentence, plan, model; for a product its figures and agents. The dot on Limits goes. Folded: two icons with counts. On a phone /chats takes the same groups at 44 px, without plan squares. Pin basalt-ui to the release that holds dn-ui-rail and dn-ui-fix. The group Just talk gets a head with New chat first in its menu. In host.tsx headMore matches only button[aria-haspopup=menu], or plus and number open the menu. Drop the selector of 13235 for Conversation's own id; tests/e2e/talk-place.e2e.ts stays green.
+  acceptance: |-
+    Thirteen chats end above 980 px at 1800 by 1200; no title of 24 characters is cut.
+    A test: a chat read an hour ago is in the list, one read 25 hours ago is not, one that waits is.
+    Right click, plus, number, hover, keyboard and long press tried live.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit overview-light (~/.local/state/factory-design/dense/overview-light.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Agents as rows in the rail. Folding a product. Sorting by hand.

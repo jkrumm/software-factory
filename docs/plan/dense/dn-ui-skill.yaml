@@ -1,0 +1,19 @@
+title: "The design skill asks what a page leaves out"
+name: "Library: density in the skill"
+repo: "basalt-ui"
+after: ["dn-ui-checks"]
+facts:
+  why: |-
+    Three items of the rubric reward adding and none asks what could go. He names density for the third time in three days.
+  what: |-
+    packages/basalt-ui/agent/skills/basalt-design, agent/skills/basalt-charts, agent/rules/basalt-page.md, agent/reviewer/rubric.md (Expression 4, Craft 3, Communication 3).
+  change: |-
+    Each sentence replaces an old one. Design, step 1: "Write what this page leaves out, and where each of those things lives." Rules pages break most: "One thing, one line; a second only where it asks the reader something. The rest is on hover", with a wrong and a right row side by side. Step 6: "Shoot with real data." Page rule: "Every row of a thing takes its acts, or false. Say where it is found once it has ended." Charts: "A mean over equal stretches is a line, an exact count is steps, a sum is bars." Rewrite Expression 4, Craft 3 and Communication 3 so that none asks for an added figure, fill or hint where the page leaves it out on purpose. Rubric, folded into Communication 5: "Name the three things this page would not miss. A page over its word number fails."
+  acceptance: |-
+    The skill files are no longer than before.
+    A fresh agent with the changed skill builds one trial page from a loaded brief; the page is under its word number and the pull request shows it beside one built with the old skill.
+    A changie fragment with this Issue's id.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The checks (dn-ui-checks).

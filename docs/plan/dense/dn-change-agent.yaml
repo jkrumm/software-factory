@@ -1,0 +1,18 @@
+title: "A change shows its agents first: watch it, or read what it said"
+name: "Agents of a change"
+repo: "software-factory"
+after: ["dn-cut-pages"]
+facts:
+  why: |-
+    An agent stands far down the page of its change, and the panel of a change has no link to its agent.
+  what: |-
+    components/peek/change-entry.tsx, components/issue/running.tsx, side.tsx, main.tsx, components/agent/part.tsx (after 13227); packages/contract (LEADS_KEPT_MS moves there from the server).
+  change: |-
+    One block, used at the top of the right column of the page and in the panel: the running agent with "Watch it", each earlier attempt with "What it said", each helper with title, start and length (its words are not recorded); for an ended one also what it changed, its time as one bar, its model, and how long its words are kept. In the panel both open the change at that attempt (?agent=); on the page they go to its part. Stop stands at the head, apart from the blue button, with Go on after it.
+  acceptance: |-
+    From the Overview, a running agent is watched in two clicks, an ended one read in two from Ended.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit question (~/.local/state/factory-design/dense/question.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    A page of its own for an agent of a change: 13227 ends it.

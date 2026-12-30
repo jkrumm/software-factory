@@ -1,0 +1,17 @@
+title: "A conversation marks what is new and holds the start of an answer"
+name: "Library: new since"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The end of a turn is when text moves under the reader: the open work folds and the answer is put above it.
+  what: |-
+    packages/basalt-ui/src/ai/conversation.tsx (known counts everything at opening as history), conversation-scroll.ts.
+  change: |-
+    Conversation takes two ids of elements anywhere inside a row (data-anchor), because an answer can stand inside the row of its question: newFrom, before which it draws one line with a label and to which its button leads with a count, and answer: when a new answer appears while he follows, its first line stands 16 px below the top; a short answer still ends at the box.
+  acceptance: |-
+    Frame by frame in a browser test: no line he reads moves more than 2 px at the end of a turn.
+    A changie fragment with this Issue's id.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Where the mark comes from (dn-chat-new).

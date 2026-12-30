@@ -1,0 +1,21 @@
+title: "Limits opens on the machines, with what held the factory back as one strip on top"
+name: "Limits"
+repo: "software-factory"
+after: ["dn-first","dn-words","dn-cut-pages"]
+facts:
+  why: |-
+    The owner finds Bottleneck loaded, Machines and Subscriptions "not to bad". It is also the page he opens most, so its answer must stay first.
+  what: |-
+    routes/limits.index.tsx, limits.machines.tsx, components/overview/limit.tsx, machines.tsx, components/capacity/machine-work.tsx, lib/limit-room.ts, old-addresses.ts, routes/chats.$id.bottleneck.tsx.
+  change: |-
+    Two tabs, Machines and Subscriptions; /limits is Machines. From the top: the sentence, since when and how many wait; "What held it back", one strip of hours with names, 24 hours or 3 days; "Against it", one line with the cure, its state, its button where it can be built or taken back, and "Tried before" as a link to How fast; then mini, VPS and MacBook as they are today; in the mini's column who uses it, as one bar; GitHub as one line that becomes a column over 80 %. When a machine is full for another reason than load, the reason stands where the figure stands. A running check links its change. A click on the strip opens the panel of that limit with the proof, the rest, other cures and a product's number of agents. Replaces Issue 12952 and the row cl-limits-panels. /limits?at= opens Machines with that hour's panel, /limits/machines leads to /limits keeping its search, and the view beside a chat shows the same page. GitHub's Mac jobs chart goes.
+  acceptance: |-
+    Words of the page at most 300 on real data (788 on 30 December).
+    A table names the place of every block that left.
+    The load charts of mini, VPS and MacBook are unchanged.
+    The cure and its Undo are tried in a browser test, and live where one is offered.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit limits (~/.local/state/factory-design/dense/limits.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The Subscriptions chart (dn-accounts).

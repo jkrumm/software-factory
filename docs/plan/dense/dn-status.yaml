@@ -1,0 +1,21 @@
+title: "The top right shows three subscriptions and three machines, with a panel on hover"
+name: "Status at the top right"
+repo: "software-factory"
+after: ["dn-ui-status","dn-first","cl-base-states"]
+facts:
+  why: |-
+    The owner: "More could be in the status at top right very dense e.g. machine loads and subs", and the live words "only be when hovering the green button in a super rich hover modal".
+  what: |-
+    components/header/status.tsx, queries/now.ts:129 (everyFiveSeconds), lib/live-status.ts, components/overview/overview.tsx:113 and loads.tsx; apps/console/DESIGN.md:72.
+  change: |-
+    Signs in fixed order and width: the three accounts, a line, mini, Mac, VPS, the dot. Desk: name, figure, bar with tick, 64 px each. From 500 to 899 px: two groups of upright bars, each with its highest figure. Phone: bars and dot. The tick is even use by now on an account, the limit on a machine. An old value is faint; an account that needs a login is amber; the dot is a green disc, an amber ring with words when late, a red square when offline; it is the look cl-base-states shipped, and no page is changed here. The panel of 460 px holds: live and Read again; each account with its week, one quiet word, its reset, and Fill first on hover; each machine with 24 hours against its limit; agents at work by station; All limits, Reload. Rows open their page; right click on an account or machine gives its acts. Key I opens it. On a phone it is a sheet. Machines are read every 15 seconds without the stream, and the header's reads age only their own signs. The four meters on the Overview go in the same ship, and the sentence in DESIGN.md that forbids host and account figures in the frame goes. The panel closes when the address changes, has a fourth machine row for GitHub's reads this hour, keeps Update now and the line saying how old the oldest reading is; the dot keeps "New version" beside it. update.e2e.ts, header-status.e2e.ts, overview.e2e.ts:235 and machines.e2e.ts:50 move with it. In lib/connection.ts a late reading of machines or accounts counts toward the dot only on a page that itself shows it. Pin basalt-ui to the release that holds dn-ui-status; if it also holds dn-ui-fix, give every line chart its curve in the same bump.
+  acceptance: |-
+    Hover opens the panel full, with no read started by it.
+    A test: one late machine read turns that sign faint and leaves the dot green.
+    Nothing moves while figures change.
+    Tried by touch and keyboard.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit status (~/.local/state/factory-design/dense/status.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Choosing which signs show. Limits itself.

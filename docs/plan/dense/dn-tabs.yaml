@@ -1,0 +1,19 @@
+title: "The tabs Chain and Figures are gone and nothing on them is lost"
+name: "Two tabs gone"
+repo: "software-factory"
+after: ["cl-products","dn-limits"]
+facts:
+  why: |-
+    Chain costs 8,969 words and 480 controls and repeats a plan's order. Figures holds four topics and no question; its headline is the one of Subscriptions.
+  what: |-
+    routes/work.chain.tsx, components/chain, routes/factory.tsx, components/factory, components/capacity/detail.tsx, lib/path.ts:15 (All products leads to /factory#projects), lib/old-addresses.ts.
+  change: |-
+    "All 22" leads to /products. Dates: a cause "A date" in Work, sorted by time. What waits for what opens from a change ("Waits on") and as the order of a plan. The mini's charts of processor, memory and pressure go to the mini's page, the team to Flow, upkeep to a product's Setup. Old addresses lead to the new homes and say for one week, in one line, what moved. Delete what only these tabs used. Takes Figures out of cl-end-reads. components/chain stays where a document's ChainView block draws with it (components/view/chain-view.tsx:2). No link, key, view or palette entry names /work/chain or /factory afterwards. Judges, seats, CPU hours, the capacity loop and processes stay on the command line only.
+  acceptance: |-
+    Every old address opens its new home, in a test.
+    A table names the home of each block.
+    The unused code is deleted, lines counted.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The other old reads (cl-end-reads).

@@ -1,0 +1,19 @@
+title: "A product is called what its repo is called"
+name: "Repo names"
+repo: "software-factory"
+facts:
+  why: |-
+    The owner: "Why are projects in the sidebar not named like they are". The rail mixes made names and repo names.
+  what: |-
+    config/products.json and the file of private products on the host; apps/server/src/read/products.ts:91 (merges the two by name), read/find.ts:226-242, read/faults.ts:442,460; the places that make a key from a name with slugOfProduct: components/issue/view.tsx:110, project/chrome.tsx:114, palette.tsx:377, lib/product.ts:135, lib/plan-page.ts:59, routes/products.$name.tsx:17, projects.$name.index.tsx:25, projects.$name.setup.tsx:26.
+  change: |-
+    The name of a product is the name of its main repo, letter by letter: software-factory, free-planning-poker, basalt-native-lab, walkingpad-mac, shutterflow, iris, home, brain, weatherorb. A product of several repos without a leading one keeps its group name in lower case (basalt, agent-stack). Keys and addresses stay. A product may carry former names, and Find answers to them. agent-stack is a group. productsOf merges an entry by its key or a former name; on the host give each entry its old key before the deploy, and commit no name from that file. Each place that makes a key from a name takes the key the server sends. The two faults of the factory take the product's name, or the broken lamp is lost. The app itself is still called Factory.
+  acceptance: |-
+    factory read product-heads prints no name that differs from its repo, group names apart.
+    A product page shows its chats after the rename.
+    Find returns a product by a former name that shares no word with its new one.
+    A test holds both.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Keys, addresses, icons.

@@ -1,0 +1,18 @@
+title: "Dark is near black: frame, page, wells and cards are four clear steps"
+name: "Near-black dark"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The owner on the plan: "BsaltUI has tokens for that all", and "looks really good LFG". The pictures he linked are near black; the Console's dark is a mid grey whose surfaces barely differ.
+  what: |-
+    packages/basalt-ui/src/tokens/derive.ts:376 (SurfacesV3) and :472 (BRIGHT_TONE), src/tokens/gates.ts, src/cli/tokens-css.ts:163; the Console takes surfaces "bright" today (.basalt/manifest.json:94).
+  change: |-
+    A new surface value that is bright in light and these values in dark: canvas #0f0f11; card and card-face #17171a; inset and field #1f1f23; raised #232327; inks #ededf0, #b4b4ba, #8f8f96, hairline 10 % of the ink. An app picks it in one line; the default stays as it is until the owner has seen the Console with it. Chart colours keep their hue and are checked against the new grounds. The Console takes it in the same week through a follow-up Issue this row files. The new set has its own gate rows: steps of at least 1.04 between neighbours, the well lighter than the page in dark; the other sets keep theirs. Everything comes from the tokens of basalt-ui; the Console names no colour of its own, it only picks the set.
+  acceptance: |-
+    Contrast in a test: secondary text at least 4.5 to 1 on every one of the four grounds, chart lines at least 3 to 1.
+    Shots of the library's own pages in the set.
+    A changie fragment with this Issue's id, and the Console's follow-up filed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Light. Other apps.

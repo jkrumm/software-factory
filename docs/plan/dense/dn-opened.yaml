@@ -1,0 +1,17 @@
+title: "The server knows when he last opened a chat"
+name: "Last opened"
+repo: "software-factory"
+facts:
+  why: |-
+    A chat leaves the sidebar once he has read it. To keep it 24 hours, the list needs two times it does not send.
+  what: |-
+    packages/contract/src/threads.ts:490-515 (ThreadListItemView), migrations/1191_chats.sql:23 (only read_n is stored), adapters/postgres/thread-store.ts, apps/server/src/read/chats.ts:327-352 (shown), apps/server/src/read/project-groups.ts, product-rows.ts.
+  change: |-
+    An expand migration stores when he last read a chat, set by the read mark that exists. The list item sends openedAt and hisAt (his last message). A product head sends when its last agent ended. The rail rule of the server (shown) follows: asks, stuck, at work, waits, new, pinned, or opened or written in within 24 hours.
+  acceptance: |-
+    Tests: a chat opened 23 hours ago is shown, one of 25 hours is not, one that waits for a date is.
+    The pushed list and the read agree.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Drawing it (dn-rail).

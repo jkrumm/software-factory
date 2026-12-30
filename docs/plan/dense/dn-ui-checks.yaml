@@ -1,0 +1,18 @@
+title: "The shot detector counts words, repeated words and cut names"
+name: "Library: density checks"
+repo: "basalt-ui"
+facts:
+  why: |-
+    Pages with no finding were loaded all the same: the checks ask whether a page is drawn cleanly, never whether it says too much.
+  what: |-
+    packages/basalt-ui/src/cli/shot/detect.ts, words.ts, capture.ts:1168 (counts words only on a page that sells), types.ts ANCHOR_SLOTS (the rail is not measured).
+  change: |-
+    Three findings. Words: the first window at 1800 by 1200, main area, over the number the page has in .basalt/manifest.json ("words": {"<route>": <number>}, edited by the app, kept by sync), 450 if none; a word is every visible word inside main in that window, buttons and headings included, rail and header not. Same words: one text of two or more words on over a third of a list's rows, five at least; times, figures and the place column excepted. Cut names: over a fifth of a list's names cut, or a cut name without facts on hover; the rail counts. All three are P2 and never fail. The score of 100 minus points goes everywhere (detect.ts, verdict.ts, cli/help.ts, their tests, agent/reviewer/rubric.md:104); the verdict line prints the counts.
+  acceptance: |-
+    On three fixtures each finding appears where it should and not on its neighbour.
+    Run against the live Console with --api, it names "Sonnet, medium" on Work or says that the text has left.
+    A changie fragment with this Issue's id.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Turning warnings into failures.

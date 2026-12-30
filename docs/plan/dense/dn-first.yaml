@@ -1,0 +1,19 @@
+title: "Secondary text is readable again, the clock draws lines and the live words appear only when something is wrong"
+name: "First cures"
+repo: "software-factory"
+facts:
+  why: |-
+    Four small faults touch every page, and none needs a new part.
+  what: |-
+    apps/console/src/styles/index.css:36 gives the middle ink the value of the faintest; components/header/status.tsx:46 hides the live words on a phone only; components/overview/clock.tsx sets no curve, so hourly means are drawn as steps; components/talk/own-chat.tsx:99 wraps an answer in items-start, so a wide table pushes Just talk out of a phone.
+  change: |-
+    Give --color-muted-foreground the middle ink of basalt-ui again. Hide the live words at every width while the tone is good; keep them for a screen reader and show them when late or offline. Draw every line on an axis of hours (overview/clock.tsx and product/hours.tsx) straight through the middles of the hours. Take items-start off that wrapper. In docs/design/clear.md, grammar 8, replace "A count is drawn as steps, never a curve" with "A mean over equal stretches is a line, an exact count is steps, a sum is bars." Update the header bullet of apps/console/DESIGN.md:102 and the comment in clock.tsx:112.
+  acceptance: |-
+    A test reads the computed colour of secondary text and of faint text and finds two values.
+    The header shows a dot and no words while the stream is on time, and the words when it is late.
+    Just talk with a wide table has no text beyond the screen at 390 px.
+    Shots before and after at 1800, light and dark.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The signs in the header (dn-status). New lanes and height (dn-overview).

@@ -1,0 +1,18 @@
+title: "A small meter and a panel that opens on hover"
+name: "Library: status parts"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The owner wants the status "very dense" and a "super rich hover modal". Popover can open on hover, yet no app was found that uses it.
+  what: |-
+    packages/basalt-ui/src/ui/meter.tsx (bare, one target tick), src/ui/popover.tsx (openOnHover, delay, closeDelay), packages/basalt-ui/agent/skills/basalt-design.
+  change: |-
+    Meter takes a small size: name and figure in 12/16 over a bar of 3 px with a tick, states faint and warning, and an upright form of 4 by 18. A Popover that hover opened stays open after a click on its trigger and closes on Escape or a click outside; closing on a page change is the app's job through open; hover never takes the focus. The skill's parts page says when a panel is right: he travels into it; a card is only read.
+  acceptance: |-
+    Tests: hover opens after 300 ms, a click keeps it, Escape returns the focus.
+    Shots of the meter in all states, light and dark, with contrast measured.
+    A changie fragment with this Issue's id.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    What the Console shows in it (dn-status).

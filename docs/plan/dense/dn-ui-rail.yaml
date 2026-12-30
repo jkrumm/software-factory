@@ -1,0 +1,18 @@
+title: "The rail list draws one line a row, with a sign for its state and facts on hover"
+name: "Library: rail list"
+repo: "basalt-ui"
+facts:
+  why: |-
+    The owner: "I dont need the subtitles but rather dense sharp few word titles". Seven chats stand where thirteen fit, six of them cut.
+  what: |-
+    packages/basalt-ui/src/shell/parts/rail-list.tsx, src/shell/contract.ts:52 (RailListRow, RailListHead), src/shell/parts/grid.tsx (width 240), rail-resize.tsx, src/core/rich-tooltip.tsx.
+  change: |-
+    A row without say is 28 px high by mouse and 44 by touch, with a sign of 14 px before the title: asks, stuck, at work, waits, new, quiet, ended; shape and colour both differ. The right end takes a short time or nothing. A head takes a plus as an act of its own and a number that can be pressed. Row and head take facts (title, one line, up to four pairs), shown by RichTooltip after 400 ms on hover and focus, and as the first lines of the long-press menu. A standard menu line the row already has is not added. The default width is a setting of the shell; drag and double click use it. Old fields stay valid. If RichTooltip cannot sit beside a rail row without taking its focus or menu, repair RichTooltip; no second hover part.
+  acceptance: |-
+    Tests: seven signs have seven names for a screen reader; Tab enters the list once; right click, long press, plus and number each do one thing; a tip closes when a menu opens.
+    A shot of the list at 280 px with 13 rows and no cut title, light and dark.
+    A changie fragment with this Issue's id.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Folding groups. Holding the order while a menu is open. What the Console lists (dn-rail).

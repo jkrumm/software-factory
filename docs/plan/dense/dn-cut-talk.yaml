@@ -1,0 +1,17 @@
+title: "One line under an answer instead of badges, orders and cards"
+name: "Talk cut"
+repo: "software-factory"
+facts:
+  why: |-
+    In one chat 23 of 39 rows say that a clock ticked, and one answer carries its changes three times.
+  what: |-
+    components/talk/conversation.tsx, thin-line.tsx, turn-work.tsx, plan-card.tsx, agent-line.tsx, rhythm-line.tsx, chat-head.tsx; lib/talk.ts:161 (ACT_WORDS); routes/chats.$id.tsx (rhythm and agent line); docs/design/talk.md; tests apps/console/test/talk.test.ts:45, tests/e2e/talk.e2e.ts:97,1076 and 783-839, talk-tabs.e2e.ts:94-172.
+  change: |-
+    "News" and "Answered" go. Under an answer stands one line of 20 px, "Worked 4 min, 2 helpers, 3 changes ordered, 08:51"; a press opens steps, helpers and orders. Cards stay for a plan that waits for his start, a running plan where no side shows it, a result with a picture, and on the phone; an ordered change keeps Stop and Go on inside the opened line. Regular looks in a row are one line, "23 regular looks, last 10:08"; a look with news ends the run. The waiting line and the rhythm line are one line over the box. The head is one line of 56 px: sentence, what is wrong, products, menu. The words of the acts move to packages/contract; a server test walks every write route a chat may call (without NO_ACT of apps/server/src/api/thread-acts.ts) plus queue.run, queue.pause, thread.product and plan.landed, and names the one without words. Build on 13235 once it has landed.
+  acceptance: |-
+    The test over all acts is shown red once, with one word taken out.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit chat (~/.local/state/factory-design/dense/chat.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The side (dn-chat-side). New since (dn-chat-new).

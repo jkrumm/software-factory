@@ -1,0 +1,19 @@
+title: "The right side of a chat fits its height"
+name: "Side of a chat"
+repo: "software-factory"
+after: ["dn-cut-talk"]
+facts:
+  why: |-
+    The owner: "The right side view of chats is also a bit overhemwling". One chat holds 121 rows and 2,910 words there; 102 of its waiting rows carry one of two sentences.
+  what: |-
+    components/talk/side.tsx, work-tab.tsx, plan-tab.tsx, plan-words.tsx, day-chart.tsx, lib/chat-work.ts, lib/result.ts (sideView), routes/chats.$id.tsx; apps/server/src/read/chats.ts (progressOf, headOf); docs/design/talk.md.
+  change: |-
+    360 px wide, never scrolls at rest. Tabs and a button that folds it. One cell a change, 12 px, in the order done, stuck, asks, at work, can start, later; not under eight changes. Then Asks you; At work, stuck first, at most six rows of 32 px; Next, three titles and "34 more can start"; folded: Later, Done, Decided for you; last "All steps in order", which opens the order with the day of this chat at its foot. A reason stands on a row only when it names a change or a date. The head counts the changes the cells count ("52 of 173 changes are done"): change headOf and its tests. In lib/chat-work.ts Asks you is a group asks taken out of atWork, Next is canStart, Later is cannotStart. When nothing moves the side is a strip of 44 px with counts; his own opening or closing wins, per chat. A chat with no work, results or notes has no side. A cell and a row have the menu of a change.
+  acceptance: |-
+    Rendered from a made-up fixture with 173 changes, the side has no scroll at 1200 px height and under 150 words.
+    The count in the head equals the side's.
+    Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit chat (~/.local/state/factory-design/dense/chat.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Results and Notes.

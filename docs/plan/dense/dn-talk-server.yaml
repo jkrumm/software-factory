@@ -1,0 +1,18 @@
+title: "A chat without a product is Just talk, starts in his notes and is never closed"
+name: "Several talks, server"
+repo: "software-factory"
+after: ["dn-title"]
+facts:
+  why: |-
+    The owner wants several general chats "like those normal LLM Chat apps do". A second one works today, but it is called "Several products", starts in the factory's code and is closed after two quiet days.
+  what: |-
+    apps/server/src/domains/threads/seat.ts, thread.ts:62 (standing); app/threads.ts, thread-ending.ts:57, thread-wakes.ts:113,204, thread-moves.ts:114, thread-sessions.ts:251; api/threads.ts:206,384; read/chat-work.ts, read/chats.ts; config/thread/talk.md, charter.md.
+  change: |-
+    A chat with an empty products list and no name of a new product is a talk and starts in brain with talk.md; a chat over several products also has product null and is none. The server never asks it to close. Work he orders in it is filed at its product and one line says where it went; the chat gains no product, no Work and no head. talk.md loses "never ends" and learns the title rule. The one standing chat becomes one of many: remove its exceptions. The first talk is still made and marked standing for the page, no behaviour depends on the mark, and dn-talk stops writing it. charter.md stays under its cap (scripts/charters.ts).
+  acceptance: |-
+    Tests: a second chat without a product has the seat of a talk; three quiet days bring no request to close; an Issue filed from it leaves its products empty.
+    Two talks side by side tried live on probe chats, then removed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Writing in his notes. The page (dn-talk).

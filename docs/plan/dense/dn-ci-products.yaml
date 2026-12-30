@@ -1,0 +1,20 @@
+title: "Tests and CI by product show which one is slow and at which job"
+name: "CI by product"
+repo: "software-factory"
+after: ["dn-limits"]
+facts:
+  why: |-
+    The owner on the plan: "it might be interesting to drill down by project to find slow CI runners or so". The figures exist (factory read ci) and no page shows them.
+  what: |-
+    apps/server/src/read/ci-window.ts (readCi: runs, red, runner minutes, minutes a ship, median green time, usual slowest job, by repo and window), read/machine-use.ts, routes/limits.index.tsx, api/policy.ts for a new view.
+  change: |-
+    Under the machines on Limits one line, "CI: software-factory 8 min, usually 8", names the product whose green run got slowest against the three days before, or the longest one if none did. It opens a table: product, median green run, change against the three days before, red share, minutes a ship, usual slowest job with its minutes; slowest change first. A row opens that product's jobs over seven days as one line a job, at most six, and its test steps by machine with their median time on each, so a slow machine shows. Work repos stand as one row. The Throughput Manager reads the same view, so page and agent never disagree.
+  acceptance: |-
+    The figures of three products equal factory read ci for the same window, in a test and live.
+    From Limits the slowest job of a product is found in two clicks.
+    Words of Limits stay at most 300.
+    Shots of the live page at 1800 and 390, light and dark, in the pull request.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Filing work from it: Issue 13112 files one when CI gets slower. The name of the GitHub runner, which is not stored.

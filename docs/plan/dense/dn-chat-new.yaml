@@ -1,0 +1,17 @@
+title: "Coming back to a chat shows what is new since he left"
+name: "New since you left"
+repo: "software-factory"
+after: ["dn-ui-new","dn-question"]
+facts:
+  why: |-
+    The owner does not get back to where he was. 13235 cures the place; nothing says what came since.
+  what: |-
+    apps/server/src/read/chats.ts, packages/contract/src/threads.ts (ThreadView gets readN; only POST read returns it), apps/console/package.json (basalt-ui with dn-ui-new), routes/chats.$id.tsx, components/talk/conversation.tsx.
+  change: |-
+    The chat's read carries readN. The page takes it from the first fetched answer of a visit, never from the cache, posts read only after that, and keeps it on the device until he leaves. The time of the line is that of the first message under it. The place kept by 13235 (KeptPlace in lib/talk.ts) stays. A chat he left at its end with new answers opens at the first of them, 16 px below the top, under a line "New since 09:05" that stays until he leaves. A chat he left further up opens at his line, and the button says "3 new" and leads to the first. A link to a message wins.
+  acceptance: |-
+    Browser tests for the four cases, each again after a reload.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    The place itself (13235).

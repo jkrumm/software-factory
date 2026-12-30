@@ -1,0 +1,19 @@
+title: "His verdicts on the Console stand in one file, and its design rounds see real data"
+name: "Verdicts and real data"
+repo: "software-factory"
+after: ["dn-ui-checks","dn-rail","dn-overview"]
+facts:
+  why: |-
+    15 of 17 design rounds looked at a seeded plan of five steps where he sees 134. Two loaded pages were kept as "meant" against words he now repeats.
+  what: |-
+    docs/design (no verdicts file; the reviewer looks for one), tests/e2e/words.ts, tests/e2e/seed-thread.ts:136, Makefile (make words), .basalt/manifest.json, apps/console/DESIGN.md.
+  change: |-
+    docs/design/verdicts.md: his seven points of 30 December and his words of 28 and 29 December, each with what it rules. Whoever hears a correction adds a row. Shots use the live server with --api by default; a second seeded plan of 130 steps with long names is added for CI, MAIL_PLAN stays. make words goes; the manifest gives each page its word number: today's count for a page still over 450, and it may only fall. Correct chat-rail.md, overview.md, acts.md, talk.md and clear.md where this plan changed them, from the section "Sentences to correct" of ~/SourceRoot/brain/Records/Lenses/console-2026-12/k14-contradictions.md, the line "Outside the four" included; a sentence a row has already changed keeps the row's words. First bump to the release of dn-ui-checks and run basalt-ui sync. Only the design docs, one commit, rebased before landing.
+  acceptance: |-
+    basalt-ui shot on the live Console prints words, repeated words and cut names for Overview, Work, Results, Limits, Yours and one chat.
+    make words is gone from the Makefile and docs.
+    No private name or picture is committed.
+  decided: |-
+    This plan's, from the lens run of 30 December 2026; the owner's words are quoted in plan.md.
+  not: |-
+    Redrawing a page.
