@@ -1,10 +1,12 @@
 title: "A remote lead lands and deploys by a request the mini runs in the twin"
 lane: "spine"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-remote-caller
   - lh-cli-socket
   - lh-checkout
+issue: 13375
+outcome: done
 facts:
   why: |-
     All landings run on the mini: it holds GitHub, the review ledger, the merge line's lock files and the deploy checkouts. A lead host holds no GitHub credential.
