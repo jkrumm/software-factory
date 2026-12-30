@@ -358,7 +358,7 @@ export function ProductChats({ product, large }: { product: string; large: boole
     >
       <div className="flex min-w-0 flex-col gap-1" data-testid="product-chats">
         {[...open, ...(all ? ended : [])].map((chat) => (
-          <ChatRow key={chat.thread} chat={chat} current={false} oneLine={false} large={large} now={now} />
+          <ChatRow key={chat.thread} chat={chat} current={false} large={large} now={now} />
         ))}
         {open.length === 0 && !all ? <p className={QUIET}>No chat is open.</p> : null}
         {ended.length > 0 ? (

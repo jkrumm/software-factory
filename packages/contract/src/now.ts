@@ -5,7 +5,7 @@ import { IssueRef } from './planning.ts'
 import { WaitCount } from './wait-cause.ts'
 
 /**
- * The factory now (`GET /v1/now`, `factory read now`): the one read of the Factory card, the Overview and its rooms. Every
+ * The factory now (`GET /v1/now`, `factory read now`): the one read of the rail's state, the Overview and its rooms. Every
  * word has its one definition here, with the sentence a screen shows; no screen counts for itself. The products and
  * `other` add up to the headline in every count and every bucket (`lasts` is a time and has no sum).
  */

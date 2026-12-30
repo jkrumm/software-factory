@@ -158,7 +158,7 @@ test('the pinned collection is a row: it opens beside the table with its pages, 
   await expect(row(page, pinned.title)).toContainText('Pinned')
   await row(page, pinned.title).getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`/artifacts/collections/${pinned.id}`))
-  await expect(page.getByRole('heading', { name: pinned.title })).toBeVisible()
+  await expect(page.getByRole('heading', { name: pinned.title, level: 2 })).toBeVisible()
   const pages = page.locator('main [data-slot="row-list"]').filter({ hasText: 'Pages' }).last()
   await expect(pages.getByRole('link')).toHaveCount(2)
   await expect(pages.getByRole('listitem').first()).toContainText('Overview')

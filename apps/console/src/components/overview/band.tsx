@@ -130,41 +130,6 @@ const SWATCHES: Record<keyof typeof tokens.series.limit, string> = {
   rest: 'held-rest',
 }
 
-/** The band under the card's bars: a color per hour, and under it the word of every cause in those hours, so no hue names a cause alone; grey while no hour has a verdict. */
-export function BandLine({ buckets }: { buckets: readonly BandBucket[] | null }) {
-  if (!buckets)
-    return (
-      <div className="min-h-10">
-        <div aria-hidden="true" data-slot="card-band" className="h-1 rounded-full bg-muted" />
-      </div>
-    )
-  // idle holds nothing back but is painted like any other hour, so it has its word here
-  const causes = [...new Set(buckets.map(({ state }) => state))].filter((state) => state !== 'none')
-  return (
-    <div className="flex min-h-10 flex-col gap-1">
-      <div aria-hidden="true" data-slot="card-band" className="flex h-1 gap-px overflow-hidden rounded-full">
-        {buckets.map(({ key, state }) => {
-          if (state === 'none') return <span key={key} data-state={state} className="flex-1 bg-muted" />
-          return <span key={key} data-state={state} className={cn('flex-1', SWATCHES[LIMIT_HUES[state]])} />
-        })}
-      </div>
-      <ul
-        aria-label="What limited each hour"
-        className="flex min-w-0 flex-wrap gap-x-3 text-xs whitespace-nowrap text-muted-foreground"
-      >
-        {causes.map((state) => {
-          return (
-            <li key={state} className="flex shrink-0 items-center gap-1">
-              <span aria-hidden className={cn('size-2 shrink-0 rounded-sm', SWATCHES[LIMIT_HUES[state]])} />
-              {BAND_LABELS[state].short}
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
-
 /** Beside the band: the causes of the window with their hours. */
 export function HeldLegend({ clock, limits }: { clock: ClockModel; limits: Reading<LimitHourView[]> }) {
   return (

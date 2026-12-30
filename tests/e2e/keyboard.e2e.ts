@@ -11,9 +11,9 @@ import { api } from './seed.ts'
  */
 
 const main = (page: Page) => page.getByRole('navigation', { name: 'Primary' })
-// the Factory card above the places and the chats under them link too: neither is a place
+// New chat above the places and the products under them link too: neither is a place
 const places = (page: Page) =>
-  main(page).locator('a:not([data-slot="shell-rail-block-link"]):not([data-slot="shell-rail-block"] a)')
+  main(page).locator('a:not([data-slot^="shell-rail-list"]):not([data-slot="shell-rail-block"] a)')
 /** The screens the rail draws: the chats stand there themselves, so Chats has no row. */
 const RAIL = NAV.filter((item) => item.nav && item.to !== '/chats')
 const overlay = (page: Page) => page.getByRole('dialog', { name: 'Keyboard shortcuts' })

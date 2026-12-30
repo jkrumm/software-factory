@@ -159,16 +159,6 @@ export function bandOf(
   return { buckets, absentLabel: words.size === 1 && only ? only : 'not known' }
 }
 
-/** The 24 hours that end with the hour of `until`, as the bars of the card in the rail; null: no hour has a verdict yet. */
-export function dayBand(limits: readonly LimitHourView[], until: number): BandBucket[] | null {
-  const last = Math.floor(until / HOUR_MS) * HOUR_MS
-  const hours = Array.from({ length: 24 }, (_, i) => {
-    const from = last - (23 - i) * HOUR_MS
-    return { key: new Date(from).toISOString(), from: new Date(from), to: new Date(from + HOUR_MS) }
-  })
-  return bandOf(hours, limits, until)?.buckets ?? null
-}
-
 export interface Held {
   state: Exclude<BandState, 'none'>
   hours: number

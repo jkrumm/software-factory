@@ -36,6 +36,7 @@ import {
   writesRefused,
 } from '@/lib/api'
 import { besideRoom } from '@/lib/beside'
+import { productPath, usePathAbove } from '@/lib/path'
 import { talkControls } from '@/lib/filters'
 import {
   askedOf,
@@ -89,13 +90,15 @@ export const Route = createFileRoute('/chats/$id')({
   component: ChatPage,
 })
 
+const CHATS = { label: 'All chats', href: navTarget(linkOptions({ to: '/chats' })) }
+
 /** `/chats/talk`: the standing chat, so that a link or a shortcut needs no number. */
 function TalkPage() {
   const threads = useThreads().data
   if (!threads)
     return (
       <Page>
-        <PageBar title="Chat" />
+        <PageBar title="Chat" parent={CHATS} />
         <Skeleton height={160} width="100%" />
       </Page>
     )
@@ -116,7 +119,7 @@ function NoChat() {
   const off = useThreads().data?.on.length === 0
   return (
     <Page>
-      <PageBar title="Chat" />
+      <PageBar title="Chat" parent={CHATS} />
       {off ? (
         <EmptyState title="Chats are off" cause={CHATS_OFF} />
       ) : (
@@ -129,8 +132,6 @@ function NoChat() {
     </Page>
   )
 }
-
-const CHATS = { label: 'Chats', href: navTarget(linkOptions({ to: '/chats' })) }
 
 /** How close to the oldest message held the reader has to be for the page before it to be read. */
 const NEAR_TOP = 5
@@ -145,6 +146,10 @@ function Chat({ thread }: { thread: number }) {
   const threads = useThreads().data
   const names = threads?.on
   const data = query.data
+  // the product it is one of stands above its name, as the path has it; a chat over none stands among all chats
+  const owner = data?.product ?? null
+  const above = owner === null ? CHATS : productPath(owner, names?.find((one) => one.product === owner)?.name ?? owner)
+  usePathAbove(above)
   const { pending, refused, unreachable, put, drop } = useOutbox(thread, async (one) => {
     await sendThreadMessage(thread, messageBody(one))
     await Promise.all([
@@ -474,7 +479,7 @@ function Chat({ thread }: { thread: number }) {
     if (query.error instanceof ApiError && query.error.status === 404) return <NoChat />
     return (
       <Page>
-        <PageBar title="Chat" />
+        <PageBar title="Chat" parent={CHATS} />
         <Skeleton height={160} width="100%" />
       </Page>
     )
@@ -833,7 +838,7 @@ function Chat({ thread }: { thread: number }) {
 
   return (
     <BasaltPage fill>
-      <PageBar title={data.title} parent={CHATS} />
+      <PageBar title={data.title} parent={above} />
       {wide ? wideBody() : narrow()}
     </BasaltPage>
   )

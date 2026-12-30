@@ -1,5 +1,5 @@
 import { CaretUpDownIcon, CheckIcon, FileTextIcon, ListChecksIcon } from '@phosphor-icons/react'
-import { Link, linkOptions, useLocation } from '@tanstack/react-router'
+import { linkOptions, useLocation } from '@tanstack/react-router'
 import type { ProjectPageModel } from '@software-factory/contract'
 import { useState } from 'react'
 import { TONE_TEXT } from '@/components/kit/tone'
@@ -9,6 +9,7 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { navTarget } from 'basalt-ui/router'
 import { Answer, PageHead, type Tools } from '@/components/page'
 import { projectAnswer } from '@/lib/answers'
+import { productPath, PRODUCTS } from '@/lib/path'
 import { openCount } from '@/lib/marks'
 import { productOfRepo, slugOfProduct } from '@/lib/product'
 import { useProductsLive } from '@/queries/products'
@@ -16,7 +17,6 @@ import { projectSwitchWords } from '@/lib/project'
 import { useProjectMarks } from '@/queries/marks'
 import { PROJECT_TABS, useProjectIndex } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
-import { LINK } from './parts'
 import { type ProjectScreen, SCREEN_WORDS, ScreenLink, screenTarget } from './tab-link'
 import { readingFilters } from '@/lib/filters'
 import { projectWorkSearch } from '@/lib/work-url'
@@ -109,17 +109,16 @@ export function ProjectChrome({ page }: { page: ProjectPageModel }) {
   const tabs = useProjectTabs(page.name)
   const { sentence, facts = [] } = projectAnswer(page)
   return (
-    <PageHead title={page.name} tools={{ tabs }}>
+    <PageHead
+      title={page.name}
+      parent={product === null ? PRODUCTS : productPath(slugOfProduct(product), product)}
+      tools={{ tabs }}
+    >
       <Answer
         sentence={sentence}
         aside={<ProjectSwitcher name={page.name} />}
         facts={[
           ...facts,
-          product === null ? null : (
-            <Link key="product" to="/products/$name" params={{ name: slugOfProduct(product) }} className={LINK}>
-              {product}
-            </Link>
-          ),
           switched ? (
             <span key="switched" className={cn('wrap-anywhere', TONE_TEXT.warn)}>
               {switched}

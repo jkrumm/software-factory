@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
+import { api } from './seed.ts'
 import { addMessage, makeChat } from './seed-thread.ts'
 import { nav, shellReady } from './shell-support.ts'
 
@@ -70,24 +71,67 @@ test.afterEach(async () => {
 
 const list = (page: Page) => page.getByTestId('chat-list')
 const row = (page: Page, thread: number) => list(page).locator(`[data-chat="${thread}"]`)
+const rail = (page: Page) => page.locator('[data-slot="shell-rail-list"]')
+const railRow = (page: Page, thread: number) => rail(page).locator(`a[href="/chats/${thread}"]`)
 
-test('each state of a chat has its row, and the quiet ones stand behind their product', async ({ page }) => {
+test('the rail lists a chat that is new, at work or pinned, under its product', async ({ page }) => {
   const works = await seed({ title: 'Rail at work', works: true })
   const asks = await seed({ title: 'Rail asks', question: 'Archived rows too?' })
-  const ended = await seed({ title: 'Rail ended', ended: true, unread: 'It is done.' })
   const pinned = await seed({ title: 'Rail pinned', pinned: true, ageMin: 3000 })
   const quiet = await seed({ title: 'Rail quiet', ageMin: 5000 })
+  const ended = await seed({ title: 'Rail ended', ended: true })
   await page.goto('/')
   await shellReady(page)
-  await expect(row(page, works).locator('[data-dot="work"]')).toHaveCount(1)
-  await expect(row(page, asks)).toContainText('Archived rows too?')
-  await expect(row(page, asks).locator('[data-dot="new"]')).toHaveCount(1)
-  await expect(row(page, ended).locator('[data-dot="new"]')).toHaveCount(1)
-  await expect(row(page, pinned)).toContainText('Pinned')
-  await expect(row(page, quiet)).toHaveCount(0)
-  const more = list(page).getByRole('button', { name: /^Argo, \d+ quiet$/i })
-  await more.click()
+  await expect(railRow(page, asks)).toContainText('Asks you')
+  await expect(railRow(page, asks)).toContainText('Archived rows too?')
+  await expect(railRow(page, works)).toBeVisible()
+  await expect(railRow(page, pinned)).toBeVisible()
+  await expect(railRow(page, quiet)).toHaveCount(0)
+  await expect(railRow(page, ended)).toHaveCount(0)
+  await expect(rail(page).locator('[data-slot="shell-rail-list-head"]', { hasText: 'argo' })).toBeVisible()
+  await expect(rail(page).getByRole('link', { name: /^All \d+/ })).toBeVisible()
+  await railRow(page, asks).focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(new RegExp(`/chats/${asks}$`))
+  await expect(railRow(page, asks)).toHaveAttribute('aria-current', 'page')
+})
+
+test('a row has its acts on a right click, and /chats lists every chat', async ({ page }) => {
+  const chat = await seed({ title: 'Rail acts', pinned: true })
+  const quiet = await seed({ title: 'Rail only listed', ageMin: 5000 })
+  await page.goto('/chats')
+  await shellReady(page)
+  await list(page)
+    .getByRole('button', { name: /^argo, \d+ quiet$/i })
+    .click()
   await expect(row(page, quiet)).toBeVisible()
+  await railRow(page, chat).click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Unpin' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'End' })).toBeVisible()
+})
+
+test("a chat's path says its product, and each part leads up", async ({ page }) => {
+  const chat = await seed({ title: 'Rail path', unread: 'Where am I.' })
+  await page.goto(`/chats/${chat}`)
+  await shellReady(page)
+  const parts = page.locator('[data-slot="page-breadcrumb-parent"]')
+  // basalt-ui adds the nav crumb of the address before the page's own parents
+  await expect(parts).toHaveText(['Chats', 'Products', 'argo'])
+  await expect(page).toHaveTitle(/Products \/ argo \/ Rail path · /)
+  await parts.nth(1).click()
+  await expect(page).toHaveURL(/\/factory#projects$/)
+})
+
+test('the list on /chats marks what is new and at work, and keys move through it', async ({ page }) => {
+  const works = await seed({ title: 'Rail list at work', works: true })
+  const asks = await seed({ title: 'Rail list asks', question: 'Archived rows too?' })
+  const quiet = await seed({ title: 'Rail list quiet', ageMin: 5000 })
+  await page.goto('/chats')
+  await shellReady(page)
+  await expect(row(page, works).locator('[data-dot="work"]')).toHaveCount(1)
+  await expect(row(page, asks).locator('[data-dot="new"]')).toHaveCount(1)
+  const more = list(page).getByRole('button', { name: /^argo, \d+ quiet$/i })
+  await more.click()
   // Esc goes one step out: the quiet rows close
   await row(page, quiet).focus()
   await page.keyboard.press('Escape')
@@ -98,65 +142,52 @@ test('each state of a chat has its row, and the quiet ones stand behind their pr
   await expect(row(page, asks)).not.toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(row(page, asks)).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(new RegExp(`/chats/${asks}$`))
-  await expect(row(page, asks)).toHaveAttribute('aria-current', 'page')
 })
 
-test('a folded rail leaves /chats with the list on the page', async ({ page }) => {
-  const chat = await seed({ title: 'Rail folded', unread: 'Still here.' })
-  await page.goto('/chats')
-  await shellReady(page)
-  const listed = page.getByRole('main').getByTestId('chat-list')
-  const onPage = listed.locator(`[data-chat="${chat}"]`)
-  await expect(row(page, chat)).toHaveCount(1)
-  // beside the open rail the page offers chats to go on with, not the whole list again
-  await expect(page.getByRole('main').locator(`[data-chat="${chat}"]`)).toBeVisible()
-  await expect(listed).toHaveCount(0)
-  await page.keyboard.press('ControlOrMeta+b')
-  await expect(onPage).toBeVisible()
-})
-
-test('eighty chats fit in one screen height, and Find and N are a key away', async ({ page }) => {
-  for (let i = 0; i < 80; i++)
-    await seed({
-      title: `Rail chat ${i} with a title as long as the live ones often are`,
-      ageMin: 10 + i,
-      ...(i % 9 === 0 ? { unread: 'The plan is ready to read, it takes about eight minutes of your time.' } : {}),
-    })
+test('a product a fault hits is red in the rail, though another product names it', async ({ page }) => {
+  await seed({ title: 'Rail broken', unread: 'Look.' })
+  await page.route(/\/v1\/products$/, async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { products: { key: string; broken: boolean }[] }
+    const products = body.products.map((one) => (one.key === 'argo' ? { ...one, broken: true } : one))
+    await route.fulfill({ response, json: { ...body, products } })
+  })
   await page.goto('/')
   await shellReady(page)
-  await expect(list(page).locator('[data-chat]').first()).toBeVisible()
-  const over = await page
-    .locator('[data-slot="shell-rail-viewport"]')
-    .evaluate((el) => el.scrollHeight - el.clientHeight)
-  expect(over).toBeLessThanOrEqual(0)
+  const head = rail(page).locator('[data-slot="shell-rail-list-head"]', { hasText: 'argo' })
+  await expect(head.locator('[data-sign="broken"]')).toHaveCount(1)
+})
+
+test('the rail takes fifteen chats and says how many more, and N is a key away', async ({ page }) => {
+  for (let i = 0; i < 20; i++) await seed({ title: `Rail chat ${i}`, ageMin: 10 + i, pinned: true })
+  await page.goto('/')
+  await shellReady(page)
+  await expect(rail(page).locator('a[href^="/chats/"]')).toHaveCount(16)
+  await expect(
+    rail(page)
+      .getByRole('link', { name: /^\d+ more/ })
+      .first(),
+  ).toBeVisible()
   await page.keyboard.press('n')
   await expect(page.getByRole('textbox', { name: 'New chat' })).toBeFocused()
 })
 
-test('a row stays under the pointer while an answer arrives, and reading clears the dot on a second page', async ({
-  page,
-  context,
-}) => {
+test('a row stays under the pointer while an answer arrives', async ({ page, context }) => {
   const first = await seed({ title: 'Rail stays', unread: 'Read me.' })
   await page.goto('/')
   await shellReady(page)
-  await expect(row(page, first).locator('[data-dot="new"]')).toHaveCount(1)
+  await expect(railRow(page, first)).toBeVisible()
   const second = await context.newPage()
   await second.goto('/')
 
-  await row(page, first).hover()
-  const before = (await row(page, first).boundingBox())?.y
+  await railRow(page, first).hover()
+  const before = (await railRow(page, first).boundingBox())?.y
   const newer = await seed({ title: 'Rail newer', unread: 'Just in.', ageMin: 0 })
-  await expect(row(second, newer)).toBeVisible({ timeout: 20_000 })
-  await expect(row(page, newer)).toHaveCount(0)
-  expect((await row(page, first).boundingBox())?.y).toBe(before)
+  await expect(railRow(second, newer)).toBeVisible({ timeout: 20_000 })
+  await expect(railRow(page, newer)).toHaveCount(0)
+  expect((await railRow(page, first).boundingBox())?.y).toBe(before)
   await page.mouse.move(900, 600)
-  await expect(row(page, newer)).toBeVisible()
-
-  await row(page, first).click()
-  await expect(row(second, first).locator('[data-dot]')).toHaveCount(0, { timeout: 20_000 })
+  await expect(railRow(page, newer)).toBeVisible()
 })
 
 test.describe('on a phone', () => {
@@ -182,6 +213,17 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('textbox', { name: 'New chat' })).toBeFocused()
     await page.goBack()
     await expect(page).toHaveURL(/\/chats$/)
+  })
+
+  test('an open document keeps its path and the way up', async ({ page, apiUrl }) => {
+    const { artifact } = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+      repo: 'ember',
+      title: 'Rail path document',
+      content: '# Rail path document\n\nWhere am I.\n',
+    })
+    await page.goto(`/artifacts/${artifact.id}`)
+    await shellReady(page)
+    await expect(page.locator('[data-slot="page-breadcrumb-parent"]')).toHaveAccessibleName('Documents')
   })
 
   test('the address of Find, opened cold, is the palette, and closing it leads home', async ({ page }) => {

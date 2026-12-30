@@ -10,17 +10,16 @@ import { issueNumber } from '@/lib/needs'
 import { IssueSkeleton } from '@/components/issue/skeleton'
 import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
 import { EmptyState, PageHead } from '@/components/page'
-import { linkOptions } from '@tanstack/react-router'
-import { navTarget } from 'basalt-ui/router'
 import { Tabs, TabsList, TabsContent as TabsPanel, TabsTrigger as TabsTab } from 'basalt-ui/ui/tabs'
 import { ApiError } from '@/lib/api'
 import { useScreen } from '@/lib/screen'
+import { productPath, WORK } from '@/lib/path'
+import { productOfRepo, slugOfProduct } from '@/lib/product'
+import { useProductsLive } from '@/queries/products'
 import { checkpointTally, defaultTab, TAB_LABEL, type TabKey, tabCounts, tabOf, tabOrder } from '@/lib/issue-page'
 import { useNow } from 'basalt-ui'
 import { useIssue } from '@/queries/detail'
 import { cn } from 'basalt-ui/core/cn'
-
-const WORK = { label: 'Work', href: navTarget(linkOptions({ to: '/work' })) }
 
 /** What the Issue shows while it loads or when it cannot be shown. `narrow`: the column is a panel's, not the page's. */
 export function IssueGap({ id, narrow }: { id: string; narrow?: boolean }) {
@@ -58,6 +57,10 @@ export function IssueView({
 }) {
   const now = useNow(30_000)
   const { data } = useIssue(id)
+  // the product the change is one of stands above its name; Work where no product has its repo
+  const live = useProductsLive().data
+  const product = data && live ? productOfRepo(live, data.repoName) : null
+  const above = product === null ? WORK : productPath(slugOfProduct(product), product)
   if (!data)
     return peek ? (
       <IssueGap id={id} narrow />
@@ -112,7 +115,7 @@ export function IssueView({
         ) : (
           <PageHead
             title={data.title}
-            parent={WORK}
+            parent={above}
             tools={{ tabs: { kind: 'controls-slot', count: 1, render: () => tabs } }}
           >
             <IssueAnswer issue={data} now={now} />

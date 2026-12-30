@@ -5,6 +5,7 @@ import { ThingMore } from '@/components/acts/thing-more'
 import { FaultCards } from '@/components/overview/faults'
 import { Answer, Page, PageHead } from '@/components/page'
 import { PageBox } from '@/components/talk/page-box'
+import { PRODUCTS } from '@/lib/path'
 import { headFacts, stoppedFacts } from '@/lib/product'
 import { atWorkQuery, useProductFaults } from '@/queries/now'
 import { useProjectIndex } from '@/queries/projects'
@@ -26,7 +27,7 @@ export function ProductPage({ product }: { product: ProductModel }) {
   const stopped = stoppedFacts(product.repos, { projects: index.data?.projects, isError: index.isError })
   return (
     <Page>
-      <PageHead title={product.name} tools={{ tabs: productTabs(product.key, 'overview') }}>
+      <PageHead title={product.name} parent={PRODUCTS} tools={{ tabs: productTabs(product.key, 'overview') }}>
         <Answer
           testId="product-sentence"
           sentence={product.sentence}

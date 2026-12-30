@@ -363,7 +363,7 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   await expect(page.getByRole('list', { name: 'Offers' })).toContainText('Usage counts half until 4 January, 01:00')
   await expect(page.locator('main')).not.toContainText(/ssh|ledger note/)
   // a room of Factory: its place in the rail stays lit
-  await expect(nav(page).getByRole('link', { name: 'Limits', exact: true })).toHaveAttribute('aria-current', 'page')
+  await expect(nav(page).getByRole('link', { name: /^Limits\b/ })).toHaveAttribute('aria-current', 'page')
   // soonest reset first
   await expect(page.locator('[data-account]')).toHaveCount(4)
   expect(

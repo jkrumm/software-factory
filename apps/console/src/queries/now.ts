@@ -67,7 +67,6 @@ import {
 import { useThreads } from './threads.ts'
 import { actsOf, atWorkList, beltReading, stuckReading } from '@/lib/at-work'
 import { useAwaySince } from '@/lib/away'
-import { dayBand } from '@/lib/band'
 import type { Hours } from '@/lib/hours'
 import type { Undo } from '@/lib/changes'
 import { faultCards, wrongLines } from '@/lib/faults'
@@ -75,7 +74,7 @@ import { flowPicture } from '@/lib/flow-picture'
 import { flowListView } from '@/lib/flow-room'
 import { format } from '@/lib/format'
 import { type TeamRow, teamRows } from '@/lib/team-page'
-import { cardSignal, nowReadings, poolWords, yoursOf } from '@/lib/now'
+import { cardSignal, nowReadings, poolWords, railSignal, yoursOf } from '@/lib/now'
 import { overviewLoads, placesView } from '@/lib/places'
 import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib/place-page'
 import { plansByProduct } from '@/lib/now-products'
@@ -329,21 +328,18 @@ export function useNowReadings(window: NowWindow, hours: Hours | null = null) {
 }
 
 /**
- * The Factory card's reads: the day of the head (the Overview's own queries, so both show the same figures) and the
- * forecast of the accounts. The faults are the head's `faults` and nothing else: the Pulse's open incidents do not count.
+ * What the rail and the phone's bar say without opening a page: broken, or an act of his that helps. The day of the head
+ * (the Overview's own queries) and the forecast of the accounts. The faults are the head's `faults` and nothing else: the
+ * Pulse's open incidents do not count.
  */
-export function useCardReadings() {
+export function useFrameSignal() {
   const { now, missed } = useHead('24h')
   const clock = useNow(CLOCK_MS)
-  const band = readingOf(shotState(useQuery(limitsQuery(bandHoursOf('24h')))), clock, (view) => ({
-    at: view.readAt,
-    value: { buckets: dayBand(view.limits, Date.parse(view.readAt)) },
-  }))
   const accounts = useMain(shotState(useAccounts()))
   const pool = readingOf(accounts.query, clock, (view) => ({ at: view.at, value: poolWords(view, new Date(clock)) }))
-  const refreshFailed = missed || accounts.missed
-  const shown = [now.hours, band, now.shipped, now.atWork, now.queued].map((reading) => reading.state)
-  return { now, band, pool, signal: cardSignal(now.held, now.faults, pool, refreshFailed, shown) }
+  const card = cardSignal(now.held, now.faults, pool, missed || accounts.missed, [now.atWork.state])
+  const rail = railSignal(now.held, now.faults, now.atWork, pool, { head: missed, accounts: accounts.missed })
+  return { ...card, ...rail }
 }
 
 /** "The week": read after an absence of `NOW_WEEK_AWAY_MS` and while the clock shows 7 days; else nothing is asked. */

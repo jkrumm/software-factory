@@ -5,6 +5,7 @@ import { MachineDetails, MachinesSection } from '@/components/factory/machines'
 import { ProjectsSection } from '@/components/factory/projects'
 import { TeamSection } from '@/components/factory/team'
 import { Answer, Page, PageHead } from '@/components/page'
+import { RESULTS } from '@/lib/path'
 import { viewTabs } from '@/components/views'
 import { factoryFilters } from '@/lib/filters'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -32,7 +33,7 @@ function Factory() {
   const said = accounts.data ? answer(accounts.data, now) : null
   return (
     <Page>
-      <PageHead title="Figures" tools={{ tabs: viewTabs('/factory') }}>
+      <PageHead title="Figures" parent={RESULTS} tools={{ tabs: viewTabs('/factory') }}>
         <Answer
           loading={screen === 'loading' && !note}
           sentence={said?.head ?? 'Figures'}

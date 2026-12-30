@@ -2,6 +2,7 @@ import { createFileRoute, Link, Navigate, useNavigate } from '@tanstack/react-ro
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { ProductPage } from '@/components/product/product-page'
 import { LINK } from '@/components/project/parts'
+import { PRODUCTS } from '@/lib/path'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { ApiError, failureNote } from '@/lib/api'
 import { keyOfProduct, nearestProducts, productAt, slugOfProduct } from '@/lib/product'
@@ -28,7 +29,9 @@ function Product() {
   if (product.error instanceof ApiError && product.error.status === 404) return <Unknown name={name} />
   return (
     <Page>
-      <PageHead title={name}>{product.isError ? null : <Answer loading />}</PageHead>
+      <PageHead title={name} parent={PRODUCTS}>
+        {product.isError ? null : <Answer loading />}
+      </PageHead>
       {product.isError ? (
         <EmptyState
           title="The product did not load"
@@ -52,7 +55,9 @@ function Unknown({ name }: { name: string }) {
   const near = live.data ? nearestProducts(live.data.products, name) : []
   return (
     <Page>
-      <PageHead title={name}>{live.data || live.isError ? null : <Answer loading />}</PageHead>
+      <PageHead title={name} parent={PRODUCTS}>
+        {live.data || live.isError ? null : <Answer loading />}
+      </PageHead>
       {live.data ? (
         <>
           <EmptyState

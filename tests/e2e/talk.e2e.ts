@@ -1145,9 +1145,21 @@ test('a new name in "For" begins a chat that stands in the rail under it', async
   await newBox(page).fill('A plan for my garden.')
   await newBox(page).press('Enter')
   await expect(page).toHaveURL(/\/chats\/\d+$/)
-  const group = page.locator('[data-rail-group="new:garden"]').first()
+  // the rail lists it under its new name, which has no page yet
+  const rail = page.locator('[data-slot="shell-rail-list"]')
+  await expect(rail.locator('[data-slot="shell-rail-list-head"]', { hasText: 'Garden' })).toBeVisible()
+  await page.goto('/chats')
+  const group = page.locator('[data-rail-group="new:garden"]')
   await expect(group).toContainText('Garden')
   await expect(group).toContainText('no repo yet')
+  await expect(
+    group
+      .locator('[data-chat]')
+      .or(group.getByRole('button', { name: /quiet$/ }))
+      .first(),
+  ).toBeVisible()
+  const quiet = group.getByRole('button', { name: /quiet$/ })
+  if (await quiet.isVisible()) await quiet.click()
   await expect(group.locator('[data-chat]')).toContainText('A plan for my garden.')
 
   // the name stays in the list, once, for the next chat
@@ -1262,12 +1274,12 @@ test('Stop holds the message, Go on lets it go again, without a reload', async (
   await page.goto(`/chats/${thread}`)
   await write(page, 'Count the open Issues.')
   await expect(said(page, 'Count the open Issues.')).toContainText('Received')
-  await page.getByRole('button', { name: 'Stop' }).click()
+  await page.getByRole('button', { name: 'Stop answering' }).click()
   await expect(said(page, 'Count the open Issues.')).toContainText('You stopped this')
-  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Stop answering' })).toHaveCount(0)
   await said(page, 'Count the open Issues.').getByRole('button', { name: 'Go on' }).click()
   await expect(said(page, 'Count the open Issues.')).toContainText('Received')
-  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Stop answering' })).toBeVisible()
 })
 
 test('said from a plan step, the toast leads to the chat and the answer stands there', async ({ page }) => {

@@ -5,7 +5,7 @@
  * the tests and the key list read it as it is; `nav.ts` adds the icons.
  */
 export const SCREENS = [
-  { to: '/', label: 'Factory', key: 'O', nav: true },
+  { to: '/', label: 'Overview', key: 'O', nav: true },
   { to: '/yours', label: 'Yours', key: 'Y', nav: true },
   { to: '/work', label: 'Work', key: 'C', nav: true },
   { to: '/results', label: 'Results', key: 'R', nav: true },

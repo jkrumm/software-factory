@@ -144,16 +144,25 @@ test('a quiet product says so, with no empty box', async ({ page, apiUrl }) => {
   await expect(section(page, 'Documents')).toHaveCount(0)
 })
 
-test('his pin keeps a product in the rail, and Unpin takes it out', async ({ page }) => {
-  await page.goto(`/products/${TRIO_KEY}`)
+test('his pin keeps a product in the rail, and Unpin takes it out', async ({ page, apiUrl }) => {
+  // one with nothing at work and no open chat: only the pin brings it into the rail
+  const heads = await api<{
+    products: { key: string; name: string; counts: { atWork: number }; chats: { open: number } }[]
+  }>(apiUrl, '/v1/products')
+  // the menu reads a product from the live list, so it has to stand there
+  const { products: live } = await api<{ products: { product: string }[] }>(apiUrl, '/v1/products/live')
+  const known = new Set(live.map((one) => one.product))
+  const quiet = heads.products.find((one) => one.counts.atWork === 0 && one.chats.open === 0 && known.has(one.name))
+  if (!quiet) throw new Error('the seed has no quiet product')
+  await page.goto(`/products/${quiet.key}`)
   await settle(page)
-  const rail = page.getByTestId('chat-list')
+  const rail = page.locator('[data-slot="shell-rail-list"]')
   await menu(page)
   await page.getByRole('menuitem', { name: 'Pin', exact: true }).click()
-  await expect(rail.getByRole('link', { name: TRIO, exact: true })).toBeVisible()
+  await expect(rail.getByRole('link', { name: quiet.name, exact: true })).toBeVisible()
   await menu(page)
   await page.getByRole('menuitem', { name: 'Unpin', exact: true }).click()
-  await expect(rail.getByRole('link', { name: TRIO, exact: true })).toHaveCount(0)
+  await expect(rail.getByRole('link', { name: quiet.name, exact: true })).toHaveCount(0)
 })
 
 test('a stopped repo lets its work go on as a sentence into its chat', async ({ page }) => {

@@ -4,6 +4,7 @@ import { cn } from 'basalt-ui/core/cn'
 import { Page as BasaltPage, PageBar, type PageBarProps, PageSummary } from 'basalt-ui/page'
 import { type ComponentProps, type ReactNode, use } from 'react'
 import { PaneContext } from '@/lib/pane'
+import { usePathAbove } from '@/lib/path'
 
 export { EmptyState } from '@/components/kit/empty-state'
 
@@ -107,7 +108,9 @@ export function PageHead<K extends string>({
   /** the `Answer`; none where an open document or an empty state says it */
   children?: ReactNode
 }) {
-  if (use(PaneContext) !== null) {
+  const pane = use(PaneContext) !== null
+  usePathAbove(pane ? undefined : parent)
+  if (pane) {
     const filters = tools?.controls?.render()
     return (
       // oxlint-disable-next-line basalt/page-root -- a head inside a chat's pane, no page: no basalt-ui gap
