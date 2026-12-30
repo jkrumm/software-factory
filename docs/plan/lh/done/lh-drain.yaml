@@ -3,6 +3,8 @@ needs:
   - lh-placement
   - lh-slots
   - lh-saves
+issue: 13492
+outcome: done
 facts:
   why: |-
     A machine that is to be rebooted or switched off has no way to hand its work over: hc has no drain and the step list is a setting read at boot.
