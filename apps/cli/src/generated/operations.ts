@@ -4991,18 +4991,23 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/shipped',
     summary:
-      "the changes that shipped: from `from` or over `window` (24h, the default, 7d, 14d or 30d; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; work repos are one count. `first=picture` puts, within a group, the changes with a picture first, and a change that only updates a dependency after every other. 200 lines, then `next` as `cursor`; `outcome=dropped`: the lines are the changes closed dropped, newest first, each with why as its line; `thread`: a chat's results alone (its plans' and filed Issues' ships with a picture or an address), newest first",
+      "the changes that shipped: from `from` or over `window` (24h, the default, 7d, 14d or 30d; at most 31 days back) to `to` (default now), the same ones GET /v1/now counts: each with product, project, plan, who can see it, the address to look at and whether a picture is kept; what others, the owner and a library's users see first, then not said, then agents. Changes nobody sees are counted and listed only with `seenBy=nobody`; `seenBy=person` is what others and the owner see, `seenBy=unchecked` what no ship tried live, `seenBy=all` every change, the ones nobody sees too; `q` keeps titles with those words, `order=newest` lists by time alone; work repos are one count. `first=picture` puts, within a group, the changes with a picture first, and a change that only updates a dependency after every other. 200 lines, then `next` as `cursor`; `outcome=dropped`: the lines are the changes closed dropped, newest first, each with why as its line; `thread`: a chat's results alone (its plans' and filed Issues' ships with a picture or an address), newest first",
     pathParams: [],
-    queryParams: ['window', 'from', 'to', 'product', 'seenBy', 'cursor', 'thread', 'first', 'outcome'],
+    queryParams: ['window', 'from', 'to', 'product', 'seenBy', 'q', 'order', 'cursor', 'thread', 'first', 'outcome'],
     body: false,
     queryFlags: [
+      { name: 'order', boolean: false, value: 'newest' },
       { name: 'first', boolean: false, value: 'picture' },
       { name: 'outcome', boolean: false, value: 'dropped' },
     ],
     queryBounds: [
       { name: 'window', values: ['24h', '7d', '14d', '30d'] },
       { name: 'product', minLength: 1 },
-      { name: 'seenBy', values: ['others', 'him', 'library', 'notSaid', 'agents', 'nobody'] },
+      {
+        name: 'seenBy',
+        values: ['others', 'him', 'library', 'notSaid', 'agents', 'nobody', 'person', 'unchecked', 'all'],
+      },
+      { name: 'q', minLength: 1, maxLength: 200 },
       { name: 'cursor', minLength: 1 },
       { name: 'thread', numeric: 'integer', min: 1, max: 2147483647 },
     ],
