@@ -1,4 +1,6 @@
 title: "A remote lead's factory slot run runs in its container, charged to its host"
+issue: 13324
+outcome: done
 seat: {"role":"lead","moveUp":true}
 needs:
   - lh-remote-caller

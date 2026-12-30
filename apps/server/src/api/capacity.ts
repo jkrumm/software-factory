@@ -47,6 +47,7 @@ import type { OwnerActor } from '../kernel/events.ts'
 import type { SlotView } from '../domains/capacity/slots.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { ownerActorOf, threadOf } from './auth.ts'
+import { type RemoteLead, remoteLeadOf } from './remote-lead.ts'
 import { threadCallOf } from './thread-gate.ts'
 import { errorResponses } from './errors.ts'
 import { QUIET_LEAD_IN_MS, quietOpening } from '../domains/capacity/quiet-window.ts'
@@ -120,33 +121,37 @@ export interface CapacityApi {
     window: { project: string; at: string; minutes: number; reason: string | null } | null
     by: OwnerActor
   }): Promise<Result<QueueStates, PortError | UnknownProject>>
-  touchSlot(input: {
-    id: string
-    name: string
-    make: MakeCall | undefined
-    cwd: string | undefined
-    limitMs: number | undefined
-    rssMib: number | undefined
-    peakRssMib: number | undefined
-    holding: boolean | undefined
-    remote: boolean | undefined
-    stays: string | undefined
-    installs: boolean | undefined
-    hostTool: boolean | undefined
-    repoBun: string | null | undefined
-    branch: string | undefined
-    pin: StepHost | undefined
-    notOn: readonly StepHost[] | undefined
-    offMini: boolean | undefined
-    confirms: boolean | undefined
-    runningOn: { host: StepHost; slot: number } | undefined
-    landing: 'window' | undefined
-  }): Promise<Result<SlotView & { remote: RemoteGrant | null }, PortError>>
-  giveSlotBack(id: string): Promise<Result<boolean, PortError>>
-  recordStepCost(cost: StepCost): Promise<Result<true, PortError>>
-  recordStepStart(run: StepStart): Promise<Result<true, PortError>>
-  greenStep(input: GreenStepBody): Promise<Result<GreenStep, PortError>>
-  recordStepAnswer(run: number): Promise<Result<boolean, PortError>>
+  touchSlot(
+    input: {
+      id: string
+      name: string
+      make: MakeCall | undefined
+      cwd: string | undefined
+      limitMs: number | undefined
+      rssMib: number | undefined
+      peakRssMib: number | undefined
+      holding: boolean | undefined
+      remote: boolean | undefined
+      stays: string | undefined
+      installs: boolean | undefined
+      hostTool: boolean | undefined
+      repoBun: string | null | undefined
+      branch: string | undefined
+      pin: StepHost | undefined
+      notOn: readonly StepHost[] | undefined
+      offMini: boolean | undefined
+      confirms: boolean | undefined
+      runningOn: { host: StepHost; slot: number } | undefined
+      landing: 'window' | undefined
+    },
+    lead?: RemoteLead | null,
+  ): Promise<Result<SlotView & { remote: RemoteGrant | null }, PortError>>
+  // `lead`: the call came from a lead on another machine, whose steps have their own line (`app/lead-slots.ts`)
+  giveSlotBack(id: string, lead?: RemoteLead | null): Promise<Result<boolean, PortError>>
+  recordStepCost(cost: StepCost, lead?: RemoteLead | null): Promise<Result<true, PortError>>
+  recordStepStart(run: StepStart, lead?: RemoteLead | null): Promise<Result<true, PortError>>
+  greenStep(input: GreenStepBody, lead?: RemoteLead | null): Promise<Result<GreenStep, PortError>>
+  recordStepAnswer(run: number, lead?: RemoteLead | null): Promise<Result<boolean, PortError>>
   recordMergeWindow(window: {
     project: string
     cwd?: string | undefined
@@ -659,30 +664,33 @@ export const capacityRoutes = (api?: CapacityApi) => {
     )
     .put(
       '/slots/:id',
-      async ({ params, body, status }) => {
+      async ({ params, body, request, status }) => {
         if (!api) return status(503, unbound)
-        const touched = await api.touchSlot({
-          id: params.id,
-          name: body.name,
-          make: body.make,
-          cwd: body.cwd,
-          limitMs: body.limitMs,
-          rssMib: body.rssMib,
-          peakRssMib: body.peakRssMib,
-          holding: body.holding,
-          remote: body.remote,
-          stays: body.stays,
-          installs: body.installs,
-          hostTool: body.hostTool,
-          repoBun: body.repoBun,
-          pin: body.pin,
-          notOn: body.notOn,
-          offMini: body.offMini,
-          confirms: body.confirms,
-          runningOn: body.runningOn,
-          branch: body.branch,
-          landing: body.landing,
-        })
+        const touched = await api.touchSlot(
+          {
+            id: params.id,
+            name: body.name,
+            make: body.make,
+            cwd: body.cwd,
+            limitMs: body.limitMs,
+            rssMib: body.rssMib,
+            peakRssMib: body.peakRssMib,
+            holding: body.holding,
+            remote: body.remote,
+            stays: body.stays,
+            installs: body.installs,
+            hostTool: body.hostTool,
+            repoBun: body.repoBun,
+            pin: body.pin,
+            notOn: body.notOn,
+            offMini: body.offMini,
+            confirms: body.confirms,
+            runningOn: body.runningOn,
+            branch: body.branch,
+            landing: body.landing,
+          },
+          remoteLeadOf(request),
+        )
         return touched.ok ? status(200, slotView(touched.value)) : status(503, unavailable(touched.error))
       },
       {
@@ -694,9 +702,9 @@ export const capacityRoutes = (api?: CapacityApi) => {
     )
     .delete(
       '/slots/:id',
-      async ({ params, status }) => {
+      async ({ params, request, status }) => {
         if (!api) return status(503, unbound)
-        const released = await api.giveSlotBack(params.id)
+        const released = await api.giveSlotBack(params.id, remoteLeadOf(request))
         return released.ok
           ? status(200, SlotRelease.parse({ released: released.value }))
           : status(503, unavailable(released.error))
@@ -709,9 +717,9 @@ export const capacityRoutes = (api?: CapacityApi) => {
     )
     .post(
       '/slots/:id/cost',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
-        const recorded = await api.recordStepCost(body)
+        const recorded = await api.recordStepCost(body, remoteLeadOf(request))
         return recorded.ok
           ? status(200, SlotRelease.parse({ released: true }))
           : status(503, unavailable(recorded.error))
@@ -725,9 +733,9 @@ export const capacityRoutes = (api?: CapacityApi) => {
     )
     .post(
       '/slots/:id/start',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
-        const recorded = await api.recordStepStart(body)
+        const recorded = await api.recordStepStart(body, remoteLeadOf(request))
         return recorded.ok
           ? status(200, SlotRelease.parse({ released: true }))
           : status(503, unavailable(recorded.error))
@@ -741,9 +749,9 @@ export const capacityRoutes = (api?: CapacityApi) => {
     )
     .post(
       '/slots/green',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
-        const found = await api.greenStep(body)
+        const found = await api.greenStep(body, remoteLeadOf(request))
         return found.ok ? status(200, GreenStep.parse(found.value)) : status(503, unavailable(found.error))
       },
       {
@@ -754,9 +762,9 @@ export const capacityRoutes = (api?: CapacityApi) => {
     )
     .post(
       '/slots/answered',
-      async ({ body, status }) => {
+      async ({ body, request, status }) => {
         if (!api) return status(503, unbound)
-        const recorded = await api.recordStepAnswer(body.run)
+        const recorded = await api.recordStepAnswer(body.run, remoteLeadOf(request))
         return recorded.ok
           ? status(200, SlotRelease.parse({ released: recorded.value }))
           : status(503, unavailable(recorded.error))

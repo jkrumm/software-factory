@@ -575,6 +575,11 @@ its own (`api/remote-lead.ts`): its Issue, what its Issue owns, its project and 
 work project, test slots and merge windows. No command or check of it reaches a shell on the mini, and its handlers see
 the caller `agent`. No lead starts on another machine yet, so nothing opens one (plan `lh`).
 
+Its test slots are a line of its attempt's host, never the mini's (`app/lead-slots.ts`): the fit of a step sent to that
+host, counting the steps sent there, the leads' steps together within half of it (`LEAD_SHARE`). The answer reads as a
+grant on the mini, so the CLI runs the command in the container. Its costs are stored on that host and size the step;
+they answer no later call and prove nothing off the mini.
+
 The marks listener (loopback, port 7796) has no identity and no CORS: a page reaches it only through
 a dev server's pass-through of `/marks`, or the Console listener's, and it holds no token (`docs/operations.md` "The marks listener").
 

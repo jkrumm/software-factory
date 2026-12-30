@@ -672,7 +672,8 @@ async function slotRun(
   if (!program) throw usage(SLOT_USAGE)
   const forceConfirm = input.confirm || io.env.FACTORY_SLOT_CONFIRM === '1'
   // `--off-mini`: a step host or nothing. Exit 75 says no host judged the command, whatever the cause.
-  const { offMini } = input
+  // Over a lead's socket the command runs in its container, off the mini already, and the grant reads as one on the mini.
+  const offMini = input.offMini && endpointOf(io.env).unix === undefined
   const notOffMini = (why: string): number => {
     io.err(`factory: "${input.name ?? program}" did not run off the mini: ${why}\n`)
     return EX_TEMPFAIL
