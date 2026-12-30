@@ -24,6 +24,18 @@ async function cli(argv: string[], env: Record<string, string> = {}) {
 
 const LEAD = { FACTORY_SESSION: 'lead-1-1' }
 
+/** The verbs taken out of a lead's index: under 1 % of leads use them, and `factory --help --all` still lists them. */
+const LEAD_OUT_OF_INDEX = [
+  'artifact collection-new',
+  'artifact retire',
+  'artifact revise',
+  'errand request',
+  'issue withdraw',
+  'read flow',
+  'plan new',
+  'plan split',
+]
+
 const commandsFor = (caller: 'agent' | 'owner' | 'orchestrator' | 'member' | 'read' | 'hermes') =>
   listedVerbs({ caller, docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
 
@@ -53,6 +65,22 @@ describe('factory --help', () => {
     expect(out).toContain('\nstop:\n')
     expect(out).toContain('\n  issue show 5128 --format plain  # ')
     expect(out).not.toContain('issue new')
+  })
+
+  test('the agent index names none of the eight verbs few leads use, in at most 3,500 bytes', async () => {
+    const { out } = await cli(['--help'], LEAD)
+    expect(Buffer.byteLength(out)).toBeLessThanOrEqual(3500)
+    const agentCommands = commandsFor('agent')
+    for (const command of LEAD_OUT_OF_INDEX) {
+      expect(agentCommands).not.toContain(command)
+    }
+    const all = (await cli(['--help', '--all'], LEAD)).out
+    for (const command of LEAD_OUT_OF_INDEX) {
+      const [noun = '', verb = ''] = command.split(' ')
+      expect(nounEntry(all, noun)).toMatch(new RegExp(`\\b${verb}\\b`))
+      const doc = VERB_DOCS.find((entry) => entry.command === command)
+      expect(doc && callersOfVerb(doc, VERB_CALLERS).includes('agent')).toBe(true)
+    }
   })
 
   test('a session is an agent whatever FACTORY_CALLER says', async () => {

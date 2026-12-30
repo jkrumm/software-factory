@@ -189,13 +189,23 @@ describe('verbIndex', () => {
     expect(Buffer.byteLength(lines.join('\n'))).toBeLessThanOrEqual(4000)
   })
 
-  test('every agent-callable stop, wait, decide and file verb is in the agent index', () => {
+  // A lead's stop, file and decide verbs that its index leaves out: under 1 % of leads use them, and `factory --help --all` lists them.
+  const NOT_LISTED = [
+    'artifact collection-new',
+    'artifact retire',
+    'artifact revise',
+    'errand request',
+    'issue withdraw',
+  ]
+
+  test('every agent-callable stop, wait, decide and file verb is in the agent index, but NOT_LISTED', () => {
     const lines = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS })
     const commands = listedVerbs({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).map((doc) => doc.command)
     expect(lines.filter((line) => line.startsWith('  ')).length).toBe(commands.length)
     const owed = VERB_DOCS.filter(
       (doc) =>
         ['stop', 'wait', 'decide', 'file'].includes(doc.task) &&
+        !NOT_LISTED.includes(doc.command) &&
         (doc.callers ?? VERB_CALLERS[doc.callersLike ?? doc.command])?.includes('agent'),
     )
     expect(owed.map((doc) => doc.command).filter((command) => !commands.includes(command))).toEqual([])
