@@ -1,7 +1,9 @@
 /**
  * The checkouts of leads on a lead host (`docs/plan/lh/plan.md` "Layout"). The host holds no GitHub credential, so the mini
  * fills a bare hub per repo by push; a lead's clone fetches from the hub and pushes to an out repo of its own, and the
- * mini fetches the attempt's branch from there into the twin. Repos in the folder borrow each other's objects and name
+ * mini fetches the attempt's branch from there into the twin. The mini never pushes into an out repo: receive-pack runs
+ * the hooks and config of the repo it writes to, on the host and outside the container, and the lead writes both. What
+ * goes back to a lead goes through the hub, which it reads only. Repos in the folder borrow each other's objects and name
  * each other by relative paths, which hold on the host and in the container alike.
  */
 import { existsSync } from 'node:fs'
@@ -126,23 +128,47 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
       cut: `refs/factory/cuts/${key}`,
       /** what the mini last fetched of the attempt's branch */
       fetched: `refs/factory/leads/${key}`,
+      /** what the branch was last moved to from the out repo */
+      taken: `refs/factory/taken/${key}`,
+      /** in the hub: the branch as the mini gives it back to the lead */
+      back: `refs/factory/back/${key}`,
       twin: `${checkout.repo}/.claude/worktrees/${checkout.branch.replaceAll('/', '-')}`,
     }
   }
 
   const remote = (host: string, path: string) => `${targetOf(host)}:${LEAD_HOST_ROOT}/${path}`
 
-  async function open(checkout: LeadCheckout & { start?: string }): Promise<Worktree> {
-    const { host, repo, branch } = checkout
-    const at = names(checkout)
+  /** The origin default branch as last fetched; the fetch is the first step of both callers. */
+  async function fetchedDefault(repo: string): Promise<{ base: string; main: string; tip: string }> {
     await must(repo, ['fetch', '-q', 'origin'], TRANSFER_TIMEOUT_MS)
     const base = await originDefaultOf(async (dir, ...args) => {
       const done = await git(dir, args)
       return done.exit === 0 ? done.out : undefined
     }, repo)
     if (!base) throw new Failed(`no origin default branch in ${repo}`, 'refused')
-    const main = base.slice('origin/'.length)
-    const tip = await must(repo, ['rev-parse', base])
+    return { base, main: base.slice('origin/'.length), tip: await must(repo, ['rev-parse', base]) }
+  }
+
+  /** Puts the default branch and one more ref into the repo's hub on the host, made where it is missing. */
+  async function fillHub(checkout: LeadCheckout, main: string, tip: string, ref: string): Promise<void> {
+    const { host, repo } = checkout
+    const at = names(checkout)
+    await hubs(`${host}:${at.hub}`, async () => {
+      // Never gc: the clones and out repos borrow these objects, those of a default branch that was rewritten too.
+      await onHost(host, [
+        `[ -d ${shq(at.hub)} ] || git init -q --bare ${shq(at.hub)}`,
+        `git -C ${shq(at.hub)} config gc.auto 0`,
+      ])
+      const refs = [`+${tip}:refs/heads/${main}`, ref]
+      await must(repo, ['push', '-q', '--no-verify', remote(host, at.hub), ...refs], TRANSFER_TIMEOUT_MS)
+      await onHost(host, [`git -C ${shq(at.hub)} symbolic-ref HEAD ${shq(`refs/heads/${main}`)}`])
+    })
+  }
+
+  async function open(checkout: LeadCheckout & { start?: string }): Promise<Worktree> {
+    const { host, repo, branch } = checkout
+    const at = names(checkout)
+    const { base, main, tip } = await fetchedDefault(repo)
     const head = await rev(repo, `refs/heads/${branch}`)
     // the first open says where the branch was cut; a later one finds it moved
     const recorded = await rev(repo, at.cut)
@@ -150,16 +176,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     if (!recorded) await must(repo, ['update-ref', at.cut, cut])
     const start = head ?? cut
 
-    await hubs(`${host}:${at.hub}`, async () => {
-      // Never gc: the clones and out repos borrow these objects, those of a default branch that was rewritten too.
-      await onHost(host, [
-        `[ -d ${shq(at.hub)} ] || git init -q --bare ${shq(at.hub)}`,
-        `git -C ${shq(at.hub)} config gc.auto 0`,
-      ])
-      const refs = [`+${tip}:refs/heads/${main}`, `+${start}:${at.start}`]
-      await must(repo, ['push', '-q', '--no-verify', remote(host, at.hub), ...refs], TRANSFER_TIMEOUT_MS)
-      await onHost(host, [`git -C ${shq(at.hub)} symbolic-ref HEAD ${shq(`refs/heads/${main}`)}`])
-    })
+    await fillHub(checkout, main, tip, `+${start}:${at.start}`)
 
     // Each is built beside its place and moved there whole. One that is there is never written to again: a lead has had it,
     // and a link it left in place of a file would lead the write anywhere on the host.
@@ -212,15 +229,18 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
   /** Moves the branch, and the twin where there is one, to the fetched commit. The twin is not installed here. */
   async function move(checkout: LeadCheckout, sha: string): Promise<void> {
     const { repo, branch } = checkout
-    const { twin } = names(checkout)
+    const { twin, taken } = names(checkout)
     if (await requestRuns(checkout.issue, checkout.attempt)) return
-    if (!existsSync(join(twin, '.git'))) {
+    // nothing pushed since the last move: what the mini did with the branch since, a land's rebase, stands
+    if ((await rev(repo, taken)) === sha) return
+    if (existsSync(join(twin, '.git'))) {
+      // a rebase that stopped on a conflict would keep the tree on no branch
+      await git(twin, ['rebase', '--abort'])
+      await must(twin, ['checkout', '-q', '-f', '-B', branch, sha], TREE_TIMEOUT_MS)
+    } else {
       await must(repo, ['update-ref', `refs/heads/${branch}`, sha])
-      return
     }
-    // a rebase that stopped on a conflict would keep the tree on no branch
-    await git(twin, ['rebase', '--abort'])
-    await must(twin, ['checkout', '-q', '-f', '-B', branch, sha], TREE_TIMEOUT_MS)
+    await must(repo, ['update-ref', taken, sha])
   }
 
   async function install(twin: string): Promise<void> {
@@ -262,6 +282,20 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     if (!made.ok) throw new Failed(made.error.detail, made.error.kind)
     if (!(await requestRuns(checkout.issue, checkout.attempt))) await install(path)
     return { path }
+  }
+
+  /**
+   * The mini's branch and default branch into the hub, for the lead's clone to fetch. Nothing is written to the out repo:
+   * the clone pushes there itself, inside the container.
+   */
+  async function giveBack(checkout: LeadCheckout): Promise<{ ref: string; sha: string }> {
+    const { repo, branch } = checkout
+    const { back } = names(checkout)
+    const { main, tip } = await fetchedDefault(repo)
+    const sha = await rev(repo, `refs/heads/${branch}`)
+    if (!sha) throw new Failed(`no branch ${branch} in ${repo}`, 'refused')
+    await fillHub(checkout, main, tip, `+${sha}:${back}`)
+    return { ref: back, sha }
   }
 
   async function remove(checkout: LeadCheckout): Promise<LeadCheckoutRemoval> {
@@ -307,8 +341,12 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     if (tree !== 'clean') return { kept: 'its clone has uncommitted changes to tracked files' }
     await onHost(host, [
       `rm -rf ${shq(at.work)} ${shq(at.out)}`,
-      `[ ! -d ${shq(at.hub)} ] || git -C ${shq(at.hub)} update-ref -d ${shq(at.start)}`,
+      `if [ -d ${shq(at.hub)} ]; then`,
+      `  git -C ${shq(at.hub)} update-ref -d ${shq(at.start)}`,
+      `  git -C ${shq(at.hub)} update-ref -d ${shq(at.back)}`,
+      `fi`,
     ])
+    await git(repo, ['update-ref', '-d', at.taken])
     // the tracking ref goes once the branch holds what it held
     if (sha && (await rev(repo, `refs/heads/${branch}`)) === sha) await git(repo, ['update-ref', '-d', at.fetched])
     return { removed: true }
@@ -329,6 +367,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     open: (checkout) => guarded(checkout, () => open(checkout)),
     fetchBranch: (checkout) => guarded(checkout, () => fetchBranch(checkout)),
     twin: (checkout) => guarded(checkout, () => twin(checkout)),
+    giveBack: (checkout) => guarded(checkout, () => giveBack(checkout)),
     remove: (checkout) => guarded(checkout, () => remove(checkout)),
   }
 }

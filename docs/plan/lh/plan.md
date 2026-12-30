@@ -36,7 +36,7 @@ The names every row uses. lh-host-leads makes them constants (apps/server/src/ke
 
 | On the host, under ~/factory-leads | In the container | Holds |
 |-|-|-|
-| hub/<repo>.git | /factory/hub/<repo>.git, read-only | the default branch and start commits, filled by the mini |
+| hub/<repo>.git | /factory/hub/<repo>.git, read-only | the default branch, start commits and branches given back, filled by the mini |
 | out/<i>-<a>.git | /factory/out/<i>-<a>.git | what this lead pushes: its branch, refs/factory/saves/<i>-<a>, refs/factory/steps/<i>-<a> |
 | work/<i>-<a> | /factory/work/<i>-<a> | the checkout |
 | sock/<i>-<a>/ | /factory/sock/ | api.sock; FACTORY_API_SOCKET and FACTORY_SOCKET both name it |

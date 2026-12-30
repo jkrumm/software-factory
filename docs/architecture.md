@@ -210,6 +210,9 @@ another's branch. Both borrow the hub's objects by relative paths, and the hub n
 branch, forced, into the attempt's twin: a worktree on that branch in the mini's repo, made on demand by git alone (no `wtp`
 hooks), installed again when its lockfile changes, and left where it is while a land or deploy request of the attempt runs.
 Clone and out repo are removed only once the mini holds every commit of the clone and no tracked file of it is changed.
+Git on the mini never pushes into an out repo, since receive-pack would run the lead's hooks and config outside its container.
+The branch goes back through the hub (`giveBack`, `refs/factory/back/<issue>-<attempt>`), and until the lead pushes again the
+older commit in the out repo does not move the branch.
 
 ## Quality
 
