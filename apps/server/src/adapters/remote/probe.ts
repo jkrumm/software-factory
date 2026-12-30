@@ -5,7 +5,7 @@
  * The same call removes a step container whose holder is gone (a `factory slot run` killed with its ssh still up).
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
-import { DISK_TRIM_PCT, TRIM_EVERY_MS, TRIM_SOON_MS } from '../../domains/capacity/remote.ts'
+import { DISK_TRIM_PCT, LEAD_IDLE_DAYS, TRIM_EVERY_MS, TRIM_SOON_MS } from '../../domains/capacity/remote.ts'
 import {
   diskPctOf,
   hostLabel,
@@ -26,7 +26,13 @@ import {
   STATUS_COMMAND,
 } from './runner-mode.ts'
 import { LEAD_HOST_ROOT, newestLines } from '../../kernel/lead-layout.ts'
-import { parseScratch, scratchScript, sweepScript, trimScript, viaSh } from './trim.ts'
+import { leadKeysScript, leadPassScript, parseScratch, scratchScript, sweepScript, trimScript, viaSh } from './trim.ts'
+
+/** A lead checkout whose attempt ended: the Issue it belongs to repo-wise, for the mini to hold its save under. */
+export interface LeadEnd {
+  key: string
+  repo: string
+}
 
 /** How often a host is asked at most. */
 const PROBE_EVERY_MS = 30_000
@@ -225,6 +231,10 @@ export function sshProbe(input: {
   state?: (line: string) => void
   /** of these Issue numbers, those the factory says are closed (an unknown one is absent); absent, no scratch directory is swept by Issue */
   closedOf?: (issues: readonly number[]) => Promise<readonly number[]>
+  /** of these lead checkout keys (`<issue>-<attempt>`), those whose Issue the factory says is closed; absent, no lead checkout is removed */
+  endedLeadsOf?: (keys: readonly string[]) => Promise<readonly LeadEnd[]>
+  /** the mini holds the save of this checkout: its bundle is fetched and kept under refs/factory/late before any removal */
+  holdLeadSave?: (end: LeadEnd) => Promise<boolean>
 }): RemoteHostProbe {
   const run = input.run ?? runHelper
   const kind = input.kind ?? 'server'
@@ -279,11 +289,88 @@ export function sshProbe(input: {
     }
     for (const line of own) if (!line.startsWith('exp-sweep: 0 removed')) said(line)
   }
+  // the lead checkouts a pass may remove: those the factory says have ended; a host or the factory that does not answer removes none
+  /** The lead host: an ended checkout is saved on the host, the mini holds the save, and only then is the clone removed. */
+  const leadCheckouts = async (docker: string): Promise<void> => {
+    if (!input.endedLeadsOf || !input.holdLeadSave) return
+    const listed = await run([...ssh, leadKeysScript(LEAD_HOST_ROOT)], PROBE_TIMEOUT_MS, helperEnv())
+    if (listed.exit !== 0) {
+      input.log?.(`lead checkouts not listed (exit ${listed.exit ?? 'timeout'}), none removed`)
+      return
+    }
+    const keys = listed.stdout
+      .trim()
+      .split('\n')
+      .filter((line) => /^\d+-\d+$/.test(line))
+    let ends: readonly LeadEnd[]
+    try {
+      ends = await input.endedLeadsOf(keys)
+    } catch (error: unknown) {
+      input.log?.(`lead checkouts' ends not read, none removed: ${String(error)}`)
+      return
+    }
+    if (ends.length === 0) return
+    const save = await run(
+      [
+        ...ssh,
+        leadPassScript(
+          {
+            root: LEAD_HOST_ROOT,
+            days: LEAD_IDLE_DAYS,
+            phase: 'save',
+            ended: ends.map((end) => end.key),
+          },
+          docker,
+        ),
+      ],
+      TRIM_TIMEOUT_MS,
+      helperEnv(),
+    )
+    leadLines(save)
+    const saved = new Set(
+      save.stdout
+        .split('\n')
+        .filter((line) => line.startsWith('saved '))
+        .map((line) => line.slice(6).trim()),
+    )
+    const held: string[] = []
+    for (const end of ends) {
+      if (!saved.has(end.key)) continue
+      const ok = await input.holdLeadSave(end).catch((error: unknown) => {
+        input.log?.(`lead checkout ${end.key} not taken by the mini, kept: ${String(error)}`)
+        return false
+      })
+      if (ok) held.push(end.key)
+      else input.log?.(`lead checkout ${end.key} has no save on the mini, kept`)
+    }
+    if (held.length === 0) return
+    leadLines(
+      await run(
+        [...ssh, leadPassScript({ root: LEAD_HOST_ROOT, days: LEAD_IDLE_DAYS, phase: 'remove', keys: held }, docker)],
+        TRIM_TIMEOUT_MS,
+        helperEnv(),
+      ),
+    )
+  }
+  const leadLines = (done: { exit: number | null; stdout: string }): void => {
+    if (done.exit !== 0) {
+      input.log?.(`lead checkouts trim failed (exit ${done.exit ?? 'timeout'})`)
+      return
+    }
+    for (const line of done.stdout.split('\n')) if (line.startsWith('trim:')) said(line)
+  }
   const trim = async (docker: string): Promise<void> => {
     // a failed sweep never holds back the idle rules below
     await sweep().catch((error: unknown) => input.log?.(`step host sweep failed: ${String(error)}`))
+    if (kind === 'server') await leadCheckouts(docker)
     const script =
-      docker + trimScript({ stepLabel: STEP_LABEL, root, scratch: kind === 'server', volumes: kind === 'runner-mode' })
+      docker +
+      trimScript({
+        stepLabel: STEP_LABEL,
+        root,
+        scratch: kind === 'server',
+        volumes: kind === 'runner-mode',
+      })
     const result = await run([...ssh, kind === 'server' ? script : viaSh(script)], TRIM_TIMEOUT_MS, helperEnv())
     // stdout and stderr arrive joined: the script's own lines are the ones that start with `trim:`
     const lines = result.stdout.trim().split('\n')

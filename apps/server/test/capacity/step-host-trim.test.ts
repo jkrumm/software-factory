@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { STEP_IMAGE_REVISION } from '@software-factory/contract'
-import { parseScratch, scratchScript, sweepScript, trimScript } from '../../src/adapters/remote/trim.ts'
+import { leadPassScript, parseScratch, scratchScript, sweepScript, trimScript } from '../../src/adapters/remote/trim.ts'
 
 /** The retention script (issue 2035) run for real against a temporary home: what it removes, what it leaves. */
 const DAY = 86_400
@@ -583,6 +583,288 @@ describe('the trim of a host with volumes', () => {
     const result = trimmed({ rootCapGib: 2 })
     expect([existsSync(older), existsSync(newer), volume('basalt-ui', 1)]).toEqual([false, true, false])
     expect(result.out).toMatch(/holds \d+ KiB of 2097152 KiB, 1464843 KiB of it in copy volumes/)
+  })
+})
+
+describe('the lead checkouts of a lead host', () => {
+  const leads = { root: 'factory-leads', days: 14 }
+  // the Issues the factory says have ended: every key the tests use, unless a test names fewer
+  const ALL = ['1-1', '2-1', '3-1', '4-1', '5-1', '6-1', '7-1', '8-1', '9-1']
+  // the save pass, then the remove pass for the same keys: the mini is taken to hold every save the save pass made
+  const saveOnly = (ended: readonly string[]): string => leadPassScript({ ...leads, phase: 'save', ended })
+  const removeOnly = (keys: readonly string[]): string => leadPassScript({ ...leads, phase: 'remove', keys })
+  const script = (ended: readonly string[] = ALL): string => [saveOnly(ended), removeOnly(ended)].join('\n')
+  /** `docker ps -a` names these containers; any other docker call answers nothing */
+  const docker = (names: string[] | null): string =>
+    names === null
+      ? 'exit 1'
+      : `case "$*" in "ps -a"*) printf '%s\\n' ${names.map((name) => `'${name}'`).join(' ') || "''"} ;; esac`
+  const git = (cwd: string, args: string[]): void => {
+    const proc = Bun.spawnSync(
+      [
+        'git',
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.com',
+        '-c',
+        'gc.auto=0',
+        '-c',
+        'maintenance.auto=false',
+        ...args,
+      ],
+      { cwd },
+    )
+    if (proc.exitCode !== 0) throw new Error(proc.stderr.toString())
+  }
+  /** Every file and directory under `path` last written `days` ago (`utimesSync`: BSD touch has no `-d`). */
+  function ageTree(path: string, days: number): void {
+    touch(path, days)
+    if (!statSync(path).isDirectory()) return
+    for (const name of readdirSync(path)) ageTree(join(path, name), days)
+  }
+  /** A lead's checkout and out repository; its commit is pushed to a remote branch unless `pushed` is false. */
+  function checkout(
+    key: string,
+    days: number,
+    options: { pushed?: boolean; dirty?: boolean; setup?: (work: string) => void } = {},
+  ): string {
+    const out = join(home, 'factory-leads', 'out', `${key}.git`)
+    const work = join(home, 'factory-leads', 'work', key)
+    mkdirSync(out, { recursive: true })
+    git(out, ['init', '--bare', '-q'])
+    mkdirSync(work, { recursive: true })
+    git(work, ['init', '-q'])
+    writeFileSync(join(work, 'README'), 'x')
+    git(work, ['add', '.'])
+    git(work, ['commit', '-q', '-m', 'start'])
+    git(work, ['remote', 'add', 'origin', out])
+    if (options.pushed !== false) git(work, ['push', '-q', 'origin', `HEAD:refs/heads/factory/${key}`])
+    options.setup?.(work)
+    if (options.dirty) writeFileSync(join(work, 'draft'), 'x')
+    ageTree(work, days)
+    return work
+  }
+
+  test('the save pass saves an ended checkout to the host and removes nothing', () => {
+    const work = checkout('1-1', 20)
+    run(docker([]), leadPassScript({ ...leads, phase: 'save', ended: ['1-1'] }))
+    expect(existsSync(work)).toBe(true)
+    expect(existsSync(bundlePath('1-1'))).toBe(true)
+  })
+
+  test('removes an idle checkout no container holds, clean and pushed; its out repository stays', () => {
+    const work = checkout('1-1', 20)
+    const out = join(home, 'factory-leads', 'out', '1-1.git')
+    run(docker([]), script())
+    expect(existsSync(work)).toBe(false)
+    expect(existsSync(out)).toBe(true)
+    expect(existsSync(bundlePath('1-1'))).toBe(false)
+  })
+
+  test('keeps a checkout used within the age, and one a container holds, stopped ones included', () => {
+    const recent = checkout('5-1', 1)
+    const held = checkout('2-1', 20)
+    run(docker(['factory-lead-2-1']), script())
+    expect(existsSync(recent)).toBe(true)
+    expect(existsSync(held)).toBe(true)
+  })
+
+  /** The late save of a lead checkout, fetched into a scratch repository of the test's own: its ref, as the mini would take it. */
+  function unbundled(key: string): string {
+    const dir = join(home, `unbundled-${key}`)
+    mkdirSync(dir)
+    git(dir, ['init', '--bare', '-q'])
+    const fetched = Bun.spawnSync([
+      'git',
+      '--git-dir',
+      dir,
+      'fetch',
+      '-q',
+      bundlePath(key),
+      `+refs/factory/late/${key}:refs/late`,
+    ])
+    expect(fetched.exitCode).toBe(0)
+    return dir
+  }
+  const bundlePath = (key: string): string => join(home, 'factory-leads', 'late', key, 'save.bundle')
+  /** The refs a late save holds, as `git bundle list-heads` names them. */
+  const heads = (key: string): string =>
+    Bun.spawnSync(['git', 'bundle', 'list-heads', bundlePath(key)]).stdout.toString()
+
+  test('saves a dirty checkout and an unpushed commit, then removes them: the bundle holds both', () => {
+    const dirty = checkout('3-1', 20, { dirty: true })
+    const unpushed = checkout('4-1', 20, { pushed: false })
+    const clean = checkout('6-1', 20)
+    run(docker([]), saveOnly(['3-1', '4-1', '6-1']))
+    expect(existsSync(dirty)).toBe(true)
+    const repo = unbundled('3-1')
+    expect(Bun.spawnSync(['git', '--git-dir', repo, 'show', 'refs/late:draft']).stdout.toString()).toBe('x')
+    expect(heads('4-1')).toContain('refs/factory/late/4-1')
+    const out = run(docker([]), removeOnly(['3-1', '4-1', '6-1']))
+    expect(existsSync(dirty)).toBe(false)
+    expect(existsSync(unpushed)).toBe(false)
+    expect(existsSync(clean)).toBe(false)
+    expect(out.out).toContain('trim: removed 3 lead checkouts')
+  })
+
+  test('saves a checkout whose only work is in its stash, then removes it', () => {
+    const work = checkout('7-1', 20, {
+      setup: (dir) => {
+        writeFileSync(join(dir, 'README'), 'changed')
+        git(dir, ['stash', 'push', '-q'])
+      },
+    })
+    run(docker([]), saveOnly(['7-1']))
+    expect(heads('7-1')).toContain('refs/stash')
+    run(docker([]), removeOnly(['7-1']))
+    expect(existsSync(work)).toBe(false)
+  })
+
+  test('saves every stash of a checkout, not only the newest, then removes it', () => {
+    const work = checkout('8-1', 20, {
+      setup: (dir) => {
+        writeFileSync(join(dir, 'README'), 'first')
+        git(dir, ['stash', 'push', '-q'])
+        writeFileSync(join(dir, 'README'), 'second')
+        git(dir, ['stash', 'push', '-q'])
+      },
+    })
+    run(docker([]), saveOnly(['8-1']))
+    expect(heads('8-1').match(/refs\/late-stash\/8-1\/\d+/g)).toHaveLength(2)
+    run(docker([]), removeOnly(['8-1']))
+    expect(existsSync(work)).toBe(false)
+  })
+
+  test('reads the stash reflog without the clone config: a gpg program the clone names runs nowhere', () => {
+    const marker = join(home, 'gpg-ran')
+    const gpg = join(home, 'gpg-program')
+    writeFileSync(gpg, `#!/bin/sh\ntouch ${marker}\nexit 1\n`, { mode: 0o755 })
+    const work = checkout('10-1', 20, {
+      setup: (dir) => {
+        git(dir, ['config', 'gpg.program', gpg])
+        git(dir, ['config', 'log.showSignature', 'true'])
+        const signed = join(home, 'signed-commit')
+        writeFileSync(
+          signed,
+          'tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\nauthor t <t@example.com> 1700000000 +0000\ncommitter t <t@example.com> 1700000000 +0000\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n AAAA\n -----END PGP SIGNATURE-----\n\nsigned stash\n',
+        )
+        const sha = Bun.spawnSync(['git', '-C', dir, 'hash-object', '-t', 'commit', '-w', signed])
+          .stdout.toString()
+          .trim()
+        git(dir, ['update-ref', '--create-reflog', '-m', 'stash', 'refs/stash', sha])
+      },
+    })
+    run(docker([]), saveOnly(['10-1']))
+    expect(existsSync(marker)).toBe(false)
+    expect(heads('10-1')).toContain('refs/late-stash/10-1/1')
+    run(docker([]), removeOnly(['10-1']))
+    expect(existsSync(work)).toBe(false)
+  })
+
+  test('the lead passes ask the endpoint the host names, as the step trim does', () => {
+    const endpoint = "export DOCKER_HOST='unix:///lead.sock'\n"
+    const holds = `case "$*" in "ps -a"*) if [ "$DOCKER_HOST" = "unix:///lead.sock" ]; then printf '%s\\n' factory-lead-9-1; fi ;; esac`
+    const work = checkout('9-1', 20)
+    const passes = (prefix: string): string =>
+      [leadPassScript({ ...leads, phase: 'save', ended: ['9-1'] }, prefix), removeOnly(['9-1'])].join('\n')
+    run(holds, passes(endpoint))
+    expect(existsSync(work)).toBe(true)
+    run(holds, passes(''))
+    expect(existsSync(work)).toBe(false)
+  })
+
+  test('saves a checkout whose only commit is on a detached HEAD, then removes it', () => {
+    const work = checkout('8-1', 20, {
+      setup: (dir) => {
+        git(dir, ['checkout', '-q', '--detach'])
+        writeFileSync(join(dir, 'more'), 'x')
+        git(dir, ['add', '.'])
+        git(dir, ['commit', '-q', '-m', 'detached'])
+      },
+    })
+    run(docker([]), saveOnly(['8-1']))
+    const log = Bun.spawnSync([
+      'git',
+      '--git-dir',
+      unbundled('8-1'),
+      'log',
+      '--format=%s',
+      'refs/late',
+    ]).stdout.toString()
+    expect(log).toContain('detached')
+    run(docker([]), removeOnly(['8-1']))
+    expect(existsSync(work)).toBe(false)
+  })
+
+  test('keeps a checkout whose save cannot be written, and removes nothing else for it', () => {
+    const work = checkout('6-1', 20)
+    writeFileSync(join(home, 'factory-leads', 'late'), 'a file where the save directory goes')
+    const out = run(docker([]), script())
+    expect(existsSync(work)).toBe(true)
+    expect(out.out).toContain('kept, no late save directory')
+    expect(out.out).not.toContain('trim: removed')
+  })
+
+  test('keeps a checkout that holds a submodule, whatever its config', () => {
+    const work = checkout('9-1', 20, {
+      setup: (dir) => {
+        const vendor = join(dir, 'vendor')
+        mkdirSync(vendor)
+        git(vendor, ['init', '-q'])
+        writeFileSync(join(vendor, 'lib.txt'), 'x')
+        git(vendor, ['add', '.'])
+        git(vendor, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'vendor'])
+        const sha = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: vendor }).stdout.toString().trim()
+        git(dir, ['update-index', '--add', '--cacheinfo', `160000,${sha},vendor`])
+        git(dir, ['commit', '-q', '-m', 'submodule'])
+        git(dir, ['push', '-q', 'origin', 'HEAD:refs/heads/factory/9-1'])
+      },
+    })
+    run(docker([]), script())
+    expect(existsSync(work)).toBe(true)
+    expect(existsSync(bundlePath('9-1'))).toBe(false)
+  })
+
+  test('a submodule in HEAD runs no program its own config names, and the checkout is kept', () => {
+    const marker = join(home, 'fsmonitor-ran')
+    const hook = join(home, 'fsmonitor-program')
+    writeFileSync(hook, `#!/bin/sh\ntouch ${marker}\nexit 1\n`, { mode: 0o755 })
+    const work = checkout('11-1', 20, {
+      setup: (dir) => {
+        const vendor = join(dir, 'vendor')
+        mkdirSync(vendor)
+        git(vendor, ['init', '-q'])
+        git(vendor, ['config', 'core.fsmonitor', hook])
+        writeFileSync(join(vendor, 'lib.txt'), 'x')
+        git(vendor, ['add', '.'])
+        git(vendor, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'vendor'])
+        const sha = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: vendor }).stdout.toString().trim()
+        git(dir, ['update-index', '--add', '--cacheinfo', `160000,${sha},vendor`])
+        git(dir, ['commit', '-q', '-m', 'submodule'])
+        git(dir, ['push', '-q', 'origin', 'HEAD:refs/heads/factory/11-1'])
+      },
+    })
+    rmSync(marker, { force: true })
+    run(docker([]), script(['11-1']))
+    expect(existsSync(marker)).toBe(false)
+    expect(existsSync(work)).toBe(true)
+  })
+
+  test('keeps an idle checkout whose Issue is not ended, and one with no ended Issue at all', () => {
+    const named = checkout('8-1', 20)
+    const none = checkout('7-1', 20)
+    run(docker([]), script(['9-1']))
+    expect(existsSync(named)).toBe(true)
+    run(docker([]), script([]))
+    expect(existsSync(none)).toBe(true)
+  })
+
+  test('removes nothing when docker does not answer, and says so', () => {
+    const work = checkout('1-1', 20)
+    const out = run(docker(null), script())
+    expect(existsSync(work)).toBe(true)
+    expect(out.out).toContain('trim: docker did not answer, no lead checkout removed')
   })
 })
 
