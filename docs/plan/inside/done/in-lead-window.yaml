@@ -2,6 +2,8 @@ title: "Half of the agents tidy their memory at 200,000 tokens, as a trial"
 repo: software-factory
 lane: spine
 prio: 7
+issue: 13077
+outcome: done
 facts:
   why: |-
     A lead carries up to 400,000 tokens before Claude Code compacts, the owner's own setting. Only 50 of 638 leads ever compacted, and every request reads the whole context again. Replayed on real leads, a limit of 200,000 reads 12 to 15 % fewer tokens. Nobody knows yet whether work gets worse.
