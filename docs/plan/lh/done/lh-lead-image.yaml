@@ -2,6 +2,8 @@ title: "A deploy puts the lead image and the factory bundle on every lead host"
 needs:
   - lh-host-leads
   - lh-agent-bundle
+issue: 13322
+outcome: done
 facts:
   why: |-
     A remote lead needs an image with its tools and the CLI and agent files of the running release, and must keep its files while later releases deploy.
