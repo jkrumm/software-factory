@@ -201,6 +201,16 @@ The host-wide test slots, their grants, fit, order, aim and results are in [capa
 
 The step hosts, placement, the MacBook host, the pressure line, runs, results and the bench are in [docs/operations.md](operations.md#steps-off-the-mini), "Steps off the mini". A declared-remote step takes a free step host unless the host's 7-day median is more than 1.2 times the mini's, or more than 3 times while queued Issues wait on the mini.
 
+### Lead checkouts
+
+A lead host holds no GitHub credential, so the mini fills it (`adapters/remote/lead-checkout.ts`, port `LeadCheckouts`; folders
+in `docs/plan/lh/plan.md` "Layout"). Per repo a bare hub takes the mini's push of the default branch and the attempt's start
+commit. Per attempt the lead has a clone that fetches from the hub and pushes to an out repo of its own, so no lead can rewrite
+another's branch. Both borrow the hub's objects by relative paths, and the hub never runs gc. The mini fetches only the attempt's
+branch, forced, into the attempt's twin: a worktree on that branch in the mini's repo, made on demand by git alone (no `wtp`
+hooks), installed again when its lockfile changes, and left where it is while a land or deploy request of the attempt runs.
+Clone and out repo are removed only once the mini holds every commit of the clone and no tracked file of it is changed.
+
 ## Quality
 
 - **Ship** (`app/quality-ship.ts`, `domains/quality/gate.ts`). The lead names the merged commits, or none and the factory finds what the Issue's

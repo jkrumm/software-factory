@@ -15,6 +15,7 @@ import type {
   Transcripts,
   Windows,
   Worktrees,
+  LeadCheckouts,
   LeadBranches,
   LiveFiles,
   QuiescePorts,
@@ -56,6 +57,8 @@ export interface LeadDeps {
   /** the limiter of the starts over shells: one instance for every pass of the process */
   revivals: LeadRevivals
   worktrees: Worktrees
+  /** the checkouts and twins of leads on a lead host; unset, no lead runs on one */
+  checkouts?: LeadCheckouts
   branches: LeadBranches
   repos: Repos
   /** what a finding names as already fixing it, for the brief; unset, the brief says nothing of it */

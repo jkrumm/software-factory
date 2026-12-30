@@ -274,6 +274,41 @@ export interface Terminals {
   nameTab(input: { tab: string; name: string }): Promise<void>
 }
 
+/** One attempt's checkout on a lead host. `repo` is the located path on the mini: it never comes from a host's answer. */
+export interface LeadCheckout {
+  host: string
+  repo: string
+  issue: number
+  attempt: number
+  branch: string
+}
+
+export type LeadCheckoutRemoval =
+  | { removed: true }
+  /** why the clone and its out repo stayed */
+  | { kept: string }
+
+/**
+ * The checkout of a lead that runs on a lead host, and its twin: a worktree of the attempt's branch on the mini, where
+ * review and landing run. Every call is idempotent.
+ */
+export interface LeadCheckouts {
+  /**
+   * Fills the repo's hub on the host and makes the attempt's out repo and clone; the branch is cut at `start`, else at the
+   * default branch, here and in the clone.
+   */
+  open(checkout: LeadCheckout & { start?: string }): Promise<Result<Worktree>>
+  /**
+   * Brings what the lead pushed into the mini's repo and moves the branch and an existing twin to it; while a land or
+   * deploy request of the attempt runs neither moves. `sha` null: nothing was pushed.
+   */
+  fetchBranch(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
+  /** fetches, then makes the twin if there is none and installs it where its lockfile changed */
+  twin(checkout: LeadCheckout): Promise<Result<{ path: string }>>
+  /** removes the clone and the out repo, only once the mini holds every commit of them */
+  remove(checkout: LeadCheckout): Promise<Result<LeadCheckoutRemoval>>
+}
+
 export interface Worktree {
   path: string
   /** `origin/<default>` */
