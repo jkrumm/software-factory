@@ -190,11 +190,22 @@ test('needsModel under the read token: work-repo words are replaced, ids, kinds 
     ownerActs: { per100: null, acts: 0, shipped: 0, neededHim: null },
     errandsReached: { perDay: 0, errands: 0 },
   }
-  const owner = needsModel({ at, load, items, defaulted: [], setByYou: [], planning: null }, { redact: false })
+  const counted = items.map(() => ({ product: null, work: false }))
+  const listed = {
+    at,
+    load,
+    items,
+    defaulted: [],
+    setByYou: [],
+    planning: null,
+    matters: counted,
+    resting: new Set<string>(),
+  }
+  const owner = needsModel(listed, { redact: false })
   expect(owner.items.map((item) => item.title)).toEqual(['title of a', 'title of b', 'title of c'])
   expect(owner.items.every((item) => !item.redacted)).toBe(true)
 
-  const read = needsModel({ at, load, items, defaulted: [], setByYou: [], planning: null }, { redact: true })
+  const read = needsModel(listed, { redact: true })
   expect(read.items.map((item) => [item.id, item.title, item.redacted])).toEqual([
     ['a', REDACTED_TITLE, true],
     ['b', 'title of b', false],
@@ -254,6 +265,8 @@ test('needsModel: intake is counted apart, and under the read token a work switc
     ],
     defaulted: [],
     planning: null,
+    matters: [{ product: null, work: false }],
+    resting: new Set<string>(),
   }
   const owner = needsModel(needs, { redact: false })
   expect(owner.counts).toMatchObject({ yours: 1, intake: 2 })

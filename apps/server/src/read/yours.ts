@@ -18,13 +18,11 @@ import { atMacbook } from '../kernel/at-macbook.ts'
 import { readableText } from '../kernel/readable-text.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
-import { openQuestion } from './chats.ts'
 import { openingOf } from './plain.ts'
-import { productsOf } from './products.ts'
-import { loadProjects } from './project-page.ts'
 import { joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
 import type { ScopedNeed, ScopedNeeds } from './needs.ts'
 import { questionsById } from './questions.ts'
+import { readChatAsks } from './yours-chats.ts'
 
 /**
  * The owner's list as matters (`GET /v1/yours`), made from what `readNeeds` read: the one count and the one sentence every
@@ -291,26 +289,9 @@ const signalMatter = (item: ScopedNeed): Matter & { since: string } => ({
   about: item.issue ? [item.issue] : [],
 })
 
-const ChatAsk = z.object({
-  thread: z.number(),
-  title: z.string().nullable(),
-  product: z.string().nullable(),
-  n: z.coerce.number(),
-  text: z.string(),
-  stored_at: z.date(),
-})
-
-/** The open chats that ask him in their own words (`read/chats.ts` `openQuestion`); a work item's asks stand as its own matter. */
+/** A chat's unanswered question (`yours-chats.ts`). */
 async function chatMatters(sql: SQL, productsFile: unknown): Promise<(Matter & { since: string })[]> {
-  const rows: unknown[] = await sql`
-    SELECT t.thread, t.title, t.product, q.n, q.text, q.stored_at
-    FROM factory.threads t
-    JOIN LATERAL (${openQuestion(sql)}) q ON true
-    WHERE t.ended_at IS NULL`
-  if (rows.length === 0) return []
-  const products = productsOf(productsFile, { order: [], of: () => 'Other' }, await loadProjects(sql))
-  return rows.map((raw) => {
-    const row = ChatAsk.parse(raw)
+  return (await readChatAsks(sql, productsFile)).map((row) => {
     const at = row.stored_at.toISOString()
     return {
       ...bare(`chat_${row.thread}_${row.n}`, at),
@@ -318,7 +299,7 @@ async function chatMatters(sql: SQL, productsFile: unknown): Promise<(Matter & {
       kind: 'chat' as const,
       thread: row.thread,
       act: openingOf(row.text) || 'A chat asks you',
-      product: row.product === null ? null : (products.named(row.product) ?? row.product),
+      product: row.product,
       text: row.title ?? 'A chat',
       whyYou: null,
       ifYouLeave: 'The chat waits for your answer.',

@@ -178,7 +178,7 @@ import { type LedgerReset, readWeekSpend } from '../read/week-spend.ts'
 import { readAgents } from '../read/agents.ts'
 import { readJudgments } from '../read/judgments.ts'
 import { loopReads } from '../read/loops.ts'
-import { needsModel, needsOfProduct, readNeeds } from '../read/needs.ts'
+import { matterProducts, needsModel, needsOfProduct, readNeeds } from '../read/needs.ts'
 import type { SeatTable } from '../read/seats.ts'
 import type { KeptPicture } from '../read/ship-shown.ts'
 import { type BlobStore, readYours } from '../read/yours.ts'
@@ -474,7 +474,8 @@ export const readModelRoutes = (
         roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
       }),
     )
-    return NeedsModel.parse(needsModel(needs, { redact: key.startsWith('redact') }))
+    const options = { redact: key.startsWith('redact') }
+    return { model: NeedsModel.parse(needsModel(needs, options)), matters: matterProducts(needs, options) }
   }, polled)
   const yoursRun = sharedRun(async (_key: string) => {
     if (!deps) return null
@@ -811,13 +812,14 @@ export const readModelRoutes = (
     .get(
       '/needs',
       async ({ query, request }) => {
-        const model = await needsRun(`${redactKey(request)}|${pollMode(request)}`)
-        if (!model) return unavailable
+        const read = await needsRun(`${redactKey(request)}|${pollMode(request)}`)
+        if (!read) return unavailable
+        const { model, matters } = read
         // filtered after the redaction, so a product the caller may not read is never matched
         const product = await productNamed(deps?.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
           deps ? loadProjects(deps.sql) : [],
         )
-        return Response.json(product === undefined ? model : needsOfProduct(model, product))
+        return Response.json(product === undefined ? model : needsOfProduct(model, product, matters))
       },
       {
         query: NeedsQuery,
@@ -825,7 +827,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.needs',
           summary:
-            "the owner's list: open Decisions, artifacts awaiting a verdict, Reports that ask for his comments, open owner gates and open Errands (counts.yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan; each item says its plan and product, and ?product keeps one product's items and counts",
+            "the owner's list: open Decisions, artifacts awaiting a verdict, Reports that ask for his comments, open owner gates and open Errands (counts.yours is the count of the matters of read yours), intake beside them (quarantined signals, long waits) and what he set himself (setByYou); within a kind, the item that holds the most first, then newest (owner gates: oldest first); defaulted: the gate defaults taken, to overrule; and next: at most 5 lines across kinds, his acts and holds by rows plus Issues held, then the product to plan; each item says its plan and product, and ?product keeps one product's items and counts",
         },
       },
     )

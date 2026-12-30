@@ -3,7 +3,9 @@ import { YoursModel, whenWords } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { yoursPlain } from '../../../cli/src/plain-forms.ts'
-import { readNeeds } from '../../src/read/needs.ts'
+import { factoryBoard } from '../../src/app/loops/pin-board.ts'
+import { pinReads } from '../../src/compose-pin.ts'
+import { countYours, matterProducts, needsModel, needsOfProduct, readNeeds } from '../../src/read/needs.ts'
 import { readYours } from '../../src/read/yours.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -253,6 +255,51 @@ test('a held signal is a matter of his list and counts', async () => {
     expect(yours.head.count).toBe(1)
   } finally {
     await sql`DELETE FROM factory.intake_signals`
+  }
+})
+
+test('one put off and one quarantined: overview, needs, the pin and the glance print the number of /yours', async () => {
+  await errand('errand_1', 'Change the battery')
+  await errand('errand_2', 'Read the letter')
+  await sql`INSERT INTO factory.matters_later (matter_id, until, by, at) VALUES ('errand_1', ${at(60)}, 'owner', ${at(-1)})`
+  await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state)
+    VALUES ('signal_1', 'github', 'request', 'github', 'outside', 'app', 'f1', 'Public report', 'words', ${at(-5)}, 'held')`
+  try {
+    const { head } = await read()
+    expect(head.count).toBe(2)
+    // the overview, the headline and the team's wake
+    expect(await countYours(sql, NOW)).toBe(head.count)
+    // `read needs`; the glance prints the overview's `counts.yours`, else this one
+    const needs = await readNeeds(sql, NOW)
+    const model = needsModel(needs, { redact: false })
+    expect(model.counts.yours).toBe(head.count)
+    expect(needsOfProduct(model, 'none such', matterProducts(needs, { redact: false })).counts.yours).toBe(0)
+    expect([...needs.resting]).toEqual(['errand_1'])
+    // the pin's own read names no matter he put off
+    const pin = pinReads({
+      sql,
+      queueReasons: async () => null,
+      seatTable: undefined,
+      projectGroupsFile: '/nowhere/project-groups.json',
+      longWaitMs: 3_600_000,
+      epoch: null,
+      roadmapPlans: async () => [],
+    })
+    const pinned = await pin.needs(NOW)
+    expect(pinned.items.map((item) => item.id)).not.toContain('errand_1')
+    expect(pinned.items.map((item) => item.id)).toContain('errand_2')
+    const board = factoryBoard({
+      now: NOW,
+      overview: { counts: { work: { running: 0 }, yours: await countYours(sql, NOW) }, health: [], uptime: null },
+      needs: pinned,
+      runway: { shipped24h: 0, all: { days: null } },
+      roadmap: { entries: [], folded: { items: [] } },
+      finished: [],
+    })
+    expect(board.summary).toContain(`${head.count} wartet auf dich`)
+  } finally {
+    await sql`DELETE FROM factory.intake_signals`
+    await sql`DELETE FROM factory.matters_later`
   }
 })
 

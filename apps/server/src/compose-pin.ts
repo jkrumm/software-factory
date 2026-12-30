@@ -76,7 +76,11 @@ export function pinReads(deps: PinReadDeps): PinReads {
         queue: options.queue,
         roadmap: { plans: deps.roadmapPlans, groups, productsFile: options.productsFile },
       })
-      return needsModel(needs, { redact: true })
+      // the board names no matter he put off
+      return needsModel(
+        { ...needs, items: needs.items.filter((item) => !needs.resting.has(item.id)) },
+        { redact: true },
+      )
     },
     runway: async (now) => readRunway(deps.sql, { ...(await horizon(now)), redact: true }),
     roadmap: async (now) => readPlanRoadmap(deps.sql, { ...(await horizon(now)), slate: slateOf }),

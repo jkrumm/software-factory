@@ -315,7 +315,7 @@ describe('the fixture', () => {
       errand: 1,
       held_signal: 2,
       long_wait: 0,
-      yours: 3,
+      yours: 5,
       intake: 2,
     })
     expect(owner.setByYou.map((s) => [s.id, s.state])).toEqual([
