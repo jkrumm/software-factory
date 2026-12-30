@@ -1,7 +1,9 @@
 title: "The top right shows three subscriptions and three machines, with a panel on hover"
 name: "Status at the top right"
 repo: "software-factory"
-after: ["dn-ui-status","dn-first","cl-base-states"]
+after: [ "dn-ui-status", "dn-first", "cl-base-states" ]
+issue: 13380
+outcome: done
 facts:
   why: |-
     The owner: "More could be in the status at top right very dense e.g. machine loads and subs", and the live words "only be when hovering the green button in a super rich hover modal".
