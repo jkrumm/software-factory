@@ -23,9 +23,27 @@ export interface StepHostConfig {
    * serves and how many steps it takes, and whose steps run in its colima `steps` VM (`adapters/remote/runner-mode.ts`).
    */
   kind: StepHostKind
+  /** null: it takes no lead */
+  leads: HostLeads | null
 }
 
 export type StepHostKind = 'server' | 'runner-mode'
+
+/**
+ * That a host also takes leads, and how many of which (`docs/plan/lh/plan.md`). `atMost` 0 is the off switch: no new lead,
+ * and the link to the host stays for the ones running.
+ */
+export interface HostLeads {
+  atMost: number
+  /** the projects whose leads it takes */
+  projects: readonly string[]
+  /** the account ids its leads run on */
+  accounts: readonly string[]
+  /** the role names it takes; null: every seat */
+  seats: readonly string[] | null
+  /** how long the host may be silent before its leads are given up, in minutes */
+  silenceMinutes: number
+}
 
 /**
  * What a host that is not always there says of itself (the MacBook's runner mode): whether it serves at all now, how many steps

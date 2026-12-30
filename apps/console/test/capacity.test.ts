@@ -7,6 +7,7 @@ const NOW = new Date('2026-12-04T12:00:00Z')
 
 const machine = (patch: Partial<MachineEntry> = {}): MachineEntry => ({
   name: 'vps',
+  leads: null,
   role: 'step-host',
   state: 'available',
   reason: null,

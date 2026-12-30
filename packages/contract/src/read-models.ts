@@ -1927,6 +1927,22 @@ export const MachineEntry = z
     lastContactAt: at.nullable(),
     /** the MacBook's runner mode only: serving and in use or idle, away from home, or off; null for any other machine */
     presence: z.enum(['in_use', 'idle', 'away', 'off']).nullable(),
+    /** what it takes as a lead host, from the owner's setting; null: it takes no lead */
+    leads: z
+      .strictObject({
+        /** how many leads at once; 0: no new one */
+        atMost: z.number().int(),
+        /** the projects whose leads it takes; a work project is named only to the owner's callers */
+        projects: z.array(z.string()),
+        /** the account ids its leads run on; null: not shown to this caller */
+        accounts: z.array(z.string()).nullable(),
+        /** the role names it takes; null: every seat */
+        seats: z.array(z.string()).nullable(),
+        silenceMinutes: z.number().int(),
+        /** the Issues with an attempt on it whose lead is not gone */
+        issues: z.array(z.string()),
+      })
+      .nullable(),
   })
   .meta({ id: 'MachineEntry' })
 export type MachineEntry = z.infer<typeof MachineEntry>

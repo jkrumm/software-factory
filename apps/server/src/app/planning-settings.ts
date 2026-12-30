@@ -1,6 +1,6 @@
 import { availableParallelism, homedir } from 'node:os'
 import { join } from 'node:path'
-import { DEPLOY_LOCK_HOME_DIR, STEP_PLATFORMS } from '@software-factory/contract'
+import { DEPLOY_LOCK_HOME_DIR, RoleName, STEP_PLATFORMS } from '@software-factory/contract'
 import * as z from 'zod'
 import { LEAD_PACE_STARTS } from '../domains/capacity/admission.ts'
 import { parseEnv, type Environment } from '../kernel/env.ts'
@@ -27,7 +27,7 @@ const Env = z.object({
   FACTORY_SLOTS: whole(1, 64).optional(),
   /** the hosted CI jobs at once the GitHub account's plan allows; GitHub's API does not say it */
   FACTORY_CI_CAP_JOBS: whole(1, 1000).optional(),
-  /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}, where `projects` `["*"]` is every followed project but a work one; unset: every step runs on the mini */
+  /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?, leads?: {atMost, projects, accounts, seats?, silenceMinutes?}}, where `projects` `["*"]` is every followed project but a work one; unset: every step runs on the mini */
   FACTORY_STEP_HOSTS: z.string().optional(),
   /** the projects whose steps off the mini run in the worktree's warm box, space- or comma-separated; unset: none */
   FACTORY_STEP_BOX_PROJECTS: z.string().optional(),
@@ -100,6 +100,14 @@ const SSH_TARGET = /^[A-Za-z0-9][A-Za-z0-9@._-]{0,99}$/
 
 const Platform = z.enum(STEP_PLATFORMS)
 
+const Leads = z.strictObject({
+  atMost: z.number().int().min(0).max(64),
+  projects: z.array(z.string().min(1)),
+  accounts: z.array(z.string().min(1)),
+  seats: z.array(RoleName).optional(),
+  silenceMinutes: z.number().int().min(1).max(1440).default(20),
+})
+
 const StepHosts = z
   .array(
     z.strictObject({
@@ -116,6 +124,7 @@ const StepHosts = z
         .regex(/^(unix|tcp|ssh):\/\/[A-Za-z0-9@._:/-]{1,280}$/, 'a unix://, tcp:// or ssh:// docker endpoint')
         .optional(),
       kind: z.enum(['server', 'runner-mode']).optional(),
+      leads: Leads.optional(),
     }),
   )
   .max(16)
@@ -148,6 +157,7 @@ function stepHostsOf(e: z.infer<typeof Env>): StepHostConfig[] {
     projects: host.projects,
     docker: host.docker ?? null,
     kind: host.kind ?? 'server',
+    leads: host.leads ? { ...host.leads, seats: host.leads.seats ?? null } : null,
   }))
 }
 

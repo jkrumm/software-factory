@@ -380,7 +380,7 @@ runs it); to reproduce one CI failure, run that suite alone inside a slot.
 
 A repo names its steps in `project.yaml` (`docs/project.md`); `remote: true` says a step passes in the step image on Ubuntu 24.04, `remote: false` that it never leaves the mini, and a step that says neither is learned (see "Trial" below). The step hosts are
 the owner's list ([settings](settings.md) `FACTORY_STEP_HOSTS`, one entry per host: `name`, `target`, `projects`, and optionally `platform`,
-`slowdown`, `docker`, `kind`; unset, every step runs on the mini). Off the mini is the default: `projects` `["*"]` admits every followed repo with its own committed `project.yaml` that does not say `work: true`, so a new repo needs no entry, and a repo stays home by saying why (`steps.defaults` `where: mini` with `why`). A list of names admits those alone. Every reading, bench, slot
+`slowdown`, `docker`, `kind`, `leads`; unset, every step runs on the mini). `leads` (`atMost` 0 to 64, `projects`, `accounts`, optional `seats` by role name, `silenceMinutes`, default 20) says the host also takes leads, though nothing starts one there yet (`docs/plan/lh`). Off the mini is the default: `projects` `["*"]` admits every followed repo with its own committed `project.yaml` that does not say `work: true`, so a new repo needs no entry, and a repo stays home by saying why (`steps.defaults` `where: mini` with `why`). A list of names admits those alone. Every reading, bench, slot
 number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACTORY_SLOT_REMOTE` pin one call (`apps/cli/src/slot.ts`).
 
 - **Typed labels**: the CLI says when a call is exactly `make <target>` with assignments at most (`makeCallOf`). Such a call
@@ -764,6 +764,7 @@ proves a branch live before it is merged.
   that release would not boot. Nothing is undone: there are no down migrations.
 - A migration that drops or renames ships one release after the code that stopped using it.
 - A rollback past a release that added a key to `project.yaml`, a host-local project file or a setting: first take the key out of every file that names it and wait for the sync, since the earlier release refuses it.
+  Before rolling back past the release that added `leads` to a host entry of `FACTORY_STEP_HOSTS`, remove it from the setting. The earlier release refuses the key.
 - A branch with a pending migration is never proven with `FACTORY_REF`.
 - It writes `unreachable_s=N stopped_s=N started_s=N load_down=N load_up=N` on its `deploys.log` end line (`factory read
   throughput`, `deploys.days` sums the first). The other two seconds split it: the old process told to stop to gone, then

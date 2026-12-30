@@ -7,6 +7,7 @@ import {
   isStepHost,
   MINI,
   SAMPLE_MAX_AGE_MS,
+  type HostLeads,
   type StepHostKind,
   WAITER_TTL_MS,
 } from '../kernel/step-hosts.ts'
@@ -25,6 +26,8 @@ export interface StepHostReading {
   answer: RemoteProbeAnswer | null
   /** the memory stall (percent) above which the placement sends no step there */
   memoryPressureLine: number
+  /** null: it takes no lead */
+  leads: HostLeads | null
 }
 
 type Pressure = MachineEntry['usage']['memoryPressure']
@@ -48,6 +51,7 @@ const SlotRow = z.object({
 const Aim = z.object({ target: z.number() })
 
 const Seen = z.object({ host: z.string(), at: z.date() })
+const LeadRow = z.object({ host: z.string(), issue_id: z.string() })
 
 export type SlotStep = Pick<z.infer<typeof SlotRow>, 'name' | 'host' | 'slot' | 'leased_until' | 'seen_at'>
 
@@ -94,9 +98,11 @@ function stepHostEntry(input: {
   now: Date
   stored: Date | null
   steps: Pick<MachineEntry['steps'], 'running' | 'waiting'>
+  /** the Issues with a lead on it */
+  issues: readonly string[]
 }): MachineEntry {
   const { host, now, stored, steps } = input
-  const { answer } = host
+  const { answer, leads } = host
   const answered = answer?.reading.at ?? null
   const last = [answered, stored].reduce<Date | null>((a, b) => (b !== null && (a === null || b > a) ? b : a), null)
   const base = {
@@ -104,6 +110,14 @@ function stepHostEntry(input: {
     role: host.kind === 'runner-mode' ? ('runner-mode' as const) : ('step-host' as const),
     lastContactAt: last?.toISOString() ?? null,
     presence: host.kind === 'runner-mode' ? ('off' as const) : null,
+    leads: leads && {
+      atMost: leads.atMost,
+      projects: [...leads.projects],
+      accounts: [...leads.accounts],
+      seats: leads.seats && [...leads.seats],
+      silenceMinutes: leads.silenceMinutes,
+      issues: [...input.issues],
+    },
   }
   const offered = answer?.offer?.offered ?? null
   const blank = {
@@ -189,13 +203,21 @@ export async function readMachines(
     const seen: unknown[] = await tx`SELECT host, max(at) AS at FROM factory.remote_samples GROUP BY host`
     // the aim caps what the mini runs at once, as the grant reads it
     const aims: unknown[] = await tx`SELECT target FROM factory.slot_aim`
-    return { samples, slots, seen, aims }
+    const leads: unknown[] = await tx`
+      SELECT a.host, a.issue_id FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
+      WHERE a.host IS NOT NULL AND a.gone_at IS NULL AND i.state <> 'closed'
+      ORDER BY a.first_try_at, a.issue_id`
+    return { samples, slots, seen, aims, leads }
   })
   const sample = found.samples[0] === undefined ? null : Sample.parse(found.samples[0])
   const aim = found.aims[0] === undefined ? null : Aim.parse(found.aims[0]).target
   const miniSlots = mini.slots === null ? null : Math.max(1, aim ?? mini.slots)
   const rows = found.slots.map((row) => SlotRow.parse(row))
   const stored = new Map(found.seen.map((raw) => Seen.parse(raw)).map((row) => [row.host, row.at]))
+  const leadRows = found.leads.map((row) => LeadRow.parse(row))
+  const issuesOn = (name: string) => [
+    ...new Set(leadRows.filter((row) => row.host === name).map((row) => row.issue_id)),
+  ]
   const stepsOn = (name: string) => {
     const on = slotRowsOn(rows, name, now)
     return { running: on.running.map((row) => row.name), waiting: on.waiting.map((row) => row.name) }
@@ -219,13 +241,20 @@ export async function readMachines(
     // this process answering is its contact
     lastContactAt: now.toISOString(),
     presence: null,
+    leads: null,
   }
   return {
     at: now.toISOString(),
     machines: [
       factory,
       ...input.hosts.map((host) =>
-        stepHostEntry({ host, now, stored: stored.get(host.name) ?? null, steps: stepsOn(host.name) }),
+        stepHostEntry({
+          host,
+          now,
+          stored: stored.get(host.name) ?? null,
+          steps: stepsOn(host.name),
+          issues: issuesOn(host.name),
+        }),
       ),
     ],
   }
@@ -241,6 +270,11 @@ export function redactMachines(model: MachinesModel, open: readonly OpenProject[
     machines: model.machines.map((machine) => ({
       ...machine,
       steps: { ...machine.steps, running: names(machine.steps.running), waiting: names(machine.steps.waiting) },
+      leads: machine.leads && {
+        ...machine.leads,
+        projects: machine.leads.projects.filter((project) => !isWorkRepo(project, open)),
+        accounts: null,
+      },
     })),
   }
 }
