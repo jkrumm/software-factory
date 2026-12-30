@@ -32,7 +32,7 @@ const link: HostLink = {
   run: async (argv) => {
     if (down) return err(portError('gone', 'the link is down'))
     const done = Bun.spawnSync([...argv], { cwd: host, env: { ...process.env, HOME: host } })
-    return ok({ exit: done.exitCode, stdout: done.stdout.toString(), stderr: done.stderr.toString() })
+    return ok({ exit: done.exitCode ?? -1, stdout: done.stdout.toString(), stderr: done.stderr.toString() })
   },
   copy: async () => ok(undefined),
   addForward: async () => ok(undefined),
@@ -154,6 +154,9 @@ describe('a lead host checkout', () => {
     down = true
     expect(await port.open(attempt(9))).toEqual({ ok: false, error: { kind: 'gone', detail: 'the link is down' } })
     down = false
-    expect(await port.fetchBranch({ ...attempt(9), host: 'other' })).toMatchObject({ ok: false, error: { kind: 'refused' } })
+    expect(await port.fetchBranch({ ...attempt(9), host: 'other' })).toMatchObject({
+      ok: false,
+      error: { kind: 'refused' },
+    })
   })
 })
