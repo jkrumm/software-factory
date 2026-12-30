@@ -46,7 +46,9 @@ import {
   useDraftAdded,
   openMessage,
   agentWords,
+  placeIn,
   placeStore,
+  type KeptPlace,
   plansInOrder,
   refusalOf,
   talkItems,
@@ -555,7 +557,7 @@ function Chat({ thread }: { thread: number }) {
             place={at}
             more={data.more}
             onPlace={(where) => {
-              place.set(where)
+              place.set(placeIn(items, where))
               const index = where === null ? -1 : items.findIndex((item) => item.id === where.id)
               if (index >= 0 && index < NEAR_TOP) older()
             }}
@@ -852,7 +854,7 @@ function TalkPane({
   thread: number
   children: (held: {
     kept: string
-    at: { id: string; offset: number } | null
+    at: KeptPlace | null
     draft: ReturnType<typeof draftStore>
     place: ReturnType<typeof placeStore>
   }) => React.ReactNode

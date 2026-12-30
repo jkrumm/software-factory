@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { PlanGraphModel, PlanGraphNode, PlanRoadmapModel, ThreadView } from '@software-factory/contract'
 import {
+  placeIn,
+  type TalkItem,
   actKey,
   agentWords,
   blockersInOrder,
@@ -482,5 +484,19 @@ describe('what the agent was told', () => {
         .map((part) => part.text)
         .join(''),
     ).toBe(text)
+  })
+})
+
+describe('the place he reads a chat at', () => {
+  const line = (id: string) => ({ id, kind: 'tidied' }) as unknown as TalkItem
+  const said = (id: string, n: number) => ({ id, kind: 'message', message: { n } }) as unknown as TalkItem
+  const items = [line('a'), said('b', 4), line('c'), said('d', 9)]
+
+  test('is kept with the number of its message, a line with the one before it', () => {
+    expect(placeIn(items, { id: 'd', offset: 3 })).toEqual({ id: 'd', offset: 3, n: 9 })
+    expect(placeIn(items, { id: 'c', offset: 0 })).toEqual({ id: 'c', offset: 0, n: 4 })
+    // above every message held: one further back than the first after it
+    expect(placeIn(items, { id: 'a', offset: 0 })).toEqual({ id: 'a', offset: 0, n: 3 })
+    expect(placeIn(items, null)).toBeNull()
   })
 })

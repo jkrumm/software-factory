@@ -9,7 +9,7 @@ import { planPage } from '@/lib/plan-page'
 import { ArrowClockwiseIcon, ArrowLineUpIcon, CheckIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui'
-import type { ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
 import { Markdown } from 'basalt-ui/content'
 import { EmptyState, Prose } from 'basalt-ui/page'
@@ -613,9 +613,17 @@ export function Talk({
     .flatMap((item) => (item.kind === 'message' ? item.replies : []))
     .findLast((reply) => reply.kind === 'answer')?.n
   const splits = standing === null ? null : { thread: standing, newest: newest ?? null }
+  // The router carries each scrolled box's position into the next page by its CSS path, which the scrollers of two
+  // chats share: a name of its own for this mount keeps another chat's position out of this one.
+  const [mark] = useState(() => `talk-${Math.random().toString(36).slice(2)}`)
+  const marked = useCallback(
+    (node: HTMLDivElement | null) =>
+      node?.querySelector('[data-slot="ai-conversation"] > section')?.setAttribute('data-scroll-restoration-id', mark),
+    [mark],
+  )
   return (
     // the line of an empty chat lies over the scroller, which stays mounted: a first message arrives in it as new
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div ref={marked} className="relative flex min-h-0 flex-1 flex-col">
       {items.length === 0 && !more ? (
         <div className="pointer-events-none absolute inset-0 flex flex-col">
           <div className="flex flex-1 items-center justify-center" data-testid="talk-empty">
