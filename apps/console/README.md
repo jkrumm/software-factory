@@ -154,7 +154,7 @@ row in `policy.ts`; a root with no pace must stand in `UNPACED` there. While the
 get the sum from before it). The server sends a `beat` every 5 seconds with
 how long its oldest held change has waited; while that is over 10 s, or no frame came for 11 s, or the stream is not open
 (`src/lib/stream-health.ts`), they poll at their `every` (15 s unless said) and the header says `Polling` and why, and a
-read once on time again catches up. A `debounced` one (the roadmap, which reads every Issue and plan), the queue, the Overview's read and
+on time again it reads nothing for the gap, since the stream replays what it held. Only a lost cursor (a 410) reads everything, and so does the 11 s after it. A `debounced` one (the roadmap, which reads every Issue and plan), the queue, the Overview's read and
 the chat list are due reads (`DUE` in `src/lib/live.ts`), each at its own pace after a change. The page names the newest change
 it heard of (`x-factory-since`) on its polled reads and on `/v1/now`, `/v1/at-work` and
 `/v1/look-at`, so the server's kept answers never hide it, bar the figures over days (`/v1/kpis`, `/v1/seats`, `/v1/agents`, `/v1/capacity-loop` and friction), which follow a person's write alone and may lag a change by up to five minutes (the slow estimate in `/v1/now` alone may be a minute old). A reading the stream holds

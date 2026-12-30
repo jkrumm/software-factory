@@ -262,7 +262,8 @@ export function createDueReads(client: QueryClient, lanes: readonly Lane[], cloc
 
 /**
  * A gap read that follows a stream which kept its place is no gap: every change in between is told again. Longer than the
- * binding's slower tier waits at most (10 s), since it asks at flush time.
+ * binding's slower tier waits at most (10 s), since it asks at flush time. It is also how long after a lost cursor the
+ * stream still reads everything.
  */
 const RESUMED_MS = 11_000
 
@@ -291,9 +292,11 @@ export function createLive(
   }))
   const clock = seam.scheduler ?? REAL_CLOCK
   const due = createDueReads(client, DUE, clock)
-  // a stream that dropped and resumed from its cursor replays what it missed, so nothing is read for the gap
-  let resumedAt = -Infinity
+  // a stream that dropped and resumed from its cursor, or was late and is on time again, replays what it missed, so
+  // nothing is read for the gap. A lost cursor is the one gap: it reads everything, and so does the next `RESUMED_MS`.
+  let keptAt = -Infinity
   let lost = false
+  let lostAt = -Infinity
   let seen = false
   // beats are kept from the binding, so what reaches it is a change or nothing it can parse
   const takeWork = atWorkTaker(client)
@@ -304,13 +307,14 @@ export function createLive(
       now: (data) => void takeNow(data as NowPush | undefined),
     },
     lost: () => (lost = true),
+    kept: () => (keptAt = clock.now()),
     unread: hooks.unread,
   }) as Channel<z.infer<typeof Change>>
   const binding = bindInvalidation(client, changes, {
     roots: STREAM_ROOTS,
     aggregates: AGGREGATE_ROOTS,
     greeting: GREETING,
-    onGap: () => lost || clock.now() - resumedAt >= RESUMED_MS,
+    onGap: () => lost || clock.now() - lostAt < RESUMED_MS || clock.now() - keptAt >= RESUMED_MS,
     // writes nothing: it only sees every change before the map does
     patch: (frame) => {
       noteChangeAt(frame.data.at)
@@ -333,7 +337,10 @@ export function createLive(
         status = channel.store.getSnapshot().status
         if (status === previous) return
         if (status !== 'live') lost = false
-        else if (seen) resumedAt = clock.now()
+        else if (lost) {
+          lostAt = clock.now()
+          lost = false
+        } else if (seen) keptAt = clock.now()
         if (status === 'live') seen = true
         if (status === 'live') hooks.greeted()
         else if (previous === 'live' && status === 'retrying') hooks.dropped()

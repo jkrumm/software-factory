@@ -75,6 +75,8 @@ export function noteChangeAt(iso: string): void {
 export interface Carried {
   /** by the frame's event name; undefined: a frame that did not parse */
   take?: Readonly<Record<string, (data: unknown) => void>>
+  /** the stream was late or silent and is on time again while open: what it held is told as changes, so nothing is read again */
+  kept?: () => void
   /** the stream lost its place (a 410 or no cursor): what moved in between is not told again */
   lost?: () => void
   /** a frame this bundle cannot read (the greeting aside): the server may be newer than the page */
@@ -88,8 +90,8 @@ const lagOf = (data: unknown): number => {
 
 /**
  * The channel as the cache is bound to it: a beat never reaches the binding, nor do the answers the stream carries
- * (`carried.take`), and a late or silent stream reads as not
- * live, so every stream-fed query moves to its polling cadence, and back with a gap read once the stream is on time.
+ * (`carried.take`), and a late or silent stream reads as not live, so every stream-fed query moves to its polling
+ * cadence. Back on time it is live again with no gap read (`carried.kept`): what it held arrives as changes.
  */
 export function watched<F>(channel: Channel<F>, clock: Scheduler, carried: Carried = {}): Channel<F> {
   let lateness: Lateness | null = null
@@ -101,6 +103,8 @@ export function watched<F>(channel: Channel<F>, clock: Scheduler, carried: Carri
   const settle = (next: Lateness | null) => {
     const onTime = next === null && channel.store.getSnapshot().status === 'live'
     const flipped = !next !== !lateness
+    // before anything hears of it: the binding decides its gap read as it is told
+    if (onTime && lateness !== null) carried.kept?.()
     lateness = next
     publish({ lateness: next, since: onTime ? (health.since ?? clock.now()) : null })
     if (flipped) for (const listener of moved) listener()
