@@ -3,6 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { QueueListModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
+import { atWorkFixture, nowFixture, serveNow } from './now-fixture.ts'
 import { queueFixture } from './queue-fixture.ts'
 import { api } from './seed.ts'
 
@@ -154,16 +155,19 @@ test('a change that asks him stands once: a press opens the change, a right clic
 })
 
 test('a row holds its agent only where the list is wide enough for its title too', async ({ page }) => {
-  await page.route('**/v1/at-work', async (route) => {
-    const response = await route.fetch()
-    const body = (await response.json()) as { agents: { seat: unknown }[] }
-    const [first] = body.agents
-    if (first) first.seat = { tier: 'sonnet', effort: 'medium' }
-    await route.fulfill({ response, json: body })
-  })
+  const work = atWorkFixture({ stations: { building: 2 }, proving: 0, aside: 0 })
+  const agents = work.agents.map((agent) => ({
+    ...agent,
+    seat: { tier: 'sonnet' as const, effort: 'medium' as const },
+  }))
+  await serveNow(
+    page,
+    () => nowFixture(),
+    () => ({ ...work, agents }),
+  )
   await open(page, '/work', queueFixture())
   const seat = page.locator('main').getByText('Sonnet, medium')
-  await expect(seat).toBeVisible()
+  await expect(seat.first()).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect(seat).toHaveCount(0)
 })
