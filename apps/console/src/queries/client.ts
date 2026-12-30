@@ -2,6 +2,7 @@ import { QueryCache, type QueryExecuteOptions, type QueryKey } from '@tanstack/r
 import { createSyncStoragePersister } from '@tanstack/query-sync-storage-persister'
 import { createQueryClient, type Freshness } from 'basalt-ui/data'
 import { ApiError, ShapeError, onNewerServer } from '@/lib/api'
+import { keepDetailsShort } from '@/lib/details'
 import { POLL_MS } from '@/lib/policy'
 import { SNAPSHOT_KEY, snapshotStorage } from '@/lib/snapshot-storage'
 import { retryDelay, retryNetworkError } from '@/lib/restart'
@@ -13,7 +14,7 @@ onNewerServer(checkForUpdate)
 const DAY_MS = 24 * 60 * 60 * 1000
 export const SNAPSHOT_MAX_AGE_MS = 7 * DAY_MS
 
-/** gcTime is not below the snapshot's maxAge: a persisted query must outlive the page to be restored. */
+/** gcTime is not below the snapshot's maxAge: a persisted query must outlive the page to be restored. The details, which are not persisted, have their own. */
 export const queryClient = createQueryClient({
   // a shape mismatch is the server being newer than this bundle: look for the new bundle now instead of retrying
   queryCache: new QueryCache({
@@ -30,6 +31,8 @@ export const queryClient = createQueryClient({
     },
   },
 })
+
+keepDetailsShort(queryClient)
 
 export const persister = createSyncStoragePersister({ storage: snapshotStorage, key: SNAPSHOT_KEY })
 
