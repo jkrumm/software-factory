@@ -320,12 +320,12 @@ export function PlanPage({ name, folder }: { name: string; folder: string }) {
         // a repo on no product (a work repo) has no plan page: its plan's rows are in its table
         <Navigate to="/projects/$name/plan" params={{ name }} replace />
       ) : missing ? (
-        // so are those of a closed plan with nothing shipped, which has no card
+        // a closed plan with nothing shipped has no card: the address leads to the product's plans
         <Missing
           says="No page for this plan"
           why={`No card of a plan ${folder} under ${name}.`}
           action={{
-            label: 'Open the plan table',
+            label: 'Open its plans',
             onClick: () => void navigate({ to: '/projects/$name/plan', params: { name } }),
           }}
         />
