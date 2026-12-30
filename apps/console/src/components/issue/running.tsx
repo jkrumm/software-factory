@@ -13,6 +13,7 @@ import type { ChangeEntry } from '@/lib/change-entry'
 import { STATIONS } from '@/lib/change-entry'
 import { type TabKey, waitedWords, waitingOnYou } from '@/lib/issue-page'
 import { issueNumber } from '@/lib/needs'
+import { moreSaid } from '@/lib/change-page'
 import { AgentWork } from './agent'
 import { badges } from './badges'
 import { Asked } from './header'
@@ -87,14 +88,17 @@ export function RunningMain({
   controls: LeadControls
 }) {
   const past = issue.sessions.find((one) => one.id === agent && one.id !== session)?.id
+  // what it waits for and until when, in the server's words
+  const said = moreSaid(issue)
   return (
     <>
       <div className="grid items-start gap-8 @wide:grid-cols-3">
         <div className="flex min-w-0 flex-col gap-6 @wide:col-span-2">
+          {said ? <p className="max-w-prose text-sm wrap-anywhere">{said}</p> : null}
           <Asked issue={issue} />
           {issue.shown?.picture ? <ShipPictures large pictures={[{ issue: issue.ref, title: issue.title }]} /> : null}
           <HowBuilt id={Number(issueNumber(issue.ref))} open>
-            {past ? <EndedAgent issue={issue} session={past} now={now} /> : null}
+            {past ? <EndedAgent issue={issue} session={past} now={now} withoutFigures /> : null}
           </HowBuilt>
           <AgentPart issue={issue} session={session} />
         </div>

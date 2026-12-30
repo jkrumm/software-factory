@@ -103,13 +103,24 @@ export function ChangeFolds({ issue, now, tab }: { issue: Issue; now: number; ta
 }
 
 /** What an ended agent left: its words and files, what it wrote down and its figures. */
-export function EndedAgent({ issue, session, now }: { issue: Issue; session: string; now: number }) {
+export function EndedAgent({
+  issue,
+  session,
+  now,
+  withoutFigures,
+}: {
+  issue: Issue
+  session: string
+  now: number
+  /** the page shows them already */
+  withoutFigures?: boolean
+}) {
   return (
     <>
       {/* a shipped change shows it under Checked */}
       {issue.shipping.length > 0 || issue.evidence.length > 0 ? null : <LeftCard of={{ issue: String(issue.id) }} />}
       <AgentPart issue={issue} session={session} />
-      <AgentWork issue={issue} now={now} />
+      {withoutFigures ? null : <AgentWork issue={issue} now={now} />}
     </>
   )
 }
