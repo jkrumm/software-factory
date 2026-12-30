@@ -115,9 +115,12 @@ function MarkCard({
   style,
   className,
   compact,
+  waiting,
 }: {
   item: ReviewItem
   context: MarkContext
+  /** its place is not known yet: not shown (`[data-mark-waiting]` in styles/index.css) */
+  waiting?: boolean
   /** above a narrow document: two lines until it is pressed, or the text would start below the screen */
   compact?: boolean
   cardRef?: Placed['ref']
@@ -196,6 +199,7 @@ function MarkCard({
           aria-current={props.current ? 'true' : undefined}
           data-annotation={item.id}
           data-mark-card=""
+          data-mark-waiting={waiting ? '' : undefined}
         />
       }
     >
@@ -495,6 +499,13 @@ export function MarginMarks({
   const rest = items.filter((item) => item.path !== GLOBAL_PATH && !(hasPlace(item) && tops.has(item.id)))
   const last = Math.max(0, ...placed.map((item) => tops.get(item.id) ?? 0))
   const cards = [...whole, ...placed, ...rest]
+  // a comment written in this visit waits out of sight until the page has said where its passage is: shown at once it
+  // stands at the column's end and slides from there
+  const waits = (item: ReviewItem) =>
+    hasPlace(item) &&
+    !tops.has(item.id) &&
+    item.delivery?.state !== 'failed' &&
+    (item.id.startsWith('pending:') || item.stoodAs !== undefined)
   const general = writing || context.drafts.get('general') !== undefined
   const wantOf = (item: ReviewItem) =>
     item.path === GLOBAL_PATH ? 0 : hasPlace(item) ? (tops.get(item.id) ?? last) : last
@@ -526,8 +537,17 @@ export function MarginMarks({
           id: item.id,
           want: wantOf(item),
           height: CARD_HEIGHT,
+          // a card that was waiting is built anew once placed, so no transition takes it there
           render: ({ ref, style, className }) => (
-            <MarkCard key={item.id} item={item} context={context} cardRef={ref} style={style} className={className} />
+            <MarkCard
+              key={waits(item) ? `${item.id}:waiting` : item.id}
+              item={item}
+              context={context}
+              cardRef={ref}
+              style={style}
+              className={className}
+              waiting={waits(item)}
+            />
           ),
         }))}
         tail={folded.length > 0 ? <SeenFold folded={folded} onUnfold={onUnfold} /> : null}

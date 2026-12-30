@@ -150,6 +150,16 @@
 [data-mark-card] {
   transition: top var(--basalt-dur-base) var(--basalt-ease-enter);
 }
+/* a new comment's card before its passage is placed; one the page never places shows after all */
+[data-mark-waiting] {
+  visibility: hidden;
+  animation: mark-shows 0s linear 1s forwards;
+}
+@keyframes mark-shows {
+  to {
+    visibility: visible;
+  }
+}
 /* the card draws the focus ring around itself: around its words it would run through the buttons over them */
 [data-mark-press]:focus-visible {
   outline: none;
