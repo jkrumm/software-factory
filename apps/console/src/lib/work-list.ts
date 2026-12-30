@@ -194,7 +194,7 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
   const stuckAt = new Set(agents.filter((agent) => agent.stuck).map((agent) => numberOf(agent.issue)))
   const asked = matters
     .map(matterItem)
-    .map((row) => (row.number !== null && stuckAt.has(row.number) ? { ...row, stuck: true } : row))
+    .map((row) => (row.number !== null && stuckAt.has(row.number) ? { ...row, stuck: true as const } : row))
     .toSorted((a, b) => Number(b.stuck ?? false) - Number(a.stuck ?? false))
   // a change that asks him stands once, where it asks
   const asking = new Set(asked.flatMap((row) => (row.number === null ? [] : [row.number])))
