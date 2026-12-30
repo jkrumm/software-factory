@@ -33,13 +33,13 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory artifact collection-show <id>` | one collection: its pages, lead page and pin |
 | `factory artifact link <id>` | the artifact also concerns this Issue: it shows on the Issue, and its lead can read it (--issue); or these are its plans, in place of the ones it has (--plan) |
 | `factory artifact list` | artifacts, newest first (by when the owner last opened them with `opened`), of one plan with `plan`, of one chat with `thread`; a retired one only with `retired=true` |
-| `factory artifact new` | a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one; --comments-within &lt;hours> puts it on Needs you until he opens it) |
+| `factory artifact new` | a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one; --comments-within &lt;hours> puts it on Yours until he opens it) |
 | `factory artifact read <id>` | the owner's read mark on an artifact (opening it in the Console makes one): the revision he saw; the list then says what changed since |
 | `factory artifact retire <id>` | a Report leaves the artifact list (`GET /v1/artifacts?retired=true` still has it); its address and revisions keep working |
 | `factory artifact revise <id>` | a revision of an artifact: the lead after a verdict of Changes, or, with no attempt, whoever filed a Report, one handed over with an Issue (`issue new --spec`) included |
 | `factory artifact search <q>` | documents and comments by their text: title hits first, then by rank, one you have opened counting double |
 | `factory artifact show <id>` | an artifact with one revision, its annotations (and the Unanchored ones) and verdicts; the read token gets the content of an artifact outside the work repos, with those three empty, and 404 for any other or a Decision |
-| `factory artifact submit <id>` | the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits; --comments-within &lt;hours> puts it on Needs you until he opens it); a Report no Issue owns is `artifact new` |
+| `factory artifact submit <id>` | the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits; --comments-within &lt;hours> puts it on Yours until he opens it); a Report no Issue owns is `artifact new` |
 | `factory artifact verdict <id>` | the owner's verdict: looks_good, with_notes, changes or no_longer_applies; it reaches the lead as its next turn |
 
 ## away
@@ -366,7 +366,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read throughput` | where the host memory and CPU went over the last hours (1 to 336, default 24): footprint, peak and CPU by process class, by repo and by tenant, the host signals (pressure, load, idle CPU, compressor, swap) and the notable processes |
 | `factory read way` | delivery: how long a change takes until it is live over 24h (default), 7d or 30d (`from`: since when the records reach), filed to live with what was waited and the minutes of every ship with their quartiles, per product every ship seen live by name and the mean minutes of each part of the way, each part over all ships, and the minutes lost by cause with the repair filed; work repos are one row without names |
 | `factory read week-spend` | where the subscription week went: for the running week and the full ones before it (1 to 8, default 1), in percent of the week's Max windows, by product, by what it was (built, upkeep, reviews, his own sittings, helpers, not known), by model family, what expired unused, and per seat the median percent a finished change took |
-| `factory read yours` | what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; the quarantined signals that wait stand beside the list as rows, outside its count |
+| `factory read yours` | what is his as matters (open Errands about one thing are one; chat questions and quarantined signals among them), grouped by where he does it, with minutes, what ends first and the one sentence that counts them |
 
 ## retro
 

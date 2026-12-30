@@ -38,7 +38,7 @@ test('words typed on a card stay over a reload and the drawer, and are dropped o
 
   await page.reload()
   await expect(card(page).getByRole('textbox')).toHaveValue(WORDS)
-  await page.goto(`/chats/${thread}?yours=all`)
+  await page.goto(`/chats/${thread}?yours=errand_gone`)
   await expect(card(page)).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(card(page).getByRole('textbox')).toHaveValue(WORDS)

@@ -18,6 +18,10 @@ import { atMacbook } from '../kernel/at-macbook.ts'
 import { readableText } from '../kernel/readable-text.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
+import { openQuestion } from './chats.ts'
+import { openingOf } from './plain.ts'
+import { productsOf } from './products.ts'
+import { loadProjects } from './project-page.ts'
 import { joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
 import type { ScopedNeed, ScopedNeeds } from './needs.ts'
 import { questionsById } from './questions.ts'
@@ -34,7 +38,7 @@ const WORDS_A_MINUTE = 220
 /** A desk loop pass older than this leaves the list unchecked. */
 const BLIND_MS = 30 * 60_000
 
-type Kind = Matter['kind']
+type Kind = (typeof YOURS_KINDS)[number]
 type Item = ScopedNeed & { kind: Kind }
 const isYours = (item: ScopedNeed): item is Item => (YOURS_KINDS as readonly string[]).includes(item.kind)
 
@@ -195,18 +199,6 @@ const tally = (matters: readonly Matter[]): { minutes: number; unknown: number }
   unknown: matters.filter((matter) => matter.minutes === null).length,
 })
 
-/** What a phone says above its list: what needs the MacBook stands closed below and is counted after it. */
-function hereOf(matters: readonly Matter[]): YoursModel['head']['here'] {
-  const here = matters.filter((matter) => matter.group !== 'macbook')
-  const { minutes, unknown } = tally(here)
-  const rest = matters.length - here.length
-  const sentence = here.length === 0 ? 'Nothing more here' : sentenceOf(here.length, minutes, unknown)
-  return {
-    count: here.length,
-    sentence: rest === 0 ? sentence : `${sentence}, and ${numberWord(rest)} more at the MacBook`,
-  }
-}
-
 /** The words of a text as a person reads it. */
 const wordsIn = (content: string, format: (typeof ARTIFACT_FORMATS)[number]): number =>
   readableText(content, format)
@@ -264,7 +256,84 @@ export function laterMatters(needs: ScopedNeeds): LaterMatter[] {
   })
 }
 
-export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore | undefined): Promise<YoursModel> {
+/** What a held signal and a chat's question share: he answers them in the Console, and nothing else of them is kept. */
+const bare = (id: string, asked: string) => ({
+  id,
+  ids: [id],
+  minutes: 1,
+  group: 'here' as const,
+  place: 'In the Console',
+  asked,
+  need: null,
+  command: null,
+  said: [],
+  steps: [],
+  stepsWritten: false,
+  doneMeans: null,
+  checks: 'none' as const,
+  endsAt: null,
+  atEnd: null,
+  holds: { issues: [], rows: 0 },
+})
+
+/** A signal the screen held: he lets it in or turns it away. */
+const signalMatter = (item: ScopedNeed): Matter & { since: string } => ({
+  ...bare(item.id, item.since),
+  since: item.since,
+  kind: 'held_signal',
+  act: item.unrouted ? 'An alert reaches no repo' : 'A report from outside waits',
+  product: item.product,
+  text: item.title,
+  whyYou: item.unrouted
+    ? 'No repo is assigned to hear this monitor.'
+    : 'A stranger wrote it, and no agent acts on it unless you let it in.',
+  ifYouLeave: item.unrouted ? 'The alert stays unfiled.' : 'Nobody looks at it.',
+  about: item.issue ? [item.issue] : [],
+})
+
+const ChatAsk = z.object({
+  thread: z.number(),
+  title: z.string().nullable(),
+  product: z.string().nullable(),
+  n: z.coerce.number(),
+  text: z.string(),
+  stored_at: z.date(),
+})
+
+/** The open chats that ask him in their own words (`read/chats.ts` `openQuestion`); a work item's asks stand as its own matter. */
+async function chatMatters(sql: SQL, productsFile: unknown): Promise<(Matter & { since: string })[]> {
+  const rows: unknown[] = await sql`
+    SELECT t.thread, t.title, t.product, q.n, q.text, q.stored_at
+    FROM factory.threads t
+    JOIN LATERAL (${openQuestion(sql)}) q ON true
+    WHERE t.ended_at IS NULL`
+  if (rows.length === 0) return []
+  const products = productsOf(productsFile, { order: [], of: () => 'Other' }, await loadProjects(sql))
+  return rows.map((raw) => {
+    const row = ChatAsk.parse(raw)
+    const at = row.stored_at.toISOString()
+    return {
+      ...bare(`chat_${row.thread}_${row.n}`, at),
+      since: at,
+      kind: 'chat' as const,
+      thread: row.thread,
+      act: openingOf(row.text) || 'A chat asks you',
+      product: row.product === null ? null : (products.named(row.product) ?? row.product),
+      text: row.title ?? 'A chat',
+      whyYou: null,
+      ifYouLeave: 'The chat waits for your answer.',
+      about: [],
+    }
+  })
+}
+
+export async function readYours(
+  sql: SQL,
+  needs: ScopedNeeds,
+  blobs: BlobStore | undefined,
+  /** `config/products.json` as read: names the product of a chat */
+  productsFile?: unknown,
+): Promise<YoursModel> {
   const items = needs.items.filter(isYours)
   const words = await wordCounts(
     sql,
@@ -281,8 +350,12 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
   const rests = await postgresLaterStore(sql).open(needs.at)
   const groups = joinByThing(items)
   const membersOf = new Map(groups.flatMap((members) => members.map((one) => [one.id, members] as const)))
-  const listed = groups
-    .map((members) => matterOf(members as [Item, ...Item[]], words, needs.at, questions))
+  const signals = needs.items.filter((item) => item.kind === 'held_signal').map(signalMatter)
+  const listed = [
+    ...groups.map((members) => matterOf(members as [Item, ...Item[]], words, needs.at, questions)),
+    ...signals,
+    ...(await chatMatters(sql, productsFile)),
+  ]
     .toSorted(
       (a, b) =>
         YOURS_GROUPS.indexOf(a.group) - YOURS_GROUPS.indexOf(b.group) ||
@@ -317,12 +390,8 @@ export async function readYours(sql: SQL, needs: ScopedNeeds, blobs: BlobStore |
       unknown,
       next: next ?? null,
       sentence: sentenceOf(matters.length, minutes, unknown),
-      here: hereOf(matters),
     },
     matters,
     later,
-    quarantined: needs.items.flatMap((item) =>
-      item.kind === 'held_signal' ? [{ id: item.id, title: item.title, source: item.source ?? 'not known' }] : [],
-    ),
   }
 }

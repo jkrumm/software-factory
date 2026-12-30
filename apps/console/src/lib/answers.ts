@@ -1,4 +1,4 @@
-import type { LibraryModel, NeedsModel, ProjectPageModel, YoursModel } from '@software-factory/contract'
+import type { LibraryModel, ProjectPageModel, YoursModel } from '@software-factory/contract'
 import { productionHeadline } from './project.ts'
 import type { WorkState } from './work.ts'
 import { NOW_WORDS } from '@software-factory/contract'
@@ -12,18 +12,6 @@ export interface Said {
   sentence: string
   facts?: (string | null)[]
 }
-
-export function needsAnswer({ yours, intake }: Pick<NeedsModel['counts'], 'yours' | 'intake'>): Said {
-  return {
-    sentence: yours === 0 ? 'Nothing waits on you' : `${count(yours, 'thing')} ${yours === 1 ? 'needs' : 'need'} you`,
-    facts: [intake === 0 ? null : `${intake} in intake`],
-  }
-}
-
-export const deskAnswer = (errands: number): string =>
-  errands === 0
-    ? 'Nothing needs your hands'
-    : `${count(errands, 'errand')} ${errands === 1 ? 'needs' : 'need'} your hands`
 
 export const atWorkAnswer = (agents: number): string =>
   agents === 0 ? 'No agent is at work' : `${count(agents, 'agent')} ${NOW_WORDS.atWork.word}`
@@ -56,12 +44,13 @@ export function projectAnswer({ production, shipped }: Pick<ProjectPageModel, 'p
 /** His list: what is his, and why its figures are grey (the last read failed, or the factory cannot check). */
 export function yoursAnswer(
   { head, blindSince }: Pick<YoursModel, 'head' | 'blindSince'>,
-  { phone, readAt, time }: { phone: boolean; readAt: number | null; time: (at: Date) => string },
+  { readAt, time }: { readAt: number | null; time: (at: Date) => string },
 ): Said & { old: boolean } {
-  const { count: own, sentence } = phone ? head.here : head
+  const { count, sentence } = head
   return {
-    sentence: (own === 0 || phone ? `${sentence}.` : sentence).replace(/(\d+) /g, '$1\u00a0'),
+    sentence: (count === 0 ? `${sentence}.` : sentence).replace(/(\d+) /g, '$1\u00a0'),
     facts: [
+      count === 0 ? null : 'Every question, errand and report that waits for you is here.',
       blindSince === null ? null : `I cannot check these since ${time(new Date(blindSince))}`,
       readAt === null ? null : `Read at ${time(new Date(readAt))}`,
     ],

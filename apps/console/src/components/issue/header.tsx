@@ -1,7 +1,7 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { ThingMore } from '@/components/acts/thing-more'
 import { agentOver } from '@/lib/agent'
-import { needsFilters } from '@/lib/filters'
+import { drawerLink } from '@/components/yours/link'
 import { Link } from '@tanstack/react-router'
 import { Alert } from 'basalt-ui/ui/alert'
 import { buttonVariants } from 'basalt-ui/ui/button'
@@ -34,7 +34,7 @@ function WaitingStrip({ waiting }: { waiting: Waiting }) {
             <span className="font-semibold">Waits on you.</span> {waiting.what}
           </p>
           {waiting.kind === 'decision' ? (
-            <Link to="/needs-you" {...needsFilters.field.item.link(waiting.id)} className={BUTTON}>
+            <Link {...drawerLink(waiting.id)} className={BUTTON}>
               {waiting.action}
             </Link>
           ) : (

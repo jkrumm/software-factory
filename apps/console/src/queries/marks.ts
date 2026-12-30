@@ -13,7 +13,7 @@ const projectMarksQuery = (repo: string) =>
     streamFed,
   )
 
-/** The marks of every project that wait for the next sitting: the one line of Needs you. */
+/** The marks of every project that wait for the next sitting: the one line of Yours. */
 const keptMarksQuery = liveQuery(
   queryOptions({
     queryKey: ['marks', '', 'deferred'],

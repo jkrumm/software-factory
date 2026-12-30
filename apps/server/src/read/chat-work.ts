@@ -17,7 +17,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { StoredWait } from './stored-wait.ts'
-import { decisionAtOwner } from './at-owner.ts'
+import { decisionAtOwner, reviewAtOwner } from './at-owner.ts'
 import { splitDecided } from './decided.ts'
 import { stateSentence } from './describe.ts'
 import { FILING_ACTS } from '../kernel/filing-acts.ts'
@@ -31,7 +31,6 @@ import { chainOf, joinedRoots, standing } from '../adapters/postgres/joined-chat
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import type { KeptPicture } from './ship-shown.ts'
 import { shownOf } from './shipped.ts'
-import { waitsOnOwner } from './waits-on-owner.ts'
 import { plain } from './words.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -104,9 +103,15 @@ async function questionsOf(sql: SQL, ids: readonly string[]): Promise<Map<string
   if (ids.length === 0) return new Map()
   const rows: unknown[] = await sql`
     SELECT d.issue_id, d.question FROM factory.decisions d WHERE d.issue_id IN ${sql(ids)} AND ${decisionAtOwner(sql)}
-    UNION ALL SELECT issue_id, summary FROM factory.errands WHERE issue_id IN ${sql(ids)} AND done_at IS NULL
-    UNION ALL SELECT issue_id, ref FROM factory.planning_gates
-      WHERE issue_id IN ${sql(ids)} AND kind = 'owner' AND passed_at IS NULL`
+      AND NOT EXISTS (SELECT 1 FROM factory.matters_later l
+        WHERE l.matter_id = d.id AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now()))
+    UNION ALL SELECT e.issue_id, e.summary FROM factory.errands e WHERE e.issue_id IN ${sql(ids)} AND e.done_at IS NULL
+      AND e.reached_owner_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM factory.matters_later l
+        WHERE l.matter_id = e.id AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now()))
+    UNION ALL SELECT g.issue_id, g.ref FROM factory.planning_gates g
+      WHERE g.issue_id IN ${sql(ids)} AND g.kind = 'owner' AND g.passed_at IS NULL AND NOT EXISTS (
+        SELECT 1 FROM factory.matters_later l
+        WHERE l.matter_id = 'gate_' || g.id AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now()))`
   const found = new Map<string, string>()
   for (const raw of rows) {
     const { issue_id, question } = Question.parse(raw)
@@ -115,9 +120,25 @@ async function questionsOf(sql: SQL, ids: readonly string[]): Promise<Map<string
   return found
 }
 
-function groupOf(issue: IssueRow, question: string | null): WorkGroup {
+/** The Issues of these whose review wait holds an artifact for him, one he has not put off. */
+async function reviewsOf(sql: SQL, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows: { id: string }[] = await sql`
+    SELECT i.id FROM factory.issues i
+    JOIN LATERAL (
+      SELECT x.wait FROM factory.issue_events x
+      WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
+    ) e ON true
+    LEFT JOIN factory.artifacts a ON a.id = e.wait->'holds'->>'id'
+    WHERE i.id IN ${sql(ids)} AND ${reviewAtOwner(sql)} AND NOT EXISTS (SELECT 1 FROM factory.matters_later l
+      WHERE l.matter_id = e.wait->'holds'->>'id' AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now()))`
+  return new Set(rows.map((row) => row.id))
+}
+
+/** `asks`: something of it is a matter of Yours, so a chat never says "Asks you" about what that list leaves out. */
+function groupOf(issue: IssueRow, asks: boolean): WorkGroup {
   if (issue.state === 'closed') return 'done'
-  if (waitsOnOwner({ state: issue.state, waitReason: issue.wait_reason, asking: question !== null })) return 'asks'
+  if (asks) return 'asks'
   return issue.state === 'working' || issue.state === 'watching' ? 'atWork' : 'waits'
 }
 
@@ -166,7 +187,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
   )
   const endsOf = (id: string): string[] => standsAs.get(id)?.map((row) => row.issue_id) ?? [id]
   const ids = [...new Set(named.flatMap(endsOf))]
-  const [issueRows, questions] = await Promise.all([
+  const [issueRows, questions, reviews] = await Promise.all([
     ids.length === 0
       ? Promise.resolve([] as unknown[])
       : (sql`
@@ -181,6 +202,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
           ) s ON true
           WHERE i.id IN ${sql(ids)}` as Promise<unknown[]>),
     questionsOf(sql, ids),
+    reviewsOf(sql, ids),
   ])
   const issues = new Map(issueRows.map((raw) => IssueRow.parse(raw)).map((row) => [row.id, row]))
 
@@ -200,7 +222,7 @@ export async function readChatWork(sql: SQL, threads: readonly number[]): Promis
         key: key ?? before?.key ?? null,
         plan: plan ?? before?.plan ?? issue.plan,
         title: issue.title ?? issue.id,
-        group: groupOf(issue, question),
+        group: groupOf(issue, question !== null || reviews.has(issue.id)),
         question: issue.state === 'closed' ? null : question,
         // two filings may end in one Issue: the first is when it was ordered
         filedAt: earliest(filedAt, before?.filedAt ?? null),

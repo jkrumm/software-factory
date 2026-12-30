@@ -81,7 +81,7 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
   })
   const id = made.artifact.id
   // the frame is a navigation of its own: once the service worker controls the page, it must not answer it with the app shell
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await page.evaluate('navigator.serviceWorker.ready.then(() => true)')
   await page.reload()
   await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)

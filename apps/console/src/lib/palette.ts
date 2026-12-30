@@ -184,7 +184,7 @@ export type PaletteView =
 export function viewOf(pathname: string, search: Record<string, unknown>): PaletteView | null {
   const peek = peekOf(search)
   // an item that waits and a product's plan have no actions of their own here: the page under them keeps them
-  if (peek && peek.kind !== 'need' && peek.kind !== 'plan') return { type: peek.kind, id: peek.id }
+  if (peek && peek.kind !== 'plan') return { type: peek.kind, id: peek.id }
   return pageViewOf(pathname)
 }
 
@@ -206,7 +206,7 @@ export interface ViewFacts {
   origin: string
   /** an Issue's project, when the card list has it */
   repo?: string | null | undefined
-  /** the Needs you item that waits on this Issue */
+  /** the item of Yours that waits on this Issue */
   needItem?: string | null | undefined
   /** a collection's pinned state; null or absent while the list has not loaded */
   pinned?: boolean | null | undefined
@@ -240,7 +240,9 @@ export function contextActions(view: PaletteView | null, facts: ViewFacts): Cont
       ...(facts.repo
         ? [{ id: 'context-chain', title: `Open Issue ${n}'s project in Work`, keywords: `chain ${facts.repo}` }]
         : []),
-      ...(facts.needItem ? [{ id: 'context-answer', title: `Answer Issue ${n}`, keywords: 'needs you reply' }] : []),
+      ...(facts.needItem
+        ? [{ id: 'context-answer', title: `Answer Issue ${n}`, keywords: 'yours needs you reply' }]
+        : []),
     ]
   }
   if (view.type === 'artifact')

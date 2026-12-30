@@ -13,7 +13,6 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as ReadingRouteImport } from './routes/_reading'
 import { Route as FactoryRouteImport } from './routes/factory'
 import { Route as FindRouteImport } from './routes/find'
-import { Route as NeedsYouRouteImport } from './routes/needs-you'
 import { Route as YoursRouteImport } from './routes/yours'
 import { Route as AgentsIdRouteImport } from './routes/agents.$id'
 import { Route as ChatsIndexRouteImport } from './routes/chats.index'
@@ -75,11 +74,6 @@ const FactoryRoute = FactoryRouteImport.update({
 const FindRoute = FindRouteImport.update({
   id: '/find',
   path: '/find',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NeedsYouRoute = NeedsYouRouteImport.update({
-  id: '/needs-you',
-  path: '/needs-you',
   getParentRoute: () => rootRouteImport,
 } as any)
 const YoursRoute = YoursRouteImport.update({
@@ -303,7 +297,6 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
-  '/needs-you': typeof NeedsYouRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
   '/chats/$id': typeof ChatsIdRouteWithChildren
@@ -352,7 +345,6 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
-  '/needs-you': typeof NeedsYouRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
   '/chats/$id': typeof ChatsIdRouteWithChildren
@@ -402,7 +394,6 @@ export interface FileRoutesById {
   '/_reading': typeof ReadingRouteWithChildren
   '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
-  '/needs-you': typeof NeedsYouRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
   '/chats/$id': typeof ChatsIdRouteWithChildren
@@ -453,7 +444,6 @@ export interface FileRouteTypes {
     | '/'
     | '/factory'
     | '/find'
-    | '/needs-you'
     | '/yours'
     | '/agents/$id'
     | '/chats/$id'
@@ -502,7 +492,6 @@ export interface FileRouteTypes {
     | '/'
     | '/factory'
     | '/find'
-    | '/needs-you'
     | '/yours'
     | '/agents/$id'
     | '/chats/$id'
@@ -551,7 +540,6 @@ export interface FileRouteTypes {
     | '/_reading'
     | '/factory'
     | '/find'
-    | '/needs-you'
     | '/yours'
     | '/agents/$id'
     | '/chats/$id'
@@ -602,7 +590,6 @@ export interface RootRouteChildren {
   ReadingRoute: typeof ReadingRouteWithChildren
   FactoryRoute: typeof FactoryRoute
   FindRoute: typeof FindRoute
-  NeedsYouRoute: typeof NeedsYouRoute
   YoursRoute: typeof YoursRoute
   AgentsIdRoute: typeof AgentsIdRoute
   ChatsIdRoute: typeof ChatsIdRouteWithChildren
@@ -656,13 +643,6 @@ declare module '@tanstack/react-router' {
       path: '/find'
       fullPath: '/find'
       preLoaderRoute: typeof FindRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/needs-you': {
-      id: '/needs-you'
-      path: '/needs-you'
-      fullPath: '/needs-you'
-      preLoaderRoute: typeof NeedsYouRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/yours': {
@@ -1042,7 +1022,6 @@ const rootRouteChildren: RootRouteChildren = {
   ReadingRoute: ReadingRouteWithChildren,
   FactoryRoute: FactoryRoute,
   FindRoute: FindRoute,
-  NeedsYouRoute: NeedsYouRoute,
   YoursRoute: YoursRoute,
   AgentsIdRoute: AgentsIdRoute,
   ChatsIdRoute: ChatsIdRouteWithChildren,

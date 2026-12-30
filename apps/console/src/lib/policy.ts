@@ -175,7 +175,8 @@ const BY_ROOT: Record<string, RootRule> = {
   now: debouncedRoot,
   'flow-map': debouncedRoot,
   needs: listsAffected,
-  yours: listsAffected,
+  // a chat's open question is a matter: what a chat says moves the list too
+  yours: (change, key) => listsAffected(change, key) || said(change, key),
   settled: listsAffected,
   // the stream carries it (`at-work-push.ts`): no change reads it again, a gap does
   'at-work': debouncedRoot,

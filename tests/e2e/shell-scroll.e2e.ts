@@ -26,7 +26,7 @@ const routes = (): string[] => {
   const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
   const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { spec: string }
   return [
-    '/needs-you',
+    '/yours',
     '/',
     '/results/fast',
     '/results/fast?open=wasted',

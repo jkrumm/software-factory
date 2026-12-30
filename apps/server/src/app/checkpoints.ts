@@ -2048,7 +2048,7 @@ const checkNext = (id: ErrandId): string =>
  * The Errand's check cannot answer (a command in it is not found, or it exits non-zero having never exited 0): the lead whose
  * Issue waits on it, and every Issue that joined it, get it once as a note on their record (a waiting lead reads it at its
  * next turn; it does not wake it), so the check is fixed or the Errand raised again. The owner reads the same words as the
- * Errand's check note on Needs you. A request has no lead; its note is its asker's.
+ * Errand's check note on Yours. A request has no lead; its note is its asker's.
  */
 export async function tellCheckBroken(
   deps: CheckpointDeps,

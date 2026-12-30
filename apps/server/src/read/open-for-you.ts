@@ -12,7 +12,7 @@ import { isWorkRepo, loadOpenProjects, REDACTED_REPO, REDACTED_SUMMARY, REDACTED
 /**
  * What is open for the owner to read: the Reports no Issue owns that ask something of him or that he commented on, and the
  * collections with a lead page holding one (`addressedToOwner`), as far as he has not read them, has comments the lead has not answered, or they changed since he looked. A lead's evidence, a
- * finished Spec and what waits for his verdict (Needs you) are not here. A page of a collection with a lead page is read
+ * finished Spec and what waits for his verdict (on Yours) are not here. A page of a collection with a lead page is read
  * through its collection, never listed beside it; a lead-less collection folds nothing (the library's rule), so each of its
  * pages is listed for itself.
  */

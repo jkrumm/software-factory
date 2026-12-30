@@ -4,13 +4,13 @@ import { rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, test } from './fixtures.ts'
-import { api, askHands, form } from './seed.ts'
-import { SPEC_QUOTE, type SeededArtifacts } from './seed-artifacts.ts'
+import { api, askHands, form, holdSignal } from './seed.ts'
 import { networkQuiet } from './network.ts'
+import { nav } from './shell-support.ts'
 
 /**
- * Yours against the real server: the groups and their order, the open matter by its address, a matter answered elsewhere,
- * Back, the quiet page and a read that is old. Where the seeded world has no matter of a group, the answer is rewritten.
+ * Yours against the real server: the one list, the matter open by its address in its panel, a matter answered elsewhere,
+ * Back, the quiet page and a read that is old. Where the seeded world has no matter of a kind, the answer is rewritten.
  */
 interface Matter {
   id: string
@@ -18,26 +18,24 @@ interface Matter {
   group: 'here' | 'macbook' | 'hands'
   minutes: number | null
   endsAt: string | null
+  text?: string
 }
 interface Yours {
   blindSince: string | null
   head: { count: number; sentence: string }
   matters: Matter[]
-  quarantined: { id: string; title: string; source: string }[]
 }
-const FINDINGS = [1, 2, 3].map((n) => ({ id: `signal_${n}`, title: `Finding ${n}`, source: 'GitHub' }))
-interface Head {
-  here: { count: number; sentence: string }
-}
-
 const yours = (apiUrl: string) => api<Yours>(apiUrl, '/v1/yours')
 const list = (page: Page) => page.getByTestId('yours-list')
 const sentence = (page: Page) => page.getByTestId('yours-sentence')
 const matterOf = (page: Page) => page.getByTestId('matter')
+const panel = (page: Page) => page.locator('[data-slot="peek"]').filter({ has: page.locator('[data-yours-panel]') })
 const words = (page: Page) => matterOf(page).getByRole('textbox', { name: 'Your words' })
 const press = (page: Page, name: string) => matterOf(page).getByRole('button', { name, exact: true }).click()
 
 /** A request for his hands of its own, and the address of its matter once the list holds it. */
+const inNav = (page: Page) => nav(page).getByRole('link', { name: /^Yours/ })
+
 async function ask(
   apiUrl: string,
   text: string,
@@ -75,47 +73,90 @@ async function rewrite(page: Page, change: (model: Yours) => Yours): Promise<voi
 
 test.use({ serviceWorkers: 'block' })
 
-test('the sentence, the groups in their order and the minutes at each row, then the old page', async ({
-  page,
-  apiUrl,
-}) => {
+test('one list: each row says what it is, how long it takes and when it ends', async ({ page, apiUrl }) => {
   const [first] = (await yours(apiUrl)).matters
   if (!first) throw new Error('nothing is his in the seeded world')
   const soon = new Date(Date.now() + 60 * 60_000).toISOString()
   const matter = (id: string, act: string, group: Matter['group'], minutes: number): Matter =>
-    ({
-      ...first,
-      id,
-      ids: [id],
-      act,
-      group,
-      minutes,
-      endsAt: null,
-    }) as Matter
+    ({ ...first, id, ids: [id], act, group, minutes, endsAt: null }) as Matter
   await rewrite(page, (model) => ({
     ...model,
-    quarantined: FINDINGS,
     matters: [
       { ...matter('m-here', 'Answer the here one', 'here', 1), endsAt: soon },
       matter('m-mac', 'Switch off the old account', 'macbook', 2),
-      matter('m-mac-2', 'Run the backup', 'macbook', 3),
       matter('m-hands', 'Plug in the sensor', 'hands', 5),
     ],
   }))
   await page.goto('/yours')
-  await expect(list(page).getByRole('heading')).toContainText([
-    'Here',
-    'At the MacBook, one sitting',
-    'With your hands',
-  ])
-  await expect(list(page).getByText('5 min', { exact: true }).first()).toBeVisible()
   await expect(list(page).getByRole('link', { name: /Answer the here one/ })).toContainText('Ends')
-  await expect(list(page).getByRole('link', { name: '3 findings wait for a look' })).toHaveAttribute(
-    'href',
-    '/needs-you',
-  )
-  await list(page).getByRole('link', { name: 'The page before this one' }).click()
-  await expect(page).toHaveURL(/\/needs-you$/)
+  await expect(list(page).getByRole('link', { name: /Plug in the sensor/ })).toContainText('takes 5 min')
+  await expect(list(page).getByRole('link', { name: /Switch off the old account/ })).toBeVisible()
+})
+
+test('the number is the same in the rail, the phone bar, on the Overview and on Yours', async ({ page, apiUrl }) => {
+  await askHands(apiUrl)
+  await expect(async () => {
+    const { head } = await yours(apiUrl)
+    await page.setViewportSize({ width: 1800, height: 1100 })
+    await page.goto('/yours')
+    await expect(sentence(page)).toHaveText(head.sentence, { timeout: 3_000 })
+    await expect(inNav(page)).toContainText(String(head.count), { timeout: 3_000 })
+    await expect(
+      list(page)
+        .locator('a[data-keynav]')
+        .filter({ has: page.locator('[aria-hidden].rounded-full') }),
+    ).toHaveCount(head.count, { timeout: 3_000 })
+    await page.goto('/')
+    await expect(page.locator('[data-slot-id="yours"]')).toContainText(`Yours${head.count}`, { timeout: 3_000 })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(inNav(page)).toContainText(String(head.count), { timeout: 3_000 })
+  }).toPass({ timeout: 90_000 })
+})
+
+test('a row and the panel give the matter its acts, and not now puts it off', async ({ page, apiUrl }) => {
+  const { id, act } = await ask(apiUrl, 'Sharpen the knife')
+  await page.goto('/yours')
+  await list(page)
+    .getByRole('link', { name: new RegExp(act) })
+    .click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Not now: Monday' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Ask about it' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await open(page, id)
+  await panel(page).getByRole('button', { name: 'More for this matter' }).click()
+  await page.getByRole('menuitem', { name: 'Not now: tomorrow' }).click()
+  await expect(page.getByText(/^Stored: it comes back/).first()).toBeVisible()
+  const { later } = await api<{ later: { id: string }[] }>(apiUrl, '/v1/yours')
+  expect(later.map((matter) => matter.id)).toContain(id)
+})
+
+test('a quarantined signal is let in or turned away from its matter', async ({ page, apiUrl }) => {
+  const held = async (title: string) => {
+    await holdSignal(apiUrl, title)
+    const { matters } = await yours(apiUrl)
+    const found = matters.find((matter) => matter.text?.startsWith(title))
+    if (!found) throw new Error(`no matter holds ${title}`)
+    return found.id
+  }
+  const stateOf = async (id: string, state: string) =>
+    (await api<{ signals: { id: string }[] }>(apiUrl, `/v1/signals?state=${state}`)).signals
+      .map((s) => s.id)
+      .includes(id)
+
+  const away = await held('The footer link is dead')
+  await open(page, away)
+  await words(page).fill('Not a real complaint')
+  await press(page, 'Turn it away')
+  await expect(page.getByText('Turned away: it stays on record').first()).toBeVisible()
+  expect(await stateOf(away, 'dismissed')).toBe(true)
+
+  const taken = await held('The export button does nothing')
+  await open(page, taken)
+  // a signal from feedback names no repo: the act waits for one
+  await matterOf(page).getByRole('textbox', { name: 'Repo' }).fill('argo')
+  await press(page, 'Let it in')
+  await expect(page.getByText('Let in: it is work now').first()).toBeVisible()
+  expect(await stateOf(taken, 'promoted')).toBe(true)
 })
 
 test('a matter opens by its address, Back returns to the list, and one answered since says so', async ({
@@ -146,7 +187,7 @@ test('a matter opens by its address, Back returns to the list, and one answered 
 
   await page.goto('/yours?item=errand_gone')
   await expect(page.getByText('That one is already answered.')).toBeVisible()
-  await page.getByRole('link', { name: 'Back to the list' }).click()
+  await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/\/yours$/)
 })
 
@@ -156,12 +197,10 @@ test('with nothing his the page says so and holds nothing else', async ({ page }
     blindSince: null,
     head: { ...model.head, count: 0, sentence: 'Nothing is yours' },
     matters: [],
-    quarantined: FINDINGS,
   }))
   await page.goto('/yours')
-  await expect(sentence(page)).toHaveText('Nothing is yours.')
-  await expect(list(page)).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'The page before this one' })).toHaveCount(0)
+  await expect(sentence(page)).toHaveText(/^Nothing is yours\.?$/)
+  await expect(list(page).getByRole('link', { name: /takes|no time/ })).toHaveCount(0)
 })
 
 test('a list the factory cannot check says since when, and a failed read keeps the last list with its time', async ({
@@ -272,7 +311,7 @@ async function pick(page: Page, answer: string) {
 
 /**
  * A direction Decision of a lead the seed gave none: a lead holds one open Decision and a second ask amends it, so an ask on
- * a seeded Decision's lead would take away the one `needs-you` answers. Its address is its id.
+ * a seeded Decision's lead would take away the one another file answers. Its address is its id.
  */
 async function askDirection(
   apiUrl: string,
@@ -430,117 +469,42 @@ test('a matter ended elsewhere while it is open says so', async ({ page, apiUrl 
   await expect(matterOf(page)).toHaveCount(0)
 })
 
-const drawer = (page: Page) => page.getByRole('complementary', { name: 'Yours' })
 const openYours = (url: URL) => url.searchParams.get('yours')
 
-test('y opens Yours over a document, an answer leaves the half-written comment standing, y in a field types a y', async ({
+test('?yours= holds a matter over any page: it survives a reload, and Escape is one step out', async ({
   page,
   apiUrl,
 }) => {
-  const { spec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
-  const { id, act } = await ask(apiUrl, 'Water the plants')
-  await page.goto(`/artifacts/${spec}`)
-  const title = page.getByRole('heading', { level: 2, name: 'The storage spec' })
-  await expect(title).toBeVisible()
-  await page.evaluate(`(() => {
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = node.data.indexOf(${JSON.stringify(SPEC_QUOTE)})
-      if (at === -1) continue
-      const range = document.createRange()
-      range.setStart(node, at)
-      range.setEnd(node, at + ${SPEC_QUOTE.length})
-      getSelection().removeAllRanges()
-      getSelection().addRange(range)
-      return
-    }
-  })()`)
-  await page.getByRole('button', { name: 'Comment', exact: true }).click()
-  const comment = page.getByRole('form', { name: 'Comment on the selection' }).getByRole('textbox', { name: 'Comment' })
-  await expect(comment).toBeFocused()
-  await comment.fill('Half a thought')
-  await comment.press('y')
-  await expect(comment).toHaveValue('Half a thoughty')
-  await expect(drawer(page)).toHaveCount(0)
-
-  await title.click()
-  await page.keyboard.press('y')
-  await expect(drawer(page)).toBeVisible()
-  await drawer(page)
-    .getByRole('link', { name: new RegExp(act) })
-    .click()
-  await expect(page).toHaveURL((url) => url.pathname === `/artifacts/${spec}` && openYours(url) === id)
-  await drawer(page).getByRole('button', { name: 'It is done', exact: true }).click()
-  await expect(page.getByText('Stored as done').first()).toBeVisible()
-  await expect(drawer(page).getByTestId('yours-sentence')).toBeVisible()
-  await expect(comment).toHaveValue('Half a thoughty')
-
-  await page.keyboard.press('y')
-  await expect(drawer(page)).toHaveCount(0)
-  await expect(page).toHaveURL((url) => openYours(url) === null)
-  await expect(comment).toHaveValue('Half a thoughty')
-})
-
-test('?yours= survives a reload, and Escape is one step out', async ({ page, apiUrl }) => {
   const { id, act } = await ask(apiUrl, 'Label the drawer')
   await page.goto(`/?yours=${id}`)
-  const heading = drawer(page).getByRole('heading', { name: act })
+  const heading = panel(page).getByRole('heading', { name: act })
   await expect(heading).toBeVisible()
   await page.reload()
   await expect(heading).toBeVisible()
+  // the first Escape leaves the field, the next the panel
   await words(page).focus()
-  await page.keyboard.press('y')
-  await expect(words(page)).toHaveValue('y')
-  // the first Escape leaves the field, the next the matter, the last the drawer
   await page.keyboard.press('Escape')
   await expect(heading).toBeVisible()
-  await drawer(page).getByRole('heading', { name: act }).click()
   await page.keyboard.press('Escape')
-  await expect(page).toHaveURL((url) => openYours(url) === 'all')
-  await expect(drawer(page).getByTestId('yours-sentence')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(drawer(page)).toHaveCount(0)
+  await expect(panel(page)).toHaveCount(0)
   await expect(page).toHaveURL((url) => url.pathname === '/' && openYours(url) === null)
 })
 
-test('Escape closes the drawer and leaves the peek under it', async ({ page }) => {
-  await page.goto('/?peek=issues/1')
-  const peek = page.locator('[data-slot="peek"]')
-  await expect(peek).toBeVisible()
-  await page.keyboard.press('y')
-  await expect(drawer(page)).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(drawer(page)).toHaveCount(0)
-  await expect(peek).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(peek).toHaveCount(0)
-})
-
-test('g then y goes to the page, with no drawer and no step of it in the history', async ({ page }) => {
+test('g then y goes to the page, with no panel and no step of it in the history', async ({ page }) => {
   await page.goto('/work')
   await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
   await page.keyboard.press('g')
   await page.keyboard.press('y')
   await expect(page).toHaveURL(/\/yours$/)
-  await expect(drawer(page)).toHaveCount(0)
+  await expect(panel(page)).toHaveCount(0)
   await page.goBack()
   await expect(page).toHaveURL((url) => url.pathname === '/work' && openYours(url) === null)
-})
-
-test('on a phone there is no drawer: the same link leads to the page', async ({ page, apiUrl }) => {
-  const { id } = await ask(apiUrl, 'Empty the bin')
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(`/?yours=${id}`)
-  await expect(page).toHaveURL((url) => url.pathname === '/yours' && url.searchParams.get('item') === id)
-  await expect(page.getByTestId('matter')).toBeVisible()
-  await expect(drawer(page)).toHaveCount(0)
 })
 for (const width of [390, 430]) {
   test.describe(`on a phone of ${width}`, () => {
     test.use({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true })
 
-    const back = (page: Page) => page.getByRole('button', { name: 'Back to the list' })
-    const rowOf = (page: Page, act: string) => list(page).getByRole('link', { name: new RegExp(act) })
+    const back = (page: Page) => panel(page).getByRole('button', { name: 'Close' })
     const scrolled = (page: Page) => page.evaluate<number>("document.querySelector('main').scrollTop")
 
     /** Every control of the page's own content under 44 px: its box, or the wider hit area a button lays over it. */
@@ -553,25 +517,6 @@ for (const width of [390, 430]) {
         const height = Math.max(box.height, after, field)
         return height < 43.5 ? [(el.getAttribute('aria-label') || el.textContent).trim() + ' ' + height] : []
       })`)
-
-    test('what can be settled here comes first and is counted, what needs the MacBook waits closed below', async ({
-      page,
-      apiUrl,
-    }) => {
-      const hands = await ask(apiUrl, 'Water the plant', { minutes: 1 })
-      const mac = await ask(apiUrl, 'Run the backup', { minutes: 8, where: 'macbook' })
-      const { head } = await api<{ head: Head }>(apiUrl, '/v1/yours')
-      await page.goto('/yours')
-      await expect(sentence(page)).toHaveText(`${head.here.sentence}.`)
-      await expect(list(page).getByRole('heading')).toContainText(['Here', 'With your hands'])
-      await expect(rowOf(page, hands.act)).toBeVisible()
-      await expect(rowOf(page, mac.act)).toBeHidden()
-      const closed = list(page).getByRole('button', { name: /^At the MacBook, .*min/ })
-      expect((await closed.boundingBox())?.y).toBeGreaterThan((await rowOf(page, hands.act).boundingBox())?.y ?? 0)
-      await closed.click()
-      await expect(rowOf(page, mac.act)).toBeVisible()
-      expect(await small(page)).toEqual([])
-    })
 
     test('a command is named as the MacBook’s, and the reply stands at the foot, over a keyboard too', async ({
       page,
@@ -609,13 +554,15 @@ for (const width of [390, 430]) {
       await rewrite(page, (model) => ({ ...model, matters: model.matters.filter((m) => /Carry box/.test(m.act)) }))
       await page.goto('/yours')
       const rows = list(page).getByRole('link', { name: /Carry box/ })
+      // scrolled before all of them are drawn, the place kept is not the foot's
+      await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(12)
       await rows.last().scrollIntoViewIfNeeded()
       const at = await scrolled(page)
       expect(at).toBeGreaterThan(0)
       await rows.last().click()
       await expect(matterOf(page)).toBeVisible()
-      // at its head, within the page's own inset
-      await expect.poll(() => scrolled(page)).toBeLessThanOrEqual(16)
+      // the panel lies over the list, at its head
+      await expect(matterOf(page).getByRole('heading', { level: 2 })).toBeInViewport()
       await back(page).click()
       await expect(page).toHaveURL(/\/yours$/)
       await expect.poll(() => scrolled(page)).toBe(at)
@@ -681,80 +628,6 @@ for (const width of [390, 430]) {
       const drafts = () => page.evaluate(() => Object.values(localStorage).join(' '))
       await expect.poll(drafts, { timeout: 30_000 }).toContain('Monday at nine')
       expect((await errandOf(apiUrl, id)).doneNote ?? '').not.toContain('Monday')
-    })
-
-    test('a Decision of two short options is answered in the row', async ({ page }) => {
-      await rewrite(page, (model) => {
-        const [first] = model.matters
-        const matter = { ...first, id: 'decision_row', ids: ['decision_row'], kind: 'decision', group: 'here' }
-        return { ...model, matters: [{ ...matter, act: 'Decide: which colour?' } as Matter] }
-      })
-      await page.route('**/v1/decisions/decision_row', async (route) => {
-        await route.fulfill({
-          json: {
-            id: 'decision_row',
-            issueId: 'issue_1',
-            repo: 'argo',
-            attempt: 1,
-            class: null,
-            whyYours: null,
-            question: 'Which colour?',
-            checked: 'Looked.',
-            exhibit: null,
-            spec: null,
-            noAnswer: { consequence: 'It waits.', default: null, waitMinutes: null },
-            askedAt: new Date().toISOString(),
-            defaultAt: null,
-            status: 'open',
-            answer: null,
-            settledBy: null,
-            source: null,
-            answeredAt: null,
-            withdrawnReason: null,
-            hold: null,
-            changedTo: null,
-            changedAt: null,
-            changedNote: null,
-            changedBy: null,
-            changeIssue: null,
-            path: [],
-            judge: null,
-            options: [
-              { label: 'blue', reversible: true, cost: 'none', leadsTo: null },
-              { label: 'green', reversible: true, cost: 'none', leadsTo: null },
-            ],
-            recommendation: 'blue',
-          },
-        })
-      })
-      let sent: unknown
-      await page.route('**/v1/decisions/decision_row/answer', async (route) => {
-        sent = route.request().postDataJSON()
-        await route.fulfill({ status: 409, json: {} })
-      })
-      await page.goto('/yours')
-      const buttons = page.getByTestId('row-answer').getByRole('button')
-      await expect(buttons).toHaveText(['blue', 'green'])
-      expect(await small(page)).toEqual([])
-      await buttons.first().click()
-      await expect(page.getByText('Already answered elsewhere')).toBeVisible()
-      expect(sent).toEqual({ answer: 'blue' })
-    })
-
-    test('with nothing to settle here the page says so and keeps the MacBook’s row', async ({ page }) => {
-      await rewrite(page, (model) => {
-        const [first] = model.matters
-        return {
-          ...model,
-          blindSince: null,
-          head: { ...model.head, count: 1, here: { count: 0, sentence: 'Nothing more here' } },
-          matters: [{ ...first, id: 'm-mac', ids: ['m-mac'], group: 'macbook', minutes: 8 } as Matter],
-        }
-      })
-      await page.goto('/yours')
-      await expect(sentence(page)).toHaveText('Nothing more here.')
-      await expect(list(page).getByRole('button', { name: 'At the MacBook, 8 min' })).toBeVisible()
-      await expect(list(page).getByRole('heading', { name: 'Here' })).toHaveCount(0)
     })
   })
 }
@@ -914,7 +787,7 @@ test('the sitting: one matter after the other, one ended by its check, one skipp
   const mine = [first, second, third].map((one) => one.act)
 
   await page.goto('/yours')
-  await page.getByRole('link', { name: 'Do them now' }).click()
+  await page.getByRole('button', { name: 'Do them now' }).click()
   const sitting = page.getByTestId('sitting')
   const heading = sitting.getByTestId('matter').getByRole('heading', { level: 2 })
   const press = (name: string) => sitting.getByRole('button', { name, exact: true }).click()

@@ -66,7 +66,7 @@ test.describe('the palette', () => {
 
   test('finds an Issue by number, first, and opens it in the panel', async ({ page, apiUrl }) => {
     const { issue } = await world(apiUrl)
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     for (const query of [String(issue.number), `#${issue.number}`]) {
       await open(page, query)
       const first = dialog(page).getByRole('option').first()
@@ -82,7 +82,7 @@ test.describe('the palette', () => {
 
   test('finds an Issue by a word of its title and opens it in the panel', async ({ page, apiUrl }) => {
     const { issue, word } = await world(apiUrl)
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, word.toUpperCase())
     const row = dialog(page)
       .getByRole('option')
@@ -94,7 +94,7 @@ test.describe('the palette', () => {
 
   test('finds a project and opens its page', async ({ page, apiUrl }) => {
     const { project } = await world(apiUrl)
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, project)
     const row = dialog(page)
       .getByRole('option')
@@ -108,7 +108,7 @@ test.describe('the palette', () => {
     // one of its own: which artifact is listed first, and whether its words hit a passage too, depends on the files before
     const title = `Findable ${unique('palette')}`
     const id = await file(apiUrl, title, 'Short.')
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, title)
     await dialog(page).getByRole('option').filter({ hasText: title }).first().click()
     // a hit on its heading opens it there
@@ -116,7 +116,7 @@ test.describe('the palette', () => {
   })
 
   test('lists every place with its keys and figure, and what to do, on an empty query', async ({ page }) => {
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page)
     const work = dialog(page).getByRole('option', { name: /^Work/ })
     await expect(work).toContainText('G C')
@@ -180,7 +180,7 @@ test.describe('the palette', () => {
     const marked = page.waitForResponse((response) => response.url().endsWith(`/v1/artifacts/${id}/read`))
     await page.goto(`/artifacts/${id}`)
     await marked
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page)
     await expect(dialog(page).getByText('Open again')).toBeVisible()
     await expect(dialog(page).getByRole('option').first()).toContainText(title)
@@ -193,7 +193,7 @@ test.describe('the palette', () => {
     const word = unique('Übergabeprotokoll')
     const title = `Handover ${unique('h')}`
     const id = await file(apiUrl, title, `Die Schicht endet mit dem ${word} am Abend.`)
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     // as written: the test database's C locale does not fold "Ü", production's does
     await open(page, word)
     const row = option(page, title)
@@ -220,7 +220,7 @@ test.describe('the palette', () => {
     const word = unique('ledger')
     const title = `Frame ${unique('f')}`
     const id = await file(apiUrl, title, `The ${word} holds a week.`, 'html')
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, word)
     await option(page, title).click()
     await expect(page).toHaveURL(new RegExp(`/artifacts/${id}\\?at=`))
@@ -243,7 +243,7 @@ test.describe('the palette', () => {
       quote: 'writes a plan',
       comment: `Too ${word}`,
     })
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, word)
     const row = option(page, `Too ${word}`)
     await expect(row).toContainText(title)
@@ -272,7 +272,7 @@ test.describe('the palette', () => {
       await route.continue().catch(() => undefined)
       late.resolve()
     })
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     const asked = page.waitForRequest((request) => request.url().includes(`q=${first}`))
     await open(page, first)
     await asked
@@ -307,7 +307,7 @@ test.describe('the palette', () => {
         await sql.end()
       }
     })()
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, word)
     const row = option(page, 'was said long ago').first()
     await expect(row).toContainText('Zoo talk')
@@ -364,7 +364,7 @@ test.describe('the palette', () => {
     await file(apiUrl, titles[1] as string, `${before} ${word} in the hall.`)
     for (const width of [1800, 1280, 800, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 })
-      await page.goto('/needs-you')
+      await page.goto('/yours')
       await open(page, word)
       // the heading of the first holds its word, so both have a row
       await expect.poll(() => marksShown(page, word), { message: `at ${width}` }).toEqual([true, true])
@@ -401,7 +401,7 @@ test.describe('the palette', () => {
       },
     )
     await page.setViewportSize({ width: 1800, height: 1000 })
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, word)
     const preview = dialog(page).locator('[data-slot="command-palette-preview"]')
     await expect(preview.locator('mark').first()).toHaveText(word)
@@ -419,7 +419,7 @@ test.describe('the palette', () => {
 
   test('says so while Find is away, and still opens its own commands', async ({ page }) => {
     await page.route('**/v1/find?*', (route) => route.abort())
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await open(page, 'figures')
     await expect(option(page, 'Find does not answer')).toBeVisible()
     await option(page, 'Figures').first().click()

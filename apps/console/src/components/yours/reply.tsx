@@ -261,7 +261,7 @@ export function Reply({
       <div className="grid gap-3 empty:hidden">{choices}</div>
       {/* last in the matter, held at the foot of the screen and lifted over a keyboard that covers it */}
       <div
-        className="sticky bottom-(--keyboard) z-sticky mt-auto grid gap-3 bg-surface py-3"
+        className="sticky bottom-(--keyboard) z-sticky mt-auto grid gap-3 bg-popover py-3"
         style={vars({ '--keyboard': `${inset}px` })}
         data-testid="matter-reply"
       >

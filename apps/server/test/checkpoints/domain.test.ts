@@ -808,7 +808,7 @@ describe('errands', () => {
     ).toBeNull()
     expect(refusal('Run sudo launchctl bootstrap for the agent')).toContain('MacBook-only')
     // Issues 379 and 443: a verdict pointer for a Report.
-    expect(refusal('Point the owner at the verdict: the Report does not show in Needs you')).toContain(
+    expect(refusal('Point the owner at the verdict: the Report does not show in Yours')).toContain(
       '--repo software-factory',
     )
     // A person's hands pass.

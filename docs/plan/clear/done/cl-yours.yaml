@@ -1,6 +1,8 @@
 title: "Yours is the one list of what waits for him"
 repo: "software-factory"
-after: ["cl-acts","cl-ask-card","cl-base-rows","cl-fields-his-lists"]
+after: [ "cl-acts", "cl-ask-card", "cl-base-rows", "cl-fields-his-lists" ]
+issue: 12926
+outcome: done
 facts:
   why: |-
     Yours says nothing waits while a chat asks and a document waits for his word; Needs you is a second page for the same.

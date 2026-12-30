@@ -17,7 +17,7 @@ function SittingPage() {
   const { data, error } = yours
   const screen = useScreen(yours)
   const note = useScreenNote(screen, error)
-  // no command runs from a phone: the address shows the list, with what needs the MacBook open
+  // no command runs from a phone: the address shows the list
   const phone = usePhone()
   const now = useNow(30_000)
   const f = useFormat()
@@ -29,12 +29,12 @@ function SittingPage() {
           testId="yours-sentence"
           loading={screen === 'loading' && !note}
           {...(data
-            ? yoursAnswer(data, { phone: true, readAt: null, time: (at) => f.time(at) })
+            ? yoursAnswer(data, { readAt: null, time: (at) => f.time(at) })
             : { sentence: 'Yours', facts: [note] })}
         />
       </PageHead>
       {screen === 'loading' ? <NeedsSkeleton /> : null}
-      {data ? <YoursList yours={data} openId={undefined} readAt={null} phone now={now} macbookOpen /> : null}
+      {data ? <YoursList yours={data} openId={undefined} now={now} /> : null}
     </Page>
   )
 }

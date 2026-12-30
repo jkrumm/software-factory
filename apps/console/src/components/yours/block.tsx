@@ -10,19 +10,18 @@ import { Part } from '@/components/overview/part'
 import { drawerLink, pageLink } from '@/components/yours/link'
 import type { Yours } from '@/lib/now'
 import { open, type Reading } from '@/lib/sealed'
-import { YOURS_LIST } from '@/lib/yours'
 
 const HEAD_LINK =
   'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
 /**
- * What is his, on the Overview: at most four matters, with what was settled without him in the head. A click opens the
- * drawer over the Overview; on a phone it leads to the page.
+ * What is his, in the Overview's right column: the read's sentence and at most four matters. A click opens the matter's
+ * panel over the Overview; on a phone it leads to the page.
  */
 export function YoursBlock({ reading, settled }: { reading: Reading<Yours>; settled: Reading<SettledModel> }) {
   const phone = usePhone()
   const f = useFormat()
-  const to = (id: string | undefined) => (phone ? pageLink(id ?? '') : drawerLink(id ?? YOURS_LIST))
+  const to = (id: string) => (phone ? pageLink(id) : drawerLink(id))
   const known = open(reading)
   const first = known?.lines[0]
   return (
@@ -33,7 +32,7 @@ export function YoursBlock({ reading, settled }: { reading: Reading<Yours>; sett
         <span className="flex flex-wrap items-center justify-end gap-x-4 text-sm">
           <SettledCount reading={settled} />
           {known?.more == null ? null : (
-            <Link {...to(undefined)} className={cn(HEAD_LINK, 'text-muted-foreground tabular-nums')}>
+            <Link to="/yours" className={cn(HEAD_LINK, 'text-muted-foreground tabular-nums')}>
               {known.more}
             </Link>
           )}

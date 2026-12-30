@@ -333,8 +333,7 @@ export function waitingOnYou(issue: Pick<ReadIssueDetail, 'state' | 'asks' | 'at
   if (issue.state === 'closed') return null
   const { decisions, review } = issue.atOwner
   const ask = issue.asks.find((one) => decisions.includes(one.id))
-  if (ask)
-    return { kind: 'decision', id: ask.id, what: ask.question, action: 'Answer on Needs you', since: ask.askedAt }
+  if (ask) return { kind: 'decision', id: ask.id, what: ask.question, action: 'Answer on Yours', since: ask.askedAt }
   if (!review) return null
   const noun = artifactNoun(review.kind)
   return {

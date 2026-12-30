@@ -1,39 +1,20 @@
-import type { Matter, YoursGroup } from '@software-factory/contract'
+import type { Matter } from '@software-factory/contract'
 
-/** The groups of the page in their order, as the read sorts its matters. */
-export const GROUP_TITLE: Record<YoursGroup, string> = {
-  here: 'Here',
-  macbook: 'At the MacBook, one sitting',
-  hands: 'With your hands',
+/** What a row says its matter is. */
+export const KIND_WORD: Record<Matter['kind'], string> = {
+  decision: 'A question',
+  gate: 'A question',
+  chat: 'A question',
+  review: 'Your word',
+  comment: 'Your word',
+  errand: 'An errand',
+  held_signal: 'From outside',
 }
-
-/** `?yours=` holds Yours over any page: the list, or the id of the matter that is open in it. */
-export const YOURS_LIST = 'all'
 
 export type YoursSearch = Partial<{ yours: string }>
 
 export const yoursOpen = (search: Record<string, unknown>): string | null =>
   typeof search.yours === 'string' && search.yours !== '' ? search.yours : null
-
-/** A phone's order: what can be settled here, then with the hands; what needs the MacBook stands closed below. */
-export const PHONE_GROUPS: readonly YoursGroup[] = ['here', 'hands']
-
-/** The next matter a phone can settle, in the list's order, that is neither the one just answered nor one kept to send. */
-export function nextHere(
-  matters: readonly Pick<Matter, 'id' | 'group'>[],
-  answered: ReadonlySet<string>,
-): string | undefined {
-  for (const group of PHONE_GROUPS) {
-    const found = matters.find((matter) => matter.group === group && !answered.has(matter.id))
-    if (found) return found.id
-  }
-  return undefined
-}
-
-/** An option a row can hold: two of these stand side by side on a phone. */
-const SHORT_OPTION = 18
-export const answeredInRow = (labels: readonly string[]): boolean =>
-  labels.length === 2 && labels.every((label) => label.length <= SHORT_OPTION)
 
 const DAY_MS = 24 * 60 * 60_000
 
@@ -41,18 +22,11 @@ const DAY_MS = 24 * 60 * 60_000
 export const endsSoon = (matter: Pick<Matter, 'endsAt'>, now: number): boolean =>
   matter.endsAt !== null && Date.parse(matter.endsAt) - now <= DAY_MS
 
-/** The one line under a matter's act: the product, then what happens if he leaves it, else where it is done. */
-export function matterLine(matter: Pick<Matter, 'product' | 'ifYouLeave' | 'atEnd' | 'place'>): string {
-  const what = matter.ifYouLeave ?? matter.atEnd ?? matter.place
-  return matter.product === null ? what : `${matter.product}. ${what}`
-}
-
-/** The minutes of one sitting: the known sum, and that some have none. */
-export function sittingWords(matters: readonly Pick<Matter, 'minutes'>[]): string {
-  const known = matters.flatMap((matter) => (matter.minutes === null ? [] : [matter.minutes]))
-  if (known.length === 0) return 'no time given'
-  const sum = `${known.reduce((total, minutes) => total + minutes, 0)} min`
-  return known.length === matters.length ? sum : `${sum} and more`
+/** The one line under a matter's act: the words themselves, else what happens if he leaves it, else where it is done. */
+export function matterLine(matter: Pick<Matter, 'kind' | 'text' | 'ifYouLeave' | 'atEnd' | 'place'>): string {
+  if (matter.kind === 'held_signal' && matter.text !== undefined) return `"${matter.text}"`
+  if (matter.kind === 'chat' && matter.text !== undefined) return `${matter.text} asks`
+  return matter.ifYouLeave ?? matter.atEnd ?? matter.place
 }
 
 /** "today, 15:47", "tomorrow, 02:00", else the date: in the reader's own zone and format. */
@@ -128,6 +102,3 @@ export function stepParts(step: string): { words: string; url: string | null; co
     copy: /`([^`]+)`/.exec(step)?.[1] ?? null,
   }
 }
-
-export const intakeWords = (intake: number): string =>
-  intake === 1 ? '1 finding waits for a look' : `${intake} findings wait for a look`

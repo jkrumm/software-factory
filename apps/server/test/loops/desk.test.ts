@@ -1335,7 +1335,7 @@ describe('a place Errand that is the dotfiles sync', () => {
     expect((await errandRow(id))?.done_at).toBeNull()
   })
 
-  test('a refusal, an old gate or an unreachable MacBook leaves it on Needs you with the reason', async () => {
+  test('a refusal, an old gate or an unreachable MacBook leaves it on Yours with the reason', async () => {
     const issueId = await workingIssue('example')
     const id = await reachedSync(issueId)
     for (const exit of [1, 126, 255]) {

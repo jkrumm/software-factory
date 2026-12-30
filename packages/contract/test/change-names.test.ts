@@ -62,7 +62,6 @@ const NOT_A_CHANGE: Record<string, readonly string[]> = {
     'SignalList.signals.title',
     'SignalRequest.title',
     'TelemetryFinding.title',
-    'YoursModel.quarantined.title',
   ],
   'a packet or an answer of a model call': [
     'ErrandNeededRequest.case.open.title',

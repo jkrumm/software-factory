@@ -13,7 +13,7 @@ test('after the server restarts, a new checkpoint appears without a reload and t
 }) => {
   test.setTimeout(90_000)
   const control = process.env.E2E_CONTROL_URL
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await expectLive(page)
   await page.evaluate('window.__kept = true')
 
@@ -45,7 +45,7 @@ test('after the stream drops, the count follows by polling and the chip is Live 
       return native(input, { ...init, signal: AbortSignal.any([init.signal, drop.signal]) })
     }
   `)
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await expectLive(page)
   await page.evaluate('window.__kept = true')
   const before = await yoursCount(apiUrl)
@@ -64,7 +64,7 @@ test('after the stream drops, the count follows by polling and the chip is Live 
 
 test.describe('a persisted snapshot', () => {
   test('never hides what the API says now', async ({ page, apiUrl }) => {
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await expectLive(page)
     await expect.poll(() => page.evaluate("localStorage.getItem('console-snapshot')?.includes('counts')")).toBe(true)
 

@@ -143,7 +143,7 @@ export function ChatAsked({
 /** One card at a time: several questions are stepped through by the arrows in the card's head. */
 export function QuestionDock({ cards }: { cards: readonly { key: string; render: (step: Step) => ReactNode }[] }) {
   const [at, setAt] = useState<string | null>(null)
-  // a card listens for 1 to 4 and Enter wherever nothing is focused: under the Yours drawer it is not drawn at all
+  // a card listens for 1 to 4 and Enter wherever nothing is focused: under the Yours panel it is not drawn at all
   const drawn = useRouterState({ select: (state) => yoursOpen(state.location.search) !== null })
   const index = Math.max(
     0,

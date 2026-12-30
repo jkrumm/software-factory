@@ -137,7 +137,7 @@ export function triedLine(run: { status: RunStatus; exit: number | null; head: s
 export const SCREEN_WAITS = ['locked', 'idle'] as const
 export type ScreenWait = (typeof SCREEN_WAITS)[number]
 
-/** The Errand's wait for the screen in the owner's words, as Needs you says it. */
+/** The Errand's wait for the screen in the owner's words, as Yours says it. */
 export const SCREEN_WAIT_LINES: Record<ScreenWait, string> = {
   locked: 'waits for the MacBook to be unlocked',
   idle: 'waits for the MacBook to be in use',

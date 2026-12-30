@@ -64,6 +64,9 @@ const ICONS: Record<ActId, Icon> = {
   'copy-link': LinkSimpleIcon,
   'open-tab': ArrowSquareOutIcon,
   'copy-command': TerminalWindowIcon,
+  'later-tomorrow': PauseCircleIcon,
+  'later-monday': PauseCircleIcon,
+  'later-macbook': PauseCircleIcon,
 }
 
 /**

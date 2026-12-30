@@ -79,7 +79,7 @@ const artifactRows = async (sql: SQL, answeredSince: Date, kinds: string[]): Pro
     SELECT a.id, a.kind, a.title, a.issue_id, COALESCE(a.repo, i.repo) AS repo, a.plan_product, a.collection_id,
       c.lead_artifact_id = a.id AS lead, c.lead_artifact_id IS NOT NULL AS has_lead,
       c.pinned_at IS NOT NULL AS pinned, a.created_at, a.comments_by,
-      -- the review Needs you shows him (needs.ts): the artifact the Issue's wait holds, not yet judged
+      -- the review Yours shows him (needs.ts): the artifact the Issue's wait holds, not yet judged
       COALESCE(a.kind = 'concept' AND e.wait->'holds'->>'id' = a.id AND ${reviewAtOwner(sql)}, false) AS awaits_verdict,
       t.sentence, t.words, t.plan_steps, r.n AS revision, r.created_at AS revised_at, r.filer->>'session' AS session,
       s.opened_at, s.seen_at, s.revision_seen, cs.seen_at AS collection_seen_at,

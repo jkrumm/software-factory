@@ -2,9 +2,11 @@ import type { ErrandList, Matter, NeedItem } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useFormat, useNow } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
-import { Facts, Heading } from 'basalt-ui/page'
+import { Facts, Heading, usePhone } from 'basalt-ui/page'
 import { buttonVariants } from 'basalt-ui/ui/button'
 import { useState } from 'react'
+import { ExhibitFigure } from './exhibit'
+import { ChatReply, SignalReply } from './reply-other.tsx'
 import { Fold } from '@/components/kit'
 import { Skeleton } from '@/components/kit/skeleton'
 import { useFillHeight } from '@/lib/fill-height'
@@ -21,31 +23,34 @@ import { Steps } from './steps.tsx'
 export function MatterView({
   matter,
   items,
-  phone = false,
+  foot = false,
   sitting = false,
   onDone,
 }: {
   matter: Matter
   /** the items behind the matter, for what only they carry: the documents, the gate's answers and the whole text */
   items: readonly NeedItem[]
-  /** the matter is a page of its own, the reply at its foot */
-  phone?: boolean
+  /** in the panel: the reply stands at its foot */
+  foot?: boolean
   /** shown alone in the sitting, which runs the matter's check itself */
   sitting?: boolean
   onDone: () => void
 }) {
   const f = useFormat()
+  // no command runs from a phone
+  const phone = usePhone()
+  const chat = matter.kind === 'chat'
   const { data } = useErrands()
   // the reply is drawn from the matter's items, a second read: its place is held until they are here
   const needs = useNeeds()
   // only until the reply was first drawn: a later refetch must not unmount one he is using
-  const missing = items.length === 0 && !needs.isError && (needs.data === undefined || needs.isFetching)
+  const missing = !chat && items.length === 0 && !needs.isError && (needs.data === undefined || needs.isFetching)
   const [drawn, setDrawn] = useState(false)
   if (!missing && !drawn) setDrawn(true)
   const awaited = missing && !drawn
-  const unread = items.length === 0 && !awaited && needs.isError
+  const unread = !chat && items.length === 0 && !awaited && needs.isError
   const [printed, setPrinted] = useState('')
-  const [fill, height] = useFillHeight(phone)
+  const [fill, height] = useFillHeight(foot)
   const effort = effortWords(matter)
   const now = useNow(60_000)
   const when = (iso: string) => whenWords(new Date(iso), new Date(now), f)
@@ -62,12 +67,16 @@ export function MatterView({
     </div>
   ) : unread ? (
     <p className="text-sm text-muted-foreground">Your answers could not be read.</p>
+  ) : chat ? (
+    <ChatReply key={matter.id} matter={matter} onDone={onDone} />
+  ) : matter.kind === 'held_signal' && items[0] !== undefined ? (
+    <SignalReply key={matter.id} matter={matter} item={items[0]} onDone={onDone} />
   ) : (
     <Reply
       key={matter.id}
       matter={matter}
       items={items}
-      phone={phone}
+      phone={foot && matter.question === undefined}
       runs={runId !== undefined}
       alone={sitting}
       onDone={onDone}
@@ -88,21 +97,19 @@ export function MatterView({
               .join(' '),
           },
         ]),
+    ...(asks ? [] : [{ label: 'Asked', value: when(matter.asked) }]),
   ]
+  const signal = matter.kind === 'held_signal' ? items[0] : undefined
   return (
     <article
       ref={fill}
       style={height === null ? undefined : vars({ '--fill': `${height}px` })}
       aria-label={matter.act}
       // on a phone the column fills the screen under the page's head, so the reply stands at its foot
-      className={cn('max-w-3xl min-w-0 gap-4', phone ? 'flex min-h-(--fill) flex-col' : 'grid')}
+      className={cn('max-w-3xl min-w-0 gap-4', foot ? 'flex min-h-(--fill) flex-col' : 'grid')}
       data-testid="matter"
     >
       <div className="grid gap-1">
-        <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
-          {matter.product === null ? null : <span>{matter.product}</span>}
-          <span>asked {when(matter.asked)}</span>
-        </p>
         {asks ? null : (
           <Heading level={2} size="headline" className="wrap-anywhere">
             {matter.act}
@@ -121,6 +128,13 @@ export function MatterView({
           <Facts rows={facts} />
         </div>
       )}
+      {matter.text === undefined ? null : matter.kind === 'held_signal' ? (
+        <p className="rounded-md bg-muted/40 p-3 wrap-anywhere">{matter.text}</p>
+      ) : (
+        <p className="text-sm text-muted-foreground">Asked in {matter.text}</p>
+      )}
+      {signal === undefined ? null : <SignalSource item={signal} />}
+      {matter.kind === 'decision' ? <Exhibit id={matter.id} /> : null}
       {documents.map((item) => (
         <Link
           key={item.id}
@@ -152,18 +166,43 @@ export function MatterView({
           ))}
         </ul>
       )}
-      {phone ? null : reply}
-      <Fold title="The whole text" quiet>
-        <div className="grid gap-2 pt-2 text-sm wrap-anywhere whitespace-pre-wrap">
-          {items.map((item) => (
-            <WholeText key={item.id} item={item} errands={data?.errands ?? []} />
-          ))}
-          {printed === '' ? null : <p>{`The check printed: ${printed}`}</p>}
-        </div>
-      </Fold>
-      {phone ? reply : null}
+      {/* a question's card stands where it is read, any other reply at the foot */}
+      {foot && !asks ? null : reply}
+      {chat ? null : (
+        <Fold title="The whole text" quiet>
+          <div className="grid gap-2 pt-2 text-sm wrap-anywhere whitespace-pre-wrap">
+            {items.map((item) => (
+              <WholeText key={item.id} item={item} errands={data?.errands ?? []} />
+            ))}
+            {printed === '' ? null : <p>{`The check printed: ${printed}`}</p>}
+          </div>
+        </Fold>
+      )}
+      {foot && !asks ? reply : null}
     </article>
   )
+}
+
+/** Where a held signal came from, and what the screen noted. */
+function SignalSource({ item }: { item: NeedItem }) {
+  const link = item.sourceLink !== null && /^https?:\/\//.test(item.sourceLink) ? item.sourceLink : null
+  return (
+    <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+      <span>{`From ${item.source}`}</span>
+      {item.judge === null ? null : <span className="wrap-anywhere">{item.judge}</span>}
+      {link === null ? null : (
+        <a href={link} target="_blank" rel="noopener noreferrer" className="underline underline-offset-4">
+          Open the source
+        </a>
+      )}
+    </p>
+  )
+}
+
+/** The picture of a Decision's change, where its lead drew one. */
+function Exhibit({ id }: { id: string }) {
+  const { data } = useDecision(id)
+  return data?.exhibit ? <ExhibitFigure exhibit={data.exhibit} /> : null
 }
 
 /** Everything the factory holds about one item, as it was written: the machine's words too. */

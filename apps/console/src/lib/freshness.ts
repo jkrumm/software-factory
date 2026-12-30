@@ -47,7 +47,7 @@ const LABELS: Record<string, string> = {
   limit: 'The limit',
   bottleneck: 'Bottleneck',
   changes: 'Changes',
-  needs: 'Needs you',
+  needs: 'Yours',
   yours: 'Yours',
   'look-at': 'Look at',
   settled: 'Settled without you',
@@ -57,7 +57,7 @@ const LABELS: Record<string, string> = {
   'talk-marks': 'Your marks',
   'at-work': STATE_LABELS.atWork,
   // the open cards Needs you titles its items with; the palette's full list shares the root and never polls
-  'issue-cards': 'Needs you',
+  'issue-cards': 'Yours',
   done: 'Done',
   flow: 'Pulse',
   faults: 'What is broken',
@@ -128,7 +128,7 @@ const LABELS: Record<string, string> = {
 // the kept-marks read has no repo in its key: Yours polls it beside the needs read, and both say that read's name; a
 // project's marks tab is Marks
 const labelOf = (key: readonly unknown[]): string => {
-  if (key[0] === 'marks' && key[1] === '') return 'Needs you'
+  if (key[0] === 'marks' && key[1] === '') return 'Yours'
   return LABELS[String(key[0])] ?? String(key[0])
 }
 

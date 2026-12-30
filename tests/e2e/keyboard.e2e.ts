@@ -89,8 +89,8 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   const press = keys(page)
 
   // G then a letter: each screen of the navigation
-  await page.goto('/needs-you')
-  await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
+  await page.goto('/yours')
+  await expect(page.getByTestId('yours-list')).toBeVisible()
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
     await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
@@ -117,10 +117,13 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   await expect(overlay(page)).toBeHidden()
 
   // / focuses the page's first filter in its bar; on a screen with none it opens the palette
-  await page.goto('/needs-you')
+  await page.goto('/work')
   await expect(page.locator('[data-slot="page-bar-controls"] button').first()).toBeVisible()
   await press('/')
-  await expect(page.locator('[data-slot="page-bar-controls"]').locator(':focus')).toHaveCount(1)
+  // the first of the two in the bar's order: the search field, else a control
+  await expect(
+    page.locator('[data-slot="page-bar-search"] input:focus, [data-slot="page-bar-controls"] button:focus'),
+  ).toHaveCount(1)
   await page.goto('/limits/machines')
   await expect(page.getByTestId('place-mini')).toBeVisible()
   await press('/')

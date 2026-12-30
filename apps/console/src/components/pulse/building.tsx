@@ -16,7 +16,7 @@ import { STATE_LABELS } from '@software-factory/contract'
 
 const INFO = [
   'A group of plans is one line that opens its plans. Plans being built or waiting for you, in your order: build rows done of all, where each is, estimated end, rows at work now. Others are under Done; paused plans are on neither.',
-  'Waiting for you: what is left needs a gate or question of yours. Answer it under Needs you and it moves on.',
+  'Waiting for you: what is left needs a gate or question of yours. Answer it under Yours and it moves on.',
 ]
 
 const c = col<BuildingRow>()
@@ -32,7 +32,7 @@ const COLUMNS = [
   }),
   // a cell holds no marks: the plan's bar stands in the panel a row opens
   c.text('shipped', { header: 'Shipped', priority: 1 }),
-  // the one hue is spent on the plans held by him: a gate or a question on Needs you stands in front of their rows
+  // the one hue is spent on the plans held by him: a gate or a question on Yours stands in front of their rows
   c.status('stands', {
     header: 'Now',
     priority: 2,

@@ -89,7 +89,7 @@ test('filed with a document: stored once as a Report, admitted with no verdict, 
     .sql`SELECT count(*)::int AS n FROM factory.artifacts WHERE issue_id = ${issue}`
   expect(stored?.n).toBe(1)
 
-  // settled, a lead is admitted at once: no verdict, nothing in Needs you
+  // settled, a lead is admitted at once: no verdict, nothing in Yours
   await settle(flow(), issue)
   const passed = await admit(flow())
   expect(passed.admitted.some((a) => a.issue === issue) || (await stateOf(world, issue)).state === 'working').toBe(true)

@@ -443,6 +443,11 @@ describe('the work of a chat', () => {
       ).json(),
     )
     expect(listed.threads.find((one) => one.thread === chat)?.workCounts).toEqual(shown.workCounts)
+
+    // what he put off is no matter of Yours, so the chat no longer says it asks him
+    await db.sql`INSERT INTO factory.matters_later (matter_id, until, by, at)
+      SELECT 'gate_' || id, now() + interval '1 day', 'owner', now() FROM factory.planning_gates WHERE issue_id = ${asking}`
+    expect((await page()).workCounts).toEqual({ asks: 0, atWork: 1, waits: 3, done: 3 })
   })
 
   test('one filed again stands as its replacement', async () => {

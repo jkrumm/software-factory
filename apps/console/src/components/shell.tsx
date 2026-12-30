@@ -23,7 +23,7 @@ import { useListKeys } from '@/components/shortcuts'
 import { useProductRail } from '@/components/rail'
 import { useNewDocuments } from '@/queries/library'
 import { RailStart } from '@/components/talk/chat-rail'
-import { YoursDrawer } from '@/components/yours/drawer'
+import { YoursPanel } from '@/components/yours/panel'
 import { useThreads } from '@/queries/threads'
 import { chatOfPath, handToIris, holdKeyboard, irisRecords, isIPhone } from '@/lib/iris'
 import { NAV, RAIL_HIDDEN } from '@/lib/nav'
@@ -262,7 +262,6 @@ function Frame() {
         <Outlet />
         <SurfaceMark onFound={setSurface} />
         {beside ? <PeekHost beside /> : null}
-        <YoursDrawer />
         <ConsolePalette
           open={paletteOpen || path === '/find'}
           onOpenChange={(open) => {
@@ -273,6 +272,7 @@ function Frame() {
         />
       </AppShell>
       {surface && !beside ? createPortal(<PeekHost />, surface) : null}
+      {surface ? createPortal(<YoursPanel />, surface) : null}
     </>
   )
 }

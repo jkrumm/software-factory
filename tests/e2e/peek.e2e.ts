@@ -224,7 +224,7 @@ test('on the Issue page itself a link goes to the page, no peek opens', async ({
 })
 
 test('from the chain view, a node opens the Issue in the peek; closing it is a step back', async ({ page }) => {
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Work/ }).click()
   await page.getByRole('tab', { name: 'Chain' }).click()
   const node = page.locator('[data-slot="chain-node"][data-id^="issue_"]').first()
@@ -238,23 +238,23 @@ test('from the chain view, a node opens the Issue in the peek; closing it is a s
   await expect(page).toHaveURL(/\/work\?as=chain$/)
   // the peek's history entry went with it: one more step back leaves the Chain
   await page.goBack()
-  await expect(page).toHaveURL(/\/needs-you$/)
+  await expect(page).toHaveURL(/\/yours$/)
 })
 
 test('an artifact opens in the peek with its document and comments', async ({ page }) => {
   const { shotSpec } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { shotSpec: string }
-  await page.goto(`/needs-you?peek=artifacts/${shotSpec}`)
+  await page.goto(`/yours?peek=artifacts/${shotSpec}`)
   await expect(panel(page)).toBeVisible()
   await expect(panel(page).getByRole('heading', { level: 1 }).first()).toBeVisible()
   await expect(panel(page).getByRole('region', { name: /^Revision \d+/ })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/needs-you$/)
+  await expect(page).toHaveURL(/\/yours$/)
 })
 
 test('an artifact with revisions switches revision inside the panel and has no comparison there', async ({ page }) => {
   const { revised } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as { revised: string }
-  await page.goto(`/needs-you?peek=artifacts/${revised}`)
+  await page.goto(`/yours?peek=artifacts/${revised}`)
   await expect(panel(page)).toBeVisible()
   await panel(page).getByRole('button', { name: 'What you can do' }).click()
   await expect(page.getByRole('menuitem', { name: 'Text size' })).toBeVisible()

@@ -64,9 +64,13 @@ describe('an old address', () => {
     expect(leadsTo('/chain', { project: 'argo' })).toEqual({ to: '/work', search: { project: 'argo', as: 'chain' } })
   })
 
+  test('of Needs you leads to Yours, with the matter it names', () => {
+    expect(leadsTo('/needs-you', { item: 'errand_1' })).toEqual({ to: '/yours', search: { item: 'errand_1' } })
+  })
+
   test('is none of today, nor a word an object answers to', () => {
     for (const { to } of VIEWS) expect(leadsTo(to, {})).toBeNull()
-    for (const path of ['/', '/yours', '/needs-you', '/issues/3', '/artifacts/x', '/projects/argo', '/constructor'])
+    for (const path of ['/', '/yours', '/issues/3', '/artifacts/x', '/projects/argo', '/constructor'])
       expect(leadsTo(path, {})).toBeNull()
   })
 })

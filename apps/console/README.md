@@ -18,7 +18,7 @@ gets one row in `lib/old-addresses.ts` and no route file: the root route (`route
 `tests/e2e/addresses.e2e.ts` opens every old address.
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
-`defineControls` and drawn by its `PageBar`: Needs you's kind and project, Work's
+`defineControls` and drawn by its `PageBar`: Work's
 list, state, reason, project and origin, Reading's reader, kind, project and "Show all", the Figures page's windows. A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
@@ -47,7 +47,7 @@ field. The address logic is pure (`lib/peek.ts`); the panel's content is its own
 
 ## Projects
 
-The Projects section of the Figures page (`/factory#projects`, `components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`), is fed by one read, `GET /v1/projects`: a line per project that has Issues left, hygiene findings, checks that did not run or something in production, the worst first, the clean ones folded into one line; each line says production in a sentence, the findings with the age of the oldest and the Issues left. A line opens the repo's setup. `/projects/<name>` is what opens from **every project chip** of the Console (Issue cards and rows, Needs you, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers), and it leads to the product of that repo, `/products/<name>` (`routes/products.$name.tsx`, `components/product/`, `docs/design/product.md`): one page per product of `config/products.json`, with an Overview and a Setup view (`/products/<key>/setup?repo=`, the settings and health of one repo). A work repo has no product page; its address leads to its Setup. The repo's own screens (`routes/projects.$name*.tsx`, `components/project/`) read top-down: the name, a switcher between projects (a popover that keeps the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs (Plan, Marks, Setup; a work repo has Setup). `/plan` reads `GET /v1/projects/:name/plan` (progress and every row with state and why); `/health`, `/hygiene` and `/setup` of a repo of a product lead to its Setup view, which reads the page, `GET /v1/projects/:name/hygiene` and `GET /v1/projects/:name/setup` (`components/product/setup-*.tsx`). `/work` and `/shipped` redirect to Work filtered to the project. A project the factory has not read is a 404 and the page says so. The words and sums are pure logic in `src/lib/project.ts`.
+The Projects section of the Figures page (`/factory#projects`, `components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`), is fed by one read, `GET /v1/projects`: a line per project that has Issues left, hygiene findings, checks that did not run or something in production, the worst first, the clean ones folded into one line; each line says production in a sentence, the findings with the age of the oldest and the Issues left. A line opens the repo's setup. `/projects/<name>` is what opens from **every project chip** of the Console (Issue cards and rows, Yours, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers), and it leads to the product of that repo, `/products/<name>` (`routes/products.$name.tsx`, `components/product/`, `docs/design/product.md`): one page per product of `config/products.json`, with an Overview and a Setup view (`/products/<key>/setup?repo=`, the settings and health of one repo). A work repo has no product page; its address leads to its Setup. The repo's own screens (`routes/projects.$name*.tsx`, `components/project/`) read top-down: the name, a switcher between projects (a popover that keeps the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs (Plan, Marks, Setup; a work repo has Setup). `/plan` reads `GET /v1/projects/:name/plan` (progress and every row with state and why); `/health`, `/hygiene` and `/setup` of a repo of a product lead to its Setup view, which reads the page, `GET /v1/projects/:name/hygiene` and `GET /v1/projects/:name/setup` (`components/product/setup-*.tsx`). `/work` and `/shipped` redirect to Work filtered to the project. A project the factory has not read is a 404 and the page says so. The words and sums are pure logic in `src/lib/project.ts`.
 
 ## Overview
 
@@ -63,28 +63,9 @@ Two folds of How fast (`/results/fast`, `components/fast/`; screen plan `docs/de
 
 ## Yours
 
-`/yours` (`routes/yours.tsx`, `components/yours/list.tsx`; page plan `docs/design/yours.md`) is `GET /v1/yours`: its sentence, then the matters in three groups (Here, At the MacBook with its minutes, With your hands), one row per matter with the minutes at the right and an end within a day in amber with its time. `?item=<id>` opens a matter beside the list (a sheet on the phone) as Needs you draws it (`NeedDetail`). Nothing his: the sentence alone. A list that cannot be checked (`blindSince`) or a read that failed says since when. It marks his visit like Needs you, and the rail's badge and the header count are the read's count. `/needs-you` stays, linked at the foot of the page. Under it one closed line, "What you told it to keep to" (`components/yours/standing.tsx`): his standing words with Take back, then **Set by you** (`components/yours/set-by-you.tsx`), each project whose queue switch is not run and each Issue he paused with since when, and under it the line of the kept marks.
+`/yours` (`routes/yours.tsx`, `components/yours/list.tsx`; page plan `docs/design/yours.md`) is `GET /v1/yours`: its sentence, then one row per matter (errands, questions of chats and agents, words he was asked for, quarantined signals) with its minutes and an end within a day in amber with its time. A matter opens in a panel (`components/yours/panel.tsx`), `?item=<id>` here and `?yours=<id>` over any other page. A list that cannot be checked (`blindSince`) or a read that failed says since when. It marks his visit, and the rail's badge (on a phone the bar's) is the read's count. `/needs-you` and `/checkpoints/<id>` lead here. Under the list one closed line, "What you told it to keep to" (`components/yours/standing.tsx`): his standing words with Take back, then **Set by you** (`components/yours/set-by-you.tsx`), each project whose queue switch is not run and each Issue he paused with since when, and under it the line of the kept marks.
 
-## Needs you
-
-`/needs-you` holds only what waits on the owner: the list below, with the item he selected beside it. It shows no band of what changed since his last visit and no load line.
 **The visit marker** lives on the server and no read moves it; the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30 quiet minutes, a return after two hours starts the desk pass). `useVisitMark` posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link names its day and is sent even inside that gap), never on focus alone and never from a poll; the shell posts, so any page counts as a visit. Its answer says the absence it ended (`awayFrom`, `awayMs`); after two hours or more the tab keeps it for 20 minutes or until he leaves the first screen (`lib/away.ts`) and reads the head of `GET /v1/now` with `?since=`.
-
-The list has two groups. **Yours** is the Decisions, Reviews, Comment asks, Gates and Errands: `counts.yours`, the number of the view link and the Herdr bar (the rail's badge and the section bar count the matters of `GET /v1/yours`, where Errands for one thing are one) (the page note appears only while a filter is on: "Showing 3 of 10"). **Intake** follows under its own
-heading with its own count: quarantined signals and long waits. Within a group the items are grouped by kind (each heading
-with its count and an InfoHint). Every
-card leads with its title, on the card's full width. The line under it starts with the project, a chip that opens
-`/projects/<repo>` (the word "App feedback" when it names none), then the age in the verb of its kind (open, raised, received; the absolute time on hover), a Stale lozenge, and the
-Issue's title as a link. Closed, the whole card opens it (the title button is stretched over the card, the links sit above it).
-Opened, a Decision says what it is, shows the Judge's note when it passed it on, and lays its options out as cards with the
-reversible lozenge, the cost, the reason on the recommended one and the default-if-nobody-answers on the option that is the
-default; a recommendation that is a sentence matching no option is a block above the cards with a "Take the recommendation"
-button. An Errand says what it is, then its summary, Issue, project, when it was raised and the screen's note. A quarantined signal
-says what it is, its source in a person's word and origin, a link to the source (only `http(s)`, `target=_blank`), when it was
-received and the screen's note, then Promote and Dismiss.
-
-`?kind=` and `?project=` filter the list (both in the URL and the page bar, each option's count reflecting the other
-filter; `?item=` stays the deep link, and the deep-linked item shows even when the filters would hide it).
 
 ## Work
 
@@ -165,7 +146,7 @@ invalidated by the build id; artifact and Issue detail queries stay out of it, b
 the app posts JSON to them same-origin. Apart from those, `/marks/toolbar.js` and `/marks/r/*` go to the server's marks handler: an address with `?marks=on` puts
 the marks toolbar on the page (kept on the device, `?marks=off` removes it; `src/lib/marks-switch.ts`), and its Send may
 file an Issue. And
-`/checkpoints/<id>` (in pages already sent; a new page links `/yours?item=<id>`) redirects to `/needs-you?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
+`/checkpoints/<id>` (in pages already sent; a new page links `/yours?item=<id>`) redirects to `/yours?item=<id>`. `GET /v1/stream` (server-sent events) is read by basalt-ui's `createChannel` and bound to the cache by
 `bindInvalidation` (`src/lib/live.ts`): a change refetches the `pushed` queries it can alter (`affected` in
 `src/lib/policy.ts`: a frame's `kind`, `ref` and `detail` name them; a frame that does not parse, or has an unknown kind,
 alters every one). The host's readings (`place`, `load`: once a minute) and the accounts' (`place`, `account`: every 5 minutes) are changes too; the terminal of an agent, the throughput read, the week's spend and a project setup are not pushed.
@@ -215,9 +196,8 @@ page (`tests/e2e/build-swap.ts`) and sees the new build id without a reload by h
 
 Every screen renders a skeleton at its final height while its first read loads (`src/components/skeletons.tsx`). A link to
 an Issue or an artifact warms the read and the chunk on hover and focus: the two routes have a loader that starts the query
-(`prefetchDetail`, `PREFETCH_STALE_MS`, 30 s) without waiting for it, which the router's intent preload runs, and a Needs-you
-card does the same for its review's artifact and its Decision. No page reads a list in advance for the palette, which asks
-the server as he types (`queries/find.ts`); Needs you reads the open Issues' cards for titles. `tests/e2e/speed.e2e.ts`
+(`prefetchDetail`, `PREFETCH_STALE_MS`, 30 s) without waiting for it, which the router's intent preload runs, and a matter's row does the same for its review's artifact and its Decision. No page reads a list in advance for the palette, which asks
+the server as he types (`queries/find.ts`); Yours reads the open Issues' cards for titles. `tests/e2e/speed.e2e.ts`
 holds the skeleton, the update and the hover guarantees and shoots every skeleton.
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
@@ -386,8 +366,8 @@ share; bars per attempt from two attempts), the attempts, and how it was filed a
 log in words as a StepRail per attempt. Evidence: each ship with its commits, review, acceptance, watch and verify runs, then
 the evidence. Checkpoints: Decisions with their options, artifacts, the notes you sent; the tab shows how many wait on you.
 The pure model (tabs, groups, series, chain links, tones) is `src/lib/issue-page.ts`. Every figure is the API's, only
-phrased; no id is on screen. A Needs you card and a Pulse row link to it. It is read-only on purpose: the Console never cancels an Issue. An open
-Decision links to `/needs-you?item=<id>`, an artifact to `/artifacts/<id>`, where the answer is given.
+phrased; no id is on screen. A matter of Yours and a Pulse row link to it. It is read-only on purpose: the Console never cancels an Issue. An open
+Decision links to `/yours?item=<id>`, an artifact to `/artifacts/<id>`, where the answer is given.
 `tests/e2e/issue.e2e.ts` compares the page's numbers with the API's.
 
 ## Kit

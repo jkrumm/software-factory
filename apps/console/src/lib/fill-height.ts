@@ -8,7 +8,7 @@ export function useFillHeight(on: boolean): [(el: HTMLElement | null) => (() => 
   const [height, setHeight] = useState<number | null>(null)
   const ref = useCallback(
     (el: HTMLElement | null) => {
-      const scroller = el?.closest('main')
+      const scroller = el?.closest<HTMLElement>('main, [data-slot="scroll-area"]')
       if (!on || !el || !scroller) return undefined
       const read = () => {
         const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop

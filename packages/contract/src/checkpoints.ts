@@ -494,7 +494,7 @@ const ArtifactSummary = z.object({
 
 /**
  * A Report only: it asks for the owner's comments, and its author takes its defaults once he has opened it or after this
- * many hours. It is on Needs you until he opens it and holds nothing. 24 or more puts a morning letter inside the time.
+ * many hours. It is on Yours until he opens it and holds nothing. 24 or more puts a morning letter inside the time.
  */
 const CommentsWithin = z.number().int().min(1).max(720).optional()
 
@@ -1093,7 +1093,7 @@ export const ERRAND_HOSTS = ['macbook', 'iphone', 'portal', 'any'] as const
 /**
  * What an Errand needs from the owner. `secret`: the work account's 1Password, a biometric, the mini's sudo password (a MacBook dialog).
  * `hands`: a device, hardware, a portal, a visual check. `approval`: only his yes, and its command runs on the mini (Needs
- * you has an Approve button; no dialog). `place`: it must run on his MacBook and holds no secret (Needs you shows the command).
+ * you has an Approve button; no dialog). `place`: it must run on his MacBook and holds no secret (Yours shows the command).
  */
 export const ERRAND_NEEDS = ['secret', 'hands', 'approval', 'place'] as const
 export const ERRAND_CLOSED_KINDS = [

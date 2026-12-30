@@ -40,6 +40,8 @@ export type NeedKind = (typeof NEED_KINDS)[number]
 export const YOURS_KINDS = ['decision', 'review', 'comment', 'gate', 'errand'] as const satisfies readonly NeedKind[]
 /** The kinds that wait in intake, shown apart and counted apart: `counts.intake`. */
 export const INTAKE_KINDS = ['held_signal', 'long_wait'] as const satisfies readonly NeedKind[]
+/** The kinds of a matter of Yours: `YOURS_KINDS`, a held signal, and a chat's own question. */
+export const MATTER_KINDS = [...YOURS_KINDS, 'held_signal', 'chat'] as const
 
 export const NeedItem = z
   .strictObject({
@@ -236,13 +238,17 @@ export type NeedsModel = z.infer<typeof NeedsModel>
 export const YOURS_GROUPS = ['here', 'macbook', 'hands'] as const
 export type YoursGroup = (typeof YOURS_GROUPS)[number]
 
-/** One thing of his: an item of `YOURS_KINDS`, or several open Errands with the same need and thing. */
+/** One thing of his: an item of `MATTER_KINDS`, or several open Errands with the same need and thing. */
 export const Matter = z
   .strictObject({
     /** the id of its oldest item; `ids` lists every one */
     id: z.string(),
     ids: z.array(z.string()).min(1),
-    kind: z.enum(YOURS_KINDS),
+    kind: z.enum(MATTER_KINDS),
+    /** of a chat's question: the chat it is asked in */
+    thread: z.number().int().optional(),
+    /** of a held signal and a chat's question: the words themselves, plain and cut */
+    text: z.string().optional(),
     /** what to do, verb first */
     act: z.string(),
     product: z.string().nullable(),
@@ -298,8 +304,6 @@ export const YoursModel = z
       next: z.strictObject({ id: z.string(), act: z.string(), endsAt: at }).nullable(),
       /** the one sentence every screen prints: none counts for itself */
       sentence: z.string(),
-      /** what a phone settles, which is every group but `macbook`: its count and its own sentence */
-      here: z.strictObject({ count: z.number().int().min(0), sentence: z.string() }),
     }),
     /** by group (`YOURS_GROUPS`); within one, what ends first, then what holds most, then the oldest */
     matters: z.array(Matter),
@@ -310,10 +314,6 @@ export const YoursModel = z
         sign: z.literal('macbook').nullable(),
         words: z.string().nullable(),
       }).meta({ id: 'LaterMatter' }),
-    ),
-    /** the quarantined signals that wait for a look, newest first where they hold the same; not part of the list above */
-    quarantined: z.array(
-      z.strictObject({ id: z.string(), title: z.string(), source: z.string() }).meta({ id: 'QuarantinedSignal' }),
     ),
   })
   .meta({ id: 'YoursModel' })

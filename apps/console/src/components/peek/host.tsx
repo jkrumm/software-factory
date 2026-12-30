@@ -33,7 +33,6 @@ const IN_PANEL = '[data-peek-own]'
 const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/|documents\/reading(\/|$))/
 
 const labelOf = (peek: Peek): string => {
-  if (peek.kind === 'need') return 'Needs you'
   if (peek.kind === 'plan') return `Plan of ${peek.id.replaceAll(',', ', ')}`
   return peek.kind === 'issue' ? `Change ${peek.id}` : 'Artifact'
 }

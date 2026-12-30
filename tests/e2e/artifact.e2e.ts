@@ -331,7 +331,7 @@ test.describe('an HTML artifact', () => {
   test('a selection in the frame reaches the Console and can be commented', async ({ page, apiUrl }) => {
     const { report } = seeded()
     // the frame is a navigation of its own: once the service worker controls the page, it must not answer it with the app shell
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await page.evaluate('navigator.serviceWorker.ready.then(() => true)')
     await page.reload()
     await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)

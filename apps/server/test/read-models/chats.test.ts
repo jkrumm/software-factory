@@ -221,7 +221,7 @@ describe('where a chat stands and its sentence', () => {
     expect((await one(thread)).sentence).toBe('the filter is live')
   })
 
-  test('a plan it holds that waits for him: asks, its sentence and its rows', async () => {
+  test('a plan it holds that names him: its sentence and rows, and it asks only for a matter of Yours', async () => {
     const thread = await chat('a')
     await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'poker', 'rooms', ${ago(60)})`
     const facts = await readChatFacts(
@@ -252,12 +252,12 @@ describe('where a chat stands and its sentence', () => {
         ])
       },
     )
-    expect(chatsOf({ now: NOW, chats: facts }).threads[0]).toMatchObject({
+    expect(chatsOf({ now: NOW, chats: facts }).threads[0]).toMatchObject({ state: 'waits', built: 1, total: 3 })
+    const counted = facts.map((one) => ({ ...one, workCounts: { asks: 1, atWork: 0, waits: 0, done: 0 } }))
+    expect(chatsOf({ now: NOW, chats: counted }).threads[0]).toMatchObject({
       state: 'asks',
       sentence: '1 of 3 shipped. The rest waits for you.',
       since: ago(50).toISOString(),
-      built: 1,
-      total: 3,
     })
     // and over the whole read, a plan nobody has rows for counts nothing
     expect(await one(thread)).toMatchObject({ state: 'quiet', built: 0, total: 0 })
@@ -389,7 +389,7 @@ describe('the line of what it ordered', () => {
         now: { ...now, until: null },
       },
     ]
-    expect(stands({ plans, held: { why: 'draft', at: ago(5) } })).toMatchObject({
+    expect(stands({ plans, held: { why: 'draft', at: ago(5) }, workCounts: { ...NONE, asks: 1 } })).toMatchObject({
       state: 'asks',
       sentence: 'The rest waits for you.',
     })

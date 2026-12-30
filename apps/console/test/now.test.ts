@@ -196,7 +196,7 @@ describe('yours', () => {
     yoursOf(
       {
         matters,
-        head: { count: matters.length, minutes: 0, unknown: 0, next: null, sentence, here: { count: 0, sentence } },
+        head: { count: matters.length, minutes: 0, unknown: 0, next: null, sentence },
       },
       NOW,
     )
