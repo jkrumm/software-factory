@@ -36,7 +36,9 @@ const getCacheVersion = () => cacheVersion
 function polledReads(): PolledRead[] {
   return cache.getAll().flatMap((query) => {
     const intervals = query.observers.flatMap((observer) => {
-      const interval = observer.options.enabled === false ? null : pollInterval(observer.options.refetchInterval, query)
+      // the status at the top right watches its reads on every page: one of them counts only where a page shows it too
+      const unshown = observer.options.enabled === false || observer.options.meta?.frame === true
+      const interval = unshown ? null : pollInterval(observer.options.refetchInterval, query)
       return interval === null ? [] : [interval]
     })
     const intervalMs = Math.min(...intervals)

@@ -44,11 +44,13 @@ test('an old reading is grey and says when it was read', async ({ page }) => {
   await expect(page.locator('[data-part="places-head"]')).toContainText(/read .*\d{1,2}:\d\d/)
 })
 
-test('the Overview draws the same figure and leads to the room', async ({ page }) => {
+test('the status panel draws the same figure and leads to the room', async ({ page }) => {
   await servePlaces(page)
   await page.goto('/')
-  await expect(page.getByTestId('overview-loads')).toContainText(/mini.*92 %/)
-  await page.getByRole('link', { name: 'Load of the machines and GitHub' }).click()
+  await page.getByTestId('live-status').click()
+  const panel = page.getByRole('dialog', { name: 'Live status' })
+  await expect(panel).toContainText('92 %')
+  await panel.getByRole('link', { name: 'GitHub', exact: true }).click()
   await expect(page).toHaveURL(/\/limits\/machines$/)
   await expect(page.getByTestId('place-mini')).toContainText('92 %')
 })

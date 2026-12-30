@@ -7,6 +7,8 @@ import { placeAt } from '../../apps/console/src/lib/views.ts'
 import { patient } from '../scenarios/patience.ts'
 import { serveBuild } from './build-swap.ts'
 import { expect, suiteNow, test } from './fixtures.ts'
+import { placesFixture, servePlaces } from './places-fixture.ts'
+import { networkQuiet } from './network.ts'
 import { chip, nav } from './shell-support.ts'
 
 /** The one head of every page, and the status at the top right that says how live the screen is. */
@@ -135,7 +137,7 @@ test('Read again reads the screen anew and the time moves', async ({ page }) => 
   await expect(chip(page)).toHaveText(/^Live \d\d:\d\d$/)
   const before = await chip(page).innerText()
   await page.getByTestId('live-status').click()
-  const again = page.getByRole('menuitem', { name: 'Read again' })
+  const again = page.getByRole('button', { name: 'Read again' })
   await expect(again).toBeVisible()
   // no timer fires, so nothing is read by itself: five minutes on, only his press moves the time
   await page.clock.pauseAt(Date.now() + 1000)
@@ -146,7 +148,9 @@ test('Read again reads the screen anew and the time moves', async ({ page }) => 
   await expect.poll(() => asked).toContain('/v1/yours')
   await page.clock.resume()
   await expect(chip(page)).not.toHaveText(before)
-  await expect(page.getByRole('menuitem', { name: 'Read again' })).toHaveCount(0)
+  // the panel closes with the address
+  await page.keyboard.press('Escape')
+  await expect(again).toHaveCount(0)
 })
 
 test.describe('a read that fails', () => {
@@ -157,7 +161,7 @@ test.describe('a read that fails', () => {
     await expect(page.getByTestId('yours-list').getByRole('link').first()).toBeVisible()
     await page.route('**/v1/yours', (route) => route.fulfill({ status: 500, json: {} }))
     await page.getByTestId('live-status').click()
-    await page.getByRole('menuitem', { name: 'Read again' }).click()
+    await page.getByRole('button', { name: 'Read again' }).click()
     await expect(page.getByText(/failed\. Still showing old data/).first()).toBeVisible({
       timeout: 30_000,
     })
@@ -165,14 +169,112 @@ test.describe('a read that fails', () => {
   })
 })
 
+const panel = (page: Page): Locator => page.getByRole('dialog', { name: 'Live status' })
+const sign = (page: Page, key: string): Locator => page.getByTestId('live-status').locator(`[data-sign="${key}"]`)
+
+test('a hover opens the panel full and starts no read', async ({ page }) => {
+  await servePlaces(page)
+  await page.goto('/yours')
+  await expect(sign(page, 'mini')).toContainText('92')
+  await networkQuiet(page)
+  const asked: string[] = []
+  page.on('request', (request) => asked.push(new URL(request.url()).pathname))
+  await page.getByTestId('live-status').hover()
+  await expect(panel(page)).toContainText('mini')
+  await expect(panel(page)).toContainText('92 %')
+  await expect(panel(page)).toContainText(/away \d/)
+  await expect(panel(page)).toContainText('GitHub')
+  await expect(panel(page).getByRole('link', { name: 'All limits' })).toBeVisible()
+  expect(asked.filter((path) => /^\/v1\/(places|accounts|now|at-work)\b/.test(path))).toEqual([])
+})
+
+test('the key I opens the panel, a row leads to its machine and the panel closes with the address', async ({
+  page,
+}) => {
+  await servePlaces(page)
+  await page.goto('/yours')
+  await expect(sign(page, 'mini')).toContainText('92')
+  await page.keyboard.press('i')
+  const mini = panel(page).getByRole('link', { name: 'mini', exact: true })
+  await mini.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Open machine' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  // the whole row opens its page, the drawn hours too
+  const row = panel(page)
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: 'mini', exact: true }) })
+  const box = await row.boundingBox()
+  await page.mouse.click((box?.x ?? 0) + 130, (box?.y ?? 0) + (box?.height ?? 0) / 2)
+  await expect(page).toHaveURL(/\/limits\/machines\/mini$/)
+  await expect(panel(page)).toHaveCount(0)
+  // closed for good, not only hidden at another address
+  await page.goBack()
+  await expect(sign(page, 'mini')).toBeVisible()
+  await expect(panel(page)).toHaveCount(0)
+})
+
+test('a panel opened by hover gives an account its acts, to the mouse and to the keys', async ({ page }) => {
+  await page.goto('/yours')
+  await expect(page.getByTestId('yours-list').getByRole('link').first()).toBeVisible()
+  await networkQuiet(page)
+  await page.getByTestId('live-status').hover()
+  const account = panel(page).getByRole('region', { name: 'Subscriptions' }).getByRole('listitem').first()
+  await account.click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Open subscription' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await account.getByRole('link').focus()
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/limits\/subscriptions\?account=/)
+})
+
+test.describe('the signs', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('one late machine read turns that sign faint and leaves the dot green', async ({ page }) => {
+    const model = placesFixture()
+    await servePlaces(page, { ...model, at: new Date(Date.now() - 2 * 3_600_000).toISOString() })
+    await page.goto('/yours')
+    await expect(sign(page, 'mini')).toHaveAttribute('data-state', 'faint')
+    await expect(page.locator('[data-testid="live-status"] [data-dot]')).toHaveAttribute('data-dot', 'good')
+    await expect(chip(page)).toHaveText(/^Live \d\d:\d\d$/)
+  })
+
+  test('nothing moves as the figures arrive', async ({ page }) => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    await page.route('**/v1/places', async (route) => {
+      await promise
+      await route.fulfill({ json: placesFixture() })
+    })
+    await page.goto('/yours')
+    const mini = page.getByTestId('live-status').locator('[data-sign]').nth(-3)
+    await expect(mini).toContainText('—')
+    const before = await mini.boundingBox()
+    resolve()
+    await expect(sign(page, 'mini')).toContainText('92')
+    expect(await sign(page, 'mini').boundingBox()).toEqual(before)
+  })
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('the status keeps its dot and menu, 44 px to touch', async ({ page }) => {
+  test('the status keeps its bars and dot, reachable by touch, and opens a sheet', async ({ page }) => {
     await page.goto('/')
     const status = page.getByTestId('live-status')
     await expect(status).toBeVisible()
+    // the box stays as it looks; a finger reaches past it, as far as the frame's 40 px action slot lets it
+    const box = await status.boundingBox()
+    const x = (box?.x ?? 0) + (box?.width ?? 0) / 2
+    const y = (box?.y ?? 0) + (box?.height ?? 0) / 2
+    for (const reach of [-17, 17])
+      expect(
+        await page.evaluate(
+          `document.elementFromPoint(${x}, ${y + reach})?.closest('[data-testid="live-status"]') !== null`,
+        ),
+      ).toBe(true)
+    await expect(status.locator('[data-sign]').first()).toBeVisible()
     await status.tap()
-    await expect(page.getByRole('menuitem', { name: 'Reload the Console' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Live status' }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Reload the Console' })).toBeVisible()
   })
 })

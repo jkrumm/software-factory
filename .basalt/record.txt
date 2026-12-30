@@ -49,6 +49,10 @@ waiver basalt/router-search apps/console/src/routes/agents.$id.tsx -- `agent` is
 waiver basalt/router-search apps/console/src/routes/products.$name_.setup.tsx -- the one key of this route, no basalt-ui gap
 waiver basalt/router-search apps/console/src/routes/projects.$name.setup.tsx -- the one key of the target route, no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry; no basalt-ui gap
+waiver basalt/tw-off-law apps/console/src/components/header/dot.tsx -- Status draws a disc alone, and this sign has no word beside it while all is well; no basalt-ui gap
+waiver basalt/tw-off-law apps/console/src/components/header/dot.tsx -- the ring of a late screen, a shape Status does not draw; no basalt-ui gap
+waiver basalt/tw-off-law apps/console/src/components/header/dot.tsx -- the square of an offline screen, a shape Status does not draw; no basalt-ui gap
+waiver basalt/tw-off-law apps/console/src/components/header/status.tsx -- the panel is 460 px by the page's plan and no ladder width is; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/kit/tone.ts -- the Console's one map from a tone to its text colour, for words no Status, Badge or Num draws; no basalt-ui gap

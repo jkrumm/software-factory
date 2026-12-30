@@ -1,7 +1,7 @@
 import type { AccountsView } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
 import { ShortOrder } from './short-order.tsx'
-import { cn, vars } from 'basalt-ui/core/cn'
+import { cn } from 'basalt-ui/core/cn'
 import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import type { ReactNode } from 'react'
@@ -14,6 +14,7 @@ import { resetWords } from '@/lib/strip'
 import { doneWithoutYou, offerLines, type SubscriptionRow, subscriptionRows, type Word } from '@/lib/subscriptions'
 import { useQuotaReading } from '@/queries/now'
 import { RowSteer } from './steer'
+import { WeekBar } from './week-bar'
 
 const QUIET = 'text-sm text-muted-foreground'
 const TONES: Record<Word, Tone> = {
@@ -24,38 +25,6 @@ const TONES: Record<Word, Tone> = {
   none: 'neutral',
   paused: 'warn',
   open: 'neutral',
-}
-
-/** The week of one account: used solid, the forecast at its reset outlined, a tick where even use would stand. */
-function WeekBar({ row }: { row: SubscriptionRow }) {
-  if (row.used === null) return <div aria-hidden className="h-2 rounded-full bg-muted" />
-  const dead = row.word === 'none'
-  return (
-    <div
-      data-bar
-      className="relative h-2 rounded-full bg-muted"
-      style={vars({ '--used': `${row.used}%`, '--ahead': `${row.ahead ?? 0}%`, '--even': `${row.even ?? 0}%` })}
-    >
-      <span className="sr-only">
-        {[
-          row.ahead === null ? null : `${row.ahead} % at the reset`,
-          row.even === null ? null : `even use is at ${row.even} %`,
-        ]
-          .filter((part) => part !== null)
-          .join(', ')}
-      </span>
-      {row.ahead === null ? null : (
-        <span className="absolute inset-y-0 left-0 w-(--ahead) rounded-full border border-muted-foreground" />
-      )}
-      <span
-        className={cn(
-          'absolute inset-y-0 left-0 w-(--used) rounded-full',
-          dead ? 'bg-muted-foreground' : 'bg-foreground',
-        )}
-      />
-      {row.even === null ? null : <span className="absolute -inset-y-1 left-(--even) w-0.5 bg-primary" />}
-    </div>
-  )
 }
 
 /** What the outline and the tick of a week bar are, for a reader with no pointer to ask them; only what some bar draws. */

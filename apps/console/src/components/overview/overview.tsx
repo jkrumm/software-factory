@@ -10,7 +10,6 @@ import { CureLine } from '@/components/overview/cure-line'
 import { FaultCards, WentWrong } from '@/components/overview/faults'
 import { useHours } from '@/components/overview/hours'
 import { StretchColumn } from '@/components/overview/stretch'
-import { Loads } from '@/components/overview/loads'
 import { StuckLine } from '@/components/overview/stuck'
 import { RoomHead } from '@/components/overview/rooms'
 import { Sentence } from '@/components/overview/sentence'
@@ -31,7 +30,6 @@ import {
   useCureReading,
   useFaultReadings,
   useLimitsReading,
-  useLoadReadings,
   useLookAtReading,
   useNowReadings,
   usePlansReading,
@@ -48,7 +46,7 @@ const CHANGES_DAYS = { '24h': 2, '7d': 8, '14d': 15, '30d': 32 } as const satisf
 
 /**
  * The first screen (`docs/design/overview.md`): the verdict, what is broken, what is his beside what is worth a look, the
- * one stuck change and the load of the machines, the belt, the clock. A stretch of hours shows its figures in place of
+ * one stuck change, the belt, the clock. A stretch of hours shows its figures in place of
  * what is only known of now. Every part reads and grows old on its own.
  */
 export function Overview() {
@@ -57,7 +55,6 @@ export function Overview() {
   // the read behind what is on the screen, as a chip carries it
   const readArgs = hours ? ['--from', hours.from, '--to', hours.to] : ['--window', window]
   const { now, belt, stuck, note } = useNowReadings(window, hours)
-  const loads = useLoadReadings()
   const limits = useLimitsReading(bandHoursOf(window))
   const changes = useChangesReading(CHANGES_DAYS[window])
   const yours = useYoursReading()
@@ -88,7 +85,7 @@ export function Overview() {
       </Page>
     )
 
-  // what is only known of now (his, the stuck change, the stations, the loads) would read as figures of past hours
+  // what is only known of now (his, the stuck change, the stations) would read as figures of past hours
   const his = hours ? null : (
     <div
       data-testid="overview-his"
@@ -110,7 +107,6 @@ export function Overview() {
         {/* under the stations: over them these two pushed the belt off a small desk's first screen */}
         <CureLine reading={cure} />
       </div>
-      <Loads loads={loads} />
     </>
   )
   // beside a chat its own box stands at the left: no second one. Writing is of any hour: the box stays

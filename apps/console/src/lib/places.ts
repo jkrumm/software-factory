@@ -3,7 +3,7 @@ import { format } from './format.ts'
 import type { Load } from './now.ts'
 import { timeWords } from './sealed.ts'
 
-// The Machines room's words and figures as pure functions over `GET /v1/places`; the Overview's meters read the same.
+// The Machines room's words and figures as pure functions over `GET /v1/places`; the header's status reads the same.
 
 /** A meter ends a quarter past the limit, so the limit is a tick on the track and what is over it shows. */
 export const METER_END = 1.25
@@ -24,7 +24,7 @@ export const ageWords = (ms: number): string =>
 const UNIT: Record<Place['unit'], string> = { load: 'load', jobs: 'jobs', reads: 'reads this hour' }
 
 export interface PlaceLoad extends Load {
-  /** the share as the machine's room draws it: the same words in the Overview and here */
+  /** the share as the machine's room draws it: the same words in the room and in the status */
   full: boolean
 }
 
@@ -42,15 +42,6 @@ function placeLoad(place: Place, now: number): PlaceLoad {
     return { ...base, share: null, words: place.key === 'github-reads' ? 'not read this hour' : 'not counted' }
   const share = used / limit
   return { ...base, share, words: share > 1 ? `${percent(share)}, over` : percent(share) }
-}
-
-/** The Overview's line: the mini, the MacBook, the other machines, then GitHub's reads. */
-export function overviewLoads(model: PlacesModel, now: number): Load[] {
-  const rank = (p: Place) => (p.key === 'mini' ? 0 : p.name === 'MacBook' ? 1 : p.kind === 'machine' ? 2 : 3)
-  return model.places
-    .filter((p) => p.kind === 'machine' || p.key === 'github-reads')
-    .toSorted((a, b) => rank(a) - rank(b))
-    .map((p) => placeLoad(p.key === 'github-reads' ? { ...p, name: 'GitHub' } : p, now))
 }
 
 const STATE_ORDER: Record<Place['state'], number> = { full: 0, room: 1, unread: 2, off: 3 }

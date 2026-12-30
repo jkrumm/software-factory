@@ -137,7 +137,7 @@ test('an update that cannot be applied for two minutes is said in the status, an
       .toBe(1)
     expect(await buildOf(page)).toBe(before)
     await page.getByTestId('live-status').click()
-    await page.getByRole('menuitem', { name: 'Update now' }).click()
+    await page.getByRole('button', { name: 'Update now' }).click()
     await expect.poll(() => buildOf(page), { timeout: patient(30_000) }).toBe(after)
     await expect(page.getByTestId('live-new-version')).toHaveCount(0)
   } finally {
