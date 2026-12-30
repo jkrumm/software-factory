@@ -18,7 +18,7 @@ import {
 } from '@/lib/api'
 import { fed, streamFed } from '@/lib/live'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
-import { mergeThread } from '@/lib/talk'
+import { mergeThread, placeStore } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
 import { SEARCH_MIN, useRested } from './library.ts'
 
@@ -33,11 +33,19 @@ export const threadTiersQuery = liveQuery(
   fed(60_000),
 )
 
-/** The newest messages, put into what is held: the older ones he scrolled up to stay. */
+/**
+ * The newest messages, put into what is held: the older ones he scrolled up to stay. Where the message he was reading is
+ * older than that (a chat dropped from memory, a reload, a page of new ones since), the pages back to it are read too.
+ */
 async function readThread(client: QueryClient, thread: number, signal: AbortSignal): Promise<ThreadView> {
   const page = await fetchThreadPage(thread, undefined, signal)
   const held = client.getQueryData<ThreadView>(threadKey(thread))
-  return held ? mergeThread(held, page) : page
+  let view = held ? mergeThread(held, page) : page
+  const reading = placeStore(thread).get()?.n ?? Number.POSITIVE_INFINITY
+  while (view.more && (view.messages[0]?.n ?? 0) > reading) {
+    view = mergeThread(view, await fetchThreadPage(thread, view.messages[0]?.n, signal), true)
+  }
+  return view
 }
 
 /** Reads the pages before what is held until message `n` is in it, and gives what is held then. */

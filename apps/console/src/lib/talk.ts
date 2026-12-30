@@ -119,9 +119,33 @@ export const pointStore = (thread: number, sha: string) =>
 export const placeStore = (thread: number) =>
   persisted(`talk:place:${thread}`, {
     version: 1,
-    initial: null as { id: string; offset: number } | null,
-    schema: z.object({ id: z.string(), offset: z.number() }).nullable(),
+    initial: null as KeptPlace | null,
+    schema: z.object({ id: z.string(), offset: z.number(), n: z.number().optional() }).nullable(),
   })
+
+/** Where he reads a chat, and the number of the message there or before it: what a read has to reach back to. */
+export type KeptPlace = { id: string; offset: number; n?: number | undefined }
+
+const messageOf = (item: TalkItem | undefined): number | undefined =>
+  item?.kind === 'message' ? item.message.n : item?.kind === 'comments' ? item.messages[0]?.n : undefined
+
+/**
+ * The place as it is kept: with the number of its line's message, or of the nearest one before it. A line above every
+ * message held takes one less than the first after it: the read back then goes one page further, to where the line stands.
+ */
+export function placeIn(items: readonly TalkItem[], place: { id: string; offset: number } | null): KeptPlace | null {
+  if (!place) return null
+  const at = items.findIndex((item) => item.id === place.id)
+  if (at < 0) return place
+  const before = items.slice(0, at + 1).map(messageOf)
+  const n = before.findLast((one) => one !== undefined)
+  if (n !== undefined) return { ...place, n }
+  const after = items
+    .slice(at + 1)
+    .map(messageOf)
+    .find((one) => one !== undefined)
+  return after === undefined ? place : { ...place, n: after - 1 }
+}
 
 /** A refusal of a send that the same send again would get too; null for a failure that passes. */
 export function refusalOf(error: unknown): string | null {
@@ -690,7 +714,9 @@ export function talkItems(
     .filter((m) => !under(m))
     .map((message) => ({
       id: message.id,
-      from: message.state === null ? 'assistant' : 'user',
+      // the talk goes to an appended message of the `user`: that is a send from this page, which stands here as pending
+      // first. A stored one is history, also his own, and moves nothing he reads
+      from: 'assistant',
       at: orderOf(message),
       kind: 'message',
       message,
