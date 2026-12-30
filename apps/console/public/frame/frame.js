@@ -482,6 +482,35 @@ hr { border-color: var(--fd-border) !important; }
     )
   }
 
+  /**
+   * The page's idle clock (an update reload waits for 30 minutes without input, src/lib/update.ts) cannot see in here:
+   * say that a hand is on the artifact, at most every 10 seconds, and every minute while a picture is open.
+   */
+  function reportInput() {
+    let told = 0
+    let pointer = null
+    const tell = () => {
+      if (Date.now() - told < 10000) return
+      told = Date.now()
+      parent.postMessage({ type: 'factory.input' }, '*')
+    }
+    const options = { capture: true, passive: true }
+    for (const type of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart'])
+      window.addEventListener(type, tell, options)
+    window.addEventListener(
+      'pointermove',
+      (event) => {
+        const at = `${event.screenX},${event.screenY}`
+        if (pointer !== null && at !== pointer) tell()
+        pointer = at
+      },
+      options,
+    )
+    setInterval(() => {
+      if (document.querySelector('dialog[open]')) tell()
+    }, 60000)
+  }
+
   function render(data) {
     const script = (name) => `<script src="/frame/${name}.js"></script>`
     document.open()
@@ -515,6 +544,7 @@ hr { border-color: var(--fd-border) !important; }
     document.addEventListener('load', scheduleMedia, true)
     window.addEventListener('resize', scheduleMedia)
     keepPlace(data.top)
+    reportInput()
     // document.open() dropped this listener too
     window.addEventListener('message', (next) => {
       if (next.source !== parent) return

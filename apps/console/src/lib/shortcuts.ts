@@ -24,8 +24,12 @@ export function stepChoice<T>(choices: readonly T[], value: T, step: 1 | -1): T 
 /** Another popup (a popover, a menu, a dialog, a comment's card from below) is open: Escape is its. */
 const OTHER_POPUP = '[role="dialog"][data-open], [role="menu"], [role="listbox"], dialog[data-mark-sheet][open]'
 
+/** Whether an element the selector names is on screen. */
+export const anyShown = (selector: string): boolean =>
+  [...document.querySelectorAll(selector)].some((el) => el.checkVisibility())
+
 /** Whether one of them is on screen: basalt-ui keeps a closed list or menu in the page, as a hidden popover. */
-export const popupOpen = (): boolean => [...document.querySelectorAll(OTHER_POPUP)].some((el) => el.checkVisibility())
+export const popupOpen = (): boolean => anyShown(OTHER_POPUP)
 
 /** A field he types in: its first Escape leaves it, and no key acts. */
 export const isField = (target: EventTarget | null): target is HTMLElement =>
