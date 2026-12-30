@@ -9,7 +9,9 @@ import {
   unlessMissing,
   type Change,
   threadsMoved,
+  UNPACED,
 } from '../src/lib/policy.ts'
+import { DUE_ROOTS, PACED_ROOTS } from '../src/lib/live.ts'
 
 test('a read whose last answer was a 404 stops polling', () => {
   expect(unlessMissing(15_000, 404)).toBe(false)
@@ -25,6 +27,14 @@ test('a reload waits while a field has focus or a textarea holds a draft', () =>
   expect(safeToReload({ tagName: 'TEXTAREA', isContentEditable: false }, false)).toBe(false)
   expect(safeToReload({ tagName: 'DIV', isContentEditable: true }, false)).toBe(false)
   expect(safeToReload(null, true)).toBe(false)
+})
+
+test('every root the stream feeds has a pace or is read at once on purpose', () => {
+  const homes = (root: string) =>
+    [DUE_ROOTS.has(root), PACED_ROOTS.has(root), UNPACED.has(root), root === 'at-work'].filter(Boolean).length
+  // a root in none is read at every change: give it a pace in PACE_MS or a line in UNPACED
+  expect(STREAM_ROOTS.filter((root) => homes(root) !== 1)).toEqual([])
+  expect([...UNPACED].filter((root) => !STREAM_ROOTS.includes(root))).toEqual([])
 })
 
 describe('affected', () => {

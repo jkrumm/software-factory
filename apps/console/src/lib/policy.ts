@@ -20,6 +20,7 @@ export const URGENT_SPACING_MS = 7_000
 /** The reads a change does not move by station, and how often each is read at most. */
 export const PACE_MS: Readonly<Record<string, number>> = {
   needs: LIST_MS,
+  queue: LIST_MS,
   yours: LIST_MS,
   settled: LIST_MS,
   'look-at': LIST_MS,
@@ -95,6 +96,51 @@ export type KeyPredicate = (key: Key) => boolean
 
 /** Slower-moving figures over windows of history: they refetch on the longer debounce. */
 export const AGGREGATE_ROOTS = ['kpis', 'friction', 'agents', 'flow-trend', 'project-hygiene']
+/** The roots a change reads at once, on purpose. A root with no pace in `live.ts` must stand here. */
+export const UNPACED: ReadonlySet<string> = new Set([
+  // one thing he has open: its page shows the change that moved it
+  'issue',
+  'decision',
+  'artifact',
+  'artifact-plans',
+  'chat',
+  'spans',
+  'way',
+  'ship-went',
+  'fix-follow',
+  // lists and figures of one page or panel, read only while that is open
+  'flow',
+  'chain',
+  'left',
+  'flow-list',
+  'standing-agent',
+  'team',
+  'shipped',
+  'errands',
+  'marks',
+  'library',
+  'issue-cards',
+  'artifact-list',
+  'artifact-collections',
+  'project-index',
+  'project-page',
+  'project-plan',
+  'products-live',
+  'impact-finders',
+  'insights',
+  'decision-results',
+  // the host's and the accounts' readings, which change once a minute or less
+  'host',
+  'macbook-mode',
+  'machines',
+  'machine-use',
+  'accounts',
+  'thread-tiers',
+  // the slow tier: the binding debounces these longer
+  'capacity-loop',
+  ...AGGREGATE_ROOTS,
+])
+
 /** What `needs`, `flow`, `chain` and `pulse` read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */
 const LISTED_KINDS = new Set(['issue', 'decision', 'artifact', 'errand', 'signal'])
 
