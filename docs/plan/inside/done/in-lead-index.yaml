@@ -2,6 +2,8 @@ title: "An agent's list of commands holds only those it uses"
 repo: software-factory
 lane: spine
 prio: 8
+issue: 13075
+outcome: done
 facts:
   why: |-
     Every brief carries a list of 38 commands, 3,998 of the 4,000 bytes it may take. Eight of them are used by under 1 % of the leads and no standing order names them. They leave no room for the flags a ship needs, which 45 % of shipping leads look up first.
