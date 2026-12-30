@@ -1,4 +1,4 @@
-import { Link, linkOptions, useNavigate } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { RowList, type RowListItem, type RowListGroup } from 'basalt-ui/cards'
 import { Lines } from 'basalt-ui/charts'
@@ -54,22 +54,16 @@ const LIST = STATIONS.filter((station) => station !== 'cannot')
 /** The head a row stands under. */
 const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.station)
 
-interface Matters {
-  link: (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
-  open: (id: string) => void
-}
+type MatterLink = (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
 
 /** A matter opens over the page; a phone has no room for that and goes to its own page. */
 function useRowOf(): (item: WorkItem, side: boolean) => RowListItem {
   const phone = usePhone()
-  const navigate = useNavigate()
-  const link = (id: string) => (phone ? pageLink(id) : drawerLink(id))
-  const matters: Matters = { link, open: (id) => void navigate(link(id) as never) }
-  return (item, side) => rowOf(item, side, matters)
+  return (item, side) => rowOf(item, side, (id) => (phone ? pageLink(id) : drawerLink(id)))
 }
 
 /** `side`: a row of the narrow column, which holds no sentence and no seat. */
-function rowOf(item: WorkItem, side: boolean, matters: Matters): RowListItem {
+function rowOf(item: WorkItem, side: boolean, matterLink: MatterLink): RowListItem {
   const { number, matter, here, usual } = item
   const stuck = item.stuck === true
   const station = placeOf(item)
@@ -86,21 +80,12 @@ function rowOf(item: WorkItem, side: boolean, matters: Matters): RowListItem {
       ...(stuck ? { tone: 'warn' as const } : item.station === 'asks' ? { tone: 'info' as const } : {}),
     },
     ...(number === null ? {} : { change: String(number) }),
-    // a row's link is its change, so a right click gives the change's acts; a press on a row that asks him opens the matter
+    // a change's row leads to its change, whose panel says what it asks; only a matter of no change leads to itself
     href: navTarget(
       number === null
-        ? matters.link(matter as string)
+        ? matterLink(matter as string)
         : linkOptions({ to: '/issues/$id', params: { id: String(number) } }),
     ),
-    ...(matter === null || number === null
-      ? {}
-      : {
-          onClick: (event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey) return
-            event.preventDefault()
-            matters.open(matter)
-          },
-        }),
     ...(here === null || usual === null
       ? {}
       : {

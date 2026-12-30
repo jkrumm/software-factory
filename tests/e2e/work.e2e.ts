@@ -119,7 +119,7 @@ for (const [where, part, canStart] of [
   })
 }
 
-test('a change that asks him stands once: a press opens its matter, a right click gives the change its acts', async ({
+test('a change that asks him stands once: a press opens the change, a right click gives its acts', async ({
   page,
   apiUrl,
 }) => {
@@ -141,7 +141,7 @@ test('a change that asks him stands once: a press opens its matter, a right clic
   await expect(item(page, 'Drop it').first()).toBeVisible()
   await page.keyboard.press('Escape')
   await title.click()
-  await expect(page).toHaveURL(/[?&]yours=/)
+  await expect(page).toHaveURL(new RegExp(`peek=issues(%2F|/)${real.id}$`))
   await expect(page.locator('[data-slot="peek"]')).toBeVisible()
 })
 
