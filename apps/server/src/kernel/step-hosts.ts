@@ -145,6 +145,9 @@ export const LEGACY_HOST = 'vps'
 /** The VPS is about 1.7 times slower per step (basalt-ui unit, 701 s against the mini's 412 s p50, 2026-11-17). */
 export const DEFAULT_SLOWDOWN = 1.7
 
+/** How long a lead host may be silent before its attempts end, unless its entry says otherwise. */
+export const DEFAULT_SILENCE_MINUTES = 20
+
 /** Names a host may not take: the mini's, and the reasons a placement on the mini is stored with. */
 export const RESERVED_HOST_NAMES: readonly string[] = [MINI, 'free', 'no_room', 'not_sooner', 'held', 'stays', 'back']
 

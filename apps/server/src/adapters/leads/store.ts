@@ -10,6 +10,7 @@ import {
   type Finalization,
   type FinalizeStep,
   type LeadAttempt,
+  type RemoteAttempt,
   type LeadStore,
 } from '../../domains/leads/ports.ts'
 import { INCIDENT_GAP_MS } from '../../domains/leads/apierror.ts'
@@ -38,6 +39,7 @@ const AttemptRow = z.object({
   tier: z.enum(TIERS).nullable(),
   effort: z.enum(EFFORTS).nullable(),
   program: z.string().nullable(),
+  outlived_at: z.date().nullable(),
 })
 
 const RemoteRow = z.object({
@@ -47,6 +49,17 @@ const RemoteRow = z.object({
   repo: z.string(),
   branch: z.string(),
 })
+
+const remoteOf = (raw: unknown): RemoteAttempt => {
+  const row = RemoteRow.parse(raw)
+  return {
+    issueId: row.issue_id as IssueId,
+    attempt: row.attempt,
+    host: row.host,
+    repo: row.repo,
+    branch: row.branch,
+  }
+}
 
 const FiledReportRow = z.object({
   id: z.string(),
@@ -75,6 +88,7 @@ const attemptOf = (raw: unknown): LeadAttempt => {
     dormantAt: row.dormant_at,
     reviveTries: row.revive_tries,
     program: row.program,
+    outlivedAt: row.outlived_at,
     seat: row.tier && row.effort ? { tier: row.tier, effort: row.effort } : null,
   }
 }
@@ -320,16 +334,22 @@ export function postgresLeadStore(tx: SQL): LeadStore {
           SELECT 1 FROM factory.lead_finalizations f
           WHERE f.issue_id = a.issue_id AND f.attempt = a.attempt AND f.terminals_at IS NOT NULL)
         ORDER BY a.issue_id, a.attempt`
-      return rows.map((raw) => {
-        const row = RemoteRow.parse(raw)
-        return {
-          issueId: row.issue_id as IssueId,
-          attempt: row.attempt,
-          host: row.host,
-          repo: row.repo,
-          branch: row.branch,
-        }
-      })
+      return rows.map(remoteOf)
+    },
+
+    async outlived() {
+      const rows: unknown[] = await tx`
+        SELECT a.issue_id, a.attempt, a.host, a.branch, i.repo
+        FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
+        WHERE a.outlived_at IS NOT NULL AND a.host IS NOT NULL AND EXISTS (
+          SELECT 1 FROM factory.lead_finalizations f
+          WHERE f.issue_id = a.issue_id AND f.attempt = a.attempt AND f.done_at IS NOT NULL)
+        ORDER BY a.issue_id, a.attempt`
+      return rows.map(remoteOf)
+    },
+
+    async markOutlived(issue, attempt, at) {
+      await tx`UPDATE factory.lead_attempts SET outlived_at = ${at} WHERE issue_id = ${issue} AND attempt = ${attempt}`
     },
 
     async orphaned() {

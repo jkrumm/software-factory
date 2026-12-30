@@ -5,7 +5,12 @@ import * as z from 'zod'
 import { LEAD_PACE_STARTS } from '../domains/capacity/admission.ts'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 import { DEFAULT_CI_CAP_JOBS } from '../kernel/hosted-ci.ts'
-import { DEFAULT_SLOWDOWN, RESERVED_HOST_NAMES, type StepHostConfig } from '../kernel/step-hosts.ts'
+import {
+  DEFAULT_SILENCE_MINUTES,
+  DEFAULT_SLOWDOWN,
+  RESERVED_HOST_NAMES,
+  type StepHostConfig,
+} from '../kernel/step-hosts.ts'
 import {
   DEFAULT_LOAD_PER_CORE,
   loadCeilingOf,
@@ -105,7 +110,7 @@ const Leads = z.strictObject({
   projects: z.array(z.string().min(1)),
   accounts: z.array(z.string().min(1)),
   seats: z.array(RoleName).optional(),
-  silenceMinutes: z.number().int().min(1).max(1440).default(20),
+  silenceMinutes: z.number().int().min(1).max(1440).default(DEFAULT_SILENCE_MINUTES),
 })
 
 const StepHosts = z

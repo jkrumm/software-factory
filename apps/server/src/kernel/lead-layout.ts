@@ -65,6 +65,8 @@ export const LEAD_ACCOUNT_ENV = 'CLAUDE_CONFIG_DIR'
 export const LEAD_ACCOUNT_ID_ENV = 'FACTORY_LEAD_ACCOUNT'
 
 export const leadSaveRef = (key: string): string => `refs/factory/saves/${key}`
+/** In the mini's repo: the save a silent host came back with after its attempt had ended. */
+export const leadLateRef = (key: string): string => `refs/factory/late/${key}`
 /** Under the data directory: the mini's copy of each remote attempt's transcripts, a folder per attempt. */
 export const REMOTE_TRANSCRIPTS_DIR = 'remote-transcripts'
 

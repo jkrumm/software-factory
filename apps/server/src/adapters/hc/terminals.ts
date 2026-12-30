@@ -613,10 +613,10 @@ export class HcTerminals implements Terminals {
     }
   }
 
-  async close(key: string): Promise<Result<void>> {
+  async close(key: string, on?: string): Promise<Result<void>> {
     const budget = this.budget()
     try {
-      const host = (await this.placed()).get(key)
+      const host = on ?? (await this.placed()).get(key)
       if (host !== undefined) {
         const removed = await this.removeContainer(host, key)
         if (!removed.ok) return removed

@@ -250,6 +250,13 @@ closing take the same calls (`adapters/hc/terminals.ts`, option `hosts`; the mac
 walled on a host with no open account while another place has one. `to_mini`, and the third `host_lost`, pin the Issue to the mini
 (column `pinned`, a placement filter). A wait that holds a question or a time, and a shipped Issue, take no move.
 
+A lead host whose link is cut keeps its leads until it has been silent past its allowance; then their attempts end and
+are taken up again elsewhere. While the link is down, no pass touches them and notes to them wait. The allowance is the
+host entry's `silenceMinutes` (default 20); minutes with the mini offline do not count, and a server restart resets the
+count. Past the allowance, each attempt ends with `host_lost` unless its land or deploy is running
+(`app/leads-silence.ts`); finalizing it asks the host nothing. When the host returns, a save the mini lacks is kept as
+`refs/factory/late/<issue>-<attempt>` and named in a note on the Issue; then the old terminal and container are removed.
+
 The attempt after a `moved_host`, `lead_gone` or `moved_up` goes on from the newest earlier attempt that left a save ref or commits
 beyond the base (`Worktrees.savedWork`); its brief says from where and why. A save is `refs/factory/saves/<issue>-<attempt>` in the
 mini's repo, one commit of the uncommitted and untracked files on the branch's tip. The new branch starts at the old tip with the

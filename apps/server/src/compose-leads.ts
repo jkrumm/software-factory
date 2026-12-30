@@ -47,6 +47,7 @@ import { leadLive, sessionScreen } from './app/lead-live.ts'
 import { apiErrorMemory, apiErrorPorts } from './app/leads-api-errors.ts'
 import { archiveTidyMemory, worktreeSweepMemory } from './app/leads-sweep.ts'
 import { leadPorts, leadTick } from './app/leads-tick.ts'
+import { hostSilence } from './app/leads-silence.ts'
 import { handOverLanding } from './app/landing-handover.ts'
 import { blockIssue, closeIssue, deferIssue, toMiniIssue } from './app/leads-verbs.ts'
 import type { EffectPorts } from './domains/work/ports.ts'
@@ -54,7 +55,7 @@ import { typePacer } from './app/type-pace.ts'
 import { defaultLiveDir } from '@software-factory/contract/spool'
 import type { Clock } from './kernel/clock.ts'
 import { freshFor } from './kernel/fresh-for.ts'
-import type { StepHostConfig } from './kernel/step-hosts.ts'
+import { DEFAULT_SILENCE_MINUTES, type StepHostConfig } from './kernel/step-hosts.ts'
 import type { HostLinks } from './kernel/host-link.ts'
 import { reportLine } from './kernel/telemetry.ts'
 import { issueCosts } from './read/issue-costs.ts'
@@ -295,6 +296,7 @@ export function composeLeads(input: {
         },
       }),
   })
+  const online = linewatchOnline({ url: LINEWATCH_STATUS_URL })
   const deps: LeadDeps = {
     uow: input.uow,
     clock: input.clock,
@@ -343,6 +345,12 @@ export function composeLeads(input: {
       ],
     }),
     saves: checkouts,
+    silence: hostSilence({
+      links,
+      silenceMinutesOf: (name) => leadHost(name)?.leads?.silenceMinutes ?? DEFAULT_SILENCE_MINUTES,
+      online,
+      requestRuns: (issue, attempt) => requests.runs(issue, attempt, 'branch'),
+    }),
     transcriptMirror,
     programTraits: (id) => programs.find((program) => program.id === id),
     programBrief: (id, input) => programs.find((program) => program.id === id)?.brief?.(input) ?? null,
@@ -369,7 +377,7 @@ export function composeLeads(input: {
       staggerMs: s.resumeStaggerMs,
       detectAfterMs: s.apiErrorDetectMs,
       probeEveryMs: s.apiErrorProbeMs,
-      online: linewatchOnline({ url: LINEWATCH_STATUS_URL }),
+      online,
     }),
   }
   const ports: EffectPorts = { ...leadPorts(deps), start_watch: input.startWatch }

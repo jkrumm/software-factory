@@ -40,6 +40,7 @@ import type { SessionEvents } from './session-events.ts'
 import type { ThreadHooks } from './thread-hooks.ts'
 import type { DeferStores } from './planning-chain.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
+import type { HostSilence } from './leads-silence.ts'
 
 /** The stores the leads' use cases use in one transaction: the Issue's events, the lead's own tables, and (read only) what the Issue shipped. */
 export type LeadsUow = UnitOfWork<DeferStores & { leads: LeadStore; quality: QualityStore; intake: AlertFiled }>
@@ -48,6 +49,8 @@ export type LeadsUow = UnitOfWork<DeferStores & { leads: LeadStore; quality: Qua
 export interface LeadDeps {
   /** what remote leads leave at their turn ends; unset, nothing is collected */
   saves?: LeadSaves
+  /** what a silent lead host's attempts are ended by (`app/leads-silence.ts`); without it none is */
+  silence?: HostSilence
   /** where the mini keeps their transcripts (`<data dir>/remote-transcripts`) */
   transcriptMirror?: string
   /** takes a hook line of a team member's session (`team-hooks.ts`); absent: it is dropped */

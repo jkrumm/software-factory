@@ -33,6 +33,7 @@ export let host: string
 export let repo: string
 export let statePath: string
 let down = false
+let downSince = new Date(0)
 /** what the server's links hold now: a restart starts with none */
 export let forwards = new Map<string, { remote: string; local: string }>()
 export let deps: LeadDeps
@@ -57,7 +58,7 @@ export const onHost = (path: string) => join(host, 'factory-leads', path)
 export const container = (key: string) => join(host, 'containers', `factory-lead-${key}`)
 
 const link: HostLink = {
-  state: () => ({ up: !down, since: new Date(0) }),
+  state: () => ({ up: !down, since: downSince }),
   run: async (argv) => {
     if (down) return err(portError('gone', 'the link is down'))
     const env = { ...process.env, ...GIT, HOME: host, PATH: `${join(base, 'hostbin')}:${process.env.PATH}` }
@@ -80,7 +81,7 @@ const link: HostLink = {
     return ok(undefined)
   },
 }
-const links = (name: string) => (name === 'vps' ? link : null)
+export const links = (name: string) => (name === 'vps' ? link : null)
 const target = (name: string) => (name === 'vps' ? 'lead@vps' : null)
 
 /** The server's side, as one start of it makes it. */
@@ -219,6 +220,7 @@ export async function bootRemoteWorld(): Promise<void> {
 }
 export function setDown(value: boolean): void {
   down = value
+  downSince = value ? w.clock.now() : new Date(0)
 }
 
 export async function stopRemoteWorld(): Promise<void> {
