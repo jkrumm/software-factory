@@ -32,7 +32,8 @@ export const NOW_WORDS = {
   pausedByYou: { word: 'paused by you', sentence: 'He paused it or put it off: it never counts as waiting for him.' },
   stuck: {
     word: 'stuck',
-    sentence: 'Longer at its station than nine in ten finished changes ever stayed there, and over ten minutes.',
+    sentence:
+      'Nothing has moved: no command runs and its agent wrote nothing for longer than nine in ten changes stay at its station, and over ten minutes.',
   },
   asksYou: { word: 'asks you', sentence: 'It waits for his answer or his hands.' },
 } as const satisfies Record<string, { word: string; sentence: string }>

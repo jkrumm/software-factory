@@ -38,8 +38,8 @@ const AtWorkAgent = z.object({
   /** the median minutes one visit to this station took in the finished changes of seven days; null under ten visits */
   usualMinutes: z.number().nullable(),
   /**
-   * `long`, and at building also silent: no turn, step or sentence of its agent for as long again. Time building alone is
-   * no sign that nothing moves, as one stay holds many checks' worth of work
+   * nothing has moved: `long`, and no command of its runs and no turn, step or sentence of its agent came for as long
+   * again. Time at a station alone is no sign of that
    */
   stuck: z.boolean(),
   /** longer here than nine of ten finished changes' longest stay there in seven days, and over ten minutes (absent from an older server) */

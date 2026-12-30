@@ -173,7 +173,7 @@ describe('at work', () => {
     expect(of('issue_6')).toMatchObject({ usualMinutes: null, stuck: false })
   })
 
-  test('a long build is stuck only once its agent is silent as long, another station by its time alone', async () => {
+  test('a change is stuck only once its agent is silent as long as it takes to be long there', async () => {
     const of = async (heard: Date | null) =>
       AtWork.parse(
         await readAtWork(sql, {
@@ -191,14 +191,30 @@ describe('at work', () => {
     await sql`DELETE FROM factory.session_story_cursors WHERE session = 'lead-1-1'`
   })
 
-  test('five one-minute checks with nothing between are one visit: what it worked and waited there stand apart', async () => {
+  test('a change whose agent left a command running is long there, never stuck', async () => {
+    // a turn that ended by itself stands at landing
+    for (let i = 1; i <= 10; i++) await finished(970 + i, { landing: [60] })
+    const of = async (background: boolean) => {
+      await sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+        VALUES ('hk_bg', 'lead-1', 'issue_1', 1, 'turn_ended', ${ago(50)}, ${ago(50)},
+          ${JSON.stringify({ backgroundTasks: background })}::text::jsonb)`
+      const { agents } = await read(jam)
+      await sql`DELETE FROM factory.lead_hook_events WHERE key = 'hk_bg'`
+      return agents.find((a) => a.issue === 'issue_1')
+    }
+    expect(await of(true)).toMatchObject({ station: 'landing', long: true, stuck: false })
+    expect(await of(false)).toMatchObject({ station: 'landing', long: true, stuck: true })
+    await sql`DELETE FROM factory.way_time WHERE issue_id LIKE 'issue_97%' OR issue_id = 'issue_980'`
+  })
+
+  test('five one-minute checks with nothing between are one visit, and one still running is never stuck', async () => {
     const { agents } = await read(jam)
     expect(agents.find((a) => a.issue === 'issue_14')).toMatchObject({
       station: 'checking',
       hereMinutes: 51,
       workedMinutes: 5,
       waitedMinutes: 46,
-      stuck: true,
+      stuck: false,
     })
   })
 
