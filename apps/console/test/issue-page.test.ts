@@ -6,11 +6,6 @@ import {
   cacheShare,
   chainAround,
   checkPassed,
-  checkpointTally,
-  kindOf,
-  lozengeStateOf,
-  descriptions,
-  headerSummary,
   milestones,
   optionChips,
   regressionCount,
@@ -21,12 +16,6 @@ import {
   milestoneActivity,
   milestoneLines,
   workedWords,
-  TAB_KEYS,
-  defaultTab,
-  tabOrder,
-  TAB_LABEL,
-  tabCounts,
-  tabOf,
   dollars,
   tokensCounted,
   toolCallsCounted,
@@ -109,43 +98,6 @@ const node = (id: string, title: string): ChainNode => ({
 
 // local-time dates so the clock words are the same in any zone
 const at = (day: number, h: number, m: number, s = 0) => new Date(2026, 10, day, h, m, s)
-
-test('the tabs read Its way, Overview, History, Evidence and Asks, and the old values still name them', () => {
-  expect(TAB_KEYS.map((key) => TAB_LABEL[key])).toEqual(['Its way', 'Overview', 'History', 'Evidence', 'Asks'])
-  expect(tabOf('activity')).toBe('activity')
-  expect(tabOf('checkpoints')).toBe('checkpoints')
-})
-
-test('a tab value is one of the five, else none', () => {
-  expect(TAB_KEYS.map(tabOf)).toEqual([...TAB_KEYS])
-  expect(tabOf('nope')).toBeUndefined()
-  expect(tabOf(undefined)).toBeUndefined()
-  expect(tabOf(3)).toBeUndefined()
-  expect(Object.keys(TAB_LABEL)).toEqual([...TAB_KEYS])
-})
-
-test('a closed Issue shows a known outcome, otherwise Closed; an open one the count it stands in', () => {
-  expect(lozengeStateOf({ state: 'closed', outcome: 'done', stands: null })).toBe('done')
-  expect(lozengeStateOf({ state: 'closed', outcome: 'healed', stands: null })).toBe('healed')
-  expect(lozengeStateOf({ state: 'closed', outcome: 'weird', stands: null })).toBe('closed')
-  expect(lozengeStateOf({ state: 'closed', outcome: null, stands: null })).toBe('closed')
-  expect(lozengeStateOf({ state: 'working', outcome: 'done', stands: { count: 'inWork', reason: 'running' } })).toBe(
-    'running',
-  )
-  expect(lozengeStateOf({ state: 'waiting', outcome: null, stands: { count: 'inWork', reason: 'on you' } })).toBe(
-    'inWork',
-  )
-  expect(lozengeStateOf({ state: 'queued', outcome: null, stands: { count: 'notStarted', reason: 'red line' } })).toBe(
-    'notStarted',
-  )
-})
-
-test('only the five kinds are kinds', () => {
-  expect(kindOf('bug')).toBe('bug')
-  expect(kindOf('docs')).toBe('docs')
-  expect(kindOf('epic')).toBeNull()
-  expect(kindOf(null)).toBeNull()
-})
 
 test('an empty timeline has no groups', () => {
   expect(activityGroups({ timeline: [], sessions: [], now: 0, closed: false })).toEqual([])
@@ -234,30 +186,6 @@ test('regressions count the timeline or the watches, whichever is more', () => {
   expect(regressionCount({ timeline: [], shipping: [ship({}, watch('regressed')), ship({}, watch('passed'))] })).toBe(1)
 })
 
-test('the checkpoint tally counts what waits on the owner, never an evidence Report alone', () => {
-  const evidence = { linked: false, verdict: null } as ReadIssueDetail['artifacts'][number]
-  const tally = checkpointTally({
-    asks: [{ status: 'open' }, { status: 'answered' }] as ReadIssueDetail['asks'],
-    artifacts: [evidence, { linked: true, verdict: 'looks_good' }] as ReadIssueDetail['artifacts'],
-    notes: [{}] as ReadIssueDetail['notes'],
-    atOwner: { decisions: ['a1'], questions: [], review: null },
-  })
-  expect(tally).toEqual({ decisions: 2, artifacts: 2, notes: 1, open: 1 })
-  expect(
-    checkpointTally({
-      asks: [],
-      artifacts: [evidence],
-      notes: [],
-      atOwner: { decisions: [], questions: [], review: null },
-    }).open,
-  ).toBe(0)
-  const held = { artifactId: 'c1', kind: 'concept', since: '2026-11-08T11:00:00.000Z' }
-  expect(
-    checkpointTally({ asks: [], artifacts: [], notes: [], atOwner: { decisions: [], questions: [], review: held } })
-      .open,
-  ).toBe(1)
-})
-
 test('a chain around a ref skips unknown nodes and puts open links first', () => {
   const nodes = [node('me', 'Me'), node('b1', 'Zeta'), node('b2', 'Alpha'), node('b3', 'Mid'), node('d1', 'Down')]
   const edges = [
@@ -276,26 +204,6 @@ test('a chain around a ref skips unknown nodes and puts open links first', () =>
   ])
   expect(blocks.map((l) => l.node.id)).toEqual(['d1'])
   expect(chainAround({ chain: { nodes, edges }, ref: 'nobody' })).toEqual({ blockedBy: [], blocks: [] })
-})
-
-test('tab counts: activity lines, evidence with ships, checkpoints without notes', () => {
-  expect(
-    tabCounts({
-      timeline: [line(at(9, 1, 0), 'filed', 'x')],
-      shipping: [ship()],
-      evidence: [{}, {}] as ReadIssueDetail['evidence'],
-      asks: [{ status: 'open' }] as ReadIssueDetail['asks'],
-      artifacts: [{ verdict: null }, { verdict: null }] as ReadIssueDetail['artifacts'],
-      notes: [{}, {}, {}] as ReadIssueDetail['notes'],
-      atOwner: { decisions: [], questions: [], review: null },
-    }),
-  ).toEqual({ way: null, overview: null, activity: 1, evidence: 3, checkpoints: 3 })
-})
-
-test('a closed change opens on its way and lists it first; an open one opens on the overview', () => {
-  expect([defaultTab(true), defaultTab(false)]).toEqual(['way', 'overview'])
-  expect(tabOrder(true)).toEqual(['way', 'overview', 'activity', 'evidence', 'checkpoints'])
-  expect(tabOrder(false)).toEqual(['overview', 'way', 'activity', 'evidence', 'checkpoints'])
 })
 
 test('a ship reads refused, regressed, passed, watching or shipped', () => {
@@ -418,16 +326,7 @@ test('a closed Issue has nothing to come, and one closed without a ship says how
   ])
 })
 
-test('the summary is left out where the chips or the strip say it', () => {
-  const issue = { state: 'working' as const, asks: [], atOwner: withHim() }
-  expect(headerSummary({ ...issue, summary: 'Running: a lead is on it.' })).toBeNull()
-  expect(headerSummary({ ...issue, summary: 'Cancelled.' })).toBe('Cancelled.')
-  expect(
-    headerSummary({ ...issue, summary: 'Not started.', asks: [decision()], atOwner: withHim({ decisions: ['a1'] }) }),
-  ).toBeNull()
-})
-
-test('a last ship whose watch regressed is a row, and what it is shows once', () => {
+test('a last ship whose watch regressed is a row, and a wait is said in its age', () => {
   // two ships, the later one's watch regressed: both counted, the ship row stands before the regression by date
   // local hours, as the events' own
   const clock = (hour: number, minute = 0) => new Date(2026, 10, 8, hour, minute).toISOString()
@@ -441,20 +340,6 @@ test('a last ship whose watch regressed is a row, and what it is shows once', ()
       .map((row) => row.label)
       .slice(-4),
   ).toEqual(['Lead started', 'Shipped 2×', 'Regressed', 'It ships again'])
-  const issue = {
-    state: 'working' as const,
-    asks: [],
-    atOwner: withHim(),
-    title: 'A probe',
-    short: 'A probe',
-    filedTitle: 'A probe',
-    about: 'The job fails silently.',
-  }
-  expect(descriptions({ ...issue, summary: 'Running: a lead is on it.' })).toEqual({
-    header: issue.about,
-    overview: null,
-  })
-  expect(descriptions({ ...issue, summary: 'Cancelled.' })).toEqual({ header: 'Cancelled.', overview: issue.about })
   expect(waitedWords(2 * 3_600_000)).toBe('2 h')
 })
 
@@ -474,10 +359,6 @@ test('History at rest leaves the agents steps out, with day and minute and no du
   expect(steps.map((step) => step.at)).toEqual(['9 Nov 10:00', '10 Nov 08:07'])
   expect(steps.every((step) => step.durationMs === undefined)).toBe(true)
   expect(steps.at(-1)).toMatchObject({ failed: true, detail: 'no output' })
-  expect(
-    tabCounts({ timeline, shipping: [], evidence: [], asks: [], artifacts: [], notes: [], atOwner: withHim() })
-      .activity,
-  ).toBe(2)
 })
 
 test('the fold says the work in one line, a dash for an uncounted cost', () => {

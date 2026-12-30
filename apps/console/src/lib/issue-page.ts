@@ -1,56 +1,21 @@
 import { format } from './format.ts'
-import {
-  type ChainModel,
-  type ChainNode,
-  type ReadIssueDetail,
-  ISSUE_KINDS,
-  ISSUE_OUTCOMES,
-  type IssueKind,
-  lowerFirst,
-  waitTimeWords,
-} from '@software-factory/contract'
-import type { LozengeState } from '@/components/kit/lozenge'
+import { type ChainModel, type ChainNode, type ReadIssueDetail } from '@software-factory/contract'
 import type { Tone } from '@/components/kit/tone'
 import type { Step } from '@/components/kit/step-rail'
 import { attemptOf, originWords } from './issue.ts'
-import { standingState } from './standing.ts'
-import { aboutLine, plainLine } from './plain.ts'
+import { plainLine } from './plain.ts'
 import { ageWords } from './age.ts'
 
-/** The pure data of the Issue page's tabs and charts: shapes the API's detail for the screen, adds no figure of its own. */
+/** The pure data of a change's folds and charts: shapes the API's detail for the screen, adds no figure of its own. */
 
 type Ship = ReadIssueDetail['shipping'][number]
 
-export const TAB_KEYS = ['way', 'overview', 'activity', 'evidence', 'checkpoints'] as const
+/** What an older link's `?tab=` named; the change page opens the fold that holds it. */
+const TAB_KEYS = ['way', 'overview', 'activity', 'evidence', 'checkpoints'] as const
 export type TabKey = (typeof TAB_KEYS)[number]
 
-export const TAB_LABEL: Record<TabKey, string> = {
-  way: 'Its way',
-  overview: 'Overview',
-  activity: 'History',
-  evidence: 'Evidence',
-  checkpoints: 'Asks',
-}
-
-/** The tab a URL value names; anything unknown or missing is none, and the page takes the one of its state. */
+/** The tab a URL value names; anything unknown or missing is none. */
 export const tabOf = (value: unknown): TabKey | undefined => TAB_KEYS.find((key) => key === value)
-
-/** The bare address of a change: its way once it is closed, else the overview. */
-export const defaultTab = (closed: boolean): TabKey => (closed ? 'way' : 'overview')
-
-/** The tabs in the order the page offers them: its way first for a closed change, second for an open one. */
-export const tabOrder = (closed: boolean): readonly TabKey[] =>
-  closed ? TAB_KEYS : ['overview', 'way', ...TAB_KEYS.filter((key) => key !== 'way' && key !== 'overview')]
-
-/** What the lozenge shows: the outcome once the Issue closed with a known one, else the count it stands in. */
-export function lozengeStateOf(issue: Pick<ReadIssueDetail, 'state' | 'outcome' | 'stands'>): LozengeState {
-  const standing = standingState(issue.stands)
-  if (standing) return standing
-  return ISSUE_OUTCOMES.find((outcome) => outcome === issue.outcome) ?? 'closed'
-}
-
-/** The Issue's kind when it is one of the five known, else null. */
-export const kindOf = (kind: string | null): IssueKind | null => ISSUE_KINDS.find((known) => known === kind) ?? null
 
 export type ActivityStep = Step & { kind: string }
 export interface ActivityGroup {
@@ -214,21 +179,6 @@ export function regressionCount(issue: Pick<ReadIssueDetail, 'shipping' | 'timel
   return Math.max(lines, ships)
 }
 
-/** The Asks tab's counts: Decisions, artifacts, notes and what waits on the owner (`atOwner`, the word Needs you uses). */
-export function checkpointTally(issue: Pick<ReadIssueDetail, 'asks' | 'artifacts' | 'notes' | 'atOwner'>): {
-  decisions: number
-  artifacts: number
-  notes: number
-  open: number
-} {
-  return {
-    decisions: issue.asks.length,
-    artifacts: issue.artifacts.length,
-    notes: issue.notes.length,
-    open: issue.atOwner.decisions.length + (issue.atOwner.review ? 1 : 0),
-  }
-}
-
 export interface ChainLink {
   node: ChainNode
   closed: boolean
@@ -252,20 +202,6 @@ export function chainAround(input: { chain: Pick<ChainModel, 'nodes' | 'edges'>;
       })
       .sort(byOpenThenTitle)
   return { blockedBy: links('from', 'to'), blocks: links('to', 'from') }
-}
-
-/** The count each tab shows beside its label; null where the tab has none. */
-export function tabCounts(
-  issue: Pick<ReadIssueDetail, 'timeline' | 'shipping' | 'evidence' | 'asks' | 'artifacts' | 'notes' | 'atOwner'>,
-): Record<TabKey, number | null> {
-  const tally = checkpointTally(issue)
-  return {
-    way: null,
-    overview: null,
-    activity: milestoneLines(issue.timeline).length,
-    evidence: issue.shipping.length + issue.evidence.length,
-    checkpoints: tally.decisions + tally.artifacts,
-  }
 }
 
 /** A ship's standing in a few words and the tone it is painted in (the kit's `Tone` members); never green over a statement not met. */
@@ -448,33 +384,6 @@ export function milestones(
   const upcoming = ahead[0]
   if (upcoming && !waiting) upcoming.mark = 'next'
   return [...done, ...ahead]
-}
-
-/** The state sentences that only repeat the state chip. */
-const SAYS_NOTHING = new Set(['Running: a lead is on it.'])
-
-/** The summary under the title; null where the chips or the strip already say it. */
-export function headerSummary(
-  issue: Pick<ReadIssueDetail, 'summary' | 'state' | 'asks' | 'atOwner' | 'waitCause'>,
-): string | null {
-  if (!issue.summary || SAYS_NOTHING.has(issue.summary) || waitingOnYou(issue)) return null
-  if (!issue.waitCause?.time) return issue.summary
-  // the server's sentence is in its own zone: the count and reason it opens with stay, the wait is written again in the reader's
-  const lead = issue.summary.slice(0, issue.summary.indexOf(': ') + 2)
-  return `${lead}${lowerFirst(waitTimeWords(issue.waitCause.time))}.`
-}
-
-/**
- * The two lines that say what the Issue is, each said once: the header takes the state's summary, else what it is; the
- * overview's "What it is" takes what the header did not.
- */
-export function descriptions(
-  issue: Parameters<typeof headerSummary>[0] & Pick<ReadIssueDetail, 'about' | 'title' | 'filedTitle'>,
-): { header: string | null; overview: string | null } {
-  const summary = headerSummary(issue)
-  const about = aboutLine(issue.about, issue.title, issue.filedTitle)
-  if (summary === null) return { header: about, overview: null }
-  return { header: summary, overview: about }
 }
 
 /** How long it has waited, in the ages' own units: "2 h", "4 min". */

@@ -21,15 +21,8 @@ const chained = (): SeededChain => JSON.parse(process.env.E2E_CHAIN ?? '{}') as 
 const numberOf = (ref: string) => ref.replace('issue_', '')
 const detailOf = (apiUrl: string, ref: string) => api<ReadIssueDetail>(apiUrl, `/v1/issues/${numberOf(ref)}`)
 
-const TABS = ['way', 'overview', 'activity', 'evidence', 'checkpoints'] as const
-type Tab = (typeof TABS)[number]
-const TAB_NAME: Record<Tab, string> = {
-  way: 'Its way',
-  overview: 'Overview',
-  activity: 'History',
-  evidence: 'Evidence',
-  checkpoints: 'Asks',
-}
+/** What an older link's `?tab=` named: the fold that holds it now opens. */
+type Tab = 'way' | 'activity' | 'evidence' | 'checkpoints'
 const SESSION_WORD: Record<string, string> = {
   starting: 'Starting',
   working: 'Active',
@@ -41,17 +34,27 @@ const SESSION_WORD: Record<string, string> = {
   dead: 'Gone',
 }
 
-/** The page on a tab; the overview when none is named (the bare address is Its way for a closed change). */
-const open = async (page: Page, ref: string, tab: Tab = 'overview') => {
-  await page.goto(`/issues/${numberOf(ref)}?tab=${tab}`)
+const open = async (page: Page, ref: string, tab?: Tab) => {
+  await page.goto(`/issues/${numberOf(ref)}${tab ? `?tab=${tab}` : ''}`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
 }
-const tabOf = (page: Page, tab: Tab): Locator => page.getByRole('tab', { name: new RegExp(`^${TAB_NAME[tab]}`) })
+const foldButton = (scope: Locator | Page, name: string): Locator =>
+  scope.getByRole('button', { name: new RegExp(`^${name}`) })
+const fold = (page: Page, name: string): Locator =>
+  page
+    .locator('[data-slot="collapsible"]')
+    .filter({ has: page.getByRole('button', { name: new RegExp(`^${name}`) }) })
+    .first()
+const openFold = async (page: Page, name: string) => {
+  const button = foldButton(page, name).first()
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+}
 const section = (scope: Locator | Page, name: string | RegExp): Locator => scope.getByRole('region', { name })
-const panel = (page: Page): Locator => page.getByRole('tabpanel')
-const aside = (page: Page): Locator => page.getByRole('complementary', { name: 'About this Issue' })
+const aside = (page: Page): Locator => page.getByRole('complementary', { name: 'About this change' })
 const workFold = (page: Page): Locator => page.getByRole('button', { name: /^How the agent worked/ })
 const openWork = async (page: Page) => {
+  await openFold(page, 'How it was built')
   await workFold(page).click()
   await expect(workFold(page)).toHaveAttribute('aria-expanded', 'true')
 }
@@ -82,19 +85,14 @@ const idsOf = (issue: ReadIssueDetail) => [
   ...issue.sessions.map((s) => s.id),
 ]
 
-test('the header shows title, kind, state, project, regressions and the facts', async ({ page, apiUrl }) => {
+test('the head says the name and where it stands, the side what it is', async ({ page, apiUrl }) => {
   const { rich } = seeded()
   const issue = await detailOf(apiUrl, rich)
   expect(issue.sessions).toHaveLength(2)
   await open(page, rich)
   await expect(page.getByRole('heading', { level: 2, name: issue.title })).toBeVisible()
-  if (issue.kind)
-    await expect(
-      page.getByText(issue.kind.charAt(0).toUpperCase() + issue.kind.slice(1), { exact: true }).first(),
-    ).toBeVisible()
   const header = page.getByTestId('page-head')
-  await expect(header.getByText(/^(Running|At work|Queued|Proving|Done|Closed)/).first()).toBeVisible()
-  // the page's own chip: the header's path names the product too
+  await expect(header.getByText(/^(Shipped|Done|Running|At work|Queued|Proving|Closed)/).first()).toBeVisible()
   const project = page.getByRole('main').getByRole('link', { name: issue.repoName, exact: true }).first()
   await expect(project).toHaveAttribute('href', `/projects/${issue.repoName}`)
   await project.click()
@@ -107,11 +105,10 @@ test('the header shows title, kind, state, project, regressions and the facts', 
   )
   expect(regressions).toBeGreaterThan(0)
   await expect(page.getByText(`Regressed ${regressions}×`)).toBeVisible()
-  await expect(header.getByText(/^Filed /)).toBeVisible()
-  await expect(header.getByText(/^(closed|updated) /)).toBeVisible()
-  await expect(header.locator('dt')).toHaveCount(0)
   await expect(fact(aside(page), 'Project')).toBeVisible()
-  await expect(aside(page).getByText('Seat', { exact: true })).toHaveCount(0)
+  await expect(fact(aside(page), 'Filed')).toBeVisible()
+  await expect(aside(page).getByRole('link', { name: /^(What its agent said|Watch its agent)$/ })).toBeVisible()
+  await expect(page.getByRole('tablist')).toHaveCount(0)
   await noIds(page, idsOf(issue))
 })
 
@@ -129,7 +126,6 @@ test('a question stands on its card under the head, anything else on the strip; 
   await expect(page.getByTestId('question-card')).toContainText(ask.question)
   await expect(section(page, 'Waits on you')).toHaveCount(0)
   await expect(page.getByTestId('page-head')).toContainText(/on you for (under 1 min|\d+ (min|h|d))/)
-  await expect(tabOf(page, 'checkpoints')).toHaveAccessibleName(/^Asks.*Open: 1/)
 
   const waiting = await api<{ issues: { ref: string; title: string }[] }>(apiUrl, '/v1/issues?state=open')
   const spec = waiting.issues.find((card) => card.title === 'Write the cache spec')
@@ -143,32 +139,60 @@ test('a question stands on its card under the head, anything else on the strip; 
   await expect(section(page, 'Waits on you')).toHaveCount(0)
 })
 
-test('the overview opens with the milestones, the next one marked', async ({ page }) => {
-  const { working } = seeded()
-  await open(page, working)
-  const standing = page
-    .locator('[data-slot="row-list"]')
-    .filter({ has: page.getByRole('heading', { level: 2, name: 'Where it is' }) })
-  const rows = standing.getByRole('listitem')
-  await expect(rows.first()).toContainText('Filed')
-  await expect(rows.last()).toContainText(/It ships\s*next/)
+test('a link into an older tab opens the fold that holds it now; a finished change shows how it was built', async ({
+  page,
+}) => {
+  const { rich } = seeded()
+  for (const [tab, name] of [
+    ['way', 'How it was built'],
+    ['activity', 'History'],
+    ['checkpoints', 'History'],
+    ['evidence', 'Checked'],
+  ] as const) {
+    await open(page, rich, tab)
+    await expect(foldButton(page, name).first()).toHaveAttribute('aria-expanded', 'true')
+  }
+  await open(page, chained().done)
+  await expect(foldButton(page, 'How it was built')).toHaveAttribute('aria-expanded', 'true')
+  await expect(foldButton(page, 'History')).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('the project chip and Open Chain are at least 24 px high, on a phone too', async ({ page }) => {
-  const { working } = seeded()
-  for (const viewport of [
-    { width: 1800, height: 1200 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport)
-    await open(page, working)
-    const links = page.getByRole('main').getByRole('link', { name: /^(pearl|Open Chain)$/ })
-    // the header's chip, the one under About and Open Chain
-    await expect(page.getByRole('link', { name: 'Open Chain' })).toBeVisible()
-    for (const link of await links.all()) {
-      expect((await link.boundingBox())?.height).toBeGreaterThanOrEqual(24)
+test('a queued change shows the wait to its start, then the whole order', async ({ page, apiUrl }) => {
+  const { issues } = await api<{ issues: { ref: string; state: string }[] }>(apiUrl, '/v1/issues?state=open')
+  const queued = issues.find((one) => one.state === 'queued')
+  if (!queued) throw new Error('nothing queued is seeded')
+  const endsAt = new Date(Date.now() + 36 * 3_600_000).toISOString()
+  await page.route(`**/v1/issues/${numberOf(queued.ref)}`, async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as ReadIssueDetail
+    body.waitCause = {
+      kind: 'change',
+      on: [],
+      until: endsAt,
+      by: 'machine',
+      time: {
+        kind: 'hold',
+        issue: 'issue_1',
+        title: 'Cheaper results',
+        short: 'Cheaper results',
+        days: 2,
+        live: true,
+        endsAt,
+      },
     }
-  }
+    body.facts = [
+      { name: 'change', value: 'One new row holds the count.' },
+      { name: 'acceptance', value: 'The figures stay the same.' },
+    ]
+    await route.fulfill({ response, json: body })
+  })
+  await open(page, queued.ref)
+  const wait = section(page, 'Waits for its start')
+  await expect(wait).toContainText('Cheaper results')
+  await expect(wait).toContainText('36 h to go')
+  await expect(section(page, 'The whole order')).toContainText('One new row holds the count.')
+  await expect(section(page, 'Done when')).toContainText('The figures stay the same.')
+  await expect(foldButton(page, 'How it was built')).toHaveCount(0)
 })
 
 test('a Gone attempt carries an InfoHint with the generated text', async ({ page }) => {
@@ -202,85 +226,28 @@ test('the working Issue has no regression badge and shows its live attempt', asy
   await expect(cells.nth(0)).toHaveText(String(issue.sessions.length))
   await expect(cells.nth(1)).toContainText(SESSION_WORD[live.state] ?? '')
   await expect(cells.nth(2)).toHaveText(String(live.turn))
-  await expect(page.getByText('On you', { exact: true })).toHaveCount(0)
+  await expect(aside(page).getByRole('link', { name: 'Watch its agent' })).toBeVisible()
   await noIds(page, idsOf(issue))
 })
 
-test('the tabs are reachable by click and by link, keep the tab on reload and count what the API holds', async ({
+test('the agent fold in How it was built opens on a click and holds the totals of the API', async ({
   page,
   apiUrl,
 }) => {
   const { rich } = seeded()
   const issue = await detailOf(apiUrl, rich)
-  const home: Tab = issue.state === 'closed' ? 'way' : 'overview'
-  const counts: Record<Tab, number | null> = {
-    way: null,
-    overview: null,
-    activity: issue.timeline.filter((line) => !AGENT_KINDS.has(line.kind)).length,
-    evidence: issue.shipping.length + issue.evidence.length,
-    checkpoints: issue.asks.length + issue.artifacts.length,
-  }
-  await page.goto(`/issues/${numberOf(rich)}`)
-  await expect(page.getByRole('tablist', { name: 'Issue sections' })).toBeVisible()
-  await expect(tabOf(page, home)).toHaveAttribute('aria-selected', 'true')
-  for (const tab of TABS) {
-    const n = counts[tab]
-    if (n) await expect(tabOf(page, tab)).toHaveAccessibleName(new RegExp(`^${TAB_NAME[tab]}\\s*${n}`))
-  }
-
-  for (const tab of TABS) {
-    await tabOf(page, tab).click()
-    await expect(page).toHaveURL(new RegExp(`\\?tab=${tab}$`))
-    await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
-    for (const other of TABS.filter((t) => t !== tab))
-      await expect(tabOf(page, other)).toHaveAttribute('aria-selected', 'false')
-    await page.reload()
-    await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
-    await noIds(page, idsOf(issue))
-  }
-  await tabOf(page, 'overview').click()
-  await expect(page).toHaveURL(/tab=overview$/)
-
-  for (const tab of TABS) {
-    await page.goto(`/issues/${numberOf(rich)}?tab=${tab}`)
-    await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
-  }
-  await page.goto(`/issues/${numberOf(rich)}?tab=x`)
-  await expect(tabOf(page, home)).toHaveAttribute('aria-selected', 'true')
-})
-
-test('the arrow keys move between the tabs', async ({ page, apiUrl }) => {
-  const { rich } = seeded()
-  await open(page, rich)
-  await tabOf(page, 'overview').focus()
-  // an open change lists its way second, a closed one first
-  if ((await detailOf(apiUrl, rich)).state !== 'closed') await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('ArrowRight')
-  await expect(tabOf(page, 'activity')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(tabOf(page, 'activity')).toHaveAttribute('aria-selected', 'true')
-  await page.keyboard.press('ArrowRight')
-  await page.keyboard.press('ArrowRight')
-  await expect(tabOf(page, 'checkpoints')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(tabOf(page, 'checkpoints')).toHaveAttribute('aria-selected', 'true')
-  await page.keyboard.press('ArrowLeft')
-  await expect(tabOf(page, 'evidence')).toBeFocused()
-})
-
-test('the agent fold is closed on load, opens on a click and holds the totals of the API', async ({ page, apiUrl }) => {
-  const { rich } = seeded()
-  const issue = await detailOf(apiUrl, rich)
   await open(page, rich)
   const { insights } = issue
+  await openFold(page, 'How it was built')
   await expect(workFold(page)).toHaveAttribute('aria-expanded', 'false')
   await expect(workFold(page)).toContainText(`${issue.sessions.length} attempts`)
   if (insights.turns > 0) await expect(workFold(page)).toContainText(`${count(insights.turns)} turn`)
   else await expect(workFold(page)).toContainText('not counted')
   await expect(stat(page, 'Turns')).toBeHidden()
   await openWork(page)
-  await expect(fact(panel(page), 'Seat')).toBeVisible()
-  await expect(fact(panel(page), 'Account')).toBeVisible()
+  const built = fold(page, 'How it was built')
+  await expect(fact(built, 'Seat')).toBeVisible()
+  await expect(fact(built, 'Account')).toBeVisible()
   await expect(stat(page, 'Turns').locator('span.tabular-nums')).toHaveText(count(insights.turns))
   // no token was counted while the figures are partial, or turns ran and none was: the card reads a dash with its reason, never a 0
   const { input, output, cacheRead, cacheWrite } = insights.tokens
@@ -328,6 +295,7 @@ test('the agent fold is closed on load, opens on a click and holds the totals of
     await expect(cells.nth(2)).toHaveText(String(session.turn))
   }
 
+  await openFold(page, 'History')
   // a titled card, not a named region: its heading names it
   const triage = page
     .locator('[data-slot="event-list"]')
@@ -352,13 +320,14 @@ test('History hides the agent steps until asked, then is one row per event under
   const { rich } = seeded()
   const issue = await detailOf(apiUrl, rich)
   await open(page, rich, 'activity')
+  const events = section(page, 'What happened')
   const milestones = issue.timeline.filter((line) => !AGENT_KINDS.has(line.kind))
   expect(milestones.length).toBeLessThan(issue.timeline.length)
-  await expect(panel(page).getByRole('listitem')).toHaveCount(milestones.length)
-  await expect(panel(page).getByRole('heading', { level: 3 })).toHaveCount(0)
+  await expect(events.getByRole('listitem')).toHaveCount(milestones.length)
+  await expect(events.getByRole('heading', { level: 3 })).toHaveCount(0)
   await showAgentSteps(page)
   await expect(page.getByRole('button', { name: 'Hide agent steps' })).toBeVisible()
-  const rows = panel(page).getByRole('listitem')
+  const rows = events.getByRole('listitem')
   await expect(rows).toHaveCount(issue.timeline.length)
   const texts = await rows.allInnerTexts()
   // a line reads in plain words: what precedes its first ISO time is shown as written, the time and env names are not
@@ -368,7 +337,7 @@ test('History hides the agent steps until asked, then is one row per event under
   await expect(rows.first()).toContainText(head(issue.timeline[0]?.text ?? ''))
   await expect(rows.last()).toContainText(head(issue.timeline.at(-1)?.text ?? ''))
 
-  const headings = await panel(page).getByRole('heading', { level: 3 }).allInnerTexts()
+  const headings = await events.getByRole('heading', { level: 3 }).allInnerTexts()
   expect(headings.filter((h) => /^Attempt \d+$/.test(h))).toEqual(['Attempt 1', 'Attempt 2'])
 
   const gone = issue.timeline.find((line) => line.kind === 'lead_gone')
@@ -380,7 +349,7 @@ test('History hides the agent steps until asked, then is one row per event under
   await noIds(page, idsOf(issue))
 })
 
-test('the evidence lists both ships with their watch, acceptance and checks', async ({ page, apiUrl }) => {
+test('Checked lists both ships with their watch, acceptance and checks', async ({ page, apiUrl }) => {
   const { rich } = seeded()
   const issue = await detailOf(apiUrl, rich)
   await open(page, rich, 'evidence')
@@ -433,16 +402,16 @@ test('the evidence lists both ships with their watch, acceptance and checks', as
   await expect(second.getByText(regressed.checks[0]?.summary ?? 'missing')).toBeVisible()
 
   expect(issue.evidence.length).toBeGreaterThan(0)
-  const fold = page.getByRole('button', { name: /^Recorded evidence/ })
-  await expect(fold).toHaveAttribute('aria-expanded', 'false')
-  await fold.click()
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
-  await expect(panel(page).locator('li', { hasText: /\d+ min ago|just now/ })).not.toHaveCount(0)
-  expect(await fold.innerText()).toContain(String(issue.evidence.length))
+  const recorded = page.getByRole('button', { name: /^Recorded evidence/ })
+  await expect(recorded).toHaveAttribute('aria-expanded', 'false')
+  await recorded.click()
+  await expect(recorded).toHaveAttribute('aria-expanded', 'true')
+  await expect(fold(page, 'Checked').locator('li', { hasText: /\d+ min ago|just now/ })).not.toHaveCount(0)
+  expect(await recorded.innerText()).toContain(String(issue.evidence.length))
   await noIds(page, idsOf(issue))
 })
 
-const leftCard = (page: Page): Locator => section(panel(page), 'What it left')
+const leftCard = (page: Page): Locator => section(page, 'What it left')
 
 test('what it left: the pictures first and large on a click, then pages, documents, the plan over and pulls closed', async ({
   page,
@@ -473,11 +442,8 @@ test('what it left: documents alone, as the record holds them, and no card where
   await open(page, rich, 'evidence')
   await expect(leftCard(page).getByRole('link', { name: 'The probe spec' })).toBeVisible()
   await expect(leftCard(page).getByRole('img')).toHaveCount(0)
-  const read = page.waitForResponse((response) => response.url().includes('/v1/left?'))
   await open(page, working, 'evidence')
-  await read
-  await expect(page.getByText('Nothing has been shipped yet.')).toBeVisible()
-  await expect(leftCard(page)).toHaveCount(0)
+  await expect(foldButton(page, 'Checked')).toHaveCount(0)
 })
 
 test('what it left: on a phone it is one line that unfolds, on an upright tablet the whole card', async ({ page }) => {
@@ -542,7 +508,7 @@ test('the checkpoints show the Decisions with their options, the artifacts and t
   await artifacts.getByRole('link', { name: /The probe spec/ }).click()
   await expect(page).toHaveURL(new RegExp(`/artifacts/${spec.id}$`))
   await page.goBack()
-  await expect(tabOf(page, 'checkpoints')).toHaveAttribute('aria-selected', 'true')
+  await expect(foldButton(page, 'History')).toHaveAttribute('aria-expanded', 'true')
 
   const notes = section(page, 'Notes you sent')
   await expect(notes.getByText('Use the existing /health route, do not add a second one.')).toBeVisible()
@@ -557,11 +523,11 @@ test('the aside lists what the Issue waits on and what waits on it', async ({ pa
   const side = aside(page)
   const waits = side.getByRole('region', { name: 'Waits on', exact: true })
   await expect(waits.getByRole('listitem')).toHaveCount(2)
-  await expect(waits.getByRole('listitem').filter({ hasText: gateIssue?.title ?? '' })).toContainText('Blocking')
+  await expect(waits.getByRole('listitem').filter({ hasText: gateIssue?.title ?? '' })).toContainText('Open')
   await expect(waits.getByRole('listitem').filter({ hasText: doneIssue?.title ?? '' })).toContainText('Done')
   const blocks = side.getByRole('region', { name: 'Blocks', exact: true })
   await expect(blocks.getByRole('listitem')).toHaveCount(1)
-  await expect(blocks.getByRole('listitem').filter({ hasText: lastIssue?.title ?? '' })).toContainText('Blocking')
+  await expect(blocks.getByRole('listitem').filter({ hasText: lastIssue?.title ?? '' })).toContainText('Open')
   await noIds(page)
 
   await waits.getByRole('link', { name: gateIssue?.title ?? '' }).click()
@@ -573,14 +539,14 @@ test('the aside lists what the Issue waits on and what waits on it', async ({ pa
   await expect(page).toHaveURL(new RegExp(`/issues/${numberOf(last)}$`))
 })
 
-test('an Issue with no chain says it waits on nothing', async ({ page }) => {
+test('an Issue with no chain has no chain in its side', async ({ page }) => {
   const { rich } = seeded()
   await open(page, rich)
-  await expect(aside(page).getByText('This Issue waits on nothing and nothing waits on it.')).toBeVisible()
-  await expect(section(aside(page), 'About')).toBeVisible()
+  await expect(section(aside(page), 'About it')).toBeVisible()
+  await expect(section(aside(page), 'Waits on')).toHaveCount(0)
 })
 
-const itsWay = (page: Page) => page.getByRole('tabpanel', { name: /^Its way/ })
+const itsWay = (page: Page) => fold(page, 'How it was built')
 const cards = (page: Page) => itsWay(page).getByRole('list', { name: 'For nothing' })
 
 test.describe('its way', () => {
@@ -660,7 +626,7 @@ test('a note filed through the API appears without a reload', async ({ page, api
   // the server outlives this test and its retries: a note an earlier run left on this Issue is not this run's, so the text is unique
   const text = `Keep the change small, ${Date.now()}.`
   await open(page, working, 'checkpoints')
-  await expect(section(page, 'Notes you sent')).toBeVisible()
+  await expect(section(page, 'What happened')).toBeVisible()
   await page.evaluate('window.__kept = true')
   await api(apiUrl, `/issues/${working}/note`, { text })
   await expect(section(page, 'Notes you sent').getByText(text)).toBeVisible()
@@ -675,8 +641,8 @@ const scrolls = async (page: Page) =>
 test('the page uses the width of a large screen', async ({ page }) => {
   const { rich } = seeded()
   await open(page, rich)
-  await expect(workFold(page)).toBeVisible()
-  const main = await page.getByRole('tabpanel').boundingBox()
+  await expect(foldButton(page, 'How it was built')).toBeVisible()
+  const main = await fold(page, 'How it was built').boundingBox()
   const side = await aside(page).boundingBox()
   if (!main || !side) throw new Error('no layout')
   expect(main.width).toBeGreaterThan(900)
@@ -688,29 +654,22 @@ test('the page uses the width of a large screen', async ({ page }) => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test('every tab stacks and does not scroll sideways, with the aside below', async ({ page }) => {
+  test('every fold opens without a sideways scroll, with the side below', async ({ page }) => {
     const { rich } = seeded()
     await open(page, rich)
-    for (const tab of TABS) {
-      await tabOf(page, tab).scrollIntoViewIfNeeded()
-      await tabOf(page, tab).click()
-      await expect(tabOf(page, tab)).toHaveAttribute('aria-selected', 'true')
-      const current = page.getByRole('tabpanel', { name: new RegExp(`^${TAB_NAME[tab]}`) })
-      await expect(current).toBeVisible()
-      // what each tab keeps behind a click must fit too
-      if (tab === 'overview') await openWork(page)
-      if (tab === 'activity') await showAgentSteps(page)
-      if (tab === 'evidence') await current.getByRole('button', { name: 'Commits and checks' }).first().click()
+    for (const name of ['How it was built', 'Checked', 'History']) {
+      await openFold(page, name)
+      // what each fold keeps behind a click must fit too
+      if (name === 'How it was built') await openFold(page, 'How the agent worked')
+      if (name === 'History') await showAgentSteps(page)
+      if (name === 'Checked') await fold(page, name).getByRole('button', { name: 'Commits and checks' }).first().click()
       await networkQuiet(page)
       const widths = await scrolls(page)
-      expect(widths.scroll, `${tab} scrolls sideways`).toBeLessThanOrEqual(widths.client)
-      const edges = await page.evaluate<{ tabsBottom: number; sideTop: number }>(`(() => {
-        const rect = (selector) => document.querySelector(selector)?.getBoundingClientRect()
-        const tabs = rect('[role="tabpanel"]:not([hidden])')
-        const side = rect('aside[aria-label="About this Issue"]')
-        return { tabsBottom: tabs?.bottom, sideTop: side?.top }
-      })()`)
-      expect(edges.sideTop, `${tab}: the aside starts below the tabs`).toBeGreaterThanOrEqual(edges.tabsBottom - 1)
+      expect(widths.scroll, `${name} scrolls sideways`).toBeLessThanOrEqual(widths.client)
     }
+    const history = await fold(page, 'History').boundingBox()
+    const side = await aside(page).boundingBox()
+    if (!history || !side) throw new Error('no layout')
+    expect(side.y, 'the side starts below the folds').toBeGreaterThanOrEqual(history.y + history.height - 1)
   })
 })

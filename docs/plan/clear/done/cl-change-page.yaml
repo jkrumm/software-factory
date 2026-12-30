@@ -1,6 +1,8 @@
 title: "A change's page shows what it brings before how it was made"
 repo: "software-factory"
-after: ["cl-change","cl-frame","cl-fields-work-chat"]
+after: [ "cl-change", "cl-frame", "cl-fields-work-chat" ]
+issue: 12986
+outcome: done
 facts:
   why: |-
     An Issue page is six tabs of record and none shows the result first.

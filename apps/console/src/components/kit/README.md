@@ -4,7 +4,7 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
 `cn()`, Phosphor icons and basalt-ui's parts, so they can move to basalt-ui. One file per component;
 `index.ts` is the barrel. The anatomy and the rules are `DESIGN.md`.
 
-- **On basalt-ui's parts:** `Lozenge` and `KindBadge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
+- **On basalt-ui's parts:** `Lozenge` (`ui/badge`), `Fold` (`ui/collapsible`), `Skeleton` (`ui/skeleton`),
   `EmptyState` (`page`) and `InfoHint` (`ui/info-hint`): each keeps only the
   Console's rule. The peek is basalt-ui's
   `Peek` itself (`components/peek/`).

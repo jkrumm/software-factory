@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { aboutLine, artifactPreview, plainLine, signalParts, sourceLabel } from '../src/lib/plain.ts'
+import { artifactPreview, plainLine, signalParts, sourceLabel } from '../src/lib/plain.ts'
 
 describe('signalParts', () => {
   test('splits ISO times out and drops env names, issue ids and the machine command', () => {
@@ -38,24 +38,6 @@ describe('sourceLabel', () => {
     expect(sourceLabel('github')).toBe('github')
     expect(sourceLabel('feedback:a b:c')).toBe('feedback:a b:c')
     expect(sourceLabel('  ')).toBeNull()
-  })
-})
-
-describe('aboutLine', () => {
-  test('rejects a fragment cut from a timestamp', () => {
-    const cut = '482Z Idle for 24 min Reproduce: factory issue show an Issue; factory read overview'
-    expect(aboutLine(cut, 'Title', 'Filed')).toBeNull()
-  })
-
-  test('accepts a clean sentence and rejects repeats and machine text', () => {
-    const clean = 'Console v1: every screen reads the API and shows words, not ids.'
-    expect(aboutLine(clean, 'Title', 'Filed')).toBe(clean)
-    expect(aboutLine(clean, clean, 'Filed')).toBeNull()
-    expect(aboutLine(null, 'Title', 'Filed')).toBeNull()
-    expect(aboutLine('Set FACTORY_STEWARD_IDLE_MS to tune it.', 'T', 'F')).toBeNull()
-    expect(aboutLine('Look at issue_12 again.', 'T', 'F')).toBeNull()
-    expect(aboutLine('It stops at 2026-11-09T11:30 sharp.', 'T', 'F')).toBeNull()
-    expect(aboutLine('no capital and no end', 'T', 'F')).toBeNull()
   })
 })
 

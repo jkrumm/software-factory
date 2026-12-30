@@ -19,8 +19,6 @@ type Ask = Issue['asks'][number]
 
 const CHIP_TONES: Record<OptionChip, Tone> = { Recommended: 'accent', Default: 'neutral', Answer: 'good' }
 
-const EMPTY = 'text-sm text-muted-foreground'
-
 function Labelled({ label, children }: { label: string; children: string }) {
   return (
     <div className="max-w-xl">
@@ -84,12 +82,11 @@ function AskBlock({ ask, now, asked }: { ask: Ask; now: number; asked: boolean }
 
 export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
   const f = useFormat()
+  // an empty kind is not drawn: with nothing asked, written or noted there is nothing to say
   return (
     <div className="flex flex-col gap-8 text-sm">
-      <Section divided title="Decisions" info={infoOf('decision')} count={issue.asks.length}>
-        {issue.asks.length === 0 ? (
-          <p className={EMPTY}>The lead asked nothing.</p>
-        ) : (
+      {issue.asks.length === 0 ? null : (
+        <Section divided title="Decisions" info={infoOf('decision')} count={issue.asks.length}>
           <DividedList>
             {issue.asks.map((ask) => (
               <AskBlock
@@ -100,12 +97,10 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
               />
             ))}
           </DividedList>
-        )}
-      </Section>
-      <Section divided title="Specs, Concepts and Reports" info={infoOf('artifact')} count={issue.artifacts.length}>
-        {issue.artifacts.length === 0 ? (
-          <p className={EMPTY}>No Concept, Spec or Report yet.</p>
-        ) : (
+        </Section>
+      )}
+      {issue.artifacts.length === 0 ? null : (
+        <Section divided title="Specs, Concepts and Reports" info={infoOf('artifact')} count={issue.artifacts.length}>
           <RowList
             size={48}
             label="Specs, Concepts and Reports"
@@ -125,12 +120,10 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
               href: navTarget(linkOptions({ to: '/artifacts/$id', params: { id: artifact.id } })),
             }))}
           />
-        )}
-      </Section>
-      <Section divided title="Notes you sent" count={issue.notes.length}>
-        {issue.notes.length === 0 ? (
-          <p className={EMPTY}>You sent no note.</p>
-        ) : (
+        </Section>
+      )}
+      {issue.notes.length === 0 ? null : (
+        <Section divided title="Notes you sent" count={issue.notes.length}>
           <DividedList>
             {issue.notes.map((note) => (
               <DividedItem key={`${note.at}|${note.text}`} className="flex flex-col gap-1">
@@ -142,8 +135,8 @@ export function Checkpoints({ issue, now }: { issue: Issue; now: number }) {
               </DividedItem>
             ))}
           </DividedList>
-        )}
-      </Section>
+        </Section>
+      )}
     </div>
   )
 }
