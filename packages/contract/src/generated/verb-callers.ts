@@ -253,5 +253,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read throughput': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read way': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read week-spend': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+  'word list': ['owner', 'orchestrator', 'hermes', 'console'],
+  'word show': ['owner', 'orchestrator', 'hermes', 'console'],
   'read yours': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
 }

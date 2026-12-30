@@ -466,3 +466,10 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory version` | the CLI's version and, in a deployed release, its commit |
+
+## word
+
+| Command | What it does |
+|-|-|
+| `factory word list` | Hermes' writes, each with the owner's sentences or none |
+| `factory word show <memo>` | a spoken memo's sentences, numbered as a write's --sentences counts them |
