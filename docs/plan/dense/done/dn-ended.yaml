@@ -1,7 +1,9 @@
 title: "Work has a tab Ended and nothing that ended still reads as at work"
 name: "Ended agents, first step"
 repo: "software-factory"
-after: ["cl-change-run","cl-product-tabs","dn-menus"]
+after: [ "cl-change-run", "cl-product-tabs", "dn-menus" ]
+issue: 13368
+outcome: done
 facts:
   why: |-
     The owner misses "seeing ended agents". The list exists as a filter that no place names: /work?station=closed shows about 300 rows of the last day.
