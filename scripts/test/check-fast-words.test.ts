@@ -18,10 +18,20 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
 
 /**
  * The slot command line of `make -n check-fast`, run as a lead runs it: a stub `factory` first on PATH, and without the
- * inherited MAKEFLAGS, CHECK_FAST_ALL, UNIT_BAIL or CI. Only `env` names what the caller sets.
+ * inherited MAKEFLAGS, CHECK_FAST_ALL, UNIT_BAIL or CI. Only `env` names what the caller sets. UNIT_SINCE is set empty: a
+ * worktree with a green run of its own would name its tree (scripts/unit-since.sh).
  */
 async function slotLine(env: Record<string, string> = {}): Promise<string> {
-  const inherited = { HOME: process.env.HOME ?? '', PATH: `${dir}:${process.env.PATH ?? '/usr/bin:/bin'}` }
+  const out = await dryRun(env)
+  return out.split('\n').find((text) => text.includes('check-fast-steps')) ?? ''
+}
+
+async function dryRun(env: Record<string, string>): Promise<string> {
+  const inherited = {
+    HOME: process.env.HOME ?? '',
+    PATH: `${dir}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+    UNIT_SINCE: '',
+  }
   const proc = Bun.spawn(['make', '-n', 'check-fast'], {
     cwd: ROOT,
     env: { ...inherited, ...env },
@@ -34,7 +44,7 @@ async function slotLine(env: Record<string, string> = {}): Promise<string> {
     proc.exited,
   ])
   expect({ code, err }).toEqual({ code: 0, err: '' })
-  return out.split('\n').find((text) => text.includes('check-fast-steps')) ?? ''
+  return out
 }
 
 async function slotCommand(env: Record<string, string> = {}): Promise<string> {
@@ -81,6 +91,20 @@ describe('check-fast hands its variables to the slot command', () => {
     expect(await slotCommand({ UNIT_BAIL: '--bail=1' })).toBe(`${PLAIN} 'UNIT_BAIL=--bail=1'`)
   })
 
+  test('a UNIT_SINCE is named, so the step host reads its changes against it too', async () => {
+    expect(await slotCommand({ UNIT_SINCE: 'abc123' })).toBe(`${PLAIN} 'UNIT_SINCE=abc123'`)
+  })
+
+  // make reaches the line after the slot only when the slot ended green: a red run stores nothing
+  test('the tree is taken before the slot and kept after it, on lines of their own', async () => {
+    const lines = (await dryRun({})).split('\n').map((line) => line.trim())
+    const at = (part: string) => lines.findIndex((line) => line.includes(part))
+    expect(lines).toContain('bash scripts/unit-since.sh take')
+    expect(lines).toContain('bash scripts/unit-since.sh keep')
+    expect(at('unit-since.sh take')).toBeLessThan(at('check-fast-steps'))
+    expect(at('unit-since.sh keep')).toBeGreaterThan(at('check-fast-steps'))
+  })
+
   test('the Makefile default --bail is not named when nothing sets it', async () => {
     expect(await slotCommand({ CHECK_FAST_ALL: '' })).toBe(PLAIN)
   })
@@ -98,6 +122,6 @@ describe('check-fast hands its variables to the slot command', () => {
 describe('project.yaml hands the check-fast variables to the step', () => {
   test('steps.check-fast declares them in vars', async () => {
     const text = await readFile(join(ROOT, 'project.yaml'), 'utf8')
-    expect(text).toMatch(/^ {2}check-fast: \{[^}]*remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, TEST_TIMEOUT_MS\]/m)
+    expect(text).toMatch(/^ {2}check-fast: \{[^}]*remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, UNIT_SINCE, TEST_TIMEOUT_MS\]/m)
   })
 })

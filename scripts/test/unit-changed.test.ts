@@ -1,8 +1,10 @@
+// scans: scripts/unit-changed.sh scripts/unit-since.sh
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 const SCRIPT = join(import.meta.dir, '..', 'unit-changed.sh')
+const SINCE = join(import.meta.dir, '..', 'unit-since.sh')
 
 let repo = ''
 
@@ -31,10 +33,14 @@ async function put(path: string, text: string): Promise<void> {
 }
 
 /** Runs the script in the scratch repo against its first commit, as a lead's check-fast does. */
-async function run(flags: string[] = ['--bail']): Promise<{ code: number; out: string }> {
-  const proc = Bun.spawn(['bash', SCRIPT, 'HEAD', ...flags], {
+async function run(flags: string[] = ['--bail'], since = ''): Promise<{ code: number; out: string }> {
+  return bash([SCRIPT, 'HEAD', ...flags], { FACTORY_JUNIT_DIR: '', UNIT_SINCE: since })
+}
+
+async function bash(args: string[], env: Record<string, string>): Promise<{ code: number; out: string }> {
+  const proc = Bun.spawn(['bash', ...args], {
     cwd: repo,
-    env: { ...process.env, FACTORY_JUNIT_DIR: '' },
+    env: { ...process.env, ...env },
     stdout: 'pipe',
     stderr: 'pipe',
   })
@@ -156,5 +162,79 @@ describe('unit-changed.sh', () => {
     expect(code).toBe(0)
     expect(out).not.toContain('the branch itself changed')
     expect(out.match(/Ran 1 test across 1 file/g)?.length).toBe(1)
+  })
+})
+
+describe('unit-since.sh: only what changed since the last green check-fast', () => {
+  const git = (...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: repo }).stdout.toString().trim()
+  // not CI's: the script stores and reads nothing there, and these tests run in CI
+  const since = async (verb: string, env: Record<string, string> = {}) => {
+    const { code, out } = await bash([SINCE, verb], { CI: '', UNIT_SHARD: '', ...env })
+    expect({ code, verb }).toEqual({ code: 0, verb })
+    return out.trim()
+  }
+  const green = async () => {
+    await since('take')
+    await since('keep')
+  }
+
+  beforeEach(async () => {
+    git('update-ref', 'refs/remotes/origin/master', 'HEAD')
+    await put('apps/lib/other.ts', 'export const other = 1\n')
+    await put(
+      'apps/lib/b.test.ts',
+      "import { test, expect } from 'bun:test'\nimport { other } from './other.ts'\ntest('b', () => expect(other).toBe(1))\n",
+    )
+    git('add', '.')
+    git('commit', '-q', '-m', 'the branch')
+  })
+
+  test('after a green run, an edit of one file runs only its tests', async () => {
+    await green()
+    await put('apps/lib/other.ts', 'export const other = 1 // edited\n')
+    const stored = await since('read')
+    expect(stored).not.toBe('')
+    const { code, out } = await run(['--bail'], stored)
+    expect(code).toBe(0)
+    expect(out).toContain('the tree the last green check-fast')
+    expect(out).toContain('Ran 1 test across 1 file')
+  })
+
+  test('the real index and the worktree stay as they were', async () => {
+    await put('apps/lib/new.ts', 'export {}\n')
+    const before = git('status', '--porcelain')
+    await green()
+    expect(git('status', '--porcelain')).toBe(before)
+  })
+
+  test('a run that never reached keep, as a red one does not, stores nothing', async () => {
+    await since('take')
+    expect(await since('read')).toBe('')
+  })
+
+  test('a run that left the unit tests out stores nothing', async () => {
+    await since('take')
+    await since('keep', { UNIT_SHARD: 'none' })
+    expect(await since('read')).toBe('')
+  })
+
+  test('CI stores and reads nothing', async () => {
+    await since('take', { CI: '1' })
+    await since('keep', { CI: '1' })
+    expect(await since('read')).toBe('')
+    await green()
+    expect(await since('read', { CI: '1' })).toBe('')
+  })
+
+  test('after a rebase onto a new merge base the whole branch runs', async () => {
+    await green()
+    git('update-ref', 'refs/remotes/origin/master', 'HEAD')
+    expect(await since('read')).toBe('')
+  })
+
+  test('an object this repository does not hold falls back to the merge base', async () => {
+    const { code, out } = await run(['--bail'], '0123456789012345678901234567890123456789')
+    expect(code).toBe(0)
+    expect(out).toContain('is no commit here')
   })
 })

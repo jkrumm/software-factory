@@ -4,11 +4,23 @@
 # measured run), and every rerun after a fix paid that again; the lead's own test files go first, so that red costs seconds. Each
 # file runs once, so the coverage is the one `bun test --changed` gives.
 # Usage: unit-changed.sh <merge-base> [bun test flags...]; it runs in a test slot, where FACTORY_JUNIT_DIR holds the results.
+# UNIT_SINCE, when it names a commit this repository holds, replaces the merge base in every read below: the tree
+# `make check-fast` last passed on (scripts/unit-since.sh).
 # Plain bash 3.2 (the mini's /bin/bash): no mapfile.
 set -euo pipefail
 
 base=$1
 shift
+
+since=${UNIT_SINCE:-}
+if [ -z "$since" ]; then
+  echo "==> changes are read against the merge base $base"
+elif git cat-file -e "$since^{commit}"; then
+  base=$since
+  echo "==> changes are read against $base, the tree the last green check-fast of this worktree tested (UNIT_SINCE= turns it off)"
+else
+  echo "==> UNIT_SINCE=$since is no commit here: changes are read against the merge base $base"
+fi
 
 # The JUnit flags of the run named $1 (none outside a slot).
 flags=()

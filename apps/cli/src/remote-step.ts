@@ -454,7 +454,7 @@ export function remoteScript(input: {
     // first, so every exit flushes the session's cgroup, and a container still running (an aborted run) is flushed before it
     // is force-removed, which ends it without its own flush; the slot id is the CLI's own `<pid>-<uuid>` (`isStepId`): safe
     // inside the trap's quotes
-    `trap 'sync; docker rm -f ${name}-install ${name} >/dev/null 2>&1; ${stepGitEnv(grant.repo)} git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; sync' EXIT HUP INT TERM`,
+    `trap 'sync; docker rm -f ${name}-install ${name} >/dev/null 2>&1; ${stepGitEnv(grant.repo)} git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id} 2>/dev/null; ${stepGitEnv(grant.repo)} git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id}-green 2>/dev/null; sync' EXIT HUP INT TERM`,
     'cd "$HOME" || exit 125',
     ...dockerHost(grant),
     `rm -rf ${dir}.run && mkdir -p ${dir}.run/junit || exit 125`,
@@ -1276,8 +1276,15 @@ export async function pushSnapshot(input: {
   env: Readonly<Record<string, string | undefined>>
 }): ReturnType<typeof collect> {
   const { grant, defaultRef } = input
+  // the tree the last green check-fast tested (scripts/unit-since.sh): the step's unit tests read their changes against it.
+  // Absent or unreadable, it stays behind, and the script says it reads against the merge base instead
+  const green = await collect(['git', '-C', input.root, 'rev-parse', '-q', '--verify', 'refs/worktree/factory-green'], {
+    timeoutMs: 10_000,
+    env: input.env,
+  })
   const refs = [
     `+${input.sha}:refs/steps/${input.id}`,
+    ...(green.code === 0 ? [`+${green.stdout.trim()}:refs/steps/${input.id}-green`] : []),
     ...(defaultRef === null ? [] : [`+refs/remotes/${defaultRef}:refs/remotes/${defaultRef}`]),
   ]
   const push = () =>
@@ -1484,6 +1491,7 @@ export async function runRemoteStep(input: {
           // flushed first: a container this removes ends without its own flush (`FLUSH_ON_EXIT`)
           `sync; docker rm -f ${containerName(input.id)}-install ${containerName(input.id)} >/dev/null 2>&1; ` +
           `${stepGitEnv(shq(grant.repo))} git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id} 2>/dev/null; ` +
+          `${stepGitEnv(shq(grant.repo))} git -C "$HOME"/${shq(grant.repo)} update-ref -d refs/steps/${input.id}-green 2>/dev/null; ` +
           `(cd "$HOME"/${shq(grant.dir)}.run 2>/dev/null && printf '%s|%s|%s|%s|%s|' "$(cat anon 2>/dev/null)" "$(cat cpu 2>/dev/null)" "$(cat phases 2>/dev/null | tr '\\n' ' ')" "$(cat wrote 2>/dev/null | tr '\\n' '\\t')" "$(cat oom 2>/dev/null)"); printf '%s' "$up"`,
       ),
     ],

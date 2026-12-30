@@ -22,7 +22,12 @@ afterEach(() => rm(dir, { recursive: true, force: true }))
  * inherited MAKEFLAGS, CHECK_FAST_ALL, UNIT_BAIL or CI. Only `env` and the make arguments name what the caller sets.
  */
 async function slotCommand(args: string[] = [], env: Record<string, string> = {}): Promise<string> {
-  const inherited = { HOME: process.env.HOME ?? '', PATH: `${dir}:${process.env.PATH ?? '/usr/bin:/bin'}` }
+  // empty: a worktree with a green check-fast of its own would name its tree (scripts/unit-since.sh)
+  const inherited = {
+    HOME: process.env.HOME ?? '',
+    PATH: `${dir}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+    UNIT_SINCE: '',
+  }
   const proc = Bun.spawn(['make', '-n', 'test-unit-changed', ...args], {
     cwd: ROOT,
     env: { ...inherited, ...env },
@@ -61,7 +66,7 @@ describe('project.yaml declares the unit-changed step remote, with the variables
   test('steps.unit-changed runs the run target, remote, with the three vars', async () => {
     const text = await readFile(join(ROOT, 'project.yaml'), 'utf8')
     expect(text).toMatch(
-      /^ {2}unit-changed: \{ make: test-unit-changed-run, remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, TEST_TIMEOUT_MS\] \}/m,
+      /^ {2}unit-changed: \{ make: test-unit-changed-run, remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, UNIT_SINCE, TEST_TIMEOUT_MS\] \}/m,
     )
   })
 
