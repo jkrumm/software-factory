@@ -1,6 +1,6 @@
 title: "Two watched leads ship real Issues from the VPS"
 kind: "chore"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-start
   - lh-slots
@@ -9,6 +9,8 @@ needs:
   - lh-review
   - lh-lead-image
   - lh-vps-room
+issue: 13442
+outcome: done
 facts:
   why: |-
     The mini is out of processor time while the VPS has memory and hours free. Two leads there prove the whole way after nine rows instead of twenty-six, and what they trip over orders the rest.
