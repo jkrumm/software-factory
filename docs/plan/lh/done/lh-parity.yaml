@@ -1,9 +1,11 @@
 title: "A machine gets leads only when everything a lead uses answers there"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-mini-tools
   - lh-siblings
   - lh-saves
+issue: 13493
+outcome: done
 facts:
   why: |-
     A lead must work the same on every machine. The four-lead test of 24 December found missing tools, a missing origin ref, open dialogs and missing global rules one by one, each after a lead had tripped on it.
