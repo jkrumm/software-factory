@@ -38,12 +38,11 @@ import { sweepThreadFiles } from '../src/app/thread-files.ts'
 import { POLICY } from '../src/api/policy.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threadWakes } from '../src/app/thread-wakes.ts'
+import { threadTraces } from '../src/app/thread-traces.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { TerminalInfo } from '../src/domains/leads/ports.ts'
 import { err, ok, portError, type Result } from '../src/kernel/result.ts'
-import { offerBecame } from '../src/domains/threads/traces.ts'
-import type { Key } from '../src/kernel/keys.ts'
 import { probeText } from '../src/domains/threads/probes.ts'
 import { pointerLine, productSlug, sendBackText } from '../src/domains/threads/thread.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
@@ -1836,14 +1835,19 @@ describe('what the agent did', () => {
     }
   })
 
-  test('the 21st filing makes one notice, and is filed', async () => {
+  test('the 21st filing makes one entry in the record of changes and no line, and is filed', async () => {
     for (let i = 2; i <= 21; i++) await write('/issues', { issue: `issue_${i}` })
     const notices = async () => (await read(chat)).messages.filter((m) => m.author === 'factory')
-    expect(await notices()).toEqual([])
+    const record = async () => [
+      ...(await db.sql`SELECT what, verdict FROM factory.machine_changes WHERE source = 'chat pace'`),
+    ]
+    expect(await record()).toEqual([])
     expect((await write('/issues', { issue: 'issue_22' })).status).toBe(200)
     await write('/issues', { issue: 'issue_23' })
-    expect(await notices()).toMatchObject([{ kind: 'news' }])
-    expect((await notices())[0]?.text).toStartWith('21 Issues and plan rows')
+    expect(await record()).toEqual([
+      { what: expect.stringContaining('filed 21 Issues and plan rows today'), verdict: 'never measured' },
+    ])
+    expect(await notices()).toEqual([])
     expect(await rows()).toHaveLength(22)
   })
 })
@@ -2278,7 +2282,7 @@ describe('his sentence from a page', () => {
     expect(await count()).toBe(1)
   })
 
-  test('a line about the whole factory goes to its Factory chat with a rhythm, before the one he wrote in last', async () => {
+  test('a sentence about the whole factory goes to its Factory chat with a rhythm, before the one he wrote in last', async () => {
     const factoryChats = threads({
       model: CHAT_MODEL,
       uow: composeUow(db.sql),
@@ -2297,12 +2301,50 @@ describe('his sentence from a page', () => {
     await db.sql`UPDATE factory.thread_messages SET author = 'owner' WHERE id = 'b'`
     expect((await said({ machine: true }, 's1')).thread).toBe(factory.thread)
     expect(last.thread).not.toBe(factory.thread)
+  })
 
-    const line = { id: `trace:cure:next:issue_1:x` as Key, text: 'Its cure goes next: A', trace: null, repo: 'poker' }
-    expect(value(await factoryChats.leave({ machine: [line], faults: [] }))).toBe(1)
-    const notes = (await read(factory.thread)).messages.filter((m) => m.kind === 'note')
-    expect(notes.map((m) => m.text)).toEqual([line.text])
-    expect((await read(last.thread)).messages).toHaveLength(1)
+  test('a chat of the product Factory gets no line when a cure goes next', async () => {
+    const factoryChats = threads({
+      model: CHAT_MODEL,
+      uow: composeUow(db.sql),
+      clock: { now: () => now },
+      self: 'poker',
+      listed: ['planning-poker'],
+      productsFile: async () => PRODUCTS,
+      log: () => {},
+    })
+    app = appOf(factoryChats)
+    const factory = await begun({ id: 'a', product: 'planning-poker' })
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_1', 'poker', 'queued', 1, 'A')`
+    await db.sql`INSERT INTO factory.queue_next (issue_id, at, by, why, auto) VALUES ('issue_1', ${now}, 'factory', 'cure', true)`
+    const beat = threadTraces({ clock: { now: () => now }, faults: async () => [], leave: factoryChats.leave })
+    expect(value(await beat.tick())).toBe(0)
+    expect((await read(factory.thread)).messages).toHaveLength(1)
+  })
+
+  test('a stored line about the queue or the pace is drawn in no chat and raises no dot', async () => {
+    app = appOf(
+      threads({
+        model: CHAT_MODEL,
+        uow: composeUow(db.sql),
+        clock: { now: () => now },
+        self: 'poker',
+        listed: ['planning-poker'],
+        productsFile: async () => PRODUCTS,
+        log: () => {},
+      }),
+    )
+    const { thread } = await begun({ id: 'a', product: 'planning-poker' })
+    await db.sql`UPDATE factory.thread_messages SET author = 'owner', answered_at = ${now} WHERE id = 'a'`
+    for (const [id, kind] of [
+      ['trace:cure:next:issue_1:x', 'note'],
+      ['trace:lend:poker:x', 'note'],
+      [`thread:pace:${thread}:2026-12-29`, 'news'],
+    ] as const)
+      await db.sql`INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+        VALUES (${id}, ${thread}, 'factory', ${kind}, 'gone', ${now})`
+    expect((await read(thread)).messages).toHaveLength(1)
+    expect((await list())[0]).toMatchObject({ new: false })
   })
 
   describe('the lines of the factory', () => {
@@ -2316,12 +2358,6 @@ describe('his sentence from a page', () => {
         productsFile: async () => PRODUCTS,
         log: () => {},
       })
-    const line = {
-      id: `trace:cure:next:issue_1:x` as Key,
-      text: 'Its cure goes next: A',
-      trace: null,
-      repo: 'poker',
-    }
     const down = (projects: string[], endedAt: Date | null = null) => ({
       id: 'argo',
       what: 'Argo is down',
@@ -2338,26 +2374,14 @@ describe('his sentence from a page', () => {
     test('one event is one line, it wakes nobody and raises no dot', async () => {
       const thread = await talked('planning-poker', 'a')
       const chats = wired()
-      const leave = async () => value(await chats.leave({ machine: [line], faults: [] }))
+      const leave = async () => value(await chats.leave([down(['poker'])]))
       expect(await leave()).toBe(1)
       expect(await leave()).toBe(0)
       const [, note] = (await read(thread)).messages
-      expect(note).toMatchObject({ kind: 'note', author: 'factory', state: null, text: line.text })
+      expect(note).toMatchObject({ kind: 'note', author: 'factory', state: null })
+      expect(note?.text).toStartWith('Argo is down since ')
       expect(value(await chats.desk()).chats.flatMap((chat) => chat.open)).toEqual([])
       expect((await list())[0]).toMatchObject({ new: false })
-    })
-
-    test("a work repo's line is stored in no chat", async () => {
-      await project('day-job', true)
-      const thread = await talked('planning-poker', 'a')
-      const stored = await wired().leave({ machine: [{ ...line, repo: 'day-job' }], faults: [] })
-      expect(value(stored)).toBe(0)
-      expect((await read(thread)).messages).toHaveLength(1)
-    })
-
-    test('no chat for the machine: nothing is stored and none opened', async () => {
-      expect(value(await wired().leave({ machine: [line], faults: [] }))).toBe(0)
-      expect(await list()).toEqual([])
     })
 
     test('a fault of three products is a line in each that has a chat, and its end goes where its start went', async () => {
@@ -2365,22 +2389,14 @@ describe('his sentence from a page', () => {
       const iris = await talked('iris', 'b')
       const chats = wired()
       const projects = ['poker', 'iris', 'open-repo', 'day-job']
-      expect(value(await chats.leave({ machine: [], faults: [down(projects)] }))).toBe(2)
+      expect(value(await chats.leave([down(projects)]))).toBe(2)
       const ended = down(projects, new Date(T0.getTime() + 60_000))
-      expect(value(await chats.leave({ machine: [], faults: [ended] }))).toBe(2)
-      expect(value(await chats.leave({ machine: [], faults: [ended] }))).toBe(0)
+      expect(value(await chats.leave([ended]))).toBe(2)
+      expect(value(await chats.leave([ended]))).toBe(0)
       for (const thread of [poker, iris]) {
         const texts = (await read(thread)).messages.filter((m) => m.kind === 'note').map((m) => m.text)
         expect(texts).toHaveLength(2)
       }
-    })
-
-    test('an offer whose Issue has shipped has no button', () => {
-      const open = { shippedAt: null, closedAt: null, same: true, endedAt: null, endedHow: null }
-      expect(offerBecame(open, 'UTC')).toBeNull()
-      // put next again: the old line's Undo would take back the newer entry
-      expect(offerBecame({ ...open, same: false }, 'UTC')).toBe('No longer next')
-      expect(offerBecame({ ...open, shippedAt: new Date('2026-12-25T14:20:00Z') }, 'UTC')).toBe('Built at 14:20')
     })
   })
 })

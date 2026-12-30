@@ -36,7 +36,7 @@ import { PROBE_IDS } from '../../domains/threads/probes.ts'
 import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
-import { shownMessage } from '../../read/chats.ts'
+import { keptMessage, shownMessage } from '../../read/chats.ts'
 import { shortOf } from '../../read/short-name.ts'
 
 const ThreadRow = z.object({
@@ -94,9 +94,7 @@ const Row = z.object({
   answered_at: z.date().nullable(),
   stopped_at: z.date().nullable(),
   gone_on_at: z.date().nullable(),
-  trace: z
-    .object({ offer: z.object({ issue: z.string(), at: z.string() }).optional(), fault: z.string().optional() })
-    .nullable(),
+  trace: z.object({ fault: z.string().optional() }).nullable(),
 })
 
 function messageOf(raw: unknown): ThreadMessage {
@@ -872,8 +870,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async settled(thread, limit) {
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.thread_messages
-        WHERE thread = ${thread} AND NOT (kind IN ('message', 'marks', 'comment') AND answered_at IS NULL)
+        SELECT * FROM factory.thread_messages m
+        WHERE thread = ${thread} AND ${keptMessage(tx)}
+          AND NOT (kind IN ('message', 'marks', 'comment') AND answered_at IS NULL)
         ORDER BY n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
     },
@@ -1377,7 +1376,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
     async page(thread, { before, limit }) {
       const below = before === undefined ? tx`` : tx`AND n < ${before}`
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.thread_messages WHERE thread = ${thread} ${below} ORDER BY n DESC LIMIT ${limit}`
+        SELECT * FROM factory.thread_messages m WHERE thread = ${thread} AND ${keptMessage(tx)} ${below}
+        ORDER BY n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
     },
 

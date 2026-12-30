@@ -250,8 +250,6 @@ export type ThreadUnsaidView = z.infer<typeof ThreadUnsaidView>
 /** What a line of the factory is about, read now. */
 export const ThreadTraceView = z
   .object({
-    /** an Issue put next: `became` says what happened to it since, null: it can still be taken back */
-    offer: z.object({ issue: z.number().int(), became: z.string().nullable() }).optional(),
     /** a fault that is still in the list of what is broken */
     fault: Fault.optional(),
   })

@@ -49,7 +49,7 @@ import {
   MARKS_IDS,
   OWN_IDS,
   PACE_DAYS,
-  paceId,
+  paceKey,
   standingRefusal,
   TALK_TITLE,
   paceWords,
@@ -75,6 +75,8 @@ import {
   type FoundChat,
 } from '../domains/threads/thread.ts'
 import { FIND_MAX, findWords, passageOf } from '../kernel/find-words.ts'
+import type { ChangeStore } from '../domains/improve/changes.ts'
+import { valueOf } from '../kernel/machine-change.ts'
 import { ownerChat, TALK_DAYS } from '../domains/threads/owner-chat.ts'
 import {
   beganId,
@@ -136,6 +138,7 @@ export interface ThreadsDeps {
     threads: ThreadStore
     marks: Pick<MarkStore, 'toChat'>
     work: Pick<WorkStore, 'history'>
+    changes: Pick<ChangeStore, 'insert' | 'end'>
     checkpoints: Pick<CheckpointStore, 'artifact' | 'artifactLinks' | 'permissions'>
     errands: Pick<ErrandStore, 'errand' | 'joinsOf'>
     collections: Pick<CollectionStore, 'collection'>
@@ -247,11 +250,8 @@ export interface Said {
   id: string
 }
 
-/** The lines the factory leaves: those of the machine as a whole, and the faults with the projects they hit. */
-export interface Leaving {
-  machine: readonly (TraceLine & { repo: string })[]
-  faults: readonly (FaultSeen & { projects: readonly string[] })[]
-}
+/** A fault with the projects it hits, as `leave` posts it. */
+export type Leaving = readonly (FaultSeen & { projects: readonly string[] })[]
 
 /** how often the runner's look starts a reading of the chats' state */
 const STATE_SWEEP_MS = 15_000
@@ -571,8 +571,12 @@ async function followed(store: ThreadStore, thread: number, given: number | null
     : { message: null, wrong: given }
 }
 
-/** One news of the factory a day, once the chat's Issues and plan rows of the day are far past its days before. */
-async function noticePace(store: ThreadStore, thread: number, at: Date): Promise<void> {
+/** One entry a day in the record of changes, never a line in the chat, once its Issues and plan rows are far past its days before. */
+async function recordPace(
+  { threads: store, changes }: { threads: ThreadStore; changes: Pick<ChangeStore, 'insert' | 'end'> },
+  thread: number,
+  at: Date,
+): Promise<void> {
   const zone = hostTimeZone()
   const byDay = new Map<string, number>()
   for (const act of await store.acts(thread)) {
@@ -581,18 +585,25 @@ async function noticePace(store: ThreadStore, thread: number, at: Date): Promise
   }
   const today = dateIn(at, zone)
   const before = Array.from({ length: PACE_DAYS }, (_, i) => dateIn(new Date(at.getTime() - (i + 1) * DAY_MS), zone))
-  const text = paceWords(byDay.get(today) ?? 0, Math.max(0, ...before.map((day) => byDay.get(day) ?? 0)))
-  if (text === null) return
-  await store.add({
-    id: paceId(thread, today),
-    thread,
-    plan: null,
-    author: 'factory',
-    kind: 'news',
-    to: null,
-    text,
+  const filed = byDay.get(today) ?? 0
+  const what = paceWords(thread, filed, Math.max(0, ...before.map((day) => byDay.get(day) ?? 0)))
+  if (what === null) return
+  const key = paceKey(thread, today)
+  const added = await changes.insert({
+    key,
     at,
+    what,
+    project: null,
+    issue: null,
+    ref: null,
+    by: 'the factory',
+    figure: 'Issues and plan rows of one chat in a day',
+    limit: null,
+    before: valueOf(String(filed)),
+    source: 'chat pace',
   })
+  // nothing was changed and nothing is to judge: no pass of a manager is to weigh it
+  if (added) await changes.end(key, at, 'never measured')
 }
 
 type Written = (ThreadNotes & { note: string | null }) | { newer: ThreadNotes }
@@ -985,10 +996,10 @@ export function threads(deps: ThreadsDeps) {
   /** Runs on one chat that is on and has not ended: what its agent may write. */
   const inOpenThread = <T>(
     number: number,
-    work: (store: ThreadStore, chat: Thread) => Promise<Result<T, ThreadError>>,
+    work: (store: ThreadStore, chat: Thread, stores: Stores) => Promise<Result<T, ThreadError>>,
   ) =>
-    inThread<T>(number, async (store, thread) =>
-      thread.endedAt === null ? work(store, thread) : err({ kind: 'no_thread', thread: number }),
+    inThread<T>(number, async (store, thread, stores) =>
+      thread.endedAt === null ? work(store, thread, stores) : err({ kind: 'no_thread', thread: number }),
     )
 
   /**
@@ -1335,12 +1346,12 @@ export function threads(deps: ThreadsDeps) {
       }),
 
     /**
-     * Leaves the factory's lines where they belong. Those of the machine go to the newest open Factory chat with a rhythm,
-     * else its talked one; a fault's only to the chat of each product it hits, its end to the chat that had its start.
+     * Leaves the lines of what is broken where they belong: a fault's start to the chat of each product it hits, its end
+     * to the chat that had its start.
      * No chat: nothing is opened and nothing kept, the record of changes holds it. Answers how many were stored.
      */
-    leave: async ({ machine, faults }: Leaving): Promise<Result<number, PortError>> => {
-      if (listed.length === 0 || (machine.length === 0 && faults.length === 0)) return ok(0)
+    leave: async (faults: Leaving): Promise<Result<number, PortError>> => {
+      if (listed.length === 0 || faults.length === 0) return ok(0)
       return run<number, never>(async (store, offOf, _stores, _reposOf, rightsRepo) => {
         const zone = hostTimeZone()
         let stored = 0
@@ -1359,12 +1370,6 @@ export function threads(deps: ThreadsDeps) {
             at: clock.now(),
           })
           if (added) stored++
-        }
-        if (machine.length > 0 && self !== undefined) {
-          const { product } = rightsRepo(self)
-          const chat = await findChat(store, offOf, { holder: null, product, machine: true })
-          // a work repo's words are kept out of the chats, as its faults are below
-          if (chat !== null) for (const line of machine) if (!rightsRepo(line.repo).work) await post(chat, line)
         }
         for (const fault of faults) {
           const products = new Set(fault.projects.map(rightsRepo).flatMap((one) => (one.work ? [] : [one.product])))
@@ -2215,7 +2220,7 @@ export function threads(deps: ThreadsDeps) {
       number: number,
       input: { act: string; target: string; message: number | null; joins?: readonly string[] },
     ) =>
-      uow.run<null, ThreadError>(async ({ threads: store }) => {
+      uow.run<null, ThreadError>(async ({ threads: store, changes }) => {
         const chat = await store.thread(number)
         if (chat === null) return err({ kind: 'no_thread', thread: number })
         await store.lock(number)
@@ -2231,7 +2236,7 @@ export function threads(deps: ThreadsDeps) {
           await store.act(number, { act: JOIN_ACT, target: product, message, wrong: null, detail: {}, at })
         }
         // news of Issues never goes into the standing chat
-        if (!chat.standing) await noticePace(store, number, at)
+        if (!chat.standing) await recordPace({ threads: store, changes }, number, at)
         return ok(null)
       }),
 
@@ -2299,7 +2304,7 @@ export function threads(deps: ThreadsDeps) {
 
     /** a plan the agent landed: one act, and the plan is the chat's. The same commit again is the same act */
     landed: (number: number, input: ThreadLandedBody) =>
-      inOpenThread<{ stored: boolean }>(number, async (store, chat) => {
+      inOpenThread<{ stored: boolean }>(number, async (store, chat, { changes }) => {
         await store.lock(number)
         const target = `${input.plan}@${input.commit}`
         const told = await store.acts(number)
@@ -2313,7 +2318,7 @@ export function threads(deps: ThreadsDeps) {
         if (!chat.standing) {
           const [project = '', key = ''] = plan.split('/')
           await store.holdPlan({ thread: number, project, plan: key, at })
-          await noticePace(store, number, at)
+          await recordPace({ threads: store, changes }, number, at)
         }
         return ok({ stored: true })
       }),

@@ -23,6 +23,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { END_IDS, ENDED_BY_HIM } from '../kernel/end-ids.ts'
+import { RETIRED_IDS } from '../kernel/retired-ids.ts'
 import type { Thread } from '../domains/threads/thread.ts'
 import { isStalled, readChatWork, type WorkEntry, workCounts } from './chat-work.ts'
 import type { QueueReasons } from './flow.ts'
@@ -537,13 +538,19 @@ async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOp
   return { roadmap, found, named }
 }
 
+/** Whether a message `m` is drawn at all: a stored line about the queue or the pace is not. */
+export const keptMessage = (sql: SQL) => {
+  const [cure, lend, pace] = RETIRED_IDS
+  return sql`NOT starts_with(m.id, ${cure}::text) AND NOT starts_with(m.id, ${lend}::text) AND NOT starts_with(m.id, ${pace}::text)`
+}
+
 /**
  * Whether a message `m` counts as something of the chat's to read: not a folded "Nothing new" look, and no line or
  * answer of the server's ask to close.
  */
 export const shownMessage = (
   sql: SQL,
-) => sql`NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
+) => sql`${keptMessage(sql)} AND NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
     SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${RHYTHM_IDS}::text)))
     AND NOT starts_with(m.id, ${END_IDS}::text)
     AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
@@ -589,7 +596,7 @@ export async function readChatFacts(
             SELECT 1 FROM factory.thread_messages m WHERE m.thread = t.thread AND m.n > t.read_n
               AND starts_with(m.id, ${END_IDS}::text || t.thread || ':lines:') AND m.stored_at >= t.ended_at)) AS is_new,
         (SELECT m.stored_at FROM factory.thread_messages m
-          WHERE m.thread = t.thread AND m.kind <> 'note' ORDER BY m.n DESC LIMIT 1) AS last_at,
+          WHERE m.thread = t.thread AND m.kind <> 'note' AND ${keptMessage(sql)} ORDER BY m.n DESC LIMIT 1) AS last_at,
         (SELECT m.stored_at FROM factory.thread_messages m
           WHERE m.thread = t.thread AND m.author = 'owner' ORDER BY m.n DESC LIMIT 1) AS his_at
       FROM factory.threads t
