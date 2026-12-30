@@ -263,6 +263,8 @@ export interface IssueReads {
   doctorFixIssues(): Promise<IssueId[]>
   /** the Issues whose every finding names an advisory (`loop_findings.security`): the one thing a paused project starts */
   securityFixIssues(): Promise<IssueId[]>
+  /** the open Issues whose newest finalized attempt left work kept, wherever it ran: an attempt's unlanded work lies on the mini */
+  keptOnMini(): Promise<IssueId[]>
   /** every Issue that is not closed, with the repo text it was filed for */
   open(): Promise<OpenIssueRow[]>
   /** of these Issues, which exist and which are closed */

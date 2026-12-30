@@ -243,7 +243,19 @@ closing take the same calls (`adapters/hc/terminals.ts`, option `hosts`; the mac
 - **Finalize** closes the terminal and removes the container, takes the line down, and removes checkout, out repo and twin after the
   last fetch. An attempt kept for its landing keeps the twin.
 
-Nothing sets `host` yet (plan `lh`, lh-placement).
+#### Which machine a lead starts on
+
+Admission picks the machine a lead starts on: a passing lead host always beats the mini, and with none passing, the mini's own rules decide. The rule is `domains/capacity/placement.ts`; the host is stored on the attempt's assignment and claim, and the lead's attempt row copies it.
+
+- **Filters:** A host passes only if all of these hold:
+  - It takes leads (`atMost` over 0) and its link is up.
+  - The project has its own `project.yaml` without `work: true` and is on the host's list.
+  - The lead's seat is on the host's `seats`, where it lists them. `app/capacity-seats.ts` takes the seat from the filed or moved-up row, else from the light rule.
+  - An account of the project is signed in there and open.
+  - The lane is not `apple`.
+  - The Issue has no handed-over landing, and its last attempt left no work kept (a lead host's unlanded work is kept on the mini too).
+- **Room:** On a reading at most 60 s old, the host is under `atMost`, has 6 GB available (again for each lead started since the reading), has production not under pressure, and has its disk at most 78 % full with 10 GiB free.
+- **A lead elsewhere:** The mini's boot, load, memory, disk, test-line and lead-aim rules do not judge it, and it counts in none of the mini's aim, pace or disk sums. A woken one takes its claim back without the aim. An account move stays within the accounts signed in on its host and waits if none is open. It never takes the open seat: it starts on the Claude row of the same rung, since no other program has a container.
 
 ## Quality
 

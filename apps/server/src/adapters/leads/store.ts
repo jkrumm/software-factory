@@ -229,8 +229,9 @@ export function postgresLeadStore(tx: SQL): LeadStore {
 
     async tried(issue, attempt, branch, at) {
       const [row] = await tx`
-        INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at)
-        VALUES (${issue}, ${attempt}, ${branch}, ${at})
+        INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, host)
+        VALUES (${issue}, ${attempt}, ${branch}, ${at},
+          (SELECT host FROM factory.capacity_assignments WHERE issue_id = ${issue} AND attempt = ${attempt}))
         ON CONFLICT (issue_id, attempt) DO UPDATE SET tries = factory.lead_attempts.tries + 1
         RETURNING *`
       return attemptOf(row)

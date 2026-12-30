@@ -1,7 +1,9 @@
 title: "Admission chooses the machine a lead starts on"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-start
+issue: 13419
+outcome: done
 facts:
   why: |-
     Admission reads the mini's load, memory, disk and lead aim for every Issue, so a lead for another machine would be held by the mini's own limits and never be sent elsewhere.

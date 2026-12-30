@@ -442,6 +442,7 @@ async function serve(booted: Booted): Promise<void> {
     writes,
     linkScope: factoryDataDir(env, { home: leadSettings.home }),
     leadsUow: uow,
+    lightGate: light.lightGate,
     roles,
     gates: { pr: prGatePort(prReview({ workGhConfigDir: loopSettings.ghConfigDirWork })) },
     settings: planningEnv,

@@ -2,7 +2,7 @@ import { MAX_LEADS } from '@software-factory/contract/project'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { PLACES_MARK } from '../../kernel/places.ts'
 
-/** A lead's claim in a repo: while it holds one, it counts among its account's leads and the host's, and against the repo's `leads: N` unless its Issue is watching. */
+/** A lead's claim in a repo: while it holds one, it counts among its account's leads and (on the mini) the mini's, and against the repo's `leads: N` unless its Issue is watching. */
 export interface Claim {
   issue: IssueId
   repo: string
@@ -12,15 +12,18 @@ export interface Claim {
   takenAt: Date
   /** taken on a place lent beyond `leads` (`queue lend`): it counts against no repo's places; absent: not lent */
   lent?: boolean
+  /** the lead host its lead runs on; null or absent: the mini */
+  host?: string | null
 }
 
 /**
  * The leads the lead aim counts: every claim but those of a resting lead (`restingLeads`: its turn has ended, or its
- * land waits for CI, the merge line or the window, and no step of it holds or asks for a slot, NL106). Only the aim uses
- * this: memory, load, disk, accounts, pace and the repo's places keep every claim.
+ * land waits for CI, the merge line or the window, and no step of it holds or asks for a slot, NL106). A lead on a lead
+ * host loads the mini in none of these ways, so it is left out too. Only the aim uses `resting`: memory, load, disk,
+ * accounts, pace and the repo's places keep every claim.
  */
 export const countsForAim = (claims: readonly Claim[], resting: ReadonlySet<IssueId>): number =>
-  claims.filter((c) => !resting.has(c.issue)).length
+  claims.filter((c) => !c.host && !resting.has(c.issue)).length
 
 /** How long ago a lead's turn has to have ended for it to rest: a turn often begins again at once. */
 export const RESTING_AFTER_MS = 60_000

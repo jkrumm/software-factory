@@ -94,6 +94,16 @@ export function readIssues(tx: SQL): IssueReads {
         SELECT issue_id AS id FROM factory.loop_findings GROUP BY issue_id HAVING bool_and(security)`
       return rows.map((raw) => idOf(IdRow.parse(raw).id))
     },
+    async keptOnMini() {
+      const rows: unknown[] = await tx`
+        SELECT last.issue_id AS id FROM (
+          SELECT DISTINCT ON (f.issue_id) f.issue_id, f.worktree_kept
+          FROM factory.lead_finalizations f
+          JOIN factory.issues i ON i.id = f.issue_id AND i.state <> 'closed'
+          ORDER BY f.issue_id, f.attempt DESC) last
+        WHERE last.worktree_kept IS NOT NULL`
+      return rows.map((raw) => idOf(IdRow.parse(raw).id))
+    },
     async open() {
       const rows: unknown[] = await tx`
         SELECT i.id, i.repo, i.state, i.wait_reason,

@@ -104,6 +104,7 @@ const ClaimRow = z.object({
   account: z.string().nullable(),
   taken_at: z.date(),
   lent: z.boolean(),
+  host: z.string().nullable(),
 })
 
 const AssignmentRow = z.object({
@@ -112,6 +113,7 @@ const AssignmentRow = z.object({
   account: z.string(),
   repo: z.string(),
   assigned_at: z.date(),
+  host: z.string().nullable(),
 })
 
 const SlotDbRow = z.object({
@@ -249,6 +251,7 @@ const assignmentOf = (raw: unknown): Assignment => {
     account: row.account,
     repo: row.repo,
     assignedAt: row.assigned_at,
+    host: row.host,
   }
 }
 
@@ -386,6 +389,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           account: row.account,
           takenAt: row.taken_at,
           lent: row.lent,
+          host: row.host,
         }
       })
     },
@@ -419,8 +423,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async takeClaim(claim) {
       await tx`
-        INSERT INTO factory.capacity_claims (issue_id, repo, urgent, account, taken_at, lent)
-        VALUES (${claim.issue}, ${claim.repo}, ${claim.urgent}, ${claim.account}, ${claim.takenAt}, ${claim.lent ?? false})
+        INSERT INTO factory.capacity_claims (issue_id, repo, urgent, account, taken_at, lent, host)
+        VALUES (${claim.issue}, ${claim.repo}, ${claim.urgent}, ${claim.account}, ${claim.takenAt}, ${claim.lent ?? false}, ${claim.host ?? null})
         ON CONFLICT (issue_id) DO NOTHING`
     },
 
@@ -440,8 +444,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
 
     async assign(assignment) {
       await tx`
-        INSERT INTO factory.capacity_assignments (issue_id, attempt, account, repo, assigned_at)
-        VALUES (${assignment.issue}, ${assignment.attempt}, ${assignment.account}, ${assignment.repo}, ${assignment.assignedAt})
+        INSERT INTO factory.capacity_assignments (issue_id, attempt, account, repo, assigned_at, host)
+        VALUES (${assignment.issue}, ${assignment.attempt}, ${assignment.account}, ${assignment.repo}, ${assignment.assignedAt}, ${assignment.host ?? null})
         ON CONFLICT (issue_id, attempt) DO NOTHING`
     },
 
