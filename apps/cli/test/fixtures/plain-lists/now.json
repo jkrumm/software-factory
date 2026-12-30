@@ -1,0 +1,101 @@
+{
+  "at": "2026-12-30T09:00:00Z",
+  "window": "24h",
+  "bucket": "hour",
+  "parts": {
+    "work": {
+      "state": "ok",
+      "readAt": "2026-12-30T09:00:00Z"
+    },
+    "queue": {
+      "state": "ok",
+      "readAt": "2026-12-30T09:00:00Z"
+    },
+    "clock": {
+      "state": "ok",
+      "readAt": "2026-12-30T09:00:00Z"
+    },
+    "lasts": {
+      "state": "ok",
+      "readAt": "2026-12-30T09:00:00Z"
+    }
+  },
+  "limit": null,
+  "head": {
+    "kind": "limit",
+    "title": "The host is the limit",
+    "line": "Three Issues wait for the machine.",
+    "under": null
+  },
+  "dates": [],
+  "faults": null,
+  "counts": {
+    "atWork": 4,
+    "proving": 2,
+    "queued": 13,
+    "canStart": 3,
+    "cannotYet": 10,
+    "shipped": 21,
+    "shipped24h": 21,
+    "lastsHours": 14
+  },
+  "why": null,
+  "cannotYetReasons": [
+    {
+      "kind": "chain",
+      "words": "waits for another Issue",
+      "count": 6
+    },
+    {
+      "kind": "plan_paused",
+      "words": "its plan is paused",
+      "count": 4
+    }
+  ],
+  "waits": [],
+  "buckets": [],
+  "products": [
+    {
+      "product": "Mail",
+      "project": "mail",
+      "atWork": 2,
+      "proving": 1,
+      "queued": 5,
+      "canStart": 1,
+      "cannotYet": 4,
+      "shipped": 9,
+      "shipped24h": 9,
+      "shippedPerBucket": [],
+      "lastsHours": 6,
+      "own": {
+        "kind": "chain",
+        "words": "waits for another Issue",
+        "count": 3
+      }
+    },
+    {
+      "product": "Factory",
+      "project": "software-factory",
+      "atWork": 2,
+      "proving": 1,
+      "queued": 8,
+      "canStart": 2,
+      "cannotYet": 6,
+      "shipped": 12,
+      "shipped24h": 12,
+      "shippedPerBucket": [],
+      "lastsHours": null,
+      "own": null
+    }
+  ],
+  "other": {
+    "atWork": 0,
+    "proving": 0,
+    "queued": 0,
+    "canStart": 0,
+    "cannotYet": 0,
+    "shipped": 0,
+    "shipped24h": 0,
+    "shippedPerBucket": []
+  }
+}

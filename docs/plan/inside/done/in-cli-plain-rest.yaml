@@ -1,7 +1,9 @@
 title: "The state of the factory and the red tests print as lines"
 repo: software-factory
-after: [in-cli-plain]
+after: [ in-cli-plain ]
 prio: 5
+issue: 13232
+outcome: done
 facts:
   why: |-
     `read now` and `read test-failures` print JSON even when plain is asked. `read test-failures` alone was called 54 times by sessions and 77 times by the team members; each answer was cut with jq afterwards.

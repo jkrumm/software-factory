@@ -1,0 +1,65 @@
+{
+  "at": "2026-12-30T09:00:00Z",
+  "repo": "software-factory",
+  "hours": 24,
+  "test": null,
+  "totalRuns": 2,
+  "byStep": [
+    {
+      "step": "software-factory test",
+      "runs": 2
+    }
+  ],
+  "byHost": [
+    {
+      "host": "host-a",
+      "runs": 2
+    }
+  ],
+  "totalTests": 1,
+  "byTest": [
+    {
+      "suite": "plain-lists",
+      "name": "artifact show: no line is JSON",
+      "file": "apps/cli/test/plain-lists.test.ts",
+      "runs": 2,
+      "branches": 1,
+      "failedRuns": 2,
+      "failedBranches": 1
+    }
+  ],
+  "runs": [
+    {
+      "at": "2026-12-30T08:40:00Z",
+      "step": "software-factory test",
+      "exitCode": 1,
+      "commit": "abc123",
+      "dirty": false,
+      "branch": "factory/13232-1",
+      "host": "host-a",
+      "results": 12,
+      "tests": [
+        {
+          "status": "fail",
+          "suite": "plain-lists",
+          "name": "artifact show: no line is JSON",
+          "file": "apps/cli/test/plain-lists.test.ts",
+          "attempts": 1
+        }
+      ],
+      "omitted": 0
+    },
+    {
+      "at": "2026-12-30T07:10:00Z",
+      "step": "software-factory test",
+      "exitCode": 1,
+      "commit": "def456",
+      "dirty": null,
+      "branch": null,
+      "host": "host-a",
+      "results": 0,
+      "tests": [],
+      "omitted": 0
+    }
+  ]
+}
