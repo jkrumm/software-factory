@@ -20,11 +20,20 @@ function git(cwd: string, args: string[], env: Record<string, string> = {}): str
   return result.stdout.toString()
 }
 
+/**
+ * A checkout without git's auto maintenance. A commit or fetch starts it detached, and its `worktree prune` removes the
+ * record a `git worktree add` has made but not locked yet, so the add fails on `.git/worktrees/<name>/locked`.
+ */
+function init(dir: string): void {
+  git(dir, ['init', '-q', '-b', 'master'])
+  git(dir, ['config', 'maintenance.auto', 'false'])
+}
+
 /** A committed repo with `files`; the probe reads the tracked files of this directory. */
 function repo(files: Record<string, string>): string {
   const dir = join(base, `repo-${++counter}`)
   mkdirSync(dir, { recursive: true })
-  git(dir, ['init', '-q', '-b', 'master'])
+  init(dir)
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, file)), { recursive: true })
     writeFileSync(join(dir, file), text)
@@ -59,7 +68,7 @@ function fixture(): { work: string; origin: string; throwaway: string } {
   mkdirSync(origin)
   mkdirSync(work)
   git(origin, ['init', '-q', '--bare', '-b', 'master'])
-  git(work, ['init', '-q', '-b', 'master'])
+  init(work)
   git(work, ['remote', 'add', 'origin', origin])
   writeFileSync(join(work, 'a.txt'), 'a')
   git(work, ['add', '-A'])
