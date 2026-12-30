@@ -313,14 +313,12 @@ export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; 
   const views = useTableViews(table)
   const matched = table.table.matched
   const filtered = state.request.filters.length > 0 || state.request.q !== ''
-  const stations = state.request.filters.find((one) => one.id === 'station')?.values ?? []
-  // what closed is listed only when asked for
-  const rows = stations.includes('closed') ? matched : matched.filter((item) => item.station !== 'closed')
+  const rows = matched
   const byStation = Map.groupBy(rows, placeOf)
   const groups = LIST.flatMap((station: Station): RowListGroup[] => {
     const items = byStation.get(station)
     if (!items) return []
-    const folded = (station === 'aside' || station === 'closed') && !filtered
+    const folded = station === 'aside' && !filtered
     return [
       {
         key: station,

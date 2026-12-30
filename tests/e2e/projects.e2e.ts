@@ -97,7 +97,7 @@ test('the old Work and Shipped addresses lead to Work, filtered to the project',
   await settle(page)
   expect(open.length).toBeGreaterThan(0)
   await page.goto(`/projects/${PROJECT}/shipped`)
-  await expect(page).toHaveURL(new RegExp(`/work\\?station=closed&product=${PROJECT}$`))
+  await expect(page).toHaveURL(/\/work\/ended$/)
   await settle(page)
   await expect(page.getByRole('heading', { level: 1, name: 'Work' })).toHaveCount(1)
 })

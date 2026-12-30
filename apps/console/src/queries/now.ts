@@ -59,10 +59,8 @@ import {
 import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery, shipWentQuery } from './impact.ts'
 import { useThreads } from './threads.ts'
 import { actsOf, beltReading, stuckReading } from '@/lib/at-work'
-import { workRows } from '@/lib/work'
-import { useProductOf, useProductsLive } from '@/queries/products'
-import { closedItems, readsOf, workItems } from '@/lib/work-list'
-import { useFlow } from './work.ts'
+import { useProductsLive } from '@/queries/products'
+import { readsOf, workItems } from '@/lib/work-list'
 import { useAwaySince } from '@/lib/away'
 import type { Hours } from '@/lib/hours'
 import type { Undo } from '@/lib/changes'
@@ -693,12 +691,11 @@ const partOf = (
     : { state: old ? 'old' : 'live', readAt, note }
 
 /**
- * Work's reads: the agents at work, the queue, what waits for him, what closed in the last day and the day's figures.
+ * Work's reads: the agents at work, the queue, what waits for him and the day's figures.
  * The first two are the page's parts, each with its own age; a failed one gives no rows and says so.
  */
 export function useWorkList() {
   const products = useProductsLive()
-  const productOf = useProductOf()
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
   const atWork = useQuery(atWorkQuery)
@@ -706,13 +703,11 @@ export function useWorkList() {
   const agents = useMain(shotState(atWork))
   const queue = useMain(shotState(queued))
   const yours = useYours()
-  const flow = useFlow()
   const day = useQuery(nowQuery('24h', since))
   const work = agents.query.data
   const line = queue.query.data
-  const closed = flow.data ? closedItems(workRows(flow.data, now, true), productOf) : []
   return {
-    items: workItems({ work, queue: line, matters: yours.data?.matters ?? [], closed }, now),
+    items: workItems({ work, queue: line, matters: yours.data?.matters ?? [] }, now),
     agents: partOf(
       work,
       work?.at ?? null,
@@ -734,7 +729,6 @@ export function useWorkList() {
       void atWork.refetch()
       void queued.refetch()
       void yours.refetch()
-      void flow.refetch()
       void products.refetch()
     },
     /** over every read a row can come from */
@@ -743,17 +737,12 @@ export function useWorkList() {
         { answered: work !== undefined, failed: agents.query.isError },
         { answered: line !== undefined, failed: queue.query.isError },
         { answered: yours.data !== undefined, failed: yours.isError },
-        { answered: flow.data !== undefined, failed: flow.isError },
         { answered: products.data !== undefined, failed: products.isError },
       ],
       line?.look.state === 'unread',
     ),
     /** the reads beside the two parts that failed, in words */
-    missing: [
-      yours.isError ? 'Yours was not read' : null,
-      flow.isError ? 'What closed was not read' : null,
-      products.isError ? 'Projects were not read' : null,
-    ],
+    missing: [yours.isError ? 'Yours was not read' : null, products.isError ? 'Projects were not read' : null],
     shipped: day.data?.counts.shipped24h ?? null,
     queuedSeries: (day.data?.buckets ?? []).map((bucket) => ({ at: new Date(bucket.from), queued: bucket.queued })),
   }

@@ -1,23 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
 import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
-import {
-  CAUSES,
-  cannotGroups,
-  chainPicks,
-  closedItems,
-  readsOf,
-  workItems,
-  workSentence,
-} from '../src/lib/work-list.ts'
-import type { WorkRow } from '../src/lib/work.ts'
+import { CAUSES, cannotGroups, chainPicks, readsOf, workItems, workSentence } from '../src/lib/work-list.ts'
 import { oldWorkSearch, productFilterOfRepos } from '../src/lib/work-url.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
 const work = atWorkFixture({ now: NOW, stations: { building: 2, landing: 1 }, proving: 1, aside: 1 })
 const queue = queueFixture()
 const BOTH = { agents: true, queue: true }
-const items = workItems({ work, queue, matters: [], closed: [] }, NOW)
+const items = workItems({ work, queue, matters: [] }, NOW)
 
 describe('the one list of Work', () => {
   test('holds every change once, in the order of its station', () => {
@@ -39,14 +30,14 @@ describe('the one list of Work', () => {
     if (!second) throw new Error('the fixture has no second entry')
     const next = { at: new Date(NOW).toISOString(), auto: false, why: 'x' }
     const entries = (queue.entries ?? []).map((entry) => (entry.issue === second.issue ? { ...entry, next } : entry))
-    const moved = workItems({ work, queue: { ...queue, entries }, matters: [], closed: [] }, NOW)
+    const moved = workItems({ work, queue: { ...queue, entries }, matters: [] }, NOW)
     const order = moved.filter((item) => item.station === 'can_start').map((item) => item.id)
     const held = entries.filter((entry) => entry.canStart && !entry.next).map((entry) => entry.issue)
     expect(held.every((id) => order.indexOf(second.issue) < order.indexOf(id))).toBe(true)
   })
 
   test('gives no rows for a read it did not get, and keeps the others', () => {
-    const without = workItems({ work, queue: undefined, matters: [], closed: [] }, NOW)
+    const without = workItems({ work, queue: undefined, matters: [] }, NOW)
     expect(without.some((item) => item.station === 'can_start' || item.station === 'cannot')).toBe(false)
     expect(without.some((item) => item.station === 'building')).toBe(true)
   })
@@ -55,7 +46,7 @@ describe('the one list of Work', () => {
     const [agent] = work.agents
     if (!agent) throw new Error('the fixture has no agent')
     const stuck = { ...work, agents: [{ ...agent, stuck: true }] }
-    expect(workSentence(workItems({ work: stuck, queue, matters: [], closed: [] }, NOW), BOTH)).toBe(
+    expect(workSentence(workItems({ work: stuck, queue, matters: [] }, NOW), BOTH)).toBe(
       `${agent.short} is stuck, the rest moves`,
     )
   })
@@ -65,21 +56,6 @@ describe('the one list of Work', () => {
     expect(workSentence([], { agents: true, queue: false })).toBe('No agent is at work')
   })
 
-  test('names a closed change by its product, so its filter keeps it', () => {
-    const since = new Date(NOW).toISOString()
-    const row = {
-      id: 'issue_9',
-      number: 9,
-      title: 'x',
-      project: 'basalt-ui-repo',
-      since,
-      reason: null,
-      state: 'closed',
-    }
-    const [closed] = closedItems([row as unknown as WorkRow], () => 'Basalt UI')
-    expect(closed?.product).toBe('Basalt UI')
-  })
-
   test('names a row of no product as the server names a queued one, so one filter keeps both', () => {
     const nameless = {
       ...work,
@@ -87,7 +63,7 @@ describe('the one list of Work', () => {
       proving: [],
       aside: [],
     }
-    const rows = workItems({ work: nameless, queue: undefined, matters: [], closed: [] }, NOW)
+    const rows = workItems({ work: nameless, queue: undefined, matters: [] }, NOW)
     expect([...new Set(rows.map((row) => row.product))]).toEqual(['Other work'])
   })
 
@@ -120,7 +96,7 @@ describe('the one list of Work', () => {
     if (!agent) throw new Error('the fixture has no agent')
     const matter = { id: 'need_1', about: [agent.issue], act: 'Say yes', product: null, place: '', minutes: null }
     const calm = { ...work, agents: [{ ...agent, stuck: false }] }
-    const rows = workItems({ work: calm, queue, matters: [matter as never], closed: [] }, NOW)
+    const rows = workItems({ work: calm, queue, matters: [matter as never] }, NOW)
     const number = Number(agent.issue.replace('issue_', ''))
     const [row, ...more] = rows.filter((one) => one.number === number)
     // it stands under Asks you and still answers the filter of its station
@@ -132,7 +108,7 @@ describe('the one list of Work', () => {
     if (!agent) throw new Error('the fixture has no agent')
     const matter = { id: 'need_1', about: [agent.issue], act: 'Say yes', product: null, place: '', minutes: null }
     const stuck = { ...work, agents: [{ ...agent, stuck: true }] }
-    const rows = workItems({ work: stuck, queue, matters: [matter as never], closed: [] }, NOW)
+    const rows = workItems({ work: stuck, queue, matters: [matter as never] }, NOW)
     const number = Number(agent.issue.replace('issue_', ''))
     expect(rows.filter((row) => row.number === number).map((row) => [row.id, row.stuck, row.detail])).toEqual([
       [agent.issue, true, 'Say yes'],
@@ -147,7 +123,7 @@ describe('the one list of Work', () => {
     const short = { ...agent, issue: 'issue_902', stuck: true, hereMinutes: 30 }
     const matter = { id: 'need_1', about: [long.issue], act: 'Say yes', product: null, place: '', minutes: null }
     const both = { ...work, agents: [short, long] }
-    const rows = workItems({ work: both, queue, matters: [matter as never], closed: [] }, NOW)
+    const rows = workItems({ work: both, queue, matters: [matter as never] }, NOW)
     expect(rows.filter((row) => row.stuck).map((row) => row.number)).toEqual([901, 902])
   })
 
@@ -163,7 +139,7 @@ describe('the one list of Work', () => {
     }
     const about = ['issue_901', 'issue_902']
     const matter = { id: 'need_1', about, act: 'Say yes', product: null, place: '', minutes: null }
-    const rows = workItems({ work: two, queue, matters: [matter as never], closed: [] }, NOW)
+    const rows = workItems({ work: two, queue, matters: [matter as never] }, NOW)
     expect(rows.filter((row) => row.asks).map((row) => [row.number, row.detail])).toEqual([
       [901, 'Say yes'],
       [902, 'Say yes'],
@@ -173,7 +149,7 @@ describe('the one list of Work', () => {
 
   test('opens the matter, not a change, from a matter about a change that is not listed', () => {
     const matter = { id: 'need_1', about: ['issue_999'], act: 'Say yes', product: null, place: '', minutes: null }
-    const rows = workItems({ work, queue, matters: [matter as never], closed: [] }, NOW)
+    const rows = workItems({ work, queue, matters: [matter as never] }, NOW)
     expect(rows.find((row) => row.id === 'matter_need_1')?.number).toBeNull()
   })
 

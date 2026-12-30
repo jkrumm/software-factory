@@ -10,6 +10,8 @@ import { useKept } from '@/lib/held'
 import { chatOfPath } from '@/lib/iris'
 import { ALL_PRODUCTS } from '@/lib/path'
 import { railList, type RailList } from '@/lib/rail-list'
+import { endedToday } from '@/lib/ended'
+import { useEnded } from '@/queries/ended'
 import { atWorkQuery, useDownProducts } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
 import { useThreads } from '@/queries/threads'
@@ -55,6 +57,10 @@ export function useProductRail(path: string, blind: boolean): RailBlock {
   const current = chatOfPath(path, standing)
   const here = useLocation({ select: (location) => location.pathname })
   const now = new Date(useNow(MINUTE_MS))
+  // the same rows as the head of the Ended page, so both say one count; unread is no count of none
+  const ended = useEnded()
+  const endedRows = ended.data?.rows
+  const endedEnd = endedRows ? `${endedToday(endedRows, now.getTime())} today` : ended.isError ? 'Not read' : null
   const list = useMemo(() => {
     const down = new Set(downNames === '' ? [] : downNames.split('\n'))
     // an agent names its product by name or by key
@@ -138,6 +144,13 @@ export function useProductRail(path: string, blind: boolean): RailBlock {
             title: 'All chats',
             href: navTarget(linkOptions({ to: '/chats' })),
             current: here === '/chats',
+          },
+          {
+            id: 'ended',
+            title: 'Ended agents',
+            ...(endedEnd === null ? {} : { end: endedEnd }),
+            href: navTarget(linkOptions({ to: '/work/ended' })),
+            current: here === '/work/ended',
           },
         ],
       },

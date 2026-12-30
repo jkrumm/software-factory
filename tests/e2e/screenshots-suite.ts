@@ -18,7 +18,7 @@ const SCREENS = [
   { name: 'work', path: '/work' },
   { name: 'work-aside', path: '/work?station=aside' },
   { name: 'work-held', path: '/work?station=cannot' },
-  { name: 'work-done', path: '/work?station=closed' },
+  { name: 'work-ended', path: '/work/ended' },
   { name: 'product-argo', path: '/products/argo' },
   { name: 'product-argo-setup', path: '/products/argo/setup' },
   { name: 'chain', path: '/work/chain' },

@@ -166,7 +166,7 @@ const PATHS = [
   '/results/fast?open=plans',
   '/work',
   '/work?station=cannot',
-  '/work?station=closed',
+  '/work/ended',
   '/work/chain',
   '/documents',
   '/chats',

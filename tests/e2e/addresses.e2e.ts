@@ -73,7 +73,8 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/projects/argo/setup', '/products/argo/setup?repo=argo', null],
   ['/projects/argo/marks', '/projects/argo/marks', null],
   ['/projects/argo/work', '/work?product=argo', 'List'],
-  ['/projects/argo/shipped', '/work?station=closed&product=argo', 'List'],
+  ['/projects/argo/shipped', '/work/ended', 'Ended'],
+  ['/work?station=closed', '/work/ended', 'Ended'],
 ]
 
 /** The parts of an address, its filters in no order. */

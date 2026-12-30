@@ -52,6 +52,7 @@ const LABELS: Record<string, string> = {
   'look-at': 'Look at',
   settled: 'Settled without you',
   shipped: 'Shipped',
+  ended: 'Ended agents',
   way: 'Delivery',
   'thread-results': 'Results',
   'talk-marks': 'Your marks',

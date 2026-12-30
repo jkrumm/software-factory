@@ -9,7 +9,7 @@
 **Surface.** Two parts that share the search, the filters (Product, Waits for, Agent, Only) and the saved views.
 
 - **The list**: Stuck, Asks you, Building to Proving, Can start in the order the factory takes them, Set aside (folded),
-  and under Only, Closed in the last day. A row: sign, title, the agent's sentence, product, seat (not on a list under 900 px), time at its station
+  and under Only, Set aside. A row: sign, title, the agent's sentence, product, seat (not on a list under 900 px), time at its station
   against the usual. "Shipped N in 24 hours" leads to Results.
 - **Cannot yet**: the queue of the last day in steps under its figure, then by cause, the largest first: a date, another
   change (its rows under the change they wait for), paused by you, a limit ("Why this limit" leads to Limits).
@@ -33,4 +33,20 @@ show yet. A work repo's changes read "Other work" for callers who may not see th
 
 **Phone.** One column, the list first. No sideways scroll.
 
-**Not here yet.** Changes dropped in the last day move to Results when it has that filter (`clear.md`, Homes).
+## Ended
+
+`/work/ended`, the tab beside List, Flow and Chain (`components/work/ended.tsx`, `lib/ended.ts`).
+
+**Who and question.** The owner: which agents ended, and did their changes ship.
+
+**Answering figures.** "N agents ended today", then "M in 24 hours: X shipped, Y dropped". Today starts at local midnight.
+
+**Surface.** One table of the changes closed in the last 24 hours that had a lead, newest first, in the groups Today and
+Yesterday: sign, title, product, plan or ordering chat, worked time, end. Shipped is a grey square and says no word.
+Dropped is a crossed square with its reason; a cancelled or healed change counts as dropped. A row opens the change.
+Set-aside agents are not on it. The rail's row "Ended agents, N today" counts the same rows.
+
+**Addresses.** `/work?station=closed` and a project's old Shipped tab lead here. "N dropped" on Results links here in the
+window of 24 hours with no product chosen.
+
+**Not here yet.** Older days, filters and search. The agent block in a change's panel.

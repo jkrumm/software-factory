@@ -839,6 +839,14 @@ describe('finalize', () => {
     expect(w.transcripts.tidied).toBe(0)
   })
 
+  test('a closed Issue ends its session: a terminal closed mid-turn reports no end of its own', async () => {
+    const { issue, effect } = await closedLead()
+    await w.event(issue, 'cancel', { kind: 'cancelled', payload: { reason: 'stop' }, actor: 'owner' })
+    expect((await finalizeLead(w.deps, effect)).ok).toBe(true)
+    const rows = await w.db.sql`SELECT kind FROM factory.lead_hook_events WHERE session = 'lead-1-1' ORDER BY seq`
+    expect(rows.at(-1)).toMatchObject({ kind: 'pane_gone' })
+  })
+
   test('a crash between two steps replays to one of each', async () => {
     const { effect } = await closedLead()
     w.transcripts.error = portError('gone', 'the disk is full')

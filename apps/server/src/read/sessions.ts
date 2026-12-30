@@ -46,7 +46,8 @@ export interface IssueBrief {
   title: string
   name: string | null
   visible: boolean
-  closed: boolean
+  /** when the change closed; null while it is open. A closed change has no agent at work, whatever its hooks say */
+  closedAt: Date | null
 }
 
 interface AttemptRow {
@@ -71,9 +72,6 @@ interface FactRow {
   payload: unknown
 }
 
-/** How long an attempt of a closed Issue may still be live: its lead is ended well inside it. */
-const LIVE_TAIL_MS = 24 * 3_600_000
-
 export const leadKeyOf = (issueId: string, attempt: number): string =>
   `lead-${issueId.slice('issue_'.length)}-${attempt}`
 
@@ -94,9 +92,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export async function loadBriefs(sql: SQL, ids: readonly string[]): Promise<Map<string, IssueBrief>> {
   const found = new Map<string, IssueBrief>()
   if (ids.length === 0) return found
-  const rows: { id: string; repo: string; title: string; name: string | null; state: string; work: boolean }[] =
-    await sql`
-    SELECT i.id, i.repo, i.state, i.name, f.payload->>'title' AS title,
+  const rows: {
+    id: string
+    repo: string
+    title: string
+    name: string | null
+    closed_at: Date | null
+    work: boolean
+  }[] = await sql`
+    SELECT i.id, i.repo, CASE WHEN i.state = 'closed' THEN i.closed_at END AS closed_at, i.name,
+      f.payload->>'title' AS title,
       NOT EXISTS (SELECT 1 FROM factory.planning_projects p WHERE p.source = 'file' AND COALESCE(p.project->>'work', 'false') <> 'true' AND (p.name = i.repo OR p.repo = i.repo OR left(i.repo, length(p.repo) + 1) = p.repo || '/')) AS work
     FROM factory.issues i
     JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -109,7 +114,7 @@ export async function loadBriefs(sql: SQL, ids: readonly string[]): Promise<Map<
       title: row.title,
       name: row.name,
       visible: row.work,
-      closed: row.state === 'closed',
+      closedAt: row.closed_at,
     })
   }
   return found
@@ -117,25 +122,24 @@ export async function loadBriefs(sql: SQL, ids: readonly string[]): Promise<Map<
 
 /**
  * The attempts of these Issues (all of them), or the newest attempts of any Issue when `issueIds` is null.
- * `before` leaves out the attempts first tried at or after it: the next page of the newest-first list. `liveAt` keeps what
- * may be live at that instant, before the limit: not marked gone, of an Issue open or closed in the last day or itself first
- * tried in it (an old attempt may never have got its `session_ended`), and with no `session_ended` that no later start
- * withdraws. That rule is `deriveSession`'s, order and `compact` included; it still says which of these are live.
+ * `before` leaves out the attempts first tried at or after it: the next page of the newest-first list. `live` keeps what
+ * may be live, before the limit: not marked gone, of an open Issue (a closed change has no agent at work) and with no
+ * `session_ended` that no later start withdraws. That rule is `deriveSession`'s, order and `compact` included; it still
+ * says which of these are live.
  */
 export async function loadAttempts(
   sql: SQL,
   issueIds: readonly string[] | null,
   limit: number,
-  liveAt: Date | null = null,
+  live = false,
   before: Date | null = null,
 ): Promise<AttemptRow[]> {
   if (issueIds?.length === 0) return []
-  const dayAgo = liveAt && new Date(liveAt.getTime() - LIVE_TAIL_MS)
-  const mayBeLive = dayAgo
+  const mayBeLive = live
     ? sql`a.gone_at IS NULL
           AND EXISTS (
             SELECT 1 FROM factory.issues i
-            WHERE i.id = a.issue_id AND (i.state <> 'closed' OR i.closed_at > ${dayAgo} OR a.first_try_at > ${dayAgo}))
+            WHERE i.id = a.issue_id AND i.state <> 'closed')
           AND NOT EXISTS (
             SELECT 1 FROM factory.lead_hook_events e
             WHERE e.session = 'lead-' || substr(a.issue_id, 7) || '-' || a.attempt AND e.kind = 'session_ended'
@@ -177,7 +181,7 @@ async function loadFacts(sql: SQL, keys: readonly string[]): Promise<Map<string,
 }
 
 /** Time a turn was open: started to ended, or to `until` while it is open. */
-function workingMsOf(facts: readonly HookFact[], until: Date): number {
+export function workingMsOf(facts: readonly Pick<HookFact, 'kind' | 'at'>[], until: Date): number {
   let total = 0
   let openedAt: Date | null = null
   for (const fact of facts) {
@@ -264,11 +268,22 @@ export function sentenceOf(state: ReadSessionCard['state'], view: SessionView): 
   return `Stopped on an API error (${kind.label}).`
 }
 
-function stateOf(attempt: AttemptRow, view: SessionView): ReadSessionCard['state'] {
-  if (attempt.gone_at || view.state === 'gone') return 'dead'
+function stateOf(attempt: AttemptRow, view: SessionView, brief: IssueBrief): ReadSessionCard['state'] {
+  if (brief.closedAt || attempt.gone_at || view.state === 'gone') return 'dead'
   if (view.walled) return 'walled'
   if (view.state === 'working') return 'working'
   return view.state === 'starting' ? 'starting' : 'idle'
+}
+
+/**
+ * When a dead session ended. A change that closed ended it at the latest: a session killed with it reported no end, so it
+ * lived until the close, not until its last event.
+ */
+function endOf(attempt: AttemptRow, view: SessionView, closedAt: Date | null, now: Date): Date {
+  const seen = view.lastEventAt ?? attempt.gone_at
+  if (!closedAt) return seen ?? now
+  const ended = view.state === 'gone' || attempt.gone_at ? seen : null
+  return ended && ended < closedAt ? ended : closedAt
 }
 
 /** The session cards of these attempts, each with its figures. */
@@ -306,11 +321,11 @@ export async function deriveLeads(
     const id = leadKeyOf(attempt.issue_id, attempt.attempt)
     const mine = facts.get(id) ?? []
     const view = deps.deriveSession(mine)
-    const state = stateOf(attempt, view)
+    const state = stateOf(attempt, view, brief)
     const dead = state === 'dead'
     const startedAt = attempt.started_at ?? attempt.first_try_at
     const lastActivity = view.lastEventAt ?? attempt.started_at ?? attempt.first_try_at
-    const endedAt = dead ? (view.lastEventAt ?? attempt.gone_at ?? now) : null
+    const endedAt = dead ? endOf(attempt, view, brief.closedAt, now) : null
     const workingMs = workingMsOf(mine, endedAt ?? now)
     const figures = usage?.get(issueNumberOf(attempt.issue_id))?.attempts.get(id) ?? null
     const terminal = attempt.terminal || attempt.tab || attempt.space

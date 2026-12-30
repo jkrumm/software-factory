@@ -1,5 +1,6 @@
 import {
   type ArtifactDetail,
+  type EndedModel,
   type ErrandList,
   type LeadLive,
   NOW_WORDS,
@@ -198,6 +199,30 @@ export function nowPlain(data: unknown): string {
   )
   const other = now.other ? [figureLine('other', now.other, '-')] : []
   return [headline, figures, ...stale, ...reasons, ...products, ...other].join('\n')
+}
+
+/**
+ * `read ended --format plain`: a head (how many ended in the last 24 hours, shipped, dropped), then a line per change:
+ * number, outcome, product, when it closed, minutes worked, plan or chat, title and, for a dropped one, why.
+ */
+export function endedPlain(data: unknown): string {
+  const model = data as Of<typeof EndedModel>
+  if (model.rows.length === 0) return 'no agent ended in the last 24 h'
+  const dropped = model.rows.filter((row) => row.outcome === 'dropped').length
+  const head = [`${model.rows.length} ended in 24 h`, `${model.rows.length - dropped} shipped`, `${dropped} dropped`]
+  const rows = model.rows.map((row) =>
+    [
+      row.number,
+      row.outcome,
+      oneLine(row.product),
+      whenWords(row.endedAt),
+      `${Math.round(row.workedMs / 60_000)} min`,
+      row.from ? oneLine(row.from) : '-',
+      cut(oneLine(row.title), 200),
+      row.reason ? cut(oneLine(row.reason), 200) : '-',
+    ].join('\t'),
+  )
+  return [head.join('\t'), ...rows].join('\n')
 }
 
 const testName = (test: { suite: string; name: string }): string =>

@@ -73,6 +73,8 @@ export function leadsTo(pathname: string, search: Search): Lead | null {
   }
   if (path === '/at-work' || path === '/work/at-work')
     return { to: '/work', search: { station: AT_STATIONS, ...search } }
+  // what closed is no filter of the list any more: it has its tab
+  if (path === '/work' && search.station === 'closed') return { to: '/work/ended', search: {} }
   if (path === '/projects') return { to: '/products', search: {} }
   if (path === '/flow' && OLD_FLOW.some((key) => key in search)) {
     const work = workSearchOf({ ...search, state: listStateOf(search.state) })

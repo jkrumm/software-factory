@@ -72,6 +72,7 @@ import {
   NeedsModel,
   NowModel,
   DoneModel,
+  EndedModel,
   AtWork,
   QueueListModel,
   QueueNextReply,
@@ -342,6 +343,8 @@ export const fetchNow = (
 /** What was done between two instants: the plan rows that shipped by product, the upkeep by class. */
 export const fetchDone = ({ from, to }: { from: string; to: string }, signal?: AbortSignal) =>
   getJson(`/v1/done?${new URLSearchParams({ from, to })}`, DoneModel, signal)
+/** The agents of the changes closed in the last 24 hours. */
+export const fetchEnded = (signal?: AbortSignal) => getJson('/v1/ended', EndedModel, signal)
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)
