@@ -13,6 +13,7 @@ import type { PlanningDeps } from './planning-deps.ts'
 import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
 import { fileDecisionChanges } from './checkpoints-change.ts'
 import { awayEndedAt, awayRecord, runSignedErrands } from './checkpoints-away.ts'
+import { standingForOpen } from './errand-pages.ts'
 import { assignNeeds, screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
 import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
 import { restingIds } from './matters-later.ts'
@@ -35,13 +36,50 @@ export interface PageDeps extends CheckpointDeps {
 /** Most pages one pass sends. */
 const SEND_BATCH = 5
 
+/** Most checkpoints one pass clears, out of at most this many that are no longer open. */
+const CLEAR_BATCH = 20
+const CLEAR_LOOKED = 500
+
+/** The line that took a page. */
+type Took = 'ntfy' | 'iris'
+
 /** One page on its line: Iris's question where it takes one, else ntfy. */
-async function sendOne(deps: PageDeps, page: Page & { plannedAt: Date }): Promise<Result<void>> {
-  if (deps.asks === undefined) return deps.notifier.send(page)
-  const asked = await askPage({ ...deps, asks: deps.asks }, page)
-  if (asked.outcome === 'placed') return ok(undefined)
-  if (asked.outcome === 'hold') return err(portError(asked.error.kind, `iris: ${asked.error.detail}`))
-  return deps.notifier.send(page)
+async function sendOne(deps: PageDeps, page: Page & { plannedAt: Date }): Promise<Result<Took>> {
+  if (deps.asks !== undefined) {
+    const asked = await askPage({ ...deps, asks: deps.asks }, page)
+    if (asked.outcome === 'placed') return ok('iris')
+    if (asked.outcome === 'hold') return err(portError(asked.error.kind, `iris: ${asked.error.detail}`))
+  }
+  const sent = await deps.notifier.send(page)
+  return sent.ok ? ok('ntfy') : sent
+}
+
+/**
+ * Withdraws from the phone and the Mac what the ntfy line holds of checkpoints that are no longer open, wherever they were
+ * answered. The calls run with no transaction open; a failed one is tried again next pass.
+ */
+async function clearSettledPages(deps: PageDeps): Promise<Result<PagesSent['failed'], CheckpointError | PortError>> {
+  const due = await deps.uow.run(async (stores) => {
+    const settled = await stores.checkpoints.pagesToClear(CLEAR_LOOKED)
+    const held = await standingForOpen(stores, settled)
+    return ok(settled.filter((checkpoint) => !held.has(checkpoint)).slice(0, CLEAR_BATCH))
+  })
+  if (!due.ok) return due
+  const clears = await Promise.all(
+    due.value.map(async (checkpoint) => ({ checkpoint, result: await deps.notifier.clear(checkpoint) })),
+  )
+  const failed: PagesSent['failed'] = []
+  for (const { checkpoint, result } of clears) {
+    if (!result.ok) {
+      failed.push({ key: `clear:${checkpoint}`, error: `${result.error.kind}: ${result.error.detail}` })
+      continue
+    }
+    const marked = await deps.uow.run(async ({ checkpoints }) =>
+      ok(await checkpoints.markCleared(checkpoint, deps.clock.now())),
+    )
+    if (!marked.ok) return marked
+  }
+  return ok(failed)
 }
 
 export interface PagesSent {
@@ -59,7 +97,8 @@ export interface PagesSent {
  * its window are held, and cancelled once it has ended, so no flood arrives on his return. A Decision's or a review's page goes
  * to Iris as a question first (`askPage`) when Iris is set: placed, no ntfy page goes; refused, or silent for two minutes, ntfy sends it. The one text that does go is the away
  * letter, planned here from 07:00 (`planAwayLetter`) and claimed, retried and recorded like any page; a letter that cannot be
- * built is reported under `failed`, never allowed to hold the pages.
+ * built is reported under `failed`, never allowed to hold the pages. Last, at any hour, the ntfy pages of checkpoints that
+ * are no longer open are cleared (`clearSettledPages`).
  */
 export async function sendDuePages(
   deps: PageDeps,
@@ -93,7 +132,7 @@ export async function sendDuePages(
     const at = deps.clock.now()
     const recorded = await deps.uow.run(async ({ checkpoints }) => {
       if (result.ok) {
-        await checkpoints.recordPage(page.key, { at, ok: true })
+        await checkpoints.recordPage(page.key, { at, ok: true, ntfy: result.value === 'ntfy' })
         return ok(undefined)
       }
       await checkpoints.recordPage(page.key, {
@@ -108,6 +147,9 @@ export async function sendDuePages(
     if (result.ok) report.sent.push(page.key)
     else report.failed.push({ key: page.key, error: `${result.error.kind}: ${result.error.detail}` })
   }
+  const unclear = await clearSettledPages(deps)
+  if (!unclear.ok) return unclear
+  report.failed.push(...unclear.value)
   return ok(report)
 }
 

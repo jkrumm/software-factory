@@ -102,9 +102,14 @@ const clock: FixedClock = fixedClock('2026-03-01T12:00:00Z')
 let deps: CheckpointLoopDeps & PageDeps
 let iris: ReturnType<typeof fakeIris>
 let sent: string[]
+let cleared: string[]
 let fullUow: ReturnType<typeof composeUow>
 
 const notifier: Notifier = {
+  clear: (sequence) => {
+    cleared.push(sequence)
+    return Promise.resolve(ok(undefined))
+  },
   send: (page) => {
     expect(deps.uow.inTransaction()).toBe(false)
     sent.push(page.key)
@@ -122,6 +127,7 @@ beforeEach(async () => {
   await resetMigrated(db.sql)
   clock.set(new Date('2026-03-01T12:00:00Z'))
   sent = []
+  cleared = []
   const uow = composeUow(db.sql)
   fullUow = uow
   iris = fakeIris(() => uow.inTransaction())
@@ -243,6 +249,10 @@ describe('a Decision on the phone', () => {
     expect(ask.question.context).toMatch(/Issue \d+ \(example\) waits for your answer\.$/)
     const [page] = await db.sql`SELECT sent_at FROM factory.checkpoint_pages`
     expect(page.sent_at).not.toBeNull()
+    // Iris took it, so there is nothing on the ntfy line to clear
+    value(await answerDecision(deps, { decisionId: decision.id, answer: 'pino' }))
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([])
   })
 
   test('its pictures go to Iris as uploads and sit in the context under their options, in option order', async () => {

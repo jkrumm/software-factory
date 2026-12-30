@@ -41,6 +41,7 @@ interface Published {
   body: string
 }
 const published: Published[] = []
+const cleared: string[] = []
 let ntfy: ReturnType<typeof Bun.serve>
 
 beforeAll(async () => {
@@ -49,6 +50,10 @@ beforeAll(async () => {
     port: 0,
     hostname: '127.0.0.1',
     fetch: async (request) => {
+      if (request.method === 'PUT') {
+        cleared.push(new URL(request.url).pathname)
+        return new Response('ok')
+      }
       published.push({
         title: request.headers.get('title'),
         click: request.headers.get('click'),
@@ -465,6 +470,9 @@ test('a replayed outbox pages once: the same asks and passes again send nothing'
   // One page per checkpoint that reached the owner: one Decision, two Errands (the second was joined by another Issue, which
   // paged nothing). Nothing the factory settled paged, and the lead's Spec, its plan, reached no one.
   expect(published.map((p) => p.tags).sort()).toEqual(['decision', 'errand', 'errand'])
+  // what was answered by now left the line, each checkpoint once
+  expect(cleared.length).toBeGreaterThan(0)
+  expect(cleared).toEqual([...new Set(cleared)])
 })
 
 test('a Decision with no default reaches Needs you with its page, and is amended by a second ask on the open question', async () => {

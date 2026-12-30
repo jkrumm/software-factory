@@ -43,7 +43,7 @@ export interface Rest {
   closed?: ClosedMember | null
 }
 
-const wasWith = (closed: ClosedMember, members: readonly Joinable[]): boolean =>
+export const wasWith = (closed: ClosedMember, members: readonly Joinable[]): boolean =>
   members.some((one) => one.since <= closed.doneAt && joinByThing([closed, one]).length === 1)
 
 /** The open rows that rest a matter: those of its items, and those of closed Errands its items were open with. */

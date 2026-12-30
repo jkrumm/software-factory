@@ -55,7 +55,10 @@ beforeEach(async () => {
     checks: { run: async () => ({ exit: 0, timedOut: false, output: '' }) },
     agw: fakeAgw({}),
     recheckAfterMs: 0,
-    notifier: { send: async () => ({ ok: true, value: undefined }) },
+    notifier: {
+      send: async () => ({ ok: true, value: undefined }),
+      clear: async () => ({ ok: true, value: undefined }),
+    },
   }
 })
 

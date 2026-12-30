@@ -102,6 +102,7 @@ beforeEach(async () => {
     agw: fakeAgw({ errandScreen: () => Promise.resolve(ok({ verdict: 'pass', reason: 'a person must approve it' })) }),
     recheckAfterMs: 0,
     notifier: {
+      clear: () => Promise.resolve(ok(undefined)),
       send: (page) => {
         sent.push(page.key)
         return Promise.resolve(ok(undefined))

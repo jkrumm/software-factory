@@ -67,7 +67,7 @@ beforeEach(async () => {
     checks: { run: async () => ({ exit: 0, timedOut: false, output: '' }) },
     agw: fakeAgw({}),
     recheckAfterMs: 0,
-    notifier: { send: async () => ok(undefined) },
+    notifier: { send: async () => ok(undefined), clear: async () => ok(undefined) },
     fileChange: async (input: NewIssueInput) =>
       filingFails ? err(portError('gone', 'the database is gone')) : fileNewIssue(filing, input),
   }

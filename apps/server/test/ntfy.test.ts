@@ -121,6 +121,28 @@ describe("the owner's line", () => {
     ])
   })
 
+  test('a clear is a PUT on the sequence with the bearer token; a refusal says so', async () => {
+    const seen: string[] = []
+    let status = 200
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request) => {
+        seen.push(`${request.method} ${new URL(request.url).pathname} ${request.headers.get('authorization')}`)
+        return new Response('ok', { status })
+      },
+    })
+    try {
+      const notifier = makeNotifier(loadOwnersLine({ FACTORY_NTFY_URL: server.url.href, NTFY_TOKEN: 'test' }))
+      expect((await notifier.clear('decision_1')).ok).toBe(true)
+      expect(seen).toEqual(['PUT /factory/decision_1/clear Bearer test'])
+      status = 401
+      expect(await notifier.clear('decision_1')).toMatchObject({ ok: false, error: { detail: 'ntfy answered 401' } })
+    } finally {
+      await server.stop(true)
+    }
+  })
+
   test('the checkpoint link defaults to the Console listener on its port, which serves the page at its root', () => {
     const { consoleUrl } = loadOwnersLine({})
     expect(consoleUrl).toBe('http://127.0.0.1:7795')

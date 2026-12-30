@@ -1,4 +1,4 @@
-import { joinByThing } from '../kernel/matter-groups.ts'
+import { joinByThing, wasWith } from '../kernel/matter-groups.ts'
 import { plainAct } from '@software-factory/contract'
 import { deepLink, errandPage, endsByMorning, sittingPage } from '../domains/checkpoints/page.ts'
 import { atMacbook } from '../kernel/at-macbook.ts'
@@ -47,6 +47,32 @@ async function sameMatter(stores: CheckpointStores, errand: ErrandRecord): Promi
       out.push(other.id)
   }
   return out
+}
+
+/**
+ * Of the Errands among `closed`, those whose page is still the only one of an open matter: an open Errand with no page of
+ * its own took them over (it returns them, or they were joined into or replaced by it), or is the same need and thing and
+ * was raised before they closed. It planned none because theirs stood (`planErrandPage`), so theirs stays on the line.
+ */
+export async function standingForOpen(stores: CheckpointStores, closed: readonly string[]): Promise<Set<string>> {
+  const held = new Set<string>()
+  const done: ErrandRecord[] = []
+  for (const id of closed.filter((one) => one.startsWith('errand_'))) {
+    const record = await stores.errands.errand(id as ErrandId)
+    if (record) done.push(record)
+  }
+  if (done.length === 0) return held
+  for (const open of await stores.errands.openErrands(500)) {
+    if (await stores.checkpoints.pagedAmong([open.id])) continue
+    for (const id of await earlierOf(stores, open)) held.add(id)
+    const member = { ...open, since: open.raisedAt.toISOString() }
+    for (const one of done) {
+      if (one.doneAt === null) continue
+      const closed = { ...one, since: one.raisedAt.toISOString(), doneAt: one.doneAt.toISOString() }
+      if (wasWith(closed, [member])) held.add(one.id)
+    }
+  }
+  return held
 }
 
 /** The Issues that wait for this Errand right now: its own and those that joined it. */
