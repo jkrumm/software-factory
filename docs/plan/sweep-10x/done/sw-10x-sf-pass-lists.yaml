@@ -6,6 +6,8 @@ after:
   - sw-sf-slot-renew
 needs:
   - { row: sw-10x-sf-less-wal, days: 2 }
+issue: 12406
+outcome: done
 facts:
   why: |-
     factory.test_results holds 13.9 million rows and 7.9 GB, more than half of the shared database, and 99.4 % of the rows are passes. Nothing reads a pass as a row of its own: the flake read asks whether a case passed in a run of the same commit, the failures read counts results per run. One run writes about 2,000 rows; four hours held 284,000 rows of 28,400 different cases.
