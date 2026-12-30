@@ -468,7 +468,8 @@ export async function readChain(
 /**
  * A node of a work repo keeps its place and loses its words: its repo, its titles and its gates' refs. A row's id carries
  * its project's name and its key, so it becomes an opaque one everywhere it appears, and a row of a work project is
- * hidden whatever repo it files in. Overlaps name no hidden node: they were made of the readable ones.
+ * hidden whatever repo it files in. Paths and overlaps are passed through: a chain read with `paths` holds those of the
+ * nodes its own caller could read, so this is for a chain read without them, as `onRedactable`'s taker is.
  */
 function redacted(
   chain: ChainModel,
