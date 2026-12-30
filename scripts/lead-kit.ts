@@ -72,6 +72,8 @@ export function imagesOf(input: {
   platform: StepHostConfig['platforms'][number] | undefined
   bun: string
   claude: string
+  /** the mini's home: the lead image links it to the lead's */
+  home: string
   dockerfile: string
 }): [Image, Image] {
   const step = imageOf({ bun: input.bun, dockerfile: null })
@@ -80,6 +82,7 @@ export function imagesOf(input: {
   const args = {
     BASE: base,
     CLAUDE_VERSION: input.claude,
+    MINI_HOME: input.home,
     NODE_VERSION: NODE.version,
     NODE_SHA256_AMD64: NODE.sha256.amd64,
     NODE_SHA256_ARM64: NODE.sha256.arm64,
@@ -239,7 +242,7 @@ async function main(argv: string[]): Promise<number> {
   try {
     for (const host of hosts) {
       try {
-        const images = imagesOf({ platform: host.platforms[0], bun, claude, dockerfile })
+        const images = imagesOf({ platform: host.platforms[0], bun, claude, home, dockerfile })
         for (const image of images) await buildImage(host, image)
         await copyKit(host, sha, () => kitFor(host.platforms[0] === 'linux/arm64'))
         const pruned = await onHost(host, pruneLines(images[1].tag))

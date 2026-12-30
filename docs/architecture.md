@@ -214,6 +214,9 @@ Git on the mini never pushes into an out repo, since receive-pack would run the 
 The branch goes back through the hub (`giveBack`, `refs/factory/back/<issue>-<attempt>`), and until the lead pushes again the
 older commit in the out repo does not move the branch.
 
+The host's `ref/` holds the other repos for a lead to read (`app/lead-refs.ts`, port `LeadRefs` of the same adapter): a followed
+repo that GitHub says is public is cloned there from its hub with its own objects, any other has a note in its place.
+
 ### Leads on a lead host
 
 An attempt whose `host` is set runs in a container on that host; one without starts on the mini as before. Its terminal is

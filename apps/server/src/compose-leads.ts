@@ -7,6 +7,8 @@ import { readClaudeShort } from './app/open-seat.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
 import { existsSync } from 'node:fs'
+import { githubVisibility } from './adapters/github/visibility.ts'
+import { leadRefs } from './app/lead-refs.ts'
 import { sshLeadCheckouts } from './adapters/remote/lead-checkout.ts'
 import { hcRequestTerminals } from './adapters/hc/request-terminals.ts'
 import { leadRequestFiles } from './adapters/leads/request-files.ts'
@@ -154,6 +156,8 @@ export function composeLeads(input: {
   stepHosts?: readonly StepHostConfig[]
   /** the server's ssh link per lead host (`kernel/host-link.ts`); unset, no host has one */
   hostLinks?: HostLinks
+  /** the main checkouts of the followed projects: the lead hosts hold the public ones for their leads to read */
+  followedRepos: () => Promise<Result<readonly string[], PortError>>
   /** the API, for the leads on lead hosts: asked at a call, since the app is made after the leads */
   api: (request: Request) => Response | Promise<Response>
   /** the light seat's gate, one reading shared with the badge's planned seat (`lightReaders`) */
@@ -223,6 +227,15 @@ export function composeLeads(input: {
     target,
     // the two need each other: a fetch asks whether a request runs, a request fetches
     requestRuns: (issue, attempt) => requests.runs(issue, attempt),
+  })
+  const refs = leadRefs({
+    hosts: (input.stepHosts ?? []).filter((host) => host.leads).map((host) => host.name),
+    links,
+    repos: input.followedRepos,
+    sourceRoot: join(s.home, 'SourceRoot'),
+    visibility: githubVisibility(input.github),
+    refs: checkouts,
+    clock: input.clock,
   })
   const ownBin = join(s.home, '.local', 'bin')
   const bin = join(ownBin, 'factory')
@@ -360,6 +373,13 @@ export function composeLeads(input: {
       },
       (error: unknown) =>
         reportLine('error', `leads: settling the requests failed: ${String(error)}`, 'leads.requests'),
+    )
+    // beside the pass too: a push of a large repo takes minutes
+    void refs().then(
+      (problems) => {
+        for (const problem of problems) reportLine('error', `leads: ref checkouts: ${problem}`, 'leads.refs')
+      },
+      (error: unknown) => reportLine('error', `leads: the ref checkouts failed: ${String(error)}`, 'leads.refs'),
     )
     return leadTick({
       leads: deps,

@@ -707,6 +707,8 @@ async function serve(booted: Booted): Promise<void> {
     version: settings.version,
     stepHosts: planningEnv.stepHosts,
     hostLinks: planning.hostLinks.of,
+    followedRepos: () =>
+      uow.run(async ({ planning }) => ok((await planning.projects()).map((project) => project.repo))),
     api: (request) => app.handle(request),
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
