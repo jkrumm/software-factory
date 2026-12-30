@@ -1437,7 +1437,7 @@ function stepSignal(input: {
     `The step \`${step}\` ran red on ${label} and green on the mini. Its newest red run had ${failing}.`,
     reading,
     early
-      ? `What passes on the mini and fails on ${label} for an environment reason (a tool, a file or a setting the step image or host lacks) is the repo's to fix, or its project.yaml says \`remote: false\` for the step.`
+      ? `What passes on the mini and fails on ${label} for an environment reason (a tool, a file or a setting the step image or host lacks) is the repo's to fix, or its project.yaml says \`where: mini\` with a \`why\` for the step.`
       : "A test whose timeout a slower, shared host breaks is the repo's to fix (a longer timeout, or work that does not depend on speed); until then the step is held on the mini for longer after each repeat.",
   ])
 }
@@ -1469,7 +1469,7 @@ function miniOnlySignal(input: {
       failing.length > 0
         ? `The newest red run failed on ${failing.slice(0, 5).join(', ')}.`
         : `The newest red run named no failing test${input.make === null ? '' : `; the command is \`make ${input.make}\``}, and its output ended: ${red?.tail ?? 'no output kept'}`,
-      "What passes on the mini and fails on a step host (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says `remote: false` for that step.",
+      "What passes on the mini and fails on a step host (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says `where: mini` with a `why` for that step.",
     ],
   )
 }
