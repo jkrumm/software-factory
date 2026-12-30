@@ -34,8 +34,8 @@ concurrency:
 # The same job names the matrix's scope (`only`, scripts/ci-proven.ts): a change that is plan-folder files alone (the
 # range since master's last judged green run on a push, the diff against the merge base on a pull request; the rule is
 # `isPlanFolderOnly` of packages/contract/src/plan-only.ts) runs the job `static` alone, the rest of the matrix is skipped.
-# Plan files turned master red twice on the test jobs they do not touch, and the static job holds format, scans and half
-# the unit tests. Any other change, a red or unfinished last run, or a failed lookup runs the full matrix.
+# Plan files turned master red twice on the test jobs they do not touch; the static job holds format, scans and the plan
+# check. Any other change, a red or unfinished last run, or a failed lookup runs the full matrix.
 jobs:
   proven:
     runs-on: ubuntu-latest
@@ -111,7 +111,7 @@ jobs:
 
   # `static`: format, lint, types, boundaries, scans, the plan folder and the guide: what a lead runs locally
   # (project.yaml `checks.fast`) without the unit tests (UNIT_SHARD=none), which are three jobs of the matrix. It alone runs on a
-  # plan-folder change, so `check-quick` checks the live plan files. `guide-check` (docs/guide: its own install, Basalt tokens
+  # plan-folder change, so `check-static-steps` checks the live plan files. `guide-check` (docs/guide: its own install, Basalt tokens
   # current, the VitePress build; pages.yml deploys it) is too short for a job of its own.
   static:
     needs: proven
