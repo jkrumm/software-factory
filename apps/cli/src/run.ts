@@ -174,7 +174,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'about list [--figures] [--all] [--format json|plain]',
-    "the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url and, where .changes/ names no release, the latest version of the first npm package (10 s each, one retry; a failure is null and a line on stderr); plain is one tab-separated line an entry, cut at 8 KB unless --all; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline)",
+    "the about record of each shown project under the repo roots as one typed list: id, title, line, text, state, group, parent, site, docs, packages, topics, uses, usedBy, facts, figures, repo address (null when private), licence, newest release; product before stack, then by title; --figures reads each figure's number from its url and, where .changes/ names no release, the latest version of the first npm package (10 s each, one retry; a failure is null with its reason in `why`, or `releaseWhy` for a release: plain output says the reason on stderr, --format json carries it in the answer and leaves stderr empty); plain is one tab-separated line an entry, cut at 8 KB unless --all; exit 2 on an about record that does not parse or a parent or use that is no shown project (offline)",
   ],
   [
     'about render [--write] [--format json|plain]',
