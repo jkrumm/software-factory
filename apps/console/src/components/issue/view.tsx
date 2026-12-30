@@ -1,25 +1,29 @@
 import { Loading } from '@/components/loading'
 import { NOW_WORDS, type ReadIssueDetail } from '@software-factory/contract'
 import { useNow } from 'basalt-ui'
+import type { ComponentProps, ReactNode } from 'react'
 import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
 import { actIcon } from '@/components/acts/as-actions'
 import { useActs } from '@/components/acts/context'
 import { ThingMore } from '@/components/acts/thing-more'
 import { useThingActs } from '@/components/acts/use-thing-acts'
-import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { Answer, headActs, PageHead, Missing } from '@/components/page'
 import { useChangeEntry } from '@/components/peek/use-change-entry'
 import { PageBox } from '@/components/talk/page-box'
 import { ApiError } from '@/lib/api'
 import type { ChangeEntry } from '@/lib/change-entry'
-import { regressionCount, type TabKey, waitedWords, waitingOnYou } from '@/lib/issue-page'
+import { type TabKey, waitedWords, waitingOnYou } from '@/lib/issue-page'
 import { productPath, WORK } from '@/lib/path'
 import { productOfRepo, slugOfProduct } from '@/lib/product'
 import { useScreen } from '@/lib/screen'
 import { useIssue } from '@/queries/detail'
 import { useProductsLive } from '@/queries/products'
+import { agentOver } from '@/lib/agent'
+import { useLeadControls } from '@/components/agent/act'
+import { badges } from './badges'
 import { ChangeMain } from './main'
+import { RunningHead, RunningMain } from './running'
 import { ChangeSide } from './side'
 
 /** What the Issue shows while it loads or when it cannot be shown. */
@@ -60,10 +64,9 @@ function Head({ issue, entry, now }: { issue: ReadIssueDetail; entry: ChangeEntr
   const thing = { kind: 'change', number: issue.id } as const
   const { acts } = useThingActs(thing)
   const { run } = useActs()
-  const wanted = ['live-page', 'write', 'ask']
+  const wanted = ['live-page', 'ask']
   const shown = wanted.flatMap((id) => acts?.find((act) => act.id === id && act.grey === undefined) ?? [])
   const his = waitingOnYou(issue)
-  const regressions = regressionCount(issue)
   const strong = entry.line?.strong ?? entry.word
   return (
     <Answer
@@ -86,22 +89,24 @@ function Head({ issue, entry, now }: { issue: ReadIssueDetail; entry: ChangeEntr
         </span>,
         entry.line?.quiet ?? null,
         his?.since ? `on you for ${waitedWords(now - Date.parse(his.since))}` : null,
-        regressions > 0 ? <Lozenge key="regressed" tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null,
-        issue.gate ? (
-          <Lozenge key="gate" tone="accent">
-            Owner gate
-          </Lozenge>
-        ) : null,
+        ...badges(issue),
       ]}
     />
   )
 }
 
+/** The attempt at work on a change: the newest, while it is not over. */
+function atWorkOn(issue: ReadIssueDetail): string | null {
+  if (issue.state === 'queued' || issue.state === 'settling' || issue.state === 'closed') return null
+  const session = issue.sessions.at(-1)
+  return session && !agentOver(issue, session.id) ? session.id : null
+}
+
 /**
- * The change's page: its name, what there is now or what it waits for, then how it was made, folded. `?tab=` of an older
- * link opens the fold that holds what that tab held.
+ * The change's page: its name, what there is now or what it waits for, then how it was made. A change with an agent on it
+ * shows that agent. `?tab=` of an older link opens the fold that holds what that tab held; `?agent=` names an attempt.
  */
-export function IssueView({ id, tab }: { id: string; tab: TabKey | undefined }) {
+export function IssueView({ id, tab, agent }: { id: string; tab: TabKey | undefined; agent: string | undefined }) {
   const now = useNow(30_000)
   const { issue, entry, unread } = useChangeEntry(id)
   // the product the change is one of stands above its name; Work where no product has its repo
@@ -115,20 +120,35 @@ export function IssueView({ id, tab }: { id: string; tab: TabKey | undefined }) 
         <IssueGap id={id} />
       </>
     )
+  const session = atWorkOn(issue)
+  const unreadLine = unread ? <p className={`text-sm ${TONE_TEXT.warn}`}>Its station could not be read</p> : null
+  if (session !== null)
+    return (
+      <Running
+        id={id}
+        issue={issue}
+        entry={entry}
+        now={now}
+        tab={tab}
+        agent={agent}
+        session={session}
+        above={above}
+        unread={unreadLine}
+      />
+    )
   return (
     <>
       <PageHead title={issue.title} parent={above}>
         <Head issue={issue} entry={entry} now={now} />
       </PageHead>
       <div className="@container flex flex-col gap-8">
-        {unread ? <p className={`text-sm ${TONE_TEXT.warn}`}>Its station could not be read</p> : null}
+        {unreadLine}
         <div className="grid items-start gap-8 @wide:grid-cols-3">
           <div className="min-w-0 @wide:col-span-2">
-            <ChangeMain issue={issue} entry={entry} now={now} tab={tab} />
+            <ChangeMain issue={issue} entry={entry} now={now} tab={tab} agent={agent} />
           </div>
           <ChangeSide issue={issue} entry={entry} now={now} />
         </div>
-        {/* an agent at work on it has its own box, on its page */}
         {issue.state === 'working' ? null : (
           <PageBox
             hint={
@@ -140,6 +160,31 @@ export function IssueView({ id, tab }: { id: string; tab: TabKey | undefined }) 
             of={issue.repoName}
           />
         )}
+      </div>
+    </>
+  )
+}
+
+/** The head's Stop and Go on and the box share one state: what he typed goes with Go on. */
+function Running({
+  id,
+  above,
+  unread,
+  ...props
+}: Omit<ComponentProps<typeof RunningMain>, 'controls'> & {
+  id: string
+  above: ComponentProps<typeof PageHead>['parent']
+  unread: ReactNode
+}) {
+  const controls = useLeadControls(id, props.session)
+  return (
+    <>
+      <PageHead title={props.issue.title} parent={above}>
+        <RunningHead issue={props.issue} entry={props.entry} now={props.now} controls={controls} />
+      </PageHead>
+      <div className="@container flex flex-col gap-8">
+        {unread}
+        <RunningMain {...props} controls={controls} />
       </div>
     </>
   )

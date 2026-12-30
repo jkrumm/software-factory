@@ -107,19 +107,21 @@ function Cards({ cards }: { cards: readonly Card[] }) {
 
 /**
  * "Its way": where the minutes of one change went and which were for nothing. `brief` (the panel beside a list) keeps the
- * head and the track.
+ * head and the track; `headless` leaves the figures to the fold that holds it.
  */
-export function ItsWay({ id, brief }: { id: number; brief?: boolean }) {
+export function ItsWay({ id, brief, headless }: { id: number; brief?: boolean; headless?: boolean }) {
   const spans = useSpans(id)
   const [picked, setPicked] = useState<string | null>(null)
   const way = spans.data ? wayOf(spans.data) : null
   const selected = way?.pieces.find((piece) => piece.id === picked) ?? null
   return (
     <div className="@container flex min-w-0 flex-col gap-6">
-      {way ? <Head way={way} brief={brief === true} /> : null}
+      {way && !headless ? <Head way={way} brief={brief === true} /> : null}
+      {way?.sentence && headless ? <p className="max-w-xl text-sm">{way.sentence}</p> : null}
       <div className={way ? 'hidden @regular:flex @regular:flex-col @regular:gap-2' : 'flex flex-col gap-2'}>
         <ChartCard
           title="On one clock, min:s"
+          height="short"
           phase={spans}
           empty={{ ...NOTHING, when: () => way === null }}
           chart={(box) =>

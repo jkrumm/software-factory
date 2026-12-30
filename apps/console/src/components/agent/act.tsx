@@ -105,12 +105,9 @@ export function LeadBox({
     <div className="flex flex-col gap-2">
       <Composer
         key={controls.box}
-        aria-label="Write to this agent"
-        placeholder={
-          onHold(issue)
-            ? 'Write to this agent. It reads it when you let it go on.'
-            : 'Write to this agent. It reads it within a minute.'
-        }
+        aria-label="Write to its agent"
+        collapse
+        placeholder={onHold(issue) ? 'Write to its agent. It reads it when you let it go on.' : 'Write to its agent'}
         onDraftChange={controls.type}
         onSend={async ({ text }) => {
           await controls.send.mutateAsync(text)

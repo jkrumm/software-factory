@@ -6,11 +6,14 @@ import { chainQuery } from '@/queries/work'
 import { warm } from '@/queries/client'
 import { prefetchDetail } from '@/queries/detail'
 
+const LEAD = /^lead-[1-9][0-9]*-[1-9][0-9]*$/
+
 export const Route = createFileRoute('/issues/$id')({
   /** An older link's `?tab=` opens the fold that now holds what that tab held. */
-  validateSearch: (search: Record<string, unknown>): { tab?: TabKey } => {
+  validateSearch: (search: Record<string, unknown>): { tab?: TabKey; agent?: string } => {
     const tab = tabOf(search.tab)
-    return tab ? { tab } : {}
+    const agent = typeof search.agent === 'string' && LEAD.test(search.agent) ? search.agent : undefined
+    return { ...(tab ? { tab } : {}), ...(agent ? { agent } : {}) }
   },
   /**
    * Starts the reads of the page without waiting for them (a hover or focus on any link to it runs this through the router's
@@ -25,11 +28,11 @@ export const Route = createFileRoute('/issues/$id')({
 
 function IssuePage() {
   const { id } = Route.useParams()
-  const { tab } = Route.useSearch()
+  const { tab, agent } = Route.useSearch()
   return (
     <Page>
       {/* keyed: each change mounts its folds with its own defaults */}
-      <IssueView key={id} id={id} tab={tab} />
+      <IssueView key={id} id={id} tab={tab} agent={agent} />
     </Page>
   )
 }

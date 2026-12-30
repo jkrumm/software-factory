@@ -87,7 +87,7 @@ test('a change page has "..." and the panel a foot, and Find leads with the same
   await expect(item(page, 'Stop')).toBeVisible()
   await item(page, 'Write to its agent').click()
   // it leads where the words can be written, not back to the change
-  await expect(page.getByRole('textbox', { name: 'Write to this agent' })).toBeVisible()
+  await expect(page.getByRole('textbox', { name: 'Write to its agent' })).toBeVisible()
   await open(page, `/issues/${working.id}`)
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('option', { name: /^Stop/ }).first()).toBeVisible()

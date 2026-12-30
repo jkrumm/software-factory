@@ -9,6 +9,8 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SQL } from 'bun'
+import type { SeededChain } from './seed-chain.ts'
+import type { SeededHistory } from './seed-history.ts'
 import { seedResults } from './seed-results.ts'
 import { type SeededChat, seedPlanShots, shotChips } from './seed-thread.ts'
 import type { FullConfig } from '@playwright/test'
@@ -25,11 +27,22 @@ try {
   const plans = await seedPlanShots(sql)
   const chats = { ...plans, results: (await seedResults(sql, process.env.E2E_DATA_DIR ?? '')).thread }
   await sql.end()
-  const all = { ...chats, shown: (JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat).shown }
+  // `{working}` is a change with a lead on it, `{done}` a shipped one
+  const history = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
+  const chain = JSON.parse(process.env.E2E_CHAIN ?? '{}') as SeededChain
+  const all = {
+    ...chats,
+    shown: (JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat).shown,
+    working: history.working.replace('issue_', ''),
+    rich: history.rich.replace('issue_', ''),
+    done: chain.done.replace('issue_', ''),
+  }
   const routes = process.argv
     .slice(2)
     .map((route) =>
-      route.replace(/\{(plan|none|many|results|shown)\}/g, (_, key: keyof typeof all) => String(all[key])),
+      route.replace(/\{(plan|none|many|results|shown|working|rich|done)\}/g, (_, key: keyof typeof all) =>
+        String(all[key]),
+      ),
     )
   const base = process.env.E2E_CONSOLE_URL
   if (!base) throw new Error('the seeded world names no E2E_CONSOLE_URL')

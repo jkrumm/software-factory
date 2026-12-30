@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { ReadIssueDetail } from '@software-factory/contract'
-import { filedFacts, leftOver, moreSaid, saidOf, waitDrawn } from '../src/lib/change-page.ts'
+import { filedFacts, leftOver, moreSaid, saidOf, splitDecided, splitLeft, waitDrawn } from '../src/lib/change-page.ts'
 
 const NOW = Date.parse('2026-12-29T12:00:00Z')
 type Cause = NonNullable<ReadIssueDetail['waitCause']>
@@ -104,4 +104,18 @@ test('the server sentence shows where it says more than the head line', () => {
   expect(moreSaid({ ...closed, outcome: 'done', summary: 'Closed as done.' })).toBeNull()
   const shipped = [{ result: 'accepted', sentence: 'The page says its age.' }] as never
   expect(moreSaid({ ...closed, outcome: 'done', shipping: shipped, summary: 'The page says its age.' })).toBeNull()
+})
+
+test('a decided line is cut at its last Revert, a left-over line at its bar', () => {
+  expect(splitDecided('The chain stays a view. Revert: delete routes/work.chain.tsx.')).toEqual({
+    choice: 'The chain stays a view.',
+    revert: 'delete routes/work.chain.tsx.',
+  })
+  expect(splitDecided('Kept as it was')).toEqual({ choice: 'Kept as it was', revert: null })
+  expect(splitLeft('Herdr counted apart|Not counted yet')).toEqual({
+    what: 'Herdr counted apart',
+    why: 'Not counted yet',
+  })
+  expect(splitLeft('Count it | ')).toEqual({ what: 'Count it', why: null })
+  expect(splitLeft('A plain idea')).toEqual({ what: 'A plain idea', why: null })
 })

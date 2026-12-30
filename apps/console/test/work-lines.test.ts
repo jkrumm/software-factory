@@ -108,21 +108,11 @@ describe('the bar and the present step', () => {
     )
   })
 
-  test('a wait the agent did not work through is hatched in the time bar', () => {
-    const span = { why: null, name: null, machine: null, source: '' }
-    // the agent's own story runs to 10:15; the first wait began before it did and is no part of its time
-    const segments = timeline(
-      [...entries, said('10:15', 'Live.')],
-      [
-        { kind: 'owner', from: '2026-12-26T08:00:00.000Z', to: '2026-12-26T09:00:00.000Z', ...span },
-        { kind: 'ci', from: '2026-12-26T10:09:00.000Z', to: '2026-12-26T10:14:00.000Z', ...span },
-        { kind: 'check', from: '2026-12-26T10:03:00.000Z', to: '2026-12-26T10:04:00.000Z', ...span },
-      ],
-    )
+  test("an ended agent's time is its stretches in order", () => {
+    const segments = timeline([...entries, said('10:15', 'Live.')])
     expect(segments.map((segment) => [segment.kind, segment.ms / 60_000])).toEqual([
       ['reading', 2],
       ['changing', 7],
-      ['waiting', 5],
     ])
   })
 })

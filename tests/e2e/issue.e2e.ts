@@ -107,7 +107,6 @@ test('the head says the name and where it stands, the side what it is', async ({
   await expect(page.getByText(`Regressed ${regressions}×`)).toBeVisible()
   await expect(fact(aside(page), 'Project')).toBeVisible()
   await expect(fact(aside(page), 'Filed')).toBeVisible()
-  await expect(aside(page).getByRole('link', { name: /^(What its agent said|Watch its agent)$/ })).toBeVisible()
   await expect(page.getByRole('tablist')).toHaveCount(0)
   await noIds(page, idsOf(issue))
 })
@@ -139,7 +138,7 @@ test('a question stands on its card under the head, anything else on the strip; 
   await expect(section(page, 'Waits on you')).toHaveCount(0)
 })
 
-test('a link into an older tab opens the fold that holds it now; a finished change shows how it was built', async ({
+test('a link into an older tab opens the fold that holds it now; a finished change keeps how it was built closed', async ({
   page,
 }) => {
   const { rich } = seeded()
@@ -153,7 +152,7 @@ test('a link into an older tab opens the fold that holds it now; a finished chan
     await expect(foldButton(page, name).first()).toHaveAttribute('aria-expanded', 'true')
   }
   await open(page, chained().done)
-  await expect(foldButton(page, 'How it was built')).toHaveAttribute('aria-expanded', 'true')
+  await expect(foldButton(page, 'How it was built')).toHaveAttribute('aria-expanded', 'false')
   await expect(foldButton(page, 'History')).toHaveAttribute('aria-expanded', 'false')
 })
 
@@ -226,7 +225,9 @@ test('the working Issue has no regression badge and shows its live attempt', asy
   await expect(cells.nth(0)).toHaveText(String(issue.sessions.length))
   await expect(cells.nth(1)).toContainText(SESSION_WORD[live.state] ?? '')
   await expect(cells.nth(2)).toHaveText(String(live.turn))
-  await expect(aside(page).getByRole('link', { name: 'Watch its agent' })).toBeVisible()
+  // a change at work shows its agent here: how it was built is open, the box to write to it at the foot
+  await expect(foldButton(page, 'How it was built')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByRole('textbox', { name: 'Write to its agent' })).toBeVisible()
   await noIds(page, idsOf(issue))
 })
 
@@ -245,9 +246,9 @@ test('the agent fold in How it was built opens on a click and holds the totals o
   else await expect(workFold(page)).toContainText('not counted')
   await expect(stat(page, 'Turns')).toBeHidden()
   await openWork(page)
-  const built = fold(page, 'How it was built')
-  await expect(fact(built, 'Seat')).toBeVisible()
-  await expect(fact(built, 'Account')).toBeVisible()
+  // this change is at work: its agent's figures stand in the side
+  await expect(fact(aside(page), 'Seat')).toBeVisible()
+  await expect(fact(aside(page), 'Account')).toBeVisible()
   await expect(stat(page, 'Turns').locator('span.tabular-nums')).toHaveText(count(insights.turns))
   // no token was counted while the figures are partial, or turns ran and none was: the card reads a dash with its reason, never a 0
   const { input, output, cacheRead, cacheWrite } = insights.tokens
@@ -554,8 +555,7 @@ test.describe('its way', () => {
     const { done } = chained()
     await routeWay(page, 'clean')
     await open(page, done, 'way')
-    await expect(itsWay(page).getByRole('heading', { name: '44 minutes', exact: true })).toBeVisible()
-    await expect(itsWay(page).getByText('usually 38, the median of 7 days')).toBeVisible()
+    await expect(foldButton(page, 'How it was built')).toContainText('44 minutes, usually 38')
     await expect(cards(page)).toHaveCount(0)
     await expect(itsWay(page).getByText(/^Not known/)).toHaveCount(0)
   })
@@ -564,7 +564,7 @@ test.describe('its way', () => {
     const { rich } = seeded()
     await routeWay(page, 'three')
     await open(page, rich, 'way')
-    await expect(itsWay(page).getByRole('heading', { name: '100 minutes, 23 for nothing' })).toBeVisible()
+    await expect(foldButton(page, 'How it was built')).toContainText('100 minutes, 23 for nothing')
     await expect(itsWay(page).getByText(/11 min 36 s were lost/)).toBeVisible()
     await expect(cards(page).getByRole('listitem')).toHaveCount(3)
     await expect(cards(page).getByRole('link', { name: /^Repair is live since/ })).toBeVisible()
@@ -578,11 +578,11 @@ test.describe('its way', () => {
     const { rich } = seeded()
     await routeWay(page, 'twoAttempts')
     await open(page, rich, 'way')
-    await expect(itsWay(page).getByRole('heading', { name: '54 minutes' })).toBeVisible()
+    await expect(foldButton(page, 'How it was built')).toContainText('54 minutes')
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     await routeWay(page, 'running')
     await page.reload()
-    await expect(itsWay(page).getByRole('heading', { name: '14 minutes so far' })).toBeVisible()
+    await expect(foldButton(page, 'How it was built')).toContainText('14 minutes so far')
     await page.unrouteAll({ behavior: 'ignoreErrors' })
     await routeWay(page, 'unknown')
     await page.reload()
@@ -667,9 +667,9 @@ test.describe('on a phone', () => {
       const widths = await scrolls(page)
       expect(widths.scroll, `${name} scrolls sideways`).toBeLessThanOrEqual(widths.client)
     }
-    const history = await fold(page, 'History').boundingBox()
+    const built = await fold(page, 'How it was built').boundingBox()
     const side = await aside(page).boundingBox()
-    if (!history || !side) throw new Error('no layout')
-    expect(side.y, 'the side starts below the folds').toBeGreaterThanOrEqual(history.y + history.height - 1)
+    if (!built || !side) throw new Error('no layout')
+    expect(side.y, 'the side starts below the main column').toBeGreaterThanOrEqual(built.y + built.height - 1)
   })
 })

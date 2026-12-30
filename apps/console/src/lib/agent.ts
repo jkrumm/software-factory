@@ -182,38 +182,19 @@ export function phases(entries: readonly StoryEntry[], present: SessionStory['pr
 }
 
 export interface Segment {
-  kind: WorkKind | 'waiting'
+  kind: WorkKind
   ms: number
   share: number
   from: string
 }
 
-const WAIT_SPANS = new Set(['wait_start', 'owner', 'slot_wait', 'ci', 'merge_line', 'merge_window'])
-
-/** The whole of an ended agent's time in order: its stretches, and the waits of its change that fell between them. */
-export function timeline(entries: readonly StoryEntry[], spans: IssueSpans['attempts'][number]['spans']): Segment[] {
-  const work = entries.flatMap((e): Segment[] =>
+/** The whole of an ended agent's time in order: its stretches. */
+export function timeline(entries: readonly StoryEntry[]): Segment[] {
+  return entries.flatMap((e): Segment[] =>
     e.kind === 'stretch' && e.work
       ? [{ kind: e.work, ms: lengthOf(e), share: shareOf(lengthOf(e)), from: e.from }]
       : [],
   )
-  const busy = entries.filter((e) => e.kind === 'stretch')
-  // the change's spans reach back before this agent: only what lay within its own story is its time
-  const first = Math.min(...entries.map((e) => Date.parse(e.from)))
-  const last = Math.max(...entries.map((e) => Date.parse(e.to)))
-  const waits = spans.flatMap((span): Segment[] => {
-    if (!WAIT_SPANS.has(span.kind) || !span.to) return []
-    const from = Math.max(first, Date.parse(span.from))
-    const to = Math.min(last, Date.parse(span.to))
-    // a wait the agent worked through is work, not waiting
-    const worked = busy.reduce(
-      (sum, e) => sum + Math.max(0, Math.min(to, Date.parse(e.to)) - Math.max(from, Date.parse(e.from))),
-      0,
-    )
-    const ms = to - from - worked
-    return ms > 0 ? [{ kind: 'waiting', ms, share: shareOf(ms), from: new Date(from).toISOString() }] : []
-  })
-  return [...work, ...waits].toSorted((a, b) => Date.parse(a.from) - Date.parse(b.from))
 }
 
 /** The files behind every stretch of changing, each once. */

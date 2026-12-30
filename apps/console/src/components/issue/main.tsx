@@ -10,12 +10,14 @@ import { filedFacts, moreSaid, shippedOf, type Wait, waitDrawn } from '@/lib/cha
 import type { TabKey } from '@/lib/issue-page'
 import { issueNumber } from '@/lib/needs'
 import { Activity } from './activity'
+import { AgentPart } from '@/components/agent/part'
+import { LeftCard } from '@/components/library/left-card'
 import { AgentWork } from './agent'
 import { Checkpoints } from './checkpoints'
 import { Evidence } from './evidence'
 import { Asked } from './header'
 import { Triage } from './triage'
-import { ItsWay } from './way'
+import { HowBuilt } from './how'
 
 type Issue = ReadIssueDetail
 
@@ -58,30 +60,84 @@ const FiledLines = ({ lines }: { lines: string[] }) => (
   </ul>
 )
 
+/** The folds of a change beside how it was built: what it was to meet, what happened and the order as filed. */
+export function ChangeFolds({ issue, now, tab }: { issue: Issue; now: number; tab: TabKey | undefined }) {
+  const queued = issue.state === 'queued' || issue.state === 'settling'
+  const closed = issue.state === 'closed'
+  const checked = shippedOf(issue)?.acceptance ?? []
+  const { order, doneWhen: acceptance } = filedFacts(issue)
+  const shipped = issue.shipping.length > 0 || issue.evidence.length > 0
+  const met = checked.filter((one) => one.status === 'met').length
+  return (
+    <>
+      {shipped ? (
+        <Fold
+          title="Checked"
+          summary={checked.length > 0 ? `${met} of ${checked.length} met` : undefined}
+          defaultOpen={tab === 'evidence'}
+        >
+          <Evidence issue={issue} now={now} />
+        </Fold>
+      ) : null}
+      {!queued && !closed && acceptance.length > 0 ? (
+        <Fold title="Done when" summary={`${acceptance.length} ${acceptance.length === 1 ? 'check' : 'checks'}`}>
+          <FiledLines lines={acceptance} />
+        </Fold>
+      ) : null}
+      <Fold title="History" defaultOpen={tab === 'activity' || tab === 'checkpoints'}>
+        <div className="flex flex-col gap-8">
+          <section aria-label="What happened">
+            <Activity issue={issue} now={now} />
+          </section>
+          {issue.triage.length > 0 ? <Triage issue={issue} now={now} /> : null}
+          <Checkpoints issue={issue} now={now} />
+        </div>
+      </Fold>
+      {!queued && order.length > 0 ? (
+        <Fold title="The whole order" summary="as it was filed">
+          <FiledLines lines={order} />
+        </Fold>
+      ) : null}
+    </>
+  )
+}
+
+/** What an ended agent left: its words and files, what it wrote down and its figures. */
+export function EndedAgent({ issue, session, now }: { issue: Issue; session: string; now: number }) {
+  return (
+    <>
+      {/* a shipped change shows it under Checked */}
+      {issue.shipping.length > 0 || issue.evidence.length > 0 ? null : <LeftCard of={{ issue: String(issue.id) }} />}
+      <AgentPart issue={issue} session={session} />
+      <AgentWork issue={issue} now={now} />
+    </>
+  )
+}
+
 /** A change's result first: what there is now, then how it was made, folded. */
 export function ChangeMain({
   issue,
   entry,
   now,
   tab,
+  agent,
 }: {
   issue: Issue
   entry: ChangeEntry
   now: number
   tab: TabKey | undefined
+  /** the attempt an address names */
+  agent: string | undefined
 }) {
   const queued = issue.state === 'queued' || issue.state === 'settling'
   const closed = issue.state === 'closed'
-  const ship = shippedOf(issue)
-  const checked = ship?.acceptance ?? []
   const { order, doneWhen: acceptance } = filedFacts(issue)
   const said = moreSaid(issue)
   const wait = queued ? waitDrawn(issue, now) : null
   const station = entry.station !== null && entry.station < STATIONS.length ? entry.station : null
   // a change back in the queue after an attempt keeps what that attempt did
   const built = issue.sessions.length > 0 || closed
-  const shipped = issue.shipping.length > 0 || issue.evidence.length > 0
-  const met = checked.filter((one) => one.status === 'met').length
+  const session = issue.sessions.find((one) => one.id === agent)?.id ?? issue.sessions.at(-1)?.id
   return (
     <div className="flex min-w-0 flex-col gap-6">
       {entry.result ? <p className="max-w-prose text-base">{entry.result}</p> : null}
@@ -108,41 +164,11 @@ export function ChangeMain({
       ) : null}
       <div className="flex min-w-0 flex-col">
         {built ? (
-          <Fold title="How it was built" defaultOpen={tab === 'way' || (closed && tab === undefined)}>
-            <div className="flex flex-col gap-6">
-              <ItsWay id={Number(issueNumber(issue.ref))} />
-              {issue.sessions.length > 0 ? <AgentWork issue={issue} now={now} /> : null}
-            </div>
-          </Fold>
+          <HowBuilt id={Number(issueNumber(issue.ref))} open={tab === 'way' || agent !== undefined}>
+            {session ? <EndedAgent issue={issue} session={session} now={now} /> : null}
+          </HowBuilt>
         ) : null}
-        {shipped ? (
-          <Fold
-            title="Checked"
-            summary={checked.length > 0 ? `${met} of ${checked.length} met` : undefined}
-            defaultOpen={tab === 'evidence'}
-          >
-            <Evidence issue={issue} now={now} />
-          </Fold>
-        ) : null}
-        {!queued && !closed && acceptance.length > 0 ? (
-          <Fold title="Done when" summary={`${acceptance.length} ${acceptance.length === 1 ? 'check' : 'checks'}`}>
-            <FiledLines lines={acceptance} />
-          </Fold>
-        ) : null}
-        <Fold title="History" defaultOpen={tab === 'activity' || tab === 'checkpoints'}>
-          <div className="flex flex-col gap-8">
-            <section aria-label="What happened">
-              <Activity issue={issue} now={now} />
-            </section>
-            {issue.triage.length > 0 ? <Triage issue={issue} now={now} /> : null}
-            <Checkpoints issue={issue} now={now} />
-          </div>
-        </Fold>
-        {!queued && order.length > 0 ? (
-          <Fold title="The whole order" summary="as it was filed">
-            <FiledLines lines={order} />
-          </Fold>
-        ) : null}
+        <ChangeFolds issue={issue} now={now} tab={tab} />
       </div>
     </div>
   )
