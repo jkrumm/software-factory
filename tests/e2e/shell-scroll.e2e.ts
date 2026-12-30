@@ -32,7 +32,7 @@ const routes = (): string[] => {
     '/results/fast?open=wasted',
     '/documents/reading',
     '/work',
-    '/work?as=chain',
+    '/work/chain',
     '/targets',
     '/targets?days=90',
     '/capacity',

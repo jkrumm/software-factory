@@ -303,7 +303,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Surface** | Console, Herdr, Iris, Argo, ntfy | |
 | **Caller** | Who a request comes from, decided by its token alone: `owner`, `orchestrator`, `hermes`, `agent`, `machine`, `signal`, `read` or `member`. What each may do: `docs/guide/running.md`, Callers | |
 | **Flow** | The read model of Issues by state over time (`GET /v1/flow`), read by Work and the projects; **Chain** is its graph | |
-| **Work** | The Console's one place for every Issue (`/work`): its List has five counts, then one of **Moving**, **Held**, **Done** and the **chain**; Queued, At work and Flow are its other views | Board, for Flow |
+| **Work** | The Console's one place for every Issue (`/work`): its List is every change in the order of its stations, with what cannot start yet beside it; Flow and Chain are its other views | Board, for Flow |
 | **Pulse** | The Console's home screen until the Overview took `/`. Its runway and plan lists stand on How fast (`docs/design/fast.md`) | |
 | **Change** | One row of the change stream: a kind, ids and states, never words. Its **cursor** (`<txid>.<seq>`) resumes the stream without losing or doubling a change | |
 

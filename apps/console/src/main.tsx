@@ -58,12 +58,11 @@ if (location.pathname === '/results/fast') {
   void queryClient.query(planRoadmapQuery).catch(() => undefined)
 }
 
-// Work's code, not its data, waits until the page is idle: a `g c` or a tap finds the graph loaded, and no read is asked for it
+// Work's code, not its data, waits until the page is idle: a `g c` or a tap finds it loaded, and no read is asked for it
 const whenIdle = (run: () => void) =>
   'requestIdleCallback' in window ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 1500)
 whenIdle(() => {
   void router.loadRouteChunk(router.routesById['/work/'])
-  void import('@/components/chain/graph')
 })
 
 const SNAPSHOT_EXCLUDED = new Set([

@@ -5,6 +5,7 @@ import { changeMarkVariants } from 'basalt-ui/ui/change-mark'
 import { STATION_NAMES } from '@/lib/at-work'
 import type { Queue } from '@/lib/flow-picture'
 import { format } from '@/lib/format'
+import { workAt } from '@/lib/work-url'
 
 /** More squares than this in the queue and one stands for several. */
 const MOST = 150
@@ -42,7 +43,7 @@ export function QueueBox({ queue, across, height }: { queue: Queue; across?: boo
     >
       <div className="flex items-baseline justify-between gap-2">
         <Link
-          to="/work/queued"
+          {...workAt('can_start,cannot')}
           className="rounded-sm text-sm focus-ring hover:underline pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
         >
           {STATION_NAMES.queued}
@@ -58,7 +59,7 @@ export function QueueBox({ queue, across, height }: { queue: Queue; across?: boo
           {groups.map((group) => (
             <li key={group.id} data-queued={group.id} className="flex min-w-0 flex-col gap-1">
               <Link
-                to={group.id === 'aside' ? '/work/at-work' : '/work/queued'}
+                {...workAt(group.id === 'aside' ? 'aside' : group.ready ? 'can_start' : 'cannot')}
                 className={cn(
                   COUNT,
                   'flex items-baseline justify-between gap-2 text-xs no-underline hover:underline pointer-coarse:flex',

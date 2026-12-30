@@ -237,7 +237,6 @@ const BY_ROOT: Record<string, RootRule> = {
   'plan-graph': debouncedRoot,
   // a message and an act on it at once; what an Issue or a plan moved, at its own pace (`live.ts`)
   'plan-words': said,
-  runway: debouncedRoot,
   queue: either(listsAffected, on('queue')),
   'project-index': either(listsAffected, on('plan')),
   'project-page': either(listsAffected, on('plan')),

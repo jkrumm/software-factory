@@ -25,7 +25,7 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-export function useScreenReading(reading: Reading<unknown>): void {
+export function useScreenReading(reading: { state: Reading<unknown>['state']; readAt?: string | null }): void {
   const id = useId()
   const at = reading.state === 'loading' || !reading.readAt ? null : Date.parse(reading.readAt)
   const old = reading.state === 'old'

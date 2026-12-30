@@ -7,6 +7,7 @@ import { Part } from '@/components/overview/part'
 import { PaneContext } from '@/lib/pane'
 import { type BeltStation, QUEUED_MARKS_MOST, SQUARES_MOST, type Square, type Station } from '@/lib/at-work'
 import { listOf, type ResultWindow } from '@/lib/shipped'
+import { workAt } from '@/lib/work-url'
 import { useMoves } from '@/lib/flow-moves'
 import { changeId, SQUARE_STATE } from '@/lib/mark'
 import type { Reading } from '@/lib/sealed'
@@ -14,16 +15,15 @@ import { NOW_WORDS } from '@software-factory/contract'
 
 /** Where a station leads: the list filtered to it, or the page that holds what it counts. */
 export function stationLink(id: BeltStation, window: ResultWindow = '24h') {
-  if (id === 'queued') return linkOptions({ to: '/work/queued' })
+  if (id === 'queued') return linkOptions({ to: '/work', search: { station: 'can_start,cannot' } as never })
   if (id === 'shipped') return linkOptions(listOf({ window }))
-  if (id === 'proving') return linkOptions({ to: '/work/at-work' })
-  return linkOptions({ to: '/work/at-work', search: { station: id } as never })
+  return linkOptions({ to: '/work', search: { station: id } as never })
 }
 
 /** The stations whose number counts agents at work. */
 const AT_AGENTS = { building: 1, checking: 1, reviewing: 1, landing: 1, going_live: 1, unknown: 1 }
 
-export function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; roving: Roving }) {
+function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; roving: Roving }) {
   return (
     <div className={cn('mark-row flex min-w-0 flex-wrap', old && 'opacity-50')}>
       {squares.map((square) => (
@@ -119,18 +119,18 @@ const ROW_PX = 700
 const CAUSE =
   'relative z-1 inline-flex min-h-6 items-center rounded-sm underline-offset-4 focus-ring hover:underline pointer-coarse:min-h-11'
 
-/** How many can start and why the rest cannot, each a link into the Queued list with its filter. */
+/** How many can start and why the rest cannot, each a link into Work with its filter. */
 function Causes({ split, causes }: { split: string | null; causes: Station['causes'] }) {
   if (split === null && causes.length === 0) return null
   return (
     <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
       {split === null ? null : (
-        <Link to="/work/queued" className={CAUSE}>
+        <Link {...workAt('can_start')} className={CAUSE}>
           {split}
         </Link>
       )}
       {causes.map((cause) => (
-        <Link key={cause.kind} to="/work/queued" search={{ reason: cause.kind } as never} className={CAUSE}>
+        <Link key={cause.kind} {...workAt('cannot', undefined, cause.waits)} className={CAUSE}>
           {cause.count} {cause.words}
         </Link>
       ))}

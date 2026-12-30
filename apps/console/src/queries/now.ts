@@ -8,7 +8,14 @@ import {
   type TeamModel,
   type WayWindow,
 } from '@software-factory/contract'
-import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  type QueryClient,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { notify, useNow } from 'basalt-ui'
 import { useLibrary } from './library.ts'
 import { liveQuery, shotState } from 'basalt-ui/data'
@@ -51,7 +58,11 @@ import {
 } from '@/lib/impact'
 import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery, shipWentQuery } from './impact.ts'
 import { useThreads } from './threads.ts'
-import { actsOf, atWorkList, beltReading, stuckReading } from '@/lib/at-work'
+import { actsOf, beltReading, stuckReading } from '@/lib/at-work'
+import { workRows } from '@/lib/work'
+import { useProductOf, useProductsLive } from '@/queries/products'
+import { closedItems, readsOf, workItems } from '@/lib/work-list'
+import { useFlow } from './work.ts'
 import { useAwaySince } from '@/lib/away'
 import type { Hours } from '@/lib/hours'
 import type { Undo } from '@/lib/changes'
@@ -66,8 +77,7 @@ import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib
 import { plansByProduct } from '@/lib/now-products'
 import { shippedSearch } from '@/lib/shipped'
 import { useScreen, useScreenNote } from '@/lib/screen'
-import { lastsWords, reasonOptions } from '@/lib/queue'
-import { FAILED, isOld, join, joinSpare, LOADING, readingOf, seal, timeWords } from '@/lib/sealed'
+import { isOld, join, joinSpare, readingOf, timeWords } from '@/lib/sealed'
 import { quotaWords } from '@/lib/subscriptions'
 import { useTabShown } from '@/lib/tab-shown'
 import { weekView } from '@/lib/week'
@@ -75,7 +85,6 @@ import { POLL_MS } from '@/lib/policy'
 import { fed, fedMinutely, streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
 import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
-import { useRunway } from './runway.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useTeam } from './team.ts'
 import { useYours } from './yours.ts'
@@ -351,12 +360,6 @@ export function useWeekReading(window: NowWindow) {
       value: model.undertakings ? weekView(model.undertakings) : null,
     })),
   }
-}
-
-export function useAtWorkReading() {
-  const now = useNow(CLOCK_MS)
-  const { query, note } = useMain(shotState(useQuery(atWorkQuery)))
-  return { reading: readingOf(query, now, (model) => ({ at: model.at, value: atWorkList(model, now) })), note }
 }
 
 /**
@@ -671,34 +674,89 @@ export function useSettledReading() {
   return readingOf(shotState(useSettled()), now, (model) => ({ at: model.asOf, value: model }))
 }
 
-/** The list as admission's newest look left it; old where that look is, not read where there was none. */
-export function useQueueReading() {
-  const now = useNow(CLOCK_MS)
-  const { query, note } = useMain(shotState(useQuery(queueQuery)))
-  const data = query.data
-  const reading =
-    data === undefined
-      ? query.isError
-        ? FAILED
-        : LOADING
-      : seal(data.look.state === 'unread' ? null : data, {
-          at: data.look.readAt,
-          old: data.look.state === 'old' || isOld(data.at, now),
-        })
-  return {
-    reading,
-    unread: data?.look.state === 'unread',
-    note,
-    /** what the filters offer, whatever the age of the reading */
-    products: data?.products ?? [],
-    reasons: data ? reasonOptions(data) : [],
-  }
+/** How a part of Work was read; `old` and `failed` are said beside what they cover. */
+export interface PartRead {
+  state: 'loading' | 'live' | 'old' | 'failed'
+  readAt: string | null
+  note: string | undefined
 }
 
-/** The line above the list: how long the filed work lasts. */
-export function useLastsReading() {
+const partOf = (
+  data: unknown,
+  readAt: string | null,
+  old: boolean,
+  failed: boolean,
+  note: string | undefined,
+): PartRead =>
+  data === undefined
+    ? { state: failed ? 'failed' : 'loading', readAt: null, note }
+    : { state: old ? 'old' : 'live', readAt, note }
+
+/**
+ * Work's reads: the agents at work, the queue, what waits for him, what closed in the last day and the day's figures.
+ * The first two are the page's parts, each with its own age; a failed one gives no rows and says so.
+ */
+export function useWorkList() {
+  const products = useProductsLive()
+  const productOf = useProductOf()
   const now = useNow(CLOCK_MS)
-  return readingOf(shotState(useRunway()), now, (model) => ({ at: model.at, value: lastsWords(model) }))
+  const since = useAwaySince()
+  const atWork = useQuery(atWorkQuery)
+  const queued = useQuery(queueQuery)
+  const agents = useMain(shotState(atWork))
+  const queue = useMain(shotState(queued))
+  const yours = useYours()
+  const flow = useFlow()
+  const day = useQuery(nowQuery('24h', since))
+  const work = agents.query.data
+  const line = queue.query.data
+  const closed = flow.data ? closedItems(workRows(flow.data, now, true), productOf) : []
+  return {
+    items: workItems({ work, queue: line, matters: yours.data?.matters ?? [], closed }, now),
+    agents: partOf(
+      work,
+      work?.at ?? null,
+      work !== undefined && isOld(work.at, now),
+      agents.query.isError,
+      agents.note,
+    ),
+    queue: partOf(
+      line,
+      line?.look.readAt ?? null,
+      line !== undefined && (line.look.state === 'old' || isOld(line.at, now)),
+      queue.query.isError,
+      queue.note,
+    ),
+    /** admission has not looked since the server started: there is no line to show yet */
+    unread: line?.look.state === 'unread',
+    counts: line?.counts ?? null,
+    retry: () => {
+      void atWork.refetch()
+      void queued.refetch()
+      void yours.refetch()
+      void flow.refetch()
+      void products.refetch()
+    },
+    /** over every read a row can come from */
+    reads: readsOf(
+      [
+        { answered: work !== undefined, failed: agents.query.isError },
+        { answered: line !== undefined, failed: queue.query.isError },
+        { answered: yours.data !== undefined, failed: yours.isError },
+        { answered: flow.data !== undefined, failed: flow.isError },
+        { answered: products.data !== undefined, failed: products.isError },
+      ],
+      line?.look.state === 'unread',
+    ),
+    /** the reads beside the two parts that failed, in words */
+    missing: [
+      yours.isError ? 'Yours was not read' : null,
+      flow.isError ? 'What closed was not read' : null,
+      products.isError ? 'Projects were not read' : null,
+    ],
+    shipped: day.data?.counts.shipped24h ?? null,
+    queuedSeries: (day.data?.buckets ?? []).map((bucket) => ({ at: new Date(bucket.from), queued: bucket.queued })),
+  }
 }
 
 /** The server keeps an answer for two minutes, so this figure turns old later than a polled one. */
@@ -724,25 +782,29 @@ export function useWayReading(window: WayWindow) {
 
 const WHY = 'Build it next, from the Console'
 
+/** A change stands next (or no longer) in the line as read, ahead of the server's word. */
+export function markBuiltNext(client: QueryClient, issue: string, on: boolean) {
+  client.setQueryData(queueQuery.queryKey, (model) =>
+    model?.entries
+      ? {
+          ...model,
+          entries: model.entries.map((entry) =>
+            entry.issue === issue
+              ? { ...entry, next: on ? { at: new Date().toISOString(), auto: false, why: WHY } : null }
+              : entry,
+          ),
+        }
+      : model,
+  )
+}
+
 /**
  * "Build it next" and its Undo. The row says so at once; a refusal takes it back and says why. A second click while the
  * first is on its way does nothing, and the server keeps one entry however often it is asked.
  */
 export function useBuildNext(issue: string, title: string) {
   const client = useQueryClient()
-  const mark = (on: boolean) =>
-    client.setQueryData(queueQuery.queryKey, (model) =>
-      model?.entries
-        ? {
-            ...model,
-            entries: model.entries.map((entry) =>
-              entry.issue === issue
-                ? { ...entry, next: on ? { at: new Date().toISOString(), auto: false, why: WHY } : null }
-                : entry,
-            ),
-          }
-        : model,
-    )
+  const mark = (on: boolean) => markBuiltNext(client, issue, on)
   const mutationKey = ['queue-next', issue]
   const write = useMutation({
     mutationKey,

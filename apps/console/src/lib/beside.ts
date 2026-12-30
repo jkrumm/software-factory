@@ -4,12 +4,12 @@ import {
   flowFilters,
   machinesFilters,
   overviewFilters,
-  queueFilters,
   shippedFilters,
   subscriptionFilters,
   talkControls,
 } from './filters.ts'
 import { chatOfPath } from './iris.ts'
+import { workListControls } from './work-list-table.ts'
 import { type Room, ROOMS } from './rooms.ts'
 
 /**
@@ -20,7 +20,7 @@ export const BESIDE = {
   overview: { to: '/chats/$id/overview', fields: overviewFilters },
   bottleneck: { to: '/chats/$id/bottleneck', fields: bottleneckFilters },
   subscriptions: { to: '/chats/$id/subscriptions', fields: subscriptionFilters },
-  queue: { to: '/chats/$id/queue', fields: queueFilters },
+  queue: { to: '/chats/$id/queue', fields: workListControls },
   flow: { to: '/chats/$id/flow', fields: flowFilters },
   machines: { to: '/chats/$id/machines', fields: machinesFilters },
   delivery: { to: '/chats/$id/delivery', fields: fastFilters },

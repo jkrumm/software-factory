@@ -78,7 +78,9 @@ export interface Place {
 type Named = Place & { also: readonly string[] }
 
 const VIEWS: readonly Named[] = VIEWED.flatMap(({ name: place, views }) =>
-  views.map(({ to, name }, index) => (index === 0 ? { to, name: place, also: [name] } : { to, name, also: [] })),
+  views.map(({ to, name, ...view }, index) =>
+    index === 0 ? { to, name: place, also: [name, ...('also' in view ? view.also : [])] } : { to, name, also: [] },
+  ),
 )
 
 const PLACES: readonly Named[] = [

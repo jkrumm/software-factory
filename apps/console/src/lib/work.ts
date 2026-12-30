@@ -17,25 +17,12 @@ import type { ListState } from '@/lib/flow'
 import { listStateOf, numberOf } from '@/lib/flow'
 import { STATE_WORD } from '@/lib/pulse-page'
 
-/** The states of the Work list: the Pulse's four for an open Issue, and what closed in the last day. */
-export const WORK_STATES = [...PULSE_STATES, 'closed'] as const
+/** The states of a row read off the flow: the Pulse's four for an open Issue, and what closed in the last day. */
+const WORK_STATES = [...PULSE_STATES, 'closed'] as const
 export type WorkState = (typeof WORK_STATES)[number]
 
 export const STATE_WORDS: Record<WorkState, string> = { ...STATE_WORD, closed: 'Closed' }
 
-/** The tabs of Work: three lists of Issues by what they do now, and the chain of who waits on whom. */
-export const WORK_TABS = ['moving', 'held', 'done', 'chain'] as const
-export type WorkTab = (typeof WORK_TABS)[number]
-
-const TAB_STATES: Record<Exclude<WorkTab, 'chain'>, readonly WorkState[]> = {
-  moving: ['running', 'proving', 'waiting', 'ready'],
-  held: ['held'],
-  done: ['closed'],
-}
-
-/** Whether a row stands on a tab; the chain speaks of every open Issue. */
-export const inTab = (row: Pick<WorkRow, 'state'>, tab: WorkTab): boolean =>
-  tab === 'chain' ? row.state !== 'closed' : TAB_STATES[tab].includes(row.state)
 /** The reason in the words the list shows: one word per stored kind, so the filter's choices are told apart. */
 export const REASON_WORDS: Record<ReasonKind, string> = {
   working: STATE_LABELS.atWork,
@@ -78,7 +65,7 @@ export const REASON_WORDS: Record<ReasonKind, string> = {
   regressed: 'Stalled, regressed',
 }
 
-/** How a closed Issue ended: its "why" in the Done tab. */
+/** How a closed Issue ended, in the words its row says. */
 const OUTCOME_WORDS: Record<IssueOutcome, string> = {
   done: 'Done',
   dropped: 'Dropped',
@@ -89,9 +76,7 @@ const OUTCOME_WORDS: Record<IssueOutcome, string> = {
 /** What the "why" column says: the reason an open Issue stands where it does, the outcome of a closed one. */
 export const WHY_WORDS: Record<string, string> = { ...REASON_WORDS, ...OUTCOME_WORDS }
 
-export const WHY_KEYS = Object.keys(WHY_WORDS)
-
-/** One Issue as the list, the board and the chain read it. */
+/** One Issue as the list and the chain read it. */
 export interface WorkRow {
   id: string
   number: number
@@ -151,12 +136,6 @@ export function workRows(data: FlowModel, now: number, closed: boolean): WorkRow
   return rows.map((row) => ({ ...row, oldest }))
 }
 
-export const stateCounts = (rows: readonly Pick<WorkRow, 'state'>[]): Record<WorkState, number> => {
-  const counts: Record<WorkState, number> = { running: 0, proving: 0, waiting: 0, ready: 0, held: 0, closed: 0 }
-  for (const row of rows) counts[row.state] += 1
-  return counts
-}
-
 const IN_WORK_REASONS = [
   'working',
   'timer',
@@ -198,6 +177,9 @@ export function workSearchOf(search: Record<string, unknown>): Record<string, un
   return workTabSearch(target) ?? target
 }
 
+/** The states of the old Moving tab. */
+const MOVING_STATES: readonly WorkState[] = ['running', 'proving', 'waiting', 'ready']
+
 const LIST_STATES = ['running', 'proving', 'waiting', 'ready', 'held', 'closed'] as const
 
 /**
@@ -209,7 +191,7 @@ export function workTabSearch(search: Record<string, unknown>): Record<string, u
   const { as, state, ...rest } = search
   if (as === 'held' || as === 'done' || as === 'chain') return null
   const asked = typeof state === 'string' ? state.split(',').filter((word) => LIST_STATES.some((s) => s === word)) : []
-  const moving = asked.filter((word) => TAB_STATES.moving.some((s) => s === word))
+  const moving = asked.filter((word) => MOVING_STATES.some((s) => s === word))
   const closed = asked.includes('closed')
   const held = asked.includes('held')
   const retired = as !== undefined && as !== 'moving'

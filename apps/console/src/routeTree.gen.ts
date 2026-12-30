@@ -28,9 +28,8 @@ import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ResultsIndexRouteImport } from './routes/results.index'
 import { Route as ResultsFastRouteImport } from './routes/results.fast'
 import { Route as WorkIndexRouteImport } from './routes/work.index'
-import { Route as WorkAtWorkRouteImport } from './routes/work.at-work'
+import { Route as WorkChainRouteImport } from './routes/work.chain'
 import { Route as WorkFlowRouteImport } from './routes/work.flow'
-import { Route as WorkQueuedRouteImport } from './routes/work.queued'
 import { Route as YoursSittingRouteImport } from './routes/yours_.sitting'
 import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifacts.$id'
 import { Route as ReadingDocumentsReadingRouteImport } from './routes/_reading.documents.reading'
@@ -151,19 +150,14 @@ const WorkIndexRoute = WorkIndexRouteImport.update({
   path: '/work/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WorkAtWorkRoute = WorkAtWorkRouteImport.update({
-  id: '/work/at-work',
-  path: '/work/at-work',
+const WorkChainRoute = WorkChainRouteImport.update({
+  id: '/work/chain',
+  path: '/work/chain',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkFlowRoute = WorkFlowRouteImport.update({
   id: '/work/flow',
   path: '/work/flow',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WorkQueuedRoute = WorkQueuedRouteImport.update({
-  id: '/work/queued',
-  path: '/work/queued',
   getParentRoute: () => rootRouteImport,
 } as any)
 const YoursSittingRoute = YoursSittingRouteImport.update({
@@ -307,9 +301,8 @@ export interface FileRoutesByFullPath {
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/results/fast': typeof ResultsFastRoute
-  '/work/at-work': typeof WorkAtWorkRoute
+  '/work/chain': typeof WorkChainRoute
   '/work/flow': typeof WorkFlowRoute
-  '/work/queued': typeof WorkQueuedRoute
   '/yours/sitting': typeof YoursSittingRoute
   '/chats/': typeof ChatsIndexRoute
   '/documents/': typeof DocumentsIndexRoute
@@ -354,9 +347,8 @@ export interface FileRoutesByTo {
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/results/fast': typeof ResultsFastRoute
-  '/work/at-work': typeof WorkAtWorkRoute
+  '/work/chain': typeof WorkChainRoute
   '/work/flow': typeof WorkFlowRoute
-  '/work/queued': typeof WorkQueuedRoute
   '/yours/sitting': typeof YoursSittingRoute
   '/chats': typeof ChatsIndexRoute
   '/documents': typeof DocumentsIndexRoute
@@ -404,9 +396,8 @@ export interface FileRoutesById {
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/results/fast': typeof ResultsFastRoute
-  '/work/at-work': typeof WorkAtWorkRoute
+  '/work/chain': typeof WorkChainRoute
   '/work/flow': typeof WorkFlowRoute
-  '/work/queued': typeof WorkQueuedRoute
   '/yours_/sitting': typeof YoursSittingRoute
   '/chats/': typeof ChatsIndexRoute
   '/documents/': typeof DocumentsIndexRoute
@@ -454,9 +445,8 @@ export interface FileRouteTypes {
     | '/products/$name'
     | '/projects/$name'
     | '/results/fast'
-    | '/work/at-work'
+    | '/work/chain'
     | '/work/flow'
-    | '/work/queued'
     | '/yours/sitting'
     | '/chats/'
     | '/documents/'
@@ -501,9 +491,8 @@ export interface FileRouteTypes {
     | '/limits/subscriptions'
     | '/products/$name'
     | '/results/fast'
-    | '/work/at-work'
+    | '/work/chain'
     | '/work/flow'
-    | '/work/queued'
     | '/yours/sitting'
     | '/chats'
     | '/documents'
@@ -550,9 +539,8 @@ export interface FileRouteTypes {
     | '/products/$name'
     | '/projects/$name'
     | '/results/fast'
-    | '/work/at-work'
+    | '/work/chain'
     | '/work/flow'
-    | '/work/queued'
     | '/yours_/sitting'
     | '/chats/'
     | '/documents/'
@@ -600,9 +588,8 @@ export interface RootRouteChildren {
   ProductsNameRoute: typeof ProductsNameRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ResultsFastRoute: typeof ResultsFastRoute
-  WorkAtWorkRoute: typeof WorkAtWorkRoute
+  WorkChainRoute: typeof WorkChainRoute
   WorkFlowRoute: typeof WorkFlowRoute
-  WorkQueuedRoute: typeof WorkQueuedRoute
   YoursSittingRoute: typeof YoursSittingRoute
   ChatsIndexRoute: typeof ChatsIndexRoute
   DocumentsIndexRoute: typeof DocumentsIndexRoute
@@ -750,11 +737,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WorkIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/work/at-work': {
-      id: '/work/at-work'
-      path: '/work/at-work'
-      fullPath: '/work/at-work'
-      preLoaderRoute: typeof WorkAtWorkRouteImport
+    '/work/chain': {
+      id: '/work/chain'
+      path: '/work/chain'
+      fullPath: '/work/chain'
+      preLoaderRoute: typeof WorkChainRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/work/flow': {
@@ -762,13 +749,6 @@ declare module '@tanstack/react-router' {
       path: '/work/flow'
       fullPath: '/work/flow'
       preLoaderRoute: typeof WorkFlowRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/work/queued': {
-      id: '/work/queued'
-      path: '/work/queued'
-      fullPath: '/work/queued'
-      preLoaderRoute: typeof WorkQueuedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/yours_/sitting': {
@@ -1032,9 +1012,8 @@ const rootRouteChildren: RootRouteChildren = {
   ProductsNameRoute: ProductsNameRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ResultsFastRoute: ResultsFastRoute,
-  WorkAtWorkRoute: WorkAtWorkRoute,
+  WorkChainRoute: WorkChainRoute,
   WorkFlowRoute: WorkFlowRoute,
-  WorkQueuedRoute: WorkQueuedRoute,
   YoursSittingRoute: YoursSittingRoute,
   ChatsIndexRoute: ChatsIndexRoute,
   DocumentsIndexRoute: DocumentsIndexRoute,

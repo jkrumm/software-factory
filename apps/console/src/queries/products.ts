@@ -1,8 +1,10 @@
+import { productOfRepo } from '@/lib/product'
+import { OTHER_WORK, type ProductsLiveModel } from '@software-factory/contract'
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { fetchProduct, fetchProductHeads, fetchProductsLive } from '@/lib/api'
 import { fed } from '@/lib/live'
-import { retryUnlessMissing, warm } from './client.ts'
+import { queryClient, retryUnlessMissing, warm } from './client.ts'
 
 /** One product's page as one read; the answer carries everything its head says. */
 const productQuery = (key: string) =>
@@ -39,4 +41,19 @@ export const productsLiveQuery = liveQuery(
 
 export function useProductsLive(enabled = true) {
   return useQuery({ ...productsLiveQuery, enabled })
+}
+
+/** The product a repo's rows carry, as the server names it: a repo of none is `OTHER_WORK`; unread, the repo's own name. */
+const rowProduct = (live: ProductsLiveModel | undefined, repo: string): string =>
+  live ? (productOfRepo(live, repo) ?? OTHER_WORK) : repo
+
+export function useProductOf(): (repo: string) => string {
+  const live = useQuery(productsLiveQuery)
+  return (repo) => rowProduct(live.data, repo)
+}
+
+/** The same names outside a component, for an address that still names repos; `null` when they were not read. */
+export async function productsNamed(): Promise<((repo: string) => string) | null> {
+  const live = await queryClient.query(productsLiveQuery).catch(() => null)
+  return live && ((repo) => rowProduct(live, repo))
 }

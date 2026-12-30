@@ -11,7 +11,6 @@ import { type ChainLink, chainAround, sizeLetter } from '@/lib/issue-page'
 import { useChain } from '@/queries/work'
 import { ProjectChip } from './project-chip'
 import { LINK_CLASS, SourceLink } from './source-link'
-import { workControls } from '@/lib/work-table'
 
 type Issue = ReadIssueDetail
 
@@ -116,11 +115,10 @@ export function ChainAround({ issue }: { issue: Issue }) {
           </>
         ) : null}
         <Link
-          to="/work"
-          search={workControls.field.as.link('chain').search}
+          to="/work/chain"
           className={`${LINK_CLASS} inline-flex min-h-6 items-center self-start pointer-coarse:min-h-11`}
         >
-          Open Work
+          Open Chain
         </Link>
       </div>
     </Section>

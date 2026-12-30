@@ -61,11 +61,11 @@
       "address": "/work"
     },
     "work-held": {
-      "address": "/work?as=held",
+      "address": "/work?station=cannot",
       "from": "work"
     },
     "work-chain": {
-      "address": "/work?as=chain",
+      "address": "/work/chain",
       "from": "work"
     },
     "yours": {

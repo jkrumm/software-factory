@@ -1,6 +1,8 @@
 title: "Work is one list in the order of its stations, with what waits beside it"
 repo: "software-factory"
-after: ["cl-frame","cl-acts","cl-base-rows","cl-mark","cl-cause","cl-truth"]
+after: [ "cl-frame", "cl-acts", "cl-base-rows", "cl-mark", "cl-cause", "cl-truth" ]
+issue: 12925
+outcome: done
 facts:
   why: |-
     Queued, At work and the old Work are three pages with 1,834, 261 and 1,124 words over the same changes.

@@ -16,7 +16,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption), those within half an hour
   as one; amber only where he is needed.
 - Head and tool row: the shared ones (`apps/console/DESIGN.md` "Head", "Tool row"). What needs him today stands in the facts with its act at the head's right end; "Back to now" is an act there too.
-- Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Queued (`docs/design/queue.md`) and Flow (`docs/design/flow.md`) of Work, How fast (`docs/design/fast.md`) and What came out (`results.md`) of Results. The Overview has no tabs: its figures lead to them.
+- Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Work (`docs/design/work.md`) and Flow (`docs/design/flow.md`) of Work, How fast (`docs/design/fast.md`) and What came out (`results.md`) of Results. The Overview has no tabs: its figures lead to them.
 - Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
 - Products: who shipped on which hour, one row each, under the clock; what is at work and queued for each.
@@ -123,13 +123,9 @@ another change"), a link to Work filtered to it.
 - Head and belt count the agents from one answer (`GET /v1/at-work`); where one of the two answers is old both turn grey. The
   belt stacks as lines in a narrow column.
 
-## The list (`/work/at-work`)
+## The list behind the belt
 
-Question: where do the agents stand, and which one stays too long? Behind the belt. Rows: an agent. Columns: what is being
-built, product, station, at this station, in all, usually. Grouped by station in the belt's order, the longest at its station
-first; a long one says "42 min, usually 6 min", at building "42 min, 9 in 10 stay under 38 min". Station and product filters stand in the address. Below, closed: Aside
-(what waits, with the reason) and Proving with its end. On a phone two lines a row, product, station
-and time on the second.
+A station opens the one list of Work narrowed to it (`/work?station=…`, `docs/design/work.md`).
 
 **The Overview's row in the rail** (`components/shell.tsx`) says, on every page, "2 broken" in red while something nobody can
 use now is broken (the `faults` of `GET /v1/now`, the figure the Overview heading reads), else the agents at work (`GET

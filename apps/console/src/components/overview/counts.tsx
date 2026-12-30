@@ -1,5 +1,6 @@
 import { Figure, Part } from '@/components/overview/part'
 import type { Hours } from '@/lib/hours'
+import { workAt } from '@/lib/work-url'
 import { listOf, type ResultWindow } from '@/lib/shipped'
 import type { NowReadings } from '@/lib/now'
 import { NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
@@ -24,7 +25,7 @@ export function Counts({
         label={STATE_LABELS.queued}
         word={NOW_WORDS.queued.word}
         reading={now.queued}
-        {...(hours ? {} : { list: { to: '/work/queued' } })}
+        {...(hours ? {} : { list: workAt('can_start,cannot') })}
       >
         {hours ? null : (
           <Part

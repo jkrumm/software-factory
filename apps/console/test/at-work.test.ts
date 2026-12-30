@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import { atWorkFixture, limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
 import {
   actsOf,
-  atWorkList,
   beltReading,
   beltStations,
   limitStation,
@@ -147,36 +146,6 @@ describe('the one stuck change', () => {
     expect(
       stuckOf({ ...work, agents: work.agents.map((agent) => ({ ...agent, stuck: false, long: false })) }, NOW),
     ).toBeNull()
-  })
-})
-
-describe('the list', () => {
-  test('stands by station, in each the longest first, and says what is stuck', () => {
-    const { rows } = atWorkList(atWorkFixture({ now: NOW, stations: { landing: 2, building: 2 } }), NOW)
-    expect(rows.map((r) => [r.station, r.hereWords])).toEqual([
-      ['building', '14 min, 9 in 10 stay under 6 min'],
-      ['building', '7 min'],
-      ['landing', '14 min, usually 6 min'],
-      ['landing', '7 min'],
-    ])
-  })
-
-  test('a station nobody knows since when says a dash', () => {
-    const { rows } = atWorkList(atWorkFixture({ now: NOW, stations: { unknown: 1 } }), NOW)
-    expect(rows[0]).toMatchObject({ hereWords: '–', usualWords: '–' })
-  })
-
-  test('a change that visits Checking five times for a minute reads as five minutes there, not as stuck', () => {
-    const work = atWorkFixture({ now: NOW, stations: { checking: 1 } })
-    const agents = work.agents.map((a) => ({ ...a, hereMinutes: 5, usualMinutes: 6, stuck: false, long: false }))
-    const { rows } = atWorkList({ ...work, agents }, NOW)
-    expect(rows[0]).toMatchObject({ hereWords: '5 min', stuck: false })
-  })
-
-  test('what waits and what is proving say why and until when', () => {
-    const { aside, proving } = atWorkList(atWorkFixture({ now: NOW, aside: 1, proving: 1 }), NOW)
-    expect(aside[0]?.words).toStartWith('On a timer, since ')
-    expect(proving[0]?.words).toStartWith('until ')
   })
 })
 

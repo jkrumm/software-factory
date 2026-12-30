@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('400 nodes open as about 40 cards plus a few groups', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(groups(page).first()).toBeVisible()
   const nodes = await cards(page).count()
   const folded = await groups(page).count()
@@ -50,7 +50,7 @@ test('400 nodes open as about 40 cards plus a few groups', async ({ page }) => {
 })
 
 test('a group opens in place into its rows and Fold all closes it again', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(cards(page).first()).toBeVisible()
   const before = await cards(page).count()
   const folded = await groups(page).count()
@@ -68,7 +68,7 @@ test('a group opens in place into its rows and Fold all closes it again', async 
 // "At once" is an order, never a time (a bound in milliseconds measures the runner's CPU): the rows are in the first
 // frame after the click, so no request, timer or transition stands between them
 test('a group opens in the first frame after the click', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(groups(page).first()).toBeVisible()
   const added = await page.evaluate<number>(`(async () => {
     const count = () => document.querySelectorAll('[data-slot="chain-node"]').length
@@ -82,7 +82,7 @@ test('a group opens in the first frame after the click', async ({ page }) => {
 
 // what keeps a pan and a zoom cheap: they move the drawing, they never draw it again
 test('panning and zooming the default view move it without drawing the cards again', async ({ page }) => {
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(groups(page).first()).toBeVisible()
   await networkQuiet(page)
   await page.evaluate(`(() => {
@@ -132,7 +132,7 @@ test('the project filter and the schedule keep working', async ({ page }) => {
 
 test('1280x800 and a phone do not break', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto('/work?as=chain')
+  await page.goto('/work/chain')
   await expect(groups(page).first()).toBeVisible()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(cards(page).first()).toBeAttached()
@@ -158,7 +158,7 @@ for (const variant of VARIANTS) {
     test('the collapsed chain and an opened group', async ({ page }) => {
       const shot = (name: string) =>
         page.screenshot({ path: join(OUT, `${variant.name}-chain-scale-${name}.png`), animations: 'disabled' })
-      await page.goto('/work?as=chain')
+      await page.goto('/work/chain')
       // on a phone the chain is the part's list, not the drawn graph
       const drawn = variant.viewport.width < 600 ? page.locator('[data-slot="chain-list-node"]') : cards(page)
       await expect(drawn.first()).toBeVisible()

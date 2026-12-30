@@ -26,6 +26,30 @@ const ACT_KEYS = new Set(['a', 'u', 's', 'n', 'b'])
 /** `g` then a letter goes to a place: the letter after it is not an act. */
 const CHORD_MS = 1_500
 
+/** The handlers' event, whichever of the three. */
+type Handlers = ReturnType<typeof contextHandlers>
+type ThingPress = Parameters<Handlers['contextmenu']>[0] &
+  Parameters<Handlers['keydown']>[0] &
+  Parameters<Handlers['touchstart']>[0]
+
+/**
+ * A press as the body's handlers read it, standing for the row menu it lands in: they yield to a nearer trigger, and a
+ * row of a list is one (`data-context-trigger`).
+ */
+function asBodyPress(event: Event): ThingPress {
+  const host = (event.target as Element).closest('[data-context-trigger]') ?? document.body
+  return new Proxy(event, {
+    get(target, key) {
+      if (key === 'currentTarget') return host
+      const value: unknown = Reflect.get(target, key, target)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  }) as unknown as ThingPress
+}
+
+const inRailMenu = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest('[data-slot="shell-rail"] [data-context-trigger]') !== null
+
 /** Opening and copying stand under a rule, apart from what changes the thing. */
 const isWay = (act: Act) => act.id === 'open' || act.id === 'copy-link'
 
@@ -109,18 +133,33 @@ export function ActsHost({ children }: { children: ReactNode }) {
         if (ref) open.current(ref, at)
       },
     }))
-    // only a press on a thing is ours: any other keeps the browser's menu
-    const onThing =
-      <E extends { target: EventTarget | null }>(handle: (event: E) => void) =>
-      (event: E) => {
-        if (thingOfElement(event.target)) handle(event)
-      }
+    // only a press on a thing is ours: any other keeps the browser's menu. It is taken on the way down, before a list's
+    // or a table's own row menu, which would otherwise answer with nothing but the ways to the thing
+    // a rail row is the exception: its own menu already holds the thing's acts (`components/rail.tsx`)
+    const onThing = (handle: (press: ThingPress, event: Event) => void) => (event: Event) => {
+      if (!thingOfElement(event.target) || inRailMenu(event.target)) return
+      handle(asBodyPress(event), event)
+    }
     const unbind = bindContextTrigger(document.body, {
       ...handlers,
-      contextmenu: onThing((event: Parameters<typeof handlers.contextmenu>[0]) => handlers.contextmenu(event)),
-      keydown: onThing((event: Parameters<typeof handlers.keydown>[0]) => handlers.keydown(event)),
-      touchstart: onThing((event: Parameters<typeof handlers.touchstart>[0]) => handlers.touchstart(event)),
+      contextmenu: () => {},
+      keydown: () => {},
+      touchstart: () => {},
     })
+    const taken: [keyof HTMLElementEventMap, (event: Event) => void][] = [
+      ['contextmenu', onThing((event) => handlers.contextmenu(event))],
+      ['keydown', onThing((event) => handlers.keydown(event))],
+      [
+        'touchstart',
+        onThing((press, event) => {
+          // the row's own long press must not start beside ours
+          event.stopPropagation()
+          handlers.touchstart(press)
+        }),
+      ],
+    ]
+    for (const [type, listener] of taken)
+      document.body.addEventListener(type, listener, { capture: true, passive: type === 'touchstart' })
     let chord = 0
     const onKey = (event: KeyboardEvent) => {
       const before = chord
@@ -139,6 +178,7 @@ export function ActsHost({ children }: { children: ReactNode }) {
     document.body.addEventListener('keydown', onKey)
     return () => {
       unbind()
+      for (const [type, listener] of taken) document.body.removeEventListener(type, listener, { capture: true })
       document.body.removeEventListener('keydown', onKey)
     }
   }, [])

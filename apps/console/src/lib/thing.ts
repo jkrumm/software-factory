@@ -38,10 +38,22 @@ export function thingAt(pathname: string): ThingRef | null {
   return null
 }
 
-/** The thing of the link a press landed on; null: there is none, and the browser's own menu stays. */
+const linked = (link: Element | null): ThingRef | null => {
+  if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin) return null
+  return matterOf(new URL(link.href)) ?? thingAt(link.pathname)
+}
+
+/** A row of a list or a table: what is pressed beside its link is the row's thing. */
+const ROW = '[data-slot="row-list-row"], tbody tr'
+
+/**
+ * The thing of the link a press landed on, else of the row it landed in; null: there is none, and the browser's own menu
+ * stays.
+ */
 export function thingOfElement(target: EventTarget | null): ThingRef | null {
   if (!(target instanceof Element)) return null
   const link = target.closest('a[href]')
-  if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin) return null
-  return matterOf(new URL(link.href)) ?? thingAt(link.pathname)
+  if (link) return linked(link)
+  const row = target.closest(ROW)
+  return row ? (Array.from(row.querySelectorAll('a[href]'), linked).find((ref) => ref !== null) ?? null) : null
 }

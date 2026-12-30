@@ -48,7 +48,7 @@ test('a right click on a change gives its acts, a key gives the same, and Build 
   apiUrl,
 }) => {
   const queued = await issueIn(apiUrl, 'queued')
-  await open(page, '/work/queued?all=true')
+  await open(page, '/work')
   const link = page.locator(`main a[href$="/issues/${queued.id}"]`).first()
   await rightClick(link)
   for (const name of ['Build it next', 'Drop it', 'Ask about it', 'Open', 'Copy link', 'More'])
@@ -93,7 +93,7 @@ test('a change page has "..." and the panel a foot, and Find leads with the same
   await expect(page.getByRole('option', { name: /^Stop/ }).first()).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await open(page, `/work/queued?peek=issues/${working.id}`)
+  await open(page, `/work?peek=issues/${working.id}`)
   await expect(page.locator('[data-slot="action-foot"]')).toBeVisible()
 })
 
@@ -209,7 +209,7 @@ test.describe('on a touch screen', () => {
 
   test('a long press opens the menu and does not follow the link', async ({ page, apiUrl }) => {
     const queued = await issueIn(apiUrl, 'queued')
-    await open(page, '/work/queued?all=true')
+    await open(page, '/work')
     const link = page.locator(`main a[href$="/issues/${queued.id}"]`).first()
     await link.scrollIntoViewIfNeeded()
     const box = await link.boundingBox()
@@ -220,6 +220,6 @@ test.describe('on a touch screen', () => {
     await expect(item(page, 'Drop it')).toBeVisible()
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await expect(item(page, 'Drop it')).toBeVisible()
-    await expect(page).toHaveURL(/\/work\/queued/)
+    await expect(page).toHaveURL(/\/work$/)
   })
 })

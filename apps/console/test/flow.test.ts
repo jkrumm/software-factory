@@ -8,7 +8,6 @@ import {
   type Origin,
   openSplits,
   originsOf,
-  originWord,
   projectsOf,
   countWords,
   numberOf,
@@ -87,13 +86,6 @@ const withWork = (model: FlowModel): FlowModel => ({
       model.states[state].issues.map((i) => ({ state, waitReason: i.waitReason, queueKind: i.queue?.kind ?? null })),
     ),
   ),
-})
-
-test('origins are words', () => {
-  expect(originWord('you')).toBe('You')
-  expect(originWord('github')).toBe('GitHub')
-  expect(originWord('infrastructure')).toBe('Infrastructure')
-  expect(originWord('feedback')).toBe('Feedback')
 })
 
 test('the reason line: wait reason, queue message only when present; a closed card carries the outcome as its state', () => {

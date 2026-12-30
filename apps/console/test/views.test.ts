@@ -41,7 +41,6 @@ describe('the places and their views', () => {
 describe('an old address', () => {
   test('leads on once, with its filters', () => {
     for (const [from, search, to] of [
-      ['/queue', { product: 'Argo' }, '/work/queued'],
       ['/shipped/', { window: '7d' }, '/results'],
       ['/accounts', { account: 'me' }, '/limits/subscriptions'],
       ['/capacity', { hours: '7d' }, '/factory'],
@@ -55,13 +54,30 @@ describe('an old address', () => {
     }
   })
 
+  test('of Queued and At work leads to the one list, narrowed as the page was', () => {
+    expect(leadsTo('/queue', { product: 'Argo' })).toEqual({
+      to: '/work',
+      search: { station: 'can_start,cannot', product: 'Argo' },
+    })
+    expect(leadsTo('/work/queued', { reason: 'date', all: true })).toEqual({
+      to: '/work',
+      search: { station: 'can_start,cannot', cause: 'date' },
+    })
+    // a reason the one list has no filter for is dropped
+    expect(leadsTo('/work/queued', { reason: 'memory' })).toEqual({
+      to: '/work',
+      search: { station: 'can_start,cannot' },
+    })
+    expect(leadsTo('/at-work', { station: 'landing' })).toEqual({ to: '/work', search: { station: 'landing' } })
+  })
+
   test('of the list that stood at /flow and of the chain leads to the List', () => {
     expect(leadsTo('/flow', { state: 'closed', peek: 'issues/3' })).toEqual({
       to: '/work',
       search: { as: 'done', peek: 'issues/3' },
     })
     expect(leadsTo('/flow', { q: 'mail' })).toEqual({ to: '/', search: {} })
-    expect(leadsTo('/chain', { project: 'argo' })).toEqual({ to: '/work', search: { project: 'argo', as: 'chain' } })
+    expect(leadsTo('/chain', { project: 'argo' })).toEqual({ to: '/work/chain', search: { project: 'argo' } })
   })
 
   test('of Needs you leads to Yours, with the matter it names', () => {

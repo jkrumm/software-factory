@@ -1,4 +1,4 @@
-import { countWaits, type QueueListEntry, type QueueListModel, type RunwayModel } from '@software-factory/contract'
+import { countWaits, type QueueListEntry, type QueueListModel } from '@software-factory/contract'
 import type { ShotAnswer } from './shot-answers.ts'
 
 // The line as `GET /v1/queue` answers it: the seeded world has no stored look, so the page's test and the design shots read
@@ -75,7 +75,14 @@ export function queueFixture({
     const spec = ENDS[kind]
     const opensAt = kind === 'date' ? iso(now + 9 * DAY) : null
     return {
-      waitCause: { ...CAUSES[kind], on: [], until: opensAt },
+      waitCause: {
+        ...CAUSES[kind],
+        on:
+          kind === 'chain'
+            ? [{ kind: 'change', id: 'issue_1001', title: TITLES[1], short: TITLES[1], product: PRODUCTS[1] }]
+            : [],
+        until: opensAt,
+      },
       canStart: false,
       reasons: [{ kind, words: spec.words, message: '', opensAt }],
       ends: { by: spec.by, words: spec.ends },
@@ -125,36 +132,7 @@ export function queueFixture({
   }
 }
 
-/** A runway of 15 hours in which argo runs dry first. */
-export function queueRunwayFixture(now = Date.now()): RunwayModel {
-  const figure = {
-    minutes: 1200,
-    running: 3,
-    ready: 10,
-    blocked: 4,
-    days: { low: 0.55, high: 0.63 },
-    hours: 15,
-    paces: [],
-    shipped: [],
-    why: null,
-  }
-  return {
-    at: iso(now),
-    queueRead: true,
-    shipped24h: 216,
-    all: figure,
-    behindYou: { issues: 0, items: 0 },
-    projects: [{ ...figure, project: 'argo', hours: 3 }],
-    dated: [],
-  }
-}
-
 export const shotAnswers: ShotAnswer[] = [
   // the seeded world stores no look of admission
   { path: '/v1/queue', answer: () => Response.json(queueFixture()) },
-  // the runway beside it, on the queue room alone
-  {
-    path: '/v1/runway',
-    answer: ({ routes }) => (routes.includes('/work/queued') ? Response.json(queueRunwayFixture()) : null),
-  },
 ]

@@ -41,7 +41,7 @@ test('textScore: the whole query as a prefix beats words starting words, which b
 test('the places come first: a word of a room or a screen names it', () => {
   expect(placesFor('bottleneck')[0]).toEqual({ to: '/limits', name: 'Limits' })
   expect(placesFor('flow')[0]).toEqual({ to: '/work/flow', name: 'Flow' })
-  expect(placesFor('queue')[0]).toEqual({ to: '/work/queued', name: 'Queued' })
+  expect(placesFor('queued')[0]).toEqual({ to: '/work', name: 'Work' })
   expect(placesFor('figures')[0]).toEqual({ to: '/factory', name: 'Figures' })
   expect(placesFor('ottleneck')).toEqual([])
   expect(searchPalette('flow', source()).places[0]?.name).toBe('Flow')

@@ -126,7 +126,7 @@ const DUE: readonly Lane[] = [
     moved: (change: Parameters<Moved>[0]) => chatCardsMoved(change) || isAgentHook(change),
   })),
   { root: 'plan-words', gap: CHAT_GAP_MS, moved: (change) => chatCardsMoved(change) || change.kind === 'plan' },
-  ...(['plan-roadmap', 'plan-graph', 'runway'] as const).map((root) => ({
+  ...(['plan-roadmap', 'plan-graph'] as const).map((root) => ({
     root,
     gap: ROADMAP_DEBOUNCE_MS,
     moved: plansMoved,

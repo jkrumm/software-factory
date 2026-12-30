@@ -1,336 +1,190 @@
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
-import { pulseReasonOf, pulseStateOf } from '@software-factory/contract'
+import type { Locator, Page } from '@playwright/test'
+import type { QueueListModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
-import { networkQuiet } from './network.ts'
+import { nowFixture, serveNow } from './now-fixture.ts'
+import { queueFixture } from './queue-fixture.ts'
 import { api } from './seed.ts'
 
 /**
- * Work against the seeded server: five counts, then a tab per list (Moving, Held, Done) and the chain, one line per Issue.
- * `GET /v1/flow` is the truth; state and reason are the Pulse's rule over it.
+ * Work (`/work`): every open change once, by its station, and beside the list what is queued and cannot start yet, by
+ * its cause. The agents and the line are fixtures: the seeded world has no stored look.
  */
-const STATES = ['settling', 'queued', 'working', 'waiting', 'watching'] as const
 
-interface Item {
-  id: string
-  title: string
-  repo: string
-  waitReason: string | null
-  queue: { kind: string } | null
-}
-interface Flow {
-  states: Record<(typeof STATES)[number], { issues: Item[] }>
-  closedRecently: Item[]
-}
-
-const openOf = async (apiUrl: string) => {
-  const flow = await api<Flow>(apiUrl, '/v1/flow')
-  return STATES.flatMap((stored) =>
-    flow.states[stored].issues.map((item) => {
-      const input = { state: stored, waitReason: item.waitReason, queueKind: item.queue?.kind ?? null }
-      return { ...item, state: pulseStateOf(input), reason: pulseReasonOf(input) }
-    }),
-  )
-}
+// page.route does not see requests a service worker answers
+test.use({ serviceWorkers: 'block' })
 
 const OUT = join(import.meta.dir, 'out', 'screenshots')
-const rows = (page: Page) => page.locator('main [data-activatable][tabindex]')
-const summary = (page: Page) => page.getByTestId('work-summary')
-/** The switch over the list. */
-const tab = (page: Page, name: string) => page.getByRole('tab', { name, exact: true })
-const MOVING = ['running', 'proving', 'waiting', 'ready']
-const peek = (page: Page) => page.locator('[data-slot="peek"]')
-const chainNodes = (page: Page) => page.locator('[data-slot="chain-view"] [data-slot="chain-node"]')
+const WORK = { stations: { building: 3, landing: 2 }, proving: 2, aside: 2 }
 
-test('Moving lists the at work, proving, waiting and ready Issues, and the five counts cover every open one', async ({
-  page,
-  apiUrl,
-}) => {
-  const open = await openOf(apiUrl)
-  await page.goto('/work')
-  await expect(tab(page, 'Moving')).toHaveAttribute('aria-selected', 'true')
-  await expect(rows(page)).toHaveCount(open.filter((item) => MOVING.includes(item.state)).length)
-  for (const [state, word] of [
-    ['running', 'At work'],
-    ['proving', 'Proving'],
-    ['waiting', 'Waiting'],
-    ['ready', 'Can start'],
-    ['held', 'Cannot yet'],
-  ] as const) {
-    const count = open.filter((item) => item.state === state).length
-    await expect(summary(page).getByRole('link', { name: word, exact: true })).toBeVisible()
-    await expect(summary(page).locator('[data-slot="stat-cell"]').filter({ hasText: word })).toContainText(
-      String(count),
-    )
-  }
-  // a count and its word, nothing of the longest wait or the limit
-  await expect(summary(page)).not.toContainText('longest')
-  await expect(summary(page)).not.toContainText('Limit')
-  await expect(page.getByTestId('work-stuck')).toHaveCount(0)
-})
+const row = (within: Locator | Page) => within.locator('[data-slot="row-list-row"]')
+const list = (page: Page) => page.locator('[data-part="work"]')
+const queued = (page: Page) => page.locator('[data-part="queued"]')
+const causes = (page: Page) => page.getByTestId('queue-group')
+const item = (page: Page, name: string) => page.getByRole('menuitem', { name })
 
-test('the address filters the list by state and reason, as the Pulse links it', async ({ page, apiUrl }) => {
-  const open = await openOf(apiUrl)
-  const waiting = open.find((item) => item.state === 'waiting')
-  if (!waiting) throw new Error('the seed has no waiting Issue')
-  const same = open.filter((item) => item.state === 'waiting' && item.reason === waiting.reason)
-  await page.goto(`/work?state=waiting&reason=${waiting.reason}`)
-  await expect(rows(page)).toHaveCount(same.length)
-  await expect(rows(page).filter({ hasText: waiting.title })).toHaveCount(1)
-  // each filter is a chip of the table, and removing them lists everything again
-  await expect(page).toHaveURL(new RegExp(`state=waiting&reason=${waiting.reason}`))
-
-  await page.goto(`/work?project=${waiting.repo}`)
-  await expect(rows(page)).toHaveCount(
-    open.filter((item) => item.repo === waiting.repo && MOVING.includes(item.state)).length,
-  )
-
-  await summary(page)
-    .getByRole('link', { name: /At work/ })
-    .click()
-  await expect(page).toHaveURL(/state=running/)
-  await expect(rows(page)).toHaveCount(
-    open.filter((item) => item.repo === waiting.repo && item.state === 'running').length,
-  )
-})
-
-test('search and the filters narrow a tab, and a line is one line at 1800', async ({ page, apiUrl }) => {
-  const moving = (await openOf(apiUrl)).filter((item) => MOVING.includes(item.state))
-  const first = moving[0]
-  if (!first) throw new Error('the seed has no moving Issue')
-  await page.setViewportSize({ width: 1800, height: 1200 })
-  await page.goto('/work')
-  await expect(rows(page)).toHaveCount(moving.length)
-
-  // every line is as tall as the first, whatever its title or why: one line, no second sentence under it
-  const heights = await rows(page).evaluateAll((all) =>
-    all.map((row) => Math.round(row.getBoundingClientRect().height)),
-  )
-  expect(new Set(heights).size).toBe(1)
-  expect(heights[0]).toBeLessThanOrEqual(48)
-  // origin, seat and the age bar stay off until the column menu turns them on
-  const heads = page.locator('main [role="columnheader"]')
-  for (const word of ['Issue', 'State', 'Why', 'Project', 'Age'])
-    await expect(heads.filter({ hasText: new RegExp(`^${word}`) })).toHaveCount(1)
-  for (const word of ['Origin', 'Seat', 'Age bar']) await expect(heads.filter({ hasText: word })).toHaveCount(0)
-
-  // search finds an Issue by its title
-  const search = page.getByRole('searchbox').first()
-  await search.fill(first.title)
-  await expect(rows(page).filter({ hasText: first.title }).first()).toBeVisible()
-  await expect(rows(page)).toHaveCount(moving.filter((item) => item.title.includes(first.title)).length)
-  await page.screenshot({ path: join(OUT, 'work-e2e-1800-search.png'), animations: 'disabled' })
-
-  // a state filter in the address narrows the tab the same way
-  await page.goto(`/work?state=${first.state}`)
-  await expect(rows(page)).toHaveCount(moving.filter((item) => item.state === first.state).length)
-})
-
-test('a new Issue appears in the list without a reload', async ({ page, apiUrl }) => {
-  await page.goto('/work')
-  await expect(rows(page)).toHaveCount((await openOf(apiUrl)).filter((item) => MOVING.includes(item.state)).length)
-  await page.evaluate('window.__kept = true')
-  const title = `Live work row ${Date.now()}`
-  await api(apiUrl, '/signals', { from: 'owner:hermes', repo: 'argo', title })
-  await expect(rows(page).filter({ hasText: title })).toBeVisible()
-  expect(await page.evaluate('window.__kept')).toBe(true)
-})
-
-test('loading, failed, empty and filtered-to-nothing each keep the page and say why', async ({ page }) => {
-  const shots = async (name: string) => {
-    for (const [width, height] of [
-      [1800, 1200],
-      [390, 844],
-    ] as const) {
-      await page.setViewportSize({ width, height })
-      await page.screenshot({ path: join(OUT, `work-state-${width}-${name}.png`), animations: 'disabled' })
-    }
-  }
-  // no snapshot of an earlier visit may stand in for the answer
-  const fresh = () => page.addInitScript(() => localStorage.removeItem('console-snapshot'))
-  await fresh()
-  let release: () => void = () => {}
-  const held = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  await page.route('**/v1/flow', async (route) => {
-    await held
-    await route.continue()
-  })
-  await page.goto('/work')
-  await expect(page.getByTestId('work-summary')).toBeVisible()
-  await shots('loading')
-  const answered = page.waitForResponse('**/v1/flow')
-  release()
-  await answered
-  await page.unrouteAll({ behavior: 'wait' })
-
-  await page.route('**/v1/flow', (route) => route.fulfill({ status: 500, body: 'down' }))
-  await page.goto('/work')
-  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
-  await shots('error')
-  await page.unroute('**/v1/flow')
-
-  await page.route('**/v1/flow', async (route) => {
-    const response = await route.fetch()
-    const body = (await response.json()) as { states: Record<string, { count: number; issues: unknown[] }> }
-    for (const column of Object.values(body.states)) {
-      column.count = 0
-      column.issues = []
-    }
-    await route.fulfill({ response, json: body })
-  })
-  await page.goto('/work')
-  await expect(page.getByText('Nothing is moving.')).toBeVisible()
-  await expect(page.getByTestId('work-summary')).not.toContainText('Limit')
-  await shots('empty')
-  // not `unroute`: it forgets a handler still in flight, which the fixture can then no longer silence
-  await page.unrouteAll({ behavior: 'ignoreErrors' })
-
-  await page.goto('/work?project=nowhere')
-  await expect(rows(page)).toHaveCount(0)
-  await shots('filtered-empty')
-})
-
-test('the chain says when it cannot be read', async ({ page }) => {
-  await page.addInitScript(() => localStorage.removeItem('console-snapshot'))
-  await page.route('**/v1/chain', (route) => route.fulfill({ status: 500, body: 'down' }))
-  await page.goto('/work?as=chain')
-  await expect(page.getByText('Could not load the chain.')).toBeVisible()
-  await expect(page.getByText('The server answered 500.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
-})
-
-test('Held lists the held Issues and Done what closed in the last day, each with how it ended', async ({
-  page,
-  apiUrl,
-}) => {
-  const open = await openOf(apiUrl)
-  const flow = await api<Flow>(apiUrl, '/v1/flow')
-  await page.goto('/work')
-  await tab(page, 'Cannot yet').click()
-  await expect(page).toHaveURL(/as=held/)
-  await expect(rows(page)).toHaveCount(open.filter((item) => item.state === 'held').length)
-  await tab(page, 'Done').click()
-  await expect(page).toHaveURL(/as=done/)
-  await expect(rows(page)).toHaveCount(flow.closedRecently.length)
-  // a closed Issue says in its why column how it ended
-  if (flow.closedRecently.length > 0) await expect(rows(page).first()).toContainText(/Done|Dropped|Healed|Cancelled/)
-  await tab(page, 'Moving').click()
-  await expect(rows(page)).toHaveCount(open.filter((item) => MOVING.includes(item.state)).length)
-})
-
-test('a count opens its list: Held its tab, the others a filter of Moving', async ({ page }) => {
-  await page.goto('/work?as=done')
-  await summary(page).getByRole('link', { name: 'Cannot yet', exact: true }).click()
-  await expect(page).toHaveURL(/as=held/)
-  await summary(page).getByRole('link', { name: 'Can start', exact: true }).click()
-  await expect(page).toHaveURL(/state=ready/)
-  expect(new URL(page.url()).searchParams.get('as')).toBeNull()
-})
-
-test('a row opens its Issue in the peek and Escape leaves the list as it was', async ({ page, apiUrl }) => {
-  const item = (await openOf(apiUrl)).find((issue) => issue.state === 'running')
-  if (!item) throw new Error('the seed has no running Issue')
-  await page.goto('/work?state=running')
-  await rows(page).filter({ hasText: item.title }).getByText(item.title).click()
-  await expect(peek(page).getByRole('heading', { level: 1, name: item.title })).toBeVisible()
-  expect(new URL(page.url()).searchParams.get('peek')).toBe(`issues/${item.id.replace('issue_', '')}`)
-  expect(new URL(page.url()).searchParams.get('state')).toBe('running')
-  await page.keyboard.press('Escape')
-  await expect(peek(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/work\?state=running$/)
-})
-
-test('the chain is a view of Work, and the filter narrows it', async ({ page }) => {
-  await page.goto('/work?as=chain')
-  await expect(chainNodes(page).first()).toBeVisible()
-  const all = await chainNodes(page).count()
-  await page.goto('/work?as=chain&project=quartz')
-  await expect(chainNodes(page).first()).toBeVisible()
-  expect(await chainNodes(page).count()).toBeLessThan(all)
-})
-
-test('/chain and the old Overview list links land on Work with their filters', async ({ page }) => {
-  await page.goto('/chain?project=quartz')
-  await expect(page).toHaveURL(/\/work\?/)
-  expect(new URL(page.url()).searchParams.get('as')).toBe('chain')
-  expect(new URL(page.url()).searchParams.get('project')).toBe('quartz')
-
-  await page.goto('/?state=queued&project=argo')
-  await expect(page).toHaveURL(/\/work\?/)
-  // Held is a tab of its own: what Ready and Held made of an old "not started" link is the Ready Issues
-  expect(new URL(page.url()).searchParams.get('state')).toBe('ready')
-  expect(new URL(page.url()).searchParams.get('project')).toBe('argo')
-
-  await page.goto('/?show=held&origin=factory')
-  await expect(page).toHaveURL(/\/work\?/)
-  expect(new URL(page.url()).searchParams.get('as')).toBe('held')
-  expect(new URL(page.url()).searchParams.get('origin')).toBe('factory')
-  await expect(page.getByTestId('pulse-answers')).toHaveCount(0)
-
-  await page.goto('/flow?state=checking')
-  await expect(page).toHaveURL(/\/work\?/)
-  expect(new URL(page.url()).searchParams.get('state')).toBe('proving')
-})
-
-test('the retired board, list and state addresses lead to the tab that holds them', async ({ page, apiUrl }) => {
-  const open = await openOf(apiUrl)
-  const moving = open.filter((item) => MOVING.includes(item.state)).length
-  const flow = await api<Flow>(apiUrl, '/v1/flow')
-
-  // the board's columns are the tabs: as=board and as=list are Moving
-  for (const old of ['board', 'list']) {
-    await page.goto(`/work?as=${old}`)
-    await expect(page).toHaveURL(/\/work$/)
-    await expect(tab(page, 'Moving')).toHaveAttribute('aria-selected', 'true')
-    await expect(rows(page)).toHaveCount(moving)
-  }
-
-  // a state filter that names only Held or only Closed is that tab
-  await page.goto('/work?state=held')
-  await expect(page).toHaveURL(/\/work\?as=held$/)
-  await expect(rows(page)).toHaveCount(open.filter((item) => item.state === 'held').length)
-  await page.goto('/work?as=board&state=closed&project=argo')
-  await expect(page).toHaveURL(/as=done/)
-  expect(new URL(page.url()).searchParams.get('project')).toBe('argo')
-  expect(new URL(page.url()).searchParams.get('state')).toBeNull()
-  await page.goto('/work?state=closed')
-  await expect(rows(page)).toHaveCount(flow.closedRecently.length)
-
-  // Held beside the moving states narrows Moving to those
-  await page.goto('/?state=queued')
-  await expect(page).toHaveURL(/state=ready$/)
-})
-
-const VIEWS = [
-  { name: 'work', path: '/work' },
-  { name: 'work-waiting', path: '/work?state=waiting' },
-  { name: 'work-held', path: '/work?as=held' },
-  { name: 'work-done', path: '/work?as=done' },
-  { name: 'work-chain', path: '/work?as=chain' },
-] as const
-
-for (const [width, height] of [
-  [1800, 1200],
-  [1280, 800],
-  [900, 1200],
-  [390, 844],
-] as const) {
-  test.describe(`at ${width}`, () => {
-    test.use({ viewport: { width, height } })
-
-    test('every view draws in both themes and nothing scrolls the page sideways', async ({ page }) => {
-      for (const scheme of ['dark', 'light'] as const) {
-        await page.emulateMedia({ colorScheme: scheme })
-        for (const { name, path } of VIEWS) {
-          await page.goto(path)
-          await networkQuiet(page)
-          await expect(summary(page)).toBeVisible()
-          await page.screenshot({ path: join(OUT, `work-e2e-${width}-${scheme}-${name}.png`), animations: 'disabled' })
-          expect(await page.evaluate('document.documentElement.scrollWidth - window.innerWidth')).toBeLessThanOrEqual(0)
-        }
-      }
+/** Serves the fixtures; a "Build it next" is stored in the line, so the next read shows it. */
+async function open(page: Page, path = '/work', model: QueueListModel = queueFixture()) {
+  const sent: string[] = []
+  await serveNow(page, () => nowFixture(), WORK)
+  await page.route('**/v1/queue', (route) => route.fulfill({ json: model }))
+  await page.route('**/v1/queue/next**', async (route) => {
+    const request = route.request()
+    const posted = request.method() === 'POST'
+    const issue = posted
+      ? (request.postDataJSON() as { issue: string }).issue
+      : decodeURIComponent(new URL(request.url()).pathname.split('/').at(-1) ?? '')
+    sent.push(request.method())
+    for (const entry of model.entries ?? [])
+      if (entry.issue === issue) entry.next = posted ? { at: new Date().toISOString(), auto: false, why: 'x' } : null
+    await route.fulfill({
+      json: {
+        entry: posted ? { issue, at: new Date().toISOString(), by: 'owner', why: 'x', auto: false } : null,
+        stored: true,
+        notice: null,
+      },
     })
   })
+  await page.goto(path)
+  return sent
 }
+
+test('one list in the order of its stations, and beside it what cannot start yet by cause', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await open(page)
+  const text = async () => (await list(page).innerText()).replace(/\s+/g, ' ')
+  await expect.poll(text).toMatch(/building.*landing.*proving.*can start.*set aside/i)
+  await expect(queued(page)).toContainText('Queued 32, 20 cannot start yet')
+  // the largest cause first, each change once
+  await expect(causes(page)).toHaveCount(4)
+  await expect(causes(page).first()).toHaveAttribute('data-kind', 'change')
+  await expect(causes(page).filter({ hasText: 'Why this limit' })).toHaveCount(1)
+  const side = await queued(page).boundingBox()
+  const main = await list(page).boundingBox()
+  expect(side?.x ?? 0).toBeGreaterThan((main?.x ?? 0) + (main?.width ?? 0) - 1)
+  await page.screenshot({ path: join(OUT, 'work-one-list.png'), fullPage: true })
+})
+
+test('a filter is in the address, a chip says it, and Back takes it back', async ({ page }) => {
+  await open(page)
+  await expect(causes(page)).toHaveCount(4)
+  await page.goto('/work?cause=date')
+  await expect(causes(page)).toHaveCount(1)
+  await expect(row(queued(page))).toHaveCount(3)
+  await page.goto('/work?station=landing')
+  await expect(row(list(page))).toHaveCount(2)
+  await expect(queued(page)).toBeHidden()
+  await page.goBack()
+  await expect(causes(page)).toHaveCount(1)
+})
+
+test('the addresses of Queued and At work open the list narrowed as they were', async ({ page }) => {
+  await open(page, '/work/queued?reason=date')
+  await expect(page).toHaveURL(/\/work\?station=can_start%2Ccannot&cause=date$/)
+  await page.goto('/at-work?station=landing')
+  await expect(page).toHaveURL(/\/work\?station=landing$/)
+  await page.goto('/work?as=chain')
+  await expect(page).toHaveURL(/\/work\/chain$/)
+})
+
+// the owner's note: a row's right click gave the list's own menu, with none of the change's acts. The acts are read off
+// the change itself, so the row under the pointer is made one of the seed's queued changes
+for (const [where, part, canStart] of [
+  ['the list', list, true],
+  ['the queued part', queued, false],
+] as const) {
+  test(`a right click on a row of ${where} gives the change its acts, and so does a key`, async ({ page, apiUrl }) => {
+    const { issues } = await api<{ issues: { id: number; state: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+    const real = issues.find((issue) => issue.state === 'queued')
+    const model = queueFixture()
+    // the last of what cannot start yet: the first cause is long enough to stand folded
+    const entry = model.entries?.[canStart ? 'find' : 'findLast']((one) => one.canStart === canStart)
+    if (!real || !entry) throw new Error('the seed or the fixture has no queued change')
+    entry.issue = `issue_${real.id}`
+    await open(page, '/work', model)
+    const target = row(part(page)).filter({ has: page.locator(`a[href$="/issues/${real.id}"]`) })
+    const title = target.locator('[data-slot="row-list-target"]')
+    const acts = async () => {
+      for (const name of ['Build it next', 'Drop it', 'Ask about it', 'Copy link'])
+        await expect(item(page, name).first()).toBeVisible()
+      await expect(page.locator('[data-slot="menu-content"]')).toHaveCount(1)
+      await page.keyboard.press('Escape')
+      await expect(item(page, 'Drop it')).toHaveCount(0)
+    }
+    await title.click({ button: 'right' })
+    await acts()
+    await title.focus()
+    await page.keyboard.press('Shift+F10')
+    await acts()
+  })
+}
+
+test('a change that asks him stands once: a press opens the change, a right click gives its acts', async ({
+  page,
+  apiUrl,
+}) => {
+  const { issues } = await api<{ issues: { id: number; state: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+  const real = issues.find((issue) => issue.state === 'queued')
+  if (!real) throw new Error('the seed has no queued change')
+  await page.route('**/v1/yours', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { matters: { about: string[] }[] }
+    const [first] = body.matters
+    if (first) first.about = [`issue_${real.id}`]
+    await route.fulfill({ response, json: body })
+  })
+  const model = queueFixture()
+  const entry = model.entries?.find((one) => one.canStart)
+  if (!entry) throw new Error('the fixture has no change that can start')
+  entry.issue = `issue_${real.id}`
+  await open(page, '/work', model)
+  const rows = row(page.locator('main')).filter({ has: page.locator(`a[href$="/issues/${real.id}"]`) })
+  await expect(rows).toHaveCount(1)
+  const title = rows.locator('[data-slot="row-list-target"]')
+  await title.click({ button: 'right' })
+  await expect(item(page, 'Drop it').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await title.click()
+  await expect(page).toHaveURL(new RegExp(`peek=issues(%2F|/)${real.id}$`))
+  await expect(page.locator('[data-slot="peek"]')).toBeVisible()
+  // the filter of Asks you keeps it, though its station is another
+  await page.goto('/work?station=asks')
+  const kept = row(page.locator('main')).filter({ has: page.locator(`a[href*="/issues/${real.id}"]`) })
+  await expect(kept).toHaveCount(1)
+})
+
+test('Build it next moves the row at once, and Undo takes it back', async ({ page, apiUrl }) => {
+  const { issues } = await api<{ issues: { id: number; state: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+  const real = issues.find((issue) => issue.state === 'queued')
+  const model = queueFixture()
+  const entry = model.entries?.findLast((one) => one.canStart)
+  if (!real || !entry) throw new Error('the seed or the fixture has no queued change')
+  entry.issue = `issue_${real.id}`
+  const sent = await open(page, '/work?station=can_start', model)
+  const rows = row(list(page))
+  const title = await rows.last().locator('[data-slot="row-list-target"]').innerText()
+  await rows.last().click({ button: 'right' })
+  await item(page, 'Build it next').click()
+  // behind the one he had put there already
+  await expect(rows.nth(1)).toContainText(title)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(rows.last()).toContainText(title)
+  expect(sent).toEqual(['POST', 'DELETE'])
+})
+
+test('on a phone the two parts stand under each other and nothing scrolls sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await open(page)
+  await expect(causes(page)).toHaveCount(4)
+  const side = await queued(page).boundingBox()
+  const main = await list(page).boundingBox()
+  expect(side?.y ?? 0).toBeGreaterThan((main?.y ?? 0) + (main?.height ?? 0) - 1)
+  const wide = await page.locator('main').evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(wide).toBeLessThanOrEqual(0)
+})
+
+test('an empty line says so', async ({ page }) => {
+  await open(page, '/work', queueFixture({ canStart: 0, cannot: {} }))
+  await expect(page.getByText('Nothing waits to start.')).toBeVisible()
+  await expect(page.getByText('Nothing can start now.')).toBeVisible()
+})

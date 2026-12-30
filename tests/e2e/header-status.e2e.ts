@@ -14,12 +14,15 @@ const HEAD_TOP = 72
 const TOOL_ROW_TOP = 132
 const FIRST_SECTION_TOP = 193
 
+const tabOf = (to: string, name: string): string => placeAt(to)?.views.find((view) => view.to === to)?.name ?? name
+
 /** The room's answer, its tool row and its first section stand where every other page has them. */
 async function expectOneHead(page: Page, { name, to }: Room): Promise<void> {
   await expect(page).toHaveURL((url) => url.pathname === to)
   const views = page.locator('[data-slot="page-bar-tabs"] nav')
   if (placeAt(to) === null) await expect(views).toHaveCount(0)
-  else await expect(views.locator('[aria-current="page"]')).toHaveText(name)
+  // a room's tab can be named for its view: Work's room is its List
+  else await expect(views.locator('[aria-current="page"]')).toHaveText(tabOf(to, name))
   const head = page.getByTestId('page-head')
   await expect(head.getByRole('heading', { level: 2 })).toBeVisible({ timeout: 30_000 })
   const topOf = async (target: Locator) => Math.round((await target.boundingBox())?.y ?? -1)
@@ -46,7 +49,10 @@ async function walkRooms(page: Page): Promise<void> {
       .getByRole('link', { name: new RegExp(`^${place?.name ?? 'Overview'}\\b`) })
       .click()
     if (place)
-      await page.locator('[data-slot="page-bar-tabs"] nav').getByRole('link', { name: room.name, exact: true }).click()
+      await page
+        .locator('[data-slot="page-bar-tabs"] nav')
+        .getByRole('link', { name: tabOf(room.to, room.name), exact: true })
+        .click()
     await expectOneHead(page, room)
   }
 }

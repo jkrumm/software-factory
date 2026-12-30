@@ -10,6 +10,7 @@ import { ApiError, fetchChat, fetchThreads, sendAct } from '@/lib/api'
 import { peekSearch } from '@/lib/peek'
 import { addToDraft } from '@/lib/talk'
 import type { ThingRef } from '@/lib/thing'
+import { markBuiltNext } from '@/queries/now'
 
 const UNDO_MS = 10_000
 
@@ -98,6 +99,9 @@ export function useRunAct(openDialog: OpenDialog) {
   }
 
   const writeAct = async (does: Extract<Does, { kind: 'write' }>): Promise<void> => {
+    // "Build it next" moves its row at once; the read below says what stands, a refusal included
+    const next = does.write.route === '/v1/queue/next' ? (does.write.body as { issue: string }).issue : null
+    if (next) markBuiltNext(client, next, true)
     try {
       const answer = await send(does.write)
       const missed = unmet(does.write, answer)
@@ -111,6 +115,8 @@ export function useRunAct(openDialog: OpenDialog) {
           ...(undo ? { autoClose: UNDO_MS, undo: { windowMs: UNDO_MS, revert: () => takeBack(undo) } } : {}),
         })
     } catch (error) {
+      // where the re-read fails too, nothing else would take the mark back
+      if (next) markBuiltNext(client, next, false)
       notify('error', {
         title: does.failed,
         message: why(error),
@@ -146,7 +152,8 @@ export function useRunAct(openDialog: OpenDialog) {
         search: peekSearch({ kind: 'issue', id: String(way.change), beside: true }) as never,
       })
     else if (way.go === 'new-chat') newChat(way.product)
-    else if (way.go === 'queue') void navigate({ to: '/work/queued', search: { product: way.product } as never })
+    else if (way.go === 'queue')
+      void navigate({ to: '/work', search: { station: 'can_start,cannot', product: way.product } as never })
     else if (ref.kind === 'chat') openDialog(way.go, ref.thread)
   }
 

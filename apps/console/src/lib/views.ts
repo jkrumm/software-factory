@@ -18,14 +18,15 @@ export const PLACES = [
     id: 'work',
     name: 'Work',
     views: [
-      { name: 'List', sentence: 'Every open change, what cannot start yet and who waits on whom', to: '/work' },
-      ROOM.queue,
+      // `also`: the names of the lists it holds, so Find still knows them
       {
-        name: STATE_LABELS.atWork,
-        sentence: 'Every agent at work, the longest at its station first',
-        to: '/work/at-work',
+        name: 'List',
+        sentence: ROOM.queue.sentence,
+        to: ROOM.queue.to,
+        also: [STATE_LABELS.queued, STATE_LABELS.atWork],
       },
       ROOM.flow,
+      { name: 'Chain', sentence: 'Who waits on whom, as a drawing', to: '/work/chain' },
     ],
   },
   {
@@ -49,7 +50,7 @@ export const PLACES = [
 ] as const satisfies ReadonlyArray<{
   id: string
   name: string
-  views: ReadonlyArray<{ name: string; sentence: string; to: string }>
+  views: ReadonlyArray<{ name: string; sentence: string; to: string; also?: readonly string[] }>
 }>
 
 export type Place = (typeof PLACES)[number]

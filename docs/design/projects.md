@@ -28,7 +28,7 @@ open, `docs/design/marks.md`), Setup (how many findings stand). Setup and health
 product's Setup view (`/products/<key>/setup?repo=<repo>`, `docs/design/product.md`); the old `/health`, `/hygiene` and
 `/setup` addresses lead there. A work repo, or one in no product, keeps `/projects/<repo>/setup`, the same view without a
 chat: it can be read and copied, not sent. What a repo's product does is its page, where `/projects/<name>` leads. What
-is open and what shipped is Work, filtered to the project (its Done tab for what closed); the old `/projects/<name>/work`
+is open and what shipped is Work, filtered to the project ("Only: Closed in the last day" for what closed); the old `/projects/<name>/work`
 and `/shipped` redirect there. Plan's and Setup's figures beside the tabs come from the list of projects the switcher
 reads; Marks' comes from the tab's own read.
 

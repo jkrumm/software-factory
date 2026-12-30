@@ -6,7 +6,6 @@ import { Part } from '@/components/overview/part'
 import type { stuckOf } from '@/lib/at-work'
 import { changeId } from '@/lib/mark'
 import type { Reading } from '@/lib/sealed'
-
 const LINK =
   'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11'
 
@@ -60,7 +59,7 @@ export function StuckLine({ reading }: { reading: Reading<{ stuck: ReturnType<ty
                 </span>
               ) : null}
               {stuck.more > 0 ? (
-                <Link to="/work/at-work" className={`${LINK} justify-center text-sm pointer-coarse:min-w-11`}>
+                <Link to="/work" className={`${LINK} justify-center text-sm pointer-coarse:min-w-11`}>
                   {stuck.more} more
                 </Link>
               ) : null}

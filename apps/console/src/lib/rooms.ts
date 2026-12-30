@@ -1,5 +1,4 @@
 import { linkOptions } from '@tanstack/react-router'
-import { STATE_LABELS } from '@software-factory/contract'
 
 /**
  * The rooms of the factory, in the order of the top edge (`DESIGN.md` "The Overview and its rooms"): the one place of their
@@ -22,9 +21,9 @@ export const ROOMS = [
   },
   {
     id: 'queue',
-    name: STATE_LABELS.queued,
-    sentence: 'What is in line, and why the rest cannot start yet',
-    to: '/work/queued',
+    name: 'Work',
+    sentence: 'Every open change by its station, what is queued and why it cannot start yet',
+    to: '/work',
   },
   {
     id: 'flow',
