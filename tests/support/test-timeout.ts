@@ -4,13 +4,11 @@
 // A preload's `setDefaultTimeout` holds for the first file of a process only, so it is put in front of each test file as
 // it loads, on the file's first line to keep line numbers. A file's own `setDefaultTimeout` and a test's own timeout
 // still win; `--timeout` does not, `TEST_TIMEOUT_MS` does.
-import { cpus, loadavg } from 'node:os'
 import { plugin } from 'bun'
+import { loadScale } from './load-scale.ts'
 
 // The limit stretches with the host's load per core (up to 6x): at load 40 a test that takes 3 s idle takes minutes (Issue 719).
-const timeoutMs =
-  Number(process.env.TEST_TIMEOUT_MS) ||
-  Math.round(30_000 * Math.min(6, Math.max(1, (loadavg()[0] ?? 0) / cpus().length)))
+const timeoutMs = Number(process.env.TEST_TIMEOUT_MS) || Math.round(30_000 * loadScale())
 
 plugin({
   name: 'test-timeout',
