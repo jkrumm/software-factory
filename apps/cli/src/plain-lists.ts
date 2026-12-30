@@ -1,0 +1,154 @@
+import {
+  type ArtifactDetail,
+  type ErrandList,
+  type LeadLive,
+  type QueueOrder,
+  type SignalList,
+  whenWords,
+} from '@software-factory/contract'
+import type * as z from 'zod'
+import { noticeLine } from './exit.ts'
+import { cut, numbered } from './plain-forms.ts'
+import type { Invocation } from './operation.ts'
+
+type Of<T extends z.ZodType> = z.infer<T>
+type Annotation = ArtifactDetail['annotations'][number]
+
+/** One value on one line: whitespace runs (a tab, a line break) become a space, so a field never splits the line. */
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** Where an annotation stands in the revision shown: its quote, a picture, the whole document, or no place at all. */
+const placeOf = (note: Annotation, unanchored: boolean): string => {
+  if (unanchored) return 'unanchored'
+  if (note.now) return cut(note.now.quote, 120)
+  return note.image ? 'picture' : 'whole document'
+}
+
+const annotationLine = (note: Annotation, unanchored: boolean): string =>
+  [
+    note.id,
+    note.disposition?.disposition ?? 'open',
+    placeOf(note, unanchored),
+    oneLine(note.comment),
+    note.disposition ? oneLine(note.disposition.note) || '-' : '-',
+  ].join('\t')
+
+/**
+ * `artifact show --format plain`: a head (id, kind, state, revision, then the title), the verdicts, the annotations
+ * (id, state, place, the words, the reply), then the text as stored. The annotations come before the text, so the 8 KB cut takes the text first.
+ */
+export function artifactShowPlain(data: unknown): string {
+  const detail = data as ArtifactDetail
+  const { artifact } = detail
+  const head = [
+    artifact.id,
+    artifact.kind,
+    artifact.retiredAt ? 'retired' : 'shown',
+    `revision ${detail.revision}`,
+    oneLine(artifact.title),
+  ].join('\t')
+  const verdicts = detail.verdicts.map((verdict) =>
+    [
+      'verdict',
+      verdict.verdict,
+      `revision ${verdict.revision}`,
+      whenWords(verdict.at),
+      verdict.by,
+      oneLine(verdict.note ?? '') || '-',
+    ].join('\t'),
+  )
+  const annotations = [
+    ...detail.annotations.map((note) => annotationLine(note, false)),
+    ...detail.unanchored.map((note) => annotationLine(note, true)),
+  ]
+  return [
+    head,
+    ...(verdicts.length > 0 ? verdicts : ['no verdicts']),
+    ...(annotations.length > 0 ? annotations : ['no annotations']),
+    'text',
+    detail.content,
+  ].join('\n')
+}
+
+/** `queue order --format plain`: one line per Issue, in the order it is looked at; the notes go to stderr as one line. */
+export function queueOrderPlain(data: unknown): string {
+  const { queue } = data as Of<typeof QueueOrder>
+  if (queue.length === 0) return 'no queued Issues'
+  return queue
+    .map((entry, index) =>
+      [
+        index + 1,
+        numbered(entry.issue),
+        entry.project ?? entry.repo,
+        entry.kind,
+        entry.reason ? oneLine(entry.reason.message) : 'nothing holds it',
+      ].join('\t'),
+    )
+    .join('\n')
+}
+
+/** The notes of `queue order` as one stderr line, so the stdout keeps one line per Issue. */
+export function queueOrderNotice(data: unknown): string {
+  const { notes } = data as Of<typeof QueueOrder>
+  return notes.length > 0 ? noticeLine({ kind: 'correction', message: notes.map(oneLine).join('; '), fix: '' }) : ''
+}
+
+/** `errand list --format plain`: id, state, need, when it was raised, the summary last. */
+export function errandListPlain(data: unknown, flags: Invocation['flags']): string {
+  const { errands } = data as Of<typeof ErrandList>
+  if (errands.length === 0) return flags.open === 'yes' ? 'no open Errands' : 'no Errands'
+  return errands
+    .map((errand) =>
+      [
+        errand.id,
+        errand.closedKind ?? 'open',
+        errand.need ?? '-',
+        whenWords(errand.raisedAt),
+        oneLine(errand.summary),
+      ].join('\t'),
+    )
+    .join('\n')
+}
+
+/** `signal list --format plain`: id, source, state, the Issue it became, the title last. */
+export function signalListPlain(data: unknown, flags: Invocation['flags']): string {
+  const { signals } = data as Of<typeof SignalList>
+  if (signals.length === 0) return typeof flags.state === 'string' ? `no ${flags.state} signals` : 'no signals'
+  return signals
+    .map((signal) =>
+      [signal.id, signal.source, signal.state, signal.issue ? numbered(signal.issue) : '-', oneLine(signal.title)].join(
+        '\t',
+      ),
+    )
+    .join('\n')
+}
+
+/** The newest steps a lead's live read shows: an older one is counted, not printed. */
+const STEPS_SHOWN = 12
+
+/**
+ * `lead live --format plain`: the Issue and session, the last sentence the lead said, then its newest steps, oldest
+ * first (who ran each, the tool, ok or failed, its line). The answer carries no times and no phase: none is printed.
+ */
+export function leadLivePlain(data: unknown): string {
+  const live = data as Of<typeof LeadLive>
+  const said = live.sentences.at(-1)
+  const steps = live.acts.slice(-STEPS_SHOWN)
+  const earlier = live.acts.length - steps.length
+  return [
+    [live.issue, live.session].join('\t'),
+    said ? `said\t${cut(said.text, 120)}` : 'said\tnothing yet',
+    ...(earlier > 0 ? [`earlier\t${earlier} steps not shown`] : []),
+    ...(steps.length > 0
+      ? steps.map((act) =>
+          [
+            act.agentId ? `helper ${act.agentId}` : 'lead',
+            act.tool,
+            act.failed ? 'failed' : 'ok',
+            cut(act.line, 120),
+          ].join('\t'),
+        )
+      : ['no steps yet']),
+    ...(live.skipped > 0 ? [`skipped\t${live.skipped} lines of the file could not be read`] : []),
+  ].join('\n')
+}

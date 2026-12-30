@@ -1,0 +1,31 @@
+{
+  "queue": [
+    {
+      "issue": "issue_5248",
+      "repo": "finances",
+      "project": "finances",
+      "kind": "feature",
+      "prio": 0,
+      "projectPrio": 0,
+      "byProjectPrio": false,
+      "reason": null,
+      "account": "max-1"
+    },
+    {
+      "issue": "issue_5250",
+      "repo": "software-factory",
+      "project": "software-factory",
+      "kind": "bug",
+      "prio": 2,
+      "projectPrio": 0,
+      "byProjectPrio": false,
+      "reason": {
+        "kind": "memory",
+        "message": "the host is short of memory: swapouts 3100 MiB/300s",
+        "opensAt": null
+      },
+      "account": null
+    }
+  ],
+  "notes": ["queue read from the last look, 2 minutes old"]
+}

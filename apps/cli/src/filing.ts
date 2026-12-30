@@ -67,6 +67,14 @@ import {
   threadFindPlain,
   findPlain,
 } from './plain-forms.ts'
+import {
+  artifactShowPlain,
+  errandListPlain,
+  leadLivePlain,
+  queueOrderNotice,
+  queueOrderPlain,
+  signalListPlain,
+} from './plain-lists.ts'
 
 const POINTER = 'factory issue schema'
 
@@ -373,6 +381,11 @@ const signalKindHint =
 
 /** What a command says beyond its generated contract: help text, hints for a rejected field, hints per status. */
 export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> = {
+  'artifact.show': { plain: artifactShowPlain },
+  'queue.order': { plain: queueOrderPlain, notice: queueOrderNotice },
+  'errand.list': { plain: errandListPlain, narrow: '--issue or --open' },
+  'signal.list': { plain: signalListPlain, narrow: '--state' },
+  'lead.live': { plain: leadLivePlain },
   'read.at-work': { plain: atWorkPlain },
   'read.product-places': { plain: productPlacesPlain },
   'thread.list': { plain: threadListPlain },
