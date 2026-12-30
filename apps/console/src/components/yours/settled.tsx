@@ -144,13 +144,16 @@ function SettledRow({
           <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground @regular:line-clamp-1">
             {secondLine(entry, (at) => f.time(at))}
           </span>
-          {entry.product === null ? null : (
-            <span className="text-xs text-muted-foreground @regular:hidden">{entry.product}</span>
-          )}
+          <span className="flex min-w-0 gap-2 text-xs text-muted-foreground @regular:hidden">
+            {entry.product === null ? null : <span className="min-w-0 truncate">{entry.product}</span>}
+            <time dateTime={entry.at} className="shrink-0 tabular-nums">
+              {agoWords(entry.at, now)}
+            </time>
+          </span>
         </div>
         <span className={TRACK.product}>{entry.product}</span>
         <Tooltip label={f.dateTime(new Date(entry.at), 'long')}>
-          <time dateTime={entry.at} data-shot-tooltip="" className={cn(TRACK.kind, 'block tabular-nums')}>
+          <time dateTime={entry.at} data-shot-tooltip="" className={cn(TRACK.kind, 'tabular-nums')}>
             {agoWords(entry.at, now)}
           </time>
         </Tooltip>
