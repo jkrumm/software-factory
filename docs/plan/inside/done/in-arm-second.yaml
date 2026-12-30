@@ -4,6 +4,8 @@ needs:
   - { row: in-host-cores, days: 3, closed: true }
   - '#12972'
 prio: 9
+issue: 13068
+outcome: done
 facts:
   why: |-
     In a day 233 placements of the static checks found no room because the step names arm64 alone, so they queued on the mini. Issue 12972 gave the browser files a second platform that is used only while the mini makes the run wait. The static checks still lack it.

@@ -36,7 +36,7 @@ check:
 
 # The lead's check after each change (project.yaml `checks.fast`): its own slot name, so the ledger learns its peak apart from the whole gate's.
 # Two parts: the home part below formats the worktree (bun fmt), then runs check-quick (seconds, and no
-# slot) and check-static-steps (on a step host when one takes it at once, else in a mini test slot: scripts/static-steps.sh); the slot's part (check-fast-steps: the changed files' unit tests) edits nothing and is project.yaml
+# slot) and check-static-steps (a `factory slot run`: a step host or a mini test slot, as placement picks: scripts/static-steps.sh); the slot's part (check-fast-steps: the changed files' unit tests) edits nothing and is project.yaml
 # `steps.check-fast`, `remote: true`: when the mini's line is long it runs on the step host (docs/architecture.md "Steps off
 # the mini"), over the tree as formatted here.
 # The slot's command is a bare `make`, not $(MAKE): that is the mini's absolute path (an Xcode make), which the step host lacks (exit 127).
