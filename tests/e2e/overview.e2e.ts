@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test'
-import { QUEUED_MARKS_MOST } from '../../apps/console/src/lib/at-work.ts'
 import type { NowModel } from '@software-factory/contract'
 import { expect, suiteNow, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
@@ -240,7 +239,8 @@ test('the head, what is his and the belt stand on the first screen of a small de
     route.fulfill({
       json: {
         ...queue,
-        entries: Array.from({ length: QUEUED_MARKS_MOST }, (_, i) => ({
+        // QUEUED_MARKS_MOST of lib/at-work.ts, which the e2e typecheck cannot import
+        entries: Array.from({ length: 56 }, (_, i) => ({
           ...queue.entries?.[i % (queue.entries?.length ?? 1)],
           issue: `issue_${9000 + i}`,
         })),
