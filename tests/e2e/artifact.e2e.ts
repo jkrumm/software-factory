@@ -380,7 +380,8 @@ test.describe('an HTML artifact', () => {
     // every frame from the press on: where the comment's cards stand, the pending one and the stored one
     await page.evaluate(`window.cardTops = []; (function sample() {
       for (const card of document.querySelectorAll('[data-mark-card]'))
-        if (card.textContent.includes('Who pays on Saturday?')) window.cardTops.push(card.getBoundingClientRect().top)
+        if (card.textContent.includes('Who pays on Saturday?') && card.checkVisibility({ visibilityProperty: true }))
+          window.cardTops.push(card.getBoundingClientRect().top)
       requestAnimationFrame(sample)
     })()`)
     await composer.getByRole('button', { name: 'Add comment' }).click()
@@ -396,13 +397,12 @@ test.describe('an HTML artifact', () => {
     const offPassage = async () => Math.abs(((await card.boundingBox())?.y ?? 0) - passage)
     await expect.poll(offPassage).toBeLessThan(2)
     sent.resolve()
-    // the stored comment (the one with Edit) takes over its pending card's place: once at its passage, it never leaves it
+    // the card is first seen at its passage, and the stored comment (the one with Edit) takes over that place
     await expect(card.getByRole('button', { name: 'Edit comment' })).toBeAttached()
     await expect.poll(offPassage).toBeLessThan(2)
     const tops = await page.evaluate<number[]>('window.cardTops')
-    const stood = tops.findIndex((top) => Math.abs(top - passage) < 2)
-    expect(stood).toBeGreaterThan(-1)
-    expect(tops.slice(stood).filter((top) => Math.abs(top - passage) >= 2)).toEqual([])
+    expect(tops.length).toBeGreaterThan(0)
+    expect(tops.filter((top) => Math.abs(top - passage) >= 2)).toEqual([])
     await card.getByRole('button').first().click()
     await expect(card).toHaveAttribute('aria-current', 'true')
     await expect
