@@ -175,7 +175,11 @@ export function ChainGroup({ title, links }: { title: string; links: ChainLink[]
           const number = issueNumber(link.node)
           return (
             <DividedItem key={link.node.id}>
-              <span className="flex items-start justify-between gap-3 text-sm">
+              <span
+                className="flex items-start justify-between gap-3 text-sm"
+                // a press anywhere on the row is the change's press, as on its link (lib/thing.ts thingOfElement)
+                data-thing-row={number ? '' : undefined}
+              >
                 {number ? (
                   <Link to="/issues/$id" params={{ id: number }} className="min-w-0">
                     {link.node.title}
