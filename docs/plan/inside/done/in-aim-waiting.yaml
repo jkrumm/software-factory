@@ -4,6 +4,8 @@ needs:
   - '#12811'
   - in-arm-second
 prio: 5
+issue: 13067
+outcome: done
 facts:
   why: |-
     On 29 December leads that had ended their turn and waited for GitHub's checks or the merge line held 83 of 360 lead hours, 23 %. They use no processor, but each counts in the number of leads the host aims at, so others waited to start.
