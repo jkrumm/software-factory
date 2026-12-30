@@ -6,6 +6,7 @@
  */
 import * as z from 'zod'
 import { STEP_VAR } from './capacity.ts'
+import { REPO_NAME } from './quality.ts'
 
 export const LEAD_REQUEST_KINDS = ['land', 'deploy', 'step', 'verify'] as const
 export const LeadRequestKind = z.enum(LEAD_REQUEST_KINDS)
@@ -81,6 +82,7 @@ const VALUE_FLAGS: Record<string, (value: string) => boolean> = {
   '--base': (value) => BASE.test(value) && !value.includes('..'),
   '--method': (value) => ['squash', 'rebase', 'merge'].includes(value),
   '--partial': (value) => value.trim() !== '' && !value.trim().startsWith('--'),
+  '--project': (value) => REPO_NAME.test(value),
 }
 const BARE_FLAGS = ['--allow-red', '--no-ci']
 
@@ -98,4 +100,15 @@ export function landFlagRefusal(flags: readonly string[]): string | null {
     if (value === undefined || !valid(value)) return `${name} has no usable value`
   }
   return null
+}
+
+/** The project names the `--project` flags of a land request name, in order; call it on flags `landFlagRefusal` passed. */
+export function landProjectsOf(flags: readonly string[]): string[] {
+  const named: string[] = []
+  for (let i = 0; i < flags.length; i++) {
+    const word = flags[i] ?? ''
+    if (word === '--project') named.push(flags[++i] ?? '')
+    else if (word.startsWith('--project=')) named.push(word.slice('--project='.length))
+  }
+  return named
 }

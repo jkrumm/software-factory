@@ -196,4 +196,12 @@ describe('a lead on another machine asks the mini to land', () => {
     expect(done.log.notice).toContain('the link is down')
     expect(done.log.exit).toBe(7)
   })
+
+  test('a land takes its own project by name and no other', async () => {
+    const asked = LeadRequestAnswer.parse(
+      await (await call('POST', ASK, { kind: 'land', flags: ['--project', 'mine', '--allow-red'] })).json(),
+    )
+    await readAll(asked)
+    expect(started().at(-1)?.split('|')[0]).toBe('land --project mine --allow-red')
+  })
 })

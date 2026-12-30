@@ -126,9 +126,9 @@ describe('factory land of a lead on another machine', () => {
     bodies.length = 0
   })
 
-  test('uncommitted work and a flag of another repo ask nothing of the mini', async () => {
+  test('uncommitted work and a malformed --project ask nothing of the mini', async () => {
     const before = paths.length
-    await expect(remoteLandVerb(['--project', 'other'], { io: io().io, lead: LEAD, cwd: clone })).rejects.toThrow(
+    await expect(remoteLandVerb(['--project', '../other'], { io: io().io, lead: LEAD, cwd: clone })).rejects.toThrow(
       '--project',
     )
     writeFileSync(join(clone, 'file'), 'x')
