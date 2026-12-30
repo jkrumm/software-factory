@@ -12,7 +12,7 @@ import { FactoryError } from './exit.ts'
 import { git, must, type RemoteCall, type RemoteLeadSession, request, sink } from './lead-remote.ts'
 import type { Io } from './operation.ts'
 import { miniStepOf } from './own-slots.ts'
-import { makeCommandOf, snapshot } from './remote-step.ts'
+import { makeCommandOf, makeValue, snapshot } from './remote-step.ts'
 import { applyReturns } from './returns.ts'
 
 /** `VAR=value` as make reads it on its command line. */
@@ -36,8 +36,7 @@ function varsOf(
   const vars: Record<string, string> = {}
   for (const name of declared) {
     const value = set[name]
-    // make expands a `$` in an assignment's value: doubled, an environment's value arrives as it was
-    if (value !== undefined) vars[name] = value.replaceAll('$', () => '$$')
+    if (value !== undefined) vars[name] = makeValue(value)
   }
   // every one of them, so the server refuses what the step does not name
   for (const word of make?.args ?? []) {
