@@ -157,7 +157,8 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   // Enter opens the focused Issue in the peek; Escape closes it; the full page, then Escape goes back
   const { project } = await world(apiUrl)
   await page.goto('/work')
-  const rows = page.locator('main [data-slot="row-list-row"] a')
+  // a row that asks him opens its matter instead: this is the change's panel
+  const rows = page.locator('main [data-slot="row-list-row"] a[href*="/issues/"]')
   await expect(rows.first()).toBeVisible()
   const rowLink = rows.first()
   for (
