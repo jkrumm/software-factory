@@ -170,13 +170,6 @@ export function PlanSide({
       <ShippedByDay steps={steps} />
       {entry ? <About entry={entry} steps={steps} /> : null}
       <Decided plan={plan} />
-      <Link
-        to="/projects/$name/plan"
-        params={{ name: projectOfPlan(plan) }}
-        className="self-start rounded-sm py-1 text-sm text-muted-foreground underline-offset-2 focus-ring hover:underline"
-      >
-        Every row of the plan
-      </Link>
     </div>
   )
 }

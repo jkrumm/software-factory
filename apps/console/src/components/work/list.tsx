@@ -20,7 +20,11 @@ import type { ChainFilters } from '@/lib/chain'
 import { useRoomSize } from '@/lib/pane'
 import { useWidth } from '@/lib/width'
 import { useScreenReading } from '@/lib/screen-reading'
-import { AT_WORK_STATIONS, NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
+import { AT_WORK_STATIONS, NOW_WORDS, type ProductModel, STATE_LABELS } from '@software-factory/contract'
+import { productTabs } from '@/components/product/product-tabs'
+import { useViewHead } from '@/components/product/view-head'
+import { PageBox } from '@/components/talk/page-box'
+import { listOf } from '@/lib/shipped'
 import { drawerLink, pageLink } from '@/components/yours/link'
 import { SERIES } from '@/components/kit/series'
 import {
@@ -61,20 +65,20 @@ const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.asks ?
 type MatterLink = (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
 
 /** A matter opens over the page; a phone has no room for that and goes to its own page. */
-function useRowOf(): (item: WorkItem, side: boolean) => RowListItem {
+function useRowOf(placed = true): (item: WorkItem, side: boolean) => RowListItem {
   const phone = usePhone()
-  return (item, side) => rowOf(item, side, (id) => (phone ? pageLink(id) : drawerLink(id)))
+  return (item, side) => rowOf(item, side, (id) => (phone ? pageLink(id) : drawerLink(id)), placed)
 }
 
 /** `side`: a row of the narrow column, which holds no sentence and no seat. */
-function rowOf(item: WorkItem, side: boolean, matterLink: MatterLink): RowListItem {
+function rowOf(item: WorkItem, side: boolean, matterLink: MatterLink, placed: boolean): RowListItem {
   const { number, matter, here, usual } = item
   const stuck = item.stuck === true
   const station = placeOf(item)
   return {
     key: item.id,
     label: item.title,
-    place: item.product,
+    ...(placed ? { place: item.product } : {}),
     ...(item.detail === '' || side ? {} : { detail: item.detail }),
     ...(item.seat === '' || side ? {} : { seat: item.seat }),
     ...(item.value === '' ? {} : { value: item.value }),
@@ -147,8 +151,8 @@ function Part({
   )
 }
 
-function Cause({ group, open }: { group: CannotGroup; open: string | null }) {
-  const rowFor = useRowOf()
+function Cause({ group, open, placed }: { group: CannotGroup; open: string | null; placed: boolean }) {
+  const rowFor = useRowOf(placed)
   const items = (rows: readonly WorkItem[]) => rows.map((item) => rowFor(item, true))
   const groups: RowListGroup[] = group.runs.map((run) => ({
     key: run.key,
@@ -254,19 +258,43 @@ function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>, known: K
   return `${agents} ${NOW_WORDS.atWork.word}, ${counts.canStart} ${NOW_WORDS.canStart.word}`
 }
 
+/** The head's line for one product: the same two figures, counted over its own changes. */
+function productFacts(items: readonly WorkItem[], known: Known): string | null {
+  if (!known.agents || !known.queue) return null
+  const agents = items.filter((item) => (AT_WORK_STATIONS as readonly string[]).includes(item.station)).length
+  // with no agent at work the sentence above says both figures already
+  if (agents === 0) return null
+  const ready = items.filter((item) => item.station === 'can_start').length
+  return `${agents} ${NOW_WORDS.atWork.word}, ${ready} ${NOW_WORDS.canStart.word}`
+}
+
 /**
  * Work as one list in the order of its stations, with what cannot start yet beside it (`docs/design/work.md`). The
  * filters, the search and the saved views are a table's, which draws nothing: the rows are `RowList`'s.
  */
-export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
-  const read = useWorkList()
+export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; product?: ProductModel }) {
+  const all = useWorkList()
+  // a product's Work tab is the same list over its changes alone: the factory's own queue figures say nothing of it
+  const read = product
+    ? {
+        ...all,
+        items: all.items.filter((item) => item.product === product.name),
+        counts: null,
+        queuedSeries: [],
+        shipped: product.counts.shipped,
+      }
+    : all
   useScreenReading(read.queue)
   const [hours] = useHours()
-  const tabs = viewTabs(view === 'list' ? '/work' : '/work/chain', hours ? { ...hours } : undefined)
+  const bar = useViewHead(product, 'Work')
+  const tabs = product
+    ? productTabs(product.key, 'work')
+    : viewTabs(view === 'list' ? '/work' : '/work/chain', hours ? { ...hours } : undefined)
   const why = useWhy()
   const [state] = useControl(workListControls.field.table)
   const size = useRoomSize()
-  const rowFor = useRowOf()
+  // one product's rows say no product
+  const rowFor = useRowOf(!product)
   const [listBox, setListBox] = useState<HTMLDivElement | null>(null)
   // who is at it leaves the rows of a narrower list, as drawn at 1280: the titles need the room, the panel has it
   const seats = useWidth(listBox) >= SEAT_FROM_PX
@@ -276,7 +304,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
   const table = useDataTable({
     id: 'work',
     label: 'Work',
-    columns: workListColumns,
+    columns: product ? workListColumns.filter((column) => column.id !== 'product') : workListColumns,
     data: read.items,
     getRowId: (item) => item.id,
     mode: { kind: 'client' },
@@ -315,7 +343,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
   return (
     <Page>
       <PageHead
-        title="Work"
+        {...bar}
         tools={{
           tabs,
           search: views.search,
@@ -327,7 +355,12 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
           loading={read.agents.state === 'loading' && !read.agents.note}
           sentence={workSentence(read.items, known)}
           kept={known.agents}
-          facts={[read.agents.note, read.queue.note, why ?? atWorkWords(read, known), ...read.missing]}
+          facts={[
+            read.agents.note,
+            read.queue.note,
+            product ? productFacts(read.items, known) : (why ?? atWorkWords(read, known)),
+            ...read.missing,
+          ]}
           testId="work-answer"
         />
       </PageHead>
@@ -354,7 +387,10 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
                   <p className="flex flex-wrap items-baseline gap-2 text-sm">
                     <span className="font-semibold">Shipped</span>
                     <span className="tabular-nums">{read.shipped} in 24 hours</span>
-                    <Link to="/results" className={TEXT_LINK}>
+                    <Link
+                      {...(product ? listOf({ window: '24h', product: product.name }) : { to: '/results' as const })}
+                      className={TEXT_LINK}
+                    >
                       Results
                     </Link>
                   </p>
@@ -382,7 +418,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
                       {causes.length === 0 ? (
                         <EmptyState tier="line" cause="Nothing waits to start." />
                       ) : (
-                        causes.map((group) => <Cause key={group.cause} group={group} open={open} />)
+                        causes.map((group) => <Cause key={group.cause} group={group} open={open} placed={!product} />)
                       )}
                     </div>
                   </Section>
@@ -393,6 +429,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         )}
         {views.panel}
       </div>
+      {product ? <PageBox hint="Say what should happen next" about={product.name} of={product.name} /> : null}
     </Page>
   )
 }

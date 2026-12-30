@@ -43,7 +43,9 @@ import { Route as ChatsIdOverviewRouteImport } from './routes/chats.$id.overview
 import { Route as ChatsIdQueueRouteImport } from './routes/chats.$id.queue'
 import { Route as ChatsIdSubscriptionsRouteImport } from './routes/chats.$id.subscriptions'
 import { Route as LimitsMachinesPlaceRouteImport } from './routes/limits.machines_.$place'
+import { Route as ProductsNameDocumentsRouteImport } from './routes/products.$name_.documents'
 import { Route as ProductsNameSetupRouteImport } from './routes/products.$name_.setup'
+import { Route as ProductsNameWorkRouteImport } from './routes/products.$name_.work'
 import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
 import { Route as ProjectsNameHealthRouteImport } from './routes/projects.$name.health'
 import { Route as ProjectsNameHygieneRouteImport } from './routes/projects.$name.hygiene'
@@ -55,6 +57,7 @@ import { Route as ProjectsNameWorkRouteImport } from './routes/projects.$name.wo
 import { Route as ResultsChangesIdRouteImport } from './routes/results.changes.$id'
 import { Route as ReadingArtifactsCollectionsIdRouteImport } from './routes/_reading.artifacts.collections.$id'
 import { Route as ChatsIdMachinesPlaceRouteImport } from './routes/chats.$id.machines_.$place'
+import { Route as ProductsNamePlansIndexRouteImport } from './routes/products.$name_.plans.index'
 import { Route as ProductsNamePlansPlanRouteImport } from './routes/products.$name_.plans.$plan'
 
 const IndexRoute = IndexRouteImport.update({
@@ -226,9 +229,19 @@ const LimitsMachinesPlaceRoute = LimitsMachinesPlaceRouteImport.update({
   path: '/limits/machines/$place',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProductsNameDocumentsRoute = ProductsNameDocumentsRouteImport.update({
+  id: '/products/$name_/documents',
+  path: '/products/$name/documents',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductsNameSetupRoute = ProductsNameSetupRouteImport.update({
   id: '/products/$name_/setup',
   path: '/products/$name/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsNameWorkRoute = ProductsNameWorkRouteImport.update({
+  id: '/products/$name_/work',
+  path: '/products/$name/work',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
@@ -287,6 +300,11 @@ const ChatsIdMachinesPlaceRoute = ChatsIdMachinesPlaceRouteImport.update({
   path: '/machines/$place',
   getParentRoute: () => ChatsIdRoute,
 } as any)
+const ProductsNamePlansIndexRoute = ProductsNamePlansIndexRouteImport.update({
+  id: '/products/$name_/plans/',
+  path: '/products/$name/plans/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProductsNamePlansPlanRoute = ProductsNamePlansPlanRouteImport.update({
   id: '/products/$name_/plans/$plan',
   path: '/products/$name/plans/$plan',
@@ -327,7 +345,9 @@ export interface FileRoutesByFullPath {
   '/chats/$id/queue': typeof ChatsIdQueueRoute
   '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/limits/machines/$place': typeof LimitsMachinesPlaceRoute
+  '/products/$name/documents': typeof ProductsNameDocumentsRoute
   '/products/$name/setup': typeof ProductsNameSetupRoute
+  '/products/$name/work': typeof ProductsNameWorkRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -340,6 +360,7 @@ export interface FileRoutesByFullPath {
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
   '/products/$name/plans/$plan': typeof ProductsNamePlansPlanRoute
+  '/products/$name/plans/': typeof ProductsNamePlansIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -374,7 +395,9 @@ export interface FileRoutesByTo {
   '/chats/$id/queue': typeof ChatsIdQueueRoute
   '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/limits/machines/$place': typeof LimitsMachinesPlaceRoute
+  '/products/$name/documents': typeof ProductsNameDocumentsRoute
   '/products/$name/setup': typeof ProductsNameSetupRoute
+  '/products/$name/work': typeof ProductsNameWorkRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -387,6 +410,7 @@ export interface FileRoutesByTo {
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
   '/products/$name/plans/$plan': typeof ProductsNamePlansPlanRoute
+  '/products/$name/plans': typeof ProductsNamePlansIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -424,7 +448,9 @@ export interface FileRoutesById {
   '/chats/$id/queue': typeof ChatsIdQueueRoute
   '/chats/$id/subscriptions': typeof ChatsIdSubscriptionsRoute
   '/limits/machines_/$place': typeof LimitsMachinesPlaceRoute
+  '/products/$name_/documents': typeof ProductsNameDocumentsRoute
   '/products/$name_/setup': typeof ProductsNameSetupRoute
+  '/products/$name_/work': typeof ProductsNameWorkRoute
   '/projects/$name/health': typeof ProjectsNameHealthRoute
   '/projects/$name/hygiene': typeof ProjectsNameHygieneRoute
   '/projects/$name/marks': typeof ProjectsNameMarksRoute
@@ -437,6 +463,7 @@ export interface FileRoutesById {
   '/_reading/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines_/$place': typeof ChatsIdMachinesPlaceRoute
   '/products/$name_/plans/$plan': typeof ProductsNamePlansPlanRoute
+  '/products/$name_/plans/': typeof ProductsNamePlansIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -474,7 +501,9 @@ export interface FileRouteTypes {
     | '/chats/$id/queue'
     | '/chats/$id/subscriptions'
     | '/limits/machines/$place'
+    | '/products/$name/documents'
     | '/products/$name/setup'
+    | '/products/$name/work'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -487,6 +516,7 @@ export interface FileRouteTypes {
     | '/artifacts/collections/$id'
     | '/chats/$id/machines/$place'
     | '/products/$name/plans/$plan'
+    | '/products/$name/plans/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -521,7 +551,9 @@ export interface FileRouteTypes {
     | '/chats/$id/queue'
     | '/chats/$id/subscriptions'
     | '/limits/machines/$place'
+    | '/products/$name/documents'
     | '/products/$name/setup'
+    | '/products/$name/work'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -534,6 +566,7 @@ export interface FileRouteTypes {
     | '/artifacts/collections/$id'
     | '/chats/$id/machines/$place'
     | '/products/$name/plans/$plan'
+    | '/products/$name/plans'
   id:
     | '__root__'
     | '/'
@@ -570,7 +603,9 @@ export interface FileRouteTypes {
     | '/chats/$id/queue'
     | '/chats/$id/subscriptions'
     | '/limits/machines_/$place'
+    | '/products/$name_/documents'
     | '/products/$name_/setup'
+    | '/products/$name_/work'
     | '/projects/$name/health'
     | '/projects/$name/hygiene'
     | '/projects/$name/marks'
@@ -583,6 +618,7 @@ export interface FileRouteTypes {
     | '/_reading/artifacts/collections/$id'
     | '/chats/$id/machines_/$place'
     | '/products/$name_/plans/$plan'
+    | '/products/$name_/plans/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -610,9 +646,12 @@ export interface RootRouteChildren {
   ResultsIndexRoute: typeof ResultsIndexRoute
   WorkIndexRoute: typeof WorkIndexRoute
   LimitsMachinesPlaceRoute: typeof LimitsMachinesPlaceRoute
+  ProductsNameDocumentsRoute: typeof ProductsNameDocumentsRoute
   ProductsNameSetupRoute: typeof ProductsNameSetupRoute
+  ProductsNameWorkRoute: typeof ProductsNameWorkRoute
   ResultsChangesIdRoute: typeof ResultsChangesIdRoute
   ProductsNamePlansPlanRoute: typeof ProductsNamePlansPlanRoute
+  ProductsNamePlansIndexRoute: typeof ProductsNamePlansIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -855,11 +894,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LimitsMachinesPlaceRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/products/$name_/documents': {
+      id: '/products/$name_/documents'
+      path: '/products/$name/documents'
+      fullPath: '/products/$name/documents'
+      preLoaderRoute: typeof ProductsNameDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/products/$name_/setup': {
       id: '/products/$name_/setup'
       path: '/products/$name/setup'
       fullPath: '/products/$name/setup'
       preLoaderRoute: typeof ProductsNameSetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products/$name_/work': {
+      id: '/products/$name_/work'
+      path: '/products/$name/work'
+      fullPath: '/products/$name/work'
+      preLoaderRoute: typeof ProductsNameWorkRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/projects/$name/': {
@@ -938,6 +991,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/chats/$id/machines/$place'
       preLoaderRoute: typeof ChatsIdMachinesPlaceRouteImport
       parentRoute: typeof ChatsIdRoute
+    }
+    '/products/$name_/plans/': {
+      id: '/products/$name_/plans/'
+      path: '/products/$name/plans'
+      fullPath: '/products/$name/plans/'
+      preLoaderRoute: typeof ProductsNamePlansIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/products/$name_/plans/$plan': {
       id: '/products/$name_/plans/$plan'
@@ -1042,9 +1102,12 @@ const rootRouteChildren: RootRouteChildren = {
   ResultsIndexRoute: ResultsIndexRoute,
   WorkIndexRoute: WorkIndexRoute,
   LimitsMachinesPlaceRoute: LimitsMachinesPlaceRoute,
+  ProductsNameDocumentsRoute: ProductsNameDocumentsRoute,
   ProductsNameSetupRoute: ProductsNameSetupRoute,
+  ProductsNameWorkRoute: ProductsNameWorkRoute,
   ResultsChangesIdRoute: ResultsChangesIdRoute,
   ProductsNamePlansPlanRoute: ProductsNamePlansPlanRoute,
+  ProductsNamePlansIndexRoute: ProductsNamePlansIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

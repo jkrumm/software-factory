@@ -144,18 +144,16 @@ test('a product with no repo names no project and says why it cannot be stopped'
     way: { text: 'factory read product-heads' },
   })
   expect(none.find((act) => act.id === 'its-plans')?.does).toMatchObject({
-    way: { path: '/products/argo#open-plans' },
+    way: { path: '/products/argo/plans' },
   })
 })
 
-test('a product of one repo opens its plan table; of several, the plans on its page', () => {
+test("a product's plans are its own Plans tab, of one repo or several", () => {
   const plans = (repos: string[]) => productActs({ ...product, repos }).find((act) => act.id === 'its-plans')
-  expect(plans(['argo'])?.does).toEqual({ kind: 'way', way: { go: 'open', path: '/projects/argo/plan' } })
-  expect(plans(['argo'])?.grey).toBeUndefined()
-  expect(plans(['argo', 'argo-mail'])?.does).toEqual({
-    kind: 'way',
-    way: { go: 'open', path: '/products/argo#open-plans' },
-  })
+  for (const repos of [['argo'], ['argo', 'argo-mail']]) {
+    expect(plans(repos)?.does).toEqual({ kind: 'way', way: { go: 'open', path: '/products/argo/plans' } })
+    expect(plans(repos)?.grey).toBeUndefined()
+  }
 })
 
 test('stopping a chat offers to stop its helpers by a sentence to that chat', () => {
