@@ -7,10 +7,11 @@ import { deriveSession } from '../domains/leads/session.ts'
 import type { Delivery, LeadStore, TerminalInfo } from '../domains/leads/ports.ts'
 import type { Issue } from '../domains/work/issue.ts'
 import type { EffectOf } from '../domains/work/effects.ts'
-import type { IssueId } from '../kernel/ids.ts'
+import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { leadGone, NO_ORIGIN, seatOf, trialWindow } from './leads-start.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import { openCheckout } from './lead-lines.ts'
 
 type NoteEffect = EffectOf<'note_lead'> & { issueId: IssueId }
 
@@ -23,6 +24,8 @@ export interface Dormant {
   /** the attempt's row's branch: an attempt that took over a landing runs on an earlier one's */
   branch: string
   worktree: string | null
+  /** the lead host the attempt runs on; null: the mini */
+  host: string | null
   repoPath: string | null
   account: string | null
   /** the account an earlier start that failed left (`LeadAttempt.movedFrom`) */
@@ -383,6 +386,7 @@ type AttemptRow = {
   branch: string
   dormantAt: Date | null
   worktreePath: string | null
+  host: string | null
   repoPath: string | null
   account: string | null
   movedFrom: string | null
@@ -392,6 +396,7 @@ const resumeOf = (row: AttemptRow, issue: Issue, session: string | null): Dorman
   session,
   branch: row.branch,
   worktree: row.worktreePath,
+  host: row.host,
   repoPath: row.repoPath,
   account: row.account,
   movedFrom: row.movedFrom,
@@ -406,6 +411,24 @@ const markSent = (deps: LeadDeps, key: string, at: Date | null) =>
     await leads.markSent(key, at)
     return ok(undefined)
   })
+
+/** The tree the session resumes in: the worktree, or the checkout on the lead host. */
+async function treeOf(
+  deps: LeadDeps,
+  input: { issue: IssueId; attempt: number; repo: string; path: string; dormant: Pick<Dormant, 'branch' | 'host'> },
+): Promise<Result<{ restored: boolean }, PortError>> {
+  const { repo, path } = input
+  const { branch, host } = input.dormant
+  if (host === null) return deps.worktrees.restore({ repo, branch, path })
+  const opened = await openCheckout(deps, {
+    host,
+    repo,
+    branch,
+    issue: issueNumber(input.issue),
+    attempt: input.attempt,
+  })
+  return opened.ok ? ok({ restored: false }) : opened
+}
 
 /**
  * The wake of a dormant lead: its session starts again with the note as its first message, so there is nothing to type. A
@@ -441,11 +464,7 @@ export async function reviveAndTell(
   await deps.typePace?.()
   const projectEnv = await deps.checks.env(dormant.repoPath)
   // Something removed the tree while the lead waited (a days-long wait outlasts every sweep of the host): make it again.
-  const tree = await deps.worktrees.restore({
-    repo: dormant.repoPath,
-    branch: dormant.branch,
-    path: dormant.worktree,
-  })
+  const tree = await treeOf(deps, { issue, attempt, repo: dormant.repoPath, path: dormant.worktree, dormant })
   const prompt = tree.ok && tree.value.restored ? `${WORKTREE_RESTORED}\n\n${text}` : text
   // A start that answers an error can still bring the session up: the account it runs on is on the row before the call. A
   // retry sees no move, so the row keeps the account it left, and a moved lead's note keeps the sentence that says so.
@@ -468,6 +487,7 @@ export async function reviveAndTell(
         key: name,
         cwd: dormant.worktree,
         space: dormant.repoPath,
+        ...(dormant.host === null ? {} : { host: dormant.host }),
         prompt,
         tier: seat.value.tier,
         effort: seat.value.effort,
@@ -479,6 +499,8 @@ export async function reviveAndTell(
         ...trialWindow(issue, seat.value.program),
       })
   if (!started.ok) {
+    // A lead host that is away says nothing of the session: the start is tried again for as long as it lasts.
+    if (dormant.host !== null && started.error.kind !== 'refused') return started
     const failed = await deps.uow.run(async ({ leads }) => ok(await leads.reviveFailed(issue, attempt)))
     const tries = failed.ok ? failed.value : 0
     if (started.error.kind === 'refused' || tries >= (deps.quiesce?.maxReviveTries ?? 3)) {

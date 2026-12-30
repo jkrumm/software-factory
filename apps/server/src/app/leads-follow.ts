@@ -18,7 +18,7 @@ const REVIVE_BUDGET_MS = 60_000
 /**
  * Finds the leads whose terminal is gone: each started lead of a `working` Issue is looked up in herdr-core by its key,
  * and one with no running terminal, past the grace (from the later of its start and its last hook event), is a lead
- * gone. A core that does not answer says nothing, never "gone". The lost terminal is also a fact of the session's
+ * gone. A core or a lead host that does not answer says nothing, never "gone". The lost terminal is also a fact of the session's
  * hook stream (`pane_gone`), so its derived state reads `gone`. A terminal that lives but runs no agent (a host restart
  * brings every kept terminal back as a login shell, and its session read `gone` or `idle` from events older than the
  * restart) is a lead lost the same way, yet revivable: past the grace the loss is recorded (the health line and the friction
@@ -67,17 +67,18 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
   let lost = 0
   for (const { row, since, session, issue, title, working } of rows) {
     const name = leadKey(row.issueId, row.attempt)
-    const found = listed.ok ? ok(listed.value.get(name) ?? []) : listed
-    if (!found?.ok) continue
+    // Left out: the lead's host cannot be asked now, which says nothing of the lead.
+    const terminals = listed.ok ? listed.value.get(name) : undefined
+    if (!terminals) continue
     // The label marks a tab the factory made; the name comes from the title, so a lead started before the label carried it is named too.
-    for (const { live, tab, tabName: made } of found.value) {
+    for (const { live, tab, tabName: made } of terminals) {
       if (!live || !tab || !made) continue
       if (signal?.aborted || deps.clock.now().getTime() - namingStart >= NAME_TABS_BUDGET_MS) continue
       await deps.terminals.nameTab({ tab, name: tabName(title) })
     }
     // A dormant lead has no process by design: its wake starts the session again, and a failed start takes the lost path.
     if (!working || row.dormantAt) continue
-    const running = found.value.filter((terminal) => terminal.live)
+    const running = terminals.filter((terminal) => terminal.live)
     if (running.some((terminal) => terminal.agent)) {
       // Its agent runs again (revived, or started by hand): the loss, if one was open, is over.
       if (open.has(name)) {
@@ -107,7 +108,7 @@ export async function followLeads(deps: LeadDeps, signal?: AbortSignal): Promise
     })
     if (!recorded.ok) continue
     // What the look saw goes with the loss: the next lead and the friction read can tell a vanished terminal from a dead one.
-    const seen = found.value.length === 0 ? 'none under its key' : `${found.value.length} under its key, none live`
+    const seen = terminals.length === 0 ? 'none under its key' : `${terminals.length} under its key, none live`
     const detail = `its terminal was lost (terminals: ${seen}; last hook event: ${since ? `${Math.round((deps.clock.now().getTime() - since.getTime()) / 60_000)} min ago` : 'none'}; session: ${session ? 'on file' : 'unknown'})`
     const gone = await leadGone(deps, row.issueId, row.attempt, detail)
     if (gone.ok) lost++
@@ -219,6 +220,7 @@ async function reviveShell(deps: LeadDeps, input: Shell): Promise<void> {
       session,
       branch: row.branch,
       worktree: row.worktreePath,
+      host: row.host,
       repoPath: row.repoPath,
       account: row.account,
       movedFrom: row.movedFrom,

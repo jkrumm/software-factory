@@ -45,10 +45,16 @@ async function handle(request: Request): Promise<unknown> {
     switch (request.method) {
       case 'terminal.list': {
         const all = p.all === true
+        const machines = state.machines ?? []
+        // a machine that is not connected is named, its terminals are left out
+        const away = machines.filter((m) => m.state !== 'connected').map((m) => `${m.name}/`)
         const found = Object.values(state.terminals).filter(
-          (t) => (all || t.state === 'live') && labelsMatch(t, p.labels),
+          (t) =>
+            (all || t.state === 'live') &&
+            labelsMatch(t, p.labels) &&
+            !away.some((prefix) => t.address.startsWith(prefix)),
         )
-        return { terminals: found }
+        return { terminals: found, machines }
       }
       case 'terminal.run': {
         if (state.failRun) {
@@ -56,8 +62,11 @@ async function handle(request: Request): Promise<unknown> {
           state.failRun = null
           throw new Refusal(failure.kind, failure.message)
         }
+        if (p.on && !state.machines?.some((m) => m.name === p.on)) {
+          throw new Refusal('machine_unknown', `no machine ${String(p.on)}`)
+        }
         const made: FakeTerminal = {
-          address: `t${state.next++}`,
+          address: `${p.on ? `${String(p.on)}/` : ''}t${state.next++}`,
           labels: (p.labels ?? {}) as Record<string, string>,
           state: 'live',
           status: { state: 'idle' },
@@ -166,6 +175,15 @@ async function handle(request: Request): Promise<unknown> {
         if (terminal.state === 'live') throw new Refusal('live', `${address} is still running`)
         delete state.terminals[address]
         return {}
+      case 'machine.list':
+        return { machines: state.machines ?? [] }
+      case 'machine.add': {
+        const made = { name: String(p.name), target: String(p.target) }
+        ;(state.machines ??= []).push({ ...made, state: 'connected' })
+        return made
+      }
+      case 'machine.connect':
+        return state.machines?.find((m) => m.name === p.machine)
       case 'doc.get':
         return state.doc ?? { value: null, version: 0 }
       case 'doc.set': {

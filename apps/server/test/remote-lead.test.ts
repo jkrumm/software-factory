@@ -134,12 +134,14 @@ const hooks: HookHandlers = {
   },
 }
 
+const fetchBranch = async () => ok(undefined)
 const dir = mkdtempSync(join(tmpdir(), 'rl-'))
 const path = join(dir, 'a.sock')
 let socket: SocketListener
 
 beforeAll(async () => {
-  socket = await openRemoteLeadSocket({ path, lead: { issue: issueId(10), attempt: 2, repo: 'mine' }, app, hooks })
+  const lead = { issue: issueId(10), attempt: 2, repo: 'mine' }
+  socket = await openRemoteLeadSocket({ path, lead, app, hooks, fetchBranch })
 })
 afterAll(async () => {
   await socket.stop()
@@ -281,9 +283,10 @@ describe('a lead on another machine', () => {
 
   test('closing the socket removes it, and a path too long to bind is refused', async () => {
     const lead = { issue: issueId(10), attempt: 3, repo: 'mine' }
-    const second = await openRemoteLeadSocket({ path: join(dir, 'b.sock'), lead, app, hooks })
+    const second = await openRemoteLeadSocket({ path: join(dir, 'b.sock'), lead, app, hooks, fetchBranch })
     await second.stop()
     expect(() => statSync(second.path)).toThrow()
-    await expect(openRemoteLeadSocket({ path: join(dir, 'x'.repeat(120)), lead, app, hooks })).rejects.toThrow('bytes')
+    const long = join(dir, 'x'.repeat(120))
+    await expect(openRemoteLeadSocket({ path: long, lead, app, hooks, fetchBranch })).rejects.toThrow('bytes')
   })
 })

@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { DEFAULT_PROGRAM, type LeadProgram } from '../../domains/leads/ports.ts'
 import { STAMP_EVENT } from '../../domains/leads/story.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
+import { LEAD_CONTAINER_PATHS } from '../../kernel/lead-layout.ts'
 import { errorAttrs, reportLine } from '../../kernel/telemetry.ts'
 import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 import { aboveStatusLine, accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './claude-code-screen.ts'
@@ -99,15 +100,16 @@ const liveHooks = (liveDir: string) => {
 
 /**
  * A lead's `--settings`: a layer over the user's own settings, for this session only. It talks to no one, so it carries
- * neither the owner's memory index nor the output style written for his chats. Its hooks add to the user's own.
+ * neither the owner's memory index nor the output style written for his chats. Its hooks add to the user's own; with no
+ * live directory (a lead host, whose files nobody reads) it has none.
  */
-const leadSettings = (liveDir: string, compactWindow?: number): string =>
+const leadSettings = (liveDir: string | null, compactWindow?: number): string =>
   JSON.stringify({
     ...(compactWindow === undefined ? {} : { autoCompactWindow: compactWindow }),
     autoMemoryEnabled: false,
     outputStyle: 'default',
     skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
-    hooks: liveHooks(liveDir),
+    ...(liveDir === null ? {} : { hooks: liveHooks(liveDir) }),
   })
 
 /** The live files' directory, the owner's alone. A lead starts without it: only what it says is then lost. */
@@ -156,6 +158,12 @@ async function trustFiles(accountsFile: string, home: string, account: string): 
   }))
 }
 
+/** The command in a container of a lead host: the image has it on PATH. */
+const CONTAINER_BIN = 'claude'
+
+// A next prompt it suggests is drawn in the input box and reads as the owner's draft: his next message is then held.
+const NO_SUGGESTION = { CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false' }
+
 /** Claude Code as a lead's program: the first profile, and the one a terminal without a `factory.program` label ran. */
 export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
   const bin = options.bin ?? 'claude'
@@ -169,6 +177,8 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
    * refused are refused by Claude Code itself, not by its words.
    */
   const argv = (input: {
+    /** in a container of a lead host */
+    contained?: true
     tier: string
     effort: string
     prompt: string
@@ -181,39 +191,54 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       live?: true
     }
   }): string[] => [
-    bin,
+    input.contained ? CONTAINER_BIN : bin,
     '--dangerously-skip-permissions',
     '--model',
     input.tier,
     '--effort',
     input.effort,
     '--strict-mcp-config',
-    ...(input.member ? memberArgs(input.member, liveDir) : ['--settings', leadSettings(liveDir, input.compactWindow)]),
+    ...(input.member
+      ? memberArgs(input.member, liveDir)
+      : ['--settings', leadSettings(input.contained ? null : liveDir, input.compactWindow)]),
     ...(input.session ? ['--resume', input.session] : []),
     // `--disallowedTools` takes every word after it: the prompt is set off as an argument, never read as a tool's name
     ...(input.prompt ? (input.member ? ['--', input.prompt] : [input.prompt]) : []),
   ]
 
+  const resume = (input: Parameters<LeadProgram['resume']>[0], contained?: true): string[] => {
+    const { tier, effort, prompt, session, earlier, member, compactWindow } = input
+    // What the session ran on: a finished terminal's own arguments, so a changed role table never switches a resumed lead.
+    // A chat's agent is resumed for the seat it is given: a terminal a failed resume left behind must not override it.
+    const ranOn = member
+      ? undefined
+      : earlier.map((args) => ({ tier: flagOf(args, '--model'), effort: flagOf(args, '--effort') })).find((r) => r.tier)
+    return argv({
+      ...(contained ? { contained } : {}),
+      tier: ranOn?.tier ?? tier,
+      effort: ranOn?.effort ?? effort,
+      prompt,
+      session,
+      ...(member ? { member } : {}),
+      ...(compactWindow === undefined ? {} : { compactWindow }),
+    })
+  }
+
   return {
     id: DEFAULT_PROGRAM,
     start: (input) => argv(input),
     members: true,
-    resume: ({ tier, effort, prompt, session, earlier, member, compactWindow }) => {
-      // What the session ran on: a finished terminal's own arguments, so a changed role table never switches a resumed lead.
-      // A chat's agent is resumed for the seat it is given: a terminal a failed resume left behind must not override it.
-      const ranOn = member
-        ? undefined
-        : earlier
-            .map((args) => ({ tier: flagOf(args, '--model'), effort: flagOf(args, '--effort') }))
-            .find((r) => r.tier)
-      return argv({
-        tier: ranOn?.tier ?? tier,
-        effort: ranOn?.effort ?? effort,
-        prompt,
-        session,
-        ...(member ? { member } : {}),
-        ...(compactWindow === undefined ? {} : { compactWindow }),
-      })
+    resume: (input) => resume(input),
+    container: {
+      start: (input) => argv({ ...input, contained: true }),
+      resume: (input) => resume(input, true),
+      environment: async (account) =>
+        ok({
+          CLAUDE_CONFIG_DIR: LEAD_CONTAINER_PATHS.account,
+          CLAUDE_ACCOUNT_PICKED: account,
+          ...NO_SUGGESTION,
+        }),
+      runs: (args) => args[0] === CONTAINER_BIN,
     },
 
     /** The account's `CLAUDE_CONFIG_DIR` (absent for the default account, never empty) and the account the picker chose. */
@@ -239,8 +264,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       return ok({
         ...(dir ? { CLAUDE_CONFIG_DIR: expand(dir, options.home) } : {}),
         CLAUDE_ACCOUNT_PICKED: account,
-        // A next prompt it suggests is drawn in the input box and reads as the owner's draft: his next message is then held.
-        CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION: 'false',
+        ...NO_SUGGESTION,
       })
     },
 

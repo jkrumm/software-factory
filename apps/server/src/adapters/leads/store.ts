@@ -40,6 +40,14 @@ const AttemptRow = z.object({
   program: z.string().nullable(),
 })
 
+const RemoteRow = z.object({
+  issue_id: z.string(),
+  attempt: z.number().int(),
+  host: z.string(),
+  repo: z.string(),
+  branch: z.string(),
+})
+
 const FiledReportRow = z.object({
   id: z.string(),
   title: z.string(),
@@ -293,6 +301,26 @@ export function postgresLeadStore(tx: SQL): LeadStore {
         WHERE a.started_at IS NOT NULL AND a.gone_at IS NULL AND i.state <> 'closed'
         ORDER BY a.issue_id, a.attempt`
       return rows.map(attemptOf)
+    },
+
+    async remote() {
+      const rows: unknown[] = await tx`
+        SELECT a.issue_id, a.attempt, a.host, a.branch, i.repo
+        FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
+        WHERE a.host IS NOT NULL AND NOT EXISTS (
+          SELECT 1 FROM factory.lead_finalizations f
+          WHERE f.issue_id = a.issue_id AND f.attempt = a.attempt AND f.terminals_at IS NOT NULL)
+        ORDER BY a.issue_id, a.attempt`
+      return rows.map((raw) => {
+        const row = RemoteRow.parse(raw)
+        return {
+          issueId: row.issue_id as IssueId,
+          attempt: row.attempt,
+          host: row.host,
+          repo: row.repo,
+          branch: row.branch,
+        }
+      })
     },
 
     async orphaned() {

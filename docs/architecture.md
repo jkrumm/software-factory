@@ -214,6 +214,29 @@ Git on the mini never pushes into an out repo, since receive-pack would run the 
 The branch goes back through the hub (`giveBack`, `refs/factory/back/<issue>-<attempt>`), and until the lead pushes again the
 older commit in the out repo does not move the branch.
 
+### Leads on a lead host
+
+An attempt whose `host` is set runs in a container on that host; one without starts on the mini as before. Its terminal is
+herdr-core's on that machine (address `<host>/<terminal>`), found by the attempt's key, so typing, reading, interrupting and
+closing take the same calls (`adapters/hc/terminals.ts`, option `hosts`; the machine is registered on the first start).
+
+- **Start.** The checkout, the line, a container left under the key removed, then `docker run -it --rm`
+  (`adapters/remote/lead-container.ts`): no capabilities, no new privileges, no docker socket, the network and slice of the
+  host's room, 4 CPUs as a set of the least used cores, 4 GB, 1024 pids, and the newest complete kit. Its first command puts
+  the kit's `factory` first on PATH and refuses to go on without it, links and seeds the account so that no dialog opens,
+  installs by the lockfile and becomes `claude`. A brief over 100,000 bytes is a file the prompt names. The variables hold no token.
+- **A host that cannot take it** (link or machine down, no complete kit, image, account or core) fails the start or the resume for
+  now: it is tried again, never counted, and never ends the lead.
+- **The line** (`adapters/remote/lead-lines.ts`, port `LeadLines`): the attempt's socket on the mini and its forward to the host.
+  Every tick opens the missing ones before the hook lines are read, so a restarted server hears its leads again; a finished attempt has none.
+- **Unknown is not gone.** While the link or the machine does not answer, a lookup by key fails or leaves the key out
+  (`Terminals.findMany`), and no pass ends, resumes or counts anything on that.
+- **A ship or a hand-over** from the socket waits until the mini has fetched the branch; a failed fetch answers 503.
+- **Finalize** closes the terminal and removes the container, takes the line down, and removes checkout, out repo and twin after the
+  last fetch. An attempt kept for its landing keeps the twin.
+
+A lead at the usage wall is not stopped and resumed on a host yet (plan `lh`, lh-wake), and nothing sets `host` yet (lh-placement).
+
 ## Quality
 
 - **Ship** (`app/quality-ship.ts`, `domains/quality/gate.ts`). The lead names the merged commits, or none and the factory finds what the Issue's
@@ -579,7 +602,7 @@ A lead on another machine holds no token. The server opens one unix socket per a
 serves the two hook routes for that lead's session and the routes of `REMOTE_LEAD` (`api/policy.ts`), each held to what is
 its own (`api/remote-lead.ts`): its Issue, what its Issue owns, its project and chain, signals for projects that are no
 work project, test slots and merge windows. No command or check of it reaches a shell on the mini, and its handlers see
-the caller `agent`. No lead starts on another machine yet, so nothing opens one (plan `lh`).
+the caller `agent`. It is opened with the lead ("Leads on a lead host").
 
 Its test slots are a line of its attempt's host, never the mini's (`app/lead-slots.ts`): the fit of a step sent to that
 host, counting the steps sent there, the leads' steps together within half of it (`LEAD_SHARE`). The answer reads as a

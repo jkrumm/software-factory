@@ -7,6 +7,7 @@ import { setQuietWindow } from '../../src/app/capacity-queue.ts'
 import { greenStep, giveSlotBack, recordStepCost, type SlotDeps, touchSlot } from '../../src/app/capacity-slots.ts'
 import { giveLeadSlotBack, recordLeadStepCost, touchLeadSlot } from '../../src/app/lead-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
+import { slotLiveIn } from '../../src/domains/capacity/slots.ts'
 import { issueId } from '../../src/kernel/ids.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
@@ -56,7 +57,7 @@ describe("a remote lead's steps run in its container, charged to its host", () =
     for (const issue of [1, 2])
       await world.db.sql`
         INSERT INTO factory.lead_attempts (issue_id, attempt, branch, worktree_path, first_try_at, host)
-        VALUES (${issueId(issue)}, 1, ${`factory/${issue}-1`}, ${`/factory/work/${issue}-1`}, ${AT}, 'vps')`
+        VALUES (${issueId(issue)}, 1, ${`factory/${issue}-1`}, ${`/src/p/.claude/worktrees/factory-${issue}-1`}, ${AT}, 'vps')`
   })
 
   const deps = (): SlotDeps => ({
@@ -98,6 +99,14 @@ describe("a remote lead's steps run in its container, charged to its host", () =
     expect(rows.map((row: { host: string }) => row.host)).toEqual(['vps'])
     // its renewal keeps the slot and still reads as local
     expect(value(await ask('a', LEAD, { holding: true }))).toMatchObject({ granted: true, host: 'mini', remote: null })
+  })
+
+  // a lead that waits for its step is not idle: the steward looks for a live slot under the attempt's worktree
+  test("its slot stands in the attempt's worktree", async () => {
+    value(await ask('a'))
+    const rows = value(await world.deps.uow.run(async ({ capacity }) => ok(await capacity.slots())))
+    expect(slotLiveIn(rows, '/src/p/.claude/worktrees/factory-1-1', AT)).toBe(true)
+    expect(slotLiveIn(rows, '/src/p/.claude/worktrees/factory-2-1', AT)).toBe(false)
   })
 
   test("with the host's share in use a second one waits, and is granted when the first ends", async () => {

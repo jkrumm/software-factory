@@ -10,6 +10,7 @@ import { quiesceLeads } from './leads-quiesce.ts'
 import { endSilentTurns, holdWalledLeads } from './leads-held.ts'
 import { type ApiErrorMemory, handleApiErrors, NO_API_ERRORS } from './leads-api-errors.ts'
 import { type LeadDeps } from './leads.ts'
+import { keepLines } from './lead-lines.ts'
 import { runOutbox } from './outbox.ts'
 import {
   type ArchiveTidyMemory,
@@ -54,11 +55,19 @@ async function timed<T>(name: 'spool.ms' | 'follow.ms' | 'outbox.ms', step: () =
 }
 
 /**
- * One pass of the lead tick: the spool's lines are stored, the leads whose terminal is gone are found (and the tabs of those that run named), the sessions whose turn ended on an API error are found and answered, then the outbox
+ * One pass of the lead tick: the lines of the leads on lead hosts are opened, the spool's lines are stored, the leads whose terminal is gone are found (and the tabs of those that run named), the sessions whose turn ended on an API error are found and answered, then the outbox
  * runs (claim, call, record). Every step finds its own work done, so a pass twice in a row does nothing twice. A step
  * that fails does not hold the others back.
  */
 export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, PortError>> {
+  await keepLines(deps.leads).catch((error: unknown) => {
+    reportLine(
+      'error',
+      `the lines of the leads on lead hosts failed: ${error instanceof Error ? error.message : String(error)}`,
+      'leads.lines_failed',
+      errorAttrs(error),
+    )
+  })
   const spool = await timed('spool.ms', deps.replaySpool).catch((error: unknown) => {
     reportLine(
       'error',

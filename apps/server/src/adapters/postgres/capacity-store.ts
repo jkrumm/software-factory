@@ -307,7 +307,7 @@ const HostErrorRow = z.object({ host: z.string(), at: z.date(), project: z.strin
 /** Capacity's tables on one transaction's connection. */
 const RunSizeRow = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true })
 
-const LeadHostRow = z.object({ host: z.string().nullable() })
+const LeadPlaceRow = z.object({ host: z.string().nullable(), worktree: z.string().nullable() })
 
 export function postgresCapacityStore(tx: SQL): CapacityStore {
   return {
@@ -657,10 +657,10 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`DELETE FROM factory.capacity_queue_states WHERE project = ${project} AND project <> ${WHOLE_QUEUE}`
     },
 
-    async leadHost(issue, attempt) {
+    async leadPlace(issue, attempt) {
       const [row] = await tx`
-        SELECT host FROM factory.lead_attempts WHERE issue_id = ${issue} AND attempt = ${attempt}`
-      return row === undefined ? null : LeadHostRow.parse(row).host
+        SELECT host, worktree_path AS worktree FROM factory.lead_attempts WHERE issue_id = ${issue} AND attempt = ${attempt}`
+      return row === undefined ? { host: null, worktree: null } : LeadPlaceRow.parse(row)
     },
 
     slots: () => storedSlots(tx),
