@@ -738,7 +738,7 @@ export function useWorkList(productOf: (repo: string) => string) {
       line !== undefined &&
       line.look.state !== 'unread' &&
       flow.data !== undefined &&
-      !yours.isPending,
+      yours.data !== undefined,
     /** the reads beside the two parts that failed, in words */
     missing: [yours.isError ? 'Yours was not read' : null, flow.isError ? 'What closed was not read' : null],
     shipped: day.data?.counts.shipped24h ?? null,
