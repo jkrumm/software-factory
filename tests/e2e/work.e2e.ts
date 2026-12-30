@@ -160,13 +160,11 @@ test('a row holds its agent only where the list is wide enough for its title too
     ...agent,
     seat: { tier: 'sonnet' as const, effort: 'medium' as const },
   }))
-  await serveNow(
-    page,
-    () => nowFixture(),
-    () => ({ ...work, agents }),
-  )
   await page.setViewportSize({ width: 1800, height: 1200 })
   await open(page, '/work', queueFixture())
+  // after the page's own fixtures: the later route answers
+  await page.route('**/v1/at-work', (route) => route.fulfill({ json: { ...work, agents } }))
+  await page.reload()
   const seat = page.locator('main').getByText('Sonnet, medium')
   await expect(seat.first()).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
