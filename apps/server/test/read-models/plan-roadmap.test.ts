@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type PlanGraphModel, type PlanGraphNode, PlanListModel, PlanRoadmapModel } from '@software-factory/contract'
+import {
+  type PlanGraphModel,
+  type PlanGraphNode,
+  PlanListModel,
+  PlanRoadmapServed,
+  PlanRoadmapModel,
+  PlanRoadmapShort,
+} from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { letterPlansOf } from '../../src/app/loops/letter.ts'
@@ -674,6 +681,33 @@ describe('GET /v1/plan-roadmap', () => {
       })
       expect(JSON.stringify(model)).not.toMatch(/secret|hidden/)
     }
+  })
+
+  test('view=short has each plan without its steps; without the query the answer keeps them', async () => {
+    const full = PlanRoadmapModel.parse(await (await get(TOKENS.owner)).json())
+    const [entry] = full.entries
+    expect(entry?.steps).toHaveLength(2)
+    const response = await app.handle(
+      new Request('http://localhost/v1/plan-roadmap?view=short', {
+        headers: { authorization: `Bearer ${TOKENS.owner}` },
+      }),
+    )
+    const short = PlanRoadmapShort.parse(await response.json())
+    expect(short.entries.map((one) => one.plan)).toEqual(['app/tables'])
+    expect(Object.keys(short.entries[0] ?? {})).not.toContain('steps')
+    expect(Object.keys(short.folded)).not.toContain('items')
+    // what the Hermes skill reads of the answer
+    expect(short.entries[0]).toMatchObject({
+      name: entry?.name,
+      outcome: null,
+      built: 0,
+      buildTotal: 2,
+      now: entry?.now,
+    })
+    expect(short.recent).toEqual(full.recent)
+    // the answer's own schema, as the CLI parses it, keeps a full answer's steps
+    expect(PlanRoadmapServed.parse(full)).toEqual(full)
+    expect(PlanRoadmapServed.parse(short)).toEqual(short)
   })
 
   test('a plan is grouped by the first project it builds and paused when that one is drained', async () => {

@@ -5,7 +5,7 @@ import { HorizonModel, PlanListModel, PlanListQuery, PlanStatsModel } from './ho
 import { RunwayModel } from './runway.ts'
 import { OpenForYouModel } from './open-for-you.ts'
 import { LibraryModel, LibraryQuery } from './library.ts'
-import { PlanRoadmapModel } from './plan-roadmap.ts'
+import { PlanRoadmapServed } from './plan-roadmap.ts'
 import { ReadHealthList, ReadOverview } from './read.ts'
 import {
   CapacityLoopModel,
@@ -96,7 +96,7 @@ export const VIEW_READS = {
   'read.library': { params: [], query: LibraryQuery, answer: LibraryModel },
   'read.open-for-you': { params: [], query: NONE, answer: OpenForYouModel },
   'read.overview': { params: [], query: NONE, answer: ReadOverview },
-  'read.plan-roadmap': { params: [], query: PlanRoadmapQuery, answer: PlanRoadmapModel },
+  'read.plan-roadmap': { params: [], query: PlanRoadmapQuery, answer: PlanRoadmapServed },
   'read.ready': { params: [], query: ReadyQuery, answer: ReadyModel },
   'read.retro': { params: [], query: DaysQuery, answer: RetroModel },
   'read.roadmap': { params: [], query: NONE, answer: RoadmapModel },
