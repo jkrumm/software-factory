@@ -855,6 +855,24 @@ describe('factory plan check on a folder', () => {
     }
   })
 
+  test('a row file whose change reads like a large one warns at its change, and the check passes', async () => {
+    const big = [
+      'title: A row',
+      'repo: software-factory',
+      'facts:',
+      '  why: because',
+      '  what: src/a.ts',
+      '  acceptance: ok',
+      '  not: nothing',
+      `  change: ${'x'.repeat(1200)}`,
+      '',
+    ].join('\n')
+    const { folder } = await repo('large', { 'docs/plan/one/plan.md': planMd, 'docs/plan/one/a.yaml': big })
+    const result = await cli(['plan', 'check', folder])
+    expect(result.code).toBe(0)
+    expect(result.out).toContain(`${folder}/one/a.yaml:8:3: warning: row a: likely over 800 changed lines`)
+  })
+
   test('a relative check names the paths in its messages relative too', async () => {
     const { root } = await repo('relmsg', {
       'docs/plan/one/a.yaml': rowFile(),

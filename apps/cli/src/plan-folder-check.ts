@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
-import { findCycle, type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
+import { findCycle, largeSign, type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
   doneSchemaOf,
   MISPLACED_ROW,
@@ -266,12 +266,18 @@ export async function checkFolder(input: {
       return placed(files.get(file), { file, level: 'error', message, at: ['gates', i] })
     }),
   )
+  const large = open.flatMap(({ key, file, row }) => {
+    const line = largeSign(row.facts, row.repo ?? project)
+    if (line === null) return []
+    const message = `row ${key}: ${line}`
+    return placed(files.get(file), { file, level: 'warning', message, at: ['facts', 'change'] })
+  })
   return {
     rows: open.length,
     done: own.filter((row) => row.done).length,
     open,
     all: own,
     problems: [...unreadable, ...place('error'), ...gates],
-    warnings: place('warning'),
+    warnings: [...place('warning'), ...large],
   }
 }

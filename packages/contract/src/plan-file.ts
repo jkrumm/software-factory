@@ -273,6 +273,15 @@ export function parsePlan(
 /** The most characters a row's facts may hold before `plan check` says to cut them. */
 const FACTS_CHARS = 3000
 
+/**
+ * The sign that a row's change will pass 800 changed lines, tested on 589 closed steps (30 December 2026): over the newer
+ * half of this repo's, 1,200 characters or six numbered steps of `change` marked 87 of 195, and 68 of those 87 passed 800
+ * lines (68 of all 102 large ones). In other repos the sign did not hold (2 of 42), so it is this repo's alone.
+ */
+const LARGE_CHANGE_CHARS = 1200
+const LARGE_CHANGE_STEPS = 6
+const LARGE_SIGN_REPOS = ['software-factory']
+
 /** A value's text: a string as it is, anything else as its JSON. */
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : (JSON.stringify(value) ?? ''))
 
@@ -285,6 +294,16 @@ const isBlank = (value: unknown): boolean =>
   value === undefined ||
   value === null ||
   (Array.isArray(value) ? value.every((item) => isBlank(item)) : textOf(value).trim() === '' || textOf(value) === '{}')
+
+/** The advice to split a row whose `change` reads like a large one; null for another repo or a small one. */
+export const largeSign = (facts: Readonly<Record<string, unknown>>, repo: string): string | null => {
+  const { change } = facts
+  if (!LARGE_SIGN_REPOS.includes(repo) || isBlank(change)) return null
+  const chars = charsOf(change)
+  const steps = Array.isArray(change) ? change.length : (textOf(change).match(/^\d+\.\s/gm)?.length ?? 0)
+  if (chars < LARGE_CHANGE_CHARS && steps < LARGE_CHANGE_STEPS) return null
+  return `likely over 800 changed lines (${chars} characters, ${steps} steps in change; 8 of 10 such steps were): split it if a part can ship alone`
+}
 
 /** The advice on one row's facts: the filer's, then a missing `why` and facts over the 3,000-character limit. */
 const factsAdvice = (facts: Readonly<Record<string, unknown>>): string[] => {
@@ -299,11 +318,15 @@ const factsAdvice = (facts: Readonly<Record<string, unknown>>): string[] => {
 /**
  * What `factory plan check` says about rows whose facts leave their lead short. The filer's alone: the server's
  * `warnings` (`parsePlan`) head every `plan show` a lead reads. An adopted row has no facts of its own.
+ * `project` is the plan's own name, the repo of a row that names none.
  */
-export const planAdvice = (plan: PlanFile): string[] =>
-  plan.rows.flatMap((row) =>
-    row.facts === undefined ? [] : factsAdvice(row.facts).map((line) => `row ${row.key}: ${line}`),
-  )
+export const planAdvice = (plan: PlanFile, project: string): string[] =>
+  plan.rows.flatMap((row) => {
+    if (row.facts === undefined) return []
+    const large = largeSign(row.facts, row.repo ?? project)
+    const lines = [...factsAdvice(row.facts), ...(large === null ? [] : [large])]
+    return lines.map((line) => `row ${row.key}: ${line}`)
+  })
 
 /** The options of the hardened YAML read: YAML 1.2 core, no merge keys, duplicate keys refused, few aliases. */
 export const YAML_OPTIONS = {

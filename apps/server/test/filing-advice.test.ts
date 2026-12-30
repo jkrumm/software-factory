@@ -89,7 +89,7 @@ test("plan check's advice names the row, and the server's own warnings carry non
   const parsed = parsePlan(raw)
   if (!parsed.ok) throw new Error(parsed.message)
   expect(parsed.warnings).toEqual([])
-  expect(planAdvice(parsed.plan)).toEqual([
+  expect(planAdvice(parsed.plan, 'app')).toEqual([
     expect.stringContaining('row thin: what names no path'),
     expect.stringContaining('row thin: acceptance is missing'),
   ])
@@ -113,7 +113,7 @@ test('plan check warns on facts with no why and on facts over 3,000 characters',
     ],
   })
   if (!parsed.ok) throw new Error(parsed.message)
-  const advice = planAdvice(parsed.plan).filter((line) => !line.includes('one edit from the light seat'))
+  const advice = planAdvice(parsed.plan, 'app').filter((line) => !line.includes('one edit from the light seat'))
   expect(advice).toEqual([
     "row nowhy: facts.why is missing: say why in the owner's words and the evidence",
     "row blank: facts.why is missing: say why in the owner's words and the evidence",
@@ -125,6 +125,33 @@ test('plan check warns on facts with no why and on facts over 3,000 characters',
     "row both: facts.why is missing: say why in the owner's words and the evidence",
     'row both: the facts hold 3014 characters (over 3000): cut to the outcome and the check',
   ])
+})
+
+describe('the large-change warning', () => {
+  const warned = (change: unknown, project = 'software-factory', repo?: string) => {
+    const facts = { why: 'w', what: 'src/a.ts', acceptance: 'passes', not: 'n', change }
+    const parsed = parsePlan({ version: 1, rows: [{ key: 'big', title: 't', facts, repo }] })
+    if (!parsed.ok) throw new Error(parsed.message)
+    return planAdvice(parsed.plan, project).filter((line) => line.includes('800 changed lines'))
+  }
+  const steps = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}. s`).join('\n')
+
+  test('warns from 1,200 characters or six numbered steps, and on a list by its items', () => {
+    expect(warned('x'.repeat(1200))).toEqual([
+      'row big: likely over 800 changed lines (1200 characters, 0 steps in change; 8 of 10 such steps were): split it if a part can ship alone',
+    ])
+    expect(warned('x'.repeat(1199))).toEqual([])
+    expect(warned(steps(6))).toHaveLength(1)
+    expect(warned(steps(5))).toEqual([])
+    expect(warned(['a', 'b', 'c', 'd', 'e', 'f'])).toHaveLength(1)
+    expect(warned(['a', 'b', 'c', 'd', 'e'])).toEqual([])
+  })
+
+  test("is this repo's alone, by the row's repo before the plan's project", () => {
+    expect(warned(steps(6), 'app')).toEqual([])
+    expect(warned(steps(6), 'software-factory', 'app')).toEqual([])
+    expect(warned(steps(6), 'app', 'software-factory')).toHaveLength(1)
+  })
 })
 
 describe('textFacts', () => {

@@ -208,7 +208,7 @@ async function check(
         warnings: [],
       }
     const result = parsePlan(raw, lanes, undefined, home)
-    const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan)] : []
+    const warnings = result.ok ? [...result.warnings, ...planAdvice(result.plan, name)] : []
     const report = seatReport(parsed.data.rows.map(legacySeatInput), name)
     const host = repos(name)
     if (host !== null && result.ok) warnings.push(...misplacedRows(result.plan.rows, host))
