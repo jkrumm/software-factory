@@ -5,7 +5,6 @@ import { Loading } from '@/components/loading'
 import { Answer, Missing, Page, PageHead } from '@/components/page'
 import { ApiError, failureNote } from '@/lib/api'
 import { PRODUCTS } from '@/lib/path'
-import { slugOfProduct } from '@/lib/product'
 import { useProduct } from '@/queries/products'
 import { productTabs, type ProductView } from './product-tabs'
 
@@ -25,7 +24,7 @@ export function AtProduct({
   to: '/products/$name/plans' | '/products/$name/work' | '/products/$name/documents'
   children: (product: ProductModel) => ReactNode
 }) {
-  const product = useProduct(slugOfProduct(name))
+  const product = useProduct(name)
   if (product.data) {
     const { key } = product.data
     if (key !== name) return <Navigate to={to} params={{ name: key }} search={true} replace />

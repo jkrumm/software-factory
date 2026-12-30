@@ -6,7 +6,7 @@ import { ProductPage } from '@/components/product/product-page'
 import { LINK } from '@/components/project/parts'
 import { PRODUCTS } from '@/lib/path'
 import { ApiError, failureNote } from '@/lib/api'
-import { keyOfProduct, nearestProducts, productAt, slugOfProduct } from '@/lib/product'
+import { keyOfProduct, nearestProducts, productAt } from '@/lib/product'
 import { prefetchProduct, useProduct, useProductsLive } from '@/queries/products'
 
 /**
@@ -15,13 +15,13 @@ import { prefetchProduct, useProduct, useProductsLive } from '@/queries/products
  * case finds it too and is replaced by the key.
  */
 export const Route = createFileRoute('/products/$name')({
-  loader: ({ params }) => prefetchProduct(slugOfProduct(params.name)),
+  loader: ({ params }) => prefetchProduct(params.name),
   component: Product,
 })
 
 function Product() {
   const { name } = Route.useParams()
-  const product = useProduct(slugOfProduct(name))
+  const product = useProduct(name)
   if (product.data) {
     if (product.data.key !== name) return <Navigate to="/products/$name" params={{ name: product.data.key }} replace />
     // every part is held for one product: another name starts them afresh

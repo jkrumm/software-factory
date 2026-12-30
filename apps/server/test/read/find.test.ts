@@ -59,6 +59,13 @@ test('a product is found by its name, with what is open in it', async () => {
   expect(await find('')).toEqual([])
 })
 
+test('a product is found by a former name that shares no word with its new one', async () => {
+  const productsFile = { products: [{ key: 'cards', name: 'poker', formerNames: ['Treadmill'], repos: ['poker'] }] }
+  expect(await readFind(db.sql, 'tread', { productsFile })).toMatchObject([
+    { kind: 'product', ref: 'cards', title: 'poker' },
+  ])
+})
+
 test('the kind that holds the very thing named comes first', async () => {
   expect(inOrder(await find('talk'), 'talk')[0]?.kind).toBe('plan')
 })

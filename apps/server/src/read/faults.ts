@@ -17,6 +17,7 @@ import { STEP_HOST_STATE_FRESH_MS } from '../kernel/host-lines.ts'
 import { sameWindows } from './github-budget.ts'
 import { loopHung } from './health.ts'
 import { readProductRows } from './product-rows.ts'
+import { QUEUE_PROJECT } from '../kernel/throughput-limits.ts'
 import { readOutages } from './outages.ts'
 import { loadProjects } from './project-page.ts'
 import { cut, plainText } from './plain.ts'
@@ -439,7 +440,8 @@ async function readReadingFaults(sql: SQL, now: Date): Promise<Found[]> {
     base({
       id: `readings:${spell.from.toISOString()}`,
       kind: 'factory',
-      name: 'Factory',
+      // the factory's own faults carry its product's name (`namerOf`)
+      name: '',
       what: "The factory's figures stand still",
       hits: 'him',
       since: spell.from,
@@ -457,7 +459,7 @@ function loopFaults(loops: readonly LoopView[]): Found[] {
     hung.length === 1
       ? `The factory's ${hung[0]?.name} loop stands still`
       : `${hung.length} of the factory's loops stand still`
-  return [base({ id: 'loops', kind: 'factory', name: 'Factory', what, hits: 'agents', since, seen: since })]
+  return [base({ id: 'loops', kind: 'factory', name: '', what, hits: 'agents', since, seen: since })]
 }
 
 const ShipRow = z.object({
@@ -574,7 +576,9 @@ async function namerOf(sql: SQL, productsFile: string) {
     }
     const act =
       named.matter && isWork(onRepo ?? repo) ? { ...named.matter, act: 'An act of yours helps' } : named.matter
-    if (!hidden) return { ...named, matter: act, name: named.name || (product ?? project?.name ?? 'Unknown') }
+    // the factory's own fault has no repo: it takes the name of the product the factory is of, or its lamp is lost
+    const own = fault.kind === 'factory' ? rows.productOf(QUEUE_PROJECT) : (product ?? project?.name ?? 'Unknown')
+    if (!hidden) return { ...named, matter: act, name: named.name || own }
     return {
       ...named,
       name: FAULT_WORK_NAME,

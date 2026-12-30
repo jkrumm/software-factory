@@ -20,6 +20,8 @@ const ProductEntry = z.object({
     .regex(/^[a-z0-9-]+$/)
     .optional(),
   name: z.string(),
+  /** names the product had before; Find and every read by name still answer to them */
+  formerNames: z.array(z.string()).prefault([]),
   repos: z.array(z.string()).prefault([]),
 })
 const ProductsFile = z.object({ products: z.array(ProductEntry).prefault([]) })
@@ -40,8 +42,10 @@ export interface Products {
   names: readonly string[]
   /** A product's key: the file's, else its name's slug. */
   keyOf(product: string): string
-  /** The product named by a key or a name; undefined when none is. */
+  /** The product named by a key, a name or a former name; undefined when none is. */
   named(keyOrName: string): string | undefined
+  /** The names a product had before. */
+  formerNames(product: string): readonly string[]
   /** The product a project belongs to; a project in no product is its own product. */
   productOf(project: string): string
   /** The known repos of a product, in the file's order; a lone project is its own only repo. Work repos are included: every caller filters with isWork before a name leaves the server. */
@@ -75,17 +79,34 @@ export function productsOf(file: unknown, groups: ProjectGroups, projects: reado
   const reposOfProduct = new Map<string, string[]>()
   const unknown = new Set<string>()
   const keys = new Map<string, string>()
+  const former = new Map<string, string[]>()
+  const names: string[] = []
+  // an entry is one of an earlier one by its key, or by any name the two have carried; the earlier entry's name stands
+  const nameFor = (entry: z.infer<typeof ProductEntry>): string => {
+    const carried = new Set([entry.name, ...entry.formerNames])
+    return (
+      names.find(
+        (name) =>
+          (entry.key !== undefined && (keys.get(name) ?? productSlug(name)) === entry.key) ||
+          [name, ...(former.get(name) ?? [])].some((one) => carried.has(one)),
+      ) ?? entry.name
+    )
+  }
   for (const product of listed) {
-    if (product.key !== undefined && !keys.has(product.name)) keys.set(product.name, product.key)
+    const name = nameFor(product)
+    if (!names.includes(name)) names.push(name)
+    if (product.key !== undefined && !keys.has(name)) keys.set(name, product.key)
+    const before = [...(former.get(name) ?? []), product.name, ...product.formerNames].filter((one) => one !== name)
+    former.set(name, [...new Set(before)])
     const repos: string[] = []
     for (const repo of product.repos) {
       if (!byName.has(repo)) unknown.add(repo)
       else if (!productOfRepo.has(repo)) {
-        productOfRepo.set(repo, product.name)
+        productOfRepo.set(repo, name)
         repos.push(repo)
       }
     }
-    if (repos.length > 0) reposOfProduct.set(product.name, [...(reposOfProduct.get(product.name) ?? []), ...repos])
+    if (repos.length > 0) reposOfProduct.set(name, [...(reposOfProduct.get(name) ?? []), ...repos])
   }
   const reposOf = (product: string): string[] => reposOfProduct.get(product) ?? (byName.has(product) ? [product] : [])
   const keyOf = (product: string): string => keys.get(product) ?? productSlug(product)
@@ -94,10 +115,12 @@ export function productsOf(file: unknown, groups: ProjectGroups, projects: reado
     named: (keyOrName) => {
       // a project a listed product holds is no product of its own, so its name stands for none here
       const own = open.filter((one) => !productOfRepo.has(one.name)).map((one) => one.name)
-      const names = [...reposOfProduct.keys(), ...listed.map((one) => one.name), ...own]
+      const all = [...reposOfProduct.keys(), ...names, ...own]
       const typed = keyOrName.toLowerCase()
-      return names.find((name) => keyOf(name) === typed) ?? names.find((name) => name.toLowerCase() === typed)
+      const is = (one: string) => one.toLowerCase() === typed
+      return all.find((name) => keyOf(name) === typed) ?? all.find(is) ?? all.find((name) => former.get(name)?.some(is))
     },
+    formerNames: (product) => former.get(product) ?? [],
     names: [...reposOfProduct.keys()],
     productOf: (project) => productOfRepo.get(project) ?? project,
     reposOf,

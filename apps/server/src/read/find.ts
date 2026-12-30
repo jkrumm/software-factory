@@ -225,12 +225,12 @@ export async function readFind(sql: SQL, query: string, facts: FindFacts): Promi
     const open = new Map(openRows.map((raw) => CountRow.parse(raw)).map((row) => [row.repo, row.open]))
     const names = new Set(projects.filter((p) => !p.work).map((p) => products.productOf(p.name)))
     const productHits = [...names]
-      .filter((name) => holdsWords(name, words))
+      .filter((name) => [name, ...products.formerNames(name)].some((one) => holdsWords(one, words)))
       .toSorted((a, b) => Number(leads(b, words)) - Number(leads(a, words)) || a.localeCompare(b))
       .slice(0, FIND_PER_KIND)
       .map((name): FindHit => ({
         kind: 'product',
-        ref: name,
+        ref: products.keyOf(name),
         title: name,
         state: `${products.reposOf(name).reduce((sum, repo) => sum + (open.get(repo) ?? 0), 0)} open`,
         at: null,

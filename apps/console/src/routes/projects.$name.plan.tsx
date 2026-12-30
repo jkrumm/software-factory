@@ -1,7 +1,7 @@
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { Loading } from '@/components/loading'
 import { PlanTable } from '@/components/project/activity'
-import { productOfRepo, slugOfProduct } from '@/lib/product'
+import { keyOfProduct, listedOfRepo } from '@/lib/product'
 import { warm } from '@/queries/client'
 import { productsLiveQuery, useProductsLive } from '@/queries/products'
 import { useProjectPlan } from '@/queries/projects'
@@ -16,8 +16,8 @@ function ProjectPlan() {
   const { name } = Route.useParams()
   const live = useProductsLive()
   if (!live.data && !live.isError) return <Loading what="this tab" rows={8} />
-  const product = live.data ? productOfRepo(live.data, name) : null
-  if (product !== null) return <Navigate to="/products/$name/plans" params={{ name: slugOfProduct(product) }} replace />
+  const product = live.data ? listedOfRepo(live.data, name) : null
+  if (product !== null) return <Navigate to="/products/$name/plans" params={{ name: keyOfProduct(product) }} replace />
   return <PlanRows name={name} />
 }
 

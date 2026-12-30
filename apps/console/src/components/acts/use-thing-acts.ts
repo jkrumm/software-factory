@@ -103,7 +103,7 @@ function useProductActs(slug: string | null): ThingActs {
   if (!product) return FAILED
   const { repos } = product
   const stopped = stoppedOf(repos, new Map(index.data.projects.map((one) => [one.name, one.queue] as const)))
-  const target = chatTargetOf(threads.data.on, product.product)
+  const target = chatTargetOf(threads.data.on, product.key)
   const texts = switchActs(product.product, stopped)
   return {
     name: product.product,

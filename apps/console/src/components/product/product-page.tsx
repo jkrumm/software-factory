@@ -46,7 +46,7 @@ export function ProductPage({ product }: { product: ProductModel }) {
           <div className="flex min-w-0 flex-col gap-8">
             <Yours product={product} />
             <AtWorkRows product={product} atWork={atWork} />
-            <ProductChats product={product.name} large={phone} />
+            <ProductChats product={product.key} large={phone} />
             <ProductDocuments product={product.name} slug={product.key} />
             <Parts product={product} />
           </div>

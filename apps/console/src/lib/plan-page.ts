@@ -12,7 +12,6 @@ import {
   type ReasonKind,
   REASONS,
 } from '@software-factory/contract'
-import { slugOfProduct } from './product.ts'
 
 // A plan's own page: the address, the one plan it names, its steps joined from the roadmap (where each stands) and the
 // graph (what it waits for), and the words of its head. Pure: components/plan draws them.
@@ -54,10 +53,7 @@ export function plansAt(
   const at = name.toLowerCase()
   const named = (model ? listed(model) : []).filter(
     (one) =>
-      folderOf(one.plan) === folder &&
-      (projectOf(one.plan).toLowerCase() === at ||
-        slugOfProduct(one.product) === at ||
-        one.product === product?.product),
+      folderOf(one.plan) === folder && (projectOf(one.plan).toLowerCase() === at || one.product === product?.product),
   )
   const inProject = named.find((one) => projectOf(one.plan).toLowerCase() === at)
   if (inProject) return [inProject.plan]
