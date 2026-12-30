@@ -100,6 +100,23 @@ describe('errors', () => {
     const body = ErrorBody.parse(await response.json())
     expect(body.code).toBe('invalid_request')
     expect(body.details?.fields).toEqual(['outcome', 'reason'])
+    expect(body.error).toMatch(/^the fields outcome and reason of the body are wrong: /)
+  })
+
+  test('a refused field is named first in the sentence, before the validator summary', async () => {
+    const owner = 'o'.repeat(16)
+    const app = createApp({ tokens: { owner }, health: { read: async () => ok }, log: () => {} })
+    const response = await app.handle(
+      new Request('http://localhost/v1/issues/issue_1/close', {
+        method: 'POST',
+        body: '{"attempt":1,"outcome":5,"reason":"x"}',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${owner}` },
+      }),
+    )
+    expect(response.status).toBe(422)
+    const body = ErrorBody.parse(await response.json())
+    expect(body.code).toBe('invalid_request')
+    expect(body.error).toMatch(/^the field outcome of the body is wrong: \S/)
   })
 })
 
