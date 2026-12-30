@@ -62,12 +62,13 @@ steps:
   # a lead's `make e2e E2E_FILES=…` (the Makefile `e2e`): its own step name, so its run time is learned from a few files and not from
   # CI's shards. The MacBook or the mini (arm64) first; the amd64 host (the VPS, `sparePlatforms`) only while the mini makes the run
   # wait and it ends the run sooner there: its red runs cost failed slot minutes (docs/ci-patterns.md).
-  e2e-files:
-    {
+  e2e-files: {
       make: e2e-files,
       remote: true,
       needs: [network],
       vars: [E2E_FILES, E2E_TEST, E2E_PAGE_CLOCK],
+      # a picture a lead takes to look at comes back from a step host; this folder alone, not the screenshot walk or results
+      returns: [tests/e2e/out/look],
       dockerfile: tests/e2e/step.Dockerfile,
       platforms: [linux/arm64, linux/amd64],
       sparePlatforms: [linux/amd64],

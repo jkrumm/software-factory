@@ -73,7 +73,7 @@ checks run before it asks for a slot, and the unit tests take the slot after the
 (`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files `--parallel=4`, and always `--bail` (a red run stops at its first failure; a hung file otherwise waits out every test's timeout). CI runs the full gate sharded.
 `make check` takes minutes in a test slot (`factory slot run`; "queued for a test slot" is a wait, not a hang) and runs
 locally only for a change to the test layout, the Makefile or CI itself. Otherwise a lead's Playwright run is
-`make e2e E2E_FILES="<names>"`; after a red run repeat the one test with the line it prints, then run the file once; the whole suite is CI's. Tiers and slot rules: `docs/operations.md` "Check tiers".
+`make e2e E2E_FILES="<names>"` (a picture to look at: a throwaway test writes it to `tests/e2e/out/look/`, never to `/tmp`, never with `--mac`); after a red run repeat the one test with the line it prints, then run the file once; the whole suite is CI's. Tiers and slot rules: `docs/operations.md` "Check tiers".
 
 Changes land through a pull request (`project.yaml` `ship:`), conventional commits, no AI attribution. A lead lands with
 `factory land` (rebase, review check, push, pull request, CI, `make merge-guard`, then the merge window; `--base <branch>` for a non-default branch, `--allow-red` only for the one change that fixes a red master). `make deploy`, `make rollback` and `make verify` act on the mini only (`DRY_RUN=1` prints the plan,

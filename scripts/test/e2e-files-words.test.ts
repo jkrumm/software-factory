@@ -54,6 +54,21 @@ describe('make e2e with E2E_FILES from a lead', () => {
     expect(await readFile(log, 'utf8')).toContain('E2E_FILES=work phone-fit')
   })
 
+  test('a named file that writes to /tmp gets one line that names the folder, any other file none', async () => {
+    const [bad, good] = [join(dir, 'shot.e2e.ts'), join(dir, 'work.e2e.ts')]
+    await writeFile(bad, "await page.screenshot({ path: '/tmp/a.png' })\n")
+    await writeFile(
+      good,
+      "const flag = join(tmpdir(), 'x')\nawait page.screenshot({ path: 'tests/e2e/out/look/a.png' })\n",
+    )
+    const proc = Bun.spawn(['sh', 'scripts/e2e-tmp-line.sh', bad, good], { cwd: ROOT, stderr: 'pipe' })
+    const said = await new Response(proc.stderr).text()
+    expect(await proc.exited).toBe(0)
+    expect(said).toBe(
+      `e2e: ${bad} writes to /tmp, which does not come back from another machine: write pictures to tests/e2e/out/look/\n`,
+    )
+  })
+
   test("hands one test's words to the step e2e-files as one argument", async () => {
     // the stub writes each argument on a line of its own, so a split argument shows
     await writeFile(join(dir, 'factory'), `#!/bin/bash\nprintf '%s\\n' "$@" >> "$LOG_FILE"\n`)
