@@ -199,12 +199,17 @@ export async function readQueueList(
       (query.reason === undefined || entry.reasons[0]?.kind === query.reason),
   )
   // a group whose entries end differently says that some are the owner's, never one entry's answer for all
-  const groups = new Map<string, { n: number; ends: QueueListEnds }>()
+  // one group a cause, under one of its kinds
+  const groups = new Map<string, { kind: string; n: number; ends: QueueListEnds }>()
   for (const entry of wanted) {
-    const kind = entry.canStart ? undefined : entry.reasons[0]?.kind
-    if (kind === undefined || !entry.ends) continue
-    const group = groups.get(kind)
-    groups.set(kind, { n: (group?.n ?? 0) + 1, ends: group ? sharedEnds(group.ends, entry.ends) : entry.ends })
+    const first = entry.canStart ? undefined : entry.reasons[0]
+    if (first === undefined || !entry.ends) continue
+    const group = groups.get(first.words)
+    groups.set(first.words, {
+      kind: group?.kind ?? first.kind,
+      n: (group?.n ?? 0) + 1,
+      ends: group ? sharedEnds(group.ends, entry.ends) : entry.ends,
+    })
   }
   const canStart = sum(split.canStart)
   const cannotYet = sum(split.cannotYet)
@@ -218,7 +223,7 @@ export async function readQueueList(
     waits: countWaits(all.map((entry) => entry.waitCause)),
     products: [...new Set(all.map((entry) => entry.product))].sort((a, b) => a.localeCompare(b)),
     groups: [...groups]
-      .map(([kind, { n, ends }]) => ({ kind, words: limitName(kind), ends, count: n }))
+      .map(([words, { kind, n, ends }]) => ({ kind, words, ends, count: n }))
       .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind)),
     matched: wanted.length,
     entries: query.limit === undefined ? wanted : wanted.slice(0, query.limit),

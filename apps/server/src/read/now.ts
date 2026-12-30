@@ -1,6 +1,7 @@
 import {
   countWaits,
   type FaultsModel,
+  countByCause,
   limitName,
   NOW_BUCKETS,
   NOW_WEEK_AWAY_MS,
@@ -115,10 +116,16 @@ export function countedKind(
   return !reason.waitsFor?.length && reason.later !== undefined ? 'plan_later' : hold
 }
 
+/** The counted kinds by cause, the largest first: kinds of one cause are one row under one of their names. */
 const reasonsOf = (counts: ReadonlyMap<string, number>): NowReason[] =>
-  [...counts]
-    .map(([kind, count]) => ({ kind, words: limitName(kind), count }))
-    .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind))
+  countByCause([...counts].map(([kind, count]) => ({ kind, words: limitName(kind), count }))).sort(
+    (a, b) => b.count - a.count || a.kind.localeCompare(b.kind),
+  )
+
+/** An Issue counts once for a cause, however many of its holds name it. */
+const oneEachCause = (holds: readonly string[]): string[] => [
+  ...new Map(holds.map((hold) => [limitName(hold), hold])).values(),
+]
 
 type Rows = Awaited<ReturnType<typeof readProductRows>>
 type OpenRows = Awaited<ReturnType<typeof readOpenIssueRows>>
@@ -155,7 +162,7 @@ export function queueOf(open: OpenRows, rows: Rows, queue: QueueReasons) {
   const own = new Map<string, NowReason>()
   for (const name of rows.names) {
     const mine = waiting.filter((issue) => issue.row === name)
-    const top = reasonsOf(tally(mine.flatMap((issue) => [...new Set(issue.holds)])))[0]
+    const top = reasonsOf(tally(mine.flatMap((issue) => oneEachCause(issue.holds))))[0]
     if (top && top.count * 2 > mine.length) own.set(name, top)
   }
   return {

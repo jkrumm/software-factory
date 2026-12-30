@@ -55,7 +55,7 @@ test('a judged hour keeps both words once corrected', async () => {
     VALUES (${hour}, 'processor', 2, 'memory', 'swap was full', 'owner', ${ago(10)})`
   const model = await read(hour)
   expect(model).toMatchObject({ kind: 'memory', corrected: { why: 'swap was full', by: 'owner' } })
-  expect(model.corrected?.from).toBe("the mini's processor")
+  expect(model.corrected?.from).toBe('host load')
   expect(model.held.totals).toMatchObject([{ kind: 'memory', hours: 1 }])
 })
 

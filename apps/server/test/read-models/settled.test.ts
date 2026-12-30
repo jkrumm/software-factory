@@ -167,7 +167,7 @@ test('a cure the factory put first can be taken back until it started', async ()
     VALUES ('merge', 'app', ${ago(120)}, ${{ proof: [], places: null, second: null }}, ${ago(1)})`
   await sql`INSERT INTO factory.queue_next (issue_id, at, by, why, auto) VALUES ('issue_1', ${ago(10)}, 'factory', 'cures merge:app', true)`
   const [open] = await entries()
-  expect(open?.words).toBe('The cure of the merge line of app is built next: Faster votes.')
+  expect(open?.words).toBe('The cure of waiting to land in app is built next: Faster votes.')
   expect(open?.since).toBe(ago(120).toISOString())
   expect(open?.back).toEqual({ kind: 'undo_next', issues: ['issue_1'] })
   await sql`UPDATE factory.queue_next SET ended_at = ${ago(1)}, ended_how = 'started'`
@@ -185,7 +185,7 @@ test('the cures of one stretch of a limit are one line, taking back those still 
     ('issue_3', ${ago(50)}, 'factory', 'cures merge:app', true, ${ago(40)}, 'started')`
   const [line, ...more] = await entries()
   expect(more).toEqual([])
-  expect(line?.words).toBe('The cure of the merge line of app is built next: Faster votes, and 2 more cures.')
+  expect(line?.words).toBe('The cure of waiting to land in app is built next: Faster votes, and 2 more cures.')
   expect(line?.back).toEqual({ kind: 'undo_next', issues: ['issue_1', 'issue_2'] })
 })
 

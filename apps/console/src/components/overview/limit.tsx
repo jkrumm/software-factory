@@ -1,4 +1,4 @@
-import { type BottleneckModel, type BottleneckUses, HIS_RULE_WORDS, limitNowWords } from '@software-factory/contract'
+import { type BottleneckModel, type BottleneckUses, limitNowWords } from '@software-factory/contract'
 import { ArrowCounterClockwiseIcon, ClockCountdownIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
@@ -109,11 +109,8 @@ function titleOf({ kind, words, hour }: BottleneckModel): string {
   if (kind === 'idle') return 'Nothing holds it back. It has no work.'
   if (kind === 'unknown') return 'Not known'
   if (kind === 'other') return hour ? 'No single limit was in the way' : 'No single limit is in the way'
-  // a count of one and his rule are a singular subject: "1 place for Argo holds it back"
-  const singular = words.startsWith(HIS_RULE_WORDS) || words.startsWith('1 place ')
-  const plural = !singular && (kind === 'places' || kind === 'ci' || kind === 'accounts')
-  if (hour) return `${capital(words)} ${plural ? 'were' : 'was'} in the way`
-  return `${capital(words)} ${plural ? 'hold' : 'holds'} it back`
+  // a cause is no subject of a sentence ("Starts held back holds it back"), so it is named after the fact
+  return hour ? `Was held back by ${words}` : `Held back by ${words}`
 }
 
 /** The figures behind the answer, and what a person corrected in it. */

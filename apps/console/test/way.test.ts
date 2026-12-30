@@ -79,14 +79,14 @@ describe('wayOf', () => {
     )
     const ringed = way?.pieces.filter((p) => p.mark === 'warn').map((p) => [p.lane, p.fill, p.from.toISOString()])
     expect(ringed).toEqual([
-      ['Merge line', 'wait', at(12)],
+      ['Waiting to land', 'wait', at(12)],
       ['Checks at GitHub', 'failed', at(30)],
-      ['Merge line', 'wait', at(45)],
+      ['Waiting to land', 'wait', at(45)],
       ['Checks', 'wait', at(50)],
     ])
     expect(way?.cards.map((c) => c.seconds)).toEqual([660, 360, 240])
     // the cut adds nothing to the lane
-    expect(way?.sums['Merge line']).toBe(20 * 60 + 60 + 4 * 60)
+    expect(way?.sums['Waiting to land']).toBe(20 * 60 + 60 + 4 * 60)
   })
 
   test('two attempts share one clock', () => {
@@ -161,8 +161,8 @@ test('the phone bar keeps the lost and failed time of a lane apart, and slivers 
     }),
   )
   expect(way && barOf(way).map((p) => [p.lane, p.fill, p.mark, p.to - p.from])).toEqual([
-    ['Merge line', 'wait', null, 84],
-    ['Merge line', 'wait', 'warn', 516],
+    ['Waiting to land', 'wait', null, 84],
+    ['Waiting to land', 'wait', 'warn', 516],
     ['Checks at GitHub', 'failed', null, 600],
   ])
   expect(way?.pieces.map(labelOf)).toEqual(['8:36', null, null, '10:00'])

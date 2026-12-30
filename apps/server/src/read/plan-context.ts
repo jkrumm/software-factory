@@ -1,5 +1,5 @@
 import {
-  HOST_WAIT_WORD,
+  HOST_WAIT_WORDS,
   PLAN_CONTEXT_BYTES,
   PLAN_CONTEXT_CLOSE_DAYS,
   PLAN_CONTEXT_DAYS,
@@ -344,7 +344,10 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
 
   // -- the queue: the Issues the host holds back, by repo, and the closes of the week ----------------------------------
   const onHost = chain.nodes.flatMap((node) =>
-    node.kind === 'issue' && node.state !== 'closed' && node.repo !== null && node.stands?.reason === HOST_WAIT_WORD
+    node.kind === 'issue' &&
+    node.state !== 'closed' &&
+    node.repo !== null &&
+    HOST_WAIT_WORDS.has(node.stands?.reason ?? '')
       ? [node.repo]
       : [],
   )

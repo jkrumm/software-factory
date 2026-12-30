@@ -104,7 +104,7 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
   const stays = card(page, 'Still on the mini')
   await expect(stays).toContainText('Needs something only the mini has')
   await page.getByRole('button', { name: /^Largest steps of each/ }).click()
-  await expect(page.getByText('argo e2e')).toBeVisible()
+  await expect(page.getByText('argo browser tests')).toBeVisible()
   await controls(page).getByRole('button', { name: '7 days', exact: true }).click()
   await expect(shares).toContainText('the mini did 72 % of the test work')
   await expect(card(page, 'Who does the work')).toContainText('CPU, red runs: 7 days')

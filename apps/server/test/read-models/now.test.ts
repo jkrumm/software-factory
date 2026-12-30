@@ -296,7 +296,7 @@ test('a stretch: its counts are the buckets inside it, its rows add up, and its 
   expect(model.buckets).toEqual(day.buckets)
   expect(model.stretch).toEqual({ from: from.toISOString(), to: to.toISOString(), broke: [] })
   expect(model.head.kind).toBe('stretch')
-  expect(model.head.title).toMatch(/to \d\d:\d\d: \d+ shipped, limited by the mini's processor$/)
+  expect(model.head.title).toMatch(/to \d\d:\d\d: \d+ shipped, limited by host load$/)
 })
 
 test('GET /v1/now refuses half a stretch and one that begins after it ends', async () => {

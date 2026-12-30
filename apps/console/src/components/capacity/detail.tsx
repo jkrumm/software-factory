@@ -1,5 +1,11 @@
 import { Loading } from '@/components/loading'
-import { type CapacityLoopModel, limitName, type ThroughputModel, whenWords } from '@software-factory/contract'
+import {
+  type CapacityLoopModel,
+  checkName,
+  limitName,
+  type ThroughputModel,
+  whenWords,
+} from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
 import { EmptyState, Facts, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
@@ -486,7 +492,7 @@ function RemoteSteps({ model }: { model: Model }) {
         label="Remote steps"
         columns={REMOTE_STEP_COLUMNS}
         rows={steps.map((r) => ({
-          step: r.step,
+          step: checkName(r.step),
           away: r.vpsRuns,
           mini: r.miniRuns,
           placed: String(r.placed.vps),

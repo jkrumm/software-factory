@@ -90,10 +90,10 @@ const withWork = (model: FlowModel): FlowModel => ({
 
 test('the reason line: wait reason, queue message only when present; a closed card carries the outcome as its state', () => {
   const cards = cardsOf(data)
-  expect(cards.inWork[0]?.reason).toBe('On you')
+  expect(cards.inWork[0]?.reason).toBe('Waits for you')
   expect(cards.notStarted.map((card) => card.reason).sort()).toEqual([
-    'Cannot run here',
-    'The accounts',
+    'Being filed',
+    'Next in line',
     'waits for another change',
   ])
   expect(cards.closed[0]).toMatchObject({ reason: null, state: 'healed', since: SINCE })
@@ -149,7 +149,7 @@ test('the sidebar counts open Issues by the three counts, never a closed one', (
   // harbor has only a closed Issue: no entry, so its row shows no figure; argo's settling Issue is not started, as is its chained one
   const argo = openSplits(data, 'repo').argo
   expect(argo).toMatchObject({ running: 0, inWork: 0, notStarted: 2, checking: 0 })
-  expect(argo?.reasons).toMatchObject({ 'on another Issue': 1, 'cannot run here': 1 })
+  expect(argo?.reasons).toMatchObject({ 'waits for a change': 1, 'being filed': 1 })
   expect(openSplits(data, 'repo').chat).toMatchObject({ inWork: 1, notStarted: 1 })
   expect(openSplits(data, 'repo').harbor).toBeUndefined()
   expect(openSplits(data, 'origin').github).toMatchObject({ inWork: 1 })
@@ -165,7 +165,7 @@ test('Checking is its own word; the sidebar and the cards count alike', () => {
   expect(model.work).toMatchObject({ running: 2, inWork: 3, notStarted: 3, checking: 1 })
   expect(openSplits(model, 'repo').argo).toMatchObject({ running: 1, inWork: 1, notStarted: 2, checking: 1 })
   // running is In work's own share, never one of its reasons
-  expect(reasonsOf(model).inWork).toEqual([{ word: 'on you', count: 1 }])
+  expect(reasonsOf(model).inWork).toEqual([{ word: 'waits for you', count: 1 }])
   const splits = Object.values(openSplits(model, 'repo'))
   expect(splits.reduce((n, split) => n + split.running, 0)).toBe(model.work.running)
   expect(splits.reduce((n, split) => n + split.checking, 0)).toBe(model.work.checking)

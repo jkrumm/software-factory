@@ -9,9 +9,10 @@ import {
   OTHER_WORK,
   type QueueListEntry,
   type QueueListModel,
-  WAIT_CAUSE_KINDS,
-  WAIT_CAUSE_WORDS,
-  type WaitCauseKind,
+  CAUSE_NAMES,
+  type CauseKey,
+  causeKeyOf,
+  STORED_QUEUE_KINDS,
 } from '@software-factory/contract'
 import { ageShort } from './age.ts'
 import { numberOf } from './flow.ts'
@@ -41,16 +42,13 @@ export const STATION_LABELS: Record<Station, string> = {
   aside: capital(NOW_WORDS.setAside.word),
 }
 
-export const CAUSES = ['can_start', ...WAIT_CAUSE_KINDS] as const
-export type Cause = (typeof CAUSES)[number]
+export type Cause = 'can_start' | CauseKey
+export const CAUSES: readonly Cause[] = [
+  'can_start',
+  ...new Set((['settling', ...STORED_QUEUE_KINDS] as const).map((kind) => causeKeyOf(kind))),
+]
 
-export const CAUSE_LABELS: Record<Cause, string> = {
-  can_start: STATION_LABELS.can_start,
-  ...(Object.fromEntries(WAIT_CAUSE_KINDS.map((kind) => [kind, capital(WAIT_CAUSE_WORDS[kind])])) as Record<
-    WaitCauseKind,
-    string
-  >),
-}
+export const CAUSE_LABELS: Record<Cause, string> = { can_start: STATION_LABELS.can_start, ...CAUSE_NAMES }
 
 export interface WorkItem {
   id: string
@@ -113,7 +111,7 @@ function afterOf(entry: QueueListEntry, now: number): WorkItem['after'] {
 }
 
 function queueItem(entry: QueueListEntry, line: readonly QueueListEntry[], now: number): Row {
-  const { canStart, waitCause } = entry
+  const { canStart } = entry
   return {
     ...base,
     id: entry.issue,
@@ -121,7 +119,8 @@ function queueItem(entry: QueueListEntry, line: readonly QueueListEntry[], now: 
     title: entry.short,
     product: entry.product,
     station: canStart ? 'can_start' : 'cannot',
-    cause: canStart ? 'can_start' : waitCause.kind,
+    // the cause of its first reason, as the belt counts it
+    cause: canStart ? 'can_start' : causeKeyOf(entry.reasons[0]?.kind),
     detail: entry.next ? capital(nextWords(entry, line)) : canStart ? '' : capital(endsWords(entry, now)),
     // ages only: a dated "since" reserves its width in every row of the list
     value: minutes(entry.since, now),

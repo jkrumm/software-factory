@@ -26,7 +26,7 @@ test('--check fails after a hand edit inside the markers, and names the file', (
 
 test('a table that moved (a word changed in the block) is stale, an edit outside the markers is not', () => {
   const text = textOf(mod.path)
-  expect(problemOf(text.replace("'the host'", "'a host'"), mod)).toContain('not the reason table')
+  expect(problemOf(text.replace("'host load'", "'a host'"), mod)).toContain('not the reason table')
   expect(problemOf(`${text}// a line after the block\n`, mod)).toBeNull()
 })
 
@@ -38,7 +38,9 @@ test('a missing marker is a problem, not a silent pass', () => {
 test('the mod block holds every stored kind with its count and word', () => {
   const block = renderModBlock()
   for (const [kind, row] of Object.entries(REASONS)) {
-    expect(block).toContain(`  ${kind}: ['${row.count}', '${row.word}'],`)
+    expect(block).toContain(
+      `  ${kind}: ['${row.count}', ${row.word.includes("'") ? JSON.stringify(row.word) : `'${row.word}'`}],`,
+    )
   }
   // the owner's pause is no wait for him, in the mod's table as in the Console's
   expect(block).toContain("paused: ['inWork', 'paused by you']")
@@ -47,9 +49,9 @@ test('the mod block holds every stored kind with its count and word', () => {
 
 test('the skill block says each reason word once per count, with its stored kinds', () => {
   const block = renderSkillBlock()
-  expect(block).toContain('| on you | `decision`, `review`, `errand` | you |')
-  expect(block).toContain('| the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |')
-  expect(block).toContain('| the accounts | `window`, no queue reason, `cap` (history) | the machine or the clock |')
+  expect(block).toContain('| waits for you | `decision`, `review`, `errand` | you |')
+  expect(block).toContain('| host load | `load` | the machine |')
+  expect(block).toContain('| subscriptions | `window`, `cap` (history) | the machine or the clock |')
   expect(block).not.toMatch(/Ready|Held/)
 })
 

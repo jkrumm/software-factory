@@ -20,7 +20,7 @@ export interface Present {
 
 const STATION_WORD: Partial<Record<NonNullable<Station>['kind'], string>> = {
   ci: 'waits for CI',
-  merge_line: 'waits in the merge line',
+  merge_line: 'waits to land',
   merge_window: 'holds the merge window',
   slot_wait: 'waits for a test slot',
   owner: 'waits for you',

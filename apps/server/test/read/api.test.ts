@@ -127,7 +127,10 @@ describe('as the owner', () => {
     })
     expect(card.summary).toBe('Running: a lead is on it.')
     expect(card.stands).toEqual({ count: 'inWork', reason: 'running' })
-    expect(body.issues.find((c: { id: number }) => c.id === 2).stands).toEqual({ count: 'inWork', reason: 'on you' })
+    expect(body.issues.find((c: { id: number }) => c.id === 2).stands).toEqual({
+      count: 'inWork',
+      reason: 'waits for you',
+    })
     expect(card.insights).toMatchObject({ attempts: 1, partial: true })
     expect(typeof card.updatedAt).toBe('string')
     // titles show no id as display text
@@ -280,7 +283,7 @@ describe('as the owner', () => {
           checking: 0,
           notStarted: 0,
           inWork: 2,
-          reasons: { running: 1, 'on you': 1 },
+          reasons: { running: 1, 'waits for you': 1 },
         },
         // the Errand, and the Decision whose default runs down its wait
         yours: 2,

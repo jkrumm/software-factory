@@ -130,7 +130,7 @@ function Causes({ split, causes }: { split: string | null; causes: Station['caus
         </Link>
       )}
       {causes.map((cause) => (
-        <Link key={cause.kind} {...workAt('cannot', undefined, cause.waits)} className={CAUSE}>
+        <Link key={cause.kind} {...workAt('cannot', undefined, cause.filter)} className={CAUSE}>
           {cause.count} {cause.words}
         </Link>
       ))}

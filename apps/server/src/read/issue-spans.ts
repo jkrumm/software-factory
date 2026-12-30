@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { SPAN_KINDS, type IssueSpans, type Span, type SpanKind } from '@software-factory/contract'
+import { checkName, SPAN_KINDS, type IssueSpans, type Span, type SpanKind } from '@software-factory/contract'
 import type { LostFacts, LostRun, LostSpan } from '../domains/improve/lost.ts'
 import type { MergeStanding } from '../domains/improve/ports.ts'
 import { conclusionVerdict } from '../kernel/checks.ts'
@@ -489,11 +489,11 @@ export function stationOf(
   const owner = state === 'waiting' ? running('owner') : undefined
   if (owner) return at('owner', owner.from, `the Issue waits: ${wait}`)
   const held = running('merge_window', 'merge line')
-  if (held) return at('merge_window', held.from, 'the live merge line: its call holds the window')
+  if (held) return at('merge_window', held.from, 'its call holds the merge window')
   const lined = running('merge_line', 'merge line')
-  if (lined) return at('merge_line', lined.from, 'the live merge line: its call waits in it')
+  if (lined) return at('merge_line', lined.from, 'its call waits to land')
   const step = running('check') ?? running('slot_wait')
-  if (step) return at(step.kind, step.from, `the test slot of ${step.name}`)
+  if (step) return at(step.kind, step.from, `the test slot of ${checkName(step.name ?? 'checks')}`)
   const landing = running('ci', 'merge line')
   if (landing) return at('ci', landing.from, 'the live land: its call waits for CI')
   const review = state === 'waiting' ? running('external') : undefined

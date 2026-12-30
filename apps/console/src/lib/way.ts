@@ -1,6 +1,6 @@
 import type { IssueSpans, SpanKind } from '@software-factory/contract'
 import { format } from './format.ts'
-import { STATE_LABELS } from '@software-factory/contract'
+import { CAUSE_NAMES, checkName, STATE_LABELS } from '@software-factory/contract'
 
 /**
  * The model of "Its way" (`GET /v1/issues/:id/spans`): one lane per kind that occurs on one clock, the stretches that were
@@ -13,7 +13,7 @@ const LANES = [
   'Agent',
   'Review',
   'Checks',
-  'Merge line',
+  CAUSE_NAMES.landing,
   'Checks at GitHub',
   'Going live',
   STATE_LABELS.proving,
@@ -28,8 +28,8 @@ const LANE_OF: Record<SpanKind, Lane> = {
   external: 'Review',
   check: 'Checks',
   slot_wait: 'Checks',
-  merge_line: 'Merge line',
-  merge_window: 'Merge line',
+  merge_line: CAUSE_NAMES.landing,
+  merge_window: CAUSE_NAMES.landing,
   ci: 'Checks at GitHub',
   live: 'Going live',
   watch: STATE_LABELS.proving,
@@ -42,7 +42,7 @@ const FLOW: readonly Lane[] = [
   'Checks',
   'Review',
   'Checks at GitHub',
-  'Merge line',
+  CAUSE_NAMES.landing,
   'Going live',
   STATE_LABELS.proving,
 ]
@@ -52,7 +52,7 @@ const USUAL_KINDS: Partial<Record<Lane, readonly SpanKind[]>> = {
   Agent: ['agent'],
   Review: ['review'],
   Checks: ['check'],
-  'Merge line': ['merge_line', 'merge_window'],
+  [CAUSE_NAMES.landing]: ['merge_line', 'merge_window'],
   'Checks at GitHub': ['ci'],
   'Going live': ['live'],
 }
@@ -108,7 +108,7 @@ const UNKNOWN_WORDS: Record<SpanKind, string> = {
   check: 'when the checks ran',
   slot_wait: 'when it waited for a test slot',
   ci: 'every run of the checks at GitHub',
-  merge_line: 'where it stood in the merge line',
+  merge_line: 'where it waited to land',
   merge_window: 'when it had the merge window',
   live: 'when it went live',
   watch: 'how it was proven',
@@ -129,9 +129,9 @@ function fillOf(kind: SpanKind, why: string | null): Fill {
 
 /** Which lanes a lost cause is looked for in, the likeliest first. */
 const CAUSE_LANES: Record<IssueSpans['lost'][number]['cause'], readonly Lane[]> = {
-  same_red: ['Checks at GitHub', 'Checks', 'Merge line'],
-  known_red: ['Merge line', 'Checks at GitHub'],
-  no_answer: ['Merge line', 'Checks at GitHub'],
+  same_red: ['Checks at GitHub', 'Checks', CAUSE_NAMES.landing],
+  known_red: [CAUSE_NAMES.landing, 'Checks at GitHub'],
+  no_answer: [CAUSE_NAMES.landing, 'Checks at GitHub'],
   beside_free: ['Checks'],
 }
 
@@ -153,7 +153,7 @@ function ring(pieces: Piece[], lost: IssueSpans['lost'][number], index: number):
   if (!best || overlap(best, from, to) * 2 < to - from) {
     pieces.push({
       id: `lost-${index}`,
-      lane: lanes[0] ?? 'Merge line',
+      lane: lanes[0] ?? CAUSE_NAMES.landing,
       from: new Date(from),
       to: new Date(to),
       fill: 'wait',
@@ -223,7 +223,7 @@ export function wayOf(spans: IssueSpans): Way | null {
       mark: null,
       kind: span.kind,
       why: span.why,
-      name: span.name,
+      name: span.name === null ? null : checkName(span.name),
       machine: span.machine,
       lost: null,
     })),

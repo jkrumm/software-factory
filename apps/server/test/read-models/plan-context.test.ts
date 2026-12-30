@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import {
-  HOST_WAIT_WORD,
+  HOST_WAIT_WORDS,
   PLAN_CONTEXT_BYTES,
   PLAN_CONTEXT_ROWS,
   PlanContext,
@@ -672,7 +672,7 @@ describe('the queue', () => {
     short: id,
     state: 'queued',
     planned: null,
-    stands: { count: 'notStarted', reason: HOST_WAIT_WORD },
+    stands: { count: 'notStarted', reason: [...HOST_WAIT_WORDS][0] ?? '' },
     issueKind: 'feature',
     since: ago(5).toISOString(),
     waitReason: null,

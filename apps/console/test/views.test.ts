@@ -64,7 +64,7 @@ describe('an old address', () => {
       search: { station: 'can_start,cannot', cause: 'date' },
     })
     // a reason the one list has no filter for is dropped
-    expect(leadsTo('/work/queued', { reason: 'memory' })).toEqual({
+    expect(leadsTo('/work/queued', { reason: 'nonsense' })).toEqual({
       to: '/work',
       search: { station: 'can_start,cannot' },
     })

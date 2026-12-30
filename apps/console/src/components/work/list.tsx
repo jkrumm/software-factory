@@ -48,7 +48,18 @@ const TEXT_LINK =
 
 /** A run of rows longer than this starts folded, so the causes stay on one screen. */
 const RUN_OPEN = 6
-const PLACE_CAUSES: ReadonlySet<string> = new Set(['agents_at_once', 'room'])
+/** The causes the Limits page says more about. */
+const PLACE_CAUSES: ReadonlySet<string> = new Set([
+  'places',
+  'subscriptions',
+  'starts',
+  'load',
+  'memory',
+  'disk',
+  'boot',
+  'test_place',
+  'finalizing',
+])
 /** The stations of the list, in its order; what cannot start yet stands beside it, and Asks you is a filter only. */
 const LIST = STATIONS.filter((station) => station !== 'cannot' && station !== 'asks')
 
