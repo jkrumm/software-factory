@@ -218,6 +218,19 @@ describe("the drill's scratch project", () => {
     for (const issue of held) expect(result.queue.find((e) => e.issue === issue)?.reason?.kind).toBe('tests')
   })
 
+  test('a lead that tests on the mini starts while the only other one tests elsewhere, at a count of one', async () => {
+    world.accounts.rows = [account('a'), account('b')]
+    await aim(5)
+    await world.queued({ repo: 'app' })
+    expect(value(await admissionPass(world.deps)).admitted).toHaveLength(1)
+    nextSample()
+    await aim(1)
+    const home = await world.queued({ repo: 'solo' })
+    const calm = roomElsewhere()
+    const result = value(await admissionPass({ ...world.deps, ...calm }))
+    expect(result.admitted.map((a) => [a.issue, a.beside])).toEqual([[home, undefined]])
+  })
+
   test('the load tripwire and the memory reading still keep it out', async () => {
     const { scratch } = await setUp()
     const loaded = value(await admissionPass(longLine({ limits: { ...world.deps.limits, loadCeiling: 0.5 } })))

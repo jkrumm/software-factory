@@ -141,6 +141,15 @@ describe('a lead whose tests run on another host', () => {
     expect(verdict({ beside, leadAim: { target: 14, running: 15, woken: 1 } }).admit).toBe(false)
   })
 
+  test('is not counted against a lead that tests on the mini, so that one still starts above the aim', () => {
+    expect(verdict({ leadAim: { target: 14, running: 17, away: 9 } }).admit).toBe(true)
+    const full = verdict({ leadAim: { target: 14, running: 18, away: 9 } })
+    if (full.admit) throw new Error('expected a refusal')
+    expect(full.refusal.message).toContain('4 of them not counted as their tests run elsewhere')
+    expect(verdict({ leadAim: { target: 14, running: 17, away: 0 } }).admit).toBe(false)
+    expect(verdict({ leadAim: { target: 14, running: 15, away: 9, woken: 1 } }).admit).toBe(false)
+  })
+
   test('is held by the memory reading and a tripped load as any other', () => {
     const memory = { swapoutMbPer300s: 4000, swapUsedPct: 3.5 }
     expect(verdict({ beside, memory }).admit).toBe(false)

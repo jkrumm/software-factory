@@ -5,6 +5,7 @@ import { syncProjects } from '../../src/app/planning-sync.ts'
 import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
 import type { SlotRow } from '../../src/domains/capacity/slots.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
+import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
@@ -151,6 +152,33 @@ describe('a resting lead and the lead aim', () => {
     // the first lead is one of app's two
     await turn(await sixLeads(), 'turn_ended', 120_000)
     expect(await newIssue('app')).toBe('claim')
+  })
+
+  test('a resting lead whose tests run elsewhere is not counted out twice', async () => {
+    // app's two leads run away and one of them rests: five are counted, one of them away
+    await turn(await sixLeads(), 'turn_ended', 120_000)
+    await aim(4)
+    const reading = { at: world.clock.now(), cores: 16, load1: 1, ramMib: 32_768, availableMib: 20_000 }
+    const elsewhere: Partial<typeof world.deps> = {
+      runsAway: async (_store, probed) => ({
+        shares: new Map([['/src/app', 0.7]]),
+        hosts: probed.map((host) => ({ ...host, holding: 0, pressure: pressureThreshold(null) })),
+      }),
+      stepHosts: () => [
+        {
+          name: 'vps',
+          projects: ['app'],
+          answer: {
+            reading: { ...reading, diskSizeBytes: 100, diskUsedBytes: 10, memoryPressure: 0, ioPressure: 0 },
+          },
+        },
+      ],
+    }
+    expect(await newIssue('listed', elsewhere)).toBe('aim')
+    await aim(5)
+    // one more on the aim and the same Issue starts: the refusal above was the count's
+    await aim(5)
+    expect(value(await admissionPass({ ...world.deps, ...elsewhere })).admitted).toHaveLength(1)
   })
 
   test('the minute pass of the aim stores the same count', async () => {
