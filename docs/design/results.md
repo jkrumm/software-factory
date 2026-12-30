@@ -9,7 +9,7 @@ Plan row `cl-results`; drawing: scene "results" of the clear direction (`clear.m
 - **Row:** one shipped change. **Measures:** its count, which adds. **Dimensions:** who sees it, product. **Time:** Day, 7 days,
   14 days, or an hour or stretch of the clock. **Reference:** all changes of the window. **Relationship:** part to whole, then a list.
 - **Surface:** head; the bar "Who can see it" (picture, legend and filter; "N dropped" beside it), over 7 and 14 days as one
-  stacked bar a day; "Look at" (`look.md`); the rows by day, with "seen by" only where it says more than the filter; beside
+  stacked bar a day; "Look at" (`look.md`); the rows by day (30, then "Show more"), with "seen by" only where it says more than the filter; beside
   them what is worth an act, what came of his decisions, where it came from, and behind one tap each where the work went
   and what the helpers moved.
 - **Filters:** Product, Seen by and the window in the tool row, a search over titles; all in the address. A product, a stretch

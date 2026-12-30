@@ -1,6 +1,7 @@
 import type { ShippedLine, ShippedModel, ShipSplitModel } from '@software-factory/contract'
 import { ArrowsOutLineHorizontalIcon, CaretRightIcon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { BarList, RowList, type RowListProps } from 'basalt-ui/cards'
@@ -65,6 +66,8 @@ const COLORS = [
 const WINDOW_DAYS: Partial<Record<ResultWindow, number>> = { '7d': 7, '14d': 14 }
 const WINDOW_LABELS: Record<ResultWindow, string> = { '24h': 'Day', '7d': '7 days', '14d': '14 days', '30d': '30 days' }
 const FROM_DAYS = 7
+/** The rows a list opens with: what a screen or two holds; "Show more" gives the rest. */
+const FIRST_ROWS = 30
 
 const dayAndTime = (at: string) => `${format.date(new Date(at), 'day', { weekday: 'short' })}, ${hhmm(new Date(at))}`
 
@@ -90,21 +93,41 @@ function rowOf(line: ShippedLine, dropped: boolean, who: string): Row {
 }
 
 /** The rows by day; the column of who can see a change is filled only where it says something the filter does not. */
-function Rows({ lines, seenBy, label }: { lines: readonly ShippedLine[]; seenBy: SeenFilter | ''; label: string }) {
+function Rows({
+  lines,
+  seenBy,
+  label,
+  first,
+}: {
+  lines: readonly ShippedLine[]
+  seenBy: SeenFilter | ''
+  label: string
+  /** draw only this many rows; a day's head still counts all of its own */
+  first: number
+}) {
   const now = useNow(60_000)
   const who = (line: ShippedLine): string => {
     const word = line.seenBy ?? 'notSaid'
     if (seenBy === 'dropped' || seenBy === word) return ''
     return seenBy === 'person' && word === 'him' ? '' : SEEN_PART_WORDS[word]
   }
-  const groups = daysOf(lines, now, (at) => format.date(at, 'day', { weekday: 'short' })).map((day) => ({
-    key: day.key,
-    label: day.label,
-    items: day.lines.map((line) => rowOf(line, seenBy === 'dropped', who(line))),
-  }))
+  const drawn = new Set(lines.slice(0, first).map((line) => line.issue))
+  const groups = daysOf(lines, now, (at) => format.date(at, 'day', { weekday: 'short' })).flatMap((day) => {
+    const shown = day.lines.filter((line) => drawn.has(line.issue))
+    return shown.length === 0
+      ? []
+      : [
+          {
+            key: day.key,
+            label: day.label,
+            count: day.lines.length,
+            items: shown.map((line) => rowOf(line, seenBy === 'dropped', who(line))),
+          },
+        ]
+  })
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {lines.some((line) => who(line) !== '') ? (
+      {lines.slice(0, first).some((line) => who(line) !== '') ? (
         // the column's head, over the 104 px the list keeps for it
         <p aria-hidden className="hidden justify-end pr-24 text-xs text-muted-foreground @regular:flex">
           <span className="w-26">seen by</span>
@@ -245,6 +268,7 @@ export function CameOutPage() {
   const [to] = useControl(shippedFilters.field.to)
   const [product] = useControl(shippedFilters.field.product)
   const [seenBy] = useControl(shippedFilters.field.seenBy)
+  const [opened, setOpened] = useState('')
   const [q] = useControl(shippedFilters.field.q)
   const ask = { window, from, to, product, seenBy, q }
   const { feed, reading, note } = useCameOutReading(ask)
@@ -300,6 +324,9 @@ export function CameOutPage() {
   }
   const lines = feed.data?.pages.flatMap((page) => page.lines) ?? []
   const days = stretch || product ? undefined : WINDOW_DAYS[asked]
+  // a list opened in full stays open until it is another list
+  const rowsKey = JSON.stringify({ ...search, seenBy })
+  const cut = opened !== rowsKey && lines.length > FIRST_ROWS
 
   return (
     <Page>
@@ -382,14 +409,14 @@ export function CameOutPage() {
                         }
                       />
                     ) : (
-                      <Rows lines={lines} seenBy={listed} label={title} />
+                      <Rows lines={lines} seenBy={listed} label={title} first={cut ? FIRST_ROWS : lines.length} />
                     )}
-                    {feed.hasNextPage ? (
+                    {cut || feed.hasNextPage ? (
                       <Button
                         size="sm"
                         variant="ghost"
                         loading={feed.isFetchingNextPage}
-                        onClick={() => void feed.fetchNextPage()}
+                        onClick={() => (cut ? setOpened(rowsKey) : void feed.fetchNextPage())}
                       >
                         Show more
                       </Button>
