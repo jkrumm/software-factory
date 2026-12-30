@@ -454,7 +454,7 @@ factory plan check docs/plan.yaml
 
 reads the file offline (no server, no token) and prints every problem with its line and column
 (`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data, and `--home <plan.yaml>` lets a fragment (a file of rows with no other plan around it) name the keys of the plan it joins in its `after`, without holding those rows. It
-applies the same schema the server does. Where the checkout has a `scripts/public-scan.ts` (a public repo's scan for host
+applies the same schema the server does; a plan with an outcome and open rows but no step that measures it (a row of the `read` template, one with `measures`, or a key ending in `-walk` or `-read`) gets a warning, which never changes the exit code. Where the checkout has a `scripts/public-scan.ts` (a public repo's scan for host
 names, home paths and the like), a check of a file or folder also runs it over every plan file, tracked or not, and prints its lines
 on stderr as `public scan: <file>:<line>: ...` (with `--format json` they are the `notices` of the answer, and stderr stays empty). Fix them before the push: a plan commit may reach the default branch with
 no CI run before it. They never change the exit code.

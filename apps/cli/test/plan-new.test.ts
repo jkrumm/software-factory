@@ -121,7 +121,8 @@ describe('factory plan new', () => {
     expect(two.out).toContain('outcome is one sentence')
     const whole = await check('name: Demo\nabout: [software-factory]\noutcome: It runs.\n')
     expect(whole.code).toBe(0)
-    expect(whole.out).not.toContain('plan.md')
+    expect(whole.out).not.toContain('has no name, about or outcome')
+    expect(whole.out).toContain('warning: no step measures the outcome')
   })
 
   test('plan check asks a later plan for name, about and outcome without any row, and checks its after', async () => {

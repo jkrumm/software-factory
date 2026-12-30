@@ -865,11 +865,12 @@ describe('factory plan check on a folder', () => {
     }
     const fromRoot = await counts(plan)
     expect(fromRoot).toMatchObject({ rows: 1, done: 1 })
-    expect(fromRoot.warnings).toHaveLength(1)
+    expect(fromRoot.warnings).toHaveLength(2)
+    expect(fromRoot.warnings.some((w) => w.includes('no step measures the outcome'))).toBe(true)
     for (const cwd of [plan, join(plan, 'done')]) {
       const inside = await counts('.', cwd)
       expect(inside).toMatchObject({ rows: fromRoot.rows, done: fromRoot.done })
-      expect(inside.warnings).toHaveLength(1)
+      expect(inside.warnings).toHaveLength(2)
       expect(inside.warnings[0]).toContain('names unknown key ghost')
     }
   })
@@ -942,6 +943,89 @@ describe('factory plan check on a folder', () => {
     const bare = await cli(['plan', 'check'], {}, root)
     expect(bare.out).toContain('ok: docs/plan.yaml, 1 rows')
     expect(bare.out).toContain('ok: docs/plan, 2 rows, 1 done')
+  })
+})
+
+describe('factory plan check on a folder: the outcome is measured by a step', () => {
+  const rowFile = (extra: string[] = []) =>
+    [
+      'title: A row',
+      ...extra,
+      'facts:',
+      '  why: because',
+      '  what: src/a.ts',
+      '  acceptance: ok',
+      '  not: nothing',
+      '',
+    ].join('\n')
+  const planMd = (extra: string[] = []) =>
+    ['---', 'product: p', 'title: t', 'name: n', 'about: [p]', 'outcome: o', ...extra, '---', 'body', ''].join('\n')
+
+  async function folderOf(name: string, files: Record<string, string>) {
+    const root = join(dir, name)
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(dirname(join(root, path)), { recursive: true })
+      await writeFile(join(root, path), text)
+    }
+    return join(root, 'docs', 'plan')
+  }
+
+  const line = 'no step measures the outcome: add one with the template read'
+
+  test('a plan with an outcome and only build rows gives the line once, exit 0', async () => {
+    const folder = await folderOf('outcome-build', {
+      'docs/plan/one/plan.md': planMd(),
+      'docs/plan/one/one-a.yaml': rowFile(),
+      'docs/plan/one/one-b.yaml': rowFile(),
+    })
+    const result = await cli(['plan', 'check', folder])
+    expect(result.code).toBe(0)
+    expect(result.out.split(line)).toHaveLength(2)
+    expect(result.out).toContain(`${folder}/one/plan.md`)
+  })
+
+  test('a row of template read, one with measures, or a key ending in -walk or -read answers the line', async () => {
+    const byTemplate = await folderOf('outcome-template', {
+      'docs/plan/one/plan.md': planMd(),
+      'docs/plan/one/one-a.yaml': rowFile(['template: read@abcdef1']),
+    })
+    expect((await cli(['plan', 'check', byTemplate])).out).not.toContain(line)
+    const byMeasures = await folderOf('outcome-measures', {
+      'docs/plan/one/plan.md': planMd(),
+      'docs/plan/one/one-a.yaml': rowFile(['measures: the figure']),
+    })
+    expect((await cli(['plan', 'check', byMeasures])).out).not.toContain(line)
+    const byWalk = await folderOf('outcome-walk', {
+      'docs/plan/one/plan.md': planMd(),
+      'docs/plan/one/one-walk.yaml': rowFile(),
+    })
+    expect((await cli(['plan', 'check', byWalk])).out).not.toContain(line)
+    const byRead = await folderOf('outcome-read-key', {
+      'docs/plan/one/plan.md': planMd(),
+      'docs/plan/one/one-read.yaml': rowFile(),
+    })
+    expect((await cli(['plan', 'check', byRead])).out).not.toContain(line)
+  })
+
+  test('a done read row answers the line too, and a later plan or one without an open row is not asked', async () => {
+    const doneRead = await folderOf('outcome-done-read', {
+      'docs/plan/one/plan.md': planMd(),
+      'docs/plan/one/one-a.yaml': rowFile(),
+      'docs/plan/one/done/one-r.yaml': rowFile(['template: read@abcdef1', 'issue: 7', 'outcome: done']),
+    })
+    expect((await cli(['plan', 'check', doneRead])).out).not.toContain(line)
+    const later = await folderOf('outcome-later', {
+      'docs/plan/one/plan.md': planMd(['later: {}']),
+      'docs/plan/one/one-a.yaml': rowFile(),
+    })
+    expect((await cli(['plan', 'check', later])).out).not.toContain(line)
+    const onlyDone = await folderOf('outcome-only-done', {
+      'docs/plan/one/plan.md': planMd(),
+      'docs/plan/one/done/one-a.yaml': rowFile(['issue: 7', 'outcome: done']),
+    })
+    const result = await cli(['plan', 'check', onlyDone])
+    expect(result.code).toBe(0)
+    expect(result.out).not.toContain(line)
   })
 })
 

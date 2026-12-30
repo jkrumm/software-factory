@@ -3,6 +3,7 @@ import { basename, dirname, join, sep } from 'node:path'
 import { findCycle, largeSign, type PlanRow, YAML_OPTIONS } from '@software-factory/contract/plan'
 import {
   doneSchemaOf,
+  isReadRow,
   MISPLACED_ROW,
   ownerGateGaps,
   PlanMdFront,
@@ -173,6 +174,33 @@ function namingProblems(path: string, front: PlanMdFront, files: readonly string
   return problems
 }
 
+/** A step that reads the outcome back: a row of the `read` template, one that `measures`, or a key ending in `-walk` or `-read`. */
+const READ_KEY = /-(walk|read)$/
+
+/**
+ * A plan with an outcome and an open row, but no step that measures it (done rows count too). Advice only: a later plan, or
+ * one with no open row, is not asked, and the exit code is not changed.
+ */
+function outcomeProblems(
+  plans: ReadonlyMap<string, { file: string; front: PlanMdFront | null }>,
+  rows: readonly FolderRow[],
+): PlanProblem[] {
+  const problems: PlanProblem[] = []
+  for (const { file, front } of plans.values()) {
+    if (front?.outcome === undefined || front.later !== undefined) continue
+    const own = rows.filter((row) => row.file.startsWith(dirname(file) + sep))
+    if (!own.some((row) => !row.done)) continue
+    if (own.some((row) => isReadRow(row.row) || READ_KEY.test(row.key))) continue
+    problems.push({
+      file,
+      level: 'warning',
+      message: 'no step measures the outcome: add one with the template read',
+      at: ['outcome'],
+    })
+  }
+  return problems
+}
+
 /** What the `later.after` of the folder's plans names wrongly: the plan itself, a cycle, a plan that is not there. */
 function laterProblems(
   plans: ReadonlyMap<string, { file: string; front: PlanMdFront | null }>,
@@ -248,6 +276,7 @@ export async function checkFolder(input: {
       plan === null ? problems : [...problems, ...namingProblems(path, plan.front, [...files.keys()])],
     ),
     ...laterProblems(plans, project),
+    ...outcomeProblems(plans, folder.rows),
   ]
   const scope = target.plan === null ? '' : `${target.plan}${sep}`
   const place = (level: PlanProblem['level']) =>
