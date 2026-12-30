@@ -100,9 +100,9 @@ frame: they are the Figures page's and the Subscriptions page's.
   Documents, Setup); Work and Documents are the global parts over that product alone (`docs/design/product.md`).
 - **Header.** The page's path ("Limits / Subscriptions", "Products / Argo / a change's title"), a part a link to where it
   leads, the whole of it the window's title (`lib/path.ts`; a phone keeps the nearest part). At the right: the status (`components/header/status.tsx`,
-  `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`, `12:54, 6 min old`, `Offline since 12:58`, `Reconnecting`, the time
-  that of the oldest reading on the screen (the reads that poll and the room's own, as the server stamped them). On a phone
-  the dot alone while all is well, with its words when it is not; and "Beside a chat" as an icon (key `b`, not on a phone)
+  `lib/live-status.ts`): a dot, alone while all is well, at every width; a screen reader still hears its words (`Live 09:42`,
+  `Polling 09:42`). Late or offline the words stand beside it, `12:54, 6 min old`, `Offline since 12:58`, `Reconnecting`, the time
+  that of the oldest reading on the screen (the reads that poll and the room's own, as the server stamped them). And "Beside a chat" as an icon (key `b`, not on a phone)
   on every page a chat can hold. The status opens a menu: which way the screen is read and how
   old its oldest reading is, **Read again** (every query of the screen anew, the page stays, a failed read says so) and
   **Reload the Console** (newest version, stored snapshot and service worker cache left behind, reading position kept;

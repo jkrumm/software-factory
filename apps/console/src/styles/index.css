@@ -33,7 +33,7 @@
   --color-popover: var(--basalt-raised);
   --color-secondary: var(--basalt-canvas);
   --color-muted: var(--basalt-canvas);
-  --color-muted-foreground: var(--basalt-ink-faint);
+  --color-muted-foreground: var(--basalt-ink-muted);
   --color-accent: var(--basalt-hover);
   --color-destructive: var(--basalt-bad);
   --color-border: var(--basalt-hairline);

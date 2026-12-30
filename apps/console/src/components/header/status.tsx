@@ -1,6 +1,5 @@
 import { ArrowClockwiseIcon, ArrowsClockwiseIcon, DownloadSimpleIcon } from '@phosphor-icons/react'
 import { useFormat } from 'basalt-ui'
-import { useSizeClass } from 'basalt-ui/page'
 import { Menu, MenuContent, MenuGroup, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { statusVariants } from 'basalt-ui/ui/status'
 import { useState } from 'react'
@@ -22,11 +21,11 @@ export function HeaderStatus() {
   const format = useFormat()
   const waiting = useUpdatePhase() === 'stuck'
   const [pressed, setPressed] = useState(false)
-  // the header is chrome: a phone keeps the dot and the menu, and says in words what is not fine
-  const phone = useSizeClass() === 'compact'
   const status = liveStatus({ ...connection, readings }, (at) =>
     format.time(new Date(at), { hour: '2-digit', minute: '2-digit' }),
   )
+  // the header is chrome: while all is well it is the dot and the menu, and it says in words only what is not fine
+  const quiet = status.tone === 'good'
   // without a server a reload that drops the service worker would leave no page at all
   const unreachable = connection.offline || connection.restarting
   const load = () => {
@@ -40,13 +39,13 @@ export function HeaderStatus() {
         <MenuTrigger
           data-testid="live-status"
           aria-label={`${status.words}${waiting ? ', New version' : ''}. Status menu`}
-          className="inline-flex items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          className="inline-flex min-h-6 min-w-6 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11"
         >
           <span className={statusVariants({ tone: status.tone })}>
-            <span data-testid="live-words" className={phone && status.tone === 'good' ? 'sr-only' : undefined}>
+            <span data-testid="live-words" className={quiet ? 'sr-only' : undefined}>
               {status.words}
             </span>
-            {waiting ? <span data-testid="live-new-version"> · New version</span> : null}
+            {waiting ? <span data-testid="live-new-version">{quiet ? 'New version' : ' · New version'}</span> : null}
           </span>
         </MenuTrigger>
         <MenuContent align="end">

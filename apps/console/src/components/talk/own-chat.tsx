@@ -96,7 +96,7 @@ export function OwnChat({
   useEffect(() => release, [])
   return (
     <div
-      className="group flex min-w-0 flex-col items-start gap-1"
+      className="group flex min-w-0 flex-col gap-1"
       onPointerDown={(event) => {
         if (event.pointerType === 'touch') timer.current = setTimeout(() => setHeld(true), LONG_PRESS_MS)
       }}

@@ -25,7 +25,16 @@ const GUTTER = 32
 const seriesOf = ({ key, label }: (typeof LANES)[number]): Series<Point> =>
   key === 'shipped'
     ? { mark: 'bar', key, label, legend: false, color: SERIES.bar, y: (point) => point.shipped }
-    : { mark: 'line', key, label, legend: false, color: SERIES.quiet, format: mean, y: (point) => point[key] }
+    : {
+        mark: 'line',
+        curve: 'linear',
+        key,
+        label,
+        legend: false,
+        color: SERIES.quiet,
+        format: mean,
+        y: (point) => point[key],
+      }
 
 const read = (point: Point): string =>
   `${hhmm(+point.from)}: ${point.shipped} shipped, ${mean(point.atWork)} ${NOW_WORDS.atWork.word}, ${mean(point.queued)} ${NOW_WORDS.queued.word}`
