@@ -38,7 +38,13 @@ function world() {
       run: async (work) =>
         work({
           team: store,
-          capacity: { latestReadings: unread, leadAim: unread, claims: unread, restingLeads: unread },
+          capacity: {
+            latestReadings: unread,
+            leadAim: unread,
+            claims: unread,
+            restingLeads: unread,
+            claimedWorktrees: unread,
+          },
         }),
       inTransaction: () => false,
     },

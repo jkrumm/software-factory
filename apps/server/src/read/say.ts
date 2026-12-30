@@ -40,7 +40,7 @@ const stepWords = ({ work, name }: OpenStep): string => {
 /** What the agent's station is doing now: the running check or merge wait by name, else the agent's open step. */
 export function stationWords(
   station: AtWorkStation,
-  open: { kind: 'check' | 'slot_wait' | 'merge_line' | 'merge_window'; name: string | null } | null,
+  open: { kind: 'check' | 'slot_wait' | 'merge_line' | 'merge_window' | 'ci'; name: string | null } | null,
   step: OpenStep | null,
 ): string {
   if (station === 'checking') {
@@ -52,6 +52,7 @@ export function stationWords(
   if (station === 'going_live') return 'Going live'
   if (station === 'landing') {
     if (open?.kind === 'merge_window') return 'In the merge window'
+    if (open?.kind === 'ci') return 'Waiting for CI'
     return open?.kind === 'merge_line' ? 'In the merge line' : 'Waiting for CI and the merge'
   }
   if (step) return plain(stepWords(step), AT_WORK_SAY_MAX)

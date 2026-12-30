@@ -86,6 +86,7 @@ function world() {
             leadAim: async () => ({ target: 4, since: null }),
             claims: async () => Array.from({ length: facts.leads }, () => ({}) as never),
             restingLeads: async () => new Set(),
+            claimedWorktrees: async () => [],
           },
         }),
       inTransaction: () => false,

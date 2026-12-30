@@ -95,6 +95,8 @@ const ReadingRow = z.object({
   auth_marked: z.boolean(),
 })
 
+const WorktreeRow = z.object({ worktree_path: z.string() })
+
 const ClaimRow = z.object({
   issue_id: z.string(),
   repo: z.string(),
@@ -386,16 +388,28 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       })
     },
 
-    async restingLeads(now) {
+    async claimedWorktrees() {
+      const rows: unknown[] = await tx`
+        SELECT a.worktree_path FROM factory.capacity_claims c
+        JOIN factory.issues i ON i.id = c.issue_id AND i.state = 'working'
+        CROSS JOIN LATERAL (SELECT worktree_path FROM factory.lead_attempts
+          WHERE issue_id = c.issue_id ORDER BY attempt DESC LIMIT 1) a
+        WHERE a.worktree_path IS NOT NULL`
+      return rows.map((raw) => WorktreeRow.parse(raw).worktree_path)
+    },
+
+    async restingLeads(now, landing) {
       const before = new Date(now.getTime() - RESTING_AFTER_MS)
       const rows: unknown[] = await tx`
         SELECT c.issue_id FROM factory.capacity_claims c
         JOIN factory.issues i ON i.id = c.issue_id AND i.state = 'working'
         CROSS JOIN LATERAL (SELECT attempt, worktree_path FROM factory.lead_attempts
           WHERE issue_id = c.issue_id ORDER BY attempt DESC LIMIT 1) a
-        CROSS JOIN LATERAL (SELECT kind, at FROM factory.lead_hook_events
-          WHERE issue_id = c.issue_id AND attempt = a.attempt ORDER BY at DESC, seq DESC LIMIT 1) e
-        WHERE e.kind = 'turn_ended' AND e.at <= ${before} AND a.worktree_path IS NOT NULL
+        LEFT JOIN LATERAL (SELECT kind, at FROM factory.lead_hook_events
+          WHERE issue_id = c.issue_id AND attempt = a.attempt ORDER BY at DESC, seq DESC LIMIT 1) e ON true
+        WHERE a.worktree_path IS NOT NULL
+          AND ((e.kind = 'turn_ended' AND e.at <= ${before})
+            OR a.worktree_path IN (SELECT jsonb_array_elements_text(${JSON.stringify([...landing])}::text::jsonb)))
           AND NOT EXISTS (SELECT 1 FROM factory.capacity_slots s
             WHERE s.cwd = a.worktree_path OR starts_with(s.cwd, a.worktree_path || '/'))`
       return new Set(rows.map((raw) => idOf(IssueIdRow.parse(raw).issue_id)))

@@ -15,8 +15,8 @@ const NOW = new Date('2026-11-07T12:00:00Z')
 const ago = (minutes: number): Date => new Date(NOW.getTime() - minutes * 60_000)
 const productsFile = join(import.meta.dir, 'no-products.json')
 
-type Standing = { askedAt: Date | null; heldSince: Date | null; deployingSince: Date | null }
-const NONE: Standing = { askedAt: null, heldSince: null, deployingSince: null }
+type Standing = { askedAt: Date | null; heldSince: Date | null; deployingSince: Date | null; ciSince: Date | null }
+const NONE: Standing = { askedAt: null, heldSince: null, deployingSince: null, ciSince: null }
 const line = (of: Record<number, Partial<Standing>> = {}): MergeStandings => ({
   standings: (worktrees) =>
     Promise.resolve(
@@ -153,6 +153,15 @@ describe('at work', () => {
       issue_14: at('checking', 51),
       issue_15: at('landing', 45),
       issue_16: at('unknown', null),
+    })
+  })
+
+  test('a lead inside a land that waits for CI is landing, and says so', async () => {
+    const { agents } = await read(line({ 1: { ciSince: ago(12) } }))
+    expect(agents.find((a) => a.issue === 'issue_1')).toMatchObject({
+      station: 'landing',
+      since: ago(12).toISOString(),
+      say: { words: 'Waiting for CI' },
     })
   })
 

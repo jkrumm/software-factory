@@ -29,9 +29,11 @@ import { readCiCostFacts, readStepAndTestFacts } from '../../read/team-wake-fact
 import { readCureFacts } from '../../read/limit-cure.ts'
 import { readMovableWork } from '../../read/movable-work.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import type { MergeStandings } from '../../domains/improve/ports.ts'
 import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { MemberName } from '../../kernel/events.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import { landingWorktrees } from '../landing-leads.ts'
 import { openCures } from '../next-cure.ts'
 import { queueWake } from '../team-wakes.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -42,9 +44,11 @@ export interface TeamLoopDeps {
   members: readonly MemberName[]
   uow: UnitOfWork<{
     team: TeamStore
-    capacity: Pick<CapacityStore, 'latestReadings' | 'claims' | 'leadAim' | 'restingLeads'>
+    capacity: Pick<CapacityStore, 'latestReadings' | 'claims' | 'leadAim' | 'restingLeads' | 'claimedWorktrees'>
   }>
   clock: Clock
+  /** the marks `factory land` leaves on the host (`landing-leads.ts`) */
+  standings?: MergeStandings | undefined
   /** `config/team.json`: shifts a member may begin in a host-local day */
   wakesPerDay: number
   /** the wake queue's budget check (`team-wakes.ts`), run each pass before any wake is written: a spent budget parks first */
@@ -124,6 +128,7 @@ async function queueManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Res
   const handedBack = await deps.handedBack(now)
   const morning = isMorningLook(now) ? mattersWakes({ now, open: await deps.openMatters(), back: false }) : []
   const swept = sweep ? { stale: await deps.staleWaits(now), lastReadyAt: await deps.lastReadyAt(now) } : null
+  const landing = sweep ? await landingWorktrees(deps) : new Set<string>()
   return deps.uow.run(async ({ team, capacity }) => {
     const events = await team.events()
     const candidates = [...eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, now, handedBack }), ...morning]
@@ -132,7 +137,7 @@ async function queueManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Res
       const aim = await capacity.leadAim()
       // no aim stored yet says nothing about the host
       const hostHasRoom =
-        aim === null || countsForAim(await capacity.claims(), await capacity.restingLeads(now)) < aim.target
+        aim === null || countsForAim(await capacity.claims(), await capacity.restingLeads(now, landing)) < aim.target
       candidates.push(...sweepWakes({ ...swept, accountHasRoom, hostHasRoom, now }))
     }
     return ok(await queueAll(team, deps, QUEUE_MANAGER, candidates, now))

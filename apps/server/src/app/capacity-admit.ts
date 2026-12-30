@@ -45,6 +45,7 @@ import {
   leadStarts,
   WAKE_RETRY_MS,
 } from '../domains/capacity/claims.ts'
+import { landingWorktrees } from './landing-leads.ts'
 import type { Places } from '../domains/capacity/places.ts'
 import {
   LENT_MAX,
@@ -395,7 +396,12 @@ async function planRanksOf(
   return new Map(slate.flatMap((e) => (e.rank === null ? [] : [[e.plan, e.rank] as const])))
 }
 
-async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> {
+/** `landing`: the worktrees whose land waits (`landingWorktrees`), for every look that judges the lead aim. */
+async function snapshotOf(
+  stores: PlanningStores,
+  now: Date,
+  landing: ReadonlySet<string> = new Set(),
+): Promise<Snapshot> {
   const projects = await stores.planning.projects()
   const rows = await stores.reads.open()
   const claims = await stores.capacity.claims()
@@ -411,7 +417,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     edges: await chainEdges(stores),
     prio: await stores.planning.prios(),
     claims,
-    resting: await stores.capacity.restingLeads(now),
+    resting: await stores.capacity.restingLeads(now, landing),
     readings: await stores.capacity.latestReadings(),
     states: await stores.capacity.queueStates(now),
     assignments: await stores.capacity.recentAssignments(),
@@ -1017,6 +1023,7 @@ async function admitOne(
   host: HostInputs,
   skip: ReadonlySet<IssueId>,
   lend: LendLook | undefined,
+  landing: ReadonlySet<string>,
 ): Promise<Result<Step, PortError>> {
   return deps.uow.run(async (stores) => {
     await stores.capacity.lock()
@@ -1024,7 +1031,7 @@ async function admitOne(
     const satisfied = await satisfyEdges(stores, deps)
     if (!satisfied.ok) return satisfied
     await reopenMovedUp(stores)
-    const snap = await snapshotOf(stores, now)
+    const snap = await snapshotOf(stores, now, landing)
     await sweepClaims(stores, snap)
     await sweepStretches(stores, snap)
     await sweepOverrides(stores, snap)
@@ -1205,13 +1212,14 @@ export async function admissionPass(
   const letIn = new Set<string>()
   // one lent place a look
   let lentOne = false
+  const landing = await landingWorktrees(deps)
   for (let i = 0; i < (options.limit ?? PASS_LIMIT); i++) {
     throwIfStopping()
     // The load is read again before every admission, not once for the pass: the doctors and the
     // admissions before this one all take time, and the 1-minute load moves by tens in a minute on a busy host (Issue 1742:
     // a lead admitted with the load over its ceiling on the samples either side).
     host = await withFreshLoad(deps, host)
-    const step = await admitOne(deps, host, skip, lentOne ? undefined : { letIn, skip })
+    const step = await admitOne(deps, host, skip, lentOne ? undefined : { letIn, skip }, landing)
     if (!step.ok) return step
     queue = step.value.queue
     if (step.value.skipped) skip.add(step.value.skipped)
@@ -1237,8 +1245,9 @@ export async function queueView(
   const notes = await pollIfDue(deps)
   const host = await readHost(deps)
   host.notes.unshift(...notes)
+  const landing = await landingWorktrees(deps)
   const viewed = await deps.uow.run(async (stores) => {
-    const snap = await snapshotOf(stores, deps.clock.now())
+    const snap = await snapshotOf(stores, deps.clock.now(), landing)
     const queue = evaluateQueue(snap, host, deps.limits, { letIn: new Set(), skip: new Set() })
     return ok({ queue, woken: wokenLeads(snap).length })
   })
@@ -1467,9 +1476,10 @@ export interface ResumeClaim {
  * Meanwhile admission counts the Issue as owed in the repo's claims, so no new lead takes the place it waits for. Owed leads take a place in the order of their waits, oldest first.
  */
 export async function resumeClaim(deps: ResumeDeps, issue: IssueId): Promise<Result<ResumeClaim, PortError>> {
+  const landing = await landingWorktrees(deps)
   return deps.uow.run(async (stores) => {
     await stores.capacity.lock()
-    const snap = await snapshotOf(stores, deps.clock.now())
+    const snap = await snapshotOf(stores, deps.clock.now(), landing)
     await sweepClaims(stores, snap)
     const row = snap.issues.find((i) => i.id === issue)
     // Not an error: `gone` is what the unit of work answers for a lost database, and that one is retried.

@@ -187,6 +187,24 @@ describe('a lead in the merge line is waiting, not idle', () => {
     }
   })
 
+  test("a land's CI wait is read since its entry, and one of a call that is gone counts for nobody", async () => {
+    const waits = join(locks, 'app.ci.waits')
+    mkdirSync(waits)
+    const entry = (pid: number) => join(waits, `${String(NOW.getTime()).padStart(15, '0')}-${pid}-0a`)
+    writeFileSync(entry(GONE), `${GONE}@${STARTED}`)
+    const ciSince = async () => {
+      const found = await hostLine().standings([worktree('factory-1-10')])
+      return found.ok ? found.value.get(worktree('factory-1-10'))?.ciSince : found.error
+    }
+    try {
+      expect(await ciSince()).toBeNull()
+      writeFileSync(entry(LAND), `${LAND}@${STARTED}`)
+      expect(await ciSince()).toEqual(NOW)
+    } finally {
+      rmSync(waits, { recursive: true })
+    }
+  })
+
   test('every worktree is read at once, the deploy lock a call holds with it', async () => {
     const window = join(locks, 'app.merge.lock')
     const deploy = join(locks, 'app.lock')
@@ -198,9 +216,14 @@ describe('a lead in the merge line is waiting, not idle', () => {
           new Map([
             [
               worktree('factory-1-10'),
-              { askedAt: NOW, heldSince: lstatSync(window).mtime, deployingSince: lstatSync(deploy).mtime },
+              {
+                askedAt: NOW,
+                heldSince: lstatSync(window).mtime,
+                deployingSince: lstatSync(deploy).mtime,
+                ciSince: null,
+              },
             ],
-            [worktree('factory-1-1'), { askedAt: null, heldSince: null, deployingSince: null }],
+            [worktree('factory-1-1'), { askedAt: null, heldSince: null, deployingSince: null, ciSince: null }],
           ]),
         ),
       )

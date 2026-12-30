@@ -3,14 +3,15 @@ import { slotAimPass } from '../../src/app/capacity-aim.ts'
 import { admissionPass } from '../../src/app/capacity-admit.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
+import { LANDING_LIMIT_MS } from '../../src/domains/capacity/claims.ts'
 import type { SlotRow } from '../../src/domains/capacity/slots.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
 
-// A lead that ended its turn and waits for GitHub or the merge line, with no step of its own running, takes no place of the
-// lead aim (NL106). Six leads run against an aim of six; the seventh Issue asks for a place.
+// A lead that ended its turn, or whose land waits for CI, the merge line or the window, with no step of its own running,
+// takes no place of the lead aim (NL106). Six leads run against an aim of six; the seventh Issue asks for a place.
 
 let world: World
 
@@ -135,6 +136,63 @@ describe('a resting lead and the lead aim', () => {
     await turn(lead, 'turn_ended', 180_000)
     await turn(lead, 'turn_started', 120_000)
     expect(await newIssue()).toBe('aim')
+  })
+
+  const land = (lead: IssueId, marks: { askedAt?: number; heldSince?: number; ciSince?: number }) => {
+    const at = (agoMs: number | undefined) =>
+      agoMs === undefined ? null : new Date(world.clock.now().getTime() - agoMs)
+    return {
+      standings: {
+        standings: async (worktrees: readonly string[]) =>
+          ok(
+            new Map(
+              worktrees.map((worktree) => {
+                const own = worktree === `/w/${lead}` ? marks : {}
+                const found = { askedAt: at(own.askedAt), heldSince: at(own.heldSince), ciSince: at(own.ciSince) }
+                return [worktree, { ...found, deployingSince: null }]
+              }),
+            ),
+          ),
+      },
+    } satisfies Partial<typeof world.deps>
+  }
+  const inOpenTurn = async () => {
+    const lead = await sixLeads()
+    await turn(lead, 'turn_started', 120_000)
+    return lead
+  }
+
+  for (const mark of ['askedAt', 'heldSince', 'ciSince'] as const)
+    test(`an open turn whose land waits (${mark}): a new Issue is admitted`, async () => {
+      expect(await newIssue('listed', land(await inOpenTurn(), { [mark]: 10 * 60_000 }))).toBeNull()
+    })
+
+  test('a mark older than the limit: the lead counts', async () => {
+    expect(await newIssue('listed', land(await inOpenTurn(), { ciSince: LANDING_LIMIT_MS + 1_000 }))).toBe('aim')
+  })
+
+  test('a waiting land whose step holds a slot: the lead counts', async () => {
+    const lead = await inOpenTurn()
+    await slot(lead, true)
+    expect(await newIssue('listed', land(lead, { heldSince: 60_000 }))).toBe('aim')
+  })
+
+  test('a host that does not answer: the lead counts', async () => {
+    await inOpenTurn()
+    const standings = { standings: async () => err(portError('timeout', 'ps did not answer')) }
+    expect(await newIssue('listed', { standings })).toBe('aim')
+  })
+
+  test('a finished land counts again at once', async () => {
+    const lead = await inOpenTurn()
+    const stored = async (marks: Parameters<typeof land>[1]) => {
+      value(await slotAimPass({ ...world.deps, ...land(lead, marks), slots: 4, loadCeiling: 36 }))
+      const [row] = await world.db.sql`SELECT leads_running FROM factory.slot_shadow ORDER BY at DESC LIMIT 1`
+      world.clock.advance(60_000)
+      return row?.leads_running
+    }
+    expect(await stored({ ciSince: 60_000 })).toBe(5)
+    expect(await stored({})).toBe(6)
   })
 
   test('a turn ended 30 seconds ago: the lead counts', async () => {

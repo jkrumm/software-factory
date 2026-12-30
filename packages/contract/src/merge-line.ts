@@ -11,6 +11,9 @@ export const MERGE_QUEUE_SUFFIX = '.merge.queue'
 /** The window's holder: `<project>.merge.lock` in the same directory, a symlink to `<pid>@<start>`. */
 export const MERGE_LOCK_SUFFIX = '.merge.lock'
 
+/** A land's waits for CI on its pushed head are `<project>` plus this: one entry per waiting call, as a line's. */
+export const CI_WAITS_SUFFIX = '.ci.waits'
+
 /** An entry's name: its request time (ms, 15 digits), the caller's pid and a random suffix, so names sort in asking order. */
 export const QUEUE_ENTRY = /^([0-9]{15})-([0-9]+)-[0-9a-f]+$/
 

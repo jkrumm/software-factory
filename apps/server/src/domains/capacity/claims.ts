@@ -15,15 +15,28 @@ export interface Claim {
 }
 
 /**
- * The leads the lead aim counts: every claim but those of a resting lead (`restingLeads`: its turn has ended and no
- * step of it holds or asks for a slot, so it waits for GitHub or the merge line, NL106). Only the aim uses this: memory,
- * load, disk, accounts, pace and the repo's places keep every claim.
+ * The leads the lead aim counts: every claim but those of a resting lead (`restingLeads`: its turn has ended, or its
+ * land waits for CI, the merge line or the window, and no step of it holds or asks for a slot, NL106). Only the aim uses
+ * this: memory, load, disk, accounts, pace and the repo's places keep every claim.
  */
 export const countsForAim = (claims: readonly Claim[], resting: ReadonlySet<IssueId>): number =>
   claims.filter((c) => !resting.has(c.issue)).length
 
 /** How long ago a lead's turn has to have ended for it to rest: a turn often begins again at once. */
 export const RESTING_AFTER_MS = 60_000
+
+/** A land's mark older than this rests nobody: a call that hangs gives its lead's place back to the count. */
+export const LANDING_LIMIT_MS = 2 * 60 * 60_000
+
+/** Whether a worktree's live land, by the marks it left on the host, waits for CI, stands in the merge line or holds the window. */
+export function isLanding(
+  marks: { askedAt: Date | null; heldSince: Date | null; ciSince: Date | null },
+  now: Date,
+): boolean {
+  return [marks.askedAt, marks.heldSince, marks.ciSince].some(
+    (at) => at !== null && now.getTime() - at.getTime() <= LANDING_LIMIT_MS,
+  )
+}
 
 export interface Claimant {
   issue: IssueId

@@ -255,13 +255,19 @@ export interface MergeStanding {
   standing(worktree: string): Promise<Result<{ askedAt: Date | null; heldSince: Date | null }, PortError>>
 }
 
-/** Where the calls of each worktree stand: its merge line and window as `standing` says, and since when one holds a project's deploy lock. */
+/**
+ * Where the calls of each worktree stand: its merge line and window as `standing` says, since when one holds a project's
+ * deploy lock and since when a land waits for CI.
+ */
 export interface MergeStandings {
   standings(
     worktrees: readonly string[],
   ): Promise<
     Result<
-      ReadonlyMap<string, { askedAt: Date | null; heldSince: Date | null; deployingSince: Date | null }>,
+      ReadonlyMap<
+        string,
+        { askedAt: Date | null; heldSince: Date | null; deployingSince: Date | null; ciSince: Date | null }
+      >,
       PortError
     >
   >
