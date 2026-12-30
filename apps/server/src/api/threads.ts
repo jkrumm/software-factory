@@ -645,8 +645,14 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       '/threads/open',
       async ({ request, body }) => {
         if (!threads) return unwired()
-        const agent = callerOf(request) === 'thread'
-        const done = await threads.open({ ...body, plans: body.plans ?? [], agent })
+        const caller = callerOf(request)
+        const done = await threads.open({
+          ...body,
+          plans: body.plans ?? [],
+          agent: caller === 'thread',
+          // anyone but the owner and his team writes as an agent
+          titleBy: caller === 'owner' || caller === 'console' || caller === 'member' ? 'owner' : 'agent',
+        })
         return done.ok ? pageWithCards(done.value, request) : refused(done.error)
       },
       {

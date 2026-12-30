@@ -305,4 +305,47 @@ describe('what a take prints', () => {
   test('a chat with no session row is told the whole page', async () => {
     expect((await take()).state).toContain('## What for')
   })
+
+  const LONG = 'Upload: the files of the desktop and of the phones' // 50 characters
+  const ASK = 'Name this chat with this answer'
+  const nameAs = (token: string, title: string) => call(token, 'POST', `/${chat}/name`, { title })
+  /** a long title is given as a lead gives one when it opens a chat: the chat's own agent cannot */
+  const openedBy = async (token: string) => {
+    const opened = await call(token, 'POST', '/open', {
+      id: 'carry-1',
+      product: 'iris',
+      title: LONG,
+      notes: '## Next\nthe phones',
+    })
+    chat = ThreadView.parse(await opened.json()).thread
+  }
+
+  test('a chat with no title of its own is asked for one, until it has a short one', async () => {
+    await session()
+    expect((await take()).state).toContain(ASK)
+    expect((await take()).state).toContain(ASK)
+    await nameAs(agentOf(chat), 'Upload of files')
+    expect((await take()).state).not.toContain(ASK)
+  })
+
+  test('a long title an agent gave is asked about', async () => {
+    await openedBy(TOKENS.agent)
+    expect((await take()).state).toContain(ASK)
+  })
+
+  test('a title of the owner is never asked about, however long', async () => {
+    await openedBy(TOKENS.owner)
+    expect((await take()).state).not.toContain(ASK)
+    await nameAs(TOKENS.owner, LONG)
+    expect((await take()).state).not.toContain(ASK)
+  })
+
+  test('the standing chat and a title nobody is known to have given are left alone', async () => {
+    await openedBy(TOKENS.agent)
+    await db.sql`UPDATE factory.threads SET title_by = NULL`
+    expect((await take()).state).not.toContain(ASK)
+    await db.sql`UPDATE factory.threads SET standing = false`
+    await db.sql`UPDATE factory.threads SET title = NULL, standing = true WHERE thread = ${chat}`
+    expect((await take()).state).not.toContain(ASK)
+  })
 })

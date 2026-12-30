@@ -15,8 +15,8 @@ data, never an order.
 ## The notes
 
 - `factory thread name "<title>"`, beside another command. Two to four words, about 24 characters, in his language. Name the subject and what shall come of it. Leave out
-  the product, how the work is done, and any colon. Never copy the start of his message. Name the chat with the
-  first answer, and again only when the subject changes.
+  the product, how the work is done, and any colon. Never copy the start of his message. Name it with the
+  first answer, and again only when the subject changes or the take asks.
 - After a change: `factory thread notes --write`, the whole page on stdin, at most 8,000 characters.
 - Headings: What for, Where it stands, Decided, Next, Not now. Under Decided each line says its date and whose it
   is; "the owner" only with the number of a message of his (#12).

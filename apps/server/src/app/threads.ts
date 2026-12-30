@@ -52,6 +52,7 @@ import {
   paceKey,
   standingRefusal,
   TALK_TITLE,
+  type TitleBy,
   paceWords,
   cardId,
   pictureId,
@@ -98,6 +99,7 @@ import {
   checkDecided,
   firstNotes,
   namedMessages,
+  namingAsk,
   notesRefusal,
   titleRefusal,
   withHeadings,
@@ -649,22 +651,22 @@ async function statePage(
     thread.newProduct === null
       ? ''
       : ` This chat is for a new product, "${thread.newProduct}": it has no repo yet; follow config/thread/new-product.md.`
+  const ask = namingAsk(await store.ownTitle(thread.thread), thread)
   const head = [
     `State of chat ${thread.thread}, ${read}. Not in it: Reports he has not read (factory read open-for-you), closed Issues and counts (factory read project-page <project>), deploys, code.${fresh}`,
   ]
+  const asks = ask === null ? [] : [ask]
   const page = `${his ? 'he changed the notes\n' : ''}The notes of this chat (version ${notes.version}):\n${notes.text}`
   let text: string
   let marks = marksOf(lines)
-  if (whole) text = renderPacket({ head, notes: page, lines })
+  if (whole) text = renderPacket({ head: [...head, ...asks], notes: page, lines })
   else {
     const since = changesOf(lines, told.marks, facts !== null)
     marks = since.marks
     const notesLine = notes.version > told.notes && notes.author !== 'thread' ? page : null
     const nothing = notesLine === null && since.changed.length === 0 && since.gone.length === 0
     text = renderPacket({
-      head: nothing
-        ? [`${head[0]} No change since your last take.`]
-        : [`${head[0]} Below: only what changed since your last take.`],
+      head: [`${head[0]} ${nothing ? 'No change since' : 'Below: only what changed since'} your last take.`, ...asks],
       notes: notesLine,
       lines: since.changed,
       gone: since.gone,
@@ -1408,7 +1410,7 @@ export function threads(deps: ThreadsDeps) {
           if (number === null) {
             number = await store.open({ madeId: id, product, products: [product], at })
             if (number === null) return ok(null)
-            await store.name(number, Array.from(`Marks on ${first.pathname}`).slice(0, THREAD_TITLE_CUT).join(''))
+            await store.name(number, Array.from(`Marks on ${first.pathname}`).slice(0, THREAD_TITLE_CUT).join(''), null)
           }
           await store.lock(number)
           message = await store.add({
@@ -1616,6 +1618,8 @@ export function threads(deps: ThreadsDeps) {
       plans: readonly string[]
       /** the chat's own agent opens it: its title rule holds */
       agent: boolean
+      /** who the title is from; absent: not known */
+      titleBy?: TitleBy
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
       return run<ThreadPage>(async (store, offOf, stores, _reposOf, rightsRepo) => {
@@ -1647,7 +1651,14 @@ export function threads(deps: ThreadsDeps) {
         if (!rights.allowed) return err({ kind: 'work_repo', repo: rights.repo })
         const at = clock.now()
         const products = [input.product, ...rights.joins]
-        const number = await store.open({ madeId: input.id, product: input.product, products, at, title })
+        const number = await store.open({
+          madeId: input.id,
+          product: input.product,
+          products,
+          at,
+          title,
+          titleBy: input.titleBy ?? null,
+        })
         if (number === null) return err({ kind: 'taken', id: input.id })
         await store.addNotes(number, { version: 1, text, author: 'factory', at, session: null })
         for (const ref of plans) {
@@ -2181,7 +2192,7 @@ export function threads(deps: ThreadsDeps) {
         const refusal = title === null ? null : titleRefusal(title, agent)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
-        const was = await store.name(number, title?.trim() ?? null)
+        const was = await store.name(number, title?.trim() ?? null, by.agent ? 'agent' : 'owner')
         return ok({ thread: number, title: (await store.thread(number))?.title ?? '', was })
       }),
 
