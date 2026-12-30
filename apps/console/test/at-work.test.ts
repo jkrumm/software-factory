@@ -135,16 +135,18 @@ describe('the queue on the belt', () => {
 
 describe('the one stuck change', () => {
   test('is the one longest at its station, with its usual time and how many more', () => {
-    const found = stuckOf(work)
+    const found = stuckOf(work, NOW)
     expect(found?.more).toBe(work.agents.filter((agent) => agent.stuck).length - 1)
     expect(found?.lead.here).toBe(
       Math.max(...work.agents.filter((agent) => agent.stuck).map((agent) => agent.hereMinutes ?? 0)),
     )
-    expect(found?.lead.words).toMatch(/ at [A-Z].*, usually /)
+    expect(found?.lead.words).toMatch(/^(No check for |Long at [A-Z].*, usually )/)
   })
 
   test('none is stuck: nothing', () => {
-    expect(stuckOf({ ...work, agents: work.agents.map((agent) => ({ ...agent, stuck: false })) })).toBeNull()
+    expect(
+      stuckOf({ ...work, agents: work.agents.map((agent) => ({ ...agent, stuck: false, long: false })) }, NOW),
+    ).toBeNull()
   })
 })
 
@@ -152,7 +154,7 @@ describe('the list', () => {
   test('stands by station, in each the longest first, and says what is stuck', () => {
     const { rows } = atWorkList(atWorkFixture({ now: NOW, stations: { landing: 2, building: 2 } }), NOW)
     expect(rows.map((r) => [r.station, r.hereWords])).toEqual([
-      ['building', '14 min, usually 6 min'],
+      ['building', '14 min, 9 in 10 stay under 6 min'],
       ['building', '7 min'],
       ['landing', '14 min, usually 6 min'],
       ['landing', '7 min'],
@@ -166,7 +168,7 @@ describe('the list', () => {
 
   test('a change that visits Checking five times for a minute reads as five minutes there, not as stuck', () => {
     const work = atWorkFixture({ now: NOW, stations: { checking: 1 } })
-    const agents = work.agents.map((a) => ({ ...a, hereMinutes: 5, usualMinutes: 6, stuck: false }))
+    const agents = work.agents.map((a) => ({ ...a, hereMinutes: 5, usualMinutes: 6, stuck: false, long: false }))
     const { rows } = atWorkList({ ...work, agents }, NOW)
     expect(rows[0]).toMatchObject({ hereWords: '5 min', stuck: false })
   })
@@ -184,4 +186,40 @@ test('a square and a row lead to the agent, and without one to the change', () =
     params: { id: 'lead-12-1' },
   })
   expect(agentHref({ agent: null, number: 12 })).toMatchObject({ to: '/issues/$id', params: { id: '12' } })
+})
+
+describe('a long stay at building', () => {
+  const built = atWorkFixture({ now: NOW, stations: { building: 1 } })
+  const [one] = built.agents
+  if (!one) throw new Error('the fixture has no agent')
+  const agent = (patch: Partial<typeof one>) => ({
+    ...built,
+    agents: [{ ...one, long: true, hereMinutes: 240, usualMinutes: 3.9, stayMinutes: 38, ...patch }],
+  })
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+
+  test('a working agent has a quiet line that says what has not happened and what it does', () => {
+    const found = stuckOf(agent({ stuck: false, heardAt: ago(1) }), NOW)
+    expect(found?.lead).toMatchObject({
+      loud: false,
+      words: 'No check for 4 h, 9 in 10 stay under 38 min',
+      say: 'Changing now.ts',
+    })
+  })
+
+  test('an agent that has said nothing is the loud one, and comes before a longer quiet one', () => {
+    const silent = agent({ stuck: true, heardAt: ago(50) })
+    const [loud] = silent.agents
+    if (!loud) throw new Error('no agent')
+    const quiet = { ...loud, issue: 'issue_999', stuck: false, hereMinutes: 600, heardAt: ago(1) }
+    const found = stuckOf({ ...silent, agents: [quiet, loud] }, NOW)
+    expect(found?.lead.loud).toBe(true)
+    expect(found?.lead.words).toBe('No check for 4 h, nothing from its agent for 50 min, 9 in 10 stay under 38 min')
+    expect(found?.more).toBe(1)
+  })
+
+  test('another station keeps its usual', () => {
+    const checking = agent({ station: 'checking', stuck: true, hereMinutes: 41, usualMinutes: 6 })
+    expect(stuckOf(checking, NOW)?.lead.words).toBe('Long at Checking: 41 min, usually 6 min')
+  })
 })

@@ -164,6 +164,24 @@ describe('at work', () => {
     expect(of('issue_6')).toMatchObject({ usualMinutes: null, stuck: false })
   })
 
+  test('a long build is stuck only once its agent is silent as long, another station by its time alone', async () => {
+    const of = async (heard: Date | null) =>
+      AtWork.parse(
+        await readAtWork(sql, {
+          now: NOW,
+          productsFile,
+          mergeLine: jam,
+          lineTimeoutMs: 100,
+          heard: () => heard,
+        }),
+      ).agents.find((a) => a.issue === 'issue_1')
+    await sql`INSERT INTO factory.session_story_cursors (session, file, read_to, state)
+      VALUES ('lead-1-1', 'f', 0, '{}'::jsonb) ON CONFLICT DO NOTHING`
+    expect(await of(ago(1))).toMatchObject({ station: 'building', long: true, stuck: false, stayMinutes: 9.1 })
+    expect(await of(ago(30))).toMatchObject({ long: true, stuck: true, heardAt: ago(30).toISOString() })
+    await sql`DELETE FROM factory.session_story_cursors WHERE session = 'lead-1-1'`
+  })
+
   test('five one-minute checks with nothing between are one visit: what it worked and waited there stand apart', async () => {
     const { agents } = await read(jam)
     expect(agents.find((a) => a.issue === 'issue_14')).toMatchObject({

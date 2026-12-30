@@ -37,8 +37,17 @@ const AtWorkAgent = z.object({
   waitedMinutes: z.number().nullable().optional(),
   /** the median minutes one visit to this station took in the finished changes of seven days; null under ten visits */
   usualMinutes: z.number().nullable(),
-  /** longer here than nine of ten finished visits there in seven days, and over ten minutes; false under ten visits */
+  /**
+   * `long`, and at building also silent: no turn, step or sentence of its agent for as long again. Time building alone is
+   * no sign that nothing moves, as one stay holds many checks' worth of work
+   */
   stuck: z.boolean(),
+  /** longer here than nine of ten finished changes' longest stay there in seven days, and over ten minutes (absent from an older server) */
+  long: z.boolean().optional(),
+  /** the minutes nine of ten of those stays stayed under; null under ten changes (absent from an older server) */
+  stayMinutes: z.number().nullable().optional(),
+  /** when its agent last showed a sign of work: a turn, a step or a sentence; now while a call runs (absent from an older server) */
+  heardAt: z.string().nullable().optional(),
   /**
    * the first sentence of the last thing the agent wrote itself in this turn, else what its open step is; a work repo's
    * change says its station's words only

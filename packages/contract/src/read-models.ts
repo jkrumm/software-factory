@@ -511,6 +511,8 @@ export const FlowMapModel = z
         count: count.nullable(),
         longestMinutes: z.number().min(0).nullable(),
         usualMinutes: z.number().min(0).nullable(),
+        /** the minutes nine of ten finished changes' longest stay there stayed under; absent under ten */
+        stayMinutes: z.number().min(0).optional(),
         /** how many there are stuck (`NOW_WORDS.stuck`) */
         over: count.optional(),
       }),

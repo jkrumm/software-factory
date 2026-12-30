@@ -550,6 +550,14 @@ export function presentStep(
   }
 }
 
+/** When the agent last showed a sign of work, from its stored state: now while a call of its own runs; null for no state. */
+export function storedHeard(raw: unknown, now: Date): Date | null {
+  const state = StoryState.safeParse(typeof raw === 'string' ? JSON.parse(raw) : raw)
+  if (!state.success) return null
+  if (state.data.running.some((call) => !call.over)) return now
+  return state.data.heardAt === null ? null : new Date(state.data.heardAt)
+}
+
 /** The open step of a session from its stored state; null for none, or a state of another shape. */
 export function storedStep(raw: unknown, now: Date): ReturnType<typeof presentStep> {
   const state = StoryState.safeParse(typeof raw === 'string' ? JSON.parse(raw) : raw)

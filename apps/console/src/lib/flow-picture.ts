@@ -1,6 +1,7 @@
 import {
   AT_WORK_STATIONS,
   type AtWork,
+  type AtWorkAgent,
   type AtWorkStation,
   type FlowListKey,
   type FlowMapModel,
@@ -13,6 +14,7 @@ import { longestFirst, STATION_NAMES } from './at-work.ts'
 import { numberOf } from './flow.ts'
 import { format } from './format.ts'
 import { type StandingCard, standingOf } from './flow-room.ts'
+import { figureWords, type Stay, stayOf } from './stay.ts'
 import { timeWords } from './sealed.ts'
 
 // The picture of Flow (`docs/design/flow.md`) as pure functions over `GET /v1/flow-map` (what came in, the usual times, what
@@ -42,6 +44,8 @@ export interface Dot {
   /** minutes at this station; null where nothing says since when */
   minutes: number | null
   stuck: boolean
+  /** past what its station takes: what has not happened, and what its agent says; null: not so */
+  long: { stay: Stay; say: string } | null
   /** proving: the end of the watch */
   until: string | null
   /** proving: the share of the watch that is over */
@@ -55,6 +59,8 @@ export interface Station {
   does: string
   /** the usual minutes of one visit; null: not known */
   usual: number | null
+  /** the figure under its name, in words; null: not known */
+  figure: string | null
   /** longest first */
   dots: Dot[]
 }
@@ -168,18 +174,27 @@ const shareOfWatch = (since: string, until: string | null, now: number): number 
 export const agentsAtWork = (stations: Station[]): number =>
   stations.reduce((sum, station) => sum + (station.id === 'proving' ? 0 : station.dots.length), 0)
 
+const longOf = (agent: AtWorkAgent, station: string, now: number): Dot['long'] => {
+  const stay = (agent.long ?? agent.stuck) ? stayOf(agent, station, now) : null
+  return stay && { stay, say: agent.say.words }
+}
+
 function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
   const usualOf = (id: FlowStation) => map.stations.find((one) => one.station === id)?.usualMinutes ?? null
   const at = Map.groupBy(work.agents.toSorted(longestFirst), (agent) => agent.station)
   const agents = AT_WORK_STATIONS.flatMap((id): Station[] => {
     const own = at.get(id) ?? []
     if (id === 'unknown' && own.length === 0) return []
+    const usual = usualOf(id)
+    const stay = map.stations.find((one) => one.station === id)?.stayMinutes
     return [
       {
         id,
         name: STATION_NAMES[id],
         does: STATION_DOES[id],
-        usual: usualOf(id),
+        // the track's line stands where the words measure: at building at nine in ten, never at the median
+        usual: id === 'building' ? (stay ?? null) : usual,
+        figure: figureWords(id, usual, stay),
         dots: own.map((agent) => ({
           issue: agent.issue,
           number: numberOf(agent.issue),
@@ -187,6 +202,7 @@ function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
           product: agent.product ?? 'Other',
           minutes: agent.hereMinutes ?? minutesSince(agent.since, now),
           stuck: agent.stuck,
+          long: longOf(agent, STATION_NAMES[id], now),
           until: null,
           share: null,
           on: agent.on || null,
@@ -199,6 +215,7 @@ function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
     name: STATION_NAMES.proving,
     does: STATION_DOES.proving,
     usual: usualOf('proving'),
+    figure: figureWords('proving', usualOf('proving'), null),
     dots: work.proving
       .toSorted((a, b) => a.since.localeCompare(b.since))
       .map((change) => ({
@@ -208,6 +225,7 @@ function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
         product: change.product ?? 'Other',
         minutes: minutesSince(change.since, now),
         stuck: false,
+        long: null,
         until: change.until,
         share: shareOfWatch(change.since, change.until, now),
         on: null,
@@ -357,8 +375,12 @@ export const dotWords = (station: Station, dot: Dot, now: number): string =>
   [
     dot.name,
     dot.product,
-    dot.minutes === null ? station.name : `${station.name} for ${minutesWords(dot.minutes)}`,
-    station.usual === null ? 'no usual time yet' : `usually ${minutesWords(station.usual)}`,
+    ...(dot.long
+      ? [dot.long.stay.line, dot.long.say]
+      : [
+          dot.minutes === null ? station.name : `${station.name} for ${minutesWords(dot.minutes)}`,
+          station.figure ?? 'no usual time yet',
+        ]),
     dot.until === null ? null : `watched until ${timeWords(dot.until, now)}`,
     dot.stuck ? 'stuck' : null,
     dot.on,

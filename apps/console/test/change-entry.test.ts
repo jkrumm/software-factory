@@ -29,9 +29,26 @@ test('a stuck change says its station, the time there and the usual one', () => 
   const entry = changeEntry({ issue, agent, now: 0 })
   expect(entry.word).toBe('Checking')
   expect(entry.station).toBe(STATIONS.indexOf('Checking'))
-  expect(entry.line).toEqual({ strong: 'Checking for 41 min', quiet: 'usually 7', warn: true })
+  expect(entry.line).toEqual({ strong: 'Checking for 41 min', quiet: 'usually 7 min', warn: true })
   expect(entry.facts).toContainEqual({ label: 'Product', value: 'Argo' })
   expect(entry.facts).toContainEqual({ label: 'Agent', value: 'Sonnet, medium' })
+})
+
+test('a long build says what has not happened, quiet while its agent works and amber once it is silent', () => {
+  const build = { ...agent, station: 'building', hereMinutes: 240, stayMinutes: 38, long: true } as AtWorkAgent
+  const quiet = changeEntry({ issue, agent: { ...build, stuck: false }, now: 0 })
+  expect(quiet.line).toEqual({ strong: 'No check for 4 h', quiet: '9 in 10 stay under 38 min', warn: false })
+  expect(quiet.facts).toContainEqual({ label: 'Here', value: '240 min' })
+  const silent = changeEntry({
+    issue,
+    agent: { ...build, stuck: true, heardAt: new Date(0).toISOString() },
+    now: 50 * 60_000,
+  })
+  expect(silent.line).toEqual({
+    strong: 'No check for 4 h, nothing from its agent for 50 min',
+    quiet: '9 in 10 stay under 38 min',
+    warn: true,
+  })
 })
 
 test('a shipped change says what there is now and who it is for', () => {

@@ -15,6 +15,7 @@ import {
 import { ageShort } from './age.ts'
 import { format } from './format.ts'
 import { numberOf } from './flow.ts'
+import { figureWords, stayOf } from './stay.ts'
 import { agentsOld } from './now.ts'
 import { FAILED, isOld, LOADING, type Reading, seal, timeWords } from './sealed.ts'
 import { REASON_WORDS } from './work.ts'
@@ -67,9 +68,6 @@ const minutesSince = (at: string | null, now: number): number | null =>
   at === null ? null : Math.max(0, (now - Date.parse(at)) / 60_000)
 
 const span = (minutes: number): string => ageShort(minutes * 60_000)
-
-/** A usual time, a tenth of a minute as the read rounds it. */
-const usualWords = (minutes: number): string => (minutes < 1 ? '<1 min' : span(minutes))
 
 /** One cause a queued change cannot start yet, by its first reason: the filter of the Queued list. */
 export interface Cause {
@@ -227,46 +225,56 @@ export function beltReading(
 // -- the one stuck thing --------------------------------------------------------------------------------------------------
 
 export interface Stuck {
+  /** worth his eye, not only long: the mark is amber */
+  loud: boolean
   issue: string
   number: number
   short: string
-  /** "Long at Checking: 41 min, usually 6 min" */
+  /** "No check for 4 h, 9 in 10 stay under 38 min", "Long at Checking: 41 min, usually 6 min" */
   words: string
   /** the agent's own line of what it does */
   say: string
   here: number
+  /** the minutes the time here is measured against */
   usual: number
 }
 
-/** The change that stays longest over its station's usual time, and how many more are stuck; null: none. */
-export function stuckOf(work: AtWork): { lead: Stuck; more: number } | null {
-  const stuck = work.agents
-    .flatMap((agent) =>
-      agent.stuck && agent.hereMinutes !== null && agent.usualMinutes !== null
-        ? [{ agent, here: agent.hereMinutes, usual: agent.usualMinutes }]
-        : [],
-    )
-    .toSorted((a, b) => b.here - a.here)
-  const [worst] = stuck
+/** The change longest past what its station takes, a loud one before a quiet one, and how many more; null: none. */
+export function stuckOf(work: AtWork, now: number): { lead: Stuck; more: number } | null {
+  const long = work.agents
+    .flatMap((agent) => {
+      if (!(agent.long ?? agent.stuck)) return []
+      const stay = stayOf(agent, STATION_NAMES[agent.station], now)
+      const usual = agent.station === 'building' ? (agent.stayMinutes ?? agent.usualMinutes) : agent.usualMinutes
+      return stay && agent.hereMinutes !== null && usual !== null
+        ? [{ agent, stay, here: agent.hereMinutes, usual }]
+        : []
+    })
+    .toSorted((a, b) => Number(b.agent.stuck) - Number(a.agent.stuck) || b.here - a.here)
+  const [worst] = long
   if (!worst) return null
-  const { agent, here, usual } = worst
+  const { agent, stay, here, usual } = worst
   return {
     lead: {
+      loud: agent.stuck,
       issue: agent.issue,
       number: numberOf(agent.issue),
       short: agent.short,
-      words: `Long at ${STATION_NAMES[agent.station]}: ${span(here)}, usually ${usualWords(usual)}`,
+      words: stay.line,
       say: agent.say.words,
       here,
       usual,
     },
-    more: stuck.length - 1,
+    more: long.length - 1,
   }
 }
 
 export function stuckReading(work: Query<AtWork>, clock: number): Reading<{ stuck: ReturnType<typeof stuckOf> }> {
   if (!work.data) return work.isError ? FAILED : LOADING
-  return seal({ stuck: stuckOf(work.data) }, { at: work.data.at, old: isOld(work.data.at, clock) })
+  return seal(
+    { stuck: stuckOf(work.data, readingTime(work.data, clock)) },
+    { at: work.data.at, old: isOld(work.data.at, clock) },
+  )
 }
 
 // -- the list ------------------------------------------------------------------------------------------------------------
@@ -312,6 +320,7 @@ function rowOf(agent: AtWorkAgent, now: number): AtWorkRow {
   const apart =
     worked != null && waited != null && waited >= 1 ? ` (${span(worked)} worked, ${span(waited)} waited)` : ''
   const hereWords = here === null ? DASH : `${span(here)}${apart}`
+  const figure = figureWords(agent.station, agent.usualMinutes, agent.stayMinutes)
   return {
     id: agent.issue,
     number: numberOf(agent.issue),
@@ -321,14 +330,13 @@ function rowOf(agent: AtWorkAgent, now: number): AtWorkRow {
     station: agent.station,
     here,
     all,
-    usual: agent.usualMinutes,
+    // the column sorts by the figure its cell shows
+    usual: agent.station === 'building' ? (agent.stayMinutes ?? null) : agent.usualMinutes,
     stuck: agent.stuck,
-    hereWords:
-      agent.stuck && agent.usualMinutes !== null
-        ? `${hereWords}, usually ${usualWords(agent.usualMinutes)}`
-        : hereWords,
+    hereWords: (agent.long ?? agent.stuck) && figure !== null ? `${hereWords}, ${figure}` : hereWords,
     allWords: all === null ? DASH : span(all),
-    usualWords: agent.usualMinutes === null ? DASH : usualWords(agent.usualMinutes),
+    // the column is named "Usually": at building it says what nine in ten stay under
+    usualWords: figure === null ? DASH : figure.replace(/^usually /, ''),
   }
 }
 

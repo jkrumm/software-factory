@@ -13,7 +13,7 @@ it yet (row `cl-change-page`). Drawn in `clear.md`, "Change panel".
 1. **Path.** Where it was opened from and its state ("Work / Building"), previous and next through the list it came from,
    Open full page, Close.
 2. **Name**, then what there is now (the ship's sentence) or why.
-3. **State.** Station words over a six-step bar; "Checking for 41 min, usually 7" in the warn tone when stuck; what it
+3. **State.** Station words over a six-step bar; "Checking for 41 min, usually 7 min" in the warn tone when stuck; what it
    waits for when queued; who it was made for when shipped.
 4. **What is his** (a question, a yes, a check), then its agent's last sentence with its time, then the picture of a ship.
 5. **Facts.** Product, Plan, Agent, Here, Cost.

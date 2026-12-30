@@ -33,7 +33,8 @@ By touch a mark is too small to hit: a tap anywhere on a station opens its list,
 from that list or from "Just moved".
 
 **Data.** One row is a change (a mark, a square of the queue) or a count of changes (a stream). Time: the last 24 hours for the
-sources, what shipped and what came back; now for the queue and the stations. Reference: what a station usually takes.
+sources, what shipped and what came back; now for the queue and the stations. Reference: what a station usually takes; at building
+what nine in ten stay under (`lib/stay.ts`), for the words and for the dashed line of its track.
 
 **Movement.** A mark whose station differs from the reading before glides there, ten at once at most. A change that starts
 comes out of the queue. Nothing moves with reduced motion, in a hidden tab or from an old reading.

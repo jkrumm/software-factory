@@ -49,7 +49,7 @@ const LINE_TIMEOUT_MS = 2_000
 const DAY_MS = 86_400_000
 /** How far back the finished changes are read for what a station usually takes, and how many it takes to say so. */
 const SAMPLE_DAYS = 7
-export const SAMPLE_MIN = 10
+const SAMPLE_MIN = 10
 /** Nothing is stuck at a station under this many seconds, whatever its usual: ten minutes. */
 const STUCK_FLOOR_S = 600
 /** The runs in a change's worktrees: a check, a step or a merge window run in its lead's directory. */
@@ -101,6 +101,16 @@ interface Sample {
 }
 type Attempt = z.infer<typeof AttemptRow>
 type OpenRow = Awaited<ReturnType<typeof readOpenIssueRows>>[number]
+
+/**
+ * What a station's finished changes say, in minutes: the median of their longest stays and what nine in ten stayed under.
+ * Both null under `SAMPLE_MIN` of them: one gate and one rounding for every read that shows the figures.
+ */
+export const stationFigures = (sample: Sample | undefined): { usual: number | null; stay: number | null } => {
+  if (!sample || sample.n < SAMPLE_MIN) return { usual: null, stay: null }
+  const minutes = (seconds: number) => Math.round(seconds / 6) / 10
+  return { usual: minutes(sample.p50), stay: minutes(sample.p90) }
+}
 
 /** How long a change usually stays at each station at its longest, in seconds, from the finished changes of seven days. */
 async function readSamples(tx: SQL, from: Date): Promise<Map<AtWorkStation, Sample>> {
@@ -331,6 +341,32 @@ function turnOf(hooks: readonly z.infer<typeof HookRow>[], issue: string, attemp
   return starts.length === 0 ? null : new Date(Math.max(...starts.map((h) => h.at.getTime())))
 }
 
+/** The latest sign of work of the change's last lead: a turn's start or end, a sentence, a heard call; else its start. */
+function heardOf(
+  hooks: readonly z.infer<typeof HookRow>[],
+  attempt: Attempt | undefined,
+  said: z.infer<typeof SaidRow> | undefined,
+  call: Date | null,
+): Date | null {
+  const turns = hooks.filter(
+    (h) => h.attempt === attempt?.attempt && (h.kind === 'turn_started' || h.kind === 'turn_ended'),
+  )
+  const signs = [...turns.map((h) => h.at), said?.at, call].flatMap((at) => (at ? [at.getTime()] : []))
+  return signs.length === 0 ? (attempt?.started_at ?? null) : new Date(Math.max(...signs))
+}
+
+/**
+ * How a change stands against what its station takes: `long` past nine of ten finished ones, `stuck` what is worth his
+ * eye. At building one stay holds a whole piece of work, so there it is stuck only once its agent is silent as long too.
+ */
+function standingAt(station: AtWorkStation, stay: number | null, hereMinutes: number | null, silentMs: number | null) {
+  if (stay === null) return { long: false, stuck: false }
+  const limit = Math.max(stay * 60, STUCK_FLOOR_S)
+  const long = hereMinutes !== null && hereMinutes * 60 > limit
+  // a silence nobody knows is no evidence of one
+  return { long, stuck: long && (station !== 'building' || (silentMs !== null && silentMs > limit * 1000)) }
+}
+
 /** The check or merge wait that runs now, by name (without its repo's). */
 function openSpan(spans: readonly Placed[], repo: string): Parameters<typeof stationWords>[1] {
   const span = spans.findLast(
@@ -416,6 +452,8 @@ export interface AtWorkOptions {
   lineTimeoutMs?: number
   /** the open step of a session from its stored story state; absent, an agent with no sentence says its station */
   openStep?: ((state: unknown, now: Date) => OpenStep | null) | undefined
+  /** when a session's stored story state last heard its agent */
+  heard?: ((state: unknown, now: Date) => Date | null) | undefined
 }
 
 export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWork> {
@@ -471,7 +509,7 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       now,
     )
     const sample = samples.get(found.station)
-    const usual = sample && sample.n >= SAMPLE_MIN ? sample : null
+    const figures = stationFigures(sample)
     const own = {
       events: rows.events.filter((event) => event.issue_id === row.id),
       queued: rows.queued.filter((q) => q.issue_id === row.id),
@@ -481,6 +519,10 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const attempt = attemptsOf.get(row.id)?.at(-1)
     const agent = agentOf(row.id, attempt)
     const state = agent === null ? undefined : stateOf.get(agent)
+    const hooks = hooksOf(row.id)
+    const said = agent === null ? undefined : saidBy.get(agent)
+    const heard = heardOf(hooks, attempt, said, state === undefined ? null : (options.heard?.(state, now) ?? null))
+    const standing = standingAt(found.station, figures.stay, here.minutes, heard && now.getTime() - heard.getTime())
     return {
       ...at,
       station: found.station,
@@ -488,17 +530,18 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
       hereMinutes: here.minutes,
       workedMinutes: here.worked,
       waitedMinutes: here.waited,
-      usualMinutes: usual ? Math.round(usual.p50 / 6) / 10 : null,
-      // longer here than the longest stay of nine in ten finished changes there, and over the floor
-      stuck: usual !== null && here.minutes !== null && here.minutes * 60 > Math.max(usual.p90, STUCK_FLOOR_S),
+      usualMinutes: figures.usual,
+      ...standing,
+      stayMinutes: figures.stay,
+      heardAt: heard?.toISOString() ?? null,
       // a step's name is the repo's own words
       on: at.product === null && found.station === 'checking' ? 'a test slot' : found.on,
       say: sayOf({
         found,
         repo: row.repo,
         quiet: at.product === null,
-        turn: turnOf(hooksOf(row.id), row.id, attempt?.attempt),
-        said: agent === null ? undefined : saidBy.get(agent),
+        turn: turnOf(hooks, row.id, attempt?.attempt),
+        said,
         step: state === undefined ? null : (options.openStep?.(state, now) ?? null),
         now,
       }),
