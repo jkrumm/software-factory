@@ -7,6 +7,7 @@ import {
 } from '../../src/domains/capacity/admission.ts'
 import { learnedCores, learnedRunMs } from '../../src/domains/capacity/costs.ts'
 import { type LoadTrip, loadTrip, tripEases } from '../../src/domains/capacity/host.ts'
+import { type LeadAim, leadAimStep } from '../../src/domains/capacity/slot-aim.ts'
 import {
   loadGateOver,
   lineOrder,
@@ -14,6 +15,7 @@ import {
   type SlotFit,
   type SlotRow,
   exclusiveStepOf,
+  slotCounts,
   testLineOf,
   touchSlots,
   windowStepOf,
@@ -146,6 +148,39 @@ describe('the lead admission follows the test line', () => {
       })),
     ]
     expect(testLineOf(apple, T)).toEqual({ waiters: 0, holders: 1, medianWaitMs: 0 })
+  })
+
+  test('steps a step host could run are not the test line: with the load clear the lead aim still climbs', () => {
+    const rows = [
+      holder('p unit', 1),
+      ...Array.from({ length: 12 }, (_, i) => slotRow(`p check ${i}`, { requestedAt: ago(30), mayLeave: true })),
+    ]
+    const tests = { ...testLineOf(rows, T), stepMs: 24_610 }
+    expect(tests.waiters).toBe(0)
+    const loadTrip = { tripped: false } satisfies LoadTrip
+    let state = null as LeadAim | null
+    for (let minute = 0; minute < 4; minute++) {
+      const at = new Date(T.getTime() + minute * 60_000)
+      state = leadAimStep(state, {
+        at,
+        tests,
+        loadTrip,
+        loadCeiling: 36,
+        running: state?.target ?? 19,
+        waiting: 5,
+      }).state
+    }
+    expect(state?.target).toBeGreaterThan(19)
+  })
+
+  test('the slot aim counts a step that waited out its host wait, not one held for a host or by the limit', () => {
+    const rows = [
+      slotRow('p unit', { mayLeave: true, whyKind: 'slots' }),
+      slotRow('p check', { mayLeave: true, whyKind: 'host' }),
+      slotRow('p e2e', { mayLeave: true, whyKind: 'limit' }),
+      slotRow('p sim', { whyKind: 'slots' }),
+    ]
+    expect(slotCounts(rows, T)).toEqual({ holders: 0, waiters: 2, leaving: 1 })
   })
 
   test('a fix is never kept out by the line', () => {

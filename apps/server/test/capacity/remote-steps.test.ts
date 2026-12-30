@@ -9,6 +9,7 @@ import {
   touchSlot,
 } from '../../src/app/capacity-slots.ts'
 import type { RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
+import { miniCause } from '../../src/read/machine-use.ts'
 import { startWorld, value, type World } from '../planning/support.ts'
 
 const AT = new Date('2026-11-17T12:00:00Z')
@@ -90,6 +91,12 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       expect(value(await touchSlot(deps(), { id: 'held', name: 'q check' })).granted).toBe(true)
     const step = (name: string, extra: Parameters<typeof touchSlot>[1] extends infer I ? Partial<I> : never = {}) =>
       touchSlot(deps(), { id: 'c', name, cwd: WORKTREE, remote: true, ...extra })
+    /** a caller that asked a day ago: it has waited for a step host longer than its step runs on one */
+    const waitedOut = async (id: string) => {
+      await world.db.sql`
+        INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, cwd)
+        VALUES (${id}, 'p unit', ${new Date(AT.getTime() - 86_400_000)}, ${AT}, ${WORKTREE})`
+    }
 
     test('the mini full: the step is granted on the VPS with how to run it there', async () => {
       await fillMini()
@@ -128,9 +135,6 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     })
 
     test('a red to confirm takes a host with room at once, though the mini is free; a host that failed it never', async () => {
-      // on trial: with the mini free it stays there, unless it confirms a red
-      expect(value(await step('fpp unit'))).toMatchObject({ host: 'mini' })
-      value(await giveSlotBack(deps(), 'c'))
       expect(value(await step('fpp unit', { confirms: true }))).toMatchObject({ granted: true, host: 'vps' })
       value(await giveSlotBack(deps(), 'c'))
       const own = { confirms: true, notOn: ['vps' as const], stays: 'back on the mini after a red on the VPS' }
@@ -157,9 +161,6 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     })
 
     test('a step found among the words of a typed label goes on trial as <project> <step>, never as remote: true', async () => {
-      // a declared `remote: true` step goes to the VPS with the mini free; the typed label's does not
-      expect(value(await step('fpp unit'))).toMatchObject({ granted: true, host: 'mini' })
-      value(await giveSlotBack(deps(), 'c'))
       await fillMini()
       const granted = value(await step('fpp unit'))
       expect(granted).toMatchObject({ host: 'vps', remote: { learned: true, returns: ['apps/x/shots'] } })
@@ -170,7 +171,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     const make = (target: string, ...vars: string[]) => ({ make: { target, vars } })
 
     test("a typed label around exactly a declared step's make call is that step in full, its ledger included", async () => {
-      // the mini is free: only a step declared remote: true leaves it
+      // the mini is free and the VPS serves: a declared step goes there
       for (const label of ['fpp unit', 'site build']) {
         const granted = value(await step(label, make('test', 'UI_SWEEP')))
         expect(granted).toMatchObject({ host: 'vps', remote: { returns: ['apps/x/shots'], vars: ['UI_SWEEP'] } })
@@ -218,7 +219,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
         ['fpp unit', make('test', 'EXTRA')],
         ['site build', make('other')],
       ] as const) {
-        expect(value(await step(label, call))).toMatchObject({ host: 'mini' })
+        expect(value(await step(label, call))).toMatchObject({ host: 'vps', remote: { learned: true } })
         value(await giveSlotBack(deps(), 'c'))
       }
     })
@@ -274,7 +275,10 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'mini', remote: null })
     })
 
-    describe('a mini slot free now', () => {
+    describe('a mini slot free now, for a step that has waited for a host longer than it runs there', () => {
+      beforeEach(async () => {
+        await waitedOut('c')
+      })
       /** one run on the mini and `vpsRuns` on the VPS (five of them make the VPS's figure count against it) */
       const learn = async (miniMs: number, vpsMs: number, vpsRuns = 1) => {
         const at = new Date(AT.getTime() - 3_600_000)
@@ -357,7 +361,10 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
         beforeEach(async () => {
           // one base slot, three allowed: the second step is the one the load gate decides
           await world.db.sql`UPDATE factory.slot_aim SET target = 3 WHERE id = 1`
+          // the waiter seeded above would stand first in line for the held step's slot
+          await world.db.sql`DELETE FROM factory.capacity_slots`
           await fillMini()
+          await waitedOut('c')
         })
         const whyOf = async () =>
           (await world.db.sql`SELECT why FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`).map(
@@ -372,16 +379,18 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
           expect((await whyOf())[0]).toContain("the mini's load gate holds a step")
         })
 
-        test('a step more than three times slower on the VPS stays for the mini', async () => {
+        test('a step more than three times slower on the VPS goes there too, having waited that long', async () => {
           await learn(100_000, 350_000, 5)
           world.host.loadValue = ok(40)
-          expect(value(await step('p unit'))).toMatchObject({ granted: false, host: 'mini' })
+          expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'vps' })
         })
 
         test('with the load under the gate the mini keeps the step it has a slot for', async () => {
           await learn(100_000, 190_000, 5)
           world.host.loadValue = ok(10)
           // its own id: a refusal remembered for `c` by the test above would be the placement's words
+          await world.db.sql`DELETE FROM factory.capacity_slots WHERE id = 'c'`
+          await waitedOut('free')
           expect(value(await step('p unit', { id: 'free' }))).toMatchObject({
             granted: true,
             host: 'mini',
@@ -431,6 +440,85 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
         expect(value(await step('p unit', { holding: true }))).toMatchObject({ granted: true, host: 'mini' })
         // and it stores the host's reading, which no other call may be there to do
         expect(await world.db.sql`SELECT host FROM factory.remote_samples`).toHaveLength(1)
+      })
+    })
+
+    describe('while a step host serves, the mini keeps its places for the steps only it can run', () => {
+      const full = () => answer({ availableMib: 100, at: world.clock.now() })
+      /** one run of 10 s on the VPS: how long the step waits for a host */
+      const ranThere = () => world.db.sql`
+        INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
+        VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 10000, 0, 0, 'vps')`
+      const later = (seconds: number) => {
+        world.clock.set(new Date(AT.getTime() + seconds * 1000))
+        probed = full()
+      }
+
+      test('with every host full it waits its expected run there, then takes the mini, placed as waited', async () => {
+        await ranThere()
+        probed = full()
+        const first = value(await step('p unit'))
+        expect(first).toMatchObject({ granted: false, host: 'mini', kind: expect.stringContaining('host') })
+        expect(first.why).toContain('waiting for a step host')
+        later(9)
+        expect(value(await step('p unit')).granted).toBe(false)
+        later(11)
+        expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'mini' })
+        const [placed] = await world.db.sql`SELECT reason, why FROM factory.step_placements`
+        expect(placed.why).toStartWith('waited for a step host: ')
+        expect(miniCause(placed.reason, placed.why)).toBe('waited_for_host')
+      })
+
+      test('a step only the mini can run takes the place a waiting step leaves', async () => {
+        await ranThere()
+        probed = full()
+        expect(value(await step('p unit')).granted).toBe(false)
+        expect(value(await step('p sim', { id: 'own' }))).toMatchObject({ granted: true, host: 'mini' })
+      })
+
+      test('with every host away it takes the mini at once', async () => {
+        probed = null
+        expect(value(await step('p unit'))).toMatchObject({ granted: true, host: 'mini' })
+      })
+
+      /** five steps the VPS could run, each having waited for it; answers the grant of each */
+      const fiveLeaving = async () => {
+        await world.db.sql`UPDATE factory.slot_aim SET target = 9 WHERE id = 1`
+        await ranThere()
+        probed = full()
+        const grants = []
+        for (const id of ['a', 'b', 'c', 'd', 'e']) {
+          await waitedOut(id)
+          grants.push(
+            value(await touchSlot({ ...deps(), slotsMax: 4 }, { id, name: 'p unit', cwd: WORKTREE, remote: true })),
+          )
+        }
+        return grants
+      }
+
+      test('a limit of 4 holds a fifth step that may leave, whatever the aim', async () => {
+        const grants = await fiveLeaving()
+        expect(grants.map((grant) => grant.granted)).toEqual([true, true, true, true, false])
+        expect(grants[4]?.kind).toStartWith('limit')
+        expect(grants[4]?.why).toStartWith('all 4 places for steps that may leave the mini are busy')
+      })
+
+      test('the limit does not count a step only the mini can run, which passes the held one', async () => {
+        await fiveLeaving()
+        const own = await touchSlot(
+          { ...deps(), slotsMax: 4 },
+          { id: 'own', name: 'p sim', cwd: WORKTREE, remote: true },
+        )
+        expect(value(own)).toMatchObject({ granted: true, host: 'mini' })
+      })
+
+      test('steps that wait for a host or could run there are no test line', async () => {
+        await fiveLeaving()
+        probed = full()
+        expect(value(await step('p unit', { id: 'f' })).granted).toBe(false)
+        const rows = await world.db.sql`SELECT may_leave, slot FROM factory.capacity_slots WHERE slot IS NULL`
+        expect(rows.length).toBeGreaterThan(0)
+        expect(rows.every((row: { may_leave: boolean }) => row.may_leave)).toBe(true)
       })
     })
 
@@ -538,7 +626,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       expect(await placements()).toEqual(['mini:held'])
     })
 
-    test('where a declared step ran and why: the VPS, a free slot, no room, not sooner', async () => {
+    test('where a declared step ran and why: a free slot after a wait, the VPS, no room', async () => {
       // a free slot: the VPS's five runs of the week show it more than a fifth slower
       const slow = (at: Date, ms: number, count: number) =>
         Promise.all(
@@ -554,6 +642,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
       VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 60000, 0, 0, 'mini')`
       await slow(new Date(AT.getTime() - 3_600_000), 600_000, 5)
+      await waitedOut('free')
       expect(value(await step('p unit', { id: 'free' })).host).toBe('mini')
       await giveSlotBack(world.deps, 'free')
       await world.db.sql`DELETE FROM factory.step_costs`
@@ -568,19 +657,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       await giveSlotBack(world.deps, 'held')
       expect(value(await step('p unit', { id: 'noroom' })).host).toBe('mini')
       await giveSlotBack(world.deps, 'noroom')
-      // not sooner: its learned run on the VPS is far longer than the mini's wait plus run
-      probed = answer()
-      await world.db.sql`
-      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, host)
-      VALUES (${new Date(AT.getTime() - 3_600_000)}, 'p unit', '/src/p', 900, 1, 60000, 0, 0, 'mini')`
-      await slow(new Date(AT.getTime() - 3_600_000), 6_000_000, 5)
-      // the ledger was edited behind the server again: its kept reads of the steps go with it
-      forgetStepReads(world.deps.uow)
-      await fillMini()
-      expect(value(await step('p unit', { id: 'slow' })).granted).toBe(false)
-      await giveSlotBack(world.deps, 'held')
-      expect(value(await step('p unit', { id: 'slow' })).host).toBe('mini')
-      expect(await placements()).toEqual(['mini:free', 'vps:vps', 'mini:no_room', 'mini:not_sooner'])
+      expect(await placements()).toEqual(['mini:free', 'vps:vps', 'mini:no_room'])
     })
 
     const why = async () =>
@@ -589,15 +666,15 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
           .sql`SELECT name, host, reason, why FROM factory.step_placements WHERE name <> 'q check' ORDER BY id`
       ).map((r: { name: string; host: string; reason: string; why: string }) => ({ ...r }))
 
-    test("a label of no declared step is the project's unnamed step, tried off the mini when the mini makes it wait", async () => {
-      expect(value(await step('p-app-e2e', { id: 'free' })).host).toBe('mini')
+    test("a label of no declared step is the project's unnamed step, tried off the mini", async () => {
+      expect(value(await step('p-app-e2e', { id: 'free' })).host).toBe('vps')
       await giveSlotBack(world.deps, 'free')
       await fillMini()
       // one word and several alike; each is learned under its own words
       expect(value(await step('console shots', { id: 'words' })).host).toBe('vps')
       await giveSlotBack(world.deps, 'words')
       expect(await why()).toMatchObject([
-        { name: 'p p-app-e2e', host: 'mini', reason: 'free' },
+        { name: 'p p-app-e2e', host: 'vps', reason: 'vps' },
         { name: 'p console shots', host: 'vps', reason: 'vps' },
       ])
     })

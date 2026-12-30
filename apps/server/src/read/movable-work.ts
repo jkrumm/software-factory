@@ -21,7 +21,13 @@ const BASELINE_DAYS_NEEDED = 3
 export const LEAD_PREFIX = '^factory-[0-9]+-[0-9]+ '
 
 /** The causes a repo or the factory can remove. */
-const MOVABLE: ReadonlySet<string> = new Set(['not_admitted', 'not_recognised', 'no_room_or_away', 'held_after_red'])
+const MOVABLE: ReadonlySet<string> = new Set([
+  'not_admitted',
+  'not_recognised',
+  'no_room_or_away',
+  'held_after_red',
+  'waited_for_host',
+])
 
 export interface MovableStep {
   /** the project's name; null: no known project */

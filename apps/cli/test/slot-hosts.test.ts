@@ -22,6 +22,8 @@ const HOSTS = ['alpha', 'beta']
 // the hosts the fake server has, and how many confirm asks it answers with "wait" first
 let hosts: string[]
 let busy: number
+/** the server keeps the mini's places while the other host is full: its waiting answer says `host` */
+let holdsForHost = false
 let learned: boolean
 
 let dir: string
@@ -96,6 +98,7 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
   renewals = 0
   hosts = HOSTS
   busy = 0
+  holdsForHost = false
   learned = false
   server = Bun.serve({
     hostname: '127.0.0.1',
@@ -135,6 +138,7 @@ case "$TARGET" in alpha-host) exit "$ALPHA_EXIT" ;; *) exit "$BETA_EXIT" ;; esac
           ahead: 1,
           runMs: 60_000,
           why: 'waiting',
+          ...(holdsForHost ? { kind: 'host; not on beta: beta has no idle cores for it' } : {}),
           host: 'mini',
           remote: null,
         })
@@ -323,6 +327,15 @@ describe('factory slot run with two step hosts', () => {
     expect(runs()).toHaveLength(1)
     expect(asked.at(-1)?.confirms).toBeUndefined()
     expect(asked.at(-1)?.remote).toBeUndefined()
+  })
+
+  test('the server waits for a host: the confirm keeps asking for that host', async () => {
+    busy = 2
+    holdsForHost = true
+    const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', FAST)
+    expect(run.exitCode).toBe(1)
+    expect(asked.at(-1)).toMatchObject({ remote: true, confirms: true, notOn: ['alpha'] })
+    expect(run.stderr).toContain('the red of alpha is confirmed')
   })
 
   test.each([

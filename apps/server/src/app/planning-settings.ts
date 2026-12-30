@@ -30,6 +30,8 @@ const Env = z.object({
   FACTORY_LEAD_PACE: whole(0, 64).optional(),
   /** the base count of test slots the host runs at once */
   FACTORY_SLOTS: whole(1, 64).optional(),
+  /** the most steps that may leave the mini which it runs at once while a step host serves; unset: no limit */
+  FACTORY_SLOTS_MAX: whole(1, 64).optional(),
   /** the hosted CI jobs at once the GitHub account's plan allows; GitHub's API does not say it */
   FACTORY_CI_CAP_JOBS: whole(1, 1000).optional(),
   /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?, leads?: {atMost, projects, accounts, seats?, silenceMinutes?}}, where `projects` `["*"]` is every followed project but a work one; unset: every step runs on the mini */
@@ -88,6 +90,7 @@ export interface PlanningSettings {
   memoryCeilings: MemoryCeilings
   leadPace: number
   slots: number
+  slotsMax?: number | undefined
   slotPassMs: number
   /** the hosts that run steps off the mini, with the projects admitted to each; empty: every step runs on the mini */
   stepHosts: readonly StepHostConfig[]
@@ -208,6 +211,7 @@ export function planningSettings(
     },
     leadPace: e.FACTORY_LEAD_PACE ?? LEAD_PACE_STARTS,
     slots: e.FACTORY_SLOTS ?? 2,
+    slotsMax: e.FACTORY_SLOTS_MAX,
     slotPassMs: 10 * 60_000,
     stepHosts: stepHostsOf(e),
     ciCapJobs: e.FACTORY_CI_CAP_JOBS ?? DEFAULT_CI_CAP_JOBS,

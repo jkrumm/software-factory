@@ -132,6 +132,7 @@ const SlotDbRow = z.object({
   passed_at: z.date().nullable(),
   window_step: z.boolean(),
   short_step: z.boolean(),
+  may_leave: z.boolean(),
   passed_by: z.string().nullable(),
   why_kind: z.enum(WAIT_KINDS).nullable(),
   // the driver hands jsonb back as text
@@ -686,24 +687,31 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         const before = stored.get(r.id)
         if (
           before &&
-          isDeepStrictEqual(before, { ...r, host: r.host ?? null, window: r.window ?? false, short: r.short ?? false })
+          isDeepStrictEqual(before, {
+            ...r,
+            host: r.host ?? null,
+            window: r.window ?? false,
+            short: r.short ?? false,
+            mayLeave: r.mayLeave ?? false,
+          })
         )
           continue
         if (before && (before.slot !== r.slot || before.grantedAt?.getTime() !== r.grantedAt?.getTime())) ends = true
         await tx`
           INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms, rss_mib,
-             peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host, window_step, short_step)
+             peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host, window_step, short_step, may_leave)
           VALUES (${r.id}, ${r.name}, ${r.requestedAt}, ${r.seenAt}, ${r.slot}, ${r.leasedUntil}, ${r.grantedAt}, ${r.runMs},
                   ${r.rssMib}, ${r.peakRssMib}, ${r.why}, ${r.cwd}, ${r.passedAt}, ${r.passedBy}, ${r.whyKind},
                   ${JSON.stringify(r.waitSplit)}::text::jsonb, ${r.host}, ${r.window ?? false},
-                  ${r.short ?? false})
+                  ${r.short ?? false}, ${r.mayLeave ?? false})
           ON CONFLICT (id) DO UPDATE
           SET name = EXCLUDED.name, requested_at = EXCLUDED.requested_at, seen_at = EXCLUDED.seen_at,
             slot = EXCLUDED.slot, leased_until = EXCLUDED.leased_until, granted_at = EXCLUDED.granted_at,
             run_ms = EXCLUDED.run_ms, rss_mib = EXCLUDED.rss_mib, peak_rss_mib = EXCLUDED.peak_rss_mib,
             why = EXCLUDED.why, cwd = EXCLUDED.cwd, passed_at = EXCLUDED.passed_at, passed_by = EXCLUDED.passed_by,
             why_kind = EXCLUDED.why_kind, wait_split = EXCLUDED.wait_split, host = EXCLUDED.host,
-            window_step = EXCLUDED.window_step, short_step = EXCLUDED.short_step`
+            window_step = EXCLUDED.window_step, short_step = EXCLUDED.short_step,
+            may_leave = EXCLUDED.may_leave`
         if (r.slot === null || r.grantedAt === null || r.leasedUntil === null) continue
         await tx`
           INSERT INTO factory.slot_holds (slot_id, granted_at, name, cwd, host, leased_until)
@@ -1327,6 +1335,7 @@ async function storedSlots(tx: SQL): Promise<SlotRow[]> {
       cwd: r.cwd,
       window: r.window_step,
       short: r.short_step,
+      mayLeave: r.may_leave,
       passedAt: r.passed_at,
       passedBy: r.passed_by,
       whyKind: r.why_kind,

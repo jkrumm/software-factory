@@ -58,6 +58,8 @@ const HOLDS: Partial<Record<string, string>> = {
   line: 'behind the steps before them',
   cores: 'for free cores',
   class: 'for the Apple step ahead to end',
+  host: 'for another machine',
+  limit: 'for a place here, as others could run them',
 } satisfies Record<WaitKind, string>
 
 /** Why a waiting step is not sent to another machine, from the placement it was stored with. */
@@ -67,6 +69,7 @@ const ELSEWHERE: Partial<Record<ReturnType<typeof miniCause>, readonly [one: str
   not_admitted: ['belongs to a project not set up for the others', 'belong to a project not set up for the others'],
   no_room_or_away: ['found the others full or away', 'found the others full or away'],
   held_after_red: ['is kept here after a red run', 'are kept here after a red run'],
+  waited_for_host: ['waited for another machine first', 'waited for another machine first'],
   quick_lane: ['is too short to send away', 'are too short to send away'],
 }
 

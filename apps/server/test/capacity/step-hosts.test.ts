@@ -229,8 +229,8 @@ describe('a list of step hosts', () => {
       expect(value(await step())).toMatchObject({ granted: true, host: 'mini', remote: null })
     })
 
-    test('a step not declared remote stays on the mini while its slot is free', async () => {
-      expect(value(await step({ name: 'p other' })).host).toBe('mini')
+    test('a step not declared remote leaves the free mini too, on trial', async () => {
+      expect(value(await step({ name: 'p other' })).host).toBe('alpha')
     })
   })
 
@@ -287,17 +287,17 @@ describe('a list of step hosts', () => {
     test('an arm64 host with room that is not worth it still holds the amd64 one back', async () => {
       await runs('arm', 5_000_000, 5)
       await waitFor(600_000, answer(AT))
-      expect(value(await step())).toMatchObject({ granted: false, remote: null })
+      expect(value(await step())).toMatchObject({ granted: true, host: 'arm' })
     })
 
-    test('a short mini wait keeps it at home', async () => {
+    test('a short mini wait sends it to the amd64 host, with no arm64 one serving', async () => {
       await waitFor(5_000)
-      expect(value(await step())).toMatchObject({ granted: false, remote: null })
+      expect(value(await step())).toMatchObject({ granted: true, host: 'vps' })
     })
 
-    test('a free mini slot keeps it, with no run of the week on the amd64 host', async () => {
+    test('a free mini slot is not for it while the amd64 host serves', async () => {
       await both(null)
-      expect(value(await step())).toMatchObject({ granted: true, host: 'mini', remote: null })
+      expect(value(await step())).toMatchObject({ granted: true, host: 'vps' })
     })
   })
 
@@ -583,7 +583,7 @@ describe('a list of step hosts', () => {
       ok: true as const,
       value: await capacity.slots(),
     }))
-    expect(slotCounts(value(rows), AT)).toEqual({ holders: 1, waiters: 0 })
+    expect(slotCounts(value(rows), AT)).toEqual({ holders: 1, waiters: 0, leaving: 0 })
   })
 
   test('a run lost on a host is no wait on the mini when the hosts are weighed again', async () => {
@@ -592,11 +592,11 @@ describe('a list of step hosts', () => {
     await runs('beta', 400_000, 5)
     await fillMini()
     expect(value(await step()).host).toBe('alpha')
-    // forty minutes there, then lost: beta ends it later than the mini's wait plus run, so it stays in the line
+    // forty minutes there, then lost: beta serves, so it goes there and not into the mini's line
     world.clock.set(new Date(AT.getTime() + 40 * 60_000))
     probed = { alpha: answer(world.clock.now()), beta: answer(world.clock.now()) }
     expect(value(await touchSlot(deps(), { id: 'held', name: 'q check', holding: true })).granted).toBe(true)
-    expect(value(await step({ notOn: ['alpha'] }))).toMatchObject({ granted: false, host: 'mini' })
+    expect(value(await step({ notOn: ['alpha'] }))).toMatchObject({ granted: true, host: 'beta' })
   })
 
   test('each host numbers its own slots', async () => {
