@@ -1,7 +1,9 @@
 title: "Chats and team members get a list of the commands they use"
 repo: software-factory
-after: [in-lead-index]
+after: [ in-lead-index ]
 prio: 7
+issue: 13214
+outcome: done
 facts:
   why: |-
     A chat's list has the chat's own verbs only, so it opens help before it can read an Issue or a plan. A team member is told apart by nothing: its session key makes `factory --help` print a lead's list, with landing and shipping it must not do and without `team log`, which it used 161 times. And `factory read --help` cuts each verb's summary in the middle of a sentence, though a written line of at most 60 characters exists.
