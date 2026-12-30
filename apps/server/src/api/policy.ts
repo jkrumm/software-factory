@@ -413,7 +413,7 @@ export const POLICY: readonly Rule[] = [
   // an owner gate's answer, recorded under the caller's own actor, so his delegate's reads as its own
   rule('POST', '/v1/gates/:id/answer', byConsole(OWNER)),
   rule('POST', '/v1/decisions/:id/answer', byConsole(OWNER)),
-  // taking a word back starts nothing: the Console's Take back and the Undo of its toast
+  // taking a word back starts nothing: the Console's Undo and the Undo of its toast
   rule('POST', '/v1/permissions/:id/withdraw', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/decisions/:id/change', byConsole(OWNER)),
   rule('POST', '/v1/artifacts/:id/annotations', byConsole(PERSON)),

@@ -257,3 +257,9 @@ test('a Decision on a shipped change says that turning it files a new one', asyn
   await decision('decision_1', 'default')
   expect((await entries())[0]?.back).toMatchObject({ kind: 'change', files: true })
 })
+
+test('each Decision is counted by who settled it, the Judge as a check', async () => {
+  for (const [n, by] of ['default', 'judge', 'policy', 'permission', 'orchestrator'].entries())
+    await decision(`decision_${n}`, by, { answered: 10 + n })
+  expect((await read()).tally.map((one) => one.by)).toEqual(['answer', 'check', 'factory', 'word', 'agent'])
+})

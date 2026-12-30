@@ -162,6 +162,14 @@ const DECIDED_BY: Readonly<Record<string, string>> = {
   orchestrator: 'the orchestrator',
 }
 
+/** Whose count a Decision is in; a default nobody answered is the proposed answer. */
+const DECIDERS: Readonly<Record<string, Answerer>> = {
+  policy: 'factory',
+  judge: 'check',
+  permission: 'word',
+  orchestrator: 'agent',
+}
+
 const DecisionRow = z.object({
   id: z.string(),
   issue_id: z.string(),
@@ -198,7 +206,7 @@ const decisions: Source = async ({ tx, from, product }) => {
       at: row.answered_at.toISOString(),
       words: sentence(plain(row.question, DECISION_LIMITS.question)),
       taken: `${row.changed_to === null ? 'Taken' : 'Changed to'}: ${sentence(plain(held, 80))}`,
-      answerer: row.settled_by === 'permission' ? 'word' : row.settled_by === 'orchestrator' ? 'agent' : 'answer',
+      answerer: DECIDERS[row.settled_by] ?? 'answer',
       proof: proofOf(row.checked),
       by: DECIDED_BY[row.settled_by] ?? row.settled_by,
       since: null,

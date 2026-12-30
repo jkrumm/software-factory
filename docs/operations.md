@@ -59,7 +59,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
     Issue the server files one Issue to undo its work, its title and facts built from the Decision's own options and the record, so
     what it asks for is never of the listener's wording; a note sent beside the change is carried as a fact
   - `artifacts/:id/verdict`
-  - `permissions/:id/withdraw` (Take back: ends one standing word of his; it starts nothing, and what was done under it stays)
+  - `permissions/:id/withdraw` (Undo: ends one standing word of his; it starts nothing, and what was done under it stays)
   - `POST artifacts/:id/annotations` (his note on an artifact)
   - `PATCH artifacts/:id/annotations/:annotationId` (changes it)
   - `DELETE artifacts/:id/annotations/:annotationId` (removes it)
