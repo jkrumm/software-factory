@@ -49,6 +49,18 @@ export default defineConfig({
     // before, and no one file passes the service worker's precache limit (2 MiB, the build fails over it).
     rolldownOptions: {
       output: {
+        // a grammar and a theme of the code highlighter go to assets/code/, which workbox leaves out of the precache (globIgnores below):
+        // a device loads one the first time a block in its language or theme shows. Two themes stay precached: basalt-ui loads them
+        // when the highlighter starts, and a failed load there is kept for the whole page, so a theme missing on the device would turn
+        // highlighting off until a reload.
+        chunkFileNames: (chunk) => {
+          const startup =
+            /@shikijs[\\/]themes[\\/](?:[^\\/]+[\\/])*(?:github-dark-default|github-light-high-contrast)\.m?js/
+          const code = /@shikijs[\\/](langs|themes)[\\/]/
+          const ids = [chunk.facadeModuleId ?? '', ...chunk.moduleIds]
+          if (ids.some((id) => startup.test(id))) return 'assets/[name]-[hash].js'
+          return ids.some((id) => code.test(id)) ? 'assets/code/[name]-[hash].js' : 'assets/[name]-[hash].js'
+        },
         codeSplitting: {
           groups: [
             // the shared runtime, the icon set and the Markdown stack the entry draws with: chunks of their own, loaded with the entry as before
@@ -117,7 +129,7 @@ export default defineConfig({
         navigateFallback: '/index.html',
         // the artifact frame is a document of its own, served under its own policy: never the app shell, never precached
         navigateFallbackDenylist: [/^\/v1\//, /^\/health/, /^\/frame/, /^\/marks/],
-        globIgnores: ['frame.html', 'frame/**'],
+        globIgnores: ['frame.html', 'frame/**', 'assets/code/**'],
         cleanupOutdatedCaches: true,
         // `injectRegister: false` (the app registers the worker itself, update.ts) makes the plugin skip its autoUpdate
         // defaults: without these two a new worker waits for ever behind the one that controls the open window

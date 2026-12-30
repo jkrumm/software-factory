@@ -3,6 +3,8 @@ name: "The app stores no code grammars"
 kind: chore
 repo: software-factory
 prio: 5
+issue: 13100
+outcome: done
 facts:
   why: |-
     The service worker stores all 523 built files, 18 MB, on every device. 319 of them, 9.7 MB, are grammars and colour themes for code blocks; most of them no document ever uses.
