@@ -529,7 +529,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   last run (kept 15, 10 and 15 s; look-at is then served up to 60 s while a new run goes on behind it). The Console names the newest change it heard
   of on these asks, so a change or a person's write drops the answer; every other caller reads anew. In `/v1/now` the three slow parts, how long the work
   lasts, the states behind the clock's means and the week's plan rows, are kept 60 s for these asks, until a person's write. `/v1/flow-map` takes its agents and samples from the at-work read.
-- **The read line** (`kernel/turns.ts` `readLine`, one per app). `GET /v1/planning/context`, `/v1/test-failures`, `/v1/projects/:name/plan` and `/v1/issues/:id` go through `sharedRun` with it:
+- **The read line** (`kernel/turns.ts` `readLine`, one per app). `GET /v1/planning/context`, `/v1/test-failures`, `/v1/projects/:name/plan` `/v1/issues/:id` and `/v1/issue-set` go through `sharedRun` with it:
   4 run at once, 32 wait, the next gets 503 `busy` with `retry-after`. A repeat (same parameters, same redaction) joins the run in flight, also across a write, so its answer may be as old as that run's start.
   A read whose callers have all closed their connection leaves the line, or stops before its next query (`stoppingSql` in `read/bounded.ts`, which also keeps these reads to 4 of the pool's 8 connections, so a loop finds one).
 - **Health.** `GET /health` answers from memory: a background probe (`read/health-probe.ts`) holds the database facts, so a request never waits for

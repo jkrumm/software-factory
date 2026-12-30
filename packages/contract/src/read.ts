@@ -463,6 +463,37 @@ export const ReadIssueDetail = ReadIssueCard.extend({
 }).meta({ id: 'ReadIssueDetail' })
 export type ReadIssueDetail = z.infer<typeof ReadIssueDetail>
 
+/** The ids one `GET /v1/issue-set` takes. */
+export const ISSUE_SET_MAX = 30
+
+/** `ids`: 1 to 30 Issues, each `N` or `issue_N`, comma-separated. */
+export const IssueSetQuery = z.object({
+  ids: z
+    .string()
+    .regex(
+      new RegExp(`^(issue_)?[1-9][0-9]*(,(issue_)?[1-9][0-9]*){0,${ISSUE_SET_MAX - 1}}$`),
+      `ids are 1 to ${ISSUE_SET_MAX} Issues, comma-separated, each issue_<n> or <n>`,
+    ),
+})
+export type IssueSetQuery = z.infer<typeof IssueSetQuery>
+
+export const ReadIssueSet = z
+  .object({
+    at: iso,
+    /** in the order asked */
+    issues: z.array(
+      z.object({
+        id: z.string(),
+        /** as `GET /v1/issues/:id` answers it; null when there is no such Issue */
+        issue: ReadIssueDetail.nullable(),
+        /** the running lead's last sentence; null with none, and on a work repo's Issue for the read token */
+        said: z.object({ words: z.string(), at: iso }).nullable(),
+      }),
+    ),
+  })
+  .meta({ id: 'ReadIssueSet' })
+export type ReadIssueSet = z.infer<typeof ReadIssueSet>
+
 export const ReadIssueCards = z.object({ issues: z.array(ReadIssueCard) }).meta({ id: 'ReadIssueCards' })
 export type ReadIssueCards = z.infer<typeof ReadIssueCards>
 

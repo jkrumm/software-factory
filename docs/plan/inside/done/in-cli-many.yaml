@@ -1,7 +1,9 @@
 title: "One command shows several Issues at once"
 repo: software-factory
-after: [in-cli-quiet]
+after: [ in-cli-quiet ]
 prio: 9
+issue: 13141
+outcome: done
 facts:
   why: |-
     Sessions ask for Issues one by one in a loop: 4,224 calls of `issue show` came in batches of three or more in the measured days. Every one starts a process and eleven queries. To learn what a running lead last said takes a second command.

@@ -173,6 +173,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/note', byConsole(byThread(SHARED))),
   rule('GET', '/issues/:id/quality', SHARED),
   rule('GET', '/v1/issues/:id/lead', SHARED),
+  // the callers of `GET /v1/issues/:id`, which the wildcard below names; the handler redacts as that read does
+  rule('GET', '/v1/issue-set', READ),
   rule('POST', '/signals', byThread(FILE)),
   rule('PUT', '/slots/:id', byThread(LEAD)),
   rule('DELETE', '/slots/:id', byThread(LEAD)),

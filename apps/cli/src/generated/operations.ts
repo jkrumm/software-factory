@@ -3170,7 +3170,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['issue', 'show'],
     method: 'GET',
     path: '/v1/issues/{id}',
-    summary: 'one Issue with its timeline, evidence, asks and sessions (issue_12 or 12)',
+    summary: 'one Issue with its timeline, evidence, asks and sessions (issue_12 or 12); several ids read several',
     pathParams: ['id'],
     queryParams: [],
     body: false,

@@ -4,6 +4,8 @@ import {
   ReadHealthList,
   ReadIssueCards,
   ReadIssueDetail,
+  ReadIssueSet,
+  IssueSetQuery,
   ReadOverview,
   ReadSessionCard,
   ReadSessionCards,
@@ -63,6 +65,14 @@ export const readRoutes = (
       const { id, redact } = JSON.parse(key) as { id: string; redact: boolean }
       const detail = await read?.issue({ id, redact, signal })
       return detail ? ReadIssueDetail.parse(detail) : null
+    },
+    { line },
+  )
+  const issueSetRun = sharedRun(
+    async (key: string, signal) => {
+      const { ids, redact } = JSON.parse(key) as { ids: string[]; redact: boolean }
+      const model = await read?.issueSet({ ids, redact, signal })
+      return model ? ReadIssueSet.parse(model) : null
     },
     { line },
   )
@@ -133,7 +143,28 @@ export const readRoutes = (
           response: { 200: ReadIssueDetail, ...errorResponses(400, 404, 503) },
           detail: {
             operationId: 'issue.show',
-            summary: 'one Issue with its timeline, evidence, asks and sessions (issue_12 or 12)',
+            summary:
+              'one Issue with its timeline, evidence, asks and sessions (issue_12 or 12); several ids read several',
+          },
+        },
+      )
+      .get(
+        '/issue-set',
+        async ({ request, query }) => {
+          if (!read) return unavailable()
+          const ids = query.ids.split(',').flatMap((id) => issueRefOf(id) ?? [])
+          const model = await issueSetRun(JSON.stringify({ ids, ...surfaceOf(request) }), request.signal)
+          return model ? Response.json(model) : unavailable()
+        },
+        {
+          query: IssueSetQuery,
+          response: { 200: ReadIssueSet, ...errorResponses(400, 503) },
+          detail: {
+            operationId: 'issue.show-set',
+            summary:
+              "several Issues at once in the order asked, each as issue show reads it, with its lead's last sentence",
+            // `factory issue show 1 2 3` calls it (`apps/cli/src/issue-show.ts`)
+            'x-cli': { hidden: true },
           },
         },
       )

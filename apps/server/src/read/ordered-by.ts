@@ -70,17 +70,40 @@ export async function orderedByOfIssue(
   sql: SQL,
   issue: { id: string; plan: string | null },
 ): Promise<OrderedBy | null> {
+  return (await orderedByOfIssues(sql, [issue])).get(issue.id) ?? null
+}
+
+/** `orderedByOfIssue` for several Issues at once, by Issue id; an Issue nothing ordered has no entry. */
+export async function orderedByOfIssues(
+  sql: SQL,
+  issues: readonly { id: string; plan: string | null }[],
+): Promise<Map<string, OrderedBy>> {
+  if (issues.length === 0) return new Map()
+  const asked = sql.array(
+    issues.map((issue) => issue.id),
+    'TEXT',
+  )
   const filed: unknown[] = await sql`
-    WITH RECURSIVE origins (id) AS (
-      SELECT ${issue.id}::text
-      UNION SELECT e.after_issue FROM factory.planning_edges e JOIN origins o ON e.issue_id = o.id
+    WITH RECURSIVE origins (ref, id) AS (
+      SELECT asked.ref, asked.ref FROM unnest(${asked}) AS asked(ref)
+      UNION SELECT o.ref, e.after_issue FROM factory.planning_edges e JOIN origins o ON e.issue_id = o.id
       WHERE e.kind = 'supersedes'
     )
-    SELECT ${issue.id}::text AS ref, thread, message FROM factory.thread_acts
-    WHERE act IN ${sql([...FILING_ACTS])} AND target IN (SELECT id FROM origins)
-    ORDER BY at, id LIMIT 1`
+    SELECT DISTINCT ON (o.ref) o.ref, t.thread, t.message FROM origins o
+    JOIN factory.thread_acts t ON t.target = o.id AND t.act IN ${sql([...FILING_ACTS])}
+    ORDER BY o.ref, t.at, t.id`
   const acts = filed.map((raw) => Act.parse(raw))
-  if (acts.length > 0) return (await orderedOf(sql, acts)).get(issue.id) ?? null
-  if (issue.plan === null) return null
-  return (await orderedByOfPlans(sql, [issue.plan])).get(issue.plan) ?? null
+  const acted = new Set(acts.map((act) => act.ref))
+  const planned = issues.flatMap((issue) =>
+    acted.has(issue.id) || issue.plan === null ? [] : [{ id: issue.id, plan: issue.plan }],
+  )
+  const landed = planned.length === 0 ? [] : await landings(sql, [...new Set(planned.map((issue) => issue.plan))])
+  // an act's ref is an Issue id or a plan's `<project>/<plan>`: never the same
+  const found = await orderedOf(sql, [...acts, ...landed])
+  return new Map(
+    issues.flatMap((issue) => {
+      const by = found.get(acted.has(issue.id) ? issue.id : (issue.plan ?? ''))
+      return by ? [[issue.id, by] as const] : []
+    }),
+  )
 }
