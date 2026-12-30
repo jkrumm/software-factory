@@ -57,6 +57,7 @@ import {
   ThreadSendBody,
   ThreadsView,
   threadTakeText,
+  type ThreadVia,
   ThreadTakeView,
   ThreadView,
   type ThreadPlanCard,
@@ -68,7 +69,7 @@ import {
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
-import { askProbe, type ThreadError, type ThreadPage, type Threads } from '../app/threads.ts'
+import { askProbe, type SayInput, type ThreadError, type ThreadPage, type Threads } from '../app/threads.ts'
 import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { toldLine } from '../domains/threads/told.ts'
@@ -102,6 +103,7 @@ import { minutesOf } from '../app/library-shelf.ts'
 import { readShownCards } from '../read/chat-shown.ts'
 import { readProductsFile } from '../read/roadmap.ts'
 import { callerOf, threadOf } from './auth.ts'
+import { wordCallOf } from './word-hook.ts'
 import { errorResponses } from './errors.ts'
 import type { AtWorkReader } from './read-at-work.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
@@ -130,6 +132,8 @@ export function refused(error: ThreadError | PortError): Response {
       return failure(409, error.detail, 'refused')
     case 'taken':
       return failure(409, `the id ${error.id} is another chat's message`, 'refused')
+    case 'told_elsewhere':
+      return failure(409, `the id ${error.id} is already a message of chat ${error.thread}`, 'refused')
     case 'unknown_message':
       return failure(404, `no message ${error.n}`, 'not_found')
     case 'unknown_renewal':
@@ -169,6 +173,46 @@ export function refused(error: ThreadError | PortError): Response {
 const foreign = (request: Request, thread: number): Response | null => {
   if (callerOf(request) !== 'thread' || threadOf(request) === thread) return null
   return failure(403, `the token of chat ${threadOf(request)} may not write in chat ${thread}`, 'forbidden')
+}
+
+/** What a message of Hermes carries beside its text; nothing for any other caller. */
+const viaHermes = (request: Request, note?: string): { via?: ThreadVia } => {
+  if (callerOf(request) !== 'hermes') return {}
+  return { via: { by: 'owner:hermes', ...(note === undefined ? {} : { note }) } }
+}
+
+/**
+ * What `thread tell` stores. Hermes naming a memo of his: his sentences as the factory cut them, as the owner's, under the
+ * memo's id (with the range for a part of it); a text sent beside them is ignored. Everyone else, and Hermes without a
+ * word: the text and id sent, as `messageAuthor` has them. A string: what is wrong with the body.
+ */
+function toldOf(body: ThreadOwnerSayBody, request: Request): SayInput | string {
+  const { to, about, note } = body
+  const word = wordCallOf(request)
+  if (word) {
+    const { memo, sentences, before, after } = word
+    const whole = before + after === 0
+    return {
+      to,
+      about,
+      id: whole ? memo : `${memo}:${sentences}`,
+      text: word.passage,
+      author: 'owner',
+      conversation: word.conversation,
+      via: {
+        by: 'owner:hermes',
+        memo,
+        sentences,
+        ...(whole ? {} : { before, after }),
+        ...(note === undefined ? {} : { note }),
+      },
+    }
+  }
+  if (note !== undefined && callerOf(request) !== 'hermes') return 'a note is Hermes’ words: only its token sends one'
+  if (body.text === undefined || body.id === undefined)
+    return 'give --text and --id; only Hermes naming a memo of his may leave them out'
+  if (to === undefined) return 'give --to: only Hermes naming a memo of his may leave it out'
+  return { to, about, id: body.id, text: body.text, author: messageAuthor(request), ...viaHermes(request, note) }
 }
 
 /** Whose words a write of the notes is: the chat's agent, the owner (his token and his screen), else the factory's. */
@@ -314,7 +358,12 @@ const titleByOf = (request: Request): TitleBy => {
   return caller === 'owner' || caller === 'console' || caller === 'member' ? 'owner' : 'agent'
 }
 
-export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps | undefined, atWork: AtWorkReader) => {
+export const threadRoutes = (
+  threads: Threads | undefined,
+  reads: ReadModelDeps | undefined,
+  atWork: AtWorkReader,
+  consoleUrl?: string,
+) => {
   /** what the agents of probe chats were handed since the server started: a figure of the doctor's, read by nothing else */
   const probeTakes = new Map<number, { messages: number[]; tokens: number }[]>()
   const now = () => (reads?.now ?? (() => new Date()))()
@@ -642,6 +691,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           ...(body.about === undefined ? {} : { about: body.about }),
           ...(body.tier && body.effort ? { seat: { tier: body.tier, effort: body.effort } } : {}),
           author: messageAuthor(request),
+          ...viaHermes(request),
         })
         return done.ok ? pageWithCards(done.value, request) : refused(done.error)
       },
@@ -713,8 +763,14 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       '/threads/say',
       async ({ body, request }) => {
         if (!threads) return unwired()
-        const done = await threads.said({ ...body, author: messageAuthor(request) })
-        return done.ok ? Response.json(ThreadOwnerSaidView.parse(done.value)) : refused(done.error)
+        const told = toldOf(body, request)
+        if (typeof told === 'string') return failure(422, told, 'invalid_request')
+        const done = await threads.said(told)
+        if (!done.ok) return refused(done.error)
+        const { thread, title, opened } = done.value
+        const url = consoleUrl && `${consoleUrl.replace(/\/+$/, '')}/chats/${thread}`
+        const sentence = `${opened ? 'Opened' : 'Put into'} chat ${thread} "${title}".`
+        return Response.json(ThreadOwnerSaidView.parse({ ...done.value, ...(url ? { url } : {}), sentence }))
       },
       {
         body: ThreadOwnerSayBody,
@@ -722,7 +778,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         detail: {
           operationId: 'thread.tell',
           summary:
-            'put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); the same --id again is one message',
+            'put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); Hermes naming his spoken memo may leave out --text, --id and --to; the same --id again is one message',
         },
       },
     )
@@ -730,7 +786,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
       '/threads/say/undo',
       async ({ body, request }) => {
         if (!threads) return unwired()
-        const done = await threads.unsay(body.id, messageAuthor(request))
+        const done = await threads.unsay(body.id, messageAuthor(request), callerOf(request) === 'hermes')
         return done.ok ? Response.json(ThreadUnsaidView.parse(done.value)) : refused(done.error)
       },
       {
@@ -800,6 +856,7 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
           ...(body.about === undefined ? {} : { about: body.about }),
           ...(body.points === undefined ? {} : { points: body.points }),
           author: messageAuthor(request),
+          ...viaHermes(request),
         })
         return done.ok ? Response.json(ThreadMessageView.parse(view(done.value))) : refused(done.error)
       },

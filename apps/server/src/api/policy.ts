@@ -43,6 +43,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - team record: `POST /v1/team/log|refer|take|decline|note|pause` are collab rows and `/v1/team/resume` is owner and orchestrator.
  *   A pause (`team pause`) makes `auth.ts` refuse the paused member's token, or every member's for `all`, with 403 `paused` on every
  *   route; the owner's and the orchestrator's tokens are never refused.
+ * - chats and Hermes: every write under `/v1/threads` passes Hermes beside the callers named here (his read mark and pins too), bar `take`: it consumes the messages the chat's agent is to read. What differs is whose words it stores: his sentences as the factory cut them from the memo it names, or its own as `host`.
  * - chat model: `PUT /v1/threads/:thread/seat` passes the owner, the orchestrator, the Console and the chat's agent; `probe-seat` is a lead's, on a probe chat alone.
  * - chat moves: `POST /v1/threads/:thread/end|reopen|split|join|undo|move|pass|name` pass the owner, the orchestrator, the Console and
  *   the chat's own agent (held to its chat in the handler). The Console also writes the page (`PUT .../notes`, as the
@@ -67,7 +68,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - verdict: `POST /v1/artifacts/:id/verdict` is an owner row. The orchestrator's verdict on a Spec that is no owner gate is recorded as its own (`by: orchestrator`); on an owner gate, a Concept or a Report it is the owner's, relayed on his word (`relayedBy`). His own verdict on the same revision replaces either.
  * - orchestrator: the owner's delegate agent. It has the owner's rights on every other row (it steers, cancels, reopens, files and
  *   answers) so the log and the owner-touch counts can tell it from the owner; its token is the only difference.
- * - hermes: the owner's other delegate, recorded as `owner:hermes` (`ownerActorOf`), so the owner-act counts read neither it nor the orchestrator. It is on every row the orchestrator is bar the judgment, hands and team rows:
+ * - hermes: the owner's other delegate, recorded as `owner:hermes` (`ownerActorOf`), so the owner-act counts read neither it nor the orchestrator. It is on every row the orchestrator is (every chat write too) bar the judgment, hands and team rows:
  *   a verdict, `POST /v1/errands/:id/approve` (it runs a shell command on the mini) and the owner's read mark (`OWNER_AND_DELEGATE`), an Errand's done, and the team record (`TEAM`: `api/team.ts` names no writer for it). Beside it the signal caller stays exactly `POST /signals`.
  * - machine: exactly `POST /signals/alerts`, `POST /signals/feedback` and `POST /door/reports`, the door's three calls (the owner may make them too).
  * - signal: exactly `POST /signals`, and only as `owner:hermes` (`app/intake.ts`): the narrow caller that files the owner's
@@ -120,6 +121,11 @@ const FILE: readonly Caller[] = ['owner', 'orchestrator', 'hermes', 'agent', 'si
 const CHANGE_WRITERS: readonly Caller[] = ['owner', 'orchestrator', 'agent', 'member']
 /** A chat, held by its agent */
 const THREAD: readonly Caller[] = ['owner', 'orchestrator', 'thread']
+
+/** A chat write Hermes passes too: it may do in a chat everything the owner may; only whose words it stores differs. */
+const byHermes = (callers: readonly Caller[]): readonly Caller[] => [...callers, 'hermes']
+/** His read mark and pins in a chat */
+const HIS_AND_HERMES = byHermes(PERSON)
 
 /** A row the agent of a chat passes too, on any repo that is no work repo (`thread-gate.ts`): files and steers work. */
 const byThread = (callers: readonly Caller[]): readonly Caller[] => [...callers, 'thread']
@@ -370,48 +376,48 @@ export const POLICY: readonly Rule[] = [
   // lifting a stop is the owner's and the orchestrator's alone: a member that could resume would lift its own pause
   rule('POST', '/v1/team/resume', OWNER_AND_DELEGATE),
 
-  // a chat and a message in one; what his screen sends is stored as `owner`, every other caller's as `host`, and either
-  // starts a session
-  rule('POST', '/v1/threads', byConsole(OWNER_AND_DELEGATE)),
-  rule('POST', '/v1/threads/files', byConsole(OWNER_AND_DELEGATE)),
-  rule('POST', '/v1/threads/:thread/messages', byConsole(OWNER_AND_DELEGATE)),
-  rule('POST', '/v1/threads/say', byConsole(OWNER_AND_DELEGATE)),
-  rule('POST', '/v1/threads/say/undo', byConsole(OWNER_AND_DELEGATE)),
+  // a chat and a message in one; what his screen sends (and his memo Hermes passes on) is stored as `owner`, every other
+  // call as `host`, and either starts a session
+  rule('POST', '/v1/threads', byConsole(OWNER)),
+  rule('POST', '/v1/threads/files', byConsole(OWNER)),
+  rule('POST', '/v1/threads/:thread/messages', byConsole(OWNER)),
+  rule('POST', '/v1/threads/say', byConsole(OWNER)),
+  rule('POST', '/v1/threads/say/undo', byConsole(OWNER)),
   // Try again on the chat's page: the waiting messages get new starts
-  rule('POST', '/v1/threads/:thread/retry', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/threads/:thread/retry', byConsole(OWNER)),
   // Stop beside "Working for …": it ends a turn and starts nothing; Go on is the retry above
-  rule('POST', '/v1/threads/:thread/stop', byConsole(OWNER_AND_DELEGATE)),
+  rule('POST', '/v1/threads/:thread/stop', byConsole(OWNER)),
   // a probe chat says fixed texts of the server's only, and these three rows reach no other chat
   // no message, so no agent starts and no words are anybody's: a lead may (`app/threads.ts` refuses a work repo)
-  rule('POST', '/v1/threads/open', LEAD),
-  rule('POST', '/v1/threads/probe', LEAD),
-  rule('POST', '/v1/threads/:thread/probe-end', LEAD),
-  rule('POST', '/v1/threads/:thread/probe-stop', LEAD),
-  rule('POST', '/v1/threads/:thread/probe-seat', LEAD),
-  rule('PUT', '/v1/threads/:thread/seat', byConsole(THREAD)),
+  rule('POST', '/v1/threads/open', byHermes(LEAD)),
+  rule('POST', '/v1/threads/probe', byHermes(LEAD)),
+  rule('POST', '/v1/threads/:thread/probe-end', byHermes(LEAD)),
+  rule('POST', '/v1/threads/:thread/probe-stop', byHermes(LEAD)),
+  rule('POST', '/v1/threads/:thread/probe-seat', byHermes(LEAD)),
+  rule('PUT', '/v1/threads/:thread/seat', byConsole(byHermes(THREAD))),
   // his read mark and his pins: one row each, taken back with one call
-  rule('POST', '/v1/threads/:thread/read', byConsole(PERSON)),
-  rule('POST', '/v1/threads/:thread/unread', byConsole(PERSON)),
-  rule('POST', '/v1/threads/:thread/pin', byConsole(PERSON)),
-  rule('POST', '/v1/threads/:thread/unpin', byConsole(PERSON)),
+  rule('POST', '/v1/threads/:thread/read', byConsole(HIS_AND_HERMES)),
+  rule('POST', '/v1/threads/:thread/unread', byConsole(HIS_AND_HERMES)),
+  rule('POST', '/v1/threads/:thread/pin', byConsole(HIS_AND_HERMES)),
+  rule('POST', '/v1/threads/:thread/unpin', byConsole(HIS_AND_HERMES)),
   // the agent's receipt and what it says on its own: its handlers refuse another chat
   rule('POST', '/v1/threads/:thread/take', THREAD),
-  rule('POST', '/v1/threads/:thread/say', THREAD),
-  rule('POST', '/v1/threads/:thread/show', THREAD),
+  rule('POST', '/v1/threads/:thread/say', byHermes(THREAD)),
+  rule('POST', '/v1/threads/:thread/show', byHermes(THREAD)),
   // a plan it landed: its handler lets no one but that chat's agent tell one
-  rule('POST', '/v1/threads/:thread/landed', THREAD),
-  rule('POST', '/v1/threads/:thread/rhythm', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/landed', byHermes(THREAD)),
+  rule('POST', '/v1/threads/:thread/rhythm', byConsole(byHermes(THREAD))),
   // the chat's page and title: its handlers refuse another chat
-  rule('PUT', '/v1/threads/:thread/notes', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/name', byConsole(THREAD)),
+  rule('PUT', '/v1/threads/:thread/notes', byConsole(byHermes(THREAD))),
+  rule('POST', '/v1/threads/:thread/name', byConsole(byHermes(THREAD))),
   // closing and moving a chat: his screen, his token and the chat's own agent
-  rule('POST', '/v1/threads/:thread/end', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/reopen', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/split', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/join', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/undo', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/move', byConsole(THREAD)),
-  rule('POST', '/v1/threads/:thread/pass', byConsole(THREAD)),
+  rule('POST', '/v1/threads/:thread/end', byConsole(byHermes(THREAD))),
+  rule('POST', '/v1/threads/:thread/reopen', byConsole(byHermes(THREAD))),
+  rule('POST', '/v1/threads/:thread/split', byConsole(byHermes(THREAD))),
+  rule('POST', '/v1/threads/:thread/join', byConsole(byHermes(THREAD))),
+  rule('POST', '/v1/threads/:thread/undo', byConsole(byHermes(THREAD))),
+  rule('POST', '/v1/threads/:thread/move', byConsole(byHermes(THREAD))),
+  rule('POST', '/v1/threads/:thread/pass', byConsole(byHermes(THREAD))),
 
   // -- owner only: everything else that exists today -----------------------------------------------------------------
   rule('POST', '/issues/:id/reopen', OWNER),

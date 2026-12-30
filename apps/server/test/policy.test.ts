@@ -362,9 +362,9 @@ describe('the policy table', () => {
   })
 
   test('a lead asks, stops and ends a probe chat, and writes in no chat otherwise', () => {
-    expect(allowed('POST', '/v1/threads/:thread/stop')).toEqual(['owner', 'orchestrator'])
+    expect(allowed('POST', '/v1/threads/:thread/stop')).toEqual(['owner', 'orchestrator', 'hermes'])
     for (const route of ['/v1/threads/probe', '/v1/threads/:thread/probe-end', '/v1/threads/:thread/probe-stop']) {
-      expect(allowed('POST', route)).toEqual(['owner', 'orchestrator', 'agent'])
+      expect(allowed('POST', route)).toEqual(['owner', 'orchestrator', 'agent', 'hermes'])
     }
     for (const verb of ['messages', 'end', 'take', 'say']) {
       expect(allowed('POST', `/v1/threads/:thread/${verb}`)).not.toContain('agent')

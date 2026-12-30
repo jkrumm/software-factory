@@ -169,7 +169,9 @@ test('a changed setting goes to the chat as a sentence, and Undo takes it back b
   const said: { to: unknown; text: string }[] = []
   await page.route(/\/v1\/threads\/say$/, async (route) => {
     said.push(route.request().postDataJSON() as { to: unknown; text: string })
-    await route.fulfill({ json: { thread: 1, title: 'Argo', n: 1, id: 'x' } })
+    await route.fulfill({
+      json: { thread: 1, title: 'Argo', n: 1, id: 'x', opened: false, sentence: 'Put into chat 1.' },
+    })
   })
   await page.goto(`/products/${PROJECT}/setup`)
   await settle(page)
@@ -192,7 +194,9 @@ test('a finding is fixed or left by a sentence to the chat', async ({ page }) =>
   const said: { text: string }[] = []
   await page.route(/\/v1\/threads\/say$/, async (route) => {
     said.push(route.request().postDataJSON() as { text: string })
-    await route.fulfill({ json: { thread: 1, title: 'Argo', n: 1, id: 'x' } })
+    await route.fulfill({
+      json: { thread: 1, title: 'Argo', n: 1, id: 'x', opened: false, sentence: 'Put into chat 1.' },
+    })
   })
   await page.goto(`/products/${PROJECT}/setup`)
   await settle(page)

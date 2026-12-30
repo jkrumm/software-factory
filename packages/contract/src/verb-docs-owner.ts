@@ -604,7 +604,7 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
   },
   'thread tell': {
     task: 'steer',
-    line: 'say a sentence into the chat that owns it (author: host)',
+    line: 'say a sentence into its chat (host; Hermes memo: his)',
     example: 'factory thread tell --to \'{"product":"factory"}\' --text "Go on" --id tell-1',
     index: ['owner'],
   },

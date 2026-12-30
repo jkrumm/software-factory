@@ -1,4 +1,4 @@
-import { cutSentences, numberSentences, parseRange, type Sentence } from '../domains/words/sentences.ts'
+import { cutSentences, numberSentences, parseRange, passageOf, type Sentence } from '../domains/words/sentences.ts'
 import {
   type HermesWrite,
   memoRefusal,
@@ -83,7 +83,15 @@ export function words(deps: {
       const widened = cut.widenedTo === null ? '' : `, widened to ${cut.widenedTo} by a correction that follows`
       return {
         kind: 'word',
-        word: { memo, sentences: rangeText(cut), text: cut.text, conversation: found.memo.threadId ?? null },
+        word: {
+          memo,
+          sentences: rangeText(cut),
+          text: cut.text,
+          passage: cut.before + cut.after === 0 ? (found.memo.transcript ?? '') : passageOf(found.sentences, cut),
+          before: cut.before,
+          after: cut.after,
+          conversation: found.memo.threadId ?? null,
+        },
         note: `his word: sentences ${rangeText(cut)} of memo ${memo}${widened}; ${cut.before} before, ${cut.after} after`,
       }
     },

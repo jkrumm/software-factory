@@ -127,6 +127,8 @@ export interface ApiDeps {
   marks?: MarksVerbs
   /** the chats; unbound, the routes answer 503 */
   threads?: Threads
+  /** the Console's address, for the link to a chat in an answer */
+  consoleUrl?: string | undefined
   changes?: MachineChanges
   /** `not useful` on an insight; unbound, the route answers 503 */
   insights?: InsightVerbs
@@ -363,7 +365,7 @@ export function createApp(deps: ApiDeps) {
     .use(dayReads)
     .use(markVerbRoutes(deps.marks))
     .use(markCropRoutes(deps.marks))
-    .use(threadRoutes(deps.threads, deps.readModels, atWork))
+    .use(threadRoutes(deps.threads, deps.readModels, atWork, deps.consoleUrl))
     .use(changeRoutes(deps.changes))
     .use(
       new Elysia()

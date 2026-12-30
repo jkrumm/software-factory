@@ -12,6 +12,7 @@ import {
   type ThreadOption,
   RHYTHM_IDS,
   type ThreadPoints,
+  type ThreadVia,
   THREAD_NOTE_AUTHORS,
   type ThreadNoteAuthor,
   type ThreadsView,
@@ -232,13 +233,22 @@ export interface SentToChat {
 
 /** A sentence a page says for him. */
 export interface SayInput {
-  to: {
-    thread?: number | undefined
-    plan?: string | undefined
-    issue?: string | undefined
-    product?: string | undefined
-    machine?: boolean | undefined
-  }
+  /** absent: the chat of `conversation` */
+  to?:
+    | {
+        thread?: number | undefined
+        plan?: string | undefined
+        issue?: string | undefined
+        product?: string | undefined
+        machine?: boolean | undefined
+        /** a new chat of `product` */
+        new?: boolean | undefined
+      }
+    | undefined
+  /** how a message of Hermes came in */
+  via?: ThreadVia | undefined
+  /** the conversation of Iris's his memo was spoken in */
+  conversation?: string | null | undefined
   text: string
   about?: string | undefined
   id: string
@@ -250,6 +260,8 @@ export interface Said {
   title: string
   n: number
   id: string
+  /** this message began the chat */
+  opened: boolean
 }
 
 /** A fault with the projects it hits, as `leave` posts it. */
@@ -272,6 +284,8 @@ export type ThreadError =
   | { kind: 'text'; detail: string }
   /** the sender's id is another chat's message */
   | { kind: 'taken'; id: string }
+  /** the id already names a message, and the call asks for another chat */
+  | { kind: 'told_elsewhere'; id: string; thread: number }
   | { kind: 'unknown_message'; n: number }
   | { kind: 'unknown_renewal'; id: number }
   /** a write of the agent's on a work repo */
@@ -1288,41 +1302,87 @@ export function threads(deps: ThreadsDeps) {
      * His sentence from a page, into the chat it belongs to (`findChat`), else a new chat of the product. The same id
      * again answers the stored message, so a double click is one.
      */
-    said: async ({ to, text, about, id, author }: SayInput): Promise<Result<Said, ThreadError | PortError>> => {
+    said: async ({
+      to,
+      text,
+      about,
+      id,
+      author,
+      via,
+      conversation,
+    }: SayInput): Promise<Result<Said, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: null })
       const done = await run<Said>(async (store, offOf, stores, _reposOf, rightsRepo) => {
         const refusal = idRefusal(id) ?? textRefusal(text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         const answer = async (message: ThreadMessage): Promise<Result<Said, ThreadError>> => {
           const chat = await store.thread(message.thread)
-          return chat && !offOf(chat)
-            ? ok({ thread: chat.thread, title: chat.title, n: message.n, id })
-            : err({ kind: 'taken', id })
+          if (!chat || offOf(chat)) return err({ kind: 'taken', id })
+          const opened = (await store.madeBy(id))?.thread === chat.thread
+          return ok({ thread: chat.thread, title: chat.title, n: message.n, id, opened })
         }
-        const known = await store.byId(id)
-        if (known) return answer(known)
-
-        let number = to.thread ?? null
-        let plan = to.plan ?? null
-        let product: string | null = null
-        if (number === null) {
-          let repo = to.product ?? null
-          if (to.issue !== undefined) {
+        const slugOf = (repo: string): string => {
+          // `to.product` may be the slug itself, which is no project's name
+          if (repo === to?.product && !offOf({ product: repo, products: [repo] })) return repo
+          return rightsRepo(repo).product ?? repo
+        }
+        /** The repo and plan `to` names, by itself or through its Issue. */
+        const aimed = async (): Promise<Result<{ repo: string | null; plan: string | null }, ThreadError>> => {
+          let repo = to?.product ?? null
+          let plan = to?.plan ?? null
+          if (to?.issue !== undefined) {
             const issue = `issue_${to.issue.replace(/^issue_/, '')}` as IssueId
             const history = await stores.work.history(issue)
             if (!history) return err({ kind: 'text', detail: `there is no Issue ${to.issue}` })
             repo ??= replay(issue, history).repo
             plan ??= (await stores.planning.issuePlans()).get(issue) ?? null
           }
-          repo ??= plan?.split('/')[0] ?? (to.machine ? (self ?? null) : null)
-          if (repo === null) return err({ kind: 'text', detail: 'name a chat, a plan, an Issue or a product' })
-          // `to.product` may be the slug itself, which is no project's name
-          const slug = repo === to.product && !offOf({ product: repo, products: [repo] }) ? repo : null
-          const home = slug === null ? rightsRepo(repo) : null
-          product = slug ?? home?.product ?? repo
-          if (home?.work || offOf({ product, products: [product] })) return err({ kind: 'no_product', product })
+          repo ??= plan?.split('/')[0] ?? (to?.machine ? (self ?? null) : null)
+          return ok({ repo, plan })
+        }
+        /** whether a repeated call asks for another chat than the one that has the message */
+        const elsewhere = async (message: ThreadMessage): Promise<boolean> => {
+          if (to === undefined) return false
+          const home = (await landing(store, message.thread)).at(-1) ?? message.thread
+          const isHome = async (thread: number) => ((await landing(store, thread)).at(-1) ?? thread) === home
+          if (to.thread !== undefined) return !(await isHome(to.thread))
+          if (to.new) return (await store.madeBy(id)) === null
+          const named = await aimed()
+          if (!named.ok) return true
+          const { repo, plan } = named.value
           const holder = plan === null ? null : await store.holderOf(plan)
-          number = await findChat(store, offOf, { holder, product, machine: to.machine })
+          // only an open holder takes a first send, so only an open one decides a repeat
+          const held = holder === null ? null : await store.thread(holder)
+          if (held !== null && held.endedAt === null && !offOf(held)) return !(await isHome(held.thread))
+          if (repo === null) return false
+          const chat = await store.thread(home)
+          const product = slugOf(repo)
+          return chat?.product !== product && !chat?.products.includes(product)
+        }
+        const known = await store.byId(id)
+        // the console's ids are random: only Hermes, whose ids are a memo's, can name one for a second chat
+        if (known && via && (await elsewhere(known))) return err({ kind: 'told_elsewhere', id, thread: known.thread })
+        if (known) return answer(known)
+
+        const toNew = to?.new === true
+        let number = to?.thread ?? null
+        let plan = to?.plan ?? null
+        let product: string | null = null
+        if (to === undefined) {
+          number = conversation ? await store.chatOfConversation(conversation) : null
+          if (number === null) return err({ kind: 'text', detail: 'name `to`: no chat is known for this conversation' })
+        } else if (number === null) {
+          const named = await aimed()
+          if (!named.ok) return named
+          const { repo } = named.value
+          plan = named.value.plan
+          if (repo === null) return err({ kind: 'text', detail: 'name a chat, a plan, an Issue or a product' })
+          const slug = repo === to.product && !offOf({ product: repo, products: [repo] })
+          product = slugOf(repo)
+          if ((!slug && rightsRepo(repo).work) || offOf({ product, products: [product] }))
+            return err({ kind: 'no_product', product })
+          const holder = plan === null || toNew ? null : await store.holderOf(plan)
+          number = toNew ? null : await findChat(store, offOf, { holder, product, machine: to.machine })
         }
         const at = clock.now()
         if (number === null && product !== null) {
@@ -1344,6 +1404,7 @@ export function threads(deps: ThreadsDeps) {
           kind: 'message',
           to: null,
           text,
+          ...(via ? { via } : {}),
           at,
         })
         if (added) await store.reopen(chat.thread, at)
@@ -1357,12 +1418,14 @@ export function threads(deps: ThreadsDeps) {
     unsay: async (
       id: string,
       author: SayInput['author'],
+      /** Hermes takes back what it passed on, whoever's words it is */
+      hermes = false,
     ): Promise<Result<{ undone: boolean }, ThreadError | PortError>> =>
       run<{ undone: boolean }>(async (store, offOf) => {
         const message = await store.byId(id)
         const chat = message && (await store.thread(message.thread))
-        if (!message || !chat || offOf(chat) || message.kind !== 'message' || message.author !== author)
-          return ok({ undone: false })
+        if (!message || !chat || offOf(chat) || message.kind !== 'message') return ok({ undone: false })
+        if (hermes ? message.via?.by !== 'owner:hermes' : message.author !== author) return ok({ undone: false })
         await store.lock(chat.thread)
         const made = (await store.madeBy(id))?.thread === chat.thread
         if (!(await store.unsay(message.n))) return ok({ undone: false })
@@ -1578,6 +1641,7 @@ export function threads(deps: ThreadsDeps) {
       /** the tier and effort it answers with; left out: the factory's own choice */
       seat?: ChatSeat
       author: ThreadAuthor
+      via?: ThreadVia
       files?: string[]
       about?: ThreadAbout[]
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
@@ -1617,6 +1681,7 @@ export function threads(deps: ThreadsDeps) {
             kind: 'message',
             to: null,
             text: input.text,
+            ...(input.via ? { via: input.via } : {}),
             ...(input.files ? { files: input.files } : {}),
             ...(input.about ? { about: input.about } : {}),
             at,
@@ -2026,6 +2091,7 @@ export function threads(deps: ThreadsDeps) {
         about?: ThreadAbout[]
         points?: ThreadPoints
         author: ThreadAuthor
+        via?: ThreadVia
       },
     ) => {
       const missing = await filesRefusal([...(input.files ?? []), ...(input.points ? [input.points.sha] : [])])
@@ -2060,6 +2126,7 @@ export function threads(deps: ThreadsDeps) {
           ...(input.files ? { files: input.files } : {}),
           ...(input.about ? { about: input.about } : {}),
           ...(input.points ? { points: input.points } : {}),
+          ...(input.via ? { via: input.via } : {}),
           at: clock.now(),
         })
         // a message opens an ended chat again; the same one sent again does not
