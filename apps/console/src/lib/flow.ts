@@ -40,19 +40,8 @@ export const listStateOf = (value: unknown): ListState | undefined =>
   STATE_KEYS.find((key) => key === value) ??
   (typeof value === 'string' && Object.hasOwn(LEGACY_STATE, value) ? LEGACY_STATE[value] : undefined)
 
-/** An Issue's origin as the word the owner reads. */
-const ORIGIN_LABEL: Readonly<Record<IssueOrigin, string>> = {
-  you: 'You',
-  application: 'Application',
-  infrastructure: 'Infrastructure',
-  github: 'GitHub',
-  feedback: 'Feedback',
-  factory: 'Factory',
-}
 export type Origin = IssueOrigin
 const ORIGIN_ORDER = ISSUE_ORIGINS
-
-export const originWord = (origin: string): string => ORIGIN_LABEL[origin as IssueOrigin] ?? origin
 
 /** One Issue as the list and the project page show it: the same shape for an open and a closed Issue. `since` is when it entered its state (closed: when it closed). */
 export interface FlowCard {

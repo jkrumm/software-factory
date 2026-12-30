@@ -340,7 +340,7 @@ export const LANGUAGE = {
   'window (plan)':
     "The month or span a later plan's later: block names (window, YYYY-MM or YYYY-MM..YYYY-MM): a target the owner sets for when to take the plan up. It is a line to act on, never a gate: no Issue waits on it",
   'window point': "A point of the five-hour Max window that an Issue's sessions used, per Issue",
-  work: "The Console's one place for every Issue (/work): its List has five counts, then one of Moving, Held, Done and the chain; Queued, At work and Flow are its other views",
+  work: "The Console's one place for every Issue (/work): its List is every change in the order of its stations, with what cannot start yet beside it; Flow and Chain are its other views",
   'work repo':
     'A repo no project.yaml describes, or whose project.yaml says work: true. The read token never sees its words',
   working: 'State: a lead is running now; shown as at work',

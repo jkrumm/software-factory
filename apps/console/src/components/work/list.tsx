@@ -3,7 +3,7 @@ import { useControl, useNow } from 'basalt-ui'
 import { RowList, type RowListItem, type RowListGroup } from 'basalt-ui/cards'
 import { Lines } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
-import { Section } from 'basalt-ui/page'
+import { Section, usePhone } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { useDataTable, useTableViews } from 'basalt-ui/table'
 import { Meter } from 'basalt-ui/ui/meter'
@@ -20,7 +20,7 @@ import type { ChainFilters } from '@/lib/chain'
 import { useRoomSize } from '@/lib/pane'
 import { useScreenReading } from '@/lib/screen-reading'
 import { AT_WORK_STATIONS, NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
-import { openPeek } from '@/lib/peek'
+import { drawerLink, pageLink } from '@/components/yours/link'
 import { SERIES } from '@/components/kit/series'
 import {
   cannotGroups,
@@ -54,8 +54,16 @@ const LIST = STATIONS.filter((station) => station !== 'cannot')
 /** The head a row stands under. */
 const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.station)
 
+type MatterLink = (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
+
+/** A matter opens over the page; a phone has no room for that and goes to its own page. */
+function useRowOf(): (item: WorkItem, side: boolean) => RowListItem {
+  const phone = usePhone()
+  return (item, side) => rowOf(item, side, (id) => (phone ? pageLink(id) : drawerLink(id)))
+}
+
 /** `side`: a row of the narrow column, which holds no sentence and no seat. */
-function rowOf(item: WorkItem, side: boolean): RowListItem {
+function rowOf(item: WorkItem, side: boolean, matterLink: MatterLink): RowListItem {
   const { number, matter, here, usual } = item
   const stuck = item.stuck === true
   const station = placeOf(item)
@@ -71,21 +79,11 @@ function rowOf(item: WorkItem, side: boolean): RowListItem {
       label: STATION_LABELS[station],
       ...(stuck ? { tone: 'warn' as const } : item.station === 'asks' ? { tone: 'info' as const } : {}),
     },
-    ...(number === null
-      ? { href: navTarget(linkOptions({ to: '/yours' })) }
-      : {
-          change: String(number),
-          href: navTarget(linkOptions({ to: '/issues/$id', params: { id: String(number) } })),
-        }),
-    ...(matter === null
-      ? {}
-      : {
-          onClick: (event) => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey) return
-            event.preventDefault()
-            openPeek({ kind: 'need', id: matter })
-          },
-        }),
+    ...(number === null ? {} : { change: String(number) }),
+    // a row that asks him opens its matter; any other its change
+    href: navTarget(
+      matter === null ? linkOptions({ to: '/issues/$id', params: { id: String(number) } }) : matterLink(matter),
+    ),
     ...(here === null || usual === null
       ? {}
       : {
@@ -144,7 +142,8 @@ function Part({
 }
 
 function Cause({ group, open }: { group: CannotGroup; open: string | null }) {
-  const items = (rows: readonly WorkItem[]) => rows.map((item) => rowOf(item, true))
+  const rowFor = useRowOf()
+  const items = (rows: readonly WorkItem[]) => rows.map((item) => rowFor(item, true))
   const groups: RowListGroup[] = group.runs.map((run) => ({
     key: run.key,
     label: run.label ?? 'Others',
@@ -261,6 +260,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
   const why = useWhy()
   const [state] = useControl(workListControls.field.table)
   const size = useRoomSize()
+  const rowFor = useRowOf()
   useNow(30_000)
   const peeked = usePeekedIssue()
   const open = peeked ? `issue_${peeked}` : null
@@ -289,7 +289,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         key: station,
         label: STATION_LABELS[station],
         fold: folded ? 'closed' : 'open',
-        items: items.map((item) => rowOf(item, false)),
+        items: items.map((item) => rowFor(item, false)),
       },
     ]
   })

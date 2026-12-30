@@ -9,7 +9,7 @@ describe('the first sentence of a page', () => {
   })
 
   test('nothing is said in words, never as a zero', () => {
-    const none = [atWorkAnswer(0), libraryAnswer({ current: [], asks: [] }).sentence, readingAnswer(0)]
+    const none = [libraryAnswer({ current: [], asks: [] }).sentence, readingAnswer(0)]
     for (const sentence of none) expect(sentence).toMatch(/^(No|Nothing)\b[^0]*$/)
   })
 
