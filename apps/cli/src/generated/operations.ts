@@ -5699,7 +5699,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['thread', 'name'],
     method: 'POST',
     path: '/v1/threads/{thread}/name',
-    summary: 'give a chat its title, at most 60 characters',
+    summary: 'give a chat its title: its agent at most 32 characters, anyone else at most 60',
     pathParams: ['thread'],
     queryParams: [],
     body: true,
