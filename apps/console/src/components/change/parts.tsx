@@ -3,7 +3,7 @@ import { ArrowCounterClockwiseIcon, HammerIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { Stepper } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { DividedItem, DividedList, Section, useSizeClass } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
 import { type ReactNode, useState } from 'react'
@@ -35,9 +35,12 @@ export function Stations({ at }: { at: number }) {
 
 /** The six stations as words with their mark, for the line under a running change's title. */
 export function StationLine({ at, here }: { at: number; here: string | null }) {
+  // a phone says where it stands alone
+  const narrow = useSizeClass() === 'compact'
   return (
     <ul aria-label="Stations" className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {STATIONS.map((label, index) => {
+        if (narrow && index !== at) return null
         const state: ChangeState = index < at ? 'shipped' : index === at ? 'working' : 'blocked'
         return (
           <li key={label} aria-current={index === at ? 'step' : undefined} className="inline-flex items-center gap-1.5">
