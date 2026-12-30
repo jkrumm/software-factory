@@ -64,6 +64,7 @@ import {
   DecisionResultsQuery,
   DECISION_RESULTS_DAYS,
   PlanGraphQuery,
+  PlanRoadmapQuery,
   PlanWordsModel,
   PlanWordsQuery,
   ReadyModel,
@@ -726,6 +727,13 @@ export const readModelRoutes = (
     const options = { ...(await horizonOptions()), slate: slateOf, keptPicture: deps.keptPicture }
     return PlanRoadmapModel.parse(await readPlanRoadmap(deps.sql, options))
   }
+  /** one plan for its own page: nothing is kept, and a finished one is on `recent` however old */
+  const readPlanOfRoadmap = async (plan: string) => {
+    if (!deps) return null
+    const options = { ...(await horizonOptions()), slate: slateOf, keptPicture: deps.keptPicture }
+    const found = await readPlanRoadmap(deps.sql, { ...options, only: new Set([plan]), alone: true })
+    return PlanRoadmapModel.parse(found)
+  }
   /** in the first paint of the Overview and of every chat, and a graph a plan to work out: a poll takes the kept one */
   const roadmapPolled = stored({
     name: 'plan-roadmap',
@@ -1321,12 +1329,15 @@ export const readModelRoutes = (
     )
     .get(
       '/plan-roadmap',
-      async ({ request }) => {
-        const model = await (pollMode(request) === 'poll' ? roadmapPolled : readRoadmapModel)('all')
+      async ({ request, query }) => {
+        const model = await (query.plan === undefined
+          ? (pollMode(request) === 'poll' ? roadmapPolled : readRoadmapModel)('all')
+          : readPlanOfRoadmap(query.plan))
         return model ? Response.json(model) : unavailable
       },
       {
-        response: { 200: PlanRoadmapModel, ...errorResponses(503) },
+        query: PlanRoadmapQuery,
+        response: { 200: PlanRoadmapModel, ...errorResponses(422, 503) },
         detail: {
           operationId: 'read.plan-roadmap',
           summary:

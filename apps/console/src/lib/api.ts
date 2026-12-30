@@ -376,6 +376,8 @@ export const fetchLeft = (of: LeftOf, signal?: AbortSignal) =>
   getJson(`/v1/left?${new URLSearchParams(of)}`, LeftModel, signal)
 export const fetchPlanRoadmap = (signal?: AbortSignal) =>
   getJson('/v1/plan-roadmap', PlanRoadmapModel, signal, pollHeaders())
+export const fetchPlanOfRoadmap = (plan: string, signal?: AbortSignal) =>
+  getJson(`/v1/plan-roadmap?${new URLSearchParams({ plan })}`, PlanRoadmapModel, signal)
 /** One plan's steps and what waits on what. */
 export const fetchPlanGraph = (plan: string, signal?: AbortSignal) =>
   getJson(`/v1/plan-graph?${new URLSearchParams({ plan })}`, PlanGraphModel, signal)

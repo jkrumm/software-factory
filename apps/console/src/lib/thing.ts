@@ -4,6 +4,8 @@ export type ThingRef =
   | { kind: 'chat'; thread: number }
   | { kind: 'product'; slug: string }
   | { kind: 'document'; id: string }
+  /** a plan by its id, or by the address of its page (`name/folder`) */
+  | { kind: 'plan'; plan: string }
 
 // a change here is an Issue; `/results/changes/` holds the machine's own changes, which have no acts
 const CHANGE = /^\/issues\/(\d+)$/
@@ -11,6 +13,7 @@ const CHAT = /^\/chats\/(\d+)$/
 const PRODUCT = /^\/products\/([^/]+)$/
 // `/artifacts/collections/` holds two segments, so it is none
 const DOCUMENT = /^\/artifacts\/([^/]+)$/
+const PLAN = /^\/products\/([^/]+)\/plans\/([^/]+)$/
 
 /** The change, chat, product or document whose own page this path is; a part of its page, a list or another kind is none. */
 export function thingAt(pathname: string): ThingRef | null {
@@ -18,6 +21,9 @@ export function thingAt(pathname: string): ThingRef | null {
   if (change) return { kind: 'change', number: Number(change[1]) }
   const chat = CHAT.exec(pathname)
   if (chat) return { kind: 'chat', thread: Number(chat[1]) }
+  const plan = PLAN.exec(pathname)
+  if (plan)
+    return { kind: 'plan', plan: `${decodeURIComponent(plan[1] as string)}/${decodeURIComponent(plan[2] as string)}` }
   const product = PRODUCT.exec(pathname)
   if (product) return { kind: 'product', slug: decodeURIComponent(product[1] as string) }
   const document = DOCUMENT.exec(pathname)

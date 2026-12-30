@@ -119,9 +119,9 @@ test('Building lists the plans a lead builds: name, product, built, in work and 
   await expect(detail).toContainText('Customers export their data in one click')
   await expect(detail).toContainText('5 of 8 shipped')
   await expect(detail).toContainText('Schema')
-  await expect(detail.getByRole('link', { name: 'Every row of the plan' })).toHaveAttribute(
+  await expect(detail.getByRole('link', { name: 'Open the plan' })).toHaveAttribute(
     'href',
-    '/projects/alpha/plan',
+    '/products/alpha/plans/launch',
   )
   // what it left so far, the card a finished plan shows too: each document opens in the Console
   await expect(

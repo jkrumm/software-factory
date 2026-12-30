@@ -10,7 +10,8 @@ import { isOutsideLink, SourceLink } from '@/components/issue/source-link'
 import { Fold } from '@/components/kit/fold'
 import { ShipPictures } from '@/components/ship-picture'
 import type { LeftOf } from '@/lib/left'
-import { PLAN_WORDS, planCount, projectOfPlan } from '@/lib/plan-roadmap'
+import { planPage } from '@/lib/plan-page'
+import { PLAN_WORDS, planCount } from '@/lib/plan-roadmap'
 import { useLeft } from '@/queries/left'
 
 const KINDS: Record<LeftDocument['kind'], string> = { concept: 'Concept', spec: 'Spec', report: 'Report' }
@@ -58,7 +59,7 @@ function rowsOf({ pages, documents, plans, rest }: LeftModel): NonNullable<RowLi
       label: plan.name,
       place: 'Plan',
       detail: planLine(plan),
-      href: navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(plan.plan) } })),
+      href: navTarget(linkOptions(planPage(plan.plan))),
     })),
     ...rest.map((one) => ({
       key: `${one.kind}|${one.issue}|${one.text}`,
@@ -139,9 +140,9 @@ function withoutKnown(read: LeftModel, of: LeftOf, told: ReadonlySet<string> | u
 
 /**
  * "What it left": the same card at a plan, on an Issue's page and at the end of a chat, so no page has its own idea of a
- * result. With nothing at all there is no card; on a phone it is one line that unfolds.
+ * result. With nothing at all there is no card; on a phone, or where the page asks it `folded`, it is one line that unfolds.
  */
-export function LeftCard({ of, told }: { of: LeftOf; told?: ReadonlySet<string> }) {
+export function LeftCard({ of, told, folded }: { of: LeftOf; told?: ReadonlySet<string>; folded?: boolean }) {
   const { data: read, isError } = useLeft(of)
   // at its own plan the card's plan row would point to itself
   const data = read && withoutKnown(read, of, told)
@@ -154,7 +155,7 @@ export function LeftCard({ of, told }: { of: LeftOf; told?: ReadonlySet<string> 
   if (isEmpty(data)) return null
   return (
     <div ref={column} className="min-w-0">
-      {compact && width > 0 && width < PHONE_COLUMN_PX ? (
+      {folded || (compact && width > 0 && width < PHONE_COLUMN_PX) ? (
         <section aria-label="What it left" className="min-w-0">
           <Fold title="What it left" summary={summaryOf(data)}>
             <Contents left={data} />

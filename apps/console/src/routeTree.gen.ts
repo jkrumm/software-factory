@@ -58,6 +58,7 @@ import { Route as ProjectsNameWorkRouteImport } from './routes/projects.$name.wo
 import { Route as ResultsChangesIdRouteImport } from './routes/results.changes.$id'
 import { Route as ReadingArtifactsCollectionsIdRouteImport } from './routes/_reading.artifacts.collections.$id'
 import { Route as ChatsIdMachinesPlaceRouteImport } from './routes/chats.$id.machines_.$place'
+import { Route as ProductsNamePlansPlanRouteImport } from './routes/products.$name_.plans.$plan'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -304,6 +305,11 @@ const ChatsIdMachinesPlaceRoute = ChatsIdMachinesPlaceRouteImport.update({
   path: '/machines/$place',
   getParentRoute: () => ChatsIdRoute,
 } as any)
+const ProductsNamePlansPlanRoute = ProductsNamePlansPlanRouteImport.update({
+  id: '/products/$name_/plans/$plan',
+  path: '/products/$name/plans/$plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -354,6 +360,7 @@ export interface FileRoutesByFullPath {
   '/projects/$name/': typeof ProjectsNameIndexRoute
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
+  '/products/$name/plans/$plan': typeof ProductsNamePlansPlanRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -403,6 +410,7 @@ export interface FileRoutesByTo {
   '/projects/$name': typeof ProjectsNameIndexRoute
   '/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines/$place': typeof ChatsIdMachinesPlaceRoute
+  '/products/$name/plans/$plan': typeof ProductsNamePlansPlanRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -455,6 +463,7 @@ export interface FileRoutesById {
   '/projects/$name/': typeof ProjectsNameIndexRoute
   '/_reading/artifacts/collections/$id': typeof ReadingArtifactsCollectionsIdRoute
   '/chats/$id/machines_/$place': typeof ChatsIdMachinesPlaceRoute
+  '/products/$name_/plans/$plan': typeof ProductsNamePlansPlanRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -507,6 +516,7 @@ export interface FileRouteTypes {
     | '/projects/$name/'
     | '/artifacts/collections/$id'
     | '/chats/$id/machines/$place'
+    | '/products/$name/plans/$plan'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -556,6 +566,7 @@ export interface FileRouteTypes {
     | '/projects/$name'
     | '/artifacts/collections/$id'
     | '/chats/$id/machines/$place'
+    | '/products/$name/plans/$plan'
   id:
     | '__root__'
     | '/'
@@ -607,6 +618,7 @@ export interface FileRouteTypes {
     | '/projects/$name/'
     | '/_reading/artifacts/collections/$id'
     | '/chats/$id/machines_/$place'
+    | '/products/$name_/plans/$plan'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -639,6 +651,7 @@ export interface RootRouteChildren {
   LimitsMachinesPlaceRoute: typeof LimitsMachinesPlaceRoute
   ProductsNameSetupRoute: typeof ProductsNameSetupRoute
   ResultsChangesIdRoute: typeof ResultsChangesIdRoute
+  ProductsNamePlansPlanRoute: typeof ProductsNamePlansPlanRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -986,6 +999,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatsIdMachinesPlaceRouteImport
       parentRoute: typeof ChatsIdRoute
     }
+    '/products/$name_/plans/$plan': {
+      id: '/products/$name_/plans/$plan'
+      path: '/products/$name/plans/$plan'
+      fullPath: '/products/$name/plans/$plan'
+      preLoaderRoute: typeof ProductsNamePlansPlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1087,6 +1107,7 @@ const rootRouteChildren: RootRouteChildren = {
   LimitsMachinesPlaceRoute: LimitsMachinesPlaceRoute,
   ProductsNameSetupRoute: ProductsNameSetupRoute,
   ResultsChangesIdRoute: ResultsChangesIdRoute,
+  ProductsNamePlansPlanRoute: ProductsNamePlansPlanRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

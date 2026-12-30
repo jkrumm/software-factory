@@ -9,6 +9,7 @@ import { PlanRoadmapModel } from './plan-roadmap.ts'
 import { ReadHealthList, ReadOverview } from './read.ts'
 import {
   CapacityLoopModel,
+  PlanRoadmapQuery,
   ChainModel,
   DaysQuery,
   DecidedModel,
@@ -95,7 +96,7 @@ export const VIEW_READS = {
   'read.library': { params: [], query: LibraryQuery, answer: LibraryModel },
   'read.open-for-you': { params: [], query: NONE, answer: OpenForYouModel },
   'read.overview': { params: [], query: NONE, answer: ReadOverview },
-  'read.plan-roadmap': { params: [], query: NONE, answer: PlanRoadmapModel },
+  'read.plan-roadmap': { params: [], query: PlanRoadmapQuery, answer: PlanRoadmapModel },
   'read.ready': { params: [], query: ReadyQuery, answer: ReadyModel },
   'read.retro': { params: [], query: DaysQuery, answer: RetroModel },
   'read.roadmap': { params: [], query: NONE, answer: RoadmapModel },

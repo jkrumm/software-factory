@@ -755,6 +755,14 @@ describe('GET /v1/plan-roadmap', () => {
       },
     ])
     expect(letterPlansOf(model, NOW).map((plan) => plan.name)).not.toContain('Next year')
+    // one plan asked for by itself: no other later plan, and no group that would read the plans left out as done
+    const one = await app.handle(
+      new Request('http://localhost/v1/plan-roadmap?plan=app/tables', {
+        headers: { authorization: `Bearer ${TOKENS.owner}` },
+      }),
+    )
+    const alone = PlanRoadmapModel.parse(await one.json())
+    expect([alone.entries.map((entry) => entry.plan), alone.later, alone.initiatives]).toEqual([['app/tables'], [], []])
     await sql`DELETE FROM factory.initiatives`
     await sql`DELETE FROM factory.plan_rows WHERE plan = 'next-year'`
     await sql`DELETE FROM factory.plans WHERE id = 'app/next-year'`
@@ -784,6 +792,15 @@ describe('GET /v1/plan-roadmap', () => {
     expect(group?.total).toBe((group?.plans[0]?.total ?? 0) + (group?.plans[1]?.total ?? 0))
     expect(group?.over).toBe(1)
     expect(model.entries.map((entry) => entry.initiative)).toEqual(['app/sweep'])
+    // closed by the owner with nothing of it open, the plan is on no slate: its own read still answers it
+    await sql`INSERT INTO factory.plan_events (plan_id, kind, actor, at) VALUES ('app/early', 'closed', 'owner', ${NOW})`
+    const asked = await app.handle(
+      new Request('http://localhost/v1/plan-roadmap?plan=app/early', {
+        headers: { authorization: `Bearer ${TOKENS.owner}` },
+      }),
+    )
+    expect(PlanRoadmapModel.parse(await asked.json()).recent.map((plan) => plan.plan)).toEqual(['app/early'])
+    await sql`DELETE FROM factory.plan_events WHERE plan_id = 'app/early'`
     await sql`DELETE FROM factory.initiatives`
     await sql`DELETE FROM factory.plan_rows WHERE plan = 'early'`
     await sql`DELETE FROM factory.plans WHERE id = 'app/early'`

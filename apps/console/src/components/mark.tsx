@@ -1,10 +1,11 @@
-import type { PlanStep } from '@software-factory/contract'
+import type { PlanStep, PlanStepKind } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { ChangeMark, changeMarkVariants, type ChangeState, useChangeHover } from 'basalt-ui/ui/change-mark'
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useState } from 'react'
-import { planMarks, STEP_STATE, type PlanMark } from '@/lib/mark'
-import { planCount, projectOfPlan } from '@/lib/plan-roadmap'
+import { changeId, planMarks, STEP_STATE, type PlanMark } from '@/lib/mark'
+import { planCount } from '@/lib/plan-roadmap'
+import { planPage } from '@/lib/plan-page'
 import { legendOf, type PlanFigures } from '@/lib/talk'
 
 /** One change as its mark. A press opens its panel: the peek takes the click on the link. */
@@ -98,6 +99,27 @@ export function Marks({ name, marks }: { name: string; marks: PlanMark[] }) {
   )
 }
 
+/** The marks of some steps of a plan, one a step in the order of its bar. */
+export function PlanMarks({
+  name,
+  steps,
+}: {
+  name: string
+  steps: readonly { issue: number | null; name: string; kind: PlanStepKind; id: string }[]
+}) {
+  return (
+    <Marks
+      name={name}
+      marks={steps.map((step) => ({
+        change: step.issue === null ? step.id : changeId(step.issue),
+        issue: step.issue,
+        label: step.name,
+        state: STEP_STATE[step.kind],
+      }))}
+    />
+  )
+}
+
 /** Every plan bar of the Console: a mark a step, the one count and the one end. A plan the roadmap lost has none. */
 export function PlanBar({
   plan,
@@ -157,8 +179,7 @@ export function PlanLine({
   return (
     <div className="flex min-h-10 min-w-0 items-center gap-3 py-1" data-testid="talk-plan-line" data-shot="plan-line">
       <Link
-        to="/projects/$name/plan"
-        params={{ name: projectOfPlan(plan) }}
+        {...planPage(plan)}
         className="max-w-1/3 min-w-0 shrink-0 truncate text-sm font-medium underline-offset-2 hover:underline"
       >
         {name}

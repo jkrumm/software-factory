@@ -1,4 +1,5 @@
 import { linkOptions } from '@tanstack/react-router'
+import { planPage } from '@/lib/plan-page'
 import { DataPanel } from 'basalt-ui/cards'
 import { shotState } from 'basalt-ui/data'
 import { Facts, QueryState, useSizeClass } from 'basalt-ui/page'
@@ -7,7 +8,7 @@ import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import type { PlanRoadmapModel } from '@software-factory/contract'
 import { Command } from '@/components/needs/desk'
 import { format } from '@/lib/format'
-import { type LaterRow, laterRows, monthsWords, projectOfPlan } from '@/lib/plan-roadmap'
+import { type LaterRow, laterRows, monthsWords } from '@/lib/plan-roadmap'
 import { usePlanRoadmap } from '@/queries/roadmap'
 
 const INFO = ['Plans written for later; none is filed or counted.']
@@ -24,7 +25,7 @@ const columnsOf = (phone: boolean) =>
       // the sub is a line of its own under the name
       stacked: true,
       width: 18,
-      href: (row) => navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(row.plan) } })),
+      href: (row) => navTarget(linkOptions(planPage(row.plan))),
     }),
     // the phone has the group under the name, so it draws no column of its own there
     ...(phone ? [] : [c.text('group', { header: 'Group', priority: 2, card: 'meta' })]),

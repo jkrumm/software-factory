@@ -7,7 +7,8 @@ import { Status } from 'basalt-ui/ui/status'
 import { Facts } from 'basalt-ui/page'
 import { LINK } from '@/components/project/parts'
 import { format } from '@/lib/format'
-import { DOCUMENT_HOWS, planTone, projectOfPlan } from '@/lib/plan-roadmap'
+import { DOCUMENT_HOWS, planTone } from '@/lib/plan-roadmap'
+import { planPage } from '@/lib/plan-page'
 import { CopyButton } from 'basalt-ui/ui/copy-button'
 import { KIND_WORDS } from '@/lib/artifact'
 
@@ -38,8 +39,7 @@ function PlanRow({ plan, asOf, peek }: { plan: ArtifactPlanLine; asOf: number | 
         ) : null}
       </div>
       <Link
-        to="/projects/$name/plan"
-        params={{ name: projectOfPlan(plan.plan) }}
+        {...planPage(plan.plan)}
         data-peek={peek ? undefined : 'off'}
         aria-label={`Open plan ${plan.name}`}
         className={`${LINE_LINK} shrink-0`}

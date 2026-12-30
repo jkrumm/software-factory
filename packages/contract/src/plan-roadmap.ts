@@ -93,6 +93,13 @@ export const PlanRoadmapMark = z.strictObject({
 })
 export type PlanRoadmapMark = z.infer<typeof PlanRoadmapMark>
 
+/** The chunk a plan row's key falls in: its second segment, or the name a plan.md gives a group of segments. */
+export function chunkOfKey(chunks: Readonly<Record<string, readonly string[]>>, key: string): string {
+  const parts = key.split('-')
+  const segment = parts[1] ?? parts[0] ?? key
+  return Object.entries(chunks).find(([, segments]) => segments.includes(segment))?.[0] ?? segment
+}
+
 export const PlanRoadmapChunk = z.strictObject({
   /** a plan.md chunk name, else the second segment of the row keys */
   name: z.string(),
@@ -150,6 +157,8 @@ export const PlanRoadmapEntry = z.strictObject({
   outcome: z.string().nullable(),
   now: PlanNow,
   phase: z.enum(PLAN_ROADMAP_PHASES),
+  /** the plan itself is paused, which Go on undoes; `phase` reads paused under a queue drain too. Absent from an older server */
+  paused: z.boolean().optional(),
   /** the build rows done, of `buildTotal`: every counted row but the read rows (a legacy plan: all) */
   built: z.number().int().min(0),
   buildTotal: z.number().int().min(0),

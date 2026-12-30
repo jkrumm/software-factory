@@ -5,6 +5,7 @@ import {
   type ThreadActView,
   type ThreadView,
 } from '@software-factory/contract'
+import { planPage } from '@/lib/plan-page'
 import { ArrowClockwiseIcon, ArrowLineUpIcon, CheckIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui'
@@ -77,7 +78,7 @@ function Act({ act }: { act: ThreadActView }) {
           {name}
         </Link>
       ) : link?.to === 'plan' ? (
-        <Link to="/projects/$name/plan" params={{ name: link.project }} className={LINK}>
+        <Link {...planPage(link.plan)} className={LINK}>
           {name}
         </Link>
       ) : (

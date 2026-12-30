@@ -266,7 +266,7 @@ async function finishedPlans(
       at: plan.overSince as Date,
       openedAt: null,
       order: 0,
-      address: `/projects/${project}/plan`,
+      address: `/products/${ref.replace('/', '/plans/')}`,
       look: null,
       minutes: null,
       work: !open.has(project),

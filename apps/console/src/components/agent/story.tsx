@@ -1,4 +1,5 @@
 import type { ReadIssueDetail, ThreadView } from '@software-factory/contract'
+import { planPage } from '@/lib/plan-page'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
@@ -112,7 +113,7 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
           {
             label: 'Plan',
             value: (
-              <Link to="/projects/$name/plan" params={{ name: data.plan.split('/')[0] ?? '' }} className="underline">
+              <Link {...planPage(data.plan)} className="underline">
                 {data.plan.split('/')[1]}
               </Link>
             ),

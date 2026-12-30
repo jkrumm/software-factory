@@ -1,4 +1,5 @@
 import { type AtWork, type ProductModel, type ProductShip, STATE_LABELS } from '@software-factory/contract'
+import { planPage } from '@/lib/plan-page'
 import { PlusIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow, vars } from 'basalt-ui'
@@ -17,7 +18,6 @@ import { STATION_NAMES } from '@/lib/at-work'
 import { libraryFilters, queueFilters, yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
 import { changeId, openMarks, SQUARE_STATE } from '@/lib/mark'
-import { projectOfPlan } from '@/lib/plan-roadmap'
 import {
   AT_WORK_SHOWN,
   behindWords,
@@ -163,7 +163,7 @@ export function OpenPlans({ product }: { product: ProductModel }) {
           const end = planEnd({ now: figures.now, end: plan.end }, now)
           const open = openMarks(plan.plan, figures)
           const done = plan.total > 0 && plan.built >= plan.total
-          const address = { to: '/projects/$name/plan', params: { name: projectOfPlan(plan.plan) } } as const
+          const address = planPage(plan.plan)
           return (
             <DividedItem key={plan.plan} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <Link {...address} className={`${LINK} w-full min-w-0 truncate text-sm @regular:w-72`}>

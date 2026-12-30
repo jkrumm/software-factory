@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { planPage } from '@/lib/plan-page'
 import { MiniBars, type FocusScope } from 'basalt-ui/charts'
 import { cn, vars } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
@@ -204,11 +205,7 @@ function Plans({ product, plans }: { product: string; plans: ListProps['plans'] 
         <ul aria-label={`Open plans of ${product}`} className="flex min-w-0 flex-col pb-1">
           {(byProduct[product] ?? []).map((line) => (
             <li key={line.plan} className="flex min-w-0 gap-2 text-xs text-muted-foreground">
-              <Link
-                to="/projects/$name/plan"
-                params={{ name: line.project }}
-                className="min-w-0 truncate pointer-coarse:leading-11"
-              >
+              <Link {...planPage(line.plan)} className="min-w-0 truncate pointer-coarse:leading-11">
                 {line.name}
               </Link>
               <span className="shrink-0 tabular-nums">{line.words}</span>

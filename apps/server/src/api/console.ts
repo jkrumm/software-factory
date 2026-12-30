@@ -54,6 +54,8 @@ const FRAME_CSP = [
   'sandbox allow-scripts',
 ].join('; ')
 
+const PLAN_PAGE = /^\/products\/[^/]+\/plans\/[^/]+$/
+
 const isFrame = (path: string): boolean => path === '/frame.html' || path.startsWith('/frame/')
 
 /** Types Bun gets wrong or does not know for a Console build. */
@@ -258,7 +260,9 @@ export function consoleHandler(options: ConsoleHandlerOptions): (request: Reques
     let served = file
     if (!(await isFile(file))) {
       // A route of the app (no extension) is the app's; a missing asset is missing.
-      if (extname(basename(rawPath)) !== '') return errorResponse(404, 'not found', 'not_found')
+      // A plan's page ends in its folder, which for a project's legacy plan is `plan.yaml`.
+      if (extname(basename(rawPath)) !== '' && !PLAN_PAGE.test(rawPath))
+        return errorResponse(404, 'not found', 'not_found')
       served = indexFile
     }
     const name = basename(served)
