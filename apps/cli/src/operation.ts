@@ -8,6 +8,7 @@ import { restartPatience } from './restart-wait.ts'
 import { repoNameOfCheckout } from './checkout.ts'
 import { FactoryError, kindForStatus, noticeLine, usage } from './exit.ts'
 import { OPERATION_EXTENSIONS } from './filing.ts'
+import { type HeldLines, sayInPassing, sayNotice } from './held.ts'
 import { issueIdOf, normalizeBody, unknownBodyKeys, validateBody, wrapBody } from './body-schema.ts'
 import { commandLine } from './fix.ts'
 import { capPlain, type Format, plain, render } from './output.ts'
@@ -140,7 +141,7 @@ export interface OperationExtension {
   full?: boolean
   /** what narrows the answer, after "narrow with" in the line that ends plain output cut at 8 KB (`--all` prints it in full) */
   narrow?: string
-  /** a line on stderr after a 2xx answer, in either format; empty says nothing. Data stays on stdout */
+  /** a line on stderr after a 2xx answer, or in the key `notices` of JSON that was asked for; empty says nothing */
   notice?: (data: unknown) => string
 }
 
@@ -188,6 +189,8 @@ export interface Io {
   env: Record<string, string | undefined>
   out(text: string): void
   err(text: string): void
+  /** the lines of a call that asked for JSON, set by `run`: a wait or a notice goes here and not to `err` (`held.ts`) */
+  held?: HeldLines
   /** the whole of stdin: the value `-` of a string or json flag */
   stdin(): Promise<string>
   /** a file as UTF-8 text: the value `@path` of a string or json flag; rejects when it cannot be read */
@@ -511,7 +514,8 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
     if (repo) {
       body = { ...body, from: `agent:${repo}` }
       const given = (invocation.order ?? []).flatMap((one) => [`--${one.flag}`, one.value])
-      io.err(
+      sayNotice(
+        io,
         `${noticeLine({
           kind: 'correction',
           message: `signal file without --from: read as --from agent:${repo}, the repo of this checkout`,
@@ -550,7 +554,8 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
         .filter((key) => extensionOf(op)?.flags?.some((flag) => flag.name === key))
         .map((key) => `--${key}`)
       const one = dropped.length === 1
-      io.err(
+      sayNotice(
+        io,
         `${noticeLine({
           kind: 'correction',
           message: `${commandOf(op)}: ${dropped.map((key) => `"${key}"`).join(', ')} ${one ? 'is not a body key' : 'are not body keys'} of this command, so nothing is stored for ${one ? 'it' : 'them'}${flags.length ? `; ${flags.join(', ')} ${flags.length === 1 ? 'is' : 'are'} the flag form` : ''}`,
@@ -607,7 +612,7 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
       replayable: replayableOf(op.operationId, body),
     },
     // `health get` is what monitors and `make verify` read to learn the server is down: it never waits.
-    op.operationId === 'health.get' ? { limitMs: () => 0 } : restartPatience(io.env, (text) => io.err(text)),
+    op.operationId === 'health.get' ? { limitMs: () => 0 } : restartPatience(io.env, (text) => sayInPassing(io, text)),
   )
   if (!answer.reached) {
     throw new FactoryError('network', `server unreachable at ${base}: ${answer.reason}`, {
@@ -628,14 +633,20 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
       invocation.format === 'plain' && invocation.flags.all !== true
         ? capPlain(written, { narrow: extensionOf(op)?.narrow })
         : written
-    if (!(invocation.format === 'plain' && text === '')) io.out(render(invocation.format, parsed.data, text))
+    const print = () => {
+      if (invocation.format === 'plain' && text === '') return
+      io.out(render(invocation.format, io.held ? io.held.into(parsed.data) : parsed.data, text))
+    }
+    // A held notice is part of the printed object, so it is said first; on stderr it follows the answer.
+    if (!io.held) print()
     const notice = extensionOf(op)?.notice?.(parsed.data)
-    if (notice) io.err(`${notice}\n`)
+    if (notice) sayNotice(io, `${notice}\n`)
     // `--all` lifts the plain cap and nothing else: a list that keeps its own `--state all` is told so.
     const stateAll = op.queryBounds?.some((bound) => bound.name === 'state' && bound.values?.includes('all'))
     if (invocation.flags.all === true && stateAll && invocation.flags.state === undefined) {
       const given = (invocation.order ?? []).flatMap((one) => [`--${one.flag}`, one.value])
-      io.err(
+      sayNotice(
+        io,
         `${noticeLine({
           kind: 'correction',
           message: `--all lifts the plain cap only: this list holds the open Issues; --state all lists every state`,
@@ -643,6 +654,7 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
         })}\n`,
       )
     }
+    if (io.held) print()
     return
   }
   const kind = kindForStatus(answer.status)

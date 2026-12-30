@@ -8,6 +8,7 @@ import { FactoryError, noticeLine } from '../src/exit.ts'
 import { type BodyField, LONG_OPERATION_TIMEOUT_MS, type Operation, runOperation, timeoutOf } from '../src/operation.ts'
 import { OPERATIONS } from '../src/generated/operations.ts'
 import { correctFlags } from '../src/corrections.ts'
+import { asksForJson } from '../src/held.ts'
 import { run } from '../src/run.ts'
 import { defaultRolesFile } from '../src/roles.ts'
 
@@ -819,6 +820,12 @@ describe('an error line carries a fix', () => {
       answer = bodyOf(words)
       const result = await cli(words, env, cwd)
       expect(result.code, command).toBe(0)
+      if (asksForJson(words)) {
+        // asked for JSON, it answers only JSON: test/held.test.ts says where the notice goes
+        expect(result.err, command).toBe('')
+        expect(() => JSON.parse(result.out), command).not.toThrow()
+        continue
+      }
       const lines = result.err.trimEnd().split('\n')
       expect(lines, command).toHaveLength(1)
       const { notice } = z
@@ -903,12 +910,8 @@ describe('clear intent is corrected, not refused', () => {
     answer = { status: 200, body: { issues: [] } }
     const corrected = await cli(['issue', 'list', '--json'])
     const plain = await cli(['issue', 'list', '--format', 'json'])
-    expect(corrected).toEqual({ ...plain, err: corrected.err })
-    expect(corrected.code).toBe(0)
-    expect(noticesOf(corrected.err)).toEqual([
-      { kind: 'correction', message: '--json read as --format json', fix: 'factory issue list --format json' },
-    ])
-    expect(corrected.err.trimEnd().split('\n')).toHaveLength(1)
+    expect(corrected).toEqual(plain)
+    expect(corrected).toMatchObject({ code: 0, err: '' })
   })
 
   test('--json beside an explicit --format is left to the usage error', async () => {

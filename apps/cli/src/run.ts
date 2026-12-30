@@ -24,6 +24,7 @@ import { EXIT, FactoryError, type Notice, noticeLine, usage } from './exit.ts'
 import { correctFlags, positionalAsFlag } from './corrections.ts'
 import { commandLine, nearest } from './fix.ts'
 import { filingContract, filingGuide } from './filing.ts'
+import { asksForJson, HeldLines, sayInPassing, sayNotice } from './held.ts'
 import { exampleLine, fullHelp, shortHelp, usageOf } from './help.ts'
 import { followVerb } from './follow.ts'
 import { OPERATIONS } from './generated/operations.ts'
@@ -694,8 +695,19 @@ function issueSchemaVerb(argv: readonly string[], io: Io): number {
   return EXIT.ok
 }
 
-/** Runs one invocation and returns its exit code. Nothing asks anything. `operations` is the generated table (a test passes its own). */
+/**
+ * Runs one invocation and returns its exit code. Nothing asks anything. `operations` is the generated table (a test passes its own).
+ * A call that asks for JSON holds its waits and notices until its end is known; `follow` streams, so it holds none.
+ */
 export async function run(argv: string[], io: Io, operations: readonly Operation[] = OPERATIONS): Promise<number> {
+  if (io.held || argv[0] === 'follow' || !asksForJson(argv)) return dispatch(argv, io, operations)
+  const held = new HeldLines((text) => io.err(text))
+  const code = await dispatch(argv, { ...io, held }, operations)
+  held.end(code)
+  return code
+}
+
+async function dispatch(argv: string[], io: Io, operations: readonly Operation[]): Promise<number> {
   // `find` is the short word for `read find`, the one verb used without its noun
   if (argv[0] === 'find') return run(['read', ...argv], io, operations)
   try {
@@ -762,7 +774,10 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
         ),
       )
       if (moved) parsed = parseOperation(op, moved.argv)
-      for (const notice of [...flags.notices, ...(moved?.notices ?? [])]) io.err(`${noticeLine(notice)}\n`)
+      for (const { notice, partial } of [...flags.notices, ...(moved?.notices ?? [])]) {
+        const say = op.method === 'GET' && !partial ? sayInPassing : sayNotice
+        say(io, `${noticeLine(notice)}\n`)
+      }
       if (parsed.values.help) {
         io.out(parsed.values.full ? fullHelp(op) : shortHelp(op))
         return EXIT.ok
@@ -797,7 +812,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
     }
     const expanded = expandAlias(argv, positionals, operations)
     if (expanded.notice) {
-      io.err(`${noticeLine(expanded.notice)}\n`)
+      sayInPassing(io, `${noticeLine(expanded.notice)}\n`)
       return await run(expanded.argv, io, operations)
     }
     const replacement = retiredHint(found)
@@ -838,6 +853,7 @@ export async function run(argv: string[], io: Io, operations: readonly Operation
       error instanceof FactoryError
         ? error
         : new FactoryError('general', error instanceof Error ? error.message : String(error))
+    io.held?.write()
     io.err(`${failure.toErrorLine()}\n`)
     return failure.exitCode
   }

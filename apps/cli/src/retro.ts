@@ -6,6 +6,7 @@ import { sendPatient } from '@software-factory/client'
 import { RetroModel } from '@software-factory/contract'
 import { authHint, credentialOf } from './credentials.ts'
 import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
+import { sayInPassing } from './held.ts'
 import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
 import { capPlain, type Format, PLAIN_LIMIT, plain, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
@@ -122,7 +123,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
       token: credential.token,
       timeoutMs: LONG_OPERATION_TIMEOUT_MS,
     },
-    restartPatience(io.env, (text) => io.err(text)),
+    restartPatience(io.env, (text) => sayInPassing(io, text)),
   )
   if (!answer.reached) {
     throw new FactoryError('network', `server unreachable at ${base}: ${answer.reason}`, {
