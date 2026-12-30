@@ -165,6 +165,7 @@ test('a row holds its agent only where the list is wide enough for its title too
     () => nowFixture(),
     () => ({ ...work, agents }),
   )
+  await page.setViewportSize({ width: 1800, height: 1200 })
   await open(page, '/work', queueFixture())
   const seat = page.locator('main').getByText('Sonnet, medium')
   await expect(seat.first()).toBeVisible()
