@@ -461,7 +461,7 @@ no CI run before it. They never change the exit code.
 
 The check also warns about a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why,
 facts that leave their lead short, and a row whose `what` and `change` name paths that exist in another repo under
-`FACTORY_REPO_ROOTS` and none that only its own repo holds (add its `repo:`). A warning never fails the check.
+`FACTORY_REPO_ROOTS` and none that only its own repo holds (add its `repo:`). A warning never fails the check. In this repo alone an open row whose `change` holds 1,200 characters or six numbered steps (a list: six items) is warned as likely over 800 changed lines: split it if a part can ship alone.
 After the `ok` line it prints the offline seat estimate and the free width, for example:
 
 ```

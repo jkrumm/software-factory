@@ -1,6 +1,8 @@
 title: "A plan's check warns of a step that will grow too large"
 repo: software-factory
 prio: 4
+issue: 13079
+outcome: done
 facts:
   why: |-
     22 % of the changes that came from plans had 800 changed lines or more. They took more than twice as long from start to ship (220 minutes in the median), and 60 % of them met a red CI. A step is cheapest to split while it is written.
