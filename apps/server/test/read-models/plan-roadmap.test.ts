@@ -601,6 +601,14 @@ describe('the steps of a plan', () => {
     expect(entry(named)?.atOnce).toBe(2)
   })
 
+  test('a step the test slots, the hour’s aim or the memory hold can start, as Work says', () => {
+    for (const kind of ['tests', 'aim', 'memory'] as const) {
+      const queue = new Map([['issue_7', { kind, message: 'held', opensAt: null }]])
+      const found = entry({ ...rows, queue })?.steps.find((step) => step.key === 's-g-load')
+      expect([kind, found?.kind]).toEqual([kind, 'can_start'])
+    }
+  })
+
   test('with the queue unread no queued step reads can start', () => {
     const kinds = entry({ ...rows, queue: null })?.steps.filter((step) => step.kind === 'can_start')
     expect(kinds?.map((step) => step.key)).toEqual(['s-c-ready'])
