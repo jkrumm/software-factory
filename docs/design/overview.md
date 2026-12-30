@@ -65,8 +65,8 @@ Fixed content, from the row: the cards give clock times, not ages; "Went wrong" 
 record of the day.
 
 **The clock.** "The last 24 hours" (7 days, 14 days) ends at now. Lanes from the top: factory changes, shipped, held back
-by, at work, queued, each named in the left column, over the products' names (above its lane on a phone). Counts are drawn as
-steps and bars, a part bucket as wide as its time. A thin line behind shipped and at work is the usual day: the median of the
+by, at work, queued, each named in the left column, over the products' names (above its lane on a phone). Shipped is drawn as
+bars and a mean as a line through the middles of its buckets, a part bucket as wide as its time. A thin line behind shipped and at work is the usual day: the median of the
 same hour over the seven days before (`buckets[].usual` of `GET /v1/now`, the day window only). Right of the lanes: the
 ships an hour on average and "What limited it". A change that ships while the page is open falls into the running bar once,
 320 ms; with reduced motion it only appears.
