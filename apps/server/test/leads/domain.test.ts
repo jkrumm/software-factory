@@ -360,6 +360,21 @@ describe('the brief', () => {
     expect(STANDING_ORDERS).not.toContain('${')
   })
 
+  test("the brief names the live Console's address once, and only when given one", () => {
+    const brief = buildBrief({ ...input, consoleUrl: 'https://example.com' })
+    const line =
+      'The live Console: https://example.com. Before your deploy look at your change with `make e2e` or `make shot`; after it, here.'
+    expect(brief.split(line)).toHaveLength(2)
+    expect(brief.replace(`\n\n${line}`, '')).toBe(buildBrief(input))
+    expect(buildBrief({ ...input, consoleUrl: null })).toBe(buildBrief(input))
+  })
+
+  test('the standing orders name no address', () => {
+    expect(STANDING_ORDERS.replaceAll('https://example.com', '')).not.toMatch(
+      /https?:\/\/|localhost|127\.0\.0\.1|:\d{4}\b/,
+    )
+  })
+
   test('only the brief of a row that measures says how to state its figures', () => {
     expect(buildBrief(input)).not.toContain('--measured')
     expect(buildBrief({ ...input, measures: true })).toContain("--measured '[{")

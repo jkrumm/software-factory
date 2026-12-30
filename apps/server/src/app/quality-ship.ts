@@ -150,7 +150,7 @@ export interface ShipAnswer {
 }
 
 /** The one repo whose pages the server knows the address of: its own Console's. */
-const CONSOLE_REPO = 'software-factory'
+export const CONSOLE_REPO = 'software-factory'
 
 /**
  * The ship with its `look` as a whole address: a path is completed with the Console's for this server's own repo, and
