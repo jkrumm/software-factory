@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf, holdKindOf } from '@software-factory/contract'
-import { legacyServed, servedFolderRows } from '@software-factory/contract/plan-folder'
+import { legacyServed } from '@software-factory/contract/plan-folder'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
 import type { IssueId } from '../kernel/ids.ts'
 import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
@@ -10,7 +10,7 @@ import { reusesKey, storedRef } from '../kernel/row-facts.ts'
 import { overlapsOf } from './chain-paths.ts'
 import { readFiledTexts } from './filed-text.ts'
 import { readLater } from './plan-later.ts'
-import { readFolderRows } from './plan-rows.ts'
+import { readFolderRows, servedRows } from './plan-rows.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
@@ -135,6 +135,9 @@ export async function reusedRows(
   )
 }
 
+/** A chain already read, with the words of the given work repos gone. */
+export type RedactedChain = (openProjects: Awaited<ReturnType<typeof loadOpenProjects>>) => ChainModel
+
 /**
  * The chain across projects: the open Issues and the plan rows not yet filed as nodes (a closed blocker appears when an
  * edge names it), the `after` edges with whether the blocker has closed, and per queued node the nodes blocking it now.
@@ -148,6 +151,8 @@ export async function readChain(
     /** why each queued Issue stays queued */ queue?: QueueReasons
     /** the role table's lead row, for the seat of an Issue with no lead yet */ seatTable?: SeatTable
     /** the paths each node's facts name, and the overlaps between open nodes */ paths?: boolean
+    /** told how to give this read without the work repos' words, so a reader of both reads the chain once */
+    onRedactable?: (redactedFor: RedactedChain) => void
     /** told which rows this read serves from plan folders, and how it resolves a ref of a project's rows */
     onPlans?: (plans: {
       /** `project:key` of each folder row served: not one whose key the legacy file holds */
@@ -159,11 +164,11 @@ export async function readChain(
 ): Promise<ChainModel> {
   const openProjects = options.redact ? await loadOpenProjects(sql) : []
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
-  const repoOf = (repo: string): string => (hidden(repo) ? REDACTED_REPO : repo)
-  const namedFor = (repo: string, name: string | null | undefined, title: string) =>
-    hidden(repo) ? { title: REDACTED_TITLE, short: REDACTED_TITLE } : namedChange(name, title, repo)
   const parse = <T extends z.ZodType>(schema: T, rows: unknown[]): z.output<T>[] => rows.map((raw) => schema.parse(raw))
-  const openRows: unknown[] = await sql`
+  // independent reads of one answer: they go out together, so it waits for the slowest and not for their sum
+  const [openRows, storedRows, waitRows, gateRows, pendingRows, filedRows, projectRows, folderRows, planEvents, later] =
+    await Promise.all([
+      sql`
     SELECT i.id, i.repo, i.state, i.wait_reason, f.payload->>'title' AS title, i.name, f.payload->>'notBefore' AS not_before,
       COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
     FROM factory.issues i
@@ -173,38 +178,43 @@ export async function readChain(
       WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state
       ORDER BY x.version DESC LIMIT 1
     ) s ON true
-    WHERE i.state <> 'closed' ORDER BY i.id`
-  const storedRows: unknown[] = await sql`
+    WHERE i.state <> 'closed' ORDER BY i.id` as Promise<unknown[]>,
+      sql`
     SELECT e.issue_id, e.after_issue, e.satisfied_at, e.kind, e.days, e.held_at
     FROM factory.planning_edges e JOIN factory.issues i ON i.id = e.issue_id AND i.state <> 'closed'
-    WHERE e.kind IN ('after', 'needs')`
-  const waitRows: unknown[] = await sql`
+    WHERE e.kind IN ('after', 'needs')` as Promise<unknown[]>,
+      sql`
     SELECT i.id, e.wait->'after' AS after
     FROM factory.issues i
     JOIN LATERAL (
       SELECT x.wait FROM factory.issue_events x
       WHERE x.issue_id = i.id AND x.result = 'applied' ORDER BY x.version DESC LIMIT 1
     ) e ON true
-    WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'`
-  const gateRows: { issue_id: string; kind: string; ref: string; passed: boolean }[] = await sql`
+    WHERE i.state = 'waiting' AND i.wait_reason = 'dependency'` as Promise<unknown[]>,
+      sql`
     SELECT g.issue_id, g.kind, g.ref, g.passed_at IS NOT NULL AS passed
     FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
-    ORDER BY g.issue_id, g.kind, g.ref`
-  // a row file's wait on a row that has no Issue yet: the last event of the pair is `added` (`PendingEdge`)
-  const pendingRows: { issue_id: string; target: string }[] = await sql`
+    ORDER BY g.issue_id, g.kind, g.ref` as Promise<{ issue_id: string; kind: string; ref: string; passed: boolean }[]>,
+      // a row file's wait on a row that has no Issue yet: the last event of the pair is `added` (`PendingEdge`)
+      sql`
     SELECT p.issue_id, p.target FROM (
       SELECT DISTINCT ON (issue_id, target, kind) issue_id, target, kind, op
       FROM factory.edge_events WHERE position(':' in target) > 0
       ORDER BY issue_id, target, kind, id DESC
     ) p JOIN factory.issues i ON i.id = p.issue_id AND i.state <> 'closed'
-    WHERE p.op = 'added' AND p.kind IN ('after', 'needs')`
-  const filedRows: unknown[] = await sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
-  const projectRows: unknown[] = await sql`
-    SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects ORDER BY name`
-  const folderRows = await readFolderRows(sql)
-  const planEvents: { plan_id: string; kind: PlanEventKind }[] = await sql`
-    SELECT plan_id, kind FROM factory.plan_events ORDER BY id`
-  const later = await readLater(sql)
+    WHERE p.op = 'added' AND p.kind IN ('after', 'needs')` as Promise<{ issue_id: string; target: string }[]>,
+      sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows` as Promise<unknown[]>,
+      sql`
+    SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects ORDER BY name` as Promise<
+        unknown[]
+      >,
+      readFolderRows(sql),
+      sql`
+    SELECT plan_id, kind FROM factory.plan_events ORDER BY id` as Promise<{ plan_id: string; kind: PlanEventKind }[]>,
+      readLater(sql),
+    ])
+  // by plan once: every folder row asks for its plan's events
+  const eventsOfPlan = Map.groupBy(planEvents, (event) => event.plan_id)
   const open = parse(IssueRow, openRows)
   const stored = parse(EdgeRow, storedRows)
   const waits = parse(WaitRow, waitRows)
@@ -236,12 +246,12 @@ export async function readChain(
   const plans = projects.flatMap((project) => {
     const parsed = project.plan == null ? null : Plan.safeParse(project.plan)
     const legacy = parsed?.success ? parsed.data.rows : []
-    const folder = servedFolderRows(folderRows.get(project.name) ?? [], new Set(legacy.map((row) => row.key)))
+    const folder = servedRows(folderRows.get(project.name), new Set(legacy.map((row) => row.key)))
     for (const { row } of folder) served.add(`${project.name}:${row.key}`)
     for (const { row, plan, error, file } of folder) {
       const ref = `${project.name}:${row.key}`
       const id = `${project.name}/${plan}`
-      const status = later.has(id) ? 'later' : planStatus(planEvents.filter((event) => event.plan_id === id))
+      const status = later.has(id) ? 'later' : planStatus(eventsOfPlan.get(id) ?? [])
       if (error !== null) blocked.set(ref, 'invalid')
       else if (status === 'later' || status === 'closed') blocked.set(ref, status)
       const gates = (file?.gates ?? []).flatMap((gate) => {
@@ -251,7 +261,7 @@ export async function readChain(
             ? [
                 {
                   kind: 'date',
-                  ref: hidden(project.name) || hidden(row.repo ?? project.name) ? null : new Date(date).toISOString(),
+                  ref: new Date(date).toISOString(),
                   passed: false,
                 },
               ]
@@ -259,7 +269,7 @@ export async function readChain(
         }
         const kind = 'owner' in gate ? 'owner' : 'release' in gate ? 'release' : 'pr'
         const value = 'owner' in gate ? gate.owner : 'release' in gate ? gate.release : gate.pr
-        return [{ kind, ref: hidden(project.name) || hidden(row.repo ?? project.name) ? null : value, passed: false }]
+        return [{ kind, ref: value, passed: false }]
       })
       if (gates.length > 0) rowGates.set(ref, gates)
     }
@@ -347,6 +357,9 @@ export async function readChain(
   }
   const unique = [...pairs.values()]
 
+  // the edges and gates by node once: a filter per node over every edge was the chain's dominant part
+  const outgoing = Map.groupBy(unique, (edge) => edge.from)
+  const gatesOfIssue = Map.groupBy(gateRows, (gate) => gate.issue_id)
   const seats = await readLeadSeats(sql, [...issues.keys()], options.seatTable)
   const usedClosed = new Set(unique.flatMap((edge) => [edge.from, edge.to]))
   const issueNodes = [...issues.values()]
@@ -357,15 +370,13 @@ export async function readChain(
         waitReason: row.wait_reason,
         queueKind: holdKindOf(options.queue?.get(row.id)),
       }
-      const gates = gateRows
-        .filter((gate) => gate.issue_id === row.id)
-        .map(({ kind, ref, passed }) => ({ kind, ref: hidden(row.repo) ? null : ref, passed }))
+      const gates = (gatesOfIssue.get(row.id) ?? []).map(({ kind, ref, passed }) => ({ kind, ref, passed }))
       return {
         id: row.id,
         kind: 'issue',
         ...(gates.length > 0 ? { gates } : {}),
-        repo: repoOf(row.repo),
-        ...namedFor(row.repo, row.name, row.title),
+        repo: row.repo,
+        ...namedChange(row.name, row.title, row.repo),
         state: row.state,
         stands: standingOf(standing),
         planned: null,
@@ -382,7 +393,7 @@ export async function readChain(
     })
   const rowNodes = unfiled.map(({ project, row }): ChainNode => {
     // the `after_days` window ends that many days after the latest close among the row's blockers (once all are closed)
-    const mine = unique.filter((edge) => edge.from === rowId(project, row.key))
+    const mine = outgoing.get(rowId(project, row.key)) ?? []
     const windowEnd =
       row.after_days === undefined || mine.some((edge) => !edge.closed)
         ? 0
@@ -403,8 +414,8 @@ export async function readChain(
       kind: 'row',
       ...(blocked.has(ref) ? { rowBlock: blocked.get(ref) } : {}),
       ...(rowGates.has(ref) ? { gates: rowGates.get(ref) } : {}),
-      repo: repoOf(row.repo ?? project),
-      ...namedFor(row.repo ?? project, row.name, row.title ?? row.key),
+      repo: row.repo ?? project,
+      ...namedChange(row.name, row.title ?? row.key, row.repo ?? project),
       state: waiting ? 'waiting' : 'filable',
       stands: null,
       planned: !waiting ? 'due' : taken || held || mine.some((edge) => !edge.closed) ? 'issue' : 'date',
@@ -419,7 +430,7 @@ export async function readChain(
   const blocking: Record<string, string[]> = {}
   for (const node of issueNodes) {
     if (node.state !== 'queued' && !(node.state === 'waiting' && node.waitReason === 'dependency')) continue
-    blocking[node.id] = unique.filter((edge) => edge.from === node.id && !edge.closed).map((edge) => edge.to)
+    blocking[node.id] = (outgoing.get(node.id) ?? []).filter((edge) => !edge.closed).map((edge) => edge.to)
   }
   // A hint for a planner: nothing here adds an edge or holds a node.
   let nodes = [...issueNodes, ...rowNodes]
@@ -448,28 +459,49 @@ export async function readChain(
       }),
     )
   }
-  if (!options.redact) return { at: now.toISOString(), nodes, edges: unique, blocking, ...shared }
+  const read: ChainModel = { at: now.toISOString(), nodes, edges: unique, blocking, ...shared }
+  const redactedFor: RedactedChain = (openProjects) => redacted(read, unfiled, openProjects)
+  // paths were made of what this caller reads, so a chain that holds them is offered to no other
+  if (!options.paths) options.onRedactable?.(redactedFor)
+  return options.redact ? redactedFor(openProjects) : read
+}
 
-  // A row's id carries its project's name and its key: for a work repo it becomes an opaque one, everywhere it appears.
+/**
+ * A node of a work repo keeps its place and loses its words: its repo, its titles and its gates' refs. A row's id carries
+ * its project's name and its key, so it becomes an opaque one everywhere it appears, and a row of a work project is
+ * hidden whatever repo it files in. Paths and overlaps are passed through: those a chain holds
+ * were made of the nodes its own caller could read.
+ */
+function redacted(
+  chain: ChainModel,
+  unfiled: readonly { project: string; row: { key?: string | undefined; repo?: string | undefined } }[],
+  openProjects: Awaited<ReturnType<typeof loadOpenProjects>>,
+): ChainModel {
+  const hidden = (repo: string): boolean => isWorkRepo(repo, openProjects)
   const hiddenRows = new Set(
     unfiled
       .filter(({ project, row }) => hidden(project) || hidden(row.repo ?? project))
-      .map(({ project, row }) => rowId(project, row.key)),
+      .map(({ project, row }) => rowId(project, row.key ?? '')),
   )
   const idOut = (id: string): string =>
     hiddenRows.has(id) ? `row:${createHmac('sha256', OPAQUE_KEY).update(id).digest('hex').slice(0, 12)}` : id
   return {
-    at: now.toISOString(),
-    nodes: nodes.map((node) => ({
-      ...node,
-      id: idOut(node.id),
-      ...(hiddenRows.has(node.id) ? { repo: REDACTED_REPO, title: REDACTED_TITLE, short: REDACTED_TITLE } : {}),
-    })),
-    edges: unique.map((edge) => ({ ...edge, from: idOut(edge.from), to: idOut(edge.to) })),
+    ...chain,
+    nodes: chain.nodes.map((node): ChainNode => {
+      const id = idOut(node.id)
+      if (!hiddenRows.has(node.id) && !(node.repo !== null && hidden(node.repo))) return { ...node, id }
+      return {
+        ...node,
+        id,
+        ...(node.gates ? { gates: node.gates.map((gate) => ({ ...gate, ref: null })) } : {}),
+        repo: REDACTED_REPO,
+        title: REDACTED_TITLE,
+        short: REDACTED_TITLE,
+      }
+    }),
+    edges: chain.edges.map((edge) => ({ ...edge, from: idOut(edge.from), to: idOut(edge.to) })),
     blocking: Object.fromEntries(
-      Object.entries(blocking).map(([id, blockers]) => [idOut(id), blockers.map((blocker) => idOut(blocker))]),
+      Object.entries(chain.blocking).map(([id, blockers]) => [idOut(id), blockers.map((blocker) => idOut(blocker))]),
     ),
-    // a hidden node is in neither, so no id here needs hiding
-    ...shared,
   }
 }

@@ -11,13 +11,12 @@ import {
   type ShipWent,
   type UpkeepClass,
 } from '@software-factory/contract'
-import { servedFolderRows } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { DigestProject } from '../kernel/digest-scope.ts'
 import { issueId, type IssueId } from '../kernel/ids.ts'
 import { projectOf } from '../kernel/project-of.ts'
-import { readFolderRows } from './plan-rows.ts'
+import { readFolderRows, servedRows } from './plan-rows.ts'
 import { readStoredPlanFiles } from './stored-plan-files.ts'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 
@@ -60,7 +59,7 @@ async function plannedRows(sql: SQL): Promise<Map<string, string>> {
   })
   const folderRows = await readFolderRows(sql)
   const adopted = (await readStoredPlanFiles(sql)).flatMap(({ project, rows }) => {
-    const folder = servedFolderRows(folderRows.get(project) ?? [], new Set(rows.flatMap((row) => row.key ?? [])))
+    const folder = servedRows(folderRows.get(project), new Set(rows.flatMap((row) => row.key ?? [])))
     return [...rows, ...folder.map((served) => served.row)].flatMap((row) =>
       row.issue === undefined ? [] : [[issueId(row.issue), row.key ?? ''] as const],
     )

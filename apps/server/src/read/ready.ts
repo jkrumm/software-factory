@@ -15,7 +15,7 @@ import {
   holdKindOf,
 } from '@software-factory/contract'
 import { PLAN_EVENT_KINDS, STATUS_AFTER } from '../kernel/plan-status.ts'
-import { readChain } from './chain.ts'
+import { readChain, type RedactedChain } from './chain.ts'
 import { liveQueueRows, QueueRow, type QueueReasons, switchesOf } from './flow.ts'
 import { nodeName, rootsOf } from './holds.ts'
 import { productsOf, type ProductProject } from './products.ts'
@@ -78,7 +78,8 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const SHIPPED: ReadonlySet<string> = new Set(PLAN_SHIPPED_OUTCOMES)
 const QUESTION_MAX = 60
 
-const byId = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true })
+/** One collator: `localeCompare` with options makes one per call. */
+const byId = new Intl.Collator('en', { numeric: true }).compare
 const day = (date: Date): string => `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`
 const short = (text: string): string => (text.length > QUESTION_MAX ? `${text.slice(0, QUESTION_MAX - 1)}…` : text)
 const ref = (id: string): string => (id.startsWith('issue_') ? `#${id.slice('issue_'.length)}` : nodeName(id))
@@ -429,6 +430,8 @@ export interface ReadyOptions {
   onRoot?: ReadyFacts['onRoot']
   /** the unredacted chain the caller read with the same `now` and `queue`; a redacted read never takes it and reads its own */
   chain?: ChainModel | undefined
+  /** a redacted read's chain from one the caller read with the same `now` and `queue`; absent, it is read here */
+  redactedChain?: RedactedChain | undefined
   groups: ProjectGroups
   productsFile: unknown
 }
@@ -441,7 +444,7 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
   const openProjects = await loadOpenProjects(sql)
   const hidden = (repo: string): boolean => options.redact === true && isWorkRepo(repo, openProjects)
   const [chain, gates, closedWaits, keys, issuePlans, rowPlans, planEvents, projects, states] = await Promise.all([
-    (options.redact !== true && options.chain) ||
+    (options.redact === true ? options.redactedChain?.(openProjects) : options.chain) ||
       readChain(sql, now, { redact: options.redact === true, queue: queue ?? undefined }),
     sql`SELECT g.issue_id, g.kind, g.ref, g.due, g.created_at FROM factory.planning_gates g
       JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
