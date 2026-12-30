@@ -576,7 +576,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'plan show': {
     task: 'read',
     line: "one project's plan rows and their state",
-    example: 'factory plan show software-factory --format plain',
+    example: 'factory plan show software-factory --open --format plain',
     index: ['agent', 'read', 'hermes'],
   },
   'project check': {

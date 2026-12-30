@@ -1,6 +1,8 @@
 title: "One command lists the open steps of a project"
 repo: software-factory
 prio: 6
+issue: 13114
+outcome: done
 facts:
   why: |-
     `factory plan show <project>` answers every row a project ever had, closed ones too. Sessions fetch it whole and filter it: it was called 121 times for one plan and 73 times for one project in the measured days.

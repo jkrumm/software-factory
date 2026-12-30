@@ -248,7 +248,7 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
       title: row.title,
       short: row.short,
       state: row.state,
-      reason: row.reason === null ? null : cut(row.reason, WORD_MAX),
+      reason: row.reason ? cut(row.reason, WORD_MAX) : null,
       after: row.after.slice(0, 6),
       what: row.what === null ? null : cut(row.what, TITLE_MAX),
       // a row that waits for a date or for a closed-without-shipping blocker is its own root

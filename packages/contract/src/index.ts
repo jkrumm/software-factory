@@ -431,6 +431,7 @@ export {
   PrioBody,
   ProjectJsonSchema,
   ProjectList,
+  PlanShowQuery,
   ProjectPlanModel,
   ProjectSyncAnswer,
   ProjectSyncQuery,

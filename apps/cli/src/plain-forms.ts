@@ -1038,7 +1038,9 @@ export function donePlain(data: unknown): string {
   ].join('\n')
 }
 
-/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`, then for a plan folder's row `\t<plan>\t<path>` and, where its file is broken, `\terror: <why>`, then for one plan its documents, `document\t<kind>\t<date>\t<how>\t<id>\t<title>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`. */
+/** `plan show --format plain`: the plan's error and warnings, then one line per row, `<key>\t<state>\t<issue>\t<reason>\t<title>`, then for a plan folder's row `\t<plan>\t<path>` and, where its file is broken, `\terror: <why>`, then for one plan its documents, `document\t<kind>\t<date>\t<how>\t<id>\t<title>`; a done row whose Issue closed without shipping reads `done (<outcome>)`, as `done (cancelled)`.
+ * An `--open` answer names each plan on a line of its own above its rows (`planFootPlain` ends it).
+ */
 export function projectPlanPlain(data: unknown): string {
   const plan = data as ProjectPlanModel
   const lines: string[] = []
@@ -1048,14 +1050,29 @@ export function projectPlanPlain(data: unknown): string {
   const documents = plan.documents?.length ?? 0
   const ref = `${plan.project}/${plan.rows[0]?.plan}`
   if (documents > 0) lines.push(`documents: ${documents} (factory artifact list --plan ${ref} --format plain)`)
-  for (const row of plan.rows) {
-    const folder = !row.plan ? [] : [row.plan, row.path, ...(row.error ? [`error: ${row.error}`] : [])]
-    lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-', ...folder].join('\t'))
+  const grouped = plan.omitted !== undefined
+  const rows = grouped ? Map.groupBy(plan.rows, (row) => row.plan).values() : [plan.rows]
+  for (const group of rows) {
+    if (grouped) lines.push(group[0]?.plan ?? 'docs/plan.yaml')
+    for (const row of group) {
+      const folder = !row.plan ? [] : [row.plan, row.path, ...(row.error ? [`error: ${row.error}`] : [])]
+      lines.push(
+        [row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-', row.title ?? '-', ...folder].join('\t'),
+      )
+    }
   }
   // absent from a server older than this CLI
   for (const d of plan.documents ?? [])
     lines.push(['document', d.kind, d.at.slice(0, 10), d.how, d.id, d.title].join('\t'))
   return lines.join('\n')
+}
+
+/** The last line of `plan show --format plain`, kept when the rows above it are cut. */
+export function planFootPlain(data: unknown): string {
+  const plan = data as ProjectPlanModel
+  if (plan.omitted) return `${plan.omitted.done} closed rows left out`
+  const done = plan.rows.filter((row) => row.state === 'done').length
+  return done * 2 > plan.rows.length ? '--open: the open rows only' : ''
 }
 
 const rootsWords = (roots: readonly PlanContextRoot[]): string =>

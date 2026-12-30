@@ -24,6 +24,7 @@ import {
   PrioBody,
   ProjectJsonSchema,
   ProjectList,
+  PlanShowQuery,
   ProjectPlanModel,
   ProjectSyncAnswer,
   ProjectSyncQuery,
@@ -394,6 +395,30 @@ const planModel = (state: ProjectState, scope: Scope | null, productOf: ProductO
   })
 }
 
+const ABSENT_IF_NULL = new Set(['kind', 'issue', 'reason', 'outcome', 'closed', 'error'])
+
+/**
+ * The `open=true` answer: the rows that are not done, each without `waitCause` (its `reason` in words stays) and
+ * without the fields its contract lets be absent when they are null, and nothing that is not a row. The plan of a long project is mostly closed rows.
+ */
+const openOnly = (model: ProjectPlanModel, rows: ProjectPlanModel['rows']): ProjectPlanModel => ({
+  ...model,
+  rows: rows
+    .filter((row) => row.state !== 'done')
+    .map(
+      (row) =>
+        Object.fromEntries(
+          Object.entries(row).filter(
+            ([key, value]) => key !== 'waitCause' && (value !== null || !ABSENT_IF_NULL.has(key)),
+          ),
+        ) as typeof row,
+    ),
+  chunks: {},
+  orderedBy: {},
+  documents: [],
+  omitted: { done: rows.filter((row) => row.state === 'done').length },
+})
+
 /** What a shared read answers every caller that joined it. */
 type Answered<T> = { status: 200; body: T } | { status: 404 | 503; body: ErrorBody }
 
@@ -411,8 +436,9 @@ export const planningRoutes = (
 ) => {
   const unbound = failure('planning is not wired in this process', 'unavailable')
   /** What one of the shared reads below depends on: the name asked for and whether the read token asks. */
-  const readKey = (name: string, request: Request) => JSON.stringify({ name, redact: callerOf(request) === 'read' })
-  const askedOf = (key: string) => JSON.parse(key) as { name: string; redact: boolean }
+  const readKey = (name: string, request: Request, open = false) =>
+    JSON.stringify({ name, redact: callerOf(request) === 'read', open })
+  const askedOf = (key: string) => JSON.parse(key) as { name: string; redact: boolean; open: boolean }
   const scopeOf = (projects: readonly ProjectState[]): Scope => ({
     open: new Set(projects.filter((p) => !isWorkProject(p)).map((p) => p.project.name)),
     work: new Set(projects.filter(isWorkProject).map((p) => p.project.name)),
@@ -429,7 +455,7 @@ export const planningRoutes = (
       const projects = await onReadConnection(() => api.projects(signal), signal)
       if (!projects.ok) return { status: 503, body: failureOf(projects.error).body }
       // the read token hears no word of a work project, not even that it exists (NL18); a lead and the owner read all
-      const { name: asked, redact } = askedOf(key)
+      const { name: asked, redact, open } = askedOf(key)
       // `<project>/<plan>` arrives as one path segment, its slash still encoded
       const [name = '', ...rest] = asked.replace(/%2F/gi, '/').split('/')
       const found = projects.value.find((p) => p.project.name === name)
@@ -446,6 +472,7 @@ export const planningRoutes = (
         )
         return Object.fromEntries([...found].map(([ref, by]) => [ref.slice(name.length + 1), by]))
       }
+      if (rest.length === 0 && open) return { status: 200, body: openOnly(model, model.rows) }
       if (rest.length === 0) {
         const plans = [...new Set(model.rows.flatMap((row) => row.plan ?? []))]
         return { status: 200, body: { ...model, orderedBy: await orderedBy(plans) } }
@@ -455,6 +482,7 @@ export const planningRoutes = (
       if (rows.length === 0) {
         return { status: 404, body: failure(`project ${name} has no plan ${plan}`, 'not_found') }
       }
+      if (open) return { status: 200, body: openOnly({ ...model, pruned: 0 }, rows) }
       const chunks = model.chunks[plan]
       // the pruned count is the project's, of rows that no longer say which plan they were in
       const id = `${name}/${plan}`
@@ -570,14 +598,15 @@ export const planningRoutes = (
     )
     .get(
       '/v1/projects/:name/plan',
-      async ({ params, request, status }) => {
+      async ({ params, query, request, status }) => {
         if (!api) return status(503, unbound)
-        const answer = await planRun(readKey(params.name, request), request.signal)
+        const answer = await planRun(readKey(params.name, request, query.open === 'true'), request.signal)
         return answer.status === 200 ? status(200, answer.body) : status(answer.status, answer.body)
       },
       {
         params: z.object({ name: z.string() }),
-        response: { 200: ProjectPlanModel, ...errorResponses(404, 503) },
+        query: PlanShowQuery,
+        response: { 200: ProjectPlanModel, ...errorResponses(404, 422, 503) },
         detail: {
           operationId: 'plan.show',
           summary:

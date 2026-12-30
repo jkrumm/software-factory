@@ -199,7 +199,8 @@ with `ok: <path>, <n> rows, <m> done`, then the seat estimate of each plan's ope
 cannot find is a warning, since the row's plan may not be merged yet. It expects `name`, `about` and `outcome` in the
 `plan.md` of any plan with an open row file and of any later plan. A plan with none of the three is an error, as is one with some but not all, or an outcome of more than one sentence. A plan with no open row file that is not later is not asked.
 
-The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file. A folder
+The server serves a folder row as it does a row of `docs/plan.yaml`, and `factory plan show` adds its plan and file
+(`--open`: only the rows that are not done, grouped by plan in plain output). A folder
 has no row order, so folder rows file by plan, then key, after the file's own rows, each after the rows of the same pass it
 waits for. A row is not filed, and `plan show` says why on it, while its file does not parse or while its plan is later,
 closed or paused on the owner's word. Its Issue is filed into its plan, from its file: `after`, `needs` (`{row, days, closed: true}` is an `after` edge
