@@ -1,6 +1,8 @@
 title: "Documents by plan, open again where he stopped, comment on the words"
 repo: "software-factory"
-after: ["cl-frame","cl-acts","cl-base-rows","cl-fields-his-lists"]
+after: [ "cl-frame", "cl-acts", "cl-base-rows", "cl-fields-his-lists" ]
+issue: 12922
+outcome: done
 facts:
   why: |-
     Library and Reading are two lists of the same documents; selecting words offers no comment.
