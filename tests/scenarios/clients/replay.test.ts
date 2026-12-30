@@ -282,7 +282,7 @@ describe('Hermes, filing with the signal token', () => {
 
 describe('the event stream', () => {
   test('GET /v1/stream: hello, then issue events, and a resume loses and doubles nothing', async () => {
-    const first = frames(await http('/v1/stream', { headers: { accept: 'text/event-stream' } }))
+    const first = frames(await http('/v1/stream?beat=1', { headers: { accept: 'text/event-stream' } }))
     const hello = await first.until((frame) => frame.event === 'hello')
     expect(hello.id).toMatch(/^\d+\.\d+$/)
     expect(JSON.parse(hello.data)).toMatchObject({ version: 'v1', cursor: hello.id })
@@ -306,17 +306,17 @@ describe('the event stream', () => {
 
     await call(v, ['issue', 'new', '--repo', 'example', '--title', 'Stream the second change', '--key', 'stream-2'])
     const accept = { accept: 'text/event-stream' }
-    const head = frames(await http('/v1/stream', { headers: accept }))
+    const head = frames(await http('/v1/stream?beat=1', { headers: accept }))
     const headCursor = (await head.until((frame) => frame.event === 'hello')).id ?? ''
     await head.close()
-    const full = frames(await http(`/v1/stream?since=${hello.id}`, { headers: accept }))
+    const full = frames(await http(`/v1/stream?beat=1&since=${hello.id}`, { headers: accept }))
     await full.until((frame) => frame.id === headCursor)
     await full.close()
     const all = {
       cursor: headCursor,
       changes: full.seen.filter(isChange).map((frame) => ({ cursor: frame.id ?? '' })),
     }
-    const second = frames(await http(`/v1/stream?since=${last}`, { headers: { accept: 'text/event-stream' } }))
+    const second = frames(await http(`/v1/stream?beat=1&since=${last}`, { headers: { accept: 'text/event-stream' } }))
     await second.until((frame) => frame.id === all.cursor)
     await second.close()
     const resumed = second.seen.filter(isChange).map((frame) => frame.id)
@@ -324,7 +324,9 @@ describe('the event stream', () => {
     expect(new Set([...seen, ...resumed]).size).toBe(seen.length + resumed.length)
 
     // Last-Event-ID resumes the same way
-    const header = frames(await http('/v1/stream', { headers: { accept: 'text/event-stream', 'last-event-id': last } }))
+    const header = frames(
+      await http('/v1/stream?beat=1', { headers: { accept: 'text/event-stream', 'last-event-id': last } }),
+    )
     await header.until((frame) => frame.id === all.cursor)
     await header.close()
     expect(header.seen.filter(isChange).map((frame) => frame.id)).toEqual(resumed)

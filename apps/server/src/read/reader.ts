@@ -70,6 +70,7 @@ export interface ReadApi {
     since?: string
     issue?: string
     signal: AbortSignal
+    beat?: boolean
     atWork?: AtWorkFeed
     now?: NowFeed
   }): Promise<AsyncGenerator<StreamEvent>>
@@ -211,9 +212,9 @@ export function createReader(deps: ReadDeps): ReadApi {
 
     accounts: () => readAccounts(sql, clock.now()),
 
-    async stream({ since, issue, signal, atWork, now }) {
+    async stream({ since, issue, signal, beat = false, atWork, now }) {
       const cursor = await resolveCursor(sql, since)
-      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal, atWork, now })
+      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal, beat, atWork, now })
     },
   }
 }

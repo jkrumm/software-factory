@@ -373,6 +373,10 @@ describe('the stream', () => {
     expect((await call('/v1/stream?since=garbage')).status).toBe(410)
     expect((await call('/v1/stream?since=1.99999')).status).toBe(410)
     expect((await call('/v1/stream?since=0.0', READER)).status).toBe(200)
+    // an ask this server does not know yet: a newer page still opens its stream after a rollback
+    const newer = await call('/v1/stream?beat=1&later=1')
+    expect(newer.status).toBe(200)
+    await newer.body?.cancel()
   })
 })
 

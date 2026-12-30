@@ -184,7 +184,8 @@ export async function follow(
         path: '/v1/stream',
         token: credential.token,
         since: cursor,
-        query: input.issue === undefined ? undefined : { issue: issueIdOf(input.issue) },
+        // the beat ask brings every kind of change, not only the beat
+        query: { beat: '1', ...(input.issue === undefined ? {} : { issue: issueIdOf(input.issue) }) },
         signal: AbortSignal.any([signal, quiet.signal]),
       })
       for await (const frame of events) {

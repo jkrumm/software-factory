@@ -210,6 +210,7 @@ export const readRoutes = (
             const events = await read.stream({
               since: query.since ?? request.headers.get('last-event-id') ?? undefined,
               issue,
+              beat: query.beat === '1',
               ...(query['at-work'] && atWork
                 ? { atWork: atWorkFeed({ read: () => atWork('at-work|poll'), heard: noteChange }) }
                 : {}),
@@ -227,6 +228,7 @@ export const readRoutes = (
           query: z.object({
             since: z.string().optional(),
             issue: z.string().meta(ISSUE_ID_META).optional(),
+            beat: z.literal('1').optional(),
             'at-work': z.literal('1').optional(),
             now: z.literal('1').optional(),
           }),
