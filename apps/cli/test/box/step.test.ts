@@ -88,8 +88,10 @@ describe('a step in a warm box', () => {
   test('a box that stops answering is a failed host, which sends the step back to the line', async () => {
     await step('true')
     const before = Date.now()
+    // the agent is stopped only once this side has read its word: written to stderr after the start mark, so the mark is
+    // read by then too. Stopped at once, a loaded machine stops it before it has sent the mark on
     const { run } = await step(
-      `echo on; kill -STOP "$(cat ${join(home, 'agent.pid')})"; sleep 30`,
+      `echo stopping >&2; until grep -q stopping ${join(home, 'out.log')}; do sleep 0.05; done; kill -STOP "$(cat ${join(home, 'agent.pid')})"; sleep 30`,
       {},
       undefined,
       undefined,
