@@ -124,6 +124,18 @@ describe('the one list of Work', () => {
     expect(rows.filter((row) => row.number === number).map((row) => row.station)).toEqual(['asks'])
   })
 
+  test('keeps a stuck change that asks him under Stuck', () => {
+    const [agent] = work.agents
+    if (!agent) throw new Error('the fixture has no agent')
+    const matter = { id: 'need_1', about: [agent.issue], act: 'Say yes', product: null, place: '', minutes: null }
+    const stuck = { ...work, agents: [{ ...agent, stuck: true }] }
+    const rows = workItems({ work: stuck, queue, matters: [matter as never], closed: [] }, NOW)
+    const number = Number(agent.issue.replace('issue_', ''))
+    expect(rows.filter((row) => row.number === number).map((row) => [row.id, row.stuck])).toEqual([
+      ['matter_need_1', true],
+    ])
+  })
+
   test('keeps the filters of the lists that are gone', () => {
     expect(oldWorkSearch({ as: 'done' }, CAUSES)).toEqual({ station: 'closed' })
     expect(oldWorkSearch({ state: 'ready,proving', peek: 'issues/3' }, CAUSES)).toEqual({
