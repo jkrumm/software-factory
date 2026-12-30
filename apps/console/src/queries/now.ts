@@ -699,8 +699,10 @@ const partOf = (
 export function useWorkList(productOf: (repo: string) => string) {
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
-  const agents = useMain(shotState(useQuery(atWorkQuery)))
-  const queue = useMain(shotState(useQuery(queueQuery)))
+  const atWork = useQuery(atWorkQuery)
+  const queued = useQuery(queueQuery)
+  const agents = useMain(shotState(atWork))
+  const queue = useMain(shotState(queued))
   const yours = useYours()
   const flow = useFlow()
   const day = useQuery(nowQuery('24h', since))
@@ -727,8 +729,8 @@ export function useWorkList(productOf: (repo: string) => string) {
     unread: line?.look.state === 'unread',
     counts: line?.counts ?? null,
     retry: () => {
-      void agents.query.refetch()
-      void queue.query.refetch()
+      void atWork.refetch()
+      void queued.refetch()
     },
     /** what a list can be drawn from has answered, so an empty one means nothing is there */
     settled:
