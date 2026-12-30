@@ -32,30 +32,26 @@ const settled = async (page: Page) => {
 }
 const OVERHANG = `[...document.querySelectorAll('main *')].filter((el) => !el.closest('.sr-only, [data-slot^="scroll-area"]') && el.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map((el) => el.tagName + '.' + String(el.className).slice(0, 60))`
 
+// one theme: nothing here reads a colour. The tablets are phone-fit's (`/factory` is in its walk).
 for (const viewport of [
   { width: 1800, height: 1200 },
-  { width: 1180, height: 820 },
-  { width: 1280, height: 800 },
-  { width: 900, height: 1200 },
   { width: 390, height: 844 },
 ]) {
-  for (const scheme of ['dark', 'light'] as const) {
-    test(`the page reads inside ${viewport.width}x${viewport.height}, ${scheme}`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme })
-      await page.setViewportSize(viewport)
-      await page.goto('/factory')
-      await settled(page)
-      await expect(page.getByTestId('factory-limit')).toBeVisible()
-      await expect(page.getByRole('heading', { name: 'CPU hours by machine', level: 3 })).toBeVisible()
-      await expect(page.getByTestId('page-head').getByRole('link', { name: 'Subscriptions' })).toBeVisible()
-      expect(await page.evaluate(OVERHANG)).toEqual([])
-      await page.screenshot({
-        path: join(OUT, `factory-${viewport.width}-${scheme}.png`),
-        fullPage: true,
-        animations: 'disabled',
-      })
+  test(`the page reads inside ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize(viewport)
+    await page.goto('/factory')
+    await settled(page)
+    await expect(page.getByTestId('factory-limit')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'CPU hours by machine', level: 3 })).toBeVisible()
+    await expect(page.getByTestId('page-head').getByRole('link', { name: 'Subscriptions' })).toBeVisible()
+    expect(await page.evaluate(OVERHANG)).toEqual([])
+    await page.screenshot({
+      path: join(OUT, `factory-${viewport.width}.png`),
+      fullPage: true,
+      animations: 'disabled',
     })
-  }
+  })
 }
 
 test('busy machines cut no row text on a phone, and say why under the list', async ({ page }) => {
@@ -119,49 +115,44 @@ test('three machines: the shares, the rows, the away stretch and what stays on t
 
 for (const viewport of [
   { width: 1800, height: 1200 },
-  { width: 1180, height: 820 },
   { width: 390, height: 844 },
 ]) {
-  for (const scheme of ['dark', 'light'] as const) {
-    test(`the machines of three read inside ${viewport.width}x${viewport.height}, ${scheme}`, async ({ page }) => {
-      await serveMachines(page)
-      await page.emulateMedia({ colorScheme: scheme })
-      await page.setViewportSize(viewport)
-      await page.goto('/factory?hours=7d')
-      await settled(page)
-      expect(await page.evaluate(OVERHANG)).toEqual([])
-      const section = page
-        .locator('[data-slot="section"]')
-        .filter({ has: page.getByRole('heading', { name: 'Machines', level: 2 }) })
-        .first()
-      // every strip starts and ends where the chart's plot does: one time axis
-      const extents = await section.evaluate((root) => {
-        const card = [...root.querySelectorAll('[data-slot="chart-card"]')].at(0) as HTMLElement
-        return [...card.querySelectorAll('[data-basalt-chart]')].map((chart) => {
-          const rects = [...chart.querySelectorAll('svg line, svg rect, svg path')].map((n) =>
-            n.getBoundingClientRect(),
-          )
-          const wide = rects.filter((r) => r.width > 0)
-          const c = chart.getBoundingClientRect()
-          return {
-            left: Math.round(Math.min(...wide.map((r) => r.left)) - c.left),
-            right: Math.round(c.right - Math.max(...wide.map((r) => r.right))),
-            x: Math.round(c.left),
-            w: Math.round(c.width),
-          }
-        })
+  test(`the machines of three read inside ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await serveMachines(page)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.setViewportSize(viewport)
+    await page.goto('/factory?hours=7d')
+    await settled(page)
+    expect(await page.evaluate(OVERHANG)).toEqual([])
+    const section = page
+      .locator('[data-slot="section"]')
+      .filter({ has: page.getByRole('heading', { name: 'Machines', level: 2 }) })
+      .first()
+    // every strip starts and ends where the chart's plot does: one time axis
+    const extents = await section.evaluate((root) => {
+      const card = [...root.querySelectorAll('[data-slot="chart-card"]')].at(0) as HTMLElement
+      return [...card.querySelectorAll('[data-basalt-chart]')].map((chart) => {
+        const rects = [...chart.querySelectorAll('svg line, svg rect, svg path')].map((n) => n.getBoundingClientRect())
+        const wide = rects.filter((r) => r.width > 0)
+        const c = chart.getBoundingClientRect()
+        return {
+          left: Math.round(Math.min(...wide.map((r) => r.left)) - c.left),
+          right: Math.round(c.right - Math.max(...wide.map((r) => r.right))),
+          x: Math.round(c.left),
+          w: Math.round(c.width),
+        }
       })
-      // the strips leave the bars their room
-      expect((await section.locator('[data-slot="chart-card"] svg').first().boundingBox())?.height).toBeGreaterThan(100)
-      const [chart, ...strips] = extents.map((e) => ({ from: e.x + e.left, to: e.x + e.w - e.right }))
-      expect(strips).toHaveLength(2)
-      for (const strip of strips) {
-        expect(Math.abs(strip.from - (chart?.from ?? 0))).toBeLessThanOrEqual(2)
-        expect(Math.abs(strip.to - (chart?.to ?? 0))).toBeLessThanOrEqual(2)
-      }
-      await section.screenshot({ path: join(OUT, `machines-${viewport.width}-${scheme}.png`), animations: 'disabled' })
     })
-  }
+    // the strips leave the bars their room
+    expect((await section.locator('[data-slot="chart-card"] svg').first().boundingBox())?.height).toBeGreaterThan(100)
+    const [chart, ...strips] = extents.map((e) => ({ from: e.x + e.left, to: e.x + e.w - e.right }))
+    expect(strips).toHaveLength(2)
+    for (const strip of strips) {
+      expect(Math.abs(strip.from - (chart?.from ?? 0))).toBeLessThanOrEqual(2)
+      expect(Math.abs(strip.to - (chart?.to ?? 0))).toBeLessThanOrEqual(2)
+    }
+    await section.screenshot({ path: join(OUT, `machines-${viewport.width}.png`), animations: 'disabled' })
+  })
 }
 
 test('the machine reads say when they are empty and when they failed', async ({ page }) => {

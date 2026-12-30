@@ -446,32 +446,31 @@ for (const view of [
 ]) {
   test.describe(view.name, () => {
     test.use({ viewport: { width: view.width, height: view.height }, hasTouch: view.hasTouch })
-    for (const scheme of ['dark', 'light'] as const) {
-      test(`the page at ${view.name}, ${scheme}`, async ({ page, apiUrl }) => {
-        await page.emulateMedia({ colorScheme: scheme })
-        await serve(page, apiUrl)
-        await page.goto('/limits/subscriptions')
-        await expect(row(page, 'iu')).toBeVisible()
-        await expect(page.getByRole('img', { name: 'What is left in all accounts together' }).first()).toBeVisible()
-        await expect(page.getByTestId('week-spend')).toContainText('Not known')
-        // the shade says all of its words wherever they fit, which is everywhere but on the phone
-        const chart = page.locator('[data-part="pool"]')
-        await expect(chart).toContainText(view.width < 600 ? 'In full' : 'Counts in full again')
-        await expect(page.getByRole('list', { name: 'Week bar' })).toHaveText(/Expected at the reset.*Even use by now/)
-        await networkQuiet(page)
-        await page.screenshot({
-          path: join(OUT, `subscriptions-${view.name}-${scheme}.png`),
-          fullPage: true,
-          animations: 'disabled',
-        })
-        // the parts below the fold, each whole: the page scrolls inside the shell, so a full page stops at the screen
-        await page.getByRole('button', { name: 'By product, and what 1 % buys' }).click()
-        await expect(page.getByRole('table', { name: 'What one percent buys' })).toBeVisible()
-        for (const part of ['short-order', 'week-spend'])
-          await page
-            .getByTestId(part)
-            .screenshot({ path: join(OUT, `subscriptions-${part}-${view.name}-${scheme}.png`), animations: 'disabled' })
+    test(`the page at ${view.name}`, async ({ page, apiUrl }) => {
+      // one theme: nothing here reads a colour
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await serve(page, apiUrl)
+      await page.goto('/limits/subscriptions')
+      await expect(row(page, 'iu')).toBeVisible()
+      await expect(page.getByRole('img', { name: 'What is left in all accounts together' }).first()).toBeVisible()
+      await expect(page.getByTestId('week-spend')).toContainText('Not known')
+      // the shade says all of its words wherever they fit, which is everywhere but on the phone
+      const chart = page.locator('[data-part="pool"]')
+      await expect(chart).toContainText(view.width < 600 ? 'In full' : 'Counts in full again')
+      await expect(page.getByRole('list', { name: 'Week bar' })).toHaveText(/Expected at the reset.*Even use by now/)
+      await networkQuiet(page)
+      await page.screenshot({
+        path: join(OUT, `subscriptions-${view.name}.png`),
+        fullPage: true,
+        animations: 'disabled',
       })
-    }
+      // the parts below the fold, each whole: the page scrolls inside the shell, so a full page stops at the screen
+      await page.getByRole('button', { name: 'By product, and what 1 % buys' }).click()
+      await expect(page.getByRole('table', { name: 'What one percent buys' })).toBeVisible()
+      for (const part of ['short-order', 'week-spend'])
+        await page
+          .getByTestId(part)
+          .screenshot({ path: join(OUT, `subscriptions-${part}-${view.name}.png`), animations: 'disabled' })
+    })
   })
 }

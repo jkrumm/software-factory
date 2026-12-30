@@ -202,29 +202,27 @@ const sheet = (page: Page, id: string) => page.getByRole('dialog', { name: id })
 
 for (const count of [1, 3, 8]) {
   test.describe(`${count} account${count === 1 ? '' : 's'}`, () => {
-    for (const scheme of ['dark', 'light'] as const) {
-      test(`one row each at 1800x1200 with its word and its button, ${scheme}`, async ({ page, apiUrl }) => {
-        await page.emulateMedia({ colorScheme: scheme })
-        const accounts = await mockAccounts(page, apiUrl, count)
-        await page.goto('/limits/subscriptions')
-        await expect(page.getByRole('heading', { level: 1, name: 'Subscriptions' })).toBeVisible()
-        for (const account of accounts) {
-          const line = row(page, account.id)
-          await expect(line).toContainText(/(Enough|goes unused|Full and|Short|No reading|No forecast|Paused)/)
-          await expect(
-            line.getByRole('button', { name: new RegExp(`^(Fill first|Back to normal) ${account.id}$`) }),
-          ).toHaveCount(1)
-        }
-        // nothing reaches past the viewport, whatever the count
-        expect(await page.evaluate(OVERHANG)).toEqual([])
-        await networkQuiet(page)
-        await page.screenshot({
-          path: join(OUT, `capacity-accounts-${count}-${scheme}.png`),
-          fullPage: true,
-          animations: 'disabled',
-        })
+    test('one row each at 1800x1200 with its word and its button', async ({ page, apiUrl }) => {
+      await page.emulateMedia({ colorScheme: 'dark' })
+      const accounts = await mockAccounts(page, apiUrl, count)
+      await page.goto('/limits/subscriptions')
+      await expect(page.getByRole('heading', { level: 1, name: 'Subscriptions' })).toBeVisible()
+      for (const account of accounts) {
+        const line = row(page, account.id)
+        await expect(line).toContainText(/(Enough|goes unused|Full and|Short|No reading|No forecast|Paused)/)
+        await expect(
+          line.getByRole('button', { name: new RegExp(`^(Fill first|Back to normal) ${account.id}$`) }),
+        ).toHaveCount(1)
+      }
+      // nothing reaches past the viewport, whatever the count
+      expect(await page.evaluate(OVERHANG)).toEqual([])
+      await networkQuiet(page)
+      await page.screenshot({
+        path: join(OUT, `capacity-accounts-${count}.png`),
+        fullPage: true,
+        animations: 'disabled',
       })
-    }
+    })
   })
 }
 

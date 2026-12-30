@@ -544,12 +544,12 @@ never on the page.
 1. Playwright's default viewport is 1800×1200; the screenshot suite shoots 1800×1200 dark and light, 1280×800 and
    800×1280 (both by touch) and 390×844 for every screen it touches, into the Issue's evidence. A pull request runs two of its
    walks (1280×800 light, 390×844 dark); the others are in `tests/e2e/wide/` and run when a lead names them. `tests/e2e/phone-fit-*.e2e.ts` (a file per width) prove the fit at
-   390, 900 and 1800 wide: no element of `main` ends past the viewport, against live-length content (a bare `grid` has an `auto` column that grows
+   390 wide and on both tablets on every pull request, and at 900 and 1800 wide nightly (`tests/e2e/wide/`): no element of `main` ends past the viewport, against live-length content (a bare `grid` has an `auto` column that grows
    to its widest child, so `index.css` gives every `.grid` a `minmax(0, 1fr)` column; a `grid-cols-*` still wins).
 2. The lead looks at each screenshot next to the owner's reference images (outside the repo, under `design-refs/console`
    in the factory's home directory) and this file, fixes what falls short, shoots again, and writes down what it compared.
 3. The rounds' verdicts (each round's findings P0 to P3 and what changed) are in the evidence; the last round is clean
    in both passes.
 4. `make check-fast` passes (the copy rules with it), and so do the Playwright files of what you touched, `phone-fit` among them:
-   `make e2e E2E_FILES="work phone-fit screenshots wide/screenshots"`. CI runs the suite on the pull request, all but `tests/e2e/wide/`; do not run it here (one red
+   `make e2e E2E_FILES="work phone-fit wide/phone-fit screenshots wide/screenshots"`. CI runs the suite on the pull request, all but `tests/e2e/wide/`; do not run it here (one red
    whole run held a test slot for up to 28 minutes).

@@ -53,7 +53,7 @@ test('after the stream drops, the count follows by polling and the chip is Live 
 
   await page.route('**/v1/stream*', (route) => route.abort())
   await page.evaluate('window.__drops.forEach((drop) => drop())')
-  await expect(chip(page)).toHaveText(/Polling/, { timeout: 30_000 })
+  await expect(chip(page)).toHaveText(/^Polling \d{1,2}:\d\d$/, { timeout: 30_000 })
   await askHands(apiUrl, 'While the stream is down')
   await expect(badge(page)).toHaveText(String(before + 1), { timeout: 30_000 })
 
@@ -66,16 +66,22 @@ test.describe('a persisted snapshot', () => {
   test('never hides what the API says now', async ({ page, apiUrl }) => {
     await page.goto('/yours')
     await expectLive(page)
-    await expect.poll(() => page.evaluate("localStorage.getItem('console-snapshot')?.includes('counts')")).toBe(true)
+    // the count of the rail and the sentence of the page come from the `yours` read
+    await expect
+      .poll(() =>
+        page.evaluate(`(JSON.parse(localStorage.getItem('console-snapshot') ?? '{}').clientState?.queries ?? [])
+          .some((query) => query.queryKey[0] === 'yours' && query.state.data)`),
+      )
+      .toBe(true)
 
     await page.evaluate(() => {
       const stored = JSON.parse(localStorage.getItem('console-snapshot') ?? '{}')
-      for (const query of stored.clientState.queries) {
-        if (query.queryKey[0] !== 'needs') continue
-        query.state.dataUpdatedAt = Date.now()
-        query.state.data.items = []
-        for (const kind of Object.keys(query.state.data.counts)) query.state.data.counts[kind] = 0
-      }
+      const query = stored.clientState.queries.find((q: { queryKey: unknown[] }) => q.queryKey[0] === 'yours')
+      if (!query) throw new Error('the snapshot holds no yours read')
+      query.state.dataUpdatedAt = Date.now()
+      query.state.data.head.count = 0
+      query.state.data.head.sentence = 'Nothing is yours'
+      query.state.data.matters = []
       stored.timestamp = Date.now()
       localStorage.setItem('console-snapshot', JSON.stringify(stored))
     })
@@ -84,6 +90,6 @@ test.describe('a persisted snapshot', () => {
     const truth = await yoursCount(apiUrl)
     expect(truth).toBeGreaterThan(0)
     await expect(badge(page)).toHaveText(String(truth))
-    await expect(page.getByText('Nothing waits on you')).toHaveCount(0)
+    await expect(page.getByText('Nothing is yours')).toHaveCount(0)
   })
 })
