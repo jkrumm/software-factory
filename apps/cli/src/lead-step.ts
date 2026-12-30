@@ -36,7 +36,8 @@ function varsOf(
   const vars: Record<string, string> = {}
   for (const name of declared) {
     const value = set[name]
-    if (value !== undefined) vars[name] = value
+    // make expands a `$` in an assignment's value: doubled, an environment's value arrives as it was
+    if (value !== undefined) vars[name] = value.replaceAll('$', () => '$$')
   }
   // every one of them, so the server refuses what the step does not name
   for (const word of make?.args ?? []) {

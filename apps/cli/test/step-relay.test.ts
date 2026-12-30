@@ -127,6 +127,10 @@ describe('a declared step of a lead on another machine', () => {
     bodies.length = 0
     expect((await run(['make', 'test-e2e', 'SHARD=1/2', 'OTHER=x'])).code).toBe(3)
     expect(bodies[0]?.step).toMatchObject({ name: 'e2e', vars: { SHARD: '1/2', OTHER: 'x' } })
+    // an environment's `$` survives make's expansion on the mini; a typed assignment stays as typed
+    bodies.length = 0
+    await run(['make', 'test-e2e', 'SHARD=$(N)'], undefined, { GREP: '^a$b' })
+    expect(bodies[0]?.step).toMatchObject({ vars: { GREP: '^a$$b', SHARD: '$(N)' } })
   })
 
   test('a returned path outside the worktree is refused and nothing is written', async () => {
