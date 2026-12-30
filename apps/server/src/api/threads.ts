@@ -73,7 +73,14 @@ import { slateOf } from '../app/planning-slate.ts'
 import { endWords } from '../domains/threads/keep.ts'
 import { toldLine } from '../domains/threads/told.ts'
 import { type ChatSeat, seatView, shownSeat } from '../domains/threads/model.ts'
-import { LANDED_ACT, stateOf, type Thread, type ThreadMarks, type ThreadMessage, type TitleBy } from '../domains/threads/thread.ts'
+import {
+  LANDED_ACT,
+  stateOf,
+  type Thread,
+  type ThreadMarks,
+  type ThreadMessage,
+  type TitleBy,
+} from '../domains/threads/thread.ts'
 import { pictureTypeOfName } from '../kernel/picture.ts'
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { requestPart } from '../kernel/telemetry.ts'

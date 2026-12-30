@@ -340,7 +340,7 @@ describe('what a take prints', () => {
     expect((await take()).state).not.toContain(ASK)
   })
 
-  test('a long title the orchestrator gives is an agent\'s', async () => {
+  test("a long title the orchestrator gives is an agent's", async () => {
     await nameAs(TOKENS.orchestrator, LONG)
     expect((await take()).state).toContain(ASK)
   })
