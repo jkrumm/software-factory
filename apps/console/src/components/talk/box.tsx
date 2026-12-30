@@ -19,7 +19,6 @@ const hasFiles = (event: DragEvent): boolean => event.dataTransfer.types.include
 export function WritingBox({
   box,
   onSend,
-  heldBy,
   ...composer
 }: {
   /** "For", at the foot */
@@ -27,8 +26,6 @@ export function WritingBox({
   model?: ComponentProps<typeof Composer>['model']
   /** rests on one line until it is used */
   collapse?: boolean
-  /** what the chat stands still for, one line over the box */
-  heldBy?: string | undefined
   box: Box
   /** `plan`: the one the message is about, where the Composer's chip named it */
   onSend: (text: string, files: string[], about: ThreadAbout[], plan?: string) => void
@@ -81,7 +78,6 @@ export function WritingBox({
       />
       <Composer
         {...composer}
-        {...(heldBy === undefined ? {} : { waiting: { label: heldBy } })}
         // Send needs words: with a picture there the box asks for them
         placeholder={pictures.length > 0 ? 'Add words to send' : composer.placeholder}
         add={[{ id: 'picture', label: 'Add picture', icon: ImageIcon, onSelect: () => picker.current?.click() }]}

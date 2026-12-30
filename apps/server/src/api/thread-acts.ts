@@ -11,6 +11,10 @@ import { admitWrite, threadCallOf } from './thread-gate.ts'
  */
 const NO_ACT = ['/v1/threads', '/slots', '/projects/sync', '/planning/pass', '/merge-windows']
 
+/** Whether a write of a chat's agent stores no act. */
+export const isNoAct = (route: string): boolean =>
+  NO_ACT.some((prefix) => route === prefix || route.startsWith(`${prefix}/`))
+
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 const fields = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
@@ -67,7 +71,7 @@ export const threadActs = (options: {
       const { request, set, params, body, route } = context
       const { threads, tokens, operations, log } = options
       if (!threads || request.method === 'GET') return
-      if (NO_ACT.some((prefix) => route === prefix || route.startsWith(`${prefix}/`))) return
+      if (isNoAct(route)) return
       const principal = resolvePrincipal(tokens, request.headers.get('authorization'))
       if (principal?.thread === undefined) return
       const response: unknown = context.response

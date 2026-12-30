@@ -252,9 +252,13 @@ test('the schedule axis labels do not touch each other or Now', async ({ page })
     'div[aria-hidden="true"] > div.font-mono, div[aria-hidden="true"] > div > div.font-mono',
   )
   await expect(axis.first()).toBeVisible()
+  // read in one step: the set of labels can change between a count and the reads of each
   const boxes = (
-    await Promise.all(
-      (await axis.all()).map(async (label) => ({ text: await label.innerText(), box: await label.boundingBox() })),
+    await axis.evaluateAll((labels) =>
+      labels.map((label) => {
+        const { x, width } = (label as HTMLElement).getBoundingClientRect()
+        return { text: (label as HTMLElement).innerText, box: width > 0 ? { x, width } : null }
+      }),
     )
   ).filter((label) => label.box !== null && label.text !== '')
   expect(boxes.some((label) => label.text === 'Now')).toBe(true)

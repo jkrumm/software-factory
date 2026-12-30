@@ -463,7 +463,7 @@ will go on. Pushed down to the box, its lines would move up with every line that
 
 **While the agent works** its last three sentences stand under his message, with one grey line for the steps between
 ("Read 14 files") and one for its helpers ("3 helpers at work", which opens their titles). After the answer all of it folds to
-"Worked for 4 min, 3 helpers". The grey lines name no file or command; those are on the agent's page.
+"Worked 4 min, 3 helpers". The grey lines name no file or command; those are on the agent's page.
 
 **The writing box** is one part: one line at rest with "+", For, the model with its effort and Send. New chat asks "What
 should happen?" at `/chats?new=true`, above the three chats that go on. It also stands at the foot of Overview, a product, a plan, a change

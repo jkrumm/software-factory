@@ -21,6 +21,7 @@ import {
   RHYTHM_IDS,
   NOW_WORDS,
   STATE_LABELS,
+  ACT_WORDS,
 } from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
 import { useSyncExternalStore } from 'react'
@@ -157,12 +158,11 @@ export function refusalOf(error: unknown): string | null {
 const clock = (at: string | number): string => format.time(new Date(at), { hour: '2-digit', minute: '2-digit' })
 
 /**
- * Where a message to the agent stands, in one line; null for what the agent or the factory said, and while the agent
- * works on it: the line over the box says that.
+ * Where a message to the agent stands, in one line; null for what the agent or the factory said, while the agent works on
+ * it (the line over the box says that) and once it is answered (the answer says that).
  */
 export function stateWords(message: Message): string | null {
-  if (message.state === null || message.state === 'reading') return null
-  if (message.state === 'answered') return 'Answered'
+  if (message.state === null || message.state === 'reading' || message.state === 'answered') return null
   if (message.state === 'stopped') return 'You stopped this'
   return 'Received'
 }
@@ -181,26 +181,6 @@ export function heldWords(why: string): string {
 }
 
 export const isStuck = (why: string | null): boolean => why?.startsWith('stuck: ') ?? false
-
-const ACT_WORDS: Record<string, string> = {
-  'issue.new': 'Filed',
-  'issue.cancel': 'Cancelled',
-  'issue.amend': 'Amended',
-  'issue.prio': 'Reordered',
-  'issue.seat': 'Changed the seat of',
-  'issue.note': 'Noted',
-  'plan.landed': 'Landed the plan',
-  'plan.pause': 'Paused the plan',
-  'plan.resume': 'Resumed the plan',
-  'artifact.new': 'Wrote',
-  'artifact.revise': 'Revised',
-  'queue.pause': 'Paused the queue of',
-  'queue.run': 'Started again the queue of',
-  'queue.next-add': 'Put first',
-  'queue.next-undo': 'No longer first:',
-  'queue.places-set': 'Set the places of',
-  'queue.places-clear': 'Gave back its own places to',
-}
 
 export interface ActLine {
   words: string
@@ -307,10 +287,10 @@ export function waitingWords(
   const count = chat.workCounts.atWork
   if (count === 0) return null
   const since = chat.work.flatMap((one) => (one.group === 'atWork' && one.since ? [Date.parse(one.since)] : []))
-  const agents = `Waits for ${count} ${count === 1 ? 'agent' : 'agents'}`
+  const agents = `${count} ${count === 1 ? 'agent' : 'agents'} ${NOW_WORDS.atWork.word.toLowerCase()}`
   if (since.length === 0) return agents
   const minutes = Math.max(1, Math.round((now - Math.min(...since)) / 60_000))
-  return `${agents}, ${minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`}`
+  return `${agents}, longest ${minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`}`
 }
 
 /** Where an Issue stands, in his words; a wait that is `paused` is his own Stop. */
@@ -319,6 +299,22 @@ export function issueWords(state: string, wait: string | null): string {
   if (state === 'watching') return STATE_LABELS.proving
   if (state === 'closed') return 'Closed'
   return wait === 'paused' ? 'Paused by you' : STATE_LABELS.atWork
+}
+
+/** What the orders of a turn came to, "3 changes ordered"; null where it has none. */
+export function orderWords(acts: readonly ThreadActView[]): string | null {
+  const changes = acts.filter((act) => act.act === 'issue.new').length
+  const steps = acts.reduce((sum, act) => sum + (act.act === LANDED ? countOf(act.detail.added) : 0), 0)
+  const others = acts.filter(
+    (act) => act.act !== 'issue.new' && !(act.act === LANDED && countOf(act.detail.added)),
+  ).length
+  const counted = [
+    changes > 0 ? `${changes} ${changes === 1 ? 'change' : 'changes'}` : null,
+    steps > 0 ? stepsWords(steps) : null,
+  ].filter(Boolean)
+  const ordered = counted.length > 0 ? `${counted.join(' and ')} ordered` : null
+  const more = others > 0 ? `${others} ${ordered ? 'other ' : ''}${others === 1 ? 'act' : 'acts'}` : null
+  return [ordered, more].filter(Boolean).join(', ') || null
 }
 
 /** What stands under a turn: an act as a line, a plan as its card (once, at its first landing) or a filed Issue as its card. */
@@ -517,7 +513,10 @@ export function toldParts(text: string): EndingPart[] {
 type Renewal = ThreadView['renewals'][number]
 
 /** A line between the messages: a change of agent, a tidied memory, or the empty looks of a rhythm as one. */
-export type ThinLine = { kind: 'fresh'; renewal: Renewal } | { kind: 'tidied' } | { kind: 'looks'; count: number }
+export type ThinLine =
+  | { kind: 'fresh'; renewal: Renewal }
+  | { kind: 'tidied' }
+  | { kind: 'looks'; count: number; last: number }
 
 const EVERY_UNIT: Record<string, string> = { m: 'minutes', h: 'hours', d: 'days' }
 const ONE_UNIT: Record<string, string> = { m: 'minute', h: 'hour', d: 'day' }
@@ -563,8 +562,16 @@ function folded(items: readonly TalkItem[]): TalkItem[] {
   let between: TalkItem[] = []
   const close = () => {
     const [first] = looks
-    if (first)
-      out.push({ id: `looks:${first.id}`, from: 'assistant', at: first.at, kind: 'looks', count: looks.length })
+    const last = looks.at(-1)
+    if (first && last)
+      out.push({
+        id: `looks:${first.id}`,
+        from: 'assistant',
+        at: first.at,
+        kind: 'looks',
+        count: looks.length,
+        last: last.at,
+      })
     // a look is stored before the agent it starts: what follows the last one is still the run's
     out.push(...(first ? between.filter(saysWhy) : between))
     looks = []

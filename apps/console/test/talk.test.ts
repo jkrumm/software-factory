@@ -30,6 +30,7 @@ import {
   actLine,
   endingParts,
   toldParts,
+  orderWords,
 } from '../src/lib/talk.ts'
 import { format } from '../src/lib/format.ts'
 
@@ -44,7 +45,7 @@ describe('why a message waits', () => {
 describe('the line under a message', () => {
   test('leaves a turn at work to the line over the box', () => {
     const under = (state: string) => stateWords({ state } as ThreadView['messages'][number])
-    expect([under('received'), under('reading'), under('answered')]).toEqual(['Received', null, 'Answered'])
+    expect([under('received'), under('reading'), under('answered')]).toEqual(['Received', null, null])
   })
 })
 
@@ -151,7 +152,7 @@ describe('the cards under a turn', () => {
     const now = new Date('2026-12-29T09:42:00').getTime()
     const since = new Date('2026-12-29T09:40:00').toISOString()
     const work = [{ group: 'atWork', since }]
-    expect(waitingWords({ workCounts: { atWork: 3 }, work }, now)).toBe('Waits for 3 agents, 2 min')
+    expect(waitingWords({ workCounts: { atWork: 3 }, work }, now)).toBe('3 agents at work, longest 2 min')
     expect(waitingWords({ workCounts: { atWork: 0 }, work: [] }, now)).toBeNull()
   })
 
@@ -498,5 +499,18 @@ describe('the place he reads a chat at', () => {
     // above every message held: one further back than the first after it
     expect(placeIn(items, { id: 'a', offset: 0 })).toEqual({ id: 'a', offset: 0, n: 3 })
     expect(placeIn(items, null)).toBeNull()
+  })
+})
+
+describe('what the orders of a turn came to', () => {
+  const act = (name: string, detail: Record<string, unknown> = {}) => ({ act: name, detail }) as never
+  test('counts changes and steps, and the other acts apart', () => {
+    expect(orderWords([act('issue.new'), act('issue.new'), act('issue.new')])).toBe('3 changes ordered')
+    expect(orderWords([act('plan.landed', { added: 7 })])).toBe('7 steps ordered')
+    expect(orderWords([act('issue.new'), act('plan.landed', { added: 1 }), act('issue.note')])).toBe(
+      '1 change and 1 step ordered, 1 other act',
+    )
+    expect(orderWords([act('issue.note'), act('issue.prio')])).toBe('2 acts')
+    expect(orderWords([])).toBeNull()
   })
 })

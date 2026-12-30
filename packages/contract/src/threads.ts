@@ -799,8 +799,9 @@ export const ThreadView = z
     state: z.enum(CHAT_STATES).optional(),
     sentence: z.string().max(CHAT_SENTENCE_MAX).optional(),
     since: Iso.optional(),
-    /** its head: where the chat stands as a sentence, and one line of facts under it, both made by code */
+    /** its head: where the chat stands as a sentence, what is wrong beside it, and facts of it, all made by code */
     head: z.string().max(CHAT_HEAD_MAX).optional(),
+    headWrong: z.string().max(CHAT_HEAD_MAX).optional(),
     headFacts: z.string().max(CHAT_SENTENCE_MAX).optional(),
     /** each with what it led to */
     messages: z.array(

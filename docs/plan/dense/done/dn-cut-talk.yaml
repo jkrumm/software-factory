@@ -1,6 +1,8 @@
 title: "One line under an answer instead of badges, orders and cards"
 name: "Talk cut"
 repo: "software-factory"
+issue: 13289
+outcome: done
 facts:
   why: |-
     In one chat 23 of 39 rows say that a clock ticked, and one answer carries its changes three times.

@@ -9,7 +9,7 @@ import { planPage } from '@/lib/plan-page'
 import { ArrowClockwiseIcon, ArrowLineUpIcon, CheckIcon, DotsThreeIcon, PlayIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui'
-import { useCallback, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useState, type ReactNode } from 'react'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
 import { Markdown } from 'basalt-ui/content'
 import { EmptyState, Prose } from 'basalt-ui/page'
@@ -31,6 +31,8 @@ import {
   commentsWords,
   heldWords,
   isStuck,
+  orderWords,
+  planStand,
   stateWords,
   type EndingRowOf,
   type LookFor,
@@ -45,6 +47,7 @@ import { PictureRow } from './picture-strip.tsx'
 import { PictureCard, ShownCard } from './shown-card.tsx'
 import { Thin, Told } from './thin-line.tsx'
 import { PointsThumb } from './point-layer.tsx'
+import { TurnLine } from './turn-line.tsx'
 import { TurnWorkView } from './turn-work.tsx'
 
 type ChatMessage = ThreadView['messages'][number]
@@ -147,6 +150,8 @@ interface Acted {
   titleOf: (issue: number) => string
   /** the side shows the chat's plans */
   planBeside: boolean
+  /** a phone, or a tablet: no side stands beside the talk, so what a turn ordered stays a card */
+  compact: boolean
   /** he wants to say what is to change in a plan */
   onChangePlan: (plan: { plan: string; name: string }) => void
 }
@@ -155,12 +160,23 @@ interface Acted {
 const lookOf = (acted: Acted, ref: string) =>
   ref.startsWith('issue_') ? acted.look({ kind: 'issue', number: ref.slice('issue_'.length) }) : null
 
-/** The acts as lines, or those drawn as cards: a card stands under the answer of its turn. */
-function Acts({ acts, acted, cards }: { acts: readonly ThreadActView[]; acted: Acted; cards: boolean }) {
+/**
+ * Whether an act stands inside its turn's line rather than under it: a plain line always, a filed Issue where a side
+ * shows the work, a plan where that side shows it and it does not wait for his start.
+ */
+function inLine(act: ThreadActView, acted: Acted): boolean {
+  const under = acted.under.get(actKey(act))
+  if (!under) return false
+  if (under.kind === 'line') return true
+  if (under.kind === 'issue') return !acted.compact
+  return acted.planBeside && act.plan !== undefined && planStand(act.plan, act.state) !== 'proposed'
+}
+
+function Acts({ acts, acted }: { acts: readonly ThreadActView[]; acted: Acted }) {
   return acts.map((act) => {
     const key = actKey(act)
     const under = acted.under.get(key)
-    if (!under || (under.kind === 'line') === cards) return null
+    if (!under) return null
     if (under.kind === 'line') return <Act key={key} act={act} />
     const onLook = acted.look(under)
     if (under.kind === 'issue')
@@ -237,6 +253,38 @@ function AskedHere({ message, asked }: { message: ChatMessage; asked: Asked | un
   )
 }
 
+/**
+ * One turn's line, and under it what of its orders still stands as a card: a plan that waits for his start, and on a
+ * phone or where no side shows it, the rest.
+ */
+function Ordered({
+  acts,
+  acted,
+  said,
+  work,
+  time,
+  menu,
+}: {
+  acts: readonly ThreadActView[]
+  acted: Acted
+  said?: string | undefined
+  work: TurnWork | null
+  time: string | null
+  menu?: ReactNode
+}) {
+  // a later landing of a plan is a line under its card, and nothing where it happened
+  const shown = acts.filter((act) => acted.under.get(actKey(act)))
+  const inside = shown.filter((act) => inLine(act, acted))
+  return (
+    <>
+      <TurnLine said={said} work={work} orders={orderWords(inside)} time={time} menu={menu}>
+        {inside.length > 0 ? <Acts acts={inside} acted={acted} /> : null}
+      </TurnLine>
+      <Acts acts={shown.filter((act) => !inLine(act, acted))} acted={acted} />
+    </>
+  )
+}
+
 function Turn({
   message,
   replies,
@@ -246,9 +294,12 @@ function Turn({
   work,
   onRetry,
   splits,
+  nested = false,
 }: {
   message: ChatMessage
   replies: ChatMessage[]
+  /** an answer under its message: the message draws the one line of the turn */
+  nested?: boolean
   /** of closing lines: what is drawn of them */
   rows: EndingRowOf[] | null
   asked: ReadonlyMap<number, Asked>
@@ -267,6 +318,19 @@ function Turn({
       </div>
     )
   const toAgent = message.state !== null
+  const answers = replies.filter((reply) => reply.state === null)
+  const answered = message.state === 'answered'
+  // the line under the answer says when: his own message then says only what is not said there
+  const worded = [SAID_BY[message.author], stateWords(message)].filter(Boolean)
+  const stamped = !toAgent ? false : answers.length === 0 || worded.length > 0
+  const last = answers.at(-1)
+  const ownMenu =
+    splits === null && canSplit(message) ? (
+      // room around the button: the column's edge would cut its touch area
+      <span className="flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:pr-3">
+        <OwnChatMenu thread={acted.thread} n={message.n} />
+      </span>
+    ) : null
   const folded = message.kind === 'comment' || message.kind === 'marks'
   // what the agent showed stands as its card, not as words in a bubble
   const picture = message.author === 'thread' && message.kind === 'news' ? message.files[0] : undefined
@@ -289,10 +353,8 @@ function Turn({
           <Message from={toAgent ? 'user' : 'assistant'}>
             {message.options ? (
               <AskedHere message={message} asked={asked.get(message.n)} />
-            ) : message.kind === 'question' || message.kind === 'news' ? (
-              <Badge tone={message.kind === 'question' ? 'warn' : 'neutral'}>
-                {message.kind === 'question' ? 'Question' : 'News'}
-              </Badge>
+            ) : message.kind === 'question' ? (
+              <Badge tone="warn">Question</Badge>
             ) : null}
             {message.options ? null : message.kind === 'marks' ? (
               <MarksMessage
@@ -330,21 +392,16 @@ function Turn({
           message.state !== 'answered' && stateWords(message) ? (
             <p className="text-xs text-muted-foreground">{stateWords(message)}</p>
           ) : null
-        ) : (
+        ) : stamped ? (
           <div className="flex items-center gap-1">
             <p className="text-xs text-muted-foreground tabular-nums">
               {[SAID_BY[message.author], clock(Date.parse(message.storedAt)), stateWords(message)]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-            {splits === null && canSplit(message) ? (
-              // room around the button: the column's edge would cut its touch area
-              <span className="flex pointer-coarse:min-h-11 pointer-coarse:items-center pointer-coarse:pr-3">
-                <OwnChatMenu thread={acted.thread} n={message.n} />
-              </span>
-            ) : null}
+            {ownMenu}
           </div>
-        )}
+        ) : null}
         {message.heldWhy && message.state !== 'answered' ? (
           <p className="text-sm text-muted-foreground" data-testid="talk-held">
             {heldWords(message.heldWhy)}
@@ -371,13 +428,13 @@ function Turn({
           </p>
         ) : null}
       </div>
-      <Acts acts={message.acts} acted={acted} cards={false} />
       {replies.map((reply) => {
         const turn = (
           <Turn
             key={reply.id}
             message={reply}
             replies={[]}
+            nested
             rows={null}
             asked={asked}
             acted={acted}
@@ -395,8 +452,26 @@ function Turn({
           turn
         )
       })}
-      {own ? <TurnWorkView work={own} /> : null}
-      <Acts acts={message.acts} acted={acted} cards />
+      {own?.open ? <TurnWorkView work={own} /> : null}
+      {toAgent ? (
+        <Ordered
+          acts={message.acts}
+          acted={acted}
+          work={own && !own.open ? own : null}
+          time={answered && last ? clock(Date.parse(last.storedAt)) : null}
+          menu={stamped ? null : ownMenu}
+        />
+      ) : nested ? (
+        <Ordered acts={message.acts} acted={acted} work={null} time={null} />
+      ) : (
+        <Ordered
+          acts={message.acts}
+          acted={acted}
+          said={SAID_BY[message.author]}
+          work={null}
+          time={clock(Date.parse(message.storedAt))}
+        />
+      )}
     </div>
   )
 }
@@ -463,14 +538,13 @@ function Comments({
       </div>
       {item.messages.map((message) => {
         const own = work.get(message.n)
-        return own ? <TurnWorkView key={message.id} work={own} /> : null
+        return (
+          <Fragment key={message.id}>
+            {own?.open ? <TurnWorkView work={own} /> : null}
+            <Ordered acts={message.acts} acted={acted} work={own && !own.open ? own : null} time={null} />
+          </Fragment>
+        )
       })}
-      {item.messages.map((message) => (
-        <Acts key={message.id} acts={message.acts} acted={acted} cards={false} />
-      ))}
-      {item.messages.map((message) => (
-        <Acts key={message.id} acts={message.acts} acted={acted} cards />
-      ))}
     </div>
   )
 }
@@ -519,9 +593,7 @@ function Item({
     if (acted.under.get(item.id) === null) return null
     return (
       <div className="flex flex-col gap-1">
-        <p className="text-xs text-muted-foreground">Its own idea · {clock(item.at)}</p>
-        <Acts acts={[item.act]} acted={acted} cards={false} />
-        <Acts acts={[item.act]} acted={acted} cards />
+        <Ordered acts={[item.act]} acted={acted} said="Its own idea" work={null} time={clock(item.at)} />
       </div>
     )
   }

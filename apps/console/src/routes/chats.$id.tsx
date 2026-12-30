@@ -9,7 +9,6 @@ import { Page, Missing } from '@/components/page'
 import { AgentLine } from '@/components/talk/agent-line'
 import { AddRoom, RoomActs, RoomPane, useBeside } from '@/components/talk/beside'
 import { NotesTab } from '@/components/talk/notes-tab'
-import { RhythmLine } from '@/components/talk/rhythm-line'
 import { WritingBox } from '@/components/talk/box'
 import { ChatHead } from '@/components/talk/chat-head'
 import { ChatFor } from '@/components/talk/chat-menu'
@@ -45,7 +44,6 @@ import {
   draftStore,
   useDraftAdded,
   openMessage,
-  agentWords,
   placeIn,
   placeStore,
   type KeptPlace,
@@ -486,18 +484,15 @@ function Chat({ thread }: { thread: number }) {
       </Page>
     )
   }
-  const products = data.products.map((slug) => names?.find((one) => one.product === slug)?.name ?? slug)
+  const [first, ...others] = data.products.map((slug) => names?.find((one) => one.product === slug)?.name ?? slug)
   // a refused message is picked up by nothing
   const waiting = pending.find((one) => !refused.has(one.id))
   const open = waiting
     ? { storedAt: new Date(waiting.at).toISOString(), takenAt: null, heldWhy: null, state: 'received' as const }
     : openMessage(data.messages)
-  // one waiting line in a chat: the box's, and only where the talk line has no words of its own. It names the agents
-  // the chat waits for, else the chat's own sentence where the head does not say it already
-  const quiet =
-    !unreachable && agentWords({ agent: data.agent, open, heardAt: story.data?.heardAt ?? null, now }) === null
-  const said = data.state === 'waits' && data.sentence !== (data.headFacts ?? data.sentence) ? data.sentence : null
-  const heldBy = quiet && data.endedAt === null ? (waitingWords(data, now) ?? said ?? undefined) : undefined
+  // one line over the box: what the agent is at, else the agents the chat waits for, else the chat's own sentence
+  const said = data.state === 'waits' && data.sentence !== data.head ? (data.sentence ?? null) : null
+  const waitsFor = data.endedAt === null ? (waitingWords(data, now) ?? said) : null
   /** A press on the chat: the read follows at once, and a refusal is said under the talk. */
   const act = (press: Promise<unknown>, failed: string): Promise<unknown> => {
     setNotRetried(null)
@@ -514,7 +509,13 @@ function Chat({ thread }: { thread: number }) {
       thread={thread}
       chat={data}
       products={
-        data.newProduct === null ? products.join(', ') || 'Several products' : `${data.newProduct} · no repo yet`
+        data.newProduct !== null
+          ? `${data.newProduct} · no repo yet`
+          : first === undefined
+            ? 'Several products'
+            : others.length > 1
+              ? `${first} and ${others.length} more`
+              : [first, ...others].join(', ')
       }
       {...(alone ? { acts: addRoom } : {})}
     />
@@ -544,6 +545,7 @@ function Chat({ thread }: { thread: number }) {
               pointed: lines.length > 0 ? openPoints : null,
               titleOf,
               planBeside: wide && !folded && !roomShown && side === 'work',
+              compact: !wide,
               onChangePlan: (plan) => {
                 setChanging(plan)
                 wantsBox.current = true
@@ -577,17 +579,14 @@ function Chat({ thread }: { thread: number }) {
               setStopping(true)
               void act(stopThread(thread), 'Not stopped').finally(() => setStopping(false))
             }}
+            waiting={waitsFor}
+            rhythm={data.rhythm ?? null}
+            ending={ending}
+            onStopRhythm={() => {
+              setEnding(true)
+              void act(stopRhythm(thread), 'Not stopped').finally(() => setEnding(false))
+            }}
           />
-          {data.rhythm ? (
-            <RhythmLine
-              rhythm={data.rhythm}
-              busy={ending}
-              onStop={() => {
-                setEnding(true)
-                void act(stopRhythm(thread), 'Not stopped').finally(() => setEnding(false))
-              }}
-            />
-          ) : null}
           {cardsShown ? <QuestionDock cards={cards} /> : null}
           <div ref={boxRef}>
             <WritingBox
@@ -623,7 +622,6 @@ function Chat({ thread }: { thread: number }) {
                       />
                     ),
                   })}
-              heldBy={heldBy}
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
               onSend={(text, files, about, plan) => {
                 put({
