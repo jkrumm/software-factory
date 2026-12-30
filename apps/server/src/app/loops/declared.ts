@@ -2,6 +2,7 @@ import { ASKS_LOOP } from './asks.ts'
 import { PIN_LOOP } from './pin.ts'
 import { PRODUCT_LIVE_LOOP } from './product-live.ts'
 import { BASALT_DRIFT_LOOP } from './basalt-drift.ts'
+import { CHAT_POSTS_LOOP } from './chat-posts.ts'
 import { CI_LEDGER_LOOP } from './ci-ledger.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './composed.ts'
 import { DESK_LOOP } from './desk.ts'
@@ -60,5 +61,6 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   MARK_CROPS_LOOP,
   PRODUCT_LIVE_LOOP,
   THREADS_LOOP,
+  CHAT_POSTS_LOOP,
   WORTH_LOOP,
 ]

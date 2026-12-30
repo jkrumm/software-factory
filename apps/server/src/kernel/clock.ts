@@ -14,6 +14,14 @@ export const localDay = (at: Date): string =>
 export const ownerDayStart = (at: Date): Date =>
   new Date(at.getFullYear(), at.getMonth(), at.getDate() - (at.getHours() < OWNER_DAY_HOUR ? 1 : 0), OWNER_DAY_HOUR)
 
+/** The next 07:00 local after `at`: what ends before it cannot wait for him to look on his own. */
+export function nextMorning(at: Date): Date {
+  const morning = new Date(at)
+  morning.setHours(OWNER_DAY_HOUR, 0, 0, 0)
+  if (morning.getTime() <= at.getTime()) morning.setDate(morning.getDate() + 1)
+  return morning
+}
+
 /** Midnight host time of the day of `at`. */
 export const dayStart = (at: Date): Date => new Date(at.getFullYear(), at.getMonth(), at.getDate())
 

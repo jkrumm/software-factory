@@ -1,5 +1,5 @@
 import { DECISION_LIMITS } from '@software-factory/contract'
-import { OWNER_DAY_HOUR } from '../../kernel/clock.ts'
+import { nextMorning, OWNER_DAY_HOUR } from '../../kernel/clock.ts'
 import { type Key, key } from '../../kernel/keys.ts'
 
 /** What a page carries: a checkpoint (NL20), or the away letter, the one text that replaces the pages while he is away. Work the factory settles never pages. */
@@ -156,14 +156,6 @@ export function reviewPage(
     link: about.link,
     actions: [],
   }
-}
-
-/** The next 07:00 local after `at`: what ends before it cannot wait for him to look on his own. */
-export function nextMorning(at: Date): Date {
-  const morning = new Date(at)
-  morning.setHours(OWNER_DAY_HOUR, 0, 0, 0)
-  if (morning.getTime() <= at.getTime()) morning.setDate(morning.getDate() + 1)
-  return morning
 }
 
 /** An end that comes before he would look on his own; null for none, or a later one. */

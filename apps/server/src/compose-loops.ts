@@ -58,6 +58,7 @@ import { ASKS_LOOP, asksLoop } from './app/loops/asks.ts'
 import { PIN_LOOP, pinLoop } from './app/loops/pin.ts'
 import type { PinReads } from './compose-pin.ts'
 import { irisPinPort } from './adapters/iris/iris.ts'
+import { irisPostPort } from './adapters/iris/posts.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './app/loops/composed.ts'
 import type { MainCheckoutLines } from './app/loops/checkout-lines.ts'
 import { DESK_LOOP, deskLoop, dialogOwed } from './app/loops/desk.ts'
@@ -95,6 +96,7 @@ import { readThroughputFacts, returnWakePass, TEAM_LOOP, type TeamLoopDeps, team
 import { gitBlobText } from './adapters/planning/git-projects.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
 import { THREADS_LOOP, threadsLoop } from './app/loops/threads.ts'
+import { CHAT_POSTS_LOOP, chatPostsLoop } from './app/loops/chat-posts.ts'
 import {
   THROUGHPUT_LOOP,
   projectBudgets as readProjectBudgets,
@@ -618,6 +620,12 @@ export function composeLoops(ctx: LoopContext) {
     ...teamSpecs(),
     // runs with `FACTORY_THREADS` empty too: the agent of a chat that went off is still closed
     threadsLoop(wiring(THREADS_LOOP), { wake: ctx.threadWake, pass: () => leads.threads.pass() }),
+    chatPostsLoop(wiring(CHAT_POSTS_LOOP), {
+      uow,
+      clock: ctx.clock,
+      iris: ctx.checkpointSettings.iris ? irisPostPort(ctx.checkpointSettings.iris) : null,
+      consoleUrl: ctx.checkpointSettings.line.consoleUrl,
+    }),
     letterLoop(wiring(LETTER_LOOP), {
       uow,
       clock: ctx.clock,

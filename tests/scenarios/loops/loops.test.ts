@@ -79,6 +79,7 @@ test('every timer of packages 3 to 6 runs through the loop runner: every named l
     'reaper',
     'mark-crops',
     'threads',
+    'chat-posts',
     'letter',
   ])
   expect(all.every((loop) => loop.intervalMs === 0 && loop.runs === 0)).toBe(true)
