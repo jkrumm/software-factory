@@ -878,6 +878,8 @@ export const ThreadTakeView = z
     thread: z.number().int(),
     /** what the agent is told before the messages: the whole page, or what changed since its last take */
     state: z.string().nullable(),
+    /** asks the agent to name the chat; printed last, where a long take is still read */
+    ask: z.string().nullable().default(null),
     messages: z.array(ThreadTakenView),
     left: z.array(z.number().int()),
     /** numbers the agent gave with an act that are no message of the owner here, each told once */
@@ -1056,7 +1058,9 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
       ]
     : []
   const state = take.state === null ? [] : [take.state]
-  if (take.messages.length === 0 && take.left.length === 0) return [...state, wrong[0] ?? 'nothing open'].join('\n\n')
+  const ask = take.ask === null ? [] : [take.ask]
+  if (take.messages.length === 0 && take.left.length === 0)
+    return [...state, wrong[0] ?? 'nothing open', ...ask].join('\n\n')
   const blocks = take.messages.map((m) => {
     const head = [
       `message ${m.n}`,
@@ -1087,7 +1091,7 @@ export function threadTakeText(take: ThreadTakeView, tag: string): string {
   const rest = take.left.length
     ? [`not printed, answer these first and take again: messages ${take.left.join(', ')}`]
     : []
-  return [...state, [...blocks, ...rest, ...wrong].join('\n')].join('\n\n')
+  return [...state, [...blocks, ...rest, ...wrong].join('\n'), ...ask].join('\n\n')
 }
 
 /** A chat's page of notes as it stands. Version 0 is the page made from its first message. */
