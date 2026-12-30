@@ -53,7 +53,7 @@ from the window's left and top edge:
 publishes the factory's one figure for the chip (`host`, below) and nothing else of the host.
 
 The quota is not drawn: `jk-status` has it. With `FACTORY_CONSOLE_URL` unset the rows are inert and the tooltips say so.
-With no good answer for two minutes the bar dims. A popover is as high as its rows (`popupHeight`, at most `MAX_ROWS` = 8
+With no good answer for three minutes the bar dims. A popover is as high as its rows (`popupHeight`, at most `MAX_ROWS` = 8
 rows, plus the Shipped chart; a longer list ends in `+N more`), 340 px wide. The card measures itself once laid out and, when
 its height differs from the guess, places itself again (`fit`), so its bottom edge stays over the item. The window's width
 is not known to a mod: the right edge is clamped only where it is known (`placePopup`'s `windowWidth`), which the bar's
@@ -63,7 +63,7 @@ items never need, as `jk-status` fills the window to the right of the bar.
 
 Read-only, on the dev host, two calls (only the bar and the sidebar line make them; a popover reads the bar's model):
 
-Every 15 seconds (counts, the open Issues, the load, health and the terminals feed):
+Every 60 seconds (counts, the open Issues, the load, health and the terminals feed):
 
 - `/v1/needs`
 - `/v1/overview`
@@ -71,7 +71,7 @@ Every 15 seconds (counts, the open Issues, the load, health and the terminals fe
 - `/v1/sessions?live=1`
 - `/v1/machine`: the load and swap with their ceilings (published as `host`; the bar draws none of it)
 
-Every 60 seconds (the board and the 7-day series, the same read the Console's Flow page draws from):
+Every 60 seconds, in the second call (the board and the 7-day series, the same read the Console's Flow page draws from):
 
 - `/v1/flow`: the `trend` as numbers, what closed in the last day (only its project and outcome, for the Shipped
   project list) and the shipped counts by the hour (7 days) and by the day (30 days) for the Shipped charts, its `work` counts, and which incident Issues stop their project's line. A flow read older than 10 minutes is dropped: the figures stay without trend and

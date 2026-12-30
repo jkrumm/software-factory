@@ -9,7 +9,7 @@ const src = readFileSync(join(import.meta.dir, 'jk-glance/main.js'), 'utf8')
 const block = /\/\/ <glance>[^\n]*\n([\s\S]*?)\/\/ <\/glance>/.exec(src)?.[1]
 if (!block) throw new Error('jk-glance: no <glance> block')
 const lib = new Function(
-  `${block}; return { GLANCE_H, BAR_W, BAR_H, POPUP_W, POPUP_GAP, EDGE, MAX_ROWS, SHIPPED_ROWS, WORST_POPUP_H, popupHeight, chartHeight, placePopup, popupSpec, barWidth, capRows, parseNeeds, parseOverview, parseFlow, parseMachine, parseProjects, shippedProjectsOf, queueReasons, parseWork, workFromColumns, reasonsByCount, reasonsOf, wordsOf, REASONS, COUNT_WORDS, needsRows, projectRows, productionRows, hostOf, healthRows, ageText, parsePoll, terminalsMap, needsCount, newestItem, needsLabel, consoleLink, issueLink, toneOf, deltaText, kpiCells, glanceModel }`,
+  `${block}; return { POLL_MS, GLANCE_H, BAR_W, BAR_H, POPUP_W, POPUP_GAP, EDGE, MAX_ROWS, SHIPPED_ROWS, WORST_POPUP_H, popupHeight, chartHeight, placePopup, popupSpec, barWidth, capRows, parseNeeds, parseOverview, parseFlow, parseMachine, parseProjects, shippedProjectsOf, queueReasons, parseWork, workFromColumns, reasonsByCount, reasonsOf, wordsOf, REASONS, COUNT_WORDS, needsRows, projectRows, productionRows, hostOf, healthRows, ageText, parsePoll, terminalsMap, needsCount, newestItem, needsLabel, consoleLink, issueLink, toneOf, deltaText, kpiCells, glanceModel }`,
 )() as any
 
 const needs = (counts: object, items: object[] = []) => JSON.stringify({ at: 1, items, counts })
@@ -1019,11 +1019,15 @@ test('the model degrades per part', () => {
   expect(lib.glanceModel({ ...essentials(), at: 0 })).toEqual({ empty: true, text: 'Factory: no data' })
 })
 
-test('2 min without a good poll dims; no Console URL is inert', () => {
-  expect(lib.glanceModel({ ...essentials(), now: NOW + 120000 }).stale).toBe(false)
-  const stale = lib.glanceModel({ ...essentials(), now: NOW + 120001 })
+test('the five reads are asked once a minute', () => {
+  expect(lib.POLL_MS).toBe(60000)
+})
+
+test('3 min without a good poll dims; no Console URL is inert', () => {
+  expect(lib.glanceModel({ ...essentials(), now: NOW + 180000 }).stale).toBe(false)
+  const stale = lib.glanceModel({ ...essentials(), now: NOW + 180001 })
   expect(stale.stale).toBe(true)
-  expect(stale.items.every((i: any) => i.tip === 'No fresh answer from the factory for 2 min')).toBe(true)
+  expect(stale.items.every((i: any) => i.tip === 'No fresh answer from the factory for 3 min')).toBe(true)
   const unset = lib.glanceModel({ ...essentials(), base: '' })
   const links = JSON.stringify(unset, (k, v) => (k === 'link' ? (v === null ? undefined : 'LINK') : v))
   expect(links).not.toContain('LINK')
