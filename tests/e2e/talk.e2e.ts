@@ -73,7 +73,10 @@ test('a new chat is received, read and answered under the message', async ({ pag
   const row = (await rowsOf('Is the filter bar live?')).find((one) => one.thread === thread)
   if (!row) throw new Error('not stored')
   expect(row.author).toBe('owner')
-  await expect(page.getByTestId('talk-line')).toHaveText('Starting an agent')
+  // the server's own runner may have tried to start one before the page looked: the message then says so, and no line does
+  const starting = page.getByTestId('talk-line').filter({ hasText: /^Starting an agent$/ })
+  const failed = said(page, 'Is the filter bar live?').filter({ hasText: 'did not start' })
+  await expect(starting.or(failed).first()).toBeVisible()
 
   // the server's own runner finds no terminal behind this session: it may end it and give the message back before the page
   // has read either, so the agent is played again until the page shows it at work
@@ -1083,9 +1086,11 @@ test('the agent’s sentences stand under his message while it works, and fold a
     .poll(async () => {
       const last = before
       before = (await old.boundingBox())?.y
-      return before === last
+      // a row not laid out has no place, and two readings of none are not a place that stands still
+      return before !== undefined && before === last
     })
     .toBe(true)
+  await expect(old).toBeInViewport()
   await hearChat(thread, Date.now(), says('The slots are full.'))
   await expect(page.getByText('The slots are full.')).toBeAttached()
   await expect.poll(async () => Math.abs(((await old.boundingBox())?.y ?? 0) - (before ?? 0))).toBeLessThan(2)

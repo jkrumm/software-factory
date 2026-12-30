@@ -33,6 +33,16 @@ export const threadTiersQuery = liveQuery(
   fed(60_000),
 )
 
+/** How many holds were written per chat: a page asked for before the last one may carry the old cards. */
+const holds = new Map<number, number>()
+
+/** A page of a chat, or null where a hold was written while it was on its way. */
+async function pageSinceHold(thread: number, before?: number): Promise<ThreadView | null> {
+  const asked = holds.get(thread)
+  const page = await fetchThreadPage(thread, before)
+  return holds.get(thread) === asked ? page : null
+}
+
 /**
  * The newest messages, put into what is held: the older ones he scrolled up to stay. Where the message he was reading is
  * older than that (a chat dropped from memory, a reload, a page of new ones since), the pages back to it are read too.
@@ -52,7 +62,9 @@ async function readThread(client: QueryClient, thread: number, signal: AbortSign
 export async function holdFrom(client: QueryClient, thread: number, n: number): Promise<ThreadView | undefined> {
   let held = client.getQueryData<ThreadView>(threadKey(thread))
   while (held?.more && (held.messages[0]?.n ?? 0) > n) {
-    const page = await fetchThreadPage(thread, held.messages[0]?.n)
+    const page = await pageSinceHold(thread, held.messages[0]?.n)
+    // dropped for a hold: the same page is asked again
+    if (page === null) continue
     held = client.setQueryData<ThreadView>(threadKey(thread), (now) => (now ? mergeThread(now, page, true) : page))
   }
   return held
@@ -78,15 +90,20 @@ export function useThread(thread: number) {
  */
 export async function readHeld(client: QueryClient, thread: number): Promise<void> {
   const oldest = client.getQueryData<ThreadView>(threadKey(thread))?.messages[0]?.n ?? Number.POSITIVE_INFINITY
-  const readPage = async (before?: number): Promise<ThreadView> => {
-    const page = await fetchThreadPage(thread, before)
+  // a read that left before the hold was written may still answer after these ones, and would put the old card back
+  holds.set(thread, (holds.get(thread) ?? 0) + 1)
+  await client.cancelQueries({ queryKey: threadKey(thread), exact: true })
+  // null: he wrote the next hold meanwhile, and its own read goes on
+  const readPage = async (before?: number): Promise<ThreadView | null> => {
+    const page = await pageSinceHold(thread, before)
+    if (page === null) return null
     client.setQueryData<ThreadView>(threadKey(thread), (held) =>
       held ? mergeThread(held, page, before !== undefined) : page,
     )
     return page
   }
   let page = await readPage()
-  while (page.more && (page.messages[0]?.n ?? 0) > oldest) page = await readPage(page.messages[0]?.n)
+  while (page?.more && (page.messages[0]?.n ?? 0) > oldest) page = await readPage(page.messages[0]?.n)
 }
 
 /** Reads the page before the oldest message held, one at a time. */
@@ -98,9 +115,10 @@ export function useOlder(thread: number) {
     const first = held?.messages[0]?.n
     if (busy || !held?.more || first === undefined) return
     setBusy(true)
-    fetchThreadPage(thread, first).then(
+    pageSinceHold(thread, first).then(
       (page) => {
-        client.setQueryData<ThreadView>(threadKey(thread), (now) => (now ? mergeThread(now, page, true) : page))
+        if (page)
+          client.setQueryData<ThreadView>(threadKey(thread), (now) => (now ? mergeThread(now, page, true) : page))
         setBusy(false)
       },
       // the next scroll asks again
