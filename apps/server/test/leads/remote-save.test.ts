@@ -130,6 +130,16 @@ describe('a turn end of a remote lead', () => {
     expect(existsSync(join(base, 'mirror', key, '-factory-work', 'planted.jsonl'))).toBe(false)
   })
 
+  test('a checkout with a commit nobody pushed is kept, though the save sits on it', async () => {
+    const { issue, clone } = await working()
+    sh(clone, 'git', 'add', '-A')
+    sh(clone, 'git', '-c', 'user.name=lead', '-c', 'user.email=lead@example.com', 'commit', '-qm', 'unpushed')
+    await turnEnd(issue, clone)
+    const removed = await deps.checkouts?.remove({ ...attemptOf(issue), repo, issue: issueNumber(issue) })
+    expect(removed?.ok && removed.value).toMatchObject({ kept: expect.stringContaining('commit') })
+    expect(existsSync(clone)).toBe(true)
+  })
+
   test('a next attempt on a lead host starts with the save applied, uncommitted', async () => {
     const { issue, key, clone } = await working()
     await turnEnd(issue, clone)

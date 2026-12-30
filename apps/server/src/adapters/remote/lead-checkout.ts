@@ -352,7 +352,8 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       await rm(incoming, { recursive: true, force: true })
       await mkdir(incoming, { recursive: true, mode: 0o700 })
       const copied = await link.copy(`${LEAD_HOST_ROOT}/${from}`, incoming, 'from_host', TRANSFER_TIMEOUT_MS)
-      if (!copied.ok) throw new Failed(copied.error.detail, copied.error.kind)
+      // never `refused`, as the link words a failed copy: a finalize reads that as "nothing to fetch" and goes on
+      if (!copied.ok) throw new Failed(copied.error.detail, 'gone')
       await onlyFiles(incoming)
       await rm(join(into, project), { recursive: true, force: true })
       await rename(incoming, join(into, project))
@@ -477,8 +478,8 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       return { removed: true }
     }
     const sha = await take(checkout)
-    const saved = await takeSave(checkout)
-    const fetched = [sha, saved].filter(Boolean).join(' ')
+    // the save is fetched before the out repo goes; it holds nothing for the branch commits under it
+    await takeSave(checkout)
     // The lead can write the config of its clone and its out repo, and git runs commands a config names: their refs, index
     // and files are read through git directories made here, on the host, outside the container. Every ref of both counts, a
     // stash too, against what only the mini wrote (the hub) or holds (the fetched commit): the clone's own remote refs are
@@ -486,7 +487,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     const left = await onHost(host, [
       `scratch=$(mktemp -d "$PWD/look.XXXXXX")`,
       `trap 'rm -rf "$scratch"' EXIT`,
-      `held="$(git -C ${shq(at.hub)} for-each-ref --format='%(objectname)')"${fetched ? ` ; held="$held ${fetched}"` : ''}`,
+      `held="$(git -C ${shq(at.hub)} for-each-ref --format='%(objectname)')"${sha ? ` ; held="$held ${sha}"` : ''}`,
       // look <git dir> <name>: a git directory of ours over that one's objects and refs
       `look() {`,
       `  git init -q --bare "$scratch/$2"`,
@@ -495,7 +496,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       `  cp -R "$1/refs/." "$scratch/$2/refs/"`,
       `  [ ! -f "$1/packed-refs" ] || cp "$1/packed-refs" "$scratch/$2/"`,
       // a step's snapshot is a copy of the worktree for one run, not work
-      `  git --git-dir="$scratch/$2" rev-list --ignore-missing --exclude='refs/factory/steps/*' --all --not $held >> "$scratch/left"`,
+      `  git --git-dir="$scratch/$2" rev-list --ignore-missing --exclude='refs/factory/steps/*' --exclude='refs/factory/saves/*' --all --not $held >> "$scratch/left"`,
       `}`,
       `: > "$scratch/left"`,
       `[ ! -d ${shq(at.out)} ] || look "$PWD"/${shq(at.out)} out`,
