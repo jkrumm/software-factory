@@ -89,7 +89,8 @@ export function namingAsk(
 ): string | null {
   const refused = (title: string) => titleRefusal(title, { products: [chat.product, chat.newProduct] }) !== null
   if (chat.standing || (own.title !== null && !(own.by === 'agent' && refused(own.title)))) return null
-  return `Name this chat with this answer (\`factory thread name "<title>"\`): two to four words in his language, at most ${THREAD_AGENT_TITLE_MAX} characters, without the product's name.`
+  const wrong = own.title === null ? 'This chat has no title' : 'This chat has a title the rule refuses'
+  return `${wrong}: run \`factory thread name "<title>"\` in this turn, also when you answer in one line. Two to four words in his language, at most ${THREAD_AGENT_TITLE_MAX} characters, without the product's name.`
 }
 
 const MESSAGE_REF = /(?:#|\bmessage )(\d+)\b/gi

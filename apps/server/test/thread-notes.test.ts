@@ -307,7 +307,7 @@ describe('what a take prints', () => {
   })
 
   const LONG = 'Upload: the files of the desktop and of the phones' // 50 characters
-  const ASK = 'Name this chat with this answer'
+  const ASK = 'in this turn, also when you answer in one line'
   const nameAs = (token: string, title: string) => call(token, 'POST', `/${chat}/name`, { title })
   /** a long title is given as a lead gives one when it opens a chat: the chat's own agent cannot */
   const openedBy = async (token: string) => {
