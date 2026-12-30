@@ -68,7 +68,7 @@ export function leadsTo(pathname: string, search: Search): Lead | null {
   }
   if (path === '/at-work' || path === '/work/at-work')
     return { to: '/work', search: { station: AT_STATIONS, ...search } }
-  if (path === '/projects') return { to: '/factory', search: {}, hash: 'projects' }
+  if (path === '/projects') return { to: '/products', search: {} }
   if (path === '/flow' && OLD_FLOW.some((key) => key in search)) {
     const work = workSearchOf({ ...search, state: listStateOf(search.state) })
     return { to: work ? '/work' : '/', search: work ?? {} }

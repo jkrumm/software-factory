@@ -13,8 +13,7 @@ export interface PathPart {
   href: LinkHref
 }
 
-/** Until the table of all products is live, the products are the projects' list on Figures. */
-export const ALL_PRODUCTS_LINK = linkOptions({ to: '/factory', hash: 'projects' })
+export const ALL_PRODUCTS_LINK = linkOptions({ to: '/products' })
 export const ALL_PRODUCTS = navTarget(ALL_PRODUCTS_LINK)
 
 export const PRODUCTS: PathPart = { label: 'Products', href: ALL_PRODUCTS }
@@ -25,7 +24,6 @@ export const productPath = (key: string, name: string): readonly PathPart[] => [
   { label: name, href: navTarget(linkOptions({ to: '/products/$name', params: { name: key } })) },
 ]
 
-export const YOURS: PathPart = { label: 'Yours', href: navTarget(linkOptions({ to: '/yours' })) }
 export const WORK: PathPart = { label: 'Work', href: navTarget(linkOptions({ to: '/work' })) }
 export const RESULTS: PathPart = { label: 'Results', href: navTarget(linkOptions({ to: '/results' })) }
 export const DOCUMENTS: PathPart = { label: 'Documents', href: navTarget(linkOptions({ to: '/documents' })) }

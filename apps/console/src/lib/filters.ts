@@ -1,4 +1,5 @@
-import { CHANGE_WORDS, SHIPPED_FILTERS } from '@software-factory/contract'
+import { CHANGE_WORDS, SHIPPED_FILTERS, STATE_LABELS } from '@software-factory/contract'
+import { ONLY, ORDERS } from './products-table.ts'
 import { RESULT_WINDOWS } from './shipped.ts'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
@@ -62,6 +63,19 @@ export const overviewFilters = defineControls({
     change: field.string('', { history: 'push' }),
     /** the undertaking of "The week" whose panel is open; not `plan`, which is the chat's own beside this room */
     week: field.string('', { history: 'push' }),
+  },
+})
+
+/** The table of all products: what is typed, which rows and in what order. */
+export const productsFilters = defineControls({
+  id: 'products',
+  scope: 'page',
+  fields: {
+    q: field.string(''),
+    only: field.enum(ONLY, '').labels({ '': 'All', atWork: STATE_LABELS.atWork, yours: 'Yours' }),
+    order: field
+      .enum(ORDERS, 'moves')
+      .labels({ moves: 'What moves', shipped: 'Shipped', queued: STATE_LABELS.queued, name: 'Name' }),
   },
 })
 
@@ -190,7 +204,7 @@ export const flowFilters = defineControls({
 })
 
 /** The folds under "How fast", one open at a time; empty: none. */
-const FAST_FOLDS = ['', 'targets', 'changes', 'wasted', 'runway', 'plans'] as const
+const FAST_FOLDS = ['', 'targets', 'changes', 'wasted', 'plans'] as const
 export type FastFold = (typeof FAST_FOLDS)[number]
 
 /**

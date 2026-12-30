@@ -1,7 +1,6 @@
 import type { Page } from '@playwright/test'
-import { type PlanRoadmapModel, PulseModel } from '@software-factory/contract'
+import { type PlanRoadmapModel } from '@software-factory/contract'
 import { isBuilding } from '../../apps/console/src/lib/plan-roadmap.ts'
-import { lowEndWords, runwayRows } from '../../apps/console/src/lib/runway.ts'
 import { expect, test } from './fixtures.ts'
 import { fullLeft, routeLeft } from './left-fixture.ts'
 import { networkQuiet } from './network.ts'
@@ -9,26 +8,10 @@ import { roadmapOf, routePlans } from './roadmap-fixture.ts'
 import { api } from './seed.ts'
 
 /**
- * The "How long the work lasts" and "Plans" folds of How fast, against the seeded server. The files run in order
+ * The "Plans" fold of How fast, against the seeded server. The files run in order
  * (`artifact`, `needs-you`, `pulse`, ...): the others read the counts from the API at the moment they run.
  */
-const RUNWAY = '/results/fast?open=runway'
 const PLANS = '/results/fast?open=plans'
-
-test("the runway's figures say how long the work lasts, shipped in 24 h and what is up next, from the pulse read", async ({
-  page,
-}) => {
-  await routePlans(page)
-  const read = page.waitForResponse((response) => response.url().endsWith('/v1/pulse'))
-  await page.goto(RUNWAY)
-  const { runway } = PulseModel.parse(await (await read).json())
-  const strip = page.getByTestId('pulse-runway')
-  await expect(strip).toContainText(lowEndWords(runway.all))
-  await expect(strip).toContainText(String(runway.shipped24h))
-  await expect(strip).toContainText(String(runway.all.ready + runway.all.blocked))
-  // the alert that asked for a plan is gone: Needs you carries a product that runs dry
-  await expect(page.getByTestId('pulse-plan-more')).toHaveCount(0)
-})
 
 test('the plans stand as Building over Done over Later', async ({ page }) => {
   await routePlans(page)
@@ -53,33 +36,6 @@ test('the plans stand as Building over Done over Later', async ({ page }) => {
   await expect(later.nth(1)).toContainText('when the broker is moved')
 })
 
-test('the runway table holds every project with work filed, the soonest dry first, its planned rows, and its two facts', async ({
-  page,
-}) => {
-  await routePlans(page)
-  const read = page.waitForResponse((response) => response.url().endsWith('/v1/pulse'))
-  await page.goto(RUNWAY)
-  const model = PulseModel.parse(await (await read).json()).runway
-  const { dry, queued } = runwayRows(model)
-  expect(queued.length).toBeGreaterThan(0)
-  const card = page.getByTestId('pulse-runway')
-  const rows = card.locator('tbody tr')
-  await expect(rows).toHaveCount(queued.length)
-  for (const [index, project] of queued.entries()) await expect(rows.nth(index)).toContainText(project.project)
-  await expect(card).toContainText('Runs dry in')
-  await expect(card).toContainText('Planned')
-  const lows = queued.map((p) => p.days?.low ?? Infinity)
-  expect(lows).toEqual([...lows].sort((a, b) => a - b))
-  // what waits for a date is in no row: quartz holds dated rows alone, and the footer counts them; its planned rows wait in its plan
-  expect(model.projects.find((p) => p.project === 'quartz')).toMatchObject({ ready: 0, blocked: 0 })
-  await expect(rows.filter({ hasText: 'quartz' })).toHaveCount(0)
-  await expect(card).toContainText('Projects with no work')
-  await expect(card).toContainText(String(dry.length))
-  const dated = model.dated.filter((one) => one.kind === 'date').length
-  await expect(card).toContainText('Dated checks')
-  await expect(card).toContainText(String(dated))
-})
-
 test('with no plan waiting there is no Later block', async ({ page }) => {
   await page.route('**/v1/plan-roadmap', (route) => route.fulfill({ json: { ...roadmapOf(Date.now()), later: [] } }))
   await page.goto(PLANS)
@@ -93,8 +49,8 @@ test('the folds only read', async ({ page }) => {
     if (request.method() !== 'GET') writes.push(`${request.method()} ${request.url()}`)
   })
   await routePlans(page)
-  await page.goto(RUNWAY)
-  await expect(page.getByTestId('pulse-runway')).toBeVisible()
+  await page.goto(PLANS)
+  await expect(page.getByTestId('pulse-done').locator('tbody tr').first()).toBeVisible()
   await networkQuiet(page)
   expect(writes).toEqual([])
 })
@@ -204,10 +160,7 @@ for (const { width, height } of [
 
     test('show their blocks, and nothing scrolls sideways', async ({ page }) => {
       await routePlans(page)
-      for (const [address, ids] of [
-        [RUNWAY, ['pulse-runway']],
-        [PLANS, ['pulse-building', 'pulse-done']],
-      ] as const) {
+      for (const [address, ids] of [[PLANS, ['pulse-building', 'pulse-done']]] as const) {
         await page.goto(address)
         for (const id of ids) await expect(page.getByTestId(id)).toBeVisible()
         await networkQuiet(page)

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { type FlowModel, limitName, QUEUE_REASONS } from '@software-factory/contract'
-import { ageShort, countPoints, meanOfFullDays, shippedPoints } from '../src/lib/pulse-page.ts'
+import { ageShort, countPoints, shippedPoints } from '../src/lib/pulse-page.ts'
 import { REASON_WORDS } from '../src/lib/work.ts'
 
 test('an Issue being filed is named where a limit is named', () => {
@@ -45,10 +45,4 @@ test('shipped per hour or day from the flow read’s windows, ending at its time
   expect(day.at(-1)).toEqual({ at: Date.parse('2026-12-04T11:00:00.000Z'), shipped: 167 })
   expect(shippedPoints(read, '7d')).toHaveLength(168)
   expect(shippedPoints(read, '30d')).toHaveLength(30)
-})
-
-test('the base of Shipped in 24 h is the mean of the full days, none with no full day', () => {
-  // today so far is not a full day
-  expect(meanOfFullDays([{ count: 10 }, { count: 20 }, { count: 3 }])).toBe(15)
-  expect(meanOfFullDays([{ count: 3 }])).toBe(0)
 })

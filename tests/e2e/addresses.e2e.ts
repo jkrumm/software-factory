@@ -41,7 +41,7 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/throughput?hours=336', '/factory?hours=14d', 'Figures'],
   ['/targets?days=30', '/results/fast?days=30d&open=targets', 'How fast'],
   ['/improve?days=30', '/results/fast?days=30d&open=targets', 'How fast'],
-  ['/projects', '/factory#projects', 'Figures'],
+  ['/projects', '/products', null],
   ['/bottleneck?at=2026-12-20T03', '/limits?at=2026-12-20T03', 'Bottleneck'],
   ['/machines', '/limits/machines', 'Machines'],
   ['/machines/mini', '/limits/machines/mini', 'Machines'],

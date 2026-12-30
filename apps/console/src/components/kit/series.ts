@@ -18,6 +18,12 @@ export const SERIES = {
   idle: token(alpha(BASALT.inkMuted, 0.5)),
   /** nothing was measured: a band barely there */
   blank: token(alpha(BASALT.inkMuted, 0.18)),
+  /** an hour with no agent: the strip's track, hardly seen */
+  none: token(alpha(BASALT.ink, 0)),
+  /** agents at work in an hour: one, two to three, four or more */
+  shade1: token(alpha(BASALT.ink, 0.32)),
+  shade2: token(alpha(BASALT.ink, 0.5)),
+  shade3: token(alpha(BASALT.ink, 0.85)),
   warn: token(BASALT.warn),
   /** a run that failed */
   bad: token(BASALT.bad),

@@ -67,7 +67,7 @@ function Unknown({ name }: { name: string }) {
                 ? `The factory has no product called ${name}. The nearest are listed below.`
                 : `The factory has no product called ${name}.`
             }
-            action={{ label: 'All projects', onClick: () => void navigate({ to: '/factory', hash: 'projects' }) }}
+            action={{ label: 'All products', onClick: () => void navigate({ to: '/products' }) }}
           />
           <nav aria-label="The nearest products" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
             {near.map((one) => (

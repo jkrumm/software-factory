@@ -2,7 +2,6 @@ import { ArrowRightIcon } from '@phosphor-icons/react'
 import { createFileRoute, linkOptions } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
 import { MachineDetails, MachinesSection } from '@/components/factory/machines'
-import { ProjectsSection } from '@/components/factory/projects'
 import { TeamSection } from '@/components/factory/team'
 import { Answer, Page, PageHead } from '@/components/page'
 import { RESULTS } from '@/lib/path'
@@ -21,8 +20,8 @@ export const Route = createFileRoute('/factory')({
 })
 
 /**
- * The agents' side of the factory on one page: the subscriptions' answer in a sentence, the machines and what limits them,
- * the projects that need a look and the team's lines
+ * The agents' side of the factory on one page: the subscriptions' answer in a sentence, the machines and what limits them
+ * and the team's lines
  * (`docs/design/factory.md`). Each section reads and shows its own loading and failure, so one slow read holds up no other.
  */
 function Factory() {
@@ -51,7 +50,6 @@ function Factory() {
       </PageHead>
       <div className="grid min-w-0 gap-10 @container">
         <MachinesSection now={now} />
-        <ProjectsSection now={now.getTime()} />
         <TeamSection now={now.getTime()} />
         <MachineDetails />
       </div>

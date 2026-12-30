@@ -23,6 +23,7 @@ import { Route as IssuesIdRouteImport } from './routes/issues.$id'
 import { Route as LimitsIndexRouteImport } from './routes/limits.index'
 import { Route as LimitsMachinesRouteImport } from './routes/limits.machines'
 import { Route as LimitsSubscriptionsRouteImport } from './routes/limits.subscriptions'
+import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsNameRouteImport } from './routes/products.$name'
 import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ResultsIndexRouteImport } from './routes/results.index'
@@ -123,6 +124,11 @@ const LimitsMachinesRoute = LimitsMachinesRouteImport.update({
 const LimitsSubscriptionsRoute = LimitsSubscriptionsRouteImport.update({
   id: '/limits/subscriptions',
   path: '/limits/subscriptions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductsIndexRoute = ProductsIndexRouteImport.update({
+  id: '/products/',
+  path: '/products/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProductsNameRoute = ProductsNameRouteImport.update({
@@ -307,6 +313,7 @@ export interface FileRoutesByFullPath {
   '/chats/': typeof ChatsIndexRoute
   '/documents/': typeof DocumentsIndexRoute
   '/limits/': typeof LimitsIndexRoute
+  '/products/': typeof ProductsIndexRoute
   '/results/': typeof ResultsIndexRoute
   '/work/': typeof WorkIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
@@ -353,6 +360,7 @@ export interface FileRoutesByTo {
   '/chats': typeof ChatsIndexRoute
   '/documents': typeof DocumentsIndexRoute
   '/limits': typeof LimitsIndexRoute
+  '/products': typeof ProductsIndexRoute
   '/results': typeof ResultsIndexRoute
   '/work': typeof WorkIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
@@ -402,6 +410,7 @@ export interface FileRoutesById {
   '/chats/': typeof ChatsIndexRoute
   '/documents/': typeof DocumentsIndexRoute
   '/limits/': typeof LimitsIndexRoute
+  '/products/': typeof ProductsIndexRoute
   '/results/': typeof ResultsIndexRoute
   '/work/': typeof WorkIndexRoute
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
@@ -451,6 +460,7 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/documents/'
     | '/limits/'
+    | '/products/'
     | '/results/'
     | '/work/'
     | '/artifacts/$id'
@@ -497,6 +507,7 @@ export interface FileRouteTypes {
     | '/chats'
     | '/documents'
     | '/limits'
+    | '/products'
     | '/results'
     | '/work'
     | '/artifacts/$id'
@@ -545,6 +556,7 @@ export interface FileRouteTypes {
     | '/chats/'
     | '/documents/'
     | '/limits/'
+    | '/products/'
     | '/results/'
     | '/work/'
     | '/_reading/artifacts/$id'
@@ -594,6 +606,7 @@ export interface RootRouteChildren {
   ChatsIndexRoute: typeof ChatsIndexRoute
   DocumentsIndexRoute: typeof DocumentsIndexRoute
   LimitsIndexRoute: typeof LimitsIndexRoute
+  ProductsIndexRoute: typeof ProductsIndexRoute
   ResultsIndexRoute: typeof ResultsIndexRoute
   WorkIndexRoute: typeof WorkIndexRoute
   LimitsMachinesPlaceRoute: typeof LimitsMachinesPlaceRoute
@@ -700,6 +713,13 @@ declare module '@tanstack/react-router' {
       path: '/limits/subscriptions'
       fullPath: '/limits/subscriptions'
       preLoaderRoute: typeof LimitsSubscriptionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/products/': {
+      id: '/products/'
+      path: '/products'
+      fullPath: '/products/'
+      preLoaderRoute: typeof ProductsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/products/$name': {
@@ -1018,6 +1038,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChatsIndexRoute: ChatsIndexRoute,
   DocumentsIndexRoute: DocumentsIndexRoute,
   LimitsIndexRoute: LimitsIndexRoute,
+  ProductsIndexRoute: ProductsIndexRoute,
   ResultsIndexRoute: ResultsIndexRoute,
   WorkIndexRoute: WorkIndexRoute,
   LimitsMachinesPlaceRoute: LimitsMachinesPlaceRoute,

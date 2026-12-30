@@ -142,7 +142,7 @@ const PATHS = [
   '/results/fast?open=wasted',
   '/yours',
   '/',
-  '/results/fast?open=runway',
+  '/products',
   '/results/fast?open=plans',
   '/work',
   '/work?station=cannot',

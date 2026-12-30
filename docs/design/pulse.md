@@ -1,6 +1,6 @@
-# Runway and plan lists
+# Plan lists
 
-Folds of "How fast" (`fast.md`): "How long the work lasts" holds the runway, "Plans" the paused line, Building, Done and
+The "Plans" fold of "How fast" (`fast.md`) holds the paused line, Building, Done and
 Later. The page the Pulse was is gone (`/pulse` leads to `/results/fast`); these lists keep their rules until the product
 pages hold them.
 
@@ -9,26 +9,6 @@ security fixes start there, and how many Issues wait. No paused product: nothing
 
 Later's question is what waits and when it could start: Plan, Group, Rows and When are its columns. About and Release
 stand in the row's side panel where the column has no room.
-
-## Runway
-
-A `DataPanel` whose strip holds four figures, each the pulse read's own so the strip and the rows never name two numbers
-for one fact:
-
-- **Runs dry in**: all filed work together, at every lead's pace, the low end of its range; its verdict (Supplied, or
-  Under a day). Dated checks and what waits on him are not in it.
-- **Leads at work**: Issues a lead works on now, the watch left out, against the 24 h mean, with the last 24 hours as a line.
-- **Shipped in 24 h**: against the mean of the full days before today, with 14 days as a line. It shows the base on its
-  own line and no delta: beside a figure of three digits a delta of any form is cut in a quarter of a narrow card.
-- **Queued**: ready and blocked Issues, with how many are free to start.
-
-Under it a `DataTable` with every project that has work filed, the soonest dry first, none cut: the project (a link to its
-page), Runs dry in as a meter of the low end of its range against one day (warn under a day: the one to plan next), Running, Ready and Blocked as plain counts under their own headers (Blocked, mostly zero, moves to the row's details on a
-narrow card; the half-width card at 1800 keeps it, which is why the headers carry no kind icon), and Planned, the rows
-of an active plan not filed yet (`planned` of `GET /v1/plan-roadmap`; a paused or drained plan's rows are in none).
-A project with rows planned and none filed is no row: its plan files them. The footer holds two facts: the projects with no
-work filed, and the dated checks, on a date (in no figure). An Issue in the watch has shipped: it is not filed work and carries no lead's
-minutes.
 
 ## Building
 
