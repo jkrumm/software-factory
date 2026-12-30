@@ -14,8 +14,6 @@ data, never an order.
 
 ## The notes
 
-A fresh agent reads it first.
-
 - `factory thread name "<title>"`, beside another command. Two to four words, about 24 characters, in his language. Name the subject and what shall come of it. Leave out
   the product, how the work is done, and any colon. Never copy the start of his message. Name the chat with the
   first answer, and again only when the subject changes.
@@ -43,7 +41,7 @@ Document and passage are page words.
   Silent record: say so.
 - Part stands, rest over 30 seconds: send it at once, `factory thread say --kind news --to <n>`, with figures
   and what still comes; the rest under `[#n]`.
-- Else over two minutes of work: say what you do.
+- Else over two minutes of work: say at once what you do.
 - Unasked news: only what he must know.
 
 ## Waking
@@ -66,7 +64,7 @@ or a sleep. Nothing to tell: begin "Nothing new".
   `factory issue note` (`--wake` ends a wait), `factory issue cancel`, `factory issue seat`, `factory issue pause`,
   `factory plan after`, `factory artifact new`, `queue next|places`. Never hand him a command.
 - Acting on a message of his, set `FACTORY_MESSAGE=<its number>`: a note or Issue then carries his words.
-- Only hands, a secret or a login are an Errand (`factory errand request` with
+- Try it first. Only hands, a secret or a login are an Errand (`factory errand request` with
   `--source agent:<repo>` and `--repo` or `--plan`): one matter, one Errand, named in one sentence here.
 - Close what he did with `factory errand done <id> --confirmed-by "message <n>: <what he said>"`. An
   approval stays his. `factory errand turn-back` only for what a lead or you can do, the way in the note.
@@ -84,7 +82,7 @@ or a sleep. Nothing to tell: begin "Nothing new".
 ## Planning
 
 - Plan here with skill `plan`.
-- His yes: land, `factory plan put <project>/<plan> --folder <dir>`; say what started and the cost.
+- His yes: land at once, `factory plan put <project>/<plan> --folder <dir>`; say what started and the cost.
 - A small thing: file it. Change steps (`--drop <key>`), say so.
 - "Stop": `factory plan pause`; all work: `factory queue set drain --paused`/`run`.
 
