@@ -73,7 +73,10 @@ test('a new chat is received, read and answered under the message', async ({ pag
   const row = (await rowsOf('Is the filter bar live?')).find((one) => one.thread === thread)
   if (!row) throw new Error('not stored')
   expect(row.author).toBe('owner')
-  await expect(page.getByTestId('talk-line')).toHaveText('Starting an agent')
+  // the server's own runner may have tried to start one before the page looked: the message then says so, and no line does
+  const starting = page.getByTestId('talk-line').filter({ hasText: /^Starting an agent$/ })
+  const failed = said(page, 'Is the filter bar live?').filter({ hasText: 'did not start' })
+  await expect(starting.or(failed).first()).toBeVisible()
 
   // the server's own runner finds no terminal behind this session: it may end it and give the message back before the page
   // has read either, so the agent is played again until the page shows it at work
@@ -1004,7 +1007,10 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
     await title.scrollIntoViewIfNeeded()
     expect((await title.boundingBox())?.height).toBeLessThan(30)
   }).toPass()
+  // a phone has cards and no lines: the lines standing again says the wider window has drawn
+  await expect(lines).toHaveCount(0)
   await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(lines).toHaveCount(2)
   // the wider window draws the talk again with its lines closed: open them until the new rows stand
   await expect(async () => {
     await openLines()
@@ -1069,8 +1075,18 @@ test('the agent’s sentences stand under his message while it works, and fold a
   await expect(work.getByText('Read 2 files')).toBeVisible()
   await expect(work.getByText('src/queue.ts')).toHaveCount(0)
   await hearChat(thread, Date.now(), ...helper('h1', 'Count the slots'), ...helper('h2', 'Read the log'))
-  await work.getByRole('button', { name: '2 helpers at work' }).click()
+  const helpers = work.getByRole('button', { name: '2 helpers at work' })
+  // opening it brings the clicked line back into view a moment later: under load that moment comes after the scroll below
+  await helpers.evaluate((line) => {
+    const own = line.scrollIntoView.bind(line)
+    line.scrollIntoView = (to) => {
+      own(to)
+      line.dataset.broughtBack = ''
+    }
+  })
+  await helpers.click()
   await expect(work.getByText('Count the slots')).toBeVisible()
+  await expect(helpers).toHaveAttribute('data-brought-back')
 
   // scrolled up, he stays where he is while more arrives
   const scroller = page.getByRole('region', { name: 'Conversation' })
@@ -1083,9 +1099,11 @@ test('the agent’s sentences stand under his message while it works, and fold a
     .poll(async () => {
       const last = before
       before = (await old.boundingBox())?.y
-      return before === last
+      // a row not laid out has no place, and two readings of none are not a place that stands still
+      return before !== undefined && before === last
     })
     .toBe(true)
+  await expect(old).toBeInViewport()
   await hearChat(thread, Date.now(), says('The slots are full.'))
   await expect(page.getByText('The slots are full.')).toBeAttached()
   await expect.poll(async () => Math.abs(((await old.boundingBox())?.y ?? 0) - (before ?? 0))).toBeLessThan(2)
@@ -1496,6 +1514,8 @@ test.describe('the results of a chat', () => {
       const { thread } = await seed(8141)
       await page.goto(`/chats/${thread}?tab=result&issue=8141`)
       const surface = page.getByTestId('result-surface')
+      // it has no height until the picture has loaded, and a swipe over nothing scrolls nothing
+      await expect(surface).toBeVisible()
       const first = await surface.boundingBox()
       if (!first) throw new Error('no picture')
       // where the picture stands now: a reload may move it
@@ -1778,6 +1798,8 @@ test.describe('asking about what is on the screen', () => {
     await expect(newBox(page)).toHaveValue('A wish from the first screen')
     await expect(strip(page)).toHaveCount(1)
     await expect(page.getByTestId('talk-chip')).toHaveCount(1)
+    // Enter keeps the words in the box while the picture is still on its way
+    await expect(strip(page)).toHaveAttribute('data-state', 'ready')
     await newBox(page).press('Enter')
     await expect(page).toHaveURL(/\/chats\/\d+$/)
     await expect(said(page, 'A wish from the first screen').getByTestId('talk-chip')).toHaveCount(1)
