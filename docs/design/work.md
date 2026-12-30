@@ -17,6 +17,9 @@
 A stuck change stands at the head and still answers the filter of its station. A change the factory put next stands first
 in Can start.
 
+A change that asks you stands once, under Asks you, and its row opens the change, whose panel says what it asks; only a
+matter that is about no change opens the matter.
+
 **Acts.** Every row has the acts of its change (`acts.md`): right click, long press, Shift F10. "Build it next" moves the row
 at once and is taken back in its toast.
 
