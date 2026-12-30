@@ -270,6 +270,16 @@ describe('the policy table', () => {
     expect(signal).toEqual(['POST /signals'])
   })
 
+  test('the Iris server is allowed on exactly POST /v1/threads/say', async () => {
+    const iris = (await routes())
+      .filter(({ method, route }) => {
+        const callers = allowed(method, route)
+        return callers !== 'public' && callers.includes('iris')
+      })
+      .map(({ method, route }) => `${method} ${route}`)
+    expect(iris).toEqual(['POST /v1/threads/say'])
+  })
+
   test('the hermes caller takes the owner rows and is off the verdict, the approve, the read mark, the Errand close and the team record', () => {
     for (const [method, route] of [
       ['POST', '/v1/decisions/:id/answer'],

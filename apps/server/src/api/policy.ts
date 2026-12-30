@@ -5,7 +5,7 @@ import type { MemberName } from '../kernel/events.ts'
  *
  * **Tokens.** A caller is resolved from `Authorization: Bearer <token>` and nothing else. `FACTORY_TOKEN` is the owner's
  * and is required; `FACTORY_AGENT_TOKEN` (a lead's session), `FACTORY_DOOR_TOKEN` (the alert door),
- * `FACTORY_SIGNAL_TOKEN` (Hermes' filing), `FACTORY_ORCHESTRATOR_TOKEN` (the owner's delegate agent), `FACTORY_HERMES_TOKEN` (Hermes with the owner's verbs) and `FACTORY_READ_TOKEN` are optional, and a caller whose token is not set does not exist. Every token is at least 16
+ * `FACTORY_SIGNAL_TOKEN` (Hermes' filing), `FACTORY_ORCHESTRATOR_TOKEN` (the owner's delegate agent), `FACTORY_HERMES_TOKEN` (Hermes with the owner's verbs), `FACTORY_IRIS_CALLER_TOKEN` (the Iris server) and `FACTORY_READ_TOKEN` are optional, and a caller whose token is not set does not exist. Every token is at least 16
  * characters and all are different (`settings.ts`). A member of a team (`MEMBER_NAMES`) has a token derived, not stored:
  * the hex of HMAC-SHA256 keyed by `FACTORY_TOKEN` over `member:<name>` (`kernel/member-token.ts`); it resolves to the
  * caller `member`, and `memberOf` names which one. A token derived for a name that is no member is no caller. A lead's own
@@ -71,6 +71,7 @@ import type { MemberName } from '../kernel/events.ts'
  * - hermes: the owner's other delegate, recorded as `owner:hermes` (`ownerActorOf`), so the owner-act counts read neither it nor the orchestrator. It is on every row the orchestrator is (every chat write too) bar the judgment, hands and team rows:
  *   a verdict, `POST /v1/errands/:id/approve` (it runs a shell command on the mini) and the owner's read mark (`OWNER_AND_DELEGATE`), an Errand's done, and the team record (`TEAM`: `api/team.ts` names no writer for it). Beside it the signal caller stays exactly `POST /signals`.
  * - machine: exactly `POST /signals/alerts`, `POST /signals/feedback` and `POST /door/reports`, the door's three calls (the owner may make them too).
+ * - iris: exactly `POST /v1/threads/say`, the Iris server's one door: it names a memo and the factory reads the owner's words from it itself.
  * - signal: exactly `POST /signals`, and only as `owner:hermes` (`app/intake.ts`): the narrow caller that files the owner's
  *   words, so no surface holds the owner's token.
  *
@@ -81,6 +82,7 @@ export const CALLERS = [
   'owner',
   'orchestrator',
   'hermes',
+  'iris',
   'agent',
   'machine',
   'signal',
@@ -381,7 +383,7 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads', byConsole(OWNER)),
   rule('POST', '/v1/threads/files', byConsole(OWNER)),
   rule('POST', '/v1/threads/:thread/messages', byConsole(OWNER)),
-  rule('POST', '/v1/threads/say', byConsole(OWNER)),
+  rule('POST', '/v1/threads/say', [...byConsole(OWNER), 'iris']),
   rule('POST', '/v1/threads/say/undo', byConsole(OWNER)),
   // Try again on the chat's page: the waiting messages get new starts
   rule('POST', '/v1/threads/:thread/retry', byConsole(OWNER)),

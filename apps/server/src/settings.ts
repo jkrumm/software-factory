@@ -25,6 +25,8 @@ const Env = z.object({
   FACTORY_ORCHESTRATOR_TOKEN: token.optional(),
   /** the token Hermes calls the API with: the owner's verbs bar the judgment, hands and team rows, recorded as owner:hermes */
   FACTORY_HERMES_TOKEN: token.optional(),
+  /** the token the Iris server calls the API with: `POST /v1/threads/say` alone, a memo of the owner's by its id */
+  FACTORY_IRIS_CALLER_TOKEN: token.optional(),
   /** a read-only token for the read API */
   FACTORY_READ_TOKEN: token.optional(),
   /** the Postgres database the server stores into (secrets-run supplies it) */
@@ -73,6 +75,7 @@ export interface Tokens {
   signal?: string
   orchestrator?: string
   hermes?: string
+  iris?: string
   read?: string
   console?: string
 }
@@ -146,6 +149,7 @@ export function loadSettings(env: Environment): Settings {
     'FACTORY_SIGNAL_TOKEN',
     'FACTORY_ORCHESTRATOR_TOKEN',
     'FACTORY_HERMES_TOKEN',
+    'FACTORY_IRIS_CALLER_TOKEN',
     'FACTORY_READ_TOKEN',
   ] as const) {
     const value = data[key]
@@ -177,6 +181,7 @@ export function loadSettings(env: Environment): Settings {
       ...(data.FACTORY_SIGNAL_TOKEN ? { signal: data.FACTORY_SIGNAL_TOKEN } : {}),
       ...(data.FACTORY_ORCHESTRATOR_TOKEN ? { orchestrator: data.FACTORY_ORCHESTRATOR_TOKEN } : {}),
       ...(data.FACTORY_HERMES_TOKEN ? { hermes: data.FACTORY_HERMES_TOKEN } : {}),
+      ...(data.FACTORY_IRIS_CALLER_TOKEN ? { iris: data.FACTORY_IRIS_CALLER_TOKEN } : {}),
       ...(data.FACTORY_READ_TOKEN ? { read: data.FACTORY_READ_TOKEN } : {}),
     },
     databaseUrl: data.DATABASE_URL,

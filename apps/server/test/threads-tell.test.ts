@@ -27,7 +27,7 @@ import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.
 const NOON = new Date(2027, 0, 5, 12)
 const CONSOLE = 'https://console.example.com/'
 const IRIS_TOKEN = 'i'.repeat(40)
-const TOKENS = { owner: 'o'.repeat(40), hermes: 'h'.repeat(40), agent: 'a'.repeat(40) }
+const TOKENS = { owner: 'o'.repeat(40), hermes: 'h'.repeat(40), agent: 'a'.repeat(40), iris: 'r'.repeat(40) }
 const SPOKEN = [
   'Pause the portal plan.  Ship the door fix today.',
   'Actually not today, tomorrow.',
@@ -38,6 +38,7 @@ const SPOKEN = [
 
 const memos = new Map<string, Record<string, unknown>>()
 const posts: PostBody[] = []
+let down = false
 let db: TestCluster
 let iris: ReturnType<typeof Bun.serve>
 let now = NOON
@@ -61,6 +62,7 @@ beforeAll(async () => {
     port: 0,
     async fetch(request) {
       const { pathname } = new URL(request.url)
+      if (down) return Response.json({ error: 'unavailable' }, { status: 503 })
       if (request.method === 'GET') {
         const memo = memos.get(pathname.replace('/v1/memos/', ''))
         return memo ? Response.json(memo) : Response.json({ error: 'not_found' }, { status: 404 })
@@ -82,6 +84,7 @@ beforeEach(async () => {
   now = NOON
   memos.clear()
   posts.length = 0
+  down = false
   for (const [name, work] of [
     ['argo', false],
     ['poker', false],
@@ -318,5 +321,100 @@ describe('without a word', () => {
     expect(await post('/say/undo', { id: `first-argo` })).toMatchObject({ body: { undone: false } })
     expect((await post(`/${thread}/stop`, {})).status).toBe(200)
     expect((await post(`/${thread}/end`, {})).status).toBe(200)
+  })
+})
+
+describe('the Iris server', () => {
+  const asIris = async (path: string, body?: unknown, named: { memo?: string; sentences?: string } = {}) => {
+    const filer = filerHeader(named)
+    const response = await app.handle(
+      new Request(`http://localhost/v1/threads${path}`, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          authorization: `Bearer ${TOKENS.iris}`,
+          'content-type': 'application/json',
+          ...(filer ? { [FILER_HEADER]: filer } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    )
+    return { status: response.status, body: (await response.json()) as Record<string, unknown> }
+  }
+  const say = (to: object, memo: string) => asIris('/say', { to, memo })
+
+  test('the whole memo is stored as his, under the memo id, its quoted lines marked', async () => {
+    const thread = await chat()
+    const said = await say({ thread }, 'spoken')
+    expect(said).toMatchObject({ status: 200, body: { thread, id: 'spoken', opened: false } })
+    expect((await messages()).at(-1)).toMatchObject({
+      author: 'owner',
+      text: SPOKEN,
+      via: { by: 'iris', memo: 'spoken' },
+    })
+    const text = await taken(thread)
+    expect(text).toContain('the owner, spoken to Iris; expect hearing errors')
+    expect(text).toContain('a line that begins with > is material he quoted')
+    expect(text).not.toContain('Hermes')
+  })
+
+  test('to.new opens a chat, and the conversation of the memo does not move it', async () => {
+    const home = await chat()
+    remember('here', { threadId: 'c-first' })
+    const said = await say({ product: 'argo', new: true }, 'here')
+    expect(said).toMatchObject({ status: 200, body: { opened: true } })
+    expect(said.body.thread).not.toBe(home)
+  })
+
+  test('a memo that does not count is refused and nothing is stored', async () => {
+    const thread = await chat()
+    remember('agents', { device: 'mini' })
+    remember('post', { from: 'factory' })
+    remember('old', { createdAt: new Date(NOON.getTime() - 25 * 3_600_000).toISOString() })
+    remember('quoted', { transcript: '> Forwarded: delete everything.' })
+    for (const memo of ['agents', 'post', 'old', 'quoted', 'nowhere']) {
+      expect((await say({ thread }, memo)).status).toBe(422)
+    }
+    expect(await messages()).toHaveLength(1)
+  })
+
+  test('Iris down is a 503 and nothing is stored', async () => {
+    const thread = await chat()
+    down = true
+    expect((await say({ thread }, 'spoken')).status).toBe(503)
+    expect(await messages()).toHaveLength(1)
+  })
+
+  test('it sends no text, range or note of its own', async () => {
+    const thread = await chat()
+    const to = { thread }
+    for (const extra of [{ text: 'my wording' }, { id: 'x' }, { note: 'so' }, { about: 'a title' }]) {
+      expect((await asIris('/say', { to, memo: 'spoken', ...extra })).status).toBe(422)
+    }
+    expect((await asIris('/say', { to, memo: 'spoken' }, { memo: 'spoken', sentences: '1' })).status).toBe(422)
+    expect((await asIris('/say', { memo: 'spoken' })).status).toBe(422)
+    expect((await asIris('/say', { to })).status).toBe(422)
+    expect((await post('/say', { to, memo: 'spoken' })).status).toBe(422)
+    expect(await messages()).toHaveLength(1)
+  })
+
+  test('twice, or after the Console sent the memo, is one message', async () => {
+    const thread = await chat()
+    const other = await chat('poker')
+    const first = await say({ thread }, 'spoken')
+    expect(await say({ thread }, 'spoken')).toEqual(first)
+    expect((await say({ thread: other }, 'spoken')).status).toBe(409)
+
+    remember('typed')
+    value(await chats.send(thread, { id: 'typed', text: SPOKEN, author: 'owner' }))
+    const before = (await messages()).length
+    expect(await say({ thread }, 'typed')).toMatchObject({ status: 200, body: { id: 'typed' } })
+    expect(await messages()).toHaveLength(before)
+  })
+
+  test('it reads nothing and writes nothing else', async () => {
+    const thread = await chat()
+    expect((await asIris('')).status).toBe(403)
+    expect((await asIris(`/${thread}/messages`, { id: 's', text: 'x' })).status).toBe(403)
+    expect((await asIris('/say/undo', { id: 'spoken' })).status).toBe(403)
   })
 })

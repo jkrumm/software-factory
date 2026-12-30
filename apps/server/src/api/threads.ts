@@ -105,6 +105,8 @@ import { readShownCards } from '../read/chat-shown.ts'
 import { readProductsFile } from '../read/roadmap.ts'
 import { callerOf, threadOf } from './auth.ts'
 import { wordCallOf } from './word-hook.ts'
+import { callerFilerOf } from './filer.ts'
+import type { Words } from '../app/words.ts'
 import { errorResponses } from './errors.ts'
 import type { AtWorkReader } from './read-at-work.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
@@ -183,12 +185,34 @@ const viaHermes = (request: Request, note?: string): { via?: ThreadVia } => {
 }
 
 /**
+ * What the Iris server puts into a chat: the whole memo it names, read by the factory, as the owner's under the memo's id,
+ * so a send by his app and this one are one message. It sends no wording of its own, and a memo that does not count stores
+ * nothing. The memo's conversation is not looked at: he picked the receiver.
+ */
+async function toldByIris(
+  body: ThreadOwnerSayBody,
+  request: Request,
+  words: Words | undefined,
+): Promise<SayInput | Response> {
+  const { to, memo, ...rest } = body
+  const filer = callerFilerOf(request)
+  if (to === undefined || memo === undefined || Object.keys(rest).length > 0 || filer?.memo || filer?.sentences)
+    return failure(422, 'give --to and the memo alone: no text, id, about, note or range', 'invalid_request')
+  if (!words) return failure(503, 'the words are not wired in this process', 'unavailable')
+  const said = await words.say({ memo, sentences: undefined })
+  if (said.kind === 'none' && said.unread) return failure(503, said.why, 'unavailable')
+  if (said.kind !== 'word') return failure(422, said.why, 'invalid_request')
+  return { to, id: memo, text: said.word.passage, author: 'owner', via: { by: 'iris', memo } }
+}
+
+/**
  * What `thread tell` stores. Hermes naming a memo of his: his sentences as the factory cut them, as the owner's, under the
  * memo's id (with the range for a part of it); a text sent beside them is ignored. Everyone else, and Hermes without a
  * word: the text and id sent, as `messageAuthor` has them. A string: what is wrong with the body.
  */
 function toldOf(body: ThreadOwnerSayBody, request: Request): SayInput | string {
   const { to, about, note } = body
+  if (body.memo !== undefined) return 'memo is the Iris server’s: only its token sends one'
   const word = wordCallOf(request)
   if (word) {
     const { memo, sentences, before, after } = word
@@ -364,6 +388,7 @@ export const threadRoutes = (
   reads: ReadModelDeps | undefined,
   atWork: AtWorkReader,
   consoleUrl?: string,
+  words?: Words,
 ) => {
   /** what the agents of probe chats were handed since the server started: a figure of the doctor's, read by nothing else */
   const probeTakes = new Map<number, { messages: number[]; tokens: number }[]>()
@@ -764,7 +789,8 @@ export const threadRoutes = (
       '/threads/say',
       async ({ body, request }) => {
         if (!threads) return unwired()
-        const told = toldOf(body, request)
+        const told = callerOf(request) === 'iris' ? await toldByIris(body, request, words) : toldOf(body, request)
+        if (told instanceof Response) return told
         if (typeof told === 'string') return failure(422, told, 'invalid_request')
         const done = await threads.said(told)
         if (!done.ok) return refused(done.error)
@@ -778,6 +804,8 @@ export const threadRoutes = (
         response: { 200: ThreadOwnerSaidView, ...errorResponses(404, 409, 422, 503) },
         detail: {
           operationId: 'thread.tell',
+          // the Iris server's field: no CLI caller holds its token
+          'x-cli': { omit: ['memo'] },
           summary:
             'put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); Hermes naming his spoken memo may leave out --text, --id and --to; the same --id again is one message',
         },

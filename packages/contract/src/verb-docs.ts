@@ -15,6 +15,7 @@ export const CALLER_CLASSES = [
   'owner',
   'orchestrator',
   'hermes',
+  'iris',
   'agent',
   'machine',
   'signal',

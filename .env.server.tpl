@@ -6,6 +6,8 @@ FACTORY_SIGNAL_TOKEN=op://mini/software-factory/FACTORY_SIGNAL_TOKEN
 FACTORY_ORCHESTRATOR_TOKEN=op://mini/software-factory/FACTORY_ORCHESTRATOR_TOKEN
 # Hermes: the owner's verbs bar a verdict, an Errand's approve and done, and the owner's read mark; recorded as owner:hermes. Must differ from every other token.
 FACTORY_HERMES_TOKEN=op://mini/software-factory/FACTORY_HERMES_TOKEN
+# The Iris server: `POST /v1/threads/say` alone, a memo of the owner's by its id. Iris reads the same ref. Must differ from every other token.
+FACTORY_IRIS_CALLER_TOKEN=op://mini/software-factory/FACTORY_IRIS_CALLER_TOKEN
 # The uptime count in the overview (Argo's Kuma snapshot), off without FACTORY_UPTIME_URL; FACTORY_UPTIME_URL is a non-secret setting in ~/.config/factory/env.
 FACTORY_UPTIME_TOKEN=op://common/api/SECRET
 # The capacity figures, spans and logs pushed to ClickStack (adapters/otel/, basalt-server's startTelemetry), off without the endpoint.

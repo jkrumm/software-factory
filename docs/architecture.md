@@ -432,7 +432,7 @@ product it touches has a work repo. The setting names slugs, or says `all`: ever
 repo is checked out on the host, `-<slug>` beside it leaving one out; a repo synced later has chats from then on. Of two
 products with one slug the first has it. No cap on agents: more than eight at once is one `news` a day in the Factory's
 newest chat, with the host's load. A chat that is off answers 404, as one that does not exist. The API stores what the Console
-listener brings it as `owner` (only `owner` is his word), as it does his sentences Hermes passes on from a memo, and anything else as `host`; the read token never reads the words, and the change stream carries the two numbers
+listener brings it as `owner` (only `owner` is his word), as it does his sentences Hermes passes on from a memo and a whole memo the Iris server sends, and anything else as `host`; the read token never reads the words, and the change stream carries the two numbers
 only.
 
 **A chat may be opened with no message** (`POST /v1/threads/open`, `factory thread open`, a lead's verb too): a home
@@ -463,7 +463,7 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 
 **Marks** (`app/marks-send.ts`, `docs/operations.md` "The marks listener"): a Send on a page of a product with chats is one message of the kind `marks` in the page's chat, `owner`'s from another tailnet device, else `host`'s. The agent answers and files those marks alone (`factory mark reply`, `factory mark file`).
 
-**A sentence from a page** (`POST /v1/threads/say` {to, text, about, id}, `components/talk/say-in-chat.tsx`): a button writes his sentence into the chat `domains/threads/owner-chat.ts` picks: the one named, else the one holding the plan, else the product's chat he wrote in within 14 days (`machine`: the Factory's newest chat with a rhythm first), else a new one. `owner` when the Console sent it or when Hermes names a memo (`thread tell`), else `host`; the same id is one message. `POST /v1/threads/say/undo` removes it while it is untaken, and ends a chat made for it alone.
+**A sentence from a page** (`POST /v1/threads/say` {to, text, about, id}, `components/talk/say-in-chat.tsx`): a button writes his sentence into the chat `domains/threads/owner-chat.ts` picks: the one named, else the one holding the plan, else the product's chat he wrote in within 14 days (`machine`: the Factory's newest chat with a rhythm first), else a new one. `owner` when the Console sent it, when Hermes names a memo (`thread tell`) or when the Iris server does (the caller `iris`, this route alone, `{to, memo}`: the factory reads the whole memo, refuses one that does not count with 422 and stores nothing while Iris is down, 503), else `host`; the same id is one message. `POST /v1/threads/say/undo` removes it while it is untaken, and ends a chat made for it alone.
 
 **Traces** (`domains/threads/traces.ts`, `app/thread-traces.ts`): what is broken is a message of the kind `note`, author `factory`: it wakes nobody, raises no dot and keeps no quiet chat open. Its id is the event's key, so once. A fault's start and end go to the chat of each product it hits; where there is none, none is opened. `thread_messages.trace` keeps what the line is about, and a read draws a fault's times while `GET /v1/faults` still lists it. A chat holds no line about the queue or the pace; the ones stored before are read nowhere (`RETIRED_IDS`). A cure put next is taken back on its queue row, the Overview or Limits.
 
@@ -543,7 +543,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
 - `scripts/deploy.sh` restarts nothing when the commit is live and healthy, unless the settings file changed since it started (`FACTORY_DEPLOY_FORCE=1` forces), builds the newer commit when master moved
   (`DEPLOY_ROUNDS`) and dry-runs the migrations in a rolled-back transaction (`apps/server/src/migrate-check.ts`) before stopping the old process.
   No gapless handover: `docs/decisions.md` NL31.
-- **Callers and tokens.** The bearer token alone decides the caller (rights: `docs/guide/running.md` "Callers"): `owner` (required), `orchestrator`, `hermes` (Hermes with most of the owner's verbs), `agent` (a lead), `member` (a team member, token derived from the owner's), `machine` (the door), `signal`
+- **Callers and tokens.** The bearer token alone decides the caller (rights: `docs/guide/running.md` "Callers"): `owner` (required), `orchestrator`, `hermes` (Hermes with most of the owner's verbs), `iris` (the Iris server, one route), `agent` (a lead), `member` (a team member, token derived from the owner's), `machine` (the door), `signal`
   (Hermes), `read`, a team member and `thread`; a caller whose token is unset does not exist. A lead's own token (`leadToken`, `<key>.<hex>` derived from the owner's over its
   terminal key, the one its terminal gets as `FACTORY_TOKEN`) is `agent` too, also with `FACTORY_AGENT_TOKEN` unset: it forbids and allows
   nothing more, and the request span names the lead as `factory.lead`. A server from before it answers such a token with 401. The orchestrator has every owner row except five

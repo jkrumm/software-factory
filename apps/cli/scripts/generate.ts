@@ -39,9 +39,14 @@ const Parameter = z.object({ name: z.string(), in: z.string(), schema: z.unknown
 const namesIssue = (schema: unknown): boolean => isJson(schema) && schema['x-id'] === 'issue'
 /**
  * `detail['x-cli']` of a route: `args` are the body fields that are positional arguments after the path parameters;
- * `hidden` leaves the route out of the CLI (a client over HTTP, the Console or the door, still uses it).
+ * `hidden` leaves the route out of the CLI (a client over HTTP, the Console or the door, still uses it), `omit` leaves out
+ * body fields that no CLI caller may send.
  */
-const CliExtension = z.object({ args: z.array(z.string()).optional(), hidden: z.boolean().optional() })
+const CliExtension = z.object({
+  args: z.array(z.string()).optional(),
+  hidden: z.boolean().optional(),
+  omit: z.array(z.string()).optional(),
+})
 const Response = z.object({
   content: z.record(z.string(), z.object({ schema: z.object({ $ref: z.string().optional() }).loose() })).optional(),
 })
@@ -282,7 +287,11 @@ export function operationsOf(document: unknown): Generated[] {
         problems.push(`${where}: query parameter "${name}" is a flag the CLI owns`)
       }
       const pathParams = [...path.matchAll(/\{([^}]+)\}/g)].flatMap((m) => (m[1] ? [m[1]] : []))
-      const bodyFields = bodyFieldsOf(op.requestBody)
+      const omitted = CliExtension.safeParse(op['x-cli']).data?.omit ?? []
+      const allFields = bodyFieldsOf(op.requestBody)
+      for (const name of omitted.filter((o) => !allFields.some((field) => field.name === o)))
+        problems.push(`${where}: x-cli omit "${name}" is not a property of the body`)
+      const bodyFields = allFields.filter((field) => !omitted.includes(field.name))
       const taken = new Map<string, string>([
         ...RESERVED_FLAGS.map((flag): [string, string] => [flag, 'a flag the CLI owns']),
         ...pathParams.map((name): [string, string] => [name, 'a path parameter']),
@@ -300,7 +309,7 @@ export function operationsOf(document: unknown): Generated[] {
       const callers = callersOf(method.toUpperCase(), path)
       const extension = CliExtension.safeParse(op['x-cli'])
       if (op['x-cli'] !== undefined && !extension.success)
-        problems.push(`${where}: x-cli must be { args?: string[], hidden?: boolean }`)
+        problems.push(`${where}: x-cli must be { args?: string[], hidden?: boolean, omit?: string[] }`)
       const args = extension.success ? (extension.data.args ?? []) : []
       for (const name of args) {
         // a query parameter as a positional is optional, so it is the last one

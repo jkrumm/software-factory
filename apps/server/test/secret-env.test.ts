@@ -25,6 +25,7 @@ test('every token setting of settings.ts is on the one list of secrets a child n
       'FACTORY_SIGNAL_TOKEN',
       'FACTORY_ORCHESTRATOR_TOKEN',
       'FACTORY_HERMES_TOKEN',
+      'FACTORY_IRIS_CALLER_TOKEN',
       'FACTORY_READ_TOKEN',
     ]),
   )
