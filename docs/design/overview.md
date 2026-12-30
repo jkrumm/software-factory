@@ -42,10 +42,11 @@ No figure stands twice: the belt is the one place for queued, at work, proving a
 **Long at its station** (`lib/at-work.ts` `stuckOf`, its words in `lib/stay.ts`). The line above the belt shows the one
 change longest past what its station takes. At building one stay holds many commands, so the line says what has not
 happened and what nine in ten stay under, with what the agent does beside it: "No check for 4 h, 9 in 10 stay under 38
-min. Running the measurement". It is quiet while the agent shows a sign of work (a turn, a step, a sentence); silent for
-as long again, it turns loud (amber mark, meter, "nothing from its agent for 50 min") and comes first. Elsewhere one stay
-is one visit: "Long at Checking: 41 min, usually 6 min". It never says "stuck", and the head never leads with it: time at
-a station is no sign that nothing moves. The change's panel says the same words (`lib/change-entry.ts`). Flow says one form
+min. Running the measurement". Elsewhere one stay is one
+visit: "Long at Checking: 41 min, usually 6 min". At every station it is quiet while something moves (a running command,
+check, merge wait or deploy, background work its last turn left, a turn or sentence of its agent); with none of that for
+as long again, it is stuck: it turns loud (amber mark, meter, at building "nothing from its agent for 50 min") and comes
+first. Its words stay "Long at", and the head never leads with it. The change's panel says the same words (`lib/change-entry.ts`). Flow says one form
 at every station, "usually N min" under its name, where at building N is the nine-in-ten figure (`docs/design/flow.md`).
 
 **Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot
@@ -118,8 +119,8 @@ window, and **Proving** apart at the end. **Not known** is a last narrow station
 number, a mark a change that waits (those that can start first), and each cause with its count ("38 can start", "174
 another change"), a link to Work filtered to it.
 
-- One mark per agent (`components/mark.tsx`, basalt-ui's `ChangeMark`): solid ink at work, amber when it takes longer than
-  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 56 queued, is the number and a bar. A mark opens its change.
+- One mark per agent (`components/mark.tsx`, basalt-ui's `ChangeMark`): solid ink at work, amber when it is stuck
+  or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 56 queued, is the number and a bar. A mark opens its change.
 - The station of the present limit is outlined: the merge line and CI at Landing; memory, accounts, places, the processor and
   the ramp at Queued.
 - Pointing at a square says title, product, since when and its state, and lights every mark and row of that change on the

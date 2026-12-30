@@ -18,8 +18,9 @@ serves (from 1100 px; below that each group says its part) with their last act, 
 
 **The band.** One grey, 128 px, a chevron where one station hands to the next. A mark is an agent, placed by its time against
 the station's usual: the dashed line stands at 40 % of a station and means the usual, the ticks mean 2, 4 and 8 times it. A
-mark over 2 times carries its minutes, and one long at its station is amber, never "stuck": the words under its name say what has
-not happened and that it is long; a building stay, whose words say "No check for", adds "long here" beside the mark. The one that stands longest past 1.5 times the usual, or amber, or any one where fewer than four are at work, is named under its station. A station with no usual time yet places its marks at
+mark over 2 times carries its minutes, and one only long at its station stays solid: it is amber only when it is stuck (long, and
+nothing of it has moved for as long), and then its name says "stuck". The words under a long one's name say what has not happened or
+that it is long; a stuck building stay, whose words say "No check for", adds "long here" beside the mark. The one that stands longest past 1.5 times the usual, or amber, or any one where fewer than four are at work, is named under its station. A station with no usual time yet places its marks at
 its start and names by the last two rules only. In Proving a mark stands by the share of its watch that is over, and its name
 says until when.
 
