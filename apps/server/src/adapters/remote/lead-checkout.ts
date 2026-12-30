@@ -26,6 +26,7 @@ import {
   LEAD_HOST_ROOT,
   LEAD_REF_NOTE,
   leadKey,
+  leadLateRef,
   leadSaveRef,
   leadStepRef,
 } from '../../kernel/lead-layout.ts'
@@ -342,6 +343,19 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     return rev(checkout.repo, at.save)
   }
 
+  /** The out repo's save as the late ref, unless the mini holds that very save already; null: nothing newer. */
+  async function takeLateSave(checkout: LeadCheckout): Promise<string | null> {
+    const at = names(checkout)
+    if (!(await onHost(checkout.host, [`[ ! -d ${shq(at.out)} ] || echo there`]))) return null
+    const url = remote(checkout.host, at.out)
+    const listed = await must(checkout.repo, ['ls-remote', url, at.save], TRANSFER_TIMEOUT_MS)
+    const sha = listed.split(/\s/)[0]
+    if (!sha || sha === (await rev(checkout.repo, at.save))) return null
+    const late = leadLateRef(at.key)
+    await must(checkout.repo, ['fetch', '-q', '--no-tags', url, `+${at.save}:${late}`], TRANSFER_TIMEOUT_MS)
+    return rev(checkout.repo, late)
+  }
+
   async function copyTranscripts(checkout: LeadCheckout, projects: readonly string[], into: string): Promise<void> {
     const link = options.links(checkout.host)
     if (!link) throw new Failed(`there is no link to lead host ${checkout.host}`)
@@ -367,6 +381,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       const key = leadKey(issue, attempt)
       // deleting a ref that is not there is no failure
       await must(repo, ['update-ref', '-d', leadSaveRef(key)])
+      await must(repo, ['update-ref', '-d', leadLateRef(key)])
       await must(repo, ['update-ref', '-d', `refs/factory/lead-steps/${key}`])
     }
   }
@@ -653,6 +668,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     fetchBranch: (checkout) => guarded(checkout, () => fetchBranch(checkout)),
     twinThere: (checkout) => guarded(checkout, () => twinThere(checkout)),
     twin: (checkout) => guarded(checkout, () => twin(checkout)),
+    lateSave: (checkout) => guarded(checkout, async () => ({ sha: await takeLateSave(checkout) })),
     giveBack: (checkout) => guarded(checkout, () => giveBack(checkout)),
     // a removal waits for a step twin being made or read, and they wait for it
     remove: (checkout) => guarded(checkout, () => stepGuarded(checkout, () => remove(checkout))),

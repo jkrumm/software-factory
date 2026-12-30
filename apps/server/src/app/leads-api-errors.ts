@@ -17,6 +17,7 @@ import type { ApiErrorPorts, AuthMarkRow, LeadAttempt, LoginErrands, TranscriptT
 import { deriveSession, type HookFact, type SessionView } from '../domains/leads/session.ts'
 import { ok } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import { hostDown } from './leads-silence.ts'
 
 /** The resume rules in force: the domain's, with the waits and the stagger the settings name. The steward reads the same ones. */
 export const resumeRulesOf = (input: { delaysMs: readonly number[]; staggerMs: number }): ResumeRules => ({
@@ -104,7 +105,7 @@ async function load(deps: LeadDeps): Promise<Loaded | null> {
     const entries: Entry[] = []
     for (const row of await leads.followed()) {
       const issue = await loadIssue(work, row.issueId)
-      if (!issue || issue.issue.attempt !== row.attempt || !row.terminal) continue
+      if (!issue || issue.issue.attempt !== row.attempt || !row.terminal || hostDown(deps, row.host)) continue
       const { state } = issue.issue
       if (state !== 'working' && state !== 'watching') continue
       const name = leadKey(row.issueId, row.attempt)

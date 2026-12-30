@@ -281,7 +281,8 @@ export interface Terminals {
    */
   revive(input: StartTerminal & { session: string }): Promise<Result<TerminalInfo & { wasRunning: boolean }>>
   /** ends the key's terminals and takes them away; none left is what was asked for */
-  close(key: string): Promise<Result<void>>
+  /** `host`: the lead host of an attempt that is not listed as placed there any more */
+  close(key: string, host?: string): Promise<Result<void>>
   /**
    * Best effort, never throws: names the tab only if the app's entry for it exists and has no name yet. A tab already
    * named (by the factory or the owner) is never overwritten.
@@ -357,6 +358,8 @@ export interface LeadSaves {
   spooled(checkout: LeadCheckout, session: string): Promise<Result<SpoolLine[]>>
   /** the attempt's save ref, fetched into the mini's repo under the same name; `sha` null: nothing was saved */
   fetchSave(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
+  /** the host's save as the attempt's late ref where it is not the one the mini holds; `sha` null: nothing newer */
+  lateSave(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
   /** copies these project folders of the host's transcripts into `into`, regular files and folders alone */
   copyTranscripts(checkout: LeadCheckout, projects: readonly string[], into: string): Promise<Result<void>>
   /** removes the save and step refs of the Issue's attempts from the mini's repo: a closed Issue goes on from none */
@@ -792,6 +795,8 @@ export interface LeadAttempt {
   reviveTries: number
   /** the `LeadProgram` it started on; null: `DEFAULT_PROGRAM` */
   program: string | null
+  /** set while the attempt that a silent lead host outlived still has its late collection ahead */
+  outlivedAt: Date | null
   /** the seat the lead ran on, set when it started (null: started before the column, or its event carried none) */
   seat: { tier: Tier; effort: Effort } | null
 }
@@ -950,6 +955,10 @@ export interface LeadStore {
   followed(): Promise<LeadAttempt[]>
   /** the attempts on lead hosts whose terminals are not closed for good, of closed Issues too */
   remote(): Promise<RemoteAttempt[]>
+  /** the attempts a silent host outlived, whose finalize is done and whose late collection is still to do */
+  outlived(): Promise<RemoteAttempt[]>
+  /** sets or (null) clears the mark that the attempt ended under a silent host */
+  markOutlived(issue: IssueId, attempt: number, at: Date | null): Promise<void>
   /** the lead's terminal runs no agent: a loss is opened (one open at a time, a second call keeps the first) */
   markAgentLost(issue: IssueId, attempt: number, at: Date): Promise<void>
   /** the lead's agent runs again: the open loss, if any, is closed */

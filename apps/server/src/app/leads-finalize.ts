@@ -84,11 +84,11 @@ async function handoverPending(
 /**
  * What the attempt has on its lead host, taken away after a last fetch of what it pushed; with `twin` the mini's worktree
  * of its branch is made first, for the next lead to go on in. Answers why something stayed there, null when nothing did. A
- * host that cannot be reached is an error: the outbox asks again.
+ * host that cannot be reached is an error: the outbox asks again. A `lost` host is not asked at all.
  */
 async function clearHost(
   deps: LeadDeps,
-  input: { checkout: Omit<LeadCheckout, 'repo'>; repo: string; twin: boolean },
+  input: { checkout: Omit<LeadCheckout, 'repo'>; repo: string; twin: boolean; lost: boolean },
 ): Promise<Result<string | null, PortError>> {
   const ports = hostPorts(deps)
   if (!ports.ok) return ports
@@ -99,6 +99,11 @@ async function clearHost(
     return located.error.kind === 'refused' ? ok(`its checkout on ${host} stayed: ${located.error.detail}`) : located
   }
   const checkout = { ...input.checkout, repo: located.value }
+  if (input.lost) {
+    // the next attempt lands from the mini's own branch: what only the silent host holds comes later, as the late ref
+    const there = input.twin ? await checkouts.twinThere(checkout) : ok(null)
+    return there.ok ? ok(`its checkout on ${host} stayed: the host is silent`) : there
+  }
   if (input.twin) {
     const made = await checkouts.twin(checkout)
     if (!made.ok) return made
@@ -150,6 +155,8 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
     return forgotten.ok ? cleanClosed(deps, issue, repo, closing) : forgotten
   }
   const done = (step: FinalizeStep) => finalization?.steps[step] !== undefined
+  // Its host was silent past its allowance: nothing below asks it anything. `collectOutlived` takes what is there later.
+  const lost = row?.outlivedAt != null
 
   const mark = async (
     step: FinalizeStep,
@@ -178,7 +185,7 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
   }
 
   if (!done('terminals')) {
-    const closed = await deps.terminals.close(name)
+    const closed = lost ? ok(undefined) : await deps.terminals.close(name)
     if (!closed.ok) return closed
     // A close mid-turn kills the session before its `SessionEnd` hook runs, and `followLeads` looks at open Issues only:
     // without this end its turn stays open for good.
@@ -194,7 +201,7 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
       return ok(undefined)
     })
     if (!ended.ok) return ended
-    if (row?.host != null) {
+    if (row?.host != null && !lost) {
       const ports = hostPorts(deps)
       const shut = ports.ok ? await ports.value.lines.close({ issueId: issue, attempt, host: row.host }) : ports
       if (!shut.ok) return shut
@@ -204,7 +211,7 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
   }
 
   // Before the archive and the removal: the last turn's transcript and save may still be on the host alone.
-  if (!done('transcripts') && repo !== null && row?.host != null) {
+  if (!done('transcripts') && repo !== null && row?.host != null && !lost) {
     const collected = await collectLead(deps, { issueId: issue, attempt, host: row.host, repo, branch: row.branch })
     // a repo that is no longer configured has nothing to give; a host that does not answer is tried again
     if (!collected.ok && collected.error.kind !== 'refused') return collected
@@ -238,6 +245,7 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
         checkout: { host: row.host, issue: issueNumber(issue), attempt, branch: row.branch },
         repo,
         twin: effect.payload.keep !== undefined && closing === null,
+        lost,
       })
       if (!away.ok) return away
       left = away.value

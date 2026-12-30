@@ -6,6 +6,7 @@ import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordHook } from './leads-hooks.ts'
 import { processesOf } from './leads-quiesce.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import { hostDown } from './leads-silence.ts'
 
 /** A turn open and silent this long, with nothing running in its tree, on an account whose window is closed is held at the wall, not working. */
 export const HELD_AFTER_MS = 2 * 60_000
@@ -33,7 +34,7 @@ export async function holdWalledLeads(deps: LeadDeps): Promise<number> {
       helpers: readonly string[] | undefined
     }[] = []
     for (const row of await leads.followed()) {
-      if (!row.terminal || !row.account) continue
+      if (!row.terminal || !row.account || hostDown(deps, row.host)) continue
       const traits = deps.programTraits?.(row.program ?? DEFAULT_PROGRAM)
       if (traits && !traits.events.includes('limit_stop')) continue
       const loaded = await loadIssue(work, row.issueId)

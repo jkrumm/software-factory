@@ -11,6 +11,7 @@ import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { leadGone, NO_ORIGIN, seatOf, trialWindow } from './leads-start.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import { hostDown } from './leads-silence.ts'
 import { openCheckout } from './lead-lines.ts'
 
 type NoteEffect = EffectOf<'note_lead'> & { issueId: IssueId }
@@ -47,6 +48,8 @@ const WORKTREE_RESTORED =
 
 type Look =
   | { done: true }
+  /** its lead host does not answer */
+  | { done: false; away: true }
   /** an earlier try's send is proven by a turn begun since: what is left is to record it; `terminal` is the row's */
   | { done: false; turnAt: Date; terminal: string }
   | {
@@ -107,6 +110,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
     if (!row?.terminal || row.goneAt) return ok({ done: true })
     const existing = await leads.delivery(deliveryKey)
     if (existing?.typedAt) return ok({ done: true })
+    if (hostDown(deps, row.host)) return ok({ done: false, away: true })
     const view = deriveSession(await leads.hookFacts(name))
     const idleSince = view.state === 'idle' ? view.idleSince : null
     if (existing) {
@@ -151,6 +155,10 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   })
   if (!looked.ok) return looked
   if (looked.value.done) return ok(undefined)
+  if ('away' in looked.value) {
+    const held = portError('refused', 'its lead host does not answer; the lead hears the note when the link is back')
+    return err({ ...held, retryAfterMs: WAKE_RETRY_MS })
+  }
   if ('turnAt' in looked.value) return settleByTurn(deps, { issue, attempt, name, deliveryKey, ...looked.value })
   const { delivery, terminal, working, waiting, asleepIn, stopped, dormant, resume, idleSince } = looked.value
 

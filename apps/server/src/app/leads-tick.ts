@@ -7,6 +7,7 @@ import { noteLead } from './leads-note.ts'
 import { finalizeLead } from './leads-finalize.ts'
 import { followLeads } from './leads-follow.ts'
 import { quiesceLeads } from './leads-quiesce.ts'
+import { endSilentHosts, startCollectOutlived } from './leads-silence.ts'
 import { endSilentTurns, holdWalledLeads } from './leads-held.ts'
 import { type ApiErrorMemory, handleApiErrors, NO_API_ERRORS } from './leads-api-errors.ts'
 import { type LeadDeps } from './leads.ts'
@@ -82,6 +83,18 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
   // A drain ends the pass before its next step, never inside one: every step finds its own work done, so the next boot
   // takes up what was skipped, and an effect is claimed (leased for minutes) only when it is about to run.
   const draining = () => deps.signal?.aborted === true
+  // Before the follow pass: an attempt ended here is queued, and nothing below looks for its lead any more.
+  if (!draining()) {
+    await endSilentHosts(deps.leads).catch((error: unknown) => {
+      reportLine(
+        'error',
+        `silent hosts failed: ${error instanceof Error ? error.message : String(error)}`,
+        'leads.silence_failed',
+        errorAttrs(error),
+      )
+    })
+    startCollectOutlived(deps.leads)
+  }
   const lost = draining() ? 0 : await timed('follow.ms', () => followLeads(deps.leads, deps.signal))
   // Before the outbox: a note waiting on a session that ended on an API error is typed in this very pass, not the next.
   const apiErrors = draining()
