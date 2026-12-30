@@ -3,6 +3,7 @@ import { ErrorBody, QueueNextList, QueueNextReply } from '@software-factory/cont
 import { issueIdOf } from './body-schema.ts'
 import { EXIT, noticeLine, usage } from './exit.ts'
 import { onHisWord } from './fix.ts'
+import { sayNotice } from './held.ts'
 import { type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
 
@@ -88,7 +89,7 @@ export async function queueNextVerb(argv: readonly string[], io: Io): Promise<nu
   if (format !== 'json' && format !== 'plain') throw usage(`--format must be json or plain, got: ${format}`)
   if (more.length > 0) throw usage('queue next takes one Issue', USAGE)
   const out = (value: unknown, plain: string): number => {
-    io.out(render(format satisfies Format, value, plain))
+    io.out(render(format satisfies Format, io.held ? io.held.into(value) : value, plain))
     return EXIT.ok
   }
   if (given === undefined) {
@@ -113,6 +114,6 @@ export async function queueNextVerb(argv: readonly string[], io: Io): Promise<nu
     : reply.stored
       ? `${issue} is next`
       : `${issue} was next already`
-  if (reply.notice) io.err(`${noticeLine({ kind: 'correction', message: reply.notice, fix: '' })}\n`)
+  if (reply.notice) sayNotice(io, `${noticeLine({ kind: 'correction', message: reply.notice, fix: '' })}\n`)
   return out(reply, word)
 }

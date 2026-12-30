@@ -15,9 +15,15 @@ const POSITIONAL_AS_FLAG: Readonly<Record<string, string>> = {
 
 const ISSUE_WORD = /^(?:issue_)?[1-9][0-9]*$/
 
+export interface Correction {
+  notice: Notice
+  /** the answer lacks something the caller asked for, so it must be told even where a read's corrections are not */
+  partial: boolean
+}
+
 export interface Corrected {
   argv: string[]
-  notices: Notice[]
+  notices: Correction[]
 }
 
 const nameOf = (word: string): string => (word.startsWith('--') ? (word.slice(2).split('=')[0] ?? '') : '')
@@ -49,6 +55,7 @@ export function correctFlags(op: Operation, argv: readonly string[]): Corrected 
   const given = new Set(own.map(nameOf))
   const states = op.queryBounds?.find((bound) => bound.name === 'state')?.values
   const said: string[] = []
+  const partial = new Set<string>()
   const out: string[] = []
   for (let i = 0; i < own.length; i++) {
     const word = own[i] ?? ''
@@ -72,23 +79,28 @@ export function correctFlags(op: Operation, argv: readonly string[]): Corrected 
       }
       if (op.operationId === 'issue.list' && OPEN_WORDS.includes(taken.value) && states.includes('open')) {
         out.push('--state', 'open')
-        said.push(
-          `--state ${taken.value} read as --state open: there is no such state filter; --format plain shows each Issue's state`,
-        )
+        const message = `--state ${taken.value} read as --state open: there is no such state filter; --format plain shows each Issue's state`
+        said.push(message)
+        partial.add(message)
         i += taken.length - 1
         continue
       }
     }
     out.push(word)
   }
-  return finish(argv, [...out, ...tail], said)
+  return finish(argv, [...out, ...tail], said, partial)
 }
 
-function finish(original: readonly string[], corrected: string[], said: string[]): Corrected {
+function finish(
+  original: readonly string[],
+  corrected: string[],
+  said: string[],
+  partial: ReadonlySet<string> = new Set(),
+): Corrected {
   const fix = commandLine(BIN, corrected)
   return {
     argv: original.length === corrected.length && said.length === 0 ? [...original] : corrected,
-    notices: said.map((message) => ({ kind: 'correction', message, fix })),
+    notices: said.map((message) => ({ notice: { kind: 'correction', message, fix }, partial: partial.has(message) })),
   }
 }
 

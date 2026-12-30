@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util'
 import * as z from 'zod'
 import { authHint, type Credential, credentialOf } from './credentials.ts'
 import { EXIT, FactoryError, usage } from './exit.ts'
+import { sayInPassing } from './held.ts'
 import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
 import { type Format, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
@@ -403,7 +404,7 @@ function httpRead(io: Io): AwayRead {
     const given = await credential
     const answer = await sendPatient(
       { base, method: 'GET', path, query, token: given.token, timeoutMs: LONG_OPERATION_TIMEOUT_MS },
-      restartPatience(io.env, (text) => io.err(text)),
+      restartPatience(io.env, (text) => sayInPassing(io, text)),
     )
     if (!answer.reached) throw new Error(`server unreachable at ${base}: ${answer.reason}`)
     if (answer.status !== 200) {

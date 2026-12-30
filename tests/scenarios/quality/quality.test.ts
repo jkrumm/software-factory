@@ -99,7 +99,9 @@ describe('ship: the gate', () => {
     expect(corrected.json.result).toBe('replayed')
     expect(corrected.json.acceptanceKept).toBe(true)
     expect(corrected.json.evidence[2]).toMatchObject({ statements: [{ status: 'met', text: 'first' }] })
-    expect(corrected.err).toContain('the stored lines stand')
+    // asked for JSON, the ship says it in the answer's `notices`
+    expect(corrected.err).toBe('')
+    expect(JSON.stringify(corrected.json)).toContain('the stored lines stand')
 
     const same = await ship(it.lw.world, it.lw.server, id, {
       call: 'ship-1',
@@ -107,7 +109,7 @@ describe('ship: the gate', () => {
       acceptance: ['met: first'],
     })
     expect(same.json.acceptanceKept).toBeUndefined()
-    expect(same.err).not.toContain('the stored lines stand')
+    expect(JSON.stringify(same.json)).not.toContain('the stored lines stand')
   })
 
   test('a repeat of the call that states other Decided lines keeps the stored ones; issue show lists them', async () => {
@@ -125,7 +127,7 @@ describe('ship: the gate', () => {
     expect(other.code).toBe(0)
     expect(other.json.result).toBe('replayed')
     expect(other.json.decidedKept).toBe(true)
-    expect(other.err).toContain('decided: this repeat of the call states other')
+    expect(JSON.stringify(other.json)).toContain('decided: this repeat of the call states other')
 
     const same = await ship(it.lw.world, it.lw.server, id, { call: 'ship-1', commits: [sha], decided: first })
     expect(same.json.decidedKept).toBeUndefined()
