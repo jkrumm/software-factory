@@ -20,12 +20,13 @@ export interface SwapOptions {
 }
 
 /**
- * Serves a copy of the Console build on a port of its own and forwards `/v1` and `/health` to the real Console listener,
+ * Serves a copy of a Console build (`build`, by default this checkout's) on a port of its own and forwards `/v1` and `/health` to the real Console listener,
  * so a test can replace the build under an open page the way a deploy does. Every file is `no-cache`, as the real listener's.
  */
 export async function serveBuild(
   dir: string,
   upstream: string,
+  build: string = DIST,
 ): Promise<{
   url: string
   stop: () => Promise<void>
@@ -33,7 +34,7 @@ export async function serveBuild(
   /** How far a browser got in fetching the build `id`: what a takeover that never came is diagnosed from. */
   fetched: (id: string) => Promise<string>
 }> {
-  await cp(DIST, dir, { recursive: true })
+  await cp(build, dir, { recursive: true })
   const asked: string[] = []
   const server = Bun.serve({
     port: 0,
