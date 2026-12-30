@@ -65,12 +65,8 @@ async function productAsked(found: ProductBoard, word: string, productsPath: str
   const products = productsOf(await readProductsFile(productsPath), { order: [], of: () => 'Other' }, projects)
   const wanted = word.toLowerCase()
   const project = projects.find((one) => one.name.toLowerCase() === wanted)
-  // the board's own keys and names: `products.named` would let a project's name stand before a product's
-  return (
-    found.products.find((one) => one.key.toLowerCase() === wanted) ??
-    found.products.find((one) => one.name.toLowerCase() === wanted) ??
-    found.products.find((one) => project && one.name === products.productOf(project.name))
-  )
+  const name = products.named(word) ?? (project && products.productOf(project.name))
+  return found.products.find((one) => one.name === name)
 }
 
 /** Every read the board is made of, then the board. */
