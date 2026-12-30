@@ -250,7 +250,8 @@ export async function serveFlow(page: Page, fixture: FlowFixture = {}, work?: ()
       const { pathname, searchParams } = new URL(route.request().url())
       if (work && pathname === '/v1/at-work') return route.fulfill({ json: work() })
       // the figures of the Overview, so the queue and what shipped are the same on both pages
-      if (pathname === '/v1/now') return route.fulfill({ json: nowFixture(fixture.quiet ? { quiet: true } : {}) })
+      // one instant for the whole fixture: the head counts the last ten hour buckets, so a read later in the clock moves it
+      if (pathname === '/v1/now') return route.fulfill({ json: nowFixture({ quiet: fixture.quiet, now: fixture.now }) })
       if (pathname === '/v1/shipped') {
         const shipped = shippedFixture(searchParams)
         const none = { others: 0, him: 0, library: 0, notSaid: 0, agents: 0, nobody: 0 }

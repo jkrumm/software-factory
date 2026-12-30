@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import type { AtWork } from '@software-factory/contract'
-import { expect, test } from './fixtures.ts'
+import { expect, suiteNow, test } from './fixtures.ts'
 import { flowWorkFixture, movedOn, serveFlow } from './flow-map-fixture.ts'
 import { shippedFixture } from './shipped-fixture.ts'
 import { networkQuiet } from './network.ts'
@@ -193,7 +193,8 @@ test('a failed read of who sees what shipped leaves the picture and says so', as
 })
 
 test('the head is the Overview’s sentence, word for word', async ({ page }) => {
-  await serveFlow(page)
+  // both loads read the same instant: the head moves with the hour buckets the clock has turned through
+  await serveFlow(page, { now: suiteNow() })
   const head = page.getByTestId('overview-sentence').getByRole('heading', { level: 2 })
   await page.goto('/')
   // until the read lands the head says the page's name
