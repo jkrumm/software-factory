@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { admitted, fileIssue, tick } from '../scenarios/flow.ts'
+import { admitted, fileIssue, syncProjects, tick } from '../scenarios/flow.ts'
 import type { Lab } from '../scenarios/planning/lab.ts'
 import { api } from './seed.ts'
 
@@ -328,8 +328,7 @@ export const SHOT_REPORT_QUOTES = {
  */
 export async function seedArtifacts(lab: Lab): Promise<SeededArtifacts> {
   const url = lab.server.url
-  const synced = await lab.cli(['project', 'sync'])
-  if (synced.code !== 0) throw new Error(`project sync exited ${synced.code}: ${synced.err}`)
+  await syncProjects(lab)
   // a lead's Spec is its plan and waits for no one (Issue 2732): the Issues whose Spec waits for a verdict are owner gates
   const lead = async (repo: string, title: string, checkpoint?: 'gate'): Promise<string> => {
     const issue = await fileIssue(lab, { repo, title, ...(checkpoint ? { checkpoint } : {}) })

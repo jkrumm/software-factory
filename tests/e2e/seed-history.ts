@@ -1,4 +1,4 @@
-import { admit, admitted, fileIssue, loseLead, must, stateOf, tick } from '../scenarios/flow.ts'
+import { admit, admitted, arrange, fileIssue, loseLead, stateOf, syncProjects, tick } from '../scenarios/flow.ts'
 import type { Lab } from '../scenarios/planning/lab.ts'
 import { api } from './seed.ts'
 
@@ -23,8 +23,7 @@ export interface SeededHistory {
  */
 export async function seedHistory(lab: Lab): Promise<SeededHistory> {
   const url = lab.server.url
-  const synced = await lab.cli(['project', 'sync'])
-  if (synced.code !== 0) throw new Error(`project sync exited ${synced.code}: ${synced.err}`)
+  await syncProjects(lab)
 
   const signal = (title: string, text: string) =>
     api<{ issue: string }>(url, '/signals', { from: 'owner:hermes', repo: 'orion', title, text })
@@ -40,7 +39,7 @@ export async function seedHistory(lab: Lab): Promise<SeededHistory> {
   await admitted(lab, rich)
   await tick(lab)
 
-  await must(lab, ['issue', 'note', rich, 'Use the existing /health route, do not add a second one.'])
+  await arrange(lab, `/issues/${rich}/note`, { text: 'Use the existing /health route, do not add a second one.' })
   await tick(lab)
 
   // the first lead is lost; the Issue is queued again and a second lead starts: two attempts, with the lead_gone event between
@@ -69,10 +68,10 @@ export async function seedHistory(lab: Lab): Promise<SeededHistory> {
       noAnswer: { consequence: 'The probe only warns until someone answers.' },
     })
   const first = await askOf('Should the probe fail the job or only warn?', 'warn', 'fail')
-  await must(lab, ['decision', 'answer', first.decision.id, 'warn'])
+  await arrange(lab, `/v1/decisions/${first.decision.id}/answer`, { answer: 'warn' })
   // a second Decision, answered the other way; an open one would be on the owner's list and move the Needs-you counts
   const second = await askOf('Should the probe also page someone?', 'page', 'log only')
-  await must(lab, ['decision', 'answer', second.decision.id, 'log only'])
+  await arrange(lab, `/v1/decisions/${second.decision.id}/answer`, { answer: 'log only' })
   const submit = (kind: string, title: string, content: string) =>
     api<{ artifact: { id: string } }>(url, `/v1/issues/${rich}/artifacts`, { attempt: 2, kind, title, content })
   const spec = await submit(
