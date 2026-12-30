@@ -1,6 +1,8 @@
 title: "CI answers sooner with six browser jobs and three unit jobs"
 kind: chore
-after: [in-ci-walks, in-ci-files]
+after: [ in-ci-walks, in-ci-files ]
+issue: 13259
+outcome: done
 facts:
   why: |-
     A green pull request run of ci.yml took 8.6 minutes at the median on 29 December (240 green runs), and the slowest job decides it. static runs half the unit tests beside its checks. But all public repos share 40 runners, and on the morning of 29 December they were all taken. So this comes after the suites shrank.
