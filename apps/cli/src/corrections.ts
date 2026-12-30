@@ -65,6 +65,16 @@ export function correctFlags(op: Operation, argv: readonly string[]): Corrected 
       said.push('--json read as --format json')
       continue
     }
+    // `issue list` has no `--project`: the one Issue list a caller means by it is its repo, unless `--repo` is typed too
+    if (name === 'project' && op.operationId === 'issue.list' && !known.has('project') && !given.has('repo')) {
+      const project = valueAt(own, i)
+      if (project?.value && !project.value.startsWith('--')) {
+        out.push('--repo', project.value)
+        said.push(`--project ${project.value} read as --repo ${project.value}`)
+        i += project.length - 1
+        continue
+      }
+    }
     const taken = name === 'attempt' || name === 'state' ? valueAt(own, i) : undefined
     if (name === 'attempt' && !known.has('attempt') && taken && /^[0-9]+$/.test(taken.value)) {
       said.push(`--attempt ${taken.value} dropped: ${op.command.join(' ')} takes no attempt`)

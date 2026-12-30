@@ -848,6 +848,55 @@ describe('an error line carries a fix', () => {
     expect(error.fix).toBe('factory issue list --state=open --limt 5')
   })
 
+  test('issue list reads --project X as --repo X, with and without =, and says so', async () => {
+    answer = { status: 200, body: { issues: [] } }
+    for (const flags of [['--project', 'shutterflow'], ['--project=shutterflow']]) {
+      const result = await cli(['issue', 'list', ...flags])
+      expect(result.code).toBe(0)
+      expect(new URL(seen?.url ?? '').searchParams.get('repo')).toBe('shutterflow')
+      expect(noticesOf(result.err)[0]?.message).toBe('--project shutterflow read as --repo shutterflow')
+    }
+  })
+
+  test('issue list --project with no name, or with a flag for its name, stays refused and nothing is sent', async () => {
+    for (const flags of [['--project='], ['--project', '--state', 'open']]) {
+      seen = undefined
+      const result = await cli(['issue', 'list', ...flags])
+      expect(result.code).toBe(2)
+      expect(seen).toBeUndefined()
+    }
+  })
+
+  test('issue list with --project and --repo both typed stays refused, and nothing is sent', async () => {
+    seen = undefined
+    const result = await cli(['issue', 'list', '--project', 'a', '--repo', 'b'])
+    expect(result.code).toBe(2)
+    expect(seen).toBeUndefined()
+  })
+
+  test('an invalid_request the operation has no fix for names its verb help as fix', async () => {
+    answer = {
+      status: 422,
+      body: {
+        error: 'the query does not match the contract: Expected string',
+        code: 'invalid_request',
+        details: { fields: ['limit'] },
+      },
+    }
+    const result = await cli(['issue', 'show', '5128'])
+    expect(result.code).toBe(2)
+    expect(fixOf(result.err)).toBe('factory issue show --help')
+  })
+
+  test('a 422 of issue ship is an invalid_request too: its fix is the verb help, not a deploy line', async () => {
+    answer = {
+      status: 422,
+      body: { error: 'the body does not match the contract: Expected string', code: 'invalid_request' },
+    }
+    const result = await cli(['issue', 'ship', '5128', '--attempt', '1', '--met', 'a'])
+    expect(fixOf(result.err)).toBe('factory issue ship --help')
+  })
+
   test('a flag with nothing near it says so and points at --help', async () => {
     const result = await cli(['issue', 'show', '5128', '--josn'])
     const error = JSON.parse(result.err).error
