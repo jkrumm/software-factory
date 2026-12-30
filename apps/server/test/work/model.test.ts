@@ -7,6 +7,7 @@ import { candidates, filedIssue } from '../../src/domains/work/explore.ts'
 import { type Issue, WAIT_REASONS, WAITS, type Wait, type WaitReason } from '../../src/domains/work/issue.ts'
 import { type AppliedRecord, apply, replay } from '../../src/domains/work/machine.ts'
 import { TABLE } from '../../src/domains/work/table.ts'
+import { loadScale } from '../../../../tests/support/load-scale.ts'
 import { walkOptions } from './walk.ts'
 
 /**
@@ -182,6 +183,7 @@ function checkShape(issue: Issue, now: Date, fail: (what: string) => never): voi
   if (!exits.some(leaves)) fail(`the wait on a person ${wait.reason} has no exit`)
 }
 
+// The test's own timeout wins over the preload's default, so it stretches with the host's load the same way (Issue 13531).
 test(
   `the Issue machine holds its invariants over ${SEQUENCES} random sequences`,
   () => {
@@ -198,7 +200,7 @@ test(
     expect(seen.applied.has('closed:reopened')).toBe(true)
     // 20,000 took 34 s on a step host at the lowest CPU priority (3.8 times the mini's run): CPU-bound, so the limit is generous
   },
-  Math.max(30_000, SEQUENCES * 12),
+  Math.round(Math.max(30_000, SEQUENCES * 12) * loadScale()),
 )
 
 test('a failing sequence names its seed, and the seed plays it again', () => {
