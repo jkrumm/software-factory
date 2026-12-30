@@ -53,6 +53,7 @@ const ICONS: Record<ActId, Icon> = {
   'open-again': ArrowCounterClockwiseIcon,
   continue: PencilSimpleIcon,
   'new-chat': PencilSimpleIcon,
+  'fresh-chat': PencilSimpleIcon,
   'what-waits': StackIcon,
   'stop-work': PauseCircleIcon,
   'work-again': PlayIcon,

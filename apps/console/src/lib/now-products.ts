@@ -17,8 +17,10 @@ const PLANS_UNDER = 4
 export interface ProductRow {
   key: string
   name: string
-  /** what the row opens; null: the row is no product */
+  /** its first repo's page; null: the row is no product */
   project: string | null
+  /** the product's key, what its page stands under; null: none was said, so the row opens its project */
+  page: string | null
   /** shipped per bucket of the clock, in its order */
   bars: number[]
   /** shipped in the last 24 hours */
@@ -105,6 +107,7 @@ export function productsTableOf(model: NowModel, clock: Clock): ProductsTable {
     key: product.product,
     name: product.product,
     project: product.project,
+    page: product.key ?? null,
     ...rowOf(product),
     // how long work lasts is only known of now
     note: hours ? '' : noteOf(product, lastsRead, model.limit?.kind),
@@ -113,6 +116,7 @@ export function productsTableOf(model: NowModel, clock: Clock): ProductsTable {
     key: '',
     name: 'Other work',
     project: null,
+    page: null,
     ...rowOf(model.other),
     note: '',
   }

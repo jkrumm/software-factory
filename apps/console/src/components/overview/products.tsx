@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import { planPage } from '@/lib/plan-page'
 import { MiniBars, type FocusScope } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
@@ -134,13 +134,20 @@ function Row({ row, table, scope, phone, plans, asked }: { row: ProductRow } & L
       <div
         data-testid="product-row"
         data-product={row.name}
+        // a press on its bars, above the link, is on the product too
+        data-thing-row=""
         className={cn(ROW, 'group/row', project && 'hover:bg-accent')}
       >
         {/* a product's name and its own line stop short of the chat control at the cell's right end */}
         <div className={cn(NAME, project && 'pr-14', 'pointer-coarse:pr-12', nameWidth(phone))}>
           {project ? (
             // the link is stretched over its row
-            <Link to="/projects/$name" params={{ name: project }} className="after:absolute after:inset-0">
+            <Link
+              {...(row.page
+                ? linkOptions({ to: '/products/$name', params: { name: row.page } })
+                : linkOptions({ to: '/projects/$name', params: { name: project } }))}
+              className="after:absolute after:inset-0"
+            >
               {row.name}
             </Link>
           ) : (

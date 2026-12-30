@@ -47,24 +47,20 @@ function asBodyPress(event: Event): ThingPress {
   }) as unknown as ThingPress
 }
 
-/** A rail row's menu, which holds its thing's acts already. A product's head has none of its own, so the press is ours. */
-const inRailMenu = (target: EventTarget | null): boolean =>
-  target instanceof Element &&
-  target.closest('[data-slot="shell-rail"] [data-context-trigger]') !== null &&
-  target.closest('[data-slot="shell-rail-list-head"]') === null
-
-/** The "..." beside a product's head, which the shell would fill with the ways to the page alone; else null. */
-const headMore = (target: EventTarget | null): { button: Element; head: Element } | null => {
+/** The "..." beside a rail row or head, which the shell would fill with the ways to the page alone; else null. */
+const railMore = (target: EventTarget | null): { button: Element; link: Element } | null => {
   const button = target instanceof Element ? target.closest('[data-slot="shell-rail"] button') : null
-  const head = button?.parentElement?.querySelector(':scope > [data-slot="shell-rail-list-head"]')
-  return button && head ? { button, head } : null
+  const link = button?.parentElement?.querySelector(':scope > a[data-slot^="shell-rail-list-"]')
+  return button && link ? { button, link } : null
 }
 
-/** What a press is on: the head's "..." stands for its head, whichever way it is pressed. */
-const pressed = (target: EventTarget | null) => headMore(target)?.head ?? target
+/** What a press is on: a rail "..." stands for its link, whichever way it is pressed. */
+const pressed = (target: EventTarget | null) => railMore(target)?.link ?? target
 
 /** Opening and copying stand under a rule, apart from what changes the thing. */
 const isWay = (act: Act) => act.id === 'open' || act.id === 'copy-link'
+
+const focusMenu = (line: Element | null) => line?.closest<HTMLElement>('[data-slot="menu-content"]')?.focus()
 
 function ThingMenu({ opened, close, run }: { opened: Opened; close: () => void; run: Run }) {
   const { name, acts, failed } = useThingActs(opened.ref)
@@ -92,7 +88,10 @@ function ThingMenu({ opened, close, run }: { opened: Opened; close: () => void; 
         }}
       >
         {acts === null ? (
-          <MenuItem disabled>{failed ? 'It could not be read' : 'Reading…'}</MenuItem>
+          // no line to focus yet: the menu takes it itself, so a key is not the page's
+          <MenuItem disabled ref={focusMenu}>
+            {failed ? 'It could not be read' : 'Reading…'}
+          </MenuItem>
         ) : (
           <>
             {/* what it does, then the ways to it: open, copy, and the rest under More */}
@@ -148,11 +147,9 @@ export function ActsHost({ children }: { children: ReactNode }) {
     }))
     // only a press on a thing is ours: any other keeps the browser's menu. It is taken on the way down, before a list's
     // or a table's own row menu, which would otherwise answer with nothing but the ways to the thing
-    // a rail row is the exception: its own menu already holds the thing's acts (`components/rail.tsx`); a product's
-    // head is not one, so its menu is this one, as at any other link to it
     const onThing = (handle: (press: ThingPress, event: Event) => void) => (event: Event) => {
       const on = pressed(event.target)
-      if (!thingOfElement(on) || inRailMenu(on)) return
+      if (!thingOfElement(on)) return
       handle(asBodyPress(event), event)
     }
     const unbind = bindContextTrigger(document.body, {
@@ -176,8 +173,8 @@ export function ActsHost({ children }: { children: ReactNode }) {
     taken.push([
       'click',
       (event) => {
-        const more = headMore(event.target)
-        const ref = more ? thingOfElement(more.head) : null
+        const more = railMore(event.target)
+        const ref = more ? thingOfElement(more.link) : null
         if (!more || !ref) return
         event.preventDefault()
         event.stopPropagation()

@@ -69,7 +69,7 @@
 @layer base {
   /* a long press on a change, chat or product opens its menu (`components/acts`), not the system's link callout */
   a[href^='/issues/'],
-  a[href^='/chats/']:not([href='/chats/talk']),
+  a[href^='/chats/'],
   a[href^='/products/'] {
     -webkit-touch-callout: none;
   }

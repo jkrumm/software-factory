@@ -76,6 +76,7 @@ export type ActId =
   | 'open-again'
   | 'continue'
   | 'new-chat'
+  | 'fresh-chat'
   | 'what-waits'
   | 'stop-work'
   | 'work-again'
@@ -325,8 +326,8 @@ export function chatActs(chat: ChatFacts): Act[] {
     ask: { label: title, value: `chat ${thread}`, read: 'thread show', args: [String(thread)] },
     installed: chat.installed,
   })
-  // the standing chat cannot be ended, named, joined or moved
-  if (chat.standing) return end
+  // the standing chat cannot be ended, named, joined or moved: a fresh one is what it offers first
+  if (chat.standing) return [pageWay('fresh-chat', 'New chat', { go: 'new-chat', product: '' }, { key: 'n' }), ...end]
   const pinned = chat.pinned
   const pin: Act = {
     id: pinned ? 'unpin' : 'pin',

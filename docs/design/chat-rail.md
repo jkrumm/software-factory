@@ -32,7 +32,7 @@ The ring is dotted where the chat has no plan; its arc is blue where the row's d
 - An ended chat's row has no cells and no model, as the drawing has none: it says what came out.
 - The words budget of `clear.md` (half of the page before) is not held here: the page lists every chat, where the old one listed the few in the rail and the ended ones.
 - `?new=true` and `?for=<product>` are the start: the box, and the three chats that go on.
-- A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; "Just talk" has none. Arrows move between rows.
+- A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; "Just talk" offers New chat first, and no End, Pin, Rename or Move. Arrows move between rows.
 - Phone: the other places as a grid on top, "New chat" at the head; a row drops product and model, so its line is not cut for them.
 
 The cells stand under the row's line and not in a column of their own: `RowList`'s chart slot is a box 20 px high and at most 96 px wide.

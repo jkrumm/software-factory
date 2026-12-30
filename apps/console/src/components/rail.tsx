@@ -6,9 +6,6 @@ import { navTarget } from 'basalt-ui/router'
 import type { RailBlock } from 'basalt-ui/shell'
 import { useEffect, useMemo, useState } from 'react'
 import { chatTime } from '@/lib/chat-rail'
-import { asActions } from '@/components/acts/as-actions'
-import { useActs } from '@/components/acts/context'
-import { chatActs } from '@/lib/acts'
 import { useKept } from '@/lib/held'
 import { chatOfPath } from '@/lib/iris'
 import { ALL_PRODUCTS } from '@/lib/path'
@@ -44,7 +41,6 @@ function useHeldInRail<T>(value: T): T {
 export function useProductRail(path: string, blind: boolean): RailBlock {
   const chats = useThreads()
   const threads = chats.data
-  const { run } = useActs()
   const read = useProductHeads()
   const products = read.data?.products
   // who works and what is broken come from the reads the Overview's row has, which the stream keeps: the heads are a
@@ -96,10 +92,6 @@ export function useProductRail(path: string, blind: boolean): RailBlock {
       fresh: chat.new,
       href: navTarget(linkOptions({ to: '/chats/$id', params: { id } })),
       current: chat.thread === current,
-      // the list every other link to a chat has: a row's own menu stands where the document's would
-      actions: asActions(chatActs({ ...chat, installed: false }), (act) =>
-        run(act, { kind: 'chat', thread: chat.thread }),
-      ),
     }
   }
   const more = (id: string, count: number, key: string | null) =>
