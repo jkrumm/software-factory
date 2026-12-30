@@ -384,6 +384,7 @@ describe('the brief', () => {
       'Marks Issue: make each clear detail within the look that exists; answer every mark with `factory mark reply`; defer a new page, screen or direction.',
     )
     expect(decide).toContain('An Errand or ask opens with the plain thing, names no rule, percentage or code name.')
+    expect(decide).toContain('a push repo takes them in the message: `git commit -F <file>`.')
     expect(find).toContain("its `not` and its plan's no-gos are out of scope")
     expect(find).toContain('Nothing beside the row')
     const sources = [
@@ -398,6 +399,7 @@ describe('the brief', () => {
     expect(at).toEqual([...at].sort((x, y) => x - y))
     expect(blocker).toContain('`factory errand raise`')
     expect(blocker).toContain('plan row')
+    expect(land).toContain('with `.timeout(5000)` (it backgrounds): end the turn, no Poll;')
     expect(land).toContain('opens the pull request itself')
     expect(land).toContain('push and open nothing before it')
     expect(land).toContain('ship only once its file ends `rc=0` and you have deployed.')
