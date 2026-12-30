@@ -1005,9 +1005,12 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
     expect((await title.boundingBox())?.height).toBeLessThan(30)
   }).toPass()
   await page.setViewportSize({ width: 1280, height: 800 })
-  await openLines()
+  // the wider window draws the talk again with its lines closed: open them until the new rows stand
+  await expect(async () => {
+    await openLines()
+    await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible({ timeout: 1_000 })
+  }).toPass()
   await expect(queued.getByRole('button')).toHaveCount(0)
-  await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible()
   await running.getByRole('button', { name: 'Stop' }).click()
   await expect(page.getByText('Not stopped').first()).toBeVisible()
   expect(asked).toEqual([JSON.stringify({ reason: 'stopped in the chat' })])
