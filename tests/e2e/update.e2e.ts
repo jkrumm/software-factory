@@ -185,6 +185,107 @@ test('words left in a closed verdict panel hold the reload, and are there when i
   }
 })
 
+test('a page nobody touches for 30 minutes loads the new build where it was, and not over words or a dialog', async ({
+  page,
+  consoleUrl,
+}, info) => {
+  info.setTimeout(patient(180_000))
+  const dir = await mkdtemp(join(tmpdir(), 'console-swap-'))
+  const site = await serveBuild(dir, consoleUrl)
+  try {
+    const { review } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
+    const before = await openUnderClock(page, site.url, `/artifacts/${review}`)
+    const document = page.locator('[data-scroll-restoration-id="artifact-document"]')
+    await expect(page.locator('main header h2').first()).toHaveText('Weather rollout')
+    const middle = await document.evaluate((element) => {
+      element.scrollTop = (element.scrollHeight - element.clientHeight) / 2
+      return element.scrollTop
+    })
+    expect(middle).toBeGreaterThan(300)
+    await page.evaluate(`navigator.serviceWorker.addEventListener('controllerchange', () => (window.__taken = true))`)
+    const after = await site.swap(before)
+    let minutes = 0
+    const minute = async () => {
+      minutes += 1
+      await page.clock.fastForward(60_000)
+      // the reads a minute starts come back before the next one, or the page counts its server as gone
+      await networkQuiet(page)
+    }
+    await expect
+      .poll(
+        async () => {
+          await minute()
+          return page.evaluate('window.__taken === true')
+        },
+        { timeout: patient(60_000), intervals: [500] },
+      )
+      .toBe(true)
+    for (let left = 29 - minutes; left > 0; left -= 1) await minute()
+    expect(await buildOf(page)).toBe(before)
+    for (let left = 31 - minutes; left > 0; left -= 1) await minute()
+    await expect.poll(() => buildOf(page), { timeout: patient(30_000) }).toBe(after)
+    await expect(page).toHaveURL(new RegExp(`/artifacts/${review}$`))
+    await expect.poll(async () => Math.abs((await document.evaluate((e) => e.scrollTop)) - middle)).toBeLessThan(28)
+
+    // the next build: words in a chat's box, then an open dialog, each hold it past the half hour
+    await page.goto(`${site.url}/chats?for=argo`)
+    const box = page.getByRole('textbox', { name: 'New chat' })
+    await box.fill('half a sentence')
+    await page.evaluate('window.__held = true')
+    await site.swap(after)
+    for (let left = 35; left > 0; left -= 1) await minute()
+    await expect(page.getByTestId('live-new-version')).toHaveCount(1)
+    expect(await page.evaluate('window.__held')).toBe(true)
+    await box.fill('')
+    await page.evaluate(`{
+      const dialog = document.createElement('dialog')
+      dialog.open = true
+      dialog.textContent = 'open'
+      document.body.append(dialog)
+    }`)
+    for (let left = 35; left > 0; left -= 1) await minute()
+    expect(await page.evaluate('window.__held')).toBe(true)
+  } finally {
+    await site.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a hand inside an HTML artifact keeps the page around it on its build', async ({ page, consoleUrl }, info) => {
+  info.setTimeout(patient(180_000))
+  const dir = await mkdtemp(join(tmpdir(), 'console-swap-'))
+  const site = await serveBuild(dir, consoleUrl)
+  try {
+    const { links } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
+    const before = await openUnderClock(page, site.url, `/artifacts/${links}`)
+    const heading = page.frameLocator('iframe[title="Artifact"]').getByRole('heading', { level: 1 })
+    await expect(heading).toBeVisible()
+    // registered after the app's own listener, so the app has heard the hand once this has
+    await page.evaluate(`window.addEventListener('message', (e) => {
+      if (e.data?.type === 'factory.input') window.__hand = true
+    })`)
+    await site.swap(before)
+    const minutes = async (count: number) => {
+      for (let left = count; left > 0; left -= 1) {
+        await page.clock.fastForward(60_000)
+        await networkQuiet(page)
+      }
+    }
+    await minutes(25)
+    await heading.click()
+    await expect.poll(() => page.evaluate('window.__hand === true')).toBe(true)
+    // past the half hour since the load, not since the hand
+    await minutes(15)
+    await expect(page.getByTestId('live-new-version')).toHaveCount(1)
+    expect(await buildOf(page)).toBe(before)
+    await minutes(17)
+    await expect.poll(() => buildOf(page), { timeout: patient(30_000) }).not.toBe(before)
+  } finally {
+    await site.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 // no service worker: it claims the page a moment after load, and `page.route` sees no request it answers
 test.describe('old data', () => {
   test.use({ serviceWorkers: 'block' })

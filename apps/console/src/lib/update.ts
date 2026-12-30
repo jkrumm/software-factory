@@ -2,7 +2,9 @@ import { useSyncExternalStore } from 'react'
 import { registerSW } from 'virtual:pwa-register'
 import { wordsHeld } from './drafts.ts'
 import { updatePhase, UPDATE_STUCK_MS, type UpdatePhase } from './freshness.ts'
-import { reloadNow, type ReloadMoment } from './policy.ts'
+import { LATE_TICK_MS, reloadNow, untouchedReload, type ReloadMoment } from './policy.ts'
+import { getFailingSince } from './restart.ts'
+import { anyShown } from './shortcuts.ts'
 import { keepScroll } from './scroll-keep.ts'
 
 /** One small request for `sw.js` a minute: a deploy reaches an open window within about a minute even when its stream never dropped. */
@@ -100,6 +102,72 @@ function askWaitingWorker(): void {
 const hasDraft = (): boolean =>
   wordsHeld() || [...document.querySelectorAll('textarea')].some((field) => field.value !== '')
 
+/** Fields that hold typed words besides a textarea; a checkbox or a range has a value of its own at rest. */
+const TEXT_INPUTS = ['text', 'search', 'email', 'url', 'tel', 'password', 'number']
+  .map((type) => `input[type="${type}"]`)
+  .concat('input:not([type])')
+  .join(', ')
+
+const hasWords = (): boolean =>
+  hasDraft() ||
+  [...document.querySelectorAll<HTMLInputElement>(TEXT_INPUTS)].some((field) => field.value !== '') ||
+  [...document.querySelectorAll('[contenteditable]:not([contenteditable="false"])')].some(
+    (field) => (field.textContent ?? '').trim() !== '',
+  )
+
+/** A panel, dialog or menu on screen: a reload would close it under whoever opened it. */
+const LAYERS = 'dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+/**
+ * The minute's tick: asks for a newer worker, and loads a waiting one under a page nobody has touched
+ * (`untouchedReload`). Scrolling is no input: an update reload keeps the place. A `pointermove` counts only when the
+ * pointer itself moved, since a browser sends one when the page moves under a still mouse.
+ */
+function watchUntouched(): void {
+  let lastInputAt = Date.now()
+  let lastTickAt = lastInputAt
+  let pointer: string | null = null
+  const touched = () => {
+    lastInputAt = Date.now()
+  }
+  const options = { capture: true, passive: true }
+  for (const type of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart']) {
+    window.addEventListener(type, touched, options)
+  }
+  window.addEventListener(
+    'pointermove',
+    (event) => {
+      const at = `${event.screenX},${event.screenY}`
+      if (pointer !== null && at !== pointer) touched()
+      pointer = at
+    },
+    options,
+  )
+  // an HTML artifact's frame has events of its own (`public/frame/frame.js`)
+  window.addEventListener('message', (event: MessageEvent<{ type?: unknown } | null>) => {
+    if (event.data?.type === 'factory.input') touched()
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') touched()
+  })
+  setInterval(() => {
+    const now = Date.now()
+    const sinceTickMs = now - lastTickAt
+    lastTickAt = now
+    if (sinceTickMs > LATE_TICK_MS) lastInputAt = now
+    const reload = untouchedReload({
+      waiting: reloadWaiting,
+      visible: document.visibilityState === 'visible',
+      online: navigator.onLine && getFailingSince() === null,
+      idleMs: now - lastInputAt,
+      sinceTickMs,
+      words: hasWords(),
+      layer: anyShown(LAYERS),
+    })
+    if (reload) reloadPage()
+    else checkForUpdate()
+  }, UPDATE_CHECK_MS)
+}
+
 function reloadAt(moment: ReloadMoment): boolean {
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
   if (!reloadNow(moment, { waiting: reloadWaiting, blocked, focused, hasDraft: hasDraft() })) return false
@@ -137,8 +205,9 @@ function activated(): void {
 /**
  * Registers the service worker and keeps a long-lived tab or installed app from running an old bundle against a newer
  * server. A new worker takes over by itself (`skipWaiting`, `clientsClaim` in `vite.config.ts`). It never blocks a screen:
- * the page loads the new bundle at the next navigation or when the tab is hidden (a quiet tab is someone reading, not an
- * idle one), and at once only for a screen that has nothing to show until it does; the reload keeps the reading position. A reload never eats what the owner is typing
+ * the page loads the new bundle at the next navigation, when the tab is hidden, or after 30 minutes without any input
+ * (`untouchedReload`), and at once only for a screen that has nothing to show until it does; the reload keeps the reading
+ * position. A reload never eats what the owner is typing
  * (`safeToReload`); while the new build waits for such a moment the rail says `updating`, and after `UPDATE_STUCK_MS`
  * it offers the button.
  */
@@ -178,5 +247,5 @@ export function startUpdates(): void {
     else reloadAt('hidden')
   })
   window.addEventListener('online', checkForUpdate)
-  setInterval(checkForUpdate, UPDATE_CHECK_MS)
+  watchUntouched()
 }

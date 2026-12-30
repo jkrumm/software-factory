@@ -50,7 +50,7 @@ test('an update reload while reading comes back at the same place', async ({ pag
   expect(await page.evaluate("sessionStorage.getItem('basalt:console-scroll-keep')")).toBeNull()
 })
 
-test('a quiet tab with a new bundle waiting is not reloaded', async ({ page }) => {
+test('a tab quiet for two minutes with a new bundle waiting is not reloaded', async ({ page }) => {
   await page.clock.install()
   await controlled(page, `/artifacts/${seeded().review}`)
   await expect(page.locator('main header h2').first()).toHaveText('Weather rollout')

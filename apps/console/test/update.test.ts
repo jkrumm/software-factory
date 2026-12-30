@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
 import { ApiError, awaitsUpdate, failureNote, parseShape, ShapeError } from '../src/lib/api.ts'
-import { reloadNow } from '../src/lib/policy.ts'
+import { reloadNow, untouchedReload } from '../src/lib/policy.ts'
 import { keepOf, keptFor, placeKept, type Box, type Kept, type Surface } from '../src/lib/scroll-keep.ts'
 
 const Model = z.strictObject({ id: z.string(), count: z.number() })
@@ -64,10 +64,35 @@ describe('when a new bundle loads', () => {
       expect(reloadNow(moment, { ...idle, blocked: true, hasDraft: true })).toBe(false)
     }
   })
+})
 
-  test('a quiet tab is someone reading: no moment of its own reloads a screen that has data', () => {
-    // the type has no `idle` moment, and the worker taking over reloads only a blocked screen
-    expect(reloadNow('activated', idle)).toBe(false)
+describe('a page nobody touches', () => {
+  const untouched = {
+    waiting: true,
+    visible: true,
+    online: true,
+    idleMs: 30 * 60_000,
+    sinceTickMs: 60_000,
+    words: false,
+    layer: false,
+  }
+
+  test('loads the waiting bundle after 30 minutes without input, not before', () => {
+    expect(untouchedReload({ ...untouched, idleMs: 29 * 60_000 })).toBe(false)
+    expect(untouchedReload(untouched)).toBe(true)
+  })
+
+  test('stays with words, an open layer, offline, hidden, nothing waiting or after the device slept', () => {
+    for (const held of [
+      { words: true },
+      { layer: true },
+      { online: false },
+      { visible: false },
+      { waiting: false },
+      { sinceTickMs: 3 * 60_000 },
+    ]) {
+      expect(untouchedReload({ ...untouched, ...held })).toBe(false)
+    }
   })
 })
 

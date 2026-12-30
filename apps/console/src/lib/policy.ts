@@ -68,7 +68,7 @@ export const safeToReload = (focused: FocusedElement | null, hasDraft: boolean):
 
 /**
  * When the page may load a new bundle: the worker just took over, the tab was hidden, the owner navigates, or a lazy chunk
- * of the old build is gone (`broken`). A quiet tab is no moment: someone reading sends no input for minutes.
+ * of the old build is gone (`broken`). A visible tab nobody touches has a rule of its own (`untouchedReload`).
  */
 export type ReloadMoment = 'activated' | 'hidden' | 'navigation' | 'broken'
 
@@ -81,6 +81,32 @@ export const reloadNow = (
   moment: ReloadMoment,
   state: { waiting: boolean; blocked: boolean; focused: FocusedElement | null; hasDraft: boolean },
 ): boolean => state.waiting && safeToReload(state.focused, state.hasDraft) && (moment !== 'activated' || state.blocked)
+
+/** A visible tab with no input for this long is one nobody reads. */
+const UNTOUCHED_MS = 30 * 60_000
+/** A tick this late means the device slept: whoever woke it is about to read. */
+export const LATE_TICK_MS = 2 * 60_000
+
+/**
+ * Whether a visible page nobody touches loads the waiting bundle: it was open and awake the whole time, the server
+ * answers, and there is nothing a reload would take away (typed words, or an open panel or menu).
+ */
+export const untouchedReload = (state: {
+  waiting: boolean
+  visible: boolean
+  online: boolean
+  idleMs: number
+  sinceTickMs: number
+  words: boolean
+  layer: boolean
+}): boolean =>
+  state.waiting &&
+  state.visible &&
+  state.online &&
+  state.idleMs >= UNTOUCHED_MS &&
+  state.sinceTickMs <= LATE_TICK_MS &&
+  !state.words &&
+  !state.layer
 
 /** What a stream frame says about a change; only the fields that decide which queries it can alter. */
 export interface Change {
