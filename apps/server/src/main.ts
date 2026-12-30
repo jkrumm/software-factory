@@ -1071,6 +1071,7 @@ async function serve(booted: Booted): Promise<void> {
     planning: planning.planning,
     marks: marksVerbs({ ...writes, hears: leads.hears, fromChat: send.fromChat }),
     threads: conversations,
+    consoleUrl: checkpointSettings.line.consoleUrl,
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
     queueNext: queueNext(writes),
     words: words({

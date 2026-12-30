@@ -24,14 +24,22 @@ export interface Word {
   /** `3` or `3-5`, as cut */
   sentences: string
   text: string
+  /** what a chat stores: the transcript as it is for the whole memo, else the cut with its quoted lines marked */
+  passage: string
+  /** sentences of the memo left out before and after; both 0: the whole memo */
+  before: number
+  after: number
   conversation: string | null
 }
+
+/** What the factory keeps of a word on a write. */
+export type RecordedWord = Pick<Word, 'memo' | 'sentences' | 'text' | 'conversation'>
 
 export interface HermesWrite {
   at: Date
   route: string
   target: string
-  word: Word | null
+  word: RecordedWord | null
 }
 
 export interface WordStore {

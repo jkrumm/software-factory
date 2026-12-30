@@ -8,6 +8,7 @@ import {
   type ThreadAbout,
   type ThreadOption,
   type ThreadPoints,
+  type ThreadVia,
   type ThreadState,
   THREAD_ABOUT_MAX,
   THREAD_OPTIONS_MAX,
@@ -89,6 +90,8 @@ export interface ThreadMessage {
   plan: string | null
   author: ThreadAuthor
   kind: ThreadKind
+  /** how a message of Hermes came in; null for every other message */
+  via: ThreadVia | null
   to: number | null
   text: string
   options: ThreadOption[] | null
@@ -471,6 +474,8 @@ export interface NewThreadMessage {
   kind: ThreadKind
   to: number | null
   text: string
+  /** how a message of Hermes came in */
+  via?: ThreadVia
   /** the closing text it was read from */
   sourceSha?: string
   options?: ThreadOption[]
@@ -680,6 +685,8 @@ export interface ThreadStore {
   writerOf(artifact: string): Promise<number | null>
   /** the chat that holds the plan (`<project>/<plan>`) now */
   holderOf(plan: string): Promise<number | null>
+  /** the chat of the newest message posted into this conversation of Iris's; null: none */
+  chatOfConversation(conversation: string): Promise<number | null>
   /** the sha256 of every picture a message of any chat names */
   namedFiles(): Promise<string[]>
   /** the message with this id and those whose id continues it after a colon, oldest first */

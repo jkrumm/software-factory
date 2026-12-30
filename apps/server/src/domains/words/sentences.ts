@@ -92,6 +92,17 @@ export interface Cut {
   text: string
 }
 
+/** The sentences `from`..`to` as a message holds them: his run together, each quoted one on its own "> " line. */
+export function passageOf(sentences: readonly Sentence[], { from, to }: SentenceRange): string {
+  const lines: { quoted: boolean; text: string }[] = []
+  for (const { quoted, text } of sentences.slice(from - 1, to)) {
+    const last = lines.at(-1)
+    if (last && !quoted && !last.quoted) last.text += ` ${text}`
+    else lines.push({ quoted, text: quoted ? `> ${text}` : text })
+  }
+  return lines.map((line) => line.text).join('\n')
+}
+
 /** The cut of a range, the whole memo without one; null for a range that is not inside the memo. */
 export function cutSentences(sentences: readonly Sentence[], range: SentenceRange | null): Cut | null {
   const total = sentences.length

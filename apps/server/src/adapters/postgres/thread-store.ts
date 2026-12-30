@@ -13,6 +13,7 @@ import {
   ThreadAbout,
   ThreadOption,
   ThreadPoints,
+  ThreadVia,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
@@ -78,6 +79,7 @@ const Row = z.object({
   plan: z.string().nullable(),
   author: z.enum(THREAD_AUTHORS),
   kind: z.enum(THREAD_KINDS),
+  via: ThreadVia.nullable(),
   to_n: z.coerce.number().int().nullable(),
   text: z.string(),
   options: z.array(ThreadOption).nullable(),
@@ -106,6 +108,7 @@ function messageOf(raw: unknown): ThreadMessage {
     plan: row.plan,
     author: row.author,
     kind: row.kind,
+    via: row.via,
     to: row.to_n,
     text: row.text,
     options: row.options,
@@ -627,9 +630,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const made = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, files, about, points, card, stored_at, answered_at,
+            (id, thread, plan, author, kind, to_n, text, options, via, files, about, points, card, stored_at, answered_at,
              from_thread, from_n)
           VALUES (${id}, ${into}, ${of.plan}, ${of.author}, ${of.kind}, NULL, ${of.text}, ${of.options}::jsonb,
+            ${of.via}::jsonb,
             ${of.files.length ? of.files : null}::jsonb, ${of.about.length ? of.about : null}::jsonb,
             ${of.points}::jsonb, ${of.card}, ${at}, ${answeredAt}, ${of.thread}, ${of.n})
           ON CONFLICT DO NOTHING
@@ -926,6 +930,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return one(await tx`${select()} WHERE t.thread = ${thread}`)
     },
 
+    async chatOfConversation(conversation) {
+      const rows: unknown[] = await tx`
+        SELECT m.thread FROM factory.thread_outbox o JOIN factory.thread_messages m ON m.n = o.message
+        WHERE o.conversation_id = ${conversation}
+        ORDER BY o.settled_at DESC, o.message DESC LIMIT 1`
+      return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread
+    },
+
     async madeBy(madeId) {
       return one(await tx`${select()} WHERE t.made_id = ${madeId}`)
     },
@@ -1028,9 +1040,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const added = first(
         await tx`
           INSERT INTO factory.thread_messages
-            (id, thread, plan, author, kind, to_n, text, options, answers_n, files, about, points, card, source_sha, trace,
-             stored_at)
+            (id, thread, plan, author, kind, to_n, text, options, via, answers_n, files, about, points, card, source_sha,
+             trace, stored_at)
           VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.options ?? null}::jsonb,
+            ${m.via ?? null}::jsonb,
             ${m.answers ?? null}, ${m.files?.length ? m.files : null}::jsonb,
             ${m.about?.length ? m.about : null}::jsonb, ${m.points ?? null}::jsonb, ${m.card ?? null}, ${m.sourceSha ?? null},
             ${m.trace ?? null}::jsonb, ${m.at})

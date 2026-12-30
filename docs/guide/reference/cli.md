@@ -460,7 +460,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread split <thread>` | a new chat that begins with message n and a copy of the notes |
 | `factory thread stop <thread>` | Stop: end the turn of the chat's agent; its open messages wait until he goes on |
 | `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
-| `factory thread tell` | put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); the same --id again is one message |
+| `factory thread tell` | put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); Hermes naming his spoken memo may leave out --text, --id and --to; the same --id again is one message |
 | `factory thread tiers` | the tiers and efforts a chat may be set to, the factory's own marked, and why one cannot be served now |
 | `factory thread undo <thread>` | within the hour: put a joined chat back, or a split one back where it came from |
 | `factory thread unpin <thread>` | take a chat off the pinned ones |

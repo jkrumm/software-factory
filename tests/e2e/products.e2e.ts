@@ -187,7 +187,9 @@ test('a stopped repo lets its work go on as a sentence into its chat', async ({ 
   const said: { to: unknown; text: string }[] = []
   await page.route(/\/v1\/threads\/say$/, async (route) => {
     said.push(route.request().postDataJSON() as { to: unknown; text: string })
-    await route.fulfill({ json: { thread: 1, title: 'Argo', n: 1, id: 'x' } })
+    await route.fulfill({
+      json: { thread: 1, title: 'Argo', n: 1, id: 'x', opened: false, sentence: 'Put into chat 1.' },
+    })
   })
   await page.goto(`/products/${PROJECT}`)
   await settle(page)

@@ -1,4 +1,4 @@
-import { THREAD_AUTHORS, THREAD_KINDS, ThreadOption } from '@software-factory/contract'
+import { THREAD_AUTHORS, THREAD_KINDS, ThreadOption, ThreadVia } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { OutboxMessage, OutboxStore } from '../../domains/threads/outbox.ts'
@@ -17,6 +17,7 @@ const MessageRow = z.object({
   to_n: N.nullable(),
   text: z.string(),
   options: z.array(ThreadOption).nullable(),
+  via: ThreadVia.nullable(),
   held_why: z.string().nullable(),
 })
 const UndecidedRow = MessageRow.extend({ stuck: z.boolean(), title: z.string(), read_n: N, last_his: N.nullable() })
@@ -31,6 +32,7 @@ const messageOf = (row: z.infer<typeof MessageRow>): OutboxMessage => ({
   to: row.to_n,
   text: row.text,
   options: row.options,
+  via: row.via,
   heldWhy: row.held_why,
 })
 
@@ -64,7 +66,7 @@ export function postgresOutboxStore(tx: SQL): OutboxStore {
     async undecided({ since, until }) {
       const his = tx([...ASKED_KINDS])
       const rows: unknown[] = await tx`
-        SELECT m.n, m.id, m.thread, m.from_thread, m.author, m.kind, m.to_n, m.text, m.options, m.held_why,
+        SELECT m.n, m.id, m.thread, m.from_thread, m.author, m.kind, m.to_n, m.text, m.options, m.via, m.held_why,
           m.kind IN ${his} AS stuck, t.read_n,
           COALESCE(t.title, (
             SELECT ${unnamedTitle(tx, tx`f.text`)}
@@ -86,7 +88,7 @@ export function postgresOutboxStore(tx: SQL): OutboxStore {
     async messages(ns) {
       if (ns.length === 0) return []
       const rows: unknown[] = await tx`
-        SELECT n, id, thread, from_thread, author, kind, to_n, text, options, held_why
+        SELECT n, id, thread, from_thread, author, kind, to_n, text, options, via, held_why
         FROM factory.thread_messages WHERE n IN ${tx([...ns])}`
       return rows.map((raw) => messageOf(MessageRow.parse(raw)))
     },

@@ -5373,7 +5373,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'effort', flag: 'effort', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'console'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: ThreadNewBody,
     responses: {
       200: ThreadView,
@@ -5404,7 +5404,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'plans', flag: 'plans', kind: 'string', repeatable: true, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'hermes'],
     bodySchema: ThreadOpenBody,
     responses: {
       200: ThreadView,
@@ -5435,7 +5435,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'thread', flag: 'thread', kind: 'integer', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'hermes'],
     bodySchema: ThreadProbeBody,
     responses: {
       200: ThreadProbeView,
@@ -5454,19 +5454,20 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/threads/say',
     summary:
-      'put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); the same --id again is one message',
+      'put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); Hermes naming his spoken memo may leave out --text, --id and --to; the same --id again is one message',
     pathParams: [],
     queryParams: [],
     body: true,
     queryFlags: [],
     bodyFields: [
-      { name: 'to', flag: 'to', kind: 'json', repeatable: false, required: true, untyped: false },
-      { name: 'text', flag: 'text', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'to', flag: 'to', kind: 'json', repeatable: false, required: false, untyped: false },
+      { name: 'text', flag: 'text', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'about', flag: 'about', kind: 'string', repeatable: false, required: false, untyped: false },
-      { name: 'id', flag: 'id', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'id', flag: 'id', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'note', flag: 'note', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'console'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: ThreadOwnerSayBody,
     responses: {
       200: ThreadOwnerSaidView,
@@ -5491,7 +5492,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'id', flag: 'id', kind: 'string', repeatable: false, required: true, untyped: false }],
     args: [],
-    callers: ['owner', 'orchestrator', 'console'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: ThreadUnsayBody,
     responses: {
       200: ThreadUnsaidView,
@@ -5579,7 +5580,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'yours', flag: 'yours', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadEndBody,
     responses: {
       200: ThreadEndedView,
@@ -5604,7 +5605,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'into', flag: 'into', kind: 'integer', repeatable: false, required: true, untyped: false }],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadJoinBody,
     responses: {
       200: ThreadJoinedView,
@@ -5637,7 +5638,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'message', flag: 'message', kind: 'integer', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes'],
     bodySchema: ThreadLandedBody,
     responses: {
       200: ThreadLandedView,
@@ -5670,7 +5671,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'points', flag: 'points', kind: 'json', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'console'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     bodySchema: ThreadSendBody,
     responses: {
       200: ThreadMessageView,
@@ -5700,7 +5701,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'newProduct', flag: 'new-product', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadMoveBody,
     responses: {
       200: ThreadMovedView,
@@ -5725,7 +5726,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'title', flag: 'title', kind: 'string', repeatable: false, required: true, untyped: false }],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadNameBody,
     responses: {
       200: ThreadNamedView,
@@ -5777,7 +5778,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'base', flag: 'base', kind: 'integer', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadNotesBody,
     responses: {
       200: ThreadNotesView,
@@ -5806,7 +5807,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'new', flag: 'new', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadPassBody,
     responses: {
       200: ThreadPassedView,
@@ -5831,7 +5832,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'console'],
+    callers: ['owner', 'hermes', 'console'],
     responses: {
       200: ThreadMarkView,
       401: ErrorBody,
@@ -5855,7 +5856,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'hermes'],
     responses: {
       200: ThreadProbeEndedView,
       401: ErrorBody,
@@ -5883,7 +5884,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'default', flag: 'default', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'hermes'],
     bodySchema: ThreadSeatBody,
     responses: {
       200: ThreadSeatSetView,
@@ -5908,7 +5909,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'agent'],
+    callers: ['owner', 'orchestrator', 'agent', 'hermes'],
     responses: {
       200: ThreadStopView,
       401: ErrorBody,
@@ -5932,7 +5933,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [{ name: 'n', flag: 'n', kind: 'integer', repeatable: false, required: true, untyped: false }],
     args: [],
-    callers: ['owner', 'console'],
+    callers: ['owner', 'hermes', 'console'],
     bodySchema: ThreadReadBody,
     responses: {
       200: ThreadMarkView,
@@ -5957,7 +5958,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     responses: {
       200: ThreadReopenedView,
       401: ErrorBody,
@@ -5981,7 +5982,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'console'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     responses: {
       200: ThreadRetryView,
       401: ErrorBody,
@@ -6012,7 +6013,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'off', flag: 'off', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadRhythmBody,
     responses: {
       200: ThreadRhythmView,
@@ -6042,7 +6043,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'options', flag: 'options', kind: 'json', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes'],
     bodySchema: ThreadSayBody,
     responses: {
       200: ThreadSaidView,
@@ -6071,7 +6072,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'default', flag: 'default', kind: 'boolean', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadSeatBody,
     responses: {
       200: ThreadSeatSetView,
@@ -6100,7 +6101,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'title', flag: 'title', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes'],
     bodySchema: ThreadPutBody,
     responses: {
       200: ThreadPutView,
@@ -6131,7 +6132,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'newProduct', flag: 'new-product', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     bodySchema: ThreadSplitBody,
     responses: {
       200: ThreadSplitView,
@@ -6156,7 +6157,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'console'],
+    callers: ['owner', 'orchestrator', 'hermes', 'console'],
     responses: {
       200: ThreadStopView,
       401: ErrorBody,
@@ -6204,7 +6205,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'orchestrator', 'thread', 'console'],
+    callers: ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
     responses: {
       200: ThreadUndoView,
       401: ErrorBody,
@@ -6228,7 +6229,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [],
     args: [],
-    callers: ['owner', 'console'],
+    callers: ['owner', 'hermes', 'console'],
     responses: {
       200: ThreadMarkView,
       401: ErrorBody,

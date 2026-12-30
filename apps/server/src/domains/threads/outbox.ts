@@ -1,4 +1,4 @@
-import type { ThreadAuthor, ThreadKind, ThreadOption } from '@software-factory/contract'
+import type { ThreadAuthor, ThreadKind, ThreadOption, ThreadVia } from '@software-factory/contract'
 import { nextMorning } from '../../kernel/clock.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import { ORDER_IDS } from './orders.ts'
@@ -29,6 +29,7 @@ export interface OutboxMessage {
   to: number | null
   text: string
   options: ThreadOption[] | null
+  via: ThreadVia | null
   heldWhy: string | null
 }
 
@@ -122,9 +123,15 @@ export interface PostPort {
 /** What an id of Iris's can look like; the ids the server and the Console's marks make hold a colon. */
 const MEMO_ID = /^[\w-]{1,64}$/
 
-/** The memo a message of his came from, if Iris knows it: the app sends a transcript under its memo's id. */
-const memoOf = (message: Pick<OutboxMessage, 'author' | 'kind' | 'id'>): string | null =>
-  message.author === 'owner' && message.kind === 'message' && MEMO_ID.test(message.id) ? message.id : null
+/**
+ * The memo a message of his came from: the one Hermes passed it on from, else its id (the app sends a transcript under its
+ * memo's id). Iris is asked whether it knows it.
+ */
+const memoOf = (message: Pick<OutboxMessage, 'author' | 'kind' | 'id' | 'via'>): string | null => {
+  if (message.author !== 'owner' || message.kind !== 'message') return null
+  const memo = message.via?.memo ?? message.id
+  return MEMO_ID.test(memo) ? memo : null
+}
 
 const numberIn = (match: RegExpExecArray | null): number | null => (match ? Number(match[1]) : null)
 /** The message a copy in another chat stands for. */

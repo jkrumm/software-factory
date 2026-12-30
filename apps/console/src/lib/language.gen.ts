@@ -156,7 +156,7 @@ export const LANGUAGE = {
   'merge window':
     "One turn to land: a repo's pull requests land one at a time, so a lead waits for its turn, merges in it and gives it back. A turn that ends without a merge merged nothing, and the lead takes another",
   message:
-    'One entry of a chat: a message, answer, question, news, marks or a comment on a document. Its author says by which way it came: owner (one of his devices through the Console), host (any call to the API), thread (the agent), factory or probe; only owner is his word. A message to the agent is received, reading (taken) or answered, derived from its times; it has one answer',
+    'One entry of a chat: a message, answer, question, news, marks or a comment on a document. Its author says by which way it came: owner (one of his devices through the Console, or his memo passed on by Hermes), host (any other call to the API), thread (the agent), factory or probe; only owner is his word. A message to the agent is received, reading (taken) or answered, derived from its times; it has one answer',
   needs:
     "What waits on the owner right now: Reports that ask for his comments, open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. counts.yours counts them and age takes none off; the Console's rail and phone bar show the matters of read yours instead: Errands for one thing are one there, and open chat questions and quarantined signals count too. The read holds one more group beside them, never in that count: intake",
   'not measured':
