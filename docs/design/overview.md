@@ -46,8 +46,9 @@ min. Running the measurement". Elsewhere one stay is one
 visit: "Long at Checking: 41 min, usually 6 min". At every station it is quiet while something moves (a running command,
 check, merge wait or deploy, background work its last turn left, a turn or sentence of its agent); with none of that for
 as long again, it is stuck: it turns loud (amber mark, meter, at building "nothing from its agent for 50 min") and comes
-first. Its words stay those of a long stay, and the head never leads with it. The change's panel says the same words (`lib/change-entry.ts`). Flow says one form
-at every station, "usually N min" under its name, where at building N is the nine-in-ten figure (`docs/design/flow.md`).
+first. Its words stay those of a long stay, and the head never leads with it. The change's panel says the same words at
+building; at another station a stuck change reads the station and the time there (`lib/change-entry.ts`). Flow says one
+form at every station, "usually N min" under its name, where at building N is the nine-in-ten figure (`docs/design/flow.md`).
 
 **Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot
 use now (the owner's rule, and the heading's too): a monitor that cannot reach a product, a machine away, GitHub
