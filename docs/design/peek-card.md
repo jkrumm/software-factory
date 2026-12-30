@@ -23,7 +23,7 @@ bar. The entry is `components/peek/change-entry.tsx` (the model in `lib/change-e
 
 ## Open beside a chat
 
-Act "beside" (key B): the chat that ordered the change, else the standing chat, with the panel docked next to it and the
+Act "beside" (key B): the chat that ordered the change, else a talk, with the panel docked next to it and the
 chat readable and writable. Grey with "No chat to stand beside" where neither exists.
 
 ## Not here

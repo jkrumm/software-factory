@@ -355,33 +355,14 @@ describe('the model of a chat, over HTTP', () => {
 })
 
 describe('talks', () => {
+  /** The talk that once was the only one, as the database still holds it. */
   const standing = async () => {
-    await chats.stand()
+    await db.sql`INSERT INTO factory.threads (made_id, title, products, made_at, standing)
+      VALUES ('thread:talk', 'Just talk', ARRAY[]::text[], ${T0}, true) ON CONFLICT DO NOTHING`
     const found = ThreadsView.parse(await (await call('owner', '')).json()).threads.find((chat) => chat.standing)
     if (!found) throw new Error('no standing chat')
     return found
   }
-
-  test('is made once over two starts, stands first, and is absent with no product listed', async () => {
-    await chatsOf([]).stand()
-    expect(await db.sql`SELECT thread FROM factory.threads`).toEqual([])
-    await chatsOf(['iris']).stand()
-    await begin({ id: 'a', product: 'iris' })
-    await chatsOf(['iris']).stand()
-    const list = ThreadsView.parse(await (await call('owner', '')).json()).threads
-    expect(list.map((chat) => [chat.title, chat.product, chat.standing, chat.shown])).toEqual([
-      ['Just talk', null, true, true],
-      // the other one was written on this host, so nothing puts it in the rail
-      ['hello', 'iris', false, false],
-    ])
-    app = appOf(chatsOf([]))
-    expect(ThreadsView.parse(await (await call('owner', '')).json()).threads).toEqual([])
-  })
-
-  test('a listed product that has no project makes none', async () => {
-    await chatsOf(['nobody']).stand()
-    expect(await db.sql`SELECT thread FROM factory.threads`).toEqual([])
-  })
 
   test('a second chat without a product has the seat of a talk, one over several products has not', async () => {
     const first = await standing()
@@ -428,19 +409,38 @@ describe('talks', () => {
     ).toEqual([{ ended_at: null, said: 0 }])
   })
 
-  test('a split takes the product and leaves its line; the notes have no headings', async () => {
+  test('a split copies what was said up to the answer and leaves the talk as it was', async () => {
     const { thread } = await standing()
-    const sent = ThreadMessageView.parse(await (await send(thread, { id: 'c', text: 'the walk' })).json())
+    const said = async (id: string, text: string) =>
+      ThreadMessageView.parse(await (await send(thread, { id, text })).json())
+    const first = await said('c', 'the walk')
+    expect((await chats.answer(thread, { to: first.n, text: 'On the hill.' })).ok).toBe(true)
+    const second = await said('d', 'and then?')
+    expect((await chats.answer(thread, { to: second.n, text: 'Home again.' })).ok).toBe(true)
+    await said('e', 'later words')
     expect((await chats.writeNotes(thread, { text: 'He likes evenings.', author: 'thread' })).ok).toBe(true)
-    const notes = await chats.notes(thread, { agent: false })
-    expect(notes.ok && notes.value.text).toBe('He likes evenings.')
-    const done = await call('owner', `/${thread}/split`, { n: sent.n, id: 'split-1', product: 'iris' })
+    const done = await call('owner', `/${thread}/split`, { n: second.n, id: 'split-1' })
     const made = ((await done.json()) as { thread: number }).thread
-    const split = await chats.read(made, {})
-    expect(split.ok && split.value.thread).toMatchObject({ product: 'iris', products: ['iris'], standing: false })
+    const split = ThreadView.parse(await (await call('owner', `/${made}`)).json())
+    expect(split.messages.map((m) => m.text)).toEqual(['the walk', 'On the hill.', 'and then?', 'Home again.'])
+    expect(split).toMatchObject({ product: null, products: [], standing: false })
+    expect(split.messages[1]?.to).toBe(split.messages[0]?.n)
     const talk = ThreadView.parse(await (await call('owner', `/${thread}`)).json())
-    expect(talk.messages[0]?.passed).toMatchObject({ thread: made })
-    expect(talk.products).toEqual([])
+    expect(talk.messages).toHaveLength(5)
+    expect(talk.messages.every((m) => m.passed === null || m.passed === undefined)).toBe(true)
+    // the same message begins another talk too
+    const again = await call('owner', `/${thread}/split`, { n: second.n, id: 'split-2' })
+    expect(again.status).toBe(200)
+  })
+
+  test('a chat that holds a plan neither joins a talk nor moves to Just talk', async () => {
+    const { thread } = await standing()
+    const chat = (await begun({ id: 'planned', product: 'iris' })).thread
+    await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${chat}, 'iris', 'walk', ${T0})`
+    const why = `chat ${chat} holds a plan, and a talk holds none`
+    expect(await error(await call('owner', `/${chat}/join`, { into: thread }))).toBe(why)
+    expect(await error(await call('owner', `/${chat}/move`, { product: null }))).toBe(why)
+    expect((await read(chat)).endedAt).toBeNull()
   })
 
   test('holds no plan its agent landed', async () => {
@@ -895,14 +895,6 @@ describe('FACTORY_THREADS=all', () => {
     await wired.check()
     // what is off under `all` is meant to be: no line
     expect(logged).toEqual([])
-  })
-
-  test('the standing chat is made under all, with an exception too', async () => {
-    for (const listed of [['all'], ['all', '-iris']]) {
-      await db.sql`DELETE FROM factory.threads`
-      expect(await everything(listed).stand()).toMatchObject({ ok: true })
-      expect([...(await db.sql`SELECT title FROM factory.threads WHERE standing`)]).toEqual([{ title: 'Just talk' }])
-    }
   })
 
   test('an exception is left out, and no chat is begun for it or for a work repo', async () => {

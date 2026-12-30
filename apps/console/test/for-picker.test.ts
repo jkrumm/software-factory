@@ -25,7 +25,13 @@ describe('the "For" list', () => {
   test('used last, then the groups in the order the products came', () => {
     const used = usedLast(['alpha', 'gone', 'c'], on)
     expect(used.map((one) => one.product)).toEqual(['alpha', 'c'])
-    expect(forGroups(on, used, '').map((group) => group.label)).toEqual(['Used last', 'Tooling', 'Apps', 'New product'])
+    expect(forGroups(on, used, '').map((group) => group.label)).toEqual([
+      '',
+      'Used last',
+      'Tooling',
+      'Apps',
+      'New product',
+    ])
   })
 
   test('a search matches a name or a repo and lists each product once', () => {
@@ -57,11 +63,11 @@ describe('the "For" list', () => {
     expect(stateOf('B', row(1, 1))).toBeNull()
   })
 
-  test('the button says one name, two and more, or several', () => {
+  test('the button says one name, two and more, or "Just talk"', () => {
     expect(forWords(['alpha'], on)).toBe('ALPHA')
     expect(forWords(['alpha', 'x'], on)).toBe('ALPHA, x')
     expect(forWords(['alpha', 'x', 'y', 'z'], on)).toBe('ALPHA, x and 2 more')
-    expect(forWords([], on)).toBe('Several products')
+    expect(forWords([], on)).toBe('Just talk')
   })
 
   test('the product of a repo he came from', () => {

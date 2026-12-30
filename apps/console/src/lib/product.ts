@@ -135,12 +135,12 @@ export function chatTargetOf(on: ThreadsView['on'], key: string): { slug: string
   return { slug: key, on: on.some((one) => one.product === key) }
 }
 
-/** A product's chats in the read's order: the open ones, and the ended ones. The standing chat is in neither. */
+/** A product's chats in the read's order: the open ones, and the ended ones. */
 export function productChats(
   threads: readonly ThreadListItemView[],
   slug: string,
 ): { open: ThreadListItemView[]; ended: ThreadListItemView[] } {
-  const mine = threads.filter((chat) => !chat.standing && chat.product === slug)
+  const mine = threads.filter((chat) => chat.product === slug)
   return { open: mine.filter((chat) => chat.state !== 'ended'), ended: mine.filter((chat) => chat.state === 'ended') }
 }
 

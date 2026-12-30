@@ -1,5 +1,5 @@
 import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
-import { CircleIcon, CoffeeIcon } from '@phosphor-icons/react'
+import { CircleIcon } from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { RowList, type RowListGroup, type RowListItem } from 'basalt-ui/cards'
@@ -29,7 +29,6 @@ const DOTS = {
 function signOf(chat: ThreadListItemView): RowListItem['sign'] {
   const dot = dotOf(chat)
   if (dot !== null) return DOTS[dot]
-  if (chat.standing) return { icon: CoffeeIcon, label: 'Just talk' }
   return chat.state === 'waits' ? { icon: Ring, label: 'waits' } : undefined
 }
 
@@ -48,23 +47,31 @@ function Cells({ held }: { held: NonNullable<ReturnType<typeof rowPlan>> }): Rea
   )
 }
 
-/** `narrow`: a phone's row is one line, its title, its time and its "...": no plan squares, as the rail draws none. */
-function rowOf(chat: ThreadListItemView, on: ThreadsView['on'], now: Date, narrow: boolean): RowListItem {
+/**
+ * `narrow`: a phone's row is one line, its title, its time and its "...": no plan squares, as the rail draws none.
+ * `talks`: a talk has no product, seat or plan to say: title, one line, time.
+ */
+function rowOf(
+  chat: ThreadListItemView,
+  on: ThreadsView['on'],
+  now: Date,
+  { narrow, talks }: { narrow: boolean; talks: boolean },
+): RowListItem {
   const ended = chat.state === 'ended'
   const sign = signOf(chat)
   const dot = dotOf(chat)
-  const product = productOfChat(chat, on)
-  const plan = ended ? null : rowPlan(chat.plans)
+  const short = narrow || talks
+  const plan = ended || short ? null : rowPlan(chat.plans)
   return {
     key: String(chat.thread),
     label: chat.title,
     ...(narrow ? {} : { detail: chat.sentence }),
     ...(sign ? { sign } : {}),
-    ...(product === '' || narrow ? {} : { place: product }),
-    ...(ended || narrow ? {} : { seat: (chat.seat.now ?? chat.seat.next).name }),
+    ...(short ? {} : { place: productOfChat(chat, on) }),
+    ...(ended || short ? {} : { seat: (chat.seat.now ?? chat.seat.next).name }),
     value: chatTime(chat, now),
-    href: navTarget(linkOptions({ to: '/chats/$id', params: { id: chat.standing ? 'talk' : String(chat.thread) } })),
-    ...(plan && !narrow ? { below: <Cells held={plan} /> } : {}),
+    href: navTarget(linkOptions({ to: '/chats/$id', params: { id: String(chat.thread) } })),
+    ...(plan ? { below: <Cells held={plan} /> } : {}),
     data: { 'data-chat': String(chat.thread), ...(dot ? { 'data-dot': dot } : {}) },
   }
 }
@@ -77,10 +84,13 @@ export function ChatsList({
   groups,
   on,
   all = false,
+  talks = false,
 }: {
   groups: readonly ChatGroup[]
   on: ThreadsView['on']
   all?: boolean
+  /** the page of "Just talk": one-line rows, and every talk stands */
+  talks?: boolean
 }) {
   const [under, setUnder] = useState(false)
   const [opened, setOpened] = useState(false)
@@ -88,10 +98,6 @@ export function ChatsList({
   const acts = useActs()
   const now = new Date(useNow(MINUTE_MS))
   const narrow = useSizeClass() === 'compact'
-  const standing = groups
-    .flatMap((group) => group.chats)
-    .find((chat) => chat.standing)
-    ?.thread.toString()
   const ended = held.find((group) => group.key === 'ended')?.chats.length ?? 0
   const rest = all || opened ? 0 : Math.max(ended - ENDED_AT_REST, 0)
   const rows = held.map((group): RowListGroup => {
@@ -101,21 +107,18 @@ export function ChatsList({
       label: group.label,
       count: group.chats.length,
       fold: 'none',
-      items: chats.map((chat) => rowOf(chat, on, now, narrow)),
+      items: chats.map((chat) => rowOf(chat, on, now, { narrow, talks })),
     }
   })
-  // every row but the standing chat's has its "...": the press is taken by the one menu of all chats
-  // (`components/acts/host.tsx`), which finds the chat by the row's link
-  const moreOf = (item: RowListItem) =>
-    item.key === standing
-      ? []
-      : [
-          {
-            id: 'acts',
-            label: 'What you can do',
-            run: () => acts.open({ kind: 'chat', thread: Number(item.key) }, { x: 0, y: 0 }),
-          },
-        ]
+  // every row has its "...": the press is taken by the one menu of all chats (`components/acts/host.tsx`), which finds
+  // the chat by the row's link
+  const moreOf = (item: RowListItem) => [
+    {
+      id: 'acts',
+      label: 'What you can do',
+      run: () => acts.open({ kind: 'chat', thread: Number(item.key) }, { x: 0, y: 0 }),
+    },
+  ]
   return (
     <div
       id="all"
@@ -126,7 +129,7 @@ export function ChatsList({
       onPointerLeave={() => setUnder(false)}
     >
       <div className="w-full min-w-0">
-        <RowList size={48} label="Chats" groups={rows} menu={moreOf} />
+        <RowList size={talks ? 32 : 48} label="Chats" groups={rows} menu={moreOf} />
       </div>
       {rest > 0 ? (
         <Button variant="ghost" size="sm" data-basalt-hit="" onClick={() => setOpened(true)}>

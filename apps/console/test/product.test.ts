@@ -117,12 +117,8 @@ test('a stopped repo offers Go on, a running one Stop, and the factory switch ne
 })
 
 test("a product's chats and documents", () => {
-  const chat = (thread: number, product: string, state: 'quiet' | 'ended', standing = false) =>
-    ({ thread, product, state, standing }) as never
-  const mine = productChats(
-    [chat(1, 'p', 'quiet'), chat(2, 'p', 'ended'), chat(3, 'q', 'quiet'), chat(4, 'p', 'quiet', true)],
-    'p',
-  )
+  const chat = (thread: number, product: string, state: 'quiet' | 'ended') => ({ thread, product, state }) as never
+  const mine = productChats([chat(1, 'p', 'quiet'), chat(2, 'p', 'ended'), chat(3, 'q', 'quiet')], 'p')
   expect([mine.open.length, mine.ended.length]).toEqual([1, 1])
   // a document filed under two plans stands once, and the newest four are the ones shown
   const documents = (...days: number[]) => ({

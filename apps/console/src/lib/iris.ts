@@ -13,12 +13,11 @@ export const isIPhone = (userAgent: string): boolean => /\biPhone\b/.test(userAg
 export const irisRecordUrl = (chat: number | null): string =>
   `iris://record?to=factory${chat === null ? '' : `&chat=${chat}`}`
 
-/** The chat whose page is open, else null. `standing` is the number of the chat that is also at `/chats/talk`. */
-export const chatOfPath = (pathname: string, standing: number | null = null): number | null => {
+/** The chat whose page is open, else null. `/chats/talk` is the page of the talks and no chat. */
+export const chatOfPath = (pathname: string): number | null => {
   // a room beside the chat, and a place under Machines, leave the chat open
-  const chat = /^\/chats\/(talk|[1-9]\d*)(?:\/[a-z]+(?:\/[^/]+)?)?$/.exec(pathname)?.[1]
-  if (chat === undefined) return null
-  return chat === 'talk' ? standing : Number(chat)
+  const chat = /^\/chats\/([1-9]\d*)(?:\/[a-z]+(?:\/[^/]+)?)?$/.exec(pathname)?.[1]
+  return chat === undefined ? null : Number(chat)
 }
 
 /** Follows the address as a tapped link would, which is how an app's own scheme opens from a web page. */

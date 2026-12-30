@@ -78,8 +78,7 @@ export const chatSearch = (search: Search): Search =>
 
 /**
  * The page a chip leads back to instead of the address it was made at: the room alone, when it was made beside a chat
- * and goes into another box. Null: the address is kept. `standing` is the number of the chat at `/chats/talk`.
- */
-export function chipPage(pathname: string, box: number | 'new', standing: number | null): RoomPage | null {
-  return besideRoom(pathname) && chatOfPath(pathname, standing) !== box ? pageAt(pathname) : null
+ * and goes into another box. Null: the address is kept. */
+export function chipPage(pathname: string, box: number | 'new'): RoomPage | null {
+  return besideRoom(pathname) && chatOfPath(pathname) !== box ? pageAt(pathname) : null
 }

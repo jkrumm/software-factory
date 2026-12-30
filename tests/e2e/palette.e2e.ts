@@ -322,12 +322,12 @@ test.describe('the palette', () => {
     await expect(page).toHaveURL(new RegExp(`/chats/${thread}\\?tab=notes`))
     await expect(page.getByTestId('talk-side').getByText(`${word}note stays`)).toBeVisible()
 
-    // the standing chat draws no plan pane: its notes open all the same
+    // a talk draws no plan pane: its notes open all the same
     await page.route(
       (url) => url.pathname === `/v1/threads/${thread}`,
       async (route) => {
         const response = await route.fetch()
-        await route.fulfill({ response, json: { ...(await response.json()), standing: true } })
+        await route.fulfill({ response, json: { ...(await response.json()), product: null, products: [] } })
       },
     )
     await page.reload()

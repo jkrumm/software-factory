@@ -252,12 +252,20 @@ test.describe('on a phone', () => {
   })
 })
 
-test('Just talk stands first, opens by name, names its day and splits off a chat of its own', async ({ page }) => {
-  await page.goto('/chats')
-  const first = page.getByTestId('chat-list').getByRole('link', { name: 'Just talk' })
-  await expect(first).toContainText('Just talk')
+/** The number of the talk that once was the only one. */
+const oldTalk = async (): Promise<number> =>
+  await withSql(async (sql) => {
+    const [row] = await sql`SELECT thread::int AS thread FROM factory.threads WHERE standing`
+    return Number(row.thread)
+  })
+
+test('the page of Just talk has the old talk first, opens it and starts a talk from an answer', async ({ page }) => {
+  const thread = await oldTalk()
+  await page.goto('/chats/talk')
+  const first = page.getByTestId('chat-list').getByRole('link').first()
+  await expect(first).toHaveAttribute('href', `/chats/${thread}`)
   await first.click()
-  await expect(page).toHaveURL(/\/chats\/talk$/)
+  await expect(page).toHaveURL(new RegExp(`/chats/${thread}$`))
   await expect(box(page)).toHaveAttribute('placeholder', 'Say anything')
   await write(page, 'An evening with a coffee, walking through what came out.')
   const asked = said(page, 'An evening with a coffee')
@@ -268,21 +276,39 @@ test('Just talk stands first, opens by name, names its day and splits off a chat
   await answer(row, 'Keep it without a list.')
   await expect(asked).toContainText('Keep it without a list.')
   // under an older answer the action shows on hover or with the keyboard alone
-  const older = said(page, 'The looking, I think.').getByRole('button', { name: 'Make this its own chat' })
+  const older = said(page, 'The looking, I think.').getByRole('button', { name: 'Own chat from here' })
   await expect(older.locator('..')).toHaveCSS('opacity', '0')
   await said(page, 'The looking, I think.').getByText('Then keep it without a list.').hover()
   await expect(older.locator('..')).toHaveCSS('opacity', '1')
-  await asked.getByRole('button', { name: 'Make this its own chat' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Make this its own chat' })
-  await dialog.getByRole('combobox', { name: /^For:/ }).click()
-  await page.getByRole('option', { name: /argo/i }).first().click()
-  await page.keyboard.press('Escape')
-  await dialog.getByRole('button', { name: 'Make chat' }).click()
+  await asked.getByRole('button', { name: 'Own chat from here' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page).not.toHaveURL(new RegExp(`/chats/${thread}$`))
   await expect(page).toHaveURL(/\/chats\/\d+$/)
-  await expect(said(page, 'An evening with a coffee')).toBeVisible()
+  // the new talk holds what was said before it too
+  await expect(said(page, 'The looking, I think.')).toBeVisible()
+  await expect(said(page, 'An evening with a coffee')).toContainText('Keep it without a list.')
+  await page.goto(`/chats/${thread}`)
+  await expect(said(page, 'An evening with a coffee')).not.toContainText('Passed to')
+})
+
+test('three talks begun in a row from the plus stand in the group and on the page', async ({ page }) => {
+  const words = ['First loose thought', 'Second loose thought', 'Third loose thought']
   await page.goto('/chats/talk')
-  await expect(said(page, 'An evening with a coffee')).toContainText('Passed to')
-  await expect(asked.getByRole('button', { name: 'Make this its own chat' })).toHaveCount(0)
+  for (const [i, text] of words.entries()) {
+    // the plus of the group, and once the key
+    if (i === 2) await page.keyboard.press('n')
+    else {
+      const head = page.locator('[data-slot="shell-rail-list-head"]', { hasText: 'Just talk' })
+      await head.hover()
+      await head.locator('xpath=ancestor::*[@data-rail-list-item]').getByRole('button', { name: 'New chat' }).click()
+    }
+    await expect(page.getByTestId('new-chat').getByRole('combobox', { name: 'For: Just talk' })).toBeVisible()
+    await newBox(page).fill(text)
+    await newBox(page).press('Enter')
+    await expect(page).toHaveURL(/\/chats\/\d+$/)
+  }
+  await page.goto('/chats/talk')
+  for (const text of words) await expect(page.getByTestId('chat-list').getByRole('link', { name: text })).toBeVisible()
 })
 
 test('a send whose answer is lost and a server gone for 10 seconds store one message', async ({ page }) => {
@@ -872,7 +898,7 @@ test('a plan landed from Just talk stays a line: the talk shows no plan and no p
       dollars: 1,
     })
   })
-  await page.goto('/chats/talk')
+  await page.goto(`/chats/${await oldTalk()}`)
   await said(page, 'Do that, please.')
     .getByRole('button', { name: /3 steps ordered/ })
     .click()

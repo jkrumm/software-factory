@@ -73,7 +73,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'thread split': {
     task: 'steer',
-    line: 'a new chat that begins with message n and the notes',
+    line: 'a new chat from message n; a talk’s holds all up to it',
     example: 'factory thread split 12 --n 40 --id split-1',
     index: ['thread'],
   },

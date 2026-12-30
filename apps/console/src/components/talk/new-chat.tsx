@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { notify, persisted, useControl } from 'basalt-ui'
+import { notify, persisted } from 'basalt-ui'
 import { Button } from 'basalt-ui/ui/button'
 import { useState, type Ref } from 'react'
 import * as z from 'zod'
@@ -12,7 +12,7 @@ import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
 import { chipLine, withChip } from '@/lib/about'
 import { ModelChoice, modelNote } from '@/lib/chat-model'
-import { forBody, lastFor } from '@/lib/for-choice'
+import { forBody } from '@/lib/for-choice'
 import { newNameOf, productOfRepo, usedLast } from '@/lib/for-picker'
 import { draftStore, useDraftAdded } from '@/lib/talk'
 import { nowQuery } from '@/queries/now'
@@ -57,7 +57,6 @@ export function NewChat({
   const navigate = useNavigate()
   const client = useQueryClient()
   const threads = useThreads()
-  const [last] = useControl(lastFor)
   const on = threads.data?.on ?? []
   const fresh = threads.data?.newProducts ?? []
   const draft = draftStore('new')
@@ -73,7 +72,7 @@ export function NewChat({
   // the page names its product by slug, by a repo of it or by its name
   const guess =
     on.find((one) => one.product === of)?.product ?? productOfRepo(of, on) ?? on.find((one) => one.name === of)?.product
-  const chosen = (picked ?? (guess ? [guess] : last)).filter(stands)
+  const chosen = (picked ?? (guess ? [guess] : [])).filter(stands)
   const now = useQuery(nowQuery('24h'))
   const [answers, setAnswers] = useState(() => (draft.get() === '' ? null : modelFor.get()))
   const model = useModelPicker(answers, modelNote(), (next) => {
@@ -120,7 +119,6 @@ export function NewChat({
         model={model}
         choices={
           <ForPicker
-            none="Not said yet"
             on={on}
             used={usedLast(threads.data?.used ?? [], on)}
             fresh={fresh}
@@ -139,7 +137,6 @@ export function NewChat({
         }}
         onSend={(text, files, chips) => {
           const about = withThing(chips)
-          lastFor.set(chosen)
           chosenFor.set(null)
           setPicked(null)
           modelFor.set(null)

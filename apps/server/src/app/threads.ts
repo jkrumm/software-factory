@@ -51,7 +51,6 @@ import {
   OWN_IDS,
   PACE_DAYS,
   paceKey,
-  TALK_TITLE,
   isTalk,
   type TitleBy,
   paceWords,
@@ -94,7 +93,7 @@ import { type ChatSeat, type SeatedSession, tiersView } from '../domains/threads
 import { keepPicture, keepPictureBytes, pictureName, picturePaths, type ThreadFileStore } from './thread-files.ts'
 import { seatRepos } from '../domains/threads/seat.ts'
 import { finish, keptBy } from './thread-ending.ts'
-import { joinChats, passMessage, splitChat, undoJoin, undoSplit } from './thread-moves.ts'
+import { joinChats, passMessage, splitChat, undoJoin, undoSplit, holdsPlans } from './thread-moves.ts'
 import { addCard } from './thread-cards.ts'
 import {
   checkDecided,
@@ -592,9 +591,6 @@ async function landing(store: ThreadStore, number: number): Promise<number[]> {
 }
 
 const DAY_MS = 86_400_000
-
-/** The id the first talk is made under, once for good. */
-const TALK_ID = `${OWN_IDS}talk`
 
 /** The number as a message of the owner in this chat, else null and the number kept to be told. */
 async function followed(store: ThreadStore, thread: number, given: number | null) {
@@ -1569,27 +1565,6 @@ export function threads(deps: ThreadsDeps) {
     },
 
     /**
-     * Makes the first talk once, as soon as chats are on for any product. Asked before it is made, so a pass burns no
-     * chat number.
-     */
-    stand: async (): Promise<Result<void, PortError>> => {
-      if (listed.length === 0) return ok(undefined)
-      return run<void, never>(async (store, offOf, _stores, _reposOf, _rightsRepo, listedSlugs) => {
-        const on = listedSlugs().some((slug) => offOf({ product: slug, products: [slug] }) === null)
-        if (on && !(await store.madeBy(TALK_ID)))
-          await store.open({
-            madeId: TALK_ID,
-            product: null,
-            products: [],
-            at: clock.now(),
-            title: TALK_TITLE,
-            standing: true,
-          })
-        return ok(undefined)
-      })
-    },
-
-    /**
      * Says once a day, in the Factory's newest chat, that many agents run at once. Nothing is limited. False when the
      * Factory has no open chat to say it in.
      */
@@ -2036,6 +2011,9 @@ export function threads(deps: ThreadsDeps) {
               .filter((one) => one.newProduct !== null && newProductKey(one.newProduct) === newProductKey(name))
               .map((one) => one.thread)
           : []
+        const toTalk = product === null && !exact?.products.length && !exact?.newProduct
+        if (toTalk && (await store.heldPlans(number)).length > 0)
+          return err({ kind: 'move', detail: holdsPlans(number) })
         // the lower number first, so two moves never wait on each other
         const was: ThreadHome[] = []
         for (const one of [...new Set([number, ...moved])].toSorted((a, b) => a - b)) {

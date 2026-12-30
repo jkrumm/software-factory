@@ -71,7 +71,7 @@ test('a pin stands at the place on the picture, further down on a tall one', () 
 })
 
 const beside = {
-  standing: false,
+  talk: false,
   lines: [{ issue: 'issue_2', picture: true }] as ShippedLine[],
   asked: '',
   tab: 'talk' as const,
@@ -100,10 +100,10 @@ test('one result opens where the address names it, and Full size on its picture 
   const of = { ...beside, tab: 'result' as const, asked: '2', full: true }
   expect(sideView(beside).line).toBeNull()
   expect(sideView(of)).toMatchObject({ covers: true, shownTab: 'result', line: { issue: 'issue_2' } })
-  expect(sideView({ ...of, standing: true })).toMatchObject({ lines: [], line: null, covers: false, side: null })
-  // Just talk has no tabs of its own, written notes or not; an address still opens them
-  expect(sideView({ ...of, standing: true, notes: true }).side).toBeNull()
-  expect(sideView({ ...of, standing: true, tab: 'notes' }).side).toBe('notes')
+  expect(sideView({ ...of, talk: true })).toMatchObject({ lines: [], line: null, covers: false, side: null })
+  // a talk has no tabs of its own, written notes or not; an address still opens them
+  expect(sideView({ ...of, talk: true, notes: true }).side).toBeNull()
+  expect(sideView({ ...of, talk: true, tab: 'notes' }).side).toBe('notes')
   expect(sideView({ ...of, full: false }).covers).toBe(false)
   expect(sideView({ ...of, tab: 'talk', wide: false }).covers).toBe(false)
   expect(sideView({ ...of, lines: undefined }).shownTab).toBe('result')

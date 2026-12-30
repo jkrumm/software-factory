@@ -46,11 +46,10 @@ export function useAsk() {
       ? // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
         void navigate({ to: '/chats', search: { new: true } })
       : void navigate({ to: '/chats/$id', params: { id: String(box) } })
-  const standing = chats.find((chat) => chat.standing)?.thread ?? null
   /** The page as it stands; from a room beside a chat, for any other box, the room's own page. */
   const wayBack = (box: Box): string => {
     const { pathname, search, searchStr } = router.state.location
-    const page = chipPage(pathname, box, standing)
+    const page = chipPage(pathname, box)
     if (!page) return `${pathname}${searchStr}`
     return router.buildLocation({ ...aloneAddress(page), search: roomSearch(search, page.room) } as never).href
   }
@@ -73,8 +72,7 @@ export function useAsk() {
     }
     store.set(chips)
     // from the room beside that very chat there is nothing to open, and going there would close the room
-    const here =
-      besideRoom(router.state.location.pathname) && chatOfPath(router.state.location.pathname, standing) === box
+    const here = besideRoom(router.state.location.pathname) && chatOfPath(router.state.location.pathname) === box
     notify('success', {
       message: `Added to ${nameOf(box)}`,
       key: 'about',

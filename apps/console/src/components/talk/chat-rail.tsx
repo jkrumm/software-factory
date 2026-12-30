@@ -1,5 +1,5 @@
 import type { ThreadListItemView } from '@software-factory/contract'
-import { CoffeeIcon, MagnifyingGlassIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react'
+import { MagnifyingGlassIcon, PlusIcon, PushPinIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
@@ -63,7 +63,7 @@ export function ChatRow({
   return (
     <Link
       to="/chats/$id"
-      params={{ id: chat.standing ? 'talk' : String(chat.thread) }}
+      params={{ id: String(chat.thread) }}
       data-chat={chat.thread}
       data-rail-row
       aria-current={current ? 'page' : undefined}
@@ -72,11 +72,7 @@ export function ChatRow({
         large && 'min-h-11 py-2',
       )}
     >
-      {chat.standing ? (
-        <CoffeeIcon aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-      ) : (
-        <Ring chat={chat} />
-      )}
+      <Ring chat={chat} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span

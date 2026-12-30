@@ -1,5 +1,5 @@
 import { joinText, type JoinMoved, moveRefusal, UNDO_MS, wentOnWords } from '../domains/threads/moves.ts'
-import { OWN_IDS, type Thread, type ThreadMessage, type ThreadStore } from '../domains/threads/thread.ts'
+import { isTalk, OWN_IDS, type Thread, type ThreadMessage, type ThreadStore } from '../domains/threads/thread.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
 import type { Key } from '../kernel/keys.ts'
 import { passedCommentId } from './document-messages.ts'
@@ -26,6 +26,9 @@ async function movable(store: ThreadStore, thread: number, n: number) {
   const [travel] = await store.travel([n])
   return ok({ message, to: travel?.passed ?? null })
 }
+
+/** Why a chat with a plan becomes no talk: a talk holds none and hears of none. */
+export const holdsPlans = (thread: number): string => `chat ${thread} holds a plan, and a talk holds none`
 
 /** The message, whole and still his, in the other chat; the first is closed there and answered once, in the other. */
 export async function passMessage(
@@ -55,7 +58,10 @@ export async function passMessage(
   return ok({ thread: input.into, n: copy.n })
 }
 
-/** A new chat of the same product that begins with message `n` and a copy of the notes. The same `id` again is it. */
+/**
+ * A new chat that begins with message `n` and a copy of the notes. From a talk it holds everything said up to the answer to
+ * `n` and the talk stays as it is; else message `n` goes on there and is closed where it was. The same `id` again is it.
+ */
 export async function splitChat(
   store: ThreadStore,
   chat: Thread,
@@ -74,18 +80,22 @@ export async function splitChat(
   const found = await movable(store, chat.thread, input.n)
   if (!found.ok) return found
   const { message, to } = found.value
-  const why = moveRefusal(message, to !== null)
+  const talk = isTalk(chat)
+  // what a talk said stays with it, so what went on once may begin another chat too
+  const why = moveRefusal(message, !talk && to !== null)
   if (why !== null) return refuse(why)
-  const { product, products, newProduct } = input
+  const { n, product, products, newProduct } = input
   const thread = await store.open({ madeId: input.id, product, products, newProduct, at: input.at })
   if (thread === null) return refuse(`the id ${input.id} is taken`)
-  await store.copyMessage({
-    of: message,
-    id: copyId(message),
-    into: thread,
-    at: input.at,
-    answeredAt: message.answeredAt,
-  })
+  if (talk) await store.copyTalk({ from: chat.thread, into: thread, upTo: n, at: input.at })
+  else
+    await store.copyMessage({
+      of: message,
+      id: copyId(message),
+      into: thread,
+      at: input.at,
+      answeredAt: message.answeredAt,
+    })
   // a page nobody wrote on is not copied: the new chat makes its own from its first message
   if (input.notes.text !== '')
     await store.addNotes(thread, {
@@ -95,7 +105,7 @@ export async function splitChat(
       at: input.at,
       session: null,
     })
-  if (unanswered(message)) await store.settle(message.n, input.at)
+  if (!talk && unanswered(message)) await store.settle(message.n, input.at)
   return ok({ thread })
 }
 
@@ -108,6 +118,7 @@ export async function joinChats(
   if (from.thread === into.thread) return refuse('a chat cannot be joined into itself')
   if (into.endedAt !== null) return refuse(`chat ${into.thread} has ended`)
   if (from.endedAt !== null) return refuse(`chat ${from.thread} has ended`)
+  if (isTalk(into) && (await store.heldPlans(from.thread)).length > 0) return refuse(holdsPlans(from.thread))
   // an ask to close belongs to its chat: it is closed here, never taken along
   const unanswered = await store.unanswered(from.thread)
   const asks = unanswered.filter((message) => message.id.startsWith(END_IDS))

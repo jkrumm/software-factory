@@ -26,7 +26,7 @@ either opens these acts, not only the ways to the thing.
 - One that cannot be done now stays, grey, with its reason in at most eight words.
 - At most seven lines, then More. Open, Copy link, then More: Open in new tab, Copy command.
 - After an act every query is read again, so counts follow.
-- A change also offers "Open beside a chat": the chat that ordered it, else the standing one, with the panel docked beside it.
+- A change also offers "Open beside a chat": the chat that ordered it, else an open talk, with the panel docked beside it.
 
 A plan: Stop the plan or Go on (its pause, with Undo; none once every step shipped), Ask about it, Open and the copies.
 

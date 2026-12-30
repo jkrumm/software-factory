@@ -1,6 +1,9 @@
+import type { ThreadListItemView } from '@software-factory/contract'
 import { useQuery } from '@tanstack/react-query'
 import { useNow } from 'basalt-ui'
-import { type Act, changeActs, chatActs, documentActs, matterActs, planActs, productActs } from '@/lib/acts'
+import { type Act, changeActs, chatActs, documentActs, matterActs, planActs, productActs, talkActs } from '@/lib/acts'
+import { isTalk } from '@/lib/chats-page'
+import { JUST_TALK } from '@/lib/for-picker'
 import { laterTimes } from '@/lib/yours'
 import { useYours } from '@/queries/yours'
 import { planPage } from '@/lib/plan-page'
@@ -31,6 +34,12 @@ const FAILED: ThingActs = { name: null, acts: null, failed: true }
 
 /** A grey reason stands alone on its line, so it opens with a capital. */
 const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1)
+
+/** The talk a change no chat ordered stands beside: the once only one while it is open, else the newest open one. */
+const besideTalk = (threads: readonly ThreadListItemView[]) => {
+  const open = threads.filter((chat) => isTalk(chat) && chat.endedAt === null)
+  return open.find((chat) => chat.standing) ?? open.toSorted((a, b) => b.since.localeCompare(a.since))[0]
+}
 
 function useChangeActs(number: number | null): ThingActs {
   const detail = useIssue(String(number), number !== null)
@@ -68,20 +77,20 @@ function useChangeActs(number: number | null): ThingActs {
       look: issue.shown?.look ?? null,
       beside:
         issue.orderedBy?.thread ??
-        (threads ? (threads.find((chat) => chat.standing)?.thread ?? null) : chats.isError ? 'failed' : 'unread'),
+        (threads ? (besideTalk(threads)?.thread ?? null) : chats.isError ? 'failed' : 'unread'),
       installed: installed(),
     }),
   }
 }
 
-/** `talk`: the standing chat, whose address holds no number. */
+/** `talk`: the page of "Just talk", which is no one chat. */
 function useChatActs(thread: number | 'talk' | null): ThingActs {
   const open = useThreads()
-  const found = open.data?.threads.find((one) => (thread === 'talk' ? one.standing : one.thread === thread))
-  // an ended chat is in no list but the ended one; the standing chat is never ended
+  const found = open.data?.threads.find((one) => one.thread === thread)
+  // an ended chat is in no list but the ended one
   const ended = useEndedThreads(typeof thread === 'number' && open.data !== undefined && found === undefined)
   if (thread === null) return READING
-  if (thread === 'talk' && open.data && !found) return FAILED
+  if (thread === 'talk') return { name: JUST_TALK, failed: false, acts: talkActs(installed()) }
   const chat = found ?? ended.data?.threads.find((one) => one.thread === thread)
   if (!chat) return open.isError || ended.isError || ended.data ? FAILED : READING
   return { name: chat.title, failed: false, acts: chatActs({ ...chat, installed: installed() }) }

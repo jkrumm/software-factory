@@ -11,7 +11,7 @@ His chats in the rail of every page, on `/chats`, and later on a product's page.
 - Marks: a broken product is marked once, at its head.
 - A title holds one line; 24 characters are never cut.
 
-A row is basalt-ui's dense row (28 px by mouse, 44 by touch). Its facts show on hover, on focus and at the top of its menu: title, sentence, plan, model; a product's: its sentence, at work, queued, shipped in 24 hours, its agents. It carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...". A head has a plus (a new chat for it) and a product head a number (its agents at work) that opens its Work; its menu is the product's (`components/acts/host.tsx`), "New chat for it" first. "Just talk" is its own head: it opens the standing chat, and its menu has New chat first. Folded to icons, each block is one icon with the number of chats in it.
+A row is basalt-ui's dense row (28 px by mouse, 44 by touch). Its facts show on hover, on focus and at the top of its menu: title, sentence, plan, model; a product's: its sentence, at work, queued, shipped in 24 hours, its agents. It carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...". A head has a plus (a new chat for it) and a product head a number (its agents at work) that opens its Work; its menu is the product's (`components/acts/host.tsx`), "New chat for it" first. "Just talk" is its own head: it opens the page of the talks, its plus begins one, and its menu has New chat first. Folded to icons, each block is one icon with the number of chats in it.
 
 | State | Sign | Right end |
 |-|-|-|
@@ -26,13 +26,13 @@ A row is basalt-ui's dense row (28 px by mouse, 44 by touch). Its facts show on 
 
 - Question: where does every chat stand.
 - Answer at rest: the head sentence says who asks and who works; one line under it counts the rest.
-- Rows: every chat of the last year, in the groups Asks you (a held message too), At work, Waits, Quiet (one that came back too), Ended; the newest first, "Just talk" ahead in its group. Six ended ones stand, the rest is a number that opens.
+- Rows: every chat of the last year, in the groups Asks you (a held message too), At work, Waits, Quiet (one that came back too), Ended; the newest first. Six ended ones stand, the rest is a number that opens.
 - A row (`components/talk/chats-list.tsx`, basalt-ui's `RowList`): a dot, the title, the line of the rail, the product, the model, the time. Under it one plan as its cells and "n of m shipped": of those with a step to build the newest at work, else the newest; then what the finished ones built and how many more are open.
 - Tool row: All, Open, Ended; "Find a word" (title, line, product, and every message and note through `GET /v1/threads/search`); Product. All three are the address.
 - An ended chat's row has no cells and no model, as the drawing has none: it says what came out.
 - The words budget of `clear.md` (half of the page before) is not held here: the page lists every chat, where the old one listed the few in the rail and the ended ones.
 - `?new=true` and `?for=<product>` are the start: the box, and the three chats that go on.
-- A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; "Just talk" offers New chat first, and no End, Pin, Rename or Move. Arrows move between rows.
+- A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; A talk takes the same acts as any chat. Arrows move between rows.
 - Phone: the other places as a grid on top, "New chat" at the head; the rail's groups instead of the states, one line a row.
 
 The cells stand under the row's line and not in a column of their own: `RowList`'s chart slot is a box 20 px high and at most 96 px wide.

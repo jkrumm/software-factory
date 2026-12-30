@@ -24,7 +24,6 @@ import { useProductRail } from '@/components/rail'
 import { useNewDocuments } from '@/queries/library'
 import { RailStart } from '@/components/talk/chat-rail'
 import { YoursPanel } from '@/components/yours/panel'
-import { useThreads } from '@/queries/threads'
 import { chatOfPath, handToIris, holdKeyboard, irisRecords, isIPhone } from '@/lib/iris'
 import { NAV, RAIL_HIDDEN } from '@/lib/nav'
 import type { CardSignal } from '@/lib/now'
@@ -104,11 +103,10 @@ function useFindSlot(open: () => void): void {
 function useMobileBar(path: string): MobileBar {
   const router = useRouter()
   const [records] = useControl(irisRecords)
-  const standing = useThreads().data?.threads.find((chat) => chat.standing)?.thread ?? null
   if (records && isIPhone(navigator.userAgent))
     return {
       more: false,
-      action: { label: 'Speak, in Iris', icon: MicrophoneIcon, onPress: () => handToIris(chatOfPath(path, standing)) },
+      action: { label: 'Speak, in Iris', icon: MicrophoneIcon, onPress: () => handToIris(chatOfPath(path)) },
     }
   return {
     more: false,

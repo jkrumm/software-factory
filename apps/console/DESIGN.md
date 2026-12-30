@@ -464,7 +464,7 @@ will go on. Pushed down to the box, its lines would move up with every line that
 should happen?" at `/chats?new=true`, above the three chats that go on. It also stands at the foot of Overview, a product, a plan, a change
 no agent works on, Documents and a document, where it begins a chat about what is shown (`docs/design/talk.md`).
 
-**Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
+**Just talk** is a group of as many chats as he likes, none with a product, count or plan; `/chats/talk` lists them, and "Own chat from here" under an answer begins another with what was said.
 
 **Beside the talk:** Work, Results and Notes, each only where it holds something, and any room brought there. With none
 the talk stands alone, centred, 720 px wide. **From 1200 px** the side is 480 px under one row of tabs; an open document

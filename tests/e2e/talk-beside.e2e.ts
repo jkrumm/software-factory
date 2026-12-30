@@ -132,7 +132,10 @@ test.describe('a room beside a chat', () => {
   })
 
   test('Just talk takes a room too, and offers a fold only beside one', async ({ page }) => {
-    await page.goto('/chats/talk')
+    const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
+    const [talk] = await sql`SELECT thread::int AS thread FROM factory.threads WHERE standing`
+    await sql.end()
+    await page.goto(`/chats/${talk.thread}`)
     await expect(box(page)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Fold the talk away' })).toHaveCount(0)
     await putBeside(page, 'Machines')
