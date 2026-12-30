@@ -16,6 +16,9 @@ import {
   LEAD_SOCKET_ENV,
   LEAD_SOCKET_FILE,
   LEAD_SPOOL_ENV,
+  hostLacks,
+  newestLines,
+  signedInTest,
   leadKey as layoutKey,
 } from '../../kernel/lead-layout.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
@@ -127,8 +130,12 @@ export interface LeadContainerStart {
 export interface PreparedContainer {
   /** the prompt to start the program with: the words, or where the file with them lies */
   prompt: string
-  /** `docker run` of the program with these arguments and variables */
-  command(program: readonly string[], env: Readonly<Record<string, string>>): string[]
+  /** `docker run` of the program with these arguments and variables; `tty: false`: for a run that is no terminal's */
+  command(program: readonly string[], env: Readonly<Record<string, string>>, options?: { tty: boolean }): string[]
+  /** the host's home, and the kit and image the container is made of */
+  home: string
+  kit: string
+  image: string
   /** the variables of `docker` itself */
   env: Record<string, string>
 }
@@ -234,15 +241,9 @@ const factLines = (key: string, account: string): string[] => {
     // the lead writes in its spool folder, and a link it left here would lead the brief anywhere on the host
     `rm -rf ${shq(`${ON_HOST.spool(key)}/${BRIEF_DIR}`)}`,
     'echo "home $HOME"',
-    // a folder under its commit's name was moved there whole
-    'for sha in $(ls -1t kit); do',
-    '  case $sha in *[!0-9a-f]*) continue ;; esac',
-    `  if [ \${#sha} -eq 40 ] && [ -x "kit/$sha/bin/factory" ] && [ -f "kit/$sha/claude/link-account" ]; then echo "kit $sha"; break; fi`,
-    'done',
-    `images=$(docker images --filter label=factory.image=lead --format '{{.Repository}}:{{.Tag}}')`,
-    `echo "$images" | sed -n 's/^factory-lead:/image &/p' | head -n 1`,
+    ...newestLines('kit', 'image'),
     // docker would make a missing mount point as root
-    `if [ -f ${dir}/.credentials.json ]; then mkdir -p ${dir}/projects; echo 'account yes'; fi`,
+    `if ${signedInTest(account)}; then mkdir -p ${dir}/projects; echo 'account yes'; fi`,
     `echo "cores $(docker info --format '{{.NCPU}}')"`,
     `docker ps --filter label=${LEAD_LABEL} --format 'given {{.Names}} {{.Label "${CPUS_LABEL}"}}'`,
     `if [ -r /proc/stat ]; then ${STAT_LINES[0]}; sleep 1; ${STAT_LINES[1]}; fi`,
@@ -330,15 +331,9 @@ export function leadContainers(options: {
       const read = await onHost(host, factLines(key, input.account))
       if (!read.ok) return read
       const facts = readFacts(read.value)
-      const lacks = !facts.kit
-        ? 'no complete kit'
-        : !facts.image
-          ? 'no lead image'
-          : !facts.account
-            ? `account ${input.account} not signed in`
-            : !(facts.cores > 0)
-              ? 'no core docker names'
-              : null
+      const lacks =
+        hostLacks({ kit: facts.kit, image: facts.image, signedIn: facts.account }, input.account) ??
+        (facts.cores > 0 ? null : 'no core docker names')
       if (lacks !== null || !facts.kit || !facts.image) return err(portError('gone', `lead host ${host} has ${lacks}`))
       const git = await identity(input.repo)
       if (!git.ok) return git
@@ -373,18 +368,23 @@ export function leadContainers(options: {
       const cpus = pickCores(host, name, facts).join(',')
       const { image } = facts
       // none of these holds a space
-      const flags = [
-        `docker run -it --rm --init --name ${name} --hostname ${name} --label ${LEAD_LABEL}=${key} --label ${CPUS_LABEL}=${cpus}`,
-        `--cap-drop ALL --security-opt no-new-privileges --network ${NETWORK} --cgroup-parent ${SLICE}`,
-        `--cpuset-cpus ${cpus} --memory ${MEMORY} --memory-swap ${MEMORY} --pids-limit ${PIDS} --workdir ${INSIDE.work(key)}`,
-      ].join(' ')
+      const flags = (tty: boolean) =>
+        [
+          `docker run${tty ? ' -it' : ''} --rm --init --name ${name} --hostname ${name} --label ${LEAD_LABEL}=${key} --label ${CPUS_LABEL}=${cpus}`,
+          `--cap-drop ALL --security-opt no-new-privileges --network ${NETWORK} --cgroup-parent ${SLICE}`,
+          `--cpuset-cpus ${cpus} --memory ${MEMORY} --memory-swap ${MEMORY} --pids-limit ${PIDS} --workdir ${INSIDE.work(key)}`,
+        ].join(' ')
+      const { kit } = facts
       const endpoint = options.docker(host)
       const own: Record<string, string> = endpoint ? { DOCKER_HOST: endpoint } : {}
       return ok({
         prompt: prompt.value,
         env: own,
-        command: (program, env) => [
-          ...flags.split(' '),
+        home: facts.home,
+        kit,
+        image,
+        command: (program, env, how) => [
+          ...flags(how?.tty ?? true).split(' '),
           // a source that is not there is refused, where `--volume` would make it as root
           ...mounts.flatMap(([from, to, mode]) => [
             '--mount',

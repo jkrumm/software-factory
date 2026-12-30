@@ -82,6 +82,10 @@ beforeEach(() => {
   executable(join(fake, 'bin', 'rsync'), RSYNC)
   executable(join(fake, 'bin', 'docker'), DOCKER)
   executable(join(fake, 'bin', 'bun'), BUN)
+  executable(
+    join(fake, 'bin', 'check'),
+    '#!/bin/sh\necho "check $*" >>"$FAKE/calls"\n[ ! -f "$FAKE/red" ] || { echo "RED  tool git"; exit 1; }\n',
+  )
   executable(join(fake, 'bin', 'claude'), '#!/bin/sh\necho "2.1.0 (Claude Code)"\n')
   writeFileSync(join(fake, 'home/SourceRoot/dotfiles/scripts/lead-bundle.sh'), BUNDLE)
   writeFileSync(join(fake, 'release/package.json'), '{"packageManager":"bun@1.5.0"}')
@@ -101,6 +105,7 @@ async function leadKit(sha: string, options: { hosts?: object[]; args?: string[]
         HOME: join(fake, 'home'),
         PATH: `${join(fake, 'bin')}:/usr/bin:/bin`,
         FAKE: fake,
+        FACTORY_LEAD_CHECK_BIN: join(fake, 'bin', 'check'),
         FACTORY_STEP_HOSTS: JSON.stringify(options.hosts ?? [entry({ leads: LEADS })]),
       },
       stdout: 'pipe',
@@ -142,9 +147,11 @@ describe('lead-kit', () => {
     for (const file of files) expect(existsSync(join(kit, file))).toBe(true)
 
     // the same release again builds and copies nothing
-    const before = calls().filter((c) => !c.startsWith('ssh')).length
+    const made = () =>
+      calls().filter((c) => c.startsWith('build ') || c.startsWith('rsync ') || c.startsWith('compile '))
+    const before = made().length
     expect((await leadKit(A)).code).toBe(0)
-    expect(calls().filter((c) => !c.startsWith('ssh'))).toHaveLength(before)
+    expect(made()).toHaveLength(before)
   })
 
   test('a kit a container mounts stays, and goes once the container is gone', async () => {
@@ -175,11 +182,22 @@ describe('lead-kit', () => {
     expect(calls().filter((c) => c.startsWith('rmi '))).toEqual(['rmi factory-lead:older'])
   })
 
+  test('a lead host is checked once it has the kit, and a red check is not the kit’s failure', async () => {
+    expect((await leadKit(A)).code).toBe(0)
+    expect(calls().at(-1)).toBe('check lead check-room --host box')
+    writeFileSync(join(fake, 'red'), '')
+    const run = await leadKit(B)
+    expect(run.code).toBe(0)
+    expect(run.out).toContain('it takes no new lead')
+    expect(run.out).toContain('RED  tool git')
+  })
+
   test('--host gives a step host without leads the image and the kit, and refuses an unknown name', async () => {
     const hosts = [entry({ platform: 'linux/arm64' })]
     expect((await leadKit(A, { hosts, args: ['--host', 'box'] })).code).toBe(0)
     expect(calls()).toContain('build step factory-step:bun-1.5.0-r7-linux-arm64')
     expect(calls()).toContain('compile bun-linux-arm64')
+    expect(calls().some((c) => c.startsWith('check '))).toBe(false)
     expect((await leadKit(A, { hosts, args: ['--host', 'nobox'] })).code).toBe(2)
   })
 })

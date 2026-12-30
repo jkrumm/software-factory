@@ -5,7 +5,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MainCheckoutLine } from '../domains/leads/checkout.ts'
 import { LINE_TEXT_MAX } from './asks.ts'
-import { readCapacityLockLines, readStepHostLines } from './host-lines.ts'
+import { readCapacityLockLines, readLeadCheckLines, readStepHostLines } from './host-lines.ts'
 import { loopHung } from './health.ts'
 import { loopReads } from './loops.ts'
 import { cut, fallbackWords } from './plain.ts'
@@ -180,7 +180,11 @@ export async function readHealthLines(
       }),
     )
   }
-  const hostLines = [...(await readStepHostLines(sql, now)), ...(await readCapacityLockLines(sql, now))]
+  const hostLines = [
+    ...(await readStepHostLines(sql, now)),
+    ...(await readCapacityLockLines(sql, now)),
+    ...(await readLeadCheckLines(sql)),
+  ]
   for (const found of hostLines) lines.push(line(found))
   const waiting = sources.macbookProbe ? 0 : await macbookErrandsOpen(sql, sources.maxRunTries)
   if (waiting > 0) {

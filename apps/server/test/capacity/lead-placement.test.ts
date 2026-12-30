@@ -38,6 +38,7 @@ const HOST: LeadHost = {
   name: 'vps',
   leads: LEADS,
   linkUp: true,
+  check: { ok: true, failed: null },
   reading: reading(),
   pressure: { memory: 1, io: 1, from: 'default' },
 }
@@ -113,7 +114,25 @@ beforeEach(async () => {
   world.source.add('unlisted', { project: PROJECT('unlisted') })
   world.source.add('job', { project: PROJECT('job', { work: true }) })
   value(await syncProjects(world.deps, { fetch: false }))
+  await checked(true)
 })
+
+/** What `check-room` found on the host for the kit and image its reading names. */
+const checked = async (ok: boolean) =>
+  value(
+    await world.deps.uow.run(async ({ capacity }) => ({
+      ok: true as const,
+      value: await capacity.recordLeadCheck({
+        host: 'vps',
+        kit: 'kit',
+        image: 'image',
+        ok,
+        failed: ok ? null : 'tool git: exit 127',
+        probes: [],
+        checkedAt: world.clock.now(),
+      }),
+    })),
+  )
 
 interface Vps {
   leads?: Partial<HostLeads>
@@ -129,7 +148,7 @@ const withHost = (vps: Vps = {}): CapacityDeps => ({
       name: 'vps',
       leads: { ...LEADS, projects: ['app', 'job'], ...vps.leads },
       linkUp: vps.linkUp ?? true,
-      answer: { reading: reading({ at: world.clock.now(), ...vps.reading }) },
+      answer: { reading: reading({ at: world.clock.now(), leadKit: 'kit', leadImage: 'image', ...vps.reading }) },
     },
   ],
   seatRoles: (issues) => seatRolesOf({ uow: world.leadsUow }, issues),
@@ -153,6 +172,21 @@ describe('admission', () => {
     const one = await world.queued({ repo: 'app' })
     expect(await admit(withHost())).toMatchObject([{ issue: one, host: 'vps', account: 'me' }])
     expect(await placedOn(one)).toEqual({ claim: 'vps', assignment: 'vps' })
+  })
+
+  test('a red or unchecked host gets no new lead, and the lead it runs stays', async () => {
+    const running = await world.queued({ repo: 'app' })
+    expect(await admit(withHost())).toMatchObject([{ issue: running, host: 'vps' }])
+    busyMini()
+    const next = await world.queued({ repo: 'app' })
+    world.clock.advance(LEAD_PACE_WINDOW_MS + 1_000)
+    await world.calm()
+    await checked(false)
+    expect(await admit(withHost())).toEqual([])
+    expect(await admit(withHost({ reading: { leadKit: 'newer' } }))).toEqual([])
+    expect(await placedOn(running)).toEqual({ claim: 'vps', assignment: 'vps' })
+    await checked(true)
+    expect(await admit(withHost())).toMatchObject([{ issue: next, host: 'vps' }])
   })
 
   test('a free host is taken before an idle mini', async () => {

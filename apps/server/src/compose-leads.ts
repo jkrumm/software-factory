@@ -2,6 +2,7 @@ import { leadCollector } from './app/lead-saves.ts'
 import { REMOTE_TRANSCRIPTS_DIR } from './kernel/lead-layout.ts'
 import { dirname, join } from 'node:path'
 import { relayAgwAdapter } from './adapters/agw/relay.ts'
+import { checkRoom, followedRefNames, readParityList } from './app/check-room.ts'
 import { relayProgram } from './app/relay.ts'
 import { relayProgramsAdapter } from './adapters/remote/relay-programs.ts'
 import { githubFixedBefore } from './adapters/github/fixed-before.ts'
@@ -246,6 +247,7 @@ export function composeLeads(input: {
     // the two need each other: a fetch asks whether a request runs, a request fetches
     requestRuns: (issue, attempt, what) => requests.runs(issue, attempt, what),
   })
+  const containers = leadContainers({ links, docker: (name) => leadHost(name)?.docker ?? null })
   const refs = leadRefs({
     hosts: (input.stepHosts ?? []).filter((host) => host.leads).map((host) => host.name),
     links,
@@ -311,7 +313,7 @@ export function composeLeads(input: {
       hosts: {
         placed: () => hostsByKey(input.uow),
         target,
-        containers: leadContainers({ links, docker: (name) => leadHost(name)?.docker ?? null }),
+        containers,
       },
     }),
     guard: new LeadGuard(),
@@ -445,6 +447,30 @@ export function composeLeads(input: {
           lead,
           body,
         ),
+      checkRoom: checkRoom({
+        hosts: (name) => {
+          const host = leadHost(name)
+          return host?.leads ? { name, accounts: host.leads.accounts, docker: host.docker ?? null } : null
+        },
+        links,
+        checkouts,
+        containers,
+        relay: {
+          agw: relayAgwAdapter({ bin: input.agwBin }),
+          programs: relayProgramsAdapter({ gh: 'gh', rollhook: 'rollhook' }),
+        },
+        refs: async () => {
+          const problems = await refs()
+          for (const problem of problems) reportLine('error', `leads: ref checkouts: ${problem}`, 'leads.refs')
+          return followedRefNames(input.followedRepos, join(s.home, 'SourceRoot'))
+        },
+        repo: () => repos.locate(SELF_REPO),
+        list: () => readParityList(join(import.meta.dir, '../../../config/lead-parity.json')),
+        listen: (path, hookHandlers, lead) => listenOnSocket(path, hookHandlers, lead),
+        socketDir: join(dirname(s.socket), 'leads'),
+        record: (check) => input.uow.run(async ({ capacity }) => ok(await capacity.recordLeadCheck(check))),
+        clock: input.clock,
+      }),
       close: (issue, body) => closeIssue(deps, issue, body),
       defer: (issue, body) => deferIssue(deps, issue, body),
       block: (issue, body) => blockIssue(deps, issue, body),

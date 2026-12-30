@@ -201,6 +201,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/merge-windows', byThread(LEAD)),
   // agw on the mini for a lead on another machine; only its socket passes the route (`api/leads.ts`)
   rule('POST', '/v1/relay', LEAD),
+  // `factory lead check-room`: `make deploy` runs it, and the deploy of a lead too
+  rule('POST', '/v1/lead-hosts/:name/check', LEAD),
 
   // -- inside /v1 where a wider row would let a reader in -----------------------------------------------------------
   // Whole texts and contents (a Decision's form, an artifact's revisions, the owner's pages, the Errands): the read token

@@ -39,6 +39,18 @@ export const RelayEvent = z.union([
 ])
 export type RelayEvent = z.infer<typeof RelayEvent>
 
+/** What `factory lead check-room` found on a host: the kit and image it ran in, and one line per probe. */
+export const CheckRoomAnswer = z
+  .object({
+    host: z.string(),
+    ok: z.boolean(),
+    kit: z.string(),
+    image: z.string(),
+    probes: z.array(z.object({ name: z.string(), ok: z.boolean(), said: z.string() })),
+  })
+  .meta({ id: 'CheckRoomAnswer' })
+export type CheckRoomAnswer = z.infer<typeof CheckRoomAnswer>
+
 export const RelayAnswer = z.object({
   /** the program's exit code, and what it wrote */
   exit: z.number().int(),

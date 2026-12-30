@@ -511,6 +511,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory lead get 5128 --format plain',
     index: ['hermes'],
   },
+  'lead check-room': {
+    task: 'read',
+    line: 'probe whether a lead host has everything a lead uses',
+    example: 'factory lead check-room --host vps',
+    callers: ['agent', 'owner', 'orchestrator'],
+  },
   'lead to-mini': {
     task: 'stop',
     line: 'move to the mini: your work goes on in a new lead there',

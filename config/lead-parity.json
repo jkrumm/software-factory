@@ -1,0 +1,270 @@
+{
+  "probes": [
+    {
+      "name": "tool git",
+      "run": "command -v git",
+      "covers": ["cmd:git"]
+    },
+    {
+      "name": "tool bun",
+      "run": "command -v bun",
+      "covers": ["cmd:bun"]
+    },
+    {
+      "name": "tool node",
+      "run": "command -v node",
+      "covers": ["cmd:node"]
+    },
+    {
+      "name": "tool npm",
+      "run": "command -v npm",
+      "covers": ["cmd:npm", "pkg:npm"]
+    },
+    {
+      "name": "tool claude",
+      "run": "command -v claude",
+      "covers": ["cmd:claude"]
+    },
+    {
+      "name": "tool factory",
+      "run": "command -v factory",
+      "covers": ["cmd:factory"]
+    },
+    {
+      "name": "tool jq",
+      "run": "command -v jq",
+      "covers": ["cmd:jq"]
+    },
+    {
+      "name": "tool make",
+      "run": "command -v make",
+      "covers": ["cmd:make"]
+    },
+    {
+      "name": "tool shellcheck",
+      "run": "command -v shellcheck",
+      "covers": ["cmd:shellcheck"]
+    },
+    {
+      "name": "tool ripgrep",
+      "run": "command -v rg",
+      "covers": ["cmd:rg", "pkg:ripgrep"]
+    },
+    {
+      "name": "tool fd",
+      "run": "command -v fd",
+      "covers": ["cmd:fd", "pkg:fd-find"]
+    },
+    {
+      "name": "tool tmux",
+      "run": "command -v tmux",
+      "covers": ["cmd:tmux", "pkg:tmux"]
+    },
+    {
+      "name": "tool less",
+      "run": "command -v less",
+      "covers": ["cmd:less", "pkg:less"]
+    },
+    {
+      "name": "tool python3",
+      "run": "command -v python3",
+      "covers": ["cmd:python3", "pkg:python3"]
+    },
+    {
+      "name": "tool ps",
+      "run": "command -v ps",
+      "covers": ["cmd:ps", "pkg:procps"]
+    },
+    {
+      "name": "tool unzip",
+      "run": "command -v unzip",
+      "covers": ["cmd:unzip", "pkg:unzip"]
+    },
+    {
+      "name": "tool xz",
+      "run": "command -v xz",
+      "covers": ["cmd:xz", "pkg:xz-utils"]
+    },
+    {
+      "name": "tool actionlint",
+      "run": "command -v actionlint",
+      "covers": ["cmd:actionlint", "pkg:actionlint"]
+    },
+    {
+      "name": "tool lefthook",
+      "run": "command -v lefthook",
+      "covers": ["cmd:lefthook", "pkg:lefthook"]
+    },
+    {
+      "name": "tool uv",
+      "run": "command -v uv",
+      "covers": ["cmd:uv", "pkg:uv"]
+    },
+    {
+      "name": "tool pdftotext",
+      "run": "command -v pdftotext",
+      "covers": ["cmd:pdftotext", "pkg:poppler-utils"]
+    },
+    {
+      "name": "tool imagemagick",
+      "run": "command -v convert",
+      "covers": ["cmd:convert", "pkg:imagemagick"]
+    },
+    {
+      "name": "tool curl",
+      "run": "command -v curl",
+      "covers": ["cmd:curl"]
+    },
+    {
+      "name": "tool ssh client",
+      "run": "[ -x /usr/bin/ssh ]",
+      "covers": ["pkg:openssh-client"]
+    },
+    {
+      "name": "shim agw",
+      "run": "[ \"$(command -v agw)\" = /factory/kit/bin/agw ]",
+      "covers": ["shim:agw"]
+    },
+    {
+      "name": "shim claude-account",
+      "run": "[ \"$(command -v claude-account)\" = /factory/kit/bin/claude-account ]",
+      "covers": ["shim:claude-account"]
+    },
+    {
+      "name": "shim gh",
+      "run": "[ \"$(command -v gh)\" = /factory/kit/bin/gh ]",
+      "covers": ["shim:gh"]
+    },
+    {
+      "name": "shim rollhook",
+      "run": "[ \"$(command -v rollhook)\" = /factory/kit/bin/rollhook ]",
+      "covers": ["shim:rollhook"]
+    },
+    {
+      "name": "shim make",
+      "run": "[ \"$(command -v make)\" = /factory/kit/bin/make ]",
+      "covers": ["shim:make"]
+    },
+    {
+      "name": "shim docker",
+      "run": "[ \"$(command -v docker)\" = /factory/kit/bin/docker ]",
+      "covers": ["shim:docker"]
+    },
+    {
+      "name": "shim ssh",
+      "run": "[ \"$(command -v ssh)\" = /factory/kit/bin/ssh ]",
+      "covers": ["shim:ssh"]
+    },
+    {
+      "name": "shim secrets-run",
+      "run": "[ \"$(command -v secrets-run)\" = /factory/kit/bin/secrets-run ]",
+      "covers": ["shim:secrets-run"]
+    },
+    {
+      "name": "shim playwright-cli",
+      "run": "[ \"$(command -v playwright-cli)\" = /factory/kit/bin/playwright-cli ]",
+      "covers": ["shim:playwright-cli"]
+    },
+    {
+      "name": "shim shared-chrome",
+      "run": "[ \"$(command -v shared-chrome)\" = /factory/kit/bin/shared-chrome ]",
+      "covers": ["shim:shared-chrome"]
+    },
+    {
+      "name": "shim launchctl",
+      "run": "[ \"$(command -v launchctl)\" = /factory/kit/bin/launchctl ]",
+      "covers": ["shim:launchctl"]
+    },
+    {
+      "name": "account signed in",
+      "run": "claude auth status",
+      "expect": {
+        "text": "\"loggedIn\": true"
+      }
+    },
+    {
+      "name": "global files linked",
+      "run": "for i in CLAUDE.md settings.json hooks skills agents rules output-styles; do [ \"$(readlink \"$CLAUDE_CONFIG_DIR/$i\")\" = \"$HOME/.claude/$i\" ] || { echo \"$i is not linked\"; exit 1; }; done",
+      "covers": ["bundle:CLAUDE.md", "bundle:settings.json"]
+    },
+    {
+      "name": "account linker",
+      "run": "[ -x \"$HOME/.claude/link-account\" ]",
+      "covers": ["bundle:link-account"]
+    },
+    {
+      "name": "bundle covered",
+      "run": "for e in \"$HOME\"/.claude/*; do case \" $PARITY_BUNDLE \" in *\" ${e##*/} \"*) ;; *) echo \"${e##*/} has no probe\"; exit 1;; esac; done"
+    },
+    {
+      "name": "skills",
+      "run": "n=0; for d in \"$CLAUDE_CONFIG_DIR\"/skills/*/; do n=$((n+1)); [ -f \"$d/SKILL.md\" ] || { echo \"${d} has no SKILL.md\"; exit 1; }; done; [ \"$n\" -gt 0 ]",
+      "covers": ["bundle:skills"]
+    },
+    {
+      "name": "agents",
+      "run": "n=0; for f in \"$CLAUDE_CONFIG_DIR\"/agents/*.md; do n=$((n+1)); grep -q \"^name:\" \"$f\" || { echo \"${f} names no agent\"; exit 1; }; done; [ \"$n\" -gt 0 ]",
+      "covers": ["bundle:agents"]
+    },
+    {
+      "name": "rules",
+      "run": "n=0; for f in \"$CLAUDE_CONFIG_DIR\"/rules/*.md; do n=$((n+1)); [ -s \"$f\" ] || { echo \"${f} is empty\"; exit 1; }; done; [ \"$n\" -gt 0 ]",
+      "covers": ["bundle:rules"]
+    },
+    {
+      "name": "output styles",
+      "run": "ls \"$CLAUDE_CONFIG_DIR\"/output-styles/*.md >/dev/null",
+      "covers": ["bundle:output-styles"]
+    },
+    {
+      "name": "hook scripts",
+      "run": "jq -r '.hooks[][].hooks[].command' \"$CLAUDE_CONFIG_DIR/settings.json\" | grep -o '~/[^ ;\"]*' | sort -u | { n=0; while read -r f; do n=$((n+1)); [ -x \"$HOME/${f#??}\" ] || { echo \"$f is missing or not executable\"; exit 1; }; done; [ \"$n\" -gt 0 ]; }",
+      "covers": ["bundle:hooks"]
+    },
+    {
+      "name": "ref repos",
+      "run": "for r in $PARITY_REFS; do [ -e \"$HOME/SourceRoot/$r/.git\" ] || [ -f \"$HOME/SourceRoot/$r/README\" ] || { echo \"$r is not there\"; exit 1; }; done; [ -n \"$PARITY_REFS\" ]"
+    },
+    {
+      "name": "internet answers",
+      "run": "curl -sSf -o /dev/null --max-time 15 https://github.com"
+    },
+    {
+      "name": "private addresses are closed",
+      "run": "n=0; open=\"\"; for a in $PARITY_ADDRESSES; do n=$((n+1)); for p in $PARITY_PORTS; do (timeout 3 bash -c \"exec 3<>/dev/tcp/$a/$p\" 2>/dev/null && echo \"$a:$p answers\" >>/tmp/parity-open) & done; done; wait; [ \"$n\" -gt 0 ] || { echo \"no address to try\"; exit 1; }; [ ! -s /tmp/parity-open ] || { head -5 /tmp/parity-open; exit 1; }"
+    },
+    {
+      "name": "hook line reaches the mini",
+      "run": "echo '{\"session_id\":\"parity\",\"source\":\"startup\"}' | factory hook session-start",
+      "seen": "hook"
+    },
+    {
+      "name": "file goes to the mini and back",
+      "run": "token=\"parity-$$-$(date +%s)\"; echo \"$token\" >.parity-file && git add -f .parity-file && git commit -q --no-verify -m \"chore: parity probe\" && git push -q origin && ref=$(curl -sSf --max-time 600 --unix-socket \"$FACTORY_API_SOCKET\" -X POST http://mini/v1/check-room/return | jq -r .ref) && git fetch -q origin \"$ref\" && [ \"$(git show FETCH_HEAD:.parity-file)\" = \"$token\" ]",
+      "timeoutS": 900
+    },
+    {
+      "name": "relayed gh run list",
+      "run": "gh run list --limit 1",
+      "covers": ["relay:gh"],
+      "timeoutS": 300
+    },
+    {
+      "name": "relayed agw review status",
+      "run": "agw review status",
+      "covers": ["relay:agw"],
+      "timeoutS": 900
+    },
+    {
+      "name": "relayed rollhook",
+      "run": "rollhook version",
+      "covers": ["relay:rollhook"],
+      "timeoutS": 300
+    },
+    {
+      "name": "relayed make takes verify only",
+      "run": "make -C \"$PWD\" --version >/dev/null",
+      "covers": ["relay:make"]
+    }
+  ]
+}

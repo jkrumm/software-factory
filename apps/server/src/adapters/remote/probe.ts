@@ -25,6 +25,7 @@ import {
   runnerScript,
   STATUS_COMMAND,
 } from './runner-mode.ts'
+import { LEAD_HOST_ROOT, newestLines } from '../../kernel/lead-layout.ts'
 import { parseScratch, scratchScript, sweepScript, trimScript, viaSh } from './trim.ts'
 
 /** How often a host is asked at most. */
@@ -77,6 +78,8 @@ const probeScript = (root: string): string =>
     'echo "psi-memory $(head -1 /sys/fs/cgroup/system.slice/memory.pressure 2>/dev/null)"',
     'echo "psi-io $(head -1 /sys/fs/cgroup/system.slice/io.pressure 2>/dev/null)"',
     `echo "copies $(cd "$HOME" && ls -d ${root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
+    // which kit and image a lead would start in now (`lead-container.ts`), for the check that is stored per both
+    `if [ -d "$HOME"/${LEAD_HOST_ROOT}/kit ]; then (cd "$HOME"/${LEAD_HOST_ROOT}\n${newestLines('leadkit', 'leadimage').join('\n')}\n); fi`,
     `docker ps --filter label=${STEP_LABEL} --format 'step {{.Label "${STEP_LABEL}"}} {{.Label "${STARTED_LABEL}"}}' || exit 1`,
     ...holdsLines(STEP_LABEL),
     CGROUP_COMMAND,
@@ -139,6 +142,10 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
       const heldMib = heldBySlot.get(id)
       return [{ id, startedMs: Number(started) * 1000 || 0, ...(heldMib === undefined ? {} : { heldMib }) }]
     })
+  const named = <K extends string>(field: K, word: string): Partial<Record<K, string>> => {
+    const value = lines.find((l) => l.startsWith(`${word} `))?.slice(word.length + 1)
+    return value ? ({ [field]: value } as Record<K, string>) : {}
+  }
   const busy = cpuBusyPct(lines)
   const swapUsedMib = Math.round((kib('SwapTotal') - kib('SwapFree')) / 1024)
   const swapTotalMib = Math.round(kib('SwapTotal') / 1024)
@@ -160,6 +167,8 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
       ...(busy === null ? {} : { cpuBusyPct: busy }),
       ...(Number.isFinite(swapUsedMib) ? { swapUsedMib } : {}),
       ...(Number.isFinite(swapTotalMib) ? { swapTotalMib } : {}),
+      ...named('leadKit', 'leadkit'),
+      ...named('leadImage', 'leadimage'),
     },
     copies,
     steps,

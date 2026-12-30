@@ -28,6 +28,8 @@ const KEEP = 2
 const BUILD_MS = 30 * 60_000
 const COPY_MS = 15 * 60_000
 const CALL_MS = 120_000
+/** Past the server's own limit on the container's run. */
+const CHECK_MS = 65 * 60_000
 
 const log = (line: string): void => console.log(`${new Date().toISOString()} [lead-kit] ${line}`)
 
@@ -200,6 +202,21 @@ export function pruneLines(currentTag: string): string[] {
   ]
 }
 
+/** `factory lead check-room` with the release's CLI; a red probe is logged, never this script's failure. */
+async function checkRoom(env: Record<string, string | undefined>, release: string, host: string): Promise<void> {
+  const cli = env.FACTORY_LEAD_CHECK_BIN
+    ? [env.FACTORY_LEAD_CHECK_BIN]
+    : [process.execPath, join(release, 'apps', 'cli', 'bin', 'factory.ts')]
+  try {
+    const said = await run([...cli, 'lead', 'check-room', '--host', host], { timeoutMs: CHECK_MS })
+    log(`${host}: check-room is green\n${said.trim()}`)
+  } catch (error) {
+    log(
+      `WARNING: ${host}: check-room is not green, it takes no new lead: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+}
+
 /** `FACTORY_STEP_HOSTS`, from the environment or the server's settings file; no file and no variable: no host. */
 function stepHosts(env: Record<string, string | undefined>): readonly StepHostConfig[] {
   const home = env.HOME || homedir()
@@ -265,6 +282,8 @@ async function main(argv: string[]): Promise<number> {
         const pruned = await onHost(host, pruneLines(images[1].tag))
         if (pruned.trim() !== '') log(`${host.name}: ${pruned.trim()}`)
         log(`${host.name}: ${images[1].tag} and kit ${sha.slice(0, 12)} are there`)
+        // no lead starts on this kit until every probe is ok; a host without leads is never checked
+        if (host.leads !== null) await checkRoom(env, release, host.name)
       } catch (error) {
         failed++
         log(`WARNING: ${host.name} did not get the lead kit: ${error instanceof Error ? error.message : String(error)}`)

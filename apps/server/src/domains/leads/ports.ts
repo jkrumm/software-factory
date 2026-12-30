@@ -343,6 +343,8 @@ export interface LeadCheckouts {
    * nothing to the out repo, whose hooks and config are the lead's.
    */
   giveBack(checkout: LeadCheckout): Promise<Result<{ ref: string; sha: string }>>
+  /** drops everything of the attempt on both sides, work too: only for a checkout made to check a host */
+  discard(checkout: LeadCheckout): Promise<Result<void>>
   /** removes the clone and the out repo, only once the mini holds every commit of them */
   remove(checkout: LeadCheckout): Promise<Result<LeadCheckoutRemoval>>
 }

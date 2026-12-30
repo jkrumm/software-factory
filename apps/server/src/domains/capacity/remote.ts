@@ -49,6 +49,9 @@ export interface RemoteReading {
   swapUsedMib?: number
   /** the host's swap, MiB; absent: not read, counted as none */
   swapTotalMib?: number
+  /** the kit and lead image a start on the host takes now; absent: it has none, or takes no lead */
+  leadKit?: string
+  leadImage?: string
 }
 
 /**

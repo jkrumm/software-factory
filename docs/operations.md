@@ -795,7 +795,8 @@ proves a branch live before it is merged.
 
 `scripts/lead-kit.ts` puts two things on every step host whose entry has `leads`; `--host <name>` does the same for one named
 step host that has none yet. `make deploy` and `make rollback` start it in the background once the release is healthy, so its
-failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`.
+failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A lead host is checked after it has its kit
+(below, "The check").
 
 - **The image** `factory-lead:<hash>` (`deploy/leads/Dockerfile`), built on the host on the step image. The hash covers the
   Dockerfile, the node pin and the mini's Claude Code version, so it is rebuilt only when one of them changes. A first build takes
@@ -826,6 +827,13 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`.
   `origin/<default>`.
 - **`claude-account account`** in a lead prints `FACTORY_LEAD_ACCOUNT`, which the lead's start sets.
 - **What goes:** kits and lead images beyond the two newest, never one a container still mounts or runs.
+- **The check** (`factory lead check-room --host <name>`, `app/check-room.ts`): every probe of `config/lead-parity.json` in a
+  container started as a lead's, without Claude, on a throwaway checkout of this repo (branch `factory/check-room-<host>`) and
+  a socket that takes hook lines, `factory relay` and the hand-back of one pushed file. `lead-kit.ts` runs it for each lead host
+  after the kit (deploy log: `~/Library/Logs/factory-lead-kit.log`). The result is stored per host and kit
+  (`factory.lead_checks`): a host whose newest kit and image have no green row takes no new lead, its running leads stay, and a
+  red one is a health line naming the first red probe. A new shim, relayed program or image package needs a probe
+  (`apps/server/test/leads/parity.test.ts`); a new kind of entry in the agent bundle turns the check red until a probe covers it.
 - **The other repos** `~/factory-leads/ref/<repo>`, mounted read-only at the lead's `~/SourceRoot` (the image links the mini's
   home path to the lead's home). Every followed repo directly in the mini's `~/SourceRoot`: one GitHub says is public is a
   checkout of its default branch, any other a folder with a `README`. The server moves them beside the lead tick, at most every

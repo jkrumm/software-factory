@@ -1,5 +1,6 @@
 import {
   BlockBody,
+  CheckRoomAnswer,
   ToMiniBody,
   CloseBody,
   DeferBody,
@@ -43,6 +44,8 @@ export interface LeadRoutes {
   live(session: string): Promise<Result<LiveRead, PortError>>
   screen(session: string): Promise<Result<ScreenRead, PortError>>
   changes(session: string): Promise<Result<ChangesRead, PortError>>
+  /** `factory lead check-room` (`app/check-room.ts`) */
+  checkRoom(host: string): Promise<Result<CheckRoomAnswer, PortError>>
   /** the land and deploy requests of leads on other machines (`lead-requests.ts`) */
   requests?: LeadRequests
   relay(lead: Pick<RemoteLead, 'issue' | 'attempt'>, body: RelayBody): Promise<Result<RelayReply, PortError>>
@@ -117,6 +120,7 @@ const unwired: LeadRoutes = {
   screen: async () => err(portError('gone', 'the leads are not wired into this server')),
   changes: async () => err(portError('gone', 'the leads are not wired into this server')),
   relay: async () => err(portError('gone', 'the leads are not wired into this server')),
+  checkRoom: async () => err(portError('gone', 'the leads are not wired into this server')),
 }
 
 /**
@@ -144,6 +148,23 @@ export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenPro
         body: RelayBody,
         response: { 200: RelayAnswer, ...errorResponses(400, 409, 503) },
         detail: { operationId: 'relay.run', 'x-cli': { hidden: true } },
+      },
+    )
+    .post(
+      '/v1/lead-hosts/:name/check',
+      async ({ params, request, server, status }) => {
+        // a container start, an install and every probe: minutes, past any idle limit
+        server?.timeout(request, 0)
+        const out = await routes.checkRoom(params.name)
+        if (out.ok) return status(200, out.value)
+        return out.error.kind === 'refused'
+          ? status(409, failure(out.error.detail, 'refused'))
+          : status(503, failure(out.error.detail, 'unavailable'))
+      },
+      {
+        params: z.object({ name: z.string() }),
+        response: { 200: CheckRoomAnswer, ...errorResponses(400, 409, 503) },
+        detail: { operationId: 'lead.check-room', 'x-cli': { hidden: true } },
       },
     )
     .post(
