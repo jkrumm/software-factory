@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { ReadIssueDetail, ThreadView } from '@software-factory/contract'
 import { planPage } from '@/lib/plan-page'
 import { Link, linkOptions } from '@tanstack/react-router'
@@ -13,7 +14,7 @@ import { Swatch } from 'basalt-ui/ui/status'
 import { type ComponentProps, useState } from 'react'
 import { LAMP } from '@/components/project/parts'
 import { LeftCard } from '@/components/library/left-card'
-import { Answer, EmptyState, headActs, PageHead } from '@/components/page'
+import { Answer, EmptyState, headActs, PageHead, Missing } from '@/components/page'
 import { GitDiffIcon } from '@phosphor-icons/react'
 import { ChatBox, LeadBox, leadActs, useLeadControls } from './act'
 import { ChangesSheet, ChangesSoFar } from './changes'
@@ -43,7 +44,7 @@ const NAME = /^(?:lead-([1-9][0-9]*)-[1-9][0-9]*|thread-([1-9][0-9]*))$/
 const NoAgent = () => (
   <>
     <PageHead title="Agent" parent={WORK} />
-    <EmptyState title="No such agent" cause="It may have ended long ago. Open its Issue or its chat." />
+    <Missing says="No such agent" why="It may have ended long ago. Open its Issue or its chat." />
   </>
 )
 
@@ -65,7 +66,7 @@ function gapOf(error: Error | null, screen: ReturnType<typeof useScreen>) {
     return (
       <>
         <PageHead title="Agent" parent={WORK} />
-        <EmptyState title="This agent is not available" cause="The factory could not be reached. It will try again." />
+        <Missing says="This agent is not available" why="The factory could not be reached. It will try again." />
       </>
     )
   return (
@@ -73,7 +74,7 @@ function gapOf(error: Error | null, screen: ReturnType<typeof useScreen>) {
       <PageHead title="Agent" parent={WORK}>
         <Answer loading />
       </PageHead>
-      <div aria-busy="true" aria-label="Loading the agent" className="h-64" data-skeleton />
+      <Loading what="the agent" rows={8} />
     </>
   )
 }
@@ -281,9 +282,10 @@ function Layout({
           )}
           {story.earlier ? <p className="text-sm text-muted-foreground">Earlier steps are not shown.</p> : null}
           {lines.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {over ? 'Nothing of what it said was kept.' : 'It has not said anything yet.'}
-            </p>
+            <EmptyState
+              tier="line"
+              cause={over ? 'Nothing of what it said was kept.' : 'It has not said anything yet.'}
+            />
           ) : (
             // newest first while it works, in order once it ended
             <WorkLines lines={over ? lines : lines.toReversed()} />
@@ -338,7 +340,7 @@ function Terminal({ session }: { session: string }) {
           </Card>
         </>
       ) : null}
-      {open && screen.error ? <p className="text-sm text-muted-foreground">No terminal answers. Press Again.</p> : null}
+      {open && screen.error ? <EmptyState tier="line" cause="No terminal answers. Press Again." /> : null}
     </div>
   )
 }

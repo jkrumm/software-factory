@@ -1,9 +1,9 @@
+import { Loading } from '@/components/loading'
 import { useNow } from 'basalt-ui'
 import { ControlHome } from 'basalt-ui/controls'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import { Ago } from '@/components/issue/ago'
-import { Answer, EmptyState } from '@/components/page'
-import { ProjectTabSkeleton } from '@/components/skeletons'
+import { Answer, Missing } from '@/components/page'
 import { failureNote } from '@/lib/api'
 import { closedIncidents, productionProblems } from '@/lib/project'
 import { setupHeadline } from '@/lib/setup'
@@ -18,7 +18,7 @@ export function SetupAnswer({ repo, name }: { repo: string; name: string }) {
   const now = useNow(30_000)
   if (!page.data || !hygiene.data) {
     // the body says why and offers the retry
-    return page.isError || hygiene.isError ? <Answer sentence={`${name}: not read`} /> : <Answer loading />
+    return page.isError || hygiene.isError ? <Answer sentence={`${name}: not read`} kept={false} /> : <Answer loading />
   }
   const { production } = page.data
   const { checks } = hygiene.data
@@ -91,13 +91,13 @@ export function SetupBody({
           aside={<SetupSide page={page.data} hygiene={hygiene.data} repo={repo} chat={spoken} now={now} />}
         />
       ) : failed ? (
-        <EmptyState
-          title="The setup did not load"
-          cause={failureNote(failed.error)}
+        <Missing
+          says="The setup did not load"
+          why={failureNote(failed.error)}
           action={{ label: 'Try again', onClick: () => void failed.refetch() }}
         />
       ) : (
-        <ProjectTabSkeleton />
+        <Loading what="this tab" rows={8} />
       )}
     </div>
   )

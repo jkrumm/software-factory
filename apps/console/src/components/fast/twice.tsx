@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { FixPair } from '@software-factory/contract'
 import { cn } from 'basalt-ui/core/cn'
 import { StatCell } from 'basalt-ui/cards'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
 import type { Twice } from '@/lib/impact'
@@ -34,7 +34,9 @@ export function Pairs({ pairs }: { pairs: readonly FixPair[] }) {
         </li>
       ))}
       {pairs.length === 0 ? (
-        <li className="text-muted-foreground">The pairs are older than the newest listed.</li>
+        <li>
+          <EmptyState tier="line" cause="The pairs are older than the newest listed." />
+        </li>
       ) : null}
     </ul>
   )
@@ -55,7 +57,7 @@ export function TwiceSection({
       <div data-testid="impact-twice" className="grid min-w-0 gap-2">
         <div data-testid="impact-twice-share" className="min-w-0">
           {twice.share === null ? (
-            <p className="text-sm text-muted-foreground">No change is three days old yet.</p>
+            <EmptyState tier="line" cause="No change is three days old yet." />
           ) : (
             <StatCell
               title="Needed a fix"

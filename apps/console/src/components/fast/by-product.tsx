@@ -1,3 +1,4 @@
+import { EmptyState } from 'basalt-ui/page'
 import type { WayModel } from '@software-factory/contract'
 import { Strips, useChartFocus } from 'basalt-ui/charts'
 import { useMemo } from 'react'
@@ -25,7 +26,7 @@ export function ByProduct({ model }: { model: WayModel }) {
     if (number !== null) openPeek({ kind: 'issue', id: String(number) })
   }
   const axis = liveAxis(dots.map((dot) => dot.minutes))
-  if (dots.length === 0) return <p className="text-sm text-muted-foreground">No change of this time was seen live.</p>
+  if (dots.length === 0) return <EmptyState tier="line" cause="No change of this time was seen live." />
   return (
     <div
       role="presentation"

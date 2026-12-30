@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { useControl } from 'basalt-ui'
 import { filters, filter } from 'basalt-ui/controls'
 import { shotState } from 'basalt-ui/data'
@@ -5,7 +6,6 @@ import { CardGrid, Section } from 'basalt-ui/page'
 import { Details } from '@/components/capacity/detail'
 import { StaysOnMini, WhoWorks, WorkOverTime } from '@/components/capacity/machine-work'
 import { MiniChart } from '@/components/capacity/machines'
-import { Skeleton } from '@/components/kit'
 import { limitHeadline } from '@/lib/capacity'
 import { factoryFilters, hoursOf } from '@/lib/filters'
 import { machineWords, shareSentence } from '@/lib/machines'
@@ -21,7 +21,7 @@ function LimitLine() {
     return pulse.isError ? (
       <p className="text-sm text-muted-foreground">The likely limit could not be read.</p>
     ) : (
-      <Skeleton height={20} width={320} />
+      <Loading height={20} />
     )
   return (
     <p data-testid="factory-limit" className="min-w-0 text-sm break-words">

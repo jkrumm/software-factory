@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { PlanGraphModel, PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
 import { planPage } from '@/lib/plan-page'
 import { ChatCircleIcon, PencilSimpleIcon } from '@phosphor-icons/react'
@@ -11,7 +12,6 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { Select } from 'basalt-ui/ui/select'
 import { useMemo } from 'react'
 import { PlanBar } from '@/components/mark'
-import { ChainSkeleton } from '@/components/skeletons'
 import { AskAbout, useAsk, useChatsOn } from '@/components/talk/ask-about'
 import { PlanWords, type PlanWordsActs } from '@/components/talk/plan-words'
 import { openPeek } from '@/lib/peek'
@@ -190,7 +190,7 @@ function OnePlan({
           phase={{ tag: 'error', message: graph.error.message, retry: () => void graph.refetch() }}
         />
       ) : (
-        <ChainSkeleton />
+        <Loading what="the chain" rows={12} />
       )}
       <PlanWords plan={plan.plan} acts={acts} />
     </div>

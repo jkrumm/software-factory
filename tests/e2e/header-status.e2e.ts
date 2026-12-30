@@ -77,9 +77,9 @@ test.describe('old readings', () => {
       },
     )
     await page.goto('/')
-    await expect(chip(page)).toHaveText(/^Old, /, { timeout: 30_000 })
+    await expect(chip(page)).toHaveText(/ old$/, { timeout: 30_000 })
     await walkRooms(page)
-    await expect(chip(page)).toHaveText(/^Old, /)
+    await expect(chip(page)).toHaveText(/ old$/)
   })
 })
 

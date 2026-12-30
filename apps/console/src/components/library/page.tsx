@@ -1,13 +1,13 @@
+import { Loading } from '@/components/loading'
 import { PageBox } from '@/components/talk/page-box'
 import type { ArtifactSearch, LibraryDocument, LibraryModel, LibraryPlan } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { filter, filters } from 'basalt-ui/controls'
-import { Heading, QueryState, Section } from 'basalt-ui/page'
+import { EmptyState, Heading, QueryState, Section } from 'basalt-ui/page'
 import { Card } from 'basalt-ui/ui/card'
 import { Status } from 'basalt-ui/ui/status'
 import { useState, type ReactNode } from 'react'
 import { Fold } from '@/components/kit/fold'
-import { Skeleton } from '@/components/kit/skeleton'
 import { DocumentLink, DocumentRows, PlanBlock, PlanName } from '@/components/library/row'
 import { Answer, Page, PageHead } from '@/components/page'
 import { viewTabs } from '@/components/views'
@@ -56,7 +56,7 @@ function OpenAgain({ documents, now }: { documents: readonly LibraryDocument[]; 
   return (
     <Section title="Open again">
       {documents.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Documents you open will appear here.</p>
+        <EmptyState tier="line" cause="Documents you open will appear here." />
       ) : (
         <div className="grid min-w-0 grid-cols-2 gap-3 @regular:grid-cols-4">
           {documents.map((document) => (
@@ -159,7 +159,7 @@ function PastMonths({
     return past.isError ? (
       <Status tone="warn">The past documents did not load. Close this and open it again.</Status>
     ) : (
-      <Skeleton height={80} width="100%" />
+      <Loading height={80} />
     )
   return (
     <div className="flex flex-col gap-4">
@@ -220,7 +220,7 @@ function Current({ model, product, now }: CurrentProps) {
   return (
     <Section title="Current" summary="by plan">
       {model.current.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No current document here. Search finds the past ones.</p>
+        <EmptyState tier="line" cause="No current document here. Search finds the past ones." />
       ) : null}
       <Plans groups={shelves.plans} sent={sent} now={now} />
       {shelves.morePlans.length > 0 ? (
@@ -274,11 +274,10 @@ function Found({ words, product }: { words: string; product: string }) {
     return search.isError ? (
       <Status tone="warn">The search is away. Try again in a moment.</Status>
     ) : (
-      <Skeleton height={120} width="100%" />
+      <Loading height={120} />
     )
   const hits = search.data.results
-  if (hits.length === 0)
-    return <p className="text-sm text-muted-foreground">No document found. Try fewer words or all products.</p>
+  if (hits.length === 0) return <EmptyState tier="line" cause="No document found. Try fewer words or all products." />
   return (
     <ul aria-label="Found" className="min-w-0">
       {hits.map((hit) => (
@@ -346,6 +345,7 @@ export function LibraryPage() {
         <Answer
           loading={!said && screen !== 'failed'}
           sentence={said?.sentence ?? 'Documents'}
+          kept={Boolean(said)}
           facts={[away, ...(said?.facts ?? [])]}
         />
       </PageHead>
@@ -364,7 +364,7 @@ export function LibraryPage() {
             label="the documents"
           />
         ) : (
-          <Skeleton height={400} width="100%" />
+          <Loading height={400} />
         )}
       </div>
       <PageBox hint="Ask about any document" about={product ? `Documents of ${product}` : 'Documents'} of={product} />

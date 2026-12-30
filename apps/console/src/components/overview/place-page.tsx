@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ControlHome } from 'basalt-ui/controls'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import type { ReactNode } from 'react'
@@ -146,7 +146,7 @@ function Products({
             {work} work {work === 1 ? 'step' : 'steps'}
           </p>
         )}
-        {groups.length === 0 && work === 0 ? <p className="text-muted-foreground">{empty}</p> : null}
+        {groups.length === 0 && work === 0 ? <EmptyState tier="line" cause={empty} /> : null}
       </div>
     </Section>
   )
@@ -160,7 +160,7 @@ function Mini() {
       <Part name="place-mini" reading={reading} height={200}>
         {(checks) =>
           checks.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No check ran on the mini in the last 24 hours.</p>
+            <EmptyState tier="line" cause="No check ran on the mini in the last 24 hours." />
           ) : (
             <ul data-testid="mini-checks" className="flex min-w-0 flex-col gap-3 text-sm">
               {checks.map((check) => (
@@ -197,7 +197,7 @@ function Reads() {
       <Part name="place-reads" reading={reading} height={200}>
         {({ reads }) =>
           reads === null ? (
-            <p className="text-sm text-muted-foreground">No hour of reads is on record.</p>
+            <EmptyState tier="line" cause="No hour of reads is on record." />
           ) : (
             <div data-testid="github-callers" className="flex min-w-0 flex-col gap-2 text-sm">
               <p className="tabular-nums">{reads.next}</p>

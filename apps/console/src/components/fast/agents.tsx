@@ -1,10 +1,10 @@
+import { Loading } from '@/components/loading'
 import { shotState } from 'basalt-ui/data'
 import { Section as PageSection } from 'basalt-ui/page'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { PanelTable } from '@/components/kit/panel-table'
 import { isFailed, LoadFailed } from '@/components/pulse/list-card'
 import { EmptyState } from '@/components/page'
-import { Skeleton } from '@/components/kit/skeleton'
 import { type AgentLine, agentsView } from '@/lib/agents-page'
 import { useAgents } from '@/queries/agents'
 
@@ -84,7 +84,7 @@ export function AgentsSection() {
     >
       {view ? (
         view.rows.length === 0 && view.quiet.length === 0 ? (
-          <EmptyState title="No agents" cause="The server names no loop or team member." />
+          <EmptyState tier="line" cause="The server names no loop or team member." />
         ) : (
           <div className="grid min-w-0 gap-2" data-testid="factory-agents" data-shot="factory-agents">
             {view.rows.length > 0 ? (
@@ -103,7 +103,7 @@ export function AgentsSection() {
       ) : isFailed(query) ? (
         <LoadFailed query={query} label="the agents" />
       ) : (
-        <Skeleton height={200} />
+        <Loading height={200} />
       )}
     </PageSection>
   )

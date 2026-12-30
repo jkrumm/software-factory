@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { DotsThreeIcon } from '@phosphor-icons/react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { Peek, usePhone } from 'basalt-ui/page'
@@ -5,7 +6,6 @@ import { useHotkey } from 'basalt-ui/shell'
 import { Alert } from 'basalt-ui/ui/alert'
 import { useLayoutEffect, useRef } from 'react'
 import { useActs } from '@/components/acts/context'
-import { NeedsSkeleton } from '@/components/skeletons'
 import { MatterView } from '@/components/yours/matter'
 import { useOpenMatter } from '@/components/yours/open'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -128,7 +128,7 @@ function Panel({ id, close, show }: { id: string; close: () => void; show: (id: 
             ) : yours.data === undefined && screen !== 'loading' ? (
               <Alert tone="bad">Could not load Yours. {note}</Alert>
             ) : (
-              <NeedsSkeleton />
+              <Loading what="what needs you" size={48} rows={6} />
             )}
           </div>
         </Peek>

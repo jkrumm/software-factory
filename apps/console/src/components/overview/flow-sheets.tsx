@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { useControl } from 'basalt-ui'
 import { Markdown } from 'basalt-ui/content'
-import { Heading, Prose, Section } from 'basalt-ui/page'
+import { EmptyState, Heading, Prose, Section } from 'basalt-ui/page'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Part } from '@/components/overview/part'
 import { flowFilters } from '@/lib/filters'
@@ -87,7 +87,7 @@ function FromNear({ id, reading }: { id: string; reading: Reading<FlowPicture> }
       <Part name="standing-agent" reading={reading} height={96}>
         {({ standing }) => {
           const card = standing.find((one) => one.id === id)
-          if (!card) return <p>No standing agent has this name.</p>
+          if (!card) return <EmptyState tier="line" cause="No standing agent has this name." />
           return (
             <div className="flex flex-col gap-1">
               <p className="text-lg font-semibold">{card.name}</p>
@@ -106,7 +106,7 @@ function FromNear({ id, reading }: { id: string; reading: Reading<FlowPicture> }
           <div className="flex flex-col gap-4">
             <Section divided title={charter === null ? 'Its last pass' : 'Its last shifts'}>
               {shifts.length === 0 ? (
-                <p className="text-sm text-muted-foreground">None on record yet.</p>
+                <EmptyState tier="line" cause="None on record yet." />
               ) : (
                 <ul className="flex flex-col gap-3">
                   {shifts.map((shift) => (

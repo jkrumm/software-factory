@@ -1,6 +1,6 @@
+import { Missing } from '@/components/page'
+import { Loading } from '@/components/loading'
 import { createFileRoute, Navigate } from '@tanstack/react-router'
-import { EmptyState } from '@/components/page'
-import { ProjectTabSkeleton } from '@/components/skeletons'
 import { failureNote } from '@/lib/api'
 import { productOfRepo, slugOfProduct } from '@/lib/product'
 import { warm } from '@/queries/client'
@@ -25,11 +25,11 @@ function ToProduct() {
       <Navigate to="/products/$name" params={{ name: slugOfProduct(product) }} replace />
     )
   }
-  if (!live.isError) return <ProjectTabSkeleton />
+  if (!live.isError) return <Loading what="this tab" rows={8} />
   return (
-    <EmptyState
-      title="The products did not load"
-      cause={failureNote(live.error)}
+    <Missing
+      says="The products did not load"
+      why={failureNote(live.error)}
       action={{ label: 'Try again', onClick: () => void live.refetch() }}
     />
   )

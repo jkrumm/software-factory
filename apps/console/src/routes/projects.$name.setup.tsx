@@ -1,7 +1,7 @@
+import { Loading } from '@/components/loading'
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { useProductsLive } from '@/queries/products'
 import { SetupBody } from '@/components/product/setup-view'
-import { ProjectTabSkeleton } from '@/components/skeletons'
 import { productOfRepo, slugOfProduct } from '@/lib/product'
 import { prefetchProjectTab, useProjectPage } from '@/queries/projects'
 
@@ -18,7 +18,7 @@ function ProjectSetup() {
   const { name } = Route.useParams()
   const page = useProjectPage(name)
   const live = useProductsLive()
-  if (!page.data || (!live.data && !live.isError)) return <ProjectTabSkeleton />
+  if (!page.data || (!live.data && !live.isError)) return <Loading what="this tab" rows={8} />
   const product = live.data && !page.data.work ? productOfRepo(live.data, page.data.name) : null
   if (product !== null) {
     return (

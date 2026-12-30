@@ -3,7 +3,7 @@ import { navTarget } from 'basalt-ui/router'
 import { linkOptions } from '@tanstack/react-router'
 import type { DoneModel, NowModel } from '@software-factory/contract'
 import { useNow } from 'basalt-ui'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { ChangeList } from '@/components/fast/change-list'
 import { Part } from '@/components/overview/part'
 import { failedWords, type NowReadings, upkeepWords } from '@/lib/now'
@@ -16,8 +16,7 @@ const issueTarget = (id: string) => navTarget(linkOptions({ to: '/issues/$id', p
 function Shipped({ done }: { done: DoneModel }) {
   const products = [...Map.groupBy(done.planned, (line) => line.product)]
   const upkeep = upkeepWords(done.upkeep)
-  if (products.length === 0 && upkeep === null)
-    return <p className="text-sm text-muted-foreground">Nothing shipped here.</p>
+  if (products.length === 0 && upkeep === null) return <EmptyState tier="line" cause="Nothing shipped here." />
   return (
     <div className="flex flex-col gap-3 text-sm">
       {products.map(([product, lines]) => (
@@ -82,7 +81,7 @@ function Lists({ of }: { of: NonNullable<NowModel['stretch']> }) {
               (change) => Date.parse(change.at) >= Date.parse(of.from) && Date.parse(change.at) < Date.parse(of.to),
             )
             return inside.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing was changed.</p>
+              <EmptyState tier="line" cause="Nothing was changed." />
             ) : (
               <ChangeList changes={inside} label="Changed in the stretch" />
             )
@@ -94,8 +93,8 @@ function Lists({ of }: { of: NonNullable<NowModel['stretch']> }) {
 }
 
 function Broke({ lines }: { lines: NonNullable<NowModel['stretch']>['broke'] }) {
-  if (lines === null) return <p className="text-muted-foreground">– not read</p>
-  if (lines.length === 0) return <p className="text-muted-foreground">Nothing broke.</p>
+  if (lines === null) return <EmptyState tier="line" cause="Not read." />
+  if (lines.length === 0) return <EmptyState tier="line" cause="Nothing broke." />
   return (
     <RowList
       size={32}

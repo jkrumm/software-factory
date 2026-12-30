@@ -1,11 +1,11 @@
+import { Loading } from '@/components/loading'
 import type { MarkView, ThreadView } from '@software-factory/contract'
 import { createFileRoute, linkOptions, useLocation, useRouter } from '@tanstack/react-router'
 import { cn, notify, useControl, useNow } from 'basalt-ui'
 import { useHotkey } from 'basalt-ui/shell'
 import { batchWrites, navTarget } from 'basalt-ui/router'
 import { Page as BasaltPage, PageBar, SplitPage, useSizeClass } from 'basalt-ui/page'
-import { Skeleton } from '@/components/kit/skeleton'
-import { EmptyState, Page } from '@/components/page'
+import { Page, Missing } from '@/components/page'
 import { AgentLine } from '@/components/talk/agent-line'
 import { AddRoom, RoomActs, RoomPane, useBeside } from '@/components/talk/beside'
 import { NotesTab } from '@/components/talk/notes-tab'
@@ -99,7 +99,7 @@ function TalkPage() {
     return (
       <Page>
         <PageBar title="Chat" parent={CHATS} />
-        <Skeleton height={160} width="100%" />
+        <Loading height={160} />
       </Page>
     )
   const standing = threads.threads.find((chat) => chat.standing)
@@ -121,11 +121,11 @@ function NoChat() {
     <Page>
       <PageBar title="Chat" parent={CHATS} />
       {off ? (
-        <EmptyState title="Chats are off" cause={CHATS_OFF} />
+        <Missing says="Chats are off" why={CHATS_OFF} />
       ) : (
-        <EmptyState
-          title="No chat here"
-          cause="Its number is not one of the chats that are on."
+        <Missing
+          says="No chat here"
+          why="Its number is not one of the chats that are on."
           action={{ label: 'All chats', href: navTarget(linkOptions({ to: '/chats' })) }}
         />
       )}
@@ -480,7 +480,7 @@ function Chat({ thread }: { thread: number }) {
     return (
       <Page>
         <PageBar title="Chat" parent={CHATS} />
-        <Skeleton height={160} width="100%" />
+        <Loading height={160} />
       </Page>
     )
   }
@@ -724,7 +724,7 @@ function Chat({ thread }: { thread: number }) {
     if (openDoc)
       return (
         <div className="flex min-h-0 flex-1 flex-col">
-          <Suspense fallback={<Skeleton height={160} width="100%" />}>
+          <Suspense fallback={<Loading height={160} />}>
             <OpenDocument
               key={openDoc}
               id={openDoc}
@@ -774,7 +774,7 @@ function Chat({ thread }: { thread: number }) {
             />
           </div>
         ) : (
-          <Skeleton height={160} width="100%" />
+          <Loading height={160} />
         )}
       </SideScroll>
     )

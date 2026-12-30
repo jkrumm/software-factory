@@ -3,7 +3,7 @@ import { CheckCircleIcon, XCircleIcon } from '@phosphor-icons/react'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { cn } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
-import { EmptyState } from '@/components/kit/empty-state'
+import { EmptyState } from '@/components/page'
 import { Fold } from '@/components/kit/fold'
 import { Lozenge } from '@/components/kit/lozenge'
 import { type Step, StepRail } from '@/components/kit/step-rail'
@@ -68,8 +68,7 @@ function Internals({ ship }: { ship: Ship }) {
 
 function Acceptance({ ship }: { ship: Ship }) {
   if (ship.result !== 'accepted' || !ship.acceptance) return null
-  if (ship.acceptance.length === 0)
-    return <p className="text-sm text-muted-foreground">No statement against the acceptance.</p>
+  if (ship.acceptance.length === 0) return <EmptyState tier="line" cause="No statement against the acceptance." />
   return (
     <div className="flex flex-col gap-1">
       <p aria-hidden="true" className="text-xs font-medium text-muted-foreground">
@@ -126,10 +125,7 @@ export function Evidence({ issue, now }: { issue: ReadIssueDetail; now: number }
     return (
       <div className="flex flex-col gap-8">
         {left}
-        <EmptyState
-          title="Nothing has been shipped yet."
-          cause="The ship and its Verify result show here once the lead ships."
-        />
+        <EmptyState tier="line" cause="Nothing has been shipped yet." />
       </div>
     )
   const ships = [...issue.shipping].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))

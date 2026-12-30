@@ -1,7 +1,7 @@
 import type { WeekSpendModel } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
 import { filters, filter } from 'basalt-ui/controls'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Meter, type MeterPart } from 'basalt-ui/ui/meter'
 import { StaticTable } from 'basalt-ui/ui/table'
@@ -91,7 +91,9 @@ export function WeekSpend({ model, now }: { model: WeekSpendModel; now: Date }) 
         {model.unavailable === null ? null : (
           <p className="text-sm text-muted-foreground">{unknownWords(model.unavailableSince, now)}</p>
         )}
-        {model.unavailable === null && spend === null ? <p className={QUIET}>No full week is read yet.</p> : null}
+        {model.unavailable === null && spend === null ? (
+          <EmptyState tier="line" cause="No full week is read yet." />
+        ) : null}
         {spend === null ? null : (
           <>
             <Meter

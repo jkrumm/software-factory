@@ -1,8 +1,8 @@
 import type { MarkView } from '@software-factory/contract'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Section } from 'basalt-ui/page'
-import { EmptyState, Lozenge } from '@/components/kit'
+import { Section, EmptyState } from 'basalt-ui/page'
+import { Lozenge } from '@/components/kit'
 import { LINK, Mono } from '@/components/project/parts'
 import {
   answerWords,
@@ -96,8 +96,8 @@ export function MarksList({ project, marks }: { project: string; marks: readonly
   if (groups.length === 0) {
     return (
       <EmptyState
-        title="No marks yet"
-        cause="What you mark on this project's running pages is listed here, with what became of it."
+        tier="line"
+        cause="No marks yet."
         action={{
           label: 'Back to the overview',
           onClick: () => void navigate({ to: '/projects/$name', params: { name: project } }),

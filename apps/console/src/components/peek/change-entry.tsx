@@ -78,7 +78,7 @@ function Folds({ issue, id, now }: { issue: ReadIssueDetail; id: number; now: nu
 export function ChangeEntry({ id }: { id: string }) {
   const { issue, entry, now, unread } = useChangeEntry(id)
   const chain = useChain()
-  if (!issue || !entry) return <IssueGap id={id} narrow />
+  if (!issue || !entry) return <IssueGap id={id} />
   const around = chain.data ? chainAround({ chain: chain.data, ref: issue.ref }) : null
   const decided = newestShip(issue)?.decided ?? []
   return (

@@ -54,7 +54,6 @@ const [, , , , , , , ROOM] = ROOMS
 
 type Row = NonNullable<RowListProps['items']>[number]
 
-const QUIET = 'text-sm text-muted-foreground'
 const COLORS = [
   tokens.series.console.s1,
   tokens.series.console.s2,
@@ -234,7 +233,11 @@ function Side({ split }: { split: { data: ShipSplitModel | undefined; isError: b
       <Part name="decisions" reading={decisions} height={240}>
         {(value) => <Decisions lines={value.lines} noFigure={value.noFigure} />}
       </Part>
-      {split.data ? <CameFrom split={split.data} /> : split.isError ? <p className={QUIET}>Not read.</p> : null}
+      {split.data ? (
+        <CameFrom split={split.data} />
+      ) : split.isError ? (
+        <EmptyState tier="line" cause="Not read." />
+      ) : null}
       <Collapsible>
         <CollapsibleTrigger variant="row">Where the work went, four weeks</CollapsibleTrigger>
         <CollapsibleContent>
@@ -401,7 +404,7 @@ export function CameOutPage() {
                   <Section title={title}>
                     {lines.length === 0 ? (
                       <EmptyState
-                        tier="section"
+                        tier="line"
                         cause={
                           model.total === 0
                             ? 'Nothing shipped in this time. Widen the window.'

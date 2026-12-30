@@ -1,7 +1,7 @@
 import type { ProjectHygieneModel, ProjectPageModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { Facts } from 'basalt-ui/page'
+import { EmptyState, Facts } from 'basalt-ui/page'
 import { Fold, Lozenge } from '@/components/kit'
 import { Ago } from '@/components/issue/ago'
 import { ageWords } from '@/lib/age'
@@ -26,7 +26,7 @@ import {
 } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { TONE_TEXT } from '@/components/kit/tone'
-import { LINK, Mono, None, NUM, Table, TD, TH } from './parts'
+import { LINK, Mono, NUM, Table, TD, TH } from './parts'
 
 type Production = ProjectPageModel['production']
 
@@ -248,7 +248,7 @@ export function ProbeSettings({ model, now }: { model: ProjectHygieneModel; now:
             {lastPass.judgment.reason ? <span className="wrap-anywhere">{lastPass.judgment.reason}</span> : null}
           </p>
         ) : (
-          <None>No pass has swept this project yet. The probes below run in its first pass.</None>
+          <EmptyState tier="line" cause="No pass has swept this project yet. The probes below run in its first pass." />
         )}
         <Table
           label="Probes"

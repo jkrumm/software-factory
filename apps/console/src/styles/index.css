@@ -370,6 +370,17 @@
 }
 
 /* a change that shipped falls into this hour's bar once; with reduced motion the bar only grows */
+/* The one loading state (components/loading.tsx) keeps its place and shows only when the read takes a moment. */
+[data-loading] {
+  animation: console-loading var(--basalt-dur-fast) calc(var(--basalt-dur-slow) * 0.8) both;
+}
+
+@keyframes console-loading {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes overview-fall {
   from {
     opacity: 1;

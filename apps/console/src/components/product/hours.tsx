@@ -1,7 +1,7 @@
 import { NOW_WORDS, type ProductModel, STATE_LABELS } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { CartesianChart, ChartCard, type Series, useChartFocus, useFocusScope } from 'basalt-ui/charts'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { useMemo } from 'react'
 import { useHeldHour } from '@/components/held-hour'
 import { SERIES } from '@/components/kit/series'
@@ -41,14 +41,14 @@ export function ProductHours({ product }: { product: ProductModel }) {
   if (!first || !last)
     return (
       <Section title="The last 24 hours">
-        <p className="text-sm text-muted-foreground">Not read. Reload the page to try again.</p>
+        <EmptyState tier="line" cause="Not read. Reload the page to try again." />
       </Section>
     )
   // a day in which nothing moved is one line, not three flat lanes
   if (points.every((point) => point.shipped === 0 && point.atWork === 0 && point.queued === 0))
     return (
       <Section title="The last 24 hours">
-        <p className="text-sm text-muted-foreground">Nothing moved.</p>
+        <EmptyState tier="line" cause="Nothing moved." />
       </Section>
     )
   const ticks = clockTicks({ start: first.from, end: last.to, bucket: 'hour' })

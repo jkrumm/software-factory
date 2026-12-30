@@ -106,6 +106,20 @@ function subscribeRestarting(notify: () => void): () => void {
   }
 }
 
+/** When the oldest of these reads landed; 0 while none has. */
+function oldestLandedAt(reads: readonly PolledRead[]): number {
+  const landed = reads.flatMap((read) => (read.updatedAt > 0 ? [read.updatedAt] : []))
+  return landed.length > 0 ? Math.min(...landed) : 0
+}
+
+/** As old as what is on screen can be: the oldest polled read, else the newest of any, else now. */
+export function screenReadAt(): number {
+  const oldest = oldestLandedAt(polledReads())
+  if (oldest > 0) return oldest
+  const newest = cache.getAll().reduce((latest, q) => Math.max(latest, q.state.dataUpdatedAt), 0)
+  return newest > 0 ? newest : Date.now()
+}
+
 /** The state of the stream for the Live indicator and its popover, and whether the data on screen is only a snapshot. */
 export function useConnection(): Connection {
   // the change stream, as its binding feeds it (`createLive`)
@@ -131,8 +145,7 @@ export function useConnection(): Connection {
     return () => clearInterval(id)
   }, [])
   const polled = polledReads()
-  const landed = polled.flatMap((read) => (read.updatedAt > 0 ? [read.updatedAt] : []))
-  const oldestPolledAt = landed.length > 0 ? Math.min(...landed) : 0
+  const oldestPolledAt = oldestLandedAt(polled)
   const stale = document.visibilityState === 'hidden' ? [] : staleReads(polled, now)
 
   if (restarting) {

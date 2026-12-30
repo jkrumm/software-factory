@@ -2,7 +2,7 @@ import type { Locator, Page } from '@playwright/test'
 import { expect } from './fixtures.ts'
 import { keepPageLog } from './page-log.ts'
 
-/** The words of the header's status: "Live 09:42", "Polling 09:42", "Old, 6 min", "Offline". */
+/** The words of the header's status: "Live 09:42", "Polling 09:42", "12:54, 6 min old", "Offline since 12:58". */
 export const chip = (page: Page) => page.getByTestId('live-words')
 
 /** The stream is live, as the header says it. */

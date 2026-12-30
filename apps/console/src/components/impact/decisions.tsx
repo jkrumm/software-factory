@@ -1,4 +1,4 @@
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { CaretDownIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
@@ -15,7 +15,7 @@ export function Decisions({ lines, noFigure }: { lines: readonly DecisionLine[];
     <Section title="What came of your decisions">
       <div data-testid="impact-decisions" className="@container grid min-w-0 gap-2">
         {lines.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No decision with a figure in these 90 days.</p>
+          <EmptyState tier="line" cause="No decision with a figure in these 90 days." />
         ) : (
           <DividedList label="Decisions">
             {shown.map((line) => (

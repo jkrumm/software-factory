@@ -1,13 +1,19 @@
-import type { HeadAction, HeadActions } from 'basalt-ui/cards'
+import type { CardAction, HeadAction, HeadActions } from 'basalt-ui/cards'
 import type { ControlsSlot } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
 import { Page as BasaltPage, PageBar, type PageBarProps, PageSummary } from 'basalt-ui/page'
-import { type ComponentProps, type ReactNode, use } from 'react'
+import { useLocation } from '@tanstack/react-router'
+import { useNow } from 'basalt-ui'
+import { type ComponentProps, createContext, type ReactNode, use, useEffect } from 'react'
 import { HeldHourWords } from '@/components/held-hour'
+import { OfflineWords } from '@/components/offline-words'
+import { screenReadAt } from '@/lib/connection'
+import { keepAnswer, lastAnswer } from '@/lib/last-answer'
 import { PaneContext } from '@/lib/pane'
 import { usePathAbove } from '@/lib/path'
+import { readWords } from '@/lib/sealed'
 
-export { EmptyState } from '@/components/kit/empty-state'
+export { EmptyState } from 'basalt-ui/page'
 
 type AnswerFacts = NonNullable<ComponentProps<typeof PageSummary>['facts']>
 
@@ -33,10 +39,33 @@ function withMore(sentence: ReactNode, more: ReactNode): ReactNode {
   )
 }
 
+/** True under a page's head: only the `Answer` there is remembered, so a panel's or a sheet's never takes its place. */
+const PageHeadContext = createContext(false)
+
+/** A head on its way: the sentence it said last and when, or the height of both lines. */
+function Waiting({ page }: { page: string | null }) {
+  const now = useNow(30_000)
+  const last = page === null ? undefined : lastAnswer(page)
+  return (
+    <div aria-busy="true" aria-label="Loading the answer" data-testid="answer-waiting">
+      {last === undefined ? (
+        <PageSummary size="page" phase="loading" facts={[]} />
+      ) : (
+        <PageSummary
+          size="page"
+          sentence={<span className="wrap-anywhere text-muted-foreground">{last.sentence}</span>}
+          facts={[readWords(new Date(last.at).toISOString(), now)]}
+        />
+      )}
+    </div>
+  )
+}
+
 /**
  * What a page, a panel or a document says first: the answer as one sentence, one line of facts under it and its acts at the
  * right end. The words are made by code from the read of the page (`lib/answers.ts` for the pages with no words of their own).
- * `loading` holds the height of both lines.
+ * While `loading` a page's head says what it said last, greyed with its time (lib/last-answer.ts); one never
+ * read before holds the height of both lines. `kept: false`: words that are no answer, never remembered.
  */
 export function Answer({
   sentence,
@@ -47,6 +76,7 @@ export function Answer({
   loading,
   old,
   testId,
+  kept = true,
 }: {
   sentence?: ReactNode
   facts?: AnswerFacts
@@ -59,8 +89,15 @@ export function Answer({
   /** an old reading: its words are grey */
   old?: boolean
   testId?: string
+  kept?: boolean
 }) {
-  if (loading) return <PageSummary size="page" phase="loading" facts={[]} />
+  const path = useLocation({ select: (location) => location.pathname })
+  const page = use(PageHeadContext) ? path : null
+  const words = kept && !loading && !old && typeof sentence === 'string' ? sentence : null
+  useEffect(() => {
+    if (page !== null && words !== null) keepAnswer(page, { sentence: words, at: screenReadAt() })
+  }, [page, words])
+  if (loading) return <Waiting page={page} />
   return (
     <PageSummary
       size="page"
@@ -74,6 +111,17 @@ export function Answer({
       {...(actions === undefined ? {} : { actions })}
     />
   )
+}
+
+/** What a page or a panel says when it has nothing to show or could not load: the head's sentence, why, one act. */
+export function Missing({ says, why, action }: { says: string; why?: string | undefined; action?: CardAction }) {
+  const act: HeadAction | undefined =
+    action === undefined
+      ? undefined
+      : 'href' in action
+        ? { id: 'act', label: action.label, href: action.href }
+        : { id: 'act', label: action.label, run: action.onClick }
+  return <Answer sentence={says} facts={why ? [why] : []} actions={headActs(act ? [act] : [])} kept={false} />
 }
 
 /** What stands in a page's tool row: its tabs at the left; the search, the filters and the period at the right. */
@@ -135,8 +183,9 @@ export function PageHead<K extends string>({
           // 4 px over a tool row puts the first section at 192; without one the 16 px put it at 144
           className={cn('box-content min-h-14 min-w-0', tools ? 'pb-1' : 'pb-4')}
         >
-          {children}
+          <PageHeadContext value>{children}</PageHeadContext>
           <HeldHourWords />
+          <OfflineWords />
         </div>
       ) : null}
       <PageBar title={title} {...(parent ? { parent } : {})} {...(tools ? { tabs: NO_TABS, ...tools } : {})} />

@@ -1,6 +1,8 @@
 title: "Every page has one empty line, one loading state and one stale sign"
 repo: "software-factory"
-after: ["cl-base","cl-base-rows"]
+after: [ "cl-base", "cl-base-rows" ]
+issue: 12918
+outcome: done
 facts:
   why: |-
     Two kinds of empty and seven of loading.

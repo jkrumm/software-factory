@@ -3,7 +3,7 @@ import { agentOver } from '@/lib/agent'
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { useFormat } from 'basalt-ui'
 import { MiniBars } from 'basalt-ui/charts'
-import { Facts, Section } from 'basalt-ui/page'
+import { EmptyState, Facts, Section } from 'basalt-ui/page'
 import { TableCell, TableHead, TableRow } from 'basalt-ui/ui/table'
 import { Fold } from '@/components/kit/fold'
 import { InfoHint, infoOf } from '@/components/kit/info-hint'
@@ -140,7 +140,7 @@ const tokensOf = (insights: Issue['sessions'][number]['insights'], value: number
   tokensCounted(insights) ? countWords(value) : null
 
 function Attempts({ issue, now }: { issue: Issue; now: number }) {
-  if (issue.sessions.length === 0) return <p className="text-sm text-muted-foreground">No attempt has started yet.</p>
+  if (issue.sessions.length === 0) return <EmptyState tier="line" cause="No attempt has started yet." />
   const dash = (value: string | null) => value ?? <span title={TOKENS_NOT_COUNTED}>–</span>
   const models = issue.sessions.some((session) => session.model)
   return (

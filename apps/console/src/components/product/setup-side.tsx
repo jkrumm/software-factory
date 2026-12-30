@@ -1,7 +1,7 @@
 import type { ProjectHygieneModel, ProjectPageModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { ChatCircleIcon, CheckIcon, DotsThreeIcon } from '@phosphor-icons/react'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from 'basalt-ui/ui/context-menu'
@@ -9,7 +9,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { Fold } from '@/components/kit'
 import { MarksList } from '@/components/marks/marks-list'
 import { AgentFixes, History, ProbeSettings, Problems } from '@/components/project/health'
-import { None, NUM, Table, TD, TH } from '@/components/project/parts'
+import { NUM, Table, TD, TH } from '@/components/project/parts'
 import { RepoFacts } from '@/components/project/setup'
 import { useSayInChat } from '@/components/talk/say-in-chat'
 import { numberOf } from '@/lib/flow'
@@ -116,7 +116,7 @@ function Checks({ probes }: { probes: ProjectHygieneModel['probes'] }) {
 
 /** The monitors whose alerts the door files in this repo, and how many of their rings needed no change. */
 function Alarms({ monitors }: { monitors: ProjectPageModel['production']['monitors'] }) {
-  if (monitors.length === 0) return <None>No alarm sends here.</None>
+  if (monitors.length === 0) return <EmptyState tier="line" cause="No alarm sends here." />
   return (
     <Table
       wraps
@@ -192,7 +192,7 @@ export function SetupSide({
             ))}
           </DividedList>
         ) : (
-          <None>{emptyFindings(hygiene.checks)}</None>
+          <EmptyState tier="line" cause={emptyFindings(hygiene.checks)} />
         )}
       </Section>
       <Section title="Checked each day or week">

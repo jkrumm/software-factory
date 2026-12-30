@@ -2,7 +2,7 @@ import type { AccountRow, AccountsView } from '@software-factory/contract'
 import { createFormat } from 'basalt-ui'
 import { FormField, useLocalControl } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Input } from 'basalt-ui/ui/input'
 import { Meter } from 'basalt-ui/ui/meter'
@@ -55,7 +55,7 @@ function ModeBadge({ account, now }: { account: AccountRow; now: Date }) {
 
 function Limits({ account, now }: { account: AccountRow; now: Date }) {
   const limits = limitsOf(account)
-  if (limits.length === 0) return <p className={QUIET}>No reading yet</p>
+  if (limits.length === 0) return <EmptyState tier="line" cause="No reading yet" />
   return (
     <div className="grid gap-1.5">
       {limits.map((limit) => (
@@ -105,7 +105,7 @@ function Lanes({ account, lanes }: { account: AccountRow; lanes: string[] }) {
 
 function Ledger({ account }: { account: AccountRow }) {
   const bars = ledgerBars(account)
-  if (bars.length === 0) return <p className={QUIET}>No reset recorded yet</p>
+  if (bars.length === 0) return <EmptyState tier="line" cause="No reset recorded yet" />
   return (
     <ul aria-label="Weekly percent at the last resets" className="grid gap-1.5 text-sm">
       {bars.toReversed().map((b) => (
@@ -302,7 +302,7 @@ export function AccountSheet({ reading, now }: { reading: Reading<AccountsView>;
         <Part name="account" reading={reading} height={480} stamp={false}>
           {(view, { old }) => {
             const account = view.accounts.find((a) => a.id === id)
-            if (!account) return <p>No account named {id}.</p>
+            if (!account) return <EmptyState tier="line" cause={`No account named ${id}.`} />
             return <AccountBody account={account} view={view} now={now} old={old} />
           }}
         </Part>

@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { ArtifactDetail } from '@software-factory/contract'
 import { ArrowLeftIcon, ArrowsInIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
@@ -13,10 +14,8 @@ import { ProjectChip } from '@/components/issue/project-chip'
 import { ChangeSteps, NewerVersion, Rewritten } from '@/components/library/change-steps'
 import { LiveLine } from '@/components/library/live-line'
 import { format } from '@/lib/format'
-import { Skeleton } from '@/components/kit/skeleton'
-import { Answer, EmptyState } from '@/components/page'
+import { Answer, EmptyState, Missing } from '@/components/page'
 import { Section } from 'basalt-ui/page'
-import { PaneSkeleton } from '@/components/reading/pane-skeleton'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
@@ -417,18 +416,18 @@ function ArtifactViewOf({
     if (screen === 'failed')
       return (
         <Shell>
-          <EmptyState
-            title="This document is not available"
-            cause="The factory could not load it. Reload the page, or pick it again from Documents."
+          <Missing
+            says="This document is not available"
+            why="The factory could not load it. Reload the page, or pick it again from Documents."
           />
         </Shell>
       )
     return peek ? (
       <div className="p-4">
-        <Skeleton height={320} />
+        <Loading height={320} />
       </div>
     ) : (
-      <PaneSkeleton />
+      <Loading what="the artifact" rows={8} className="min-w-0 p-4 @regular:px-8" />
     )
   }
 
@@ -495,7 +494,7 @@ function ArtifactViewOf({
         cause="The factory could not read the figures it is bound to. Reload the page to try again."
       />
     ) : (
-      <Skeleton height={320} />
+      <Loading height={320} />
     )
   ) : (
     specContent

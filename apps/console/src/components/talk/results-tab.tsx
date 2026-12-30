@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { ArtifactList, ShippedLine } from '@software-factory/contract'
 import { ArrowSquareOutIcon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
@@ -5,7 +6,6 @@ import { useNow } from 'basalt-ui'
 import { RowList } from 'basalt-ui/cards'
 import { Heading } from 'basalt-ui/page'
 import { buttonVariants, Pressable } from 'basalt-ui/ui/button'
-import { Skeleton } from '@/components/kit/skeleton'
 import { DocumentRows } from '@/components/talk/docs-tab'
 import { agoWords } from '@/lib/issue'
 import { issueNumber } from '@/lib/result'
@@ -30,7 +30,7 @@ function Thumb({ line, onOpen }: { line: ShippedLine; onOpen: () => void }) {
       ) : picture.isError ? (
         <p className="text-sm text-muted-foreground">The picture could not be read.</p>
       ) : (
-        <Skeleton height={96} width="100%" />
+        <Loading height={96} />
       )}
     </Pressable>
   )

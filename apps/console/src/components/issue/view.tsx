@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { NOW_WORDS, type ReadIssueDetail } from '@software-factory/contract'
 import { useNow } from 'basalt-ui'
 import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
@@ -7,7 +8,7 @@ import { ThingMore } from '@/components/acts/thing-more'
 import { useThingActs } from '@/components/acts/use-thing-acts'
 import { Lozenge } from '@/components/kit/lozenge'
 import { TONE_TEXT } from '@/components/kit/tone'
-import { Answer, EmptyState, headActs, PageHead } from '@/components/page'
+import { Answer, headActs, PageHead, Missing } from '@/components/page'
 import { useChangeEntry } from '@/components/peek/use-change-entry'
 import { PageBox } from '@/components/talk/page-box'
 import { ApiError } from '@/lib/api'
@@ -20,25 +21,22 @@ import { useIssue } from '@/queries/detail'
 import { useProductsLive } from '@/queries/products'
 import { ChangeMain } from './main'
 import { ChangeSide } from './side'
-import { IssueSkeleton } from './skeleton'
 
-/** What the Issue shows while it loads or when it cannot be shown. `narrow`: the column is a panel's, not the page's. */
-export function IssueGap({ id, narrow }: { id: string; narrow?: boolean }) {
+/** What the Issue shows while it loads or when it cannot be shown. */
+export function IssueGap({ id }: { id: string }) {
   const issue = useIssue(id)
   const { error } = issue
   const screen = useScreen(issue)
   if (error instanceof ApiError && error.status === 404)
     return (
-      <EmptyState
-        title="No such Issue"
-        cause="It may have a different number than the link says. Search for it in the command palette."
+      <Missing
+        says="No such Issue"
+        why="It may have a different number than the link says. Search for it in the command palette."
       />
     )
   if (screen === 'failed')
-    return (
-      <EmptyState title="This Issue is not available" cause="The factory could not be reached. It will try again." />
-    )
-  return <IssueSkeleton narrow={narrow} />
+    return <Missing says="This Issue is not available" why="The factory could not be reached. It will try again." />
+  return <Loading what="the Issue" rows={10} />
 }
 
 /** The one mark of a change, by where it stands. */

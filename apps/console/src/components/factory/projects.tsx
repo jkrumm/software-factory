@@ -1,8 +1,9 @@
+import { Loading } from '@/components/loading'
 import { Link } from '@tanstack/react-router'
 import { shotState } from 'basalt-ui/data'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { Status } from 'basalt-ui/ui/status'
-import { Fold, Skeleton } from '@/components/kit'
+import { Fold } from '@/components/kit'
 import { ROW_LINK } from '@/components/pulse/list-card'
 import {
   hygieneWords,
@@ -122,11 +123,14 @@ export function ProjectsSection({ now }: { now: number }) {
         {model ? (
           <>
             {lines.length === 0 ? (
-              <p className={cn('text-sm', MUTED)}>
-                {model.projects.length === 0
-                  ? 'No project is read yet. One shows here once the factory has read its project.yaml.'
-                  : 'No project needs a look: none has Issues left, findings or trouble in production.'}
-              </p>
+              <EmptyState
+                tier="line"
+                cause={
+                  model.projects.length === 0
+                    ? 'No project is read yet. One shows here once the factory has read its project.yaml.'
+                    : 'No project needs a look: none has Issues left, findings or trouble in production.'
+                }
+              />
             ) : (
               <ul aria-label="Projects with something to look at" className={cn('grid min-w-0', TRACKS)}>
                 <li aria-hidden="true" className={cn('hidden gap-x-6 px-2 text-xs @regular:grid', MUTED, LINE)}>
@@ -164,7 +168,7 @@ export function ProjectsSection({ now }: { now: number }) {
         ) : index.isError ? (
           <p className={cn('text-sm', MUTED)}>The projects could not be read. This page retries by itself.</p>
         ) : (
-          <Skeleton height={240} />
+          <Loading height={240} />
         )}
       </div>
     </Section>

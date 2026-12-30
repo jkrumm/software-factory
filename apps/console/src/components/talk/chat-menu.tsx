@@ -1,3 +1,4 @@
+import { EmptyState } from 'basalt-ui/page'
 import { CheckIcon, MagnifyingGlassIcon } from '@phosphor-icons/react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
@@ -97,7 +98,7 @@ function Choices({ title, empty, choices }: { title: string; empty: string; choi
               </span>
             </Pressable>
           ))}
-          {shown.length === 0 ? <p className="px-2 py-2 text-sm text-muted-foreground">{empty}</p> : null}
+          {shown.length === 0 ? <EmptyState tier="line" cause={empty} /> : null}
         </div>
       </div>
     </DialogContent>

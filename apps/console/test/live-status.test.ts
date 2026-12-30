@@ -31,9 +31,9 @@ describe('the status at the top right', () => {
   })
 
   test('says old with the age of the oldest old reading, a read that is behind or one the server read long ago', () => {
-    expect(status({ readings: [{ at: NOW - 6 * MINUTE, old: true }] }).words).toBe('Old, 6 min')
+    expect(status({ readings: [{ at: NOW - 6 * MINUTE, old: true }] }).words).toBe('t6, 6 min old')
     const behind = status({ stale: [{ label: 'Needs you', ageMs: 2 * MINUTE }] })
-    expect(behind.words).toBe('Old, 2 min')
+    expect(behind.words).toBe('t2, 2 min old')
     expect(behind.age).toContain('Needs you')
   })
 
@@ -48,7 +48,8 @@ describe('the status at the top right', () => {
 
   test('offline and a restarting server outrank old', () => {
     const old = { readings: [{ at: NOW - 6 * MINUTE, old: true }] }
-    expect(status({ ...old, offline: true }).words).toBe('Offline')
+    expect(status({ ...old, offline: true }).words).toBe('Offline since t0')
+    expect(status({ offline: true, lastEventAt: null, oldestPolledAt: 0 }).words).toBe('Offline')
     expect(status({ ...old, offline: true, restarting: true }).words).toBe('Reconnecting')
   })
 })

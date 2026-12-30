@@ -2,7 +2,7 @@ import { linkOptions } from '@tanstack/react-router'
 import { planPage } from '@/lib/plan-page'
 import { DataPanel } from 'basalt-ui/cards'
 import { shotState } from 'basalt-ui/data'
-import { Facts, QueryState, useSizeClass } from 'basalt-ui/page'
+import { EmptyState, Facts, QueryState, useSizeClass } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import type { PlanRoadmapModel } from '@software-factory/contract'
@@ -53,12 +53,8 @@ function LaterDetail({ plan }: { plan: string }) {
   const initiative = found?.initiative
   return (
     <div data-testid="later-detail" className="flex min-w-0 flex-col gap-4 p-4">
-      <QueryState
-        phase={query}
-        tier="section"
-        label="the plan"
-        empty={{ when: () => found === null, cause: 'This plan is no longer on Later.' }}
-      >
+      <QueryState phase={query} tier="section" label="the plan">
+        {query.data && found === null ? <EmptyState tier="line" cause="This plan is no longer on Later." /> : null}
         {found ? (
           <>
             {found.row.outcome ? <p className="text-sm">{found.row.outcome}</p> : null}

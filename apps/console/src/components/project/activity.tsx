@@ -1,5 +1,5 @@
 import { useFormat } from 'basalt-ui'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { infoOf } from '@/components/kit/info-hint'
 import { SayInChat } from '@/components/talk/say-in-chat'
 import { useThreads } from '@/queries/threads'
@@ -12,7 +12,7 @@ import { numberOf } from '@/lib/flow'
 import { planRowWord, planSummary, planWhy } from '@/lib/project'
 import { cn } from 'basalt-ui/core/cn'
 import { Alert } from 'basalt-ui/ui/alert'
-import { LINK, None, Table, TD, TH, WIDE_CELL } from './parts'
+import { LINK, Table, TD, TH, WIDE_CELL } from './parts'
 
 const ROW_TONE: Record<PlanRowView['state'], Tone> = { done: 'good', open: 'accent', filable: 'good', waiting: 'warn' }
 const OPEN_TONE: Record<NonNullable<PlanRowView['stands']>, Tone> = { later: 'neutral', work: 'accent', waits: 'warn' }
@@ -70,7 +70,7 @@ export function PlanTable({
           <Alert tone="warn">The plan on the default branch does not parse; showing the last valid plan. {error}</Alert>
         ) : null}
         {summary.total === 0 ? (
-          <None>This project has no plan rows.</None>
+          <EmptyState tier="line" cause="This project has no plan rows." />
         ) : (
           <>
             <div className="grid gap-2">

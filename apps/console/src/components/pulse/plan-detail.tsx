@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { StatCell } from 'basalt-ui/cards'
 import { MiniBars } from 'basalt-ui/charts'
 import { shotState } from 'basalt-ui/data'
-import { Facts, Heading, QueryState } from 'basalt-ui/page'
+import { EmptyState, Facts, Heading, QueryState } from 'basalt-ui/page'
 import { Meter } from 'basalt-ui/ui/meter'
 import { format } from '@/lib/format'
 import { LINK } from '@/components/project/parts'
@@ -226,15 +226,10 @@ export function PlanDetailBody({ plan, now, missing }: { plan: string; now: numb
   if (missing !== undefined && query.data && found === null) return missing
   return (
     <div data-testid="plan-detail" className="flex min-w-0 flex-col gap-4 p-4">
-      <QueryState
-        phase={query}
-        tier="section"
-        label="the plan"
-        empty={{
-          when: () => found === null,
-          cause: 'This plan has no open row and did not finish in the last 14 days.',
-        }}
-      >
+      <QueryState phase={query} tier="section" label="the plan">
+        {query.data && found === null ? (
+          <EmptyState tier="line" cause="This plan has no open row and did not finish in the last 14 days." />
+        ) : null}
         {found?.kind === 'open' ? <OpenPlan entry={found.entry} now={now} /> : null}
         {found?.kind === 'done' ? <DonePlan done={found.done} /> : null}
         {found?.kind === 'group' ? <GroupOfPlans group={found.group} /> : null}

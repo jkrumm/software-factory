@@ -1,11 +1,11 @@
+import { Loading } from '@/components/loading'
 import { createFileRoute, Outlet, useLocation, useNavigate } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { ApiError } from '@/lib/api'
 import { ProjectChrome } from '@/components/project/chrome'
 import { ProjectFaults } from '@/components/project/faults'
 import { PageBox } from '@/components/talk/page-box'
-import { Answer, EmptyState, Page, PageHead } from '@/components/page'
-import { ProjectSkeleton } from '@/components/skeletons'
+import { Answer, Page, PageHead, Missing } from '@/components/page'
 import { PRODUCTS } from '@/lib/path'
 import { prefetchProject, useProjectPage } from '@/queries/projects'
 import { useScreen, useScreenNote } from '@/lib/screen'
@@ -41,9 +41,9 @@ function ProjectLayout() {
     return (
       <Page>
         <PageHead title={name} parent={PRODUCTS} />
-        <EmptyState
-          title="No project of that name"
-          cause={`The factory has not read a project called ${name}.`}
+        <Missing
+          says="No project of that name"
+          why={`The factory has not read a project called ${name}.`}
           action={{ label: 'All projects', onClick: () => void navigate({ to: '/factory', hash: 'projects' }) }}
         />
       </Page>
@@ -53,9 +53,9 @@ function ProjectLayout() {
     return (
       <Page>
         <PageHead title={name} parent={PRODUCTS}>
-          <Answer loading={screen === 'loading' && !note} sentence={name} facts={[note]} />
+          <Answer loading={screen === 'loading' && !note} sentence={name} facts={[note]} kept={false} />
         </PageHead>
-        {screen === 'loading' ? <ProjectSkeleton /> : null}
+        {screen === 'loading' ? <Loading what="the project" rows={12} /> : null}
       </Page>
     )
   }

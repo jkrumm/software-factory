@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { ThreadNoteAuthor, ThreadNotesView } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
@@ -8,7 +9,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/u
 import { RevisionList } from 'basalt-ui/ui/document-list'
 import { Textarea } from 'basalt-ui/ui/textarea'
 import { useEffect, useRef, useState } from 'react'
-import { Skeleton } from '@/components/kit/skeleton'
 import { ApiError, writeThreadNotes } from '@/lib/api'
 import { format } from '@/lib/format'
 import {
@@ -260,7 +260,7 @@ export function NotesTab({ thread }: { thread: number }) {
           phase={{ tag: 'error', message: query.error.message, retry: () => void query.refetch() }}
         />
       )
-    return <Skeleton height={240} width="100%" />
+    return <Loading height={240} />
   }
   const lines = noteLines(notes.text)
   const section = (name: OpenEdit['section'], className?: string) => (

@@ -4,7 +4,7 @@ import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { BarList, RowList } from 'basalt-ui/cards'
 import { BandStrip } from 'basalt-ui/charts'
-import { DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { Meter } from 'basalt-ui/ui/meter'
@@ -139,7 +139,7 @@ function Proof({ model: { proof, corrected } }: { model: BottleneckModel }) {
 
 function Uses({ model, old }: { model: BottleneckModel; old: boolean }) {
   const { uses } = model
-  if (uses === null) return <p className="text-sm text-muted-foreground">Nothing uses it.</p>
+  if (uses === null) return <EmptyState tier="line" cause="Nothing uses it." />
   switch (uses.form) {
     case 'classes':
       return <Classes uses={uses} stayed={model.kind === 'processor' && model.hour === null} />
@@ -192,7 +192,7 @@ function Stayed() {
       <Part name="stayed" reading={reading} height={72}>
         {(causes) =>
           causes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No step ran on the mini.</p>
+            <EmptyState tier="line" cause="No step ran on the mini." />
           ) : (
             <Facts
               rows={causes.map((cause) => ({
@@ -210,7 +210,7 @@ function Stayed() {
 /** Three changes on the line: one after another today, checked at once with the cure. */
 function MergeLine({ uses }: { uses: Of<'merge'> }) {
   const check = uses.checkMinutes
-  if (check === null) return <p className="text-sm text-muted-foreground">No change merged in the last day.</p>
+  if (check === null) return <EmptyState tier="line" cause="No change merged in the last day." />
   const rows = [
     ...[0, 1, 2].map((ahead) => ({ name: `Today, change ${ahead + 1}`, waits: Math.round(ahead * check) })),
     ...[0, 1, 2].map((change) => ({ name: `With the cure, change ${change + 1}`, waits: 0 })),
@@ -374,7 +374,7 @@ function Tried({ model, old }: { model: BottleneckModel; old: boolean }) {
       </Section>
       <Section title="Tried before">
         {tried.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No change was made for it in 30 days.</p>
+          <EmptyState tier="line" cause="No change was made for it in 30 days." />
         ) : (
           <RowList
             size={48}
@@ -395,7 +395,7 @@ function Tried({ model, old }: { model: BottleneckModel; old: boolean }) {
 /** The cure itself. The factory starts it on its own: a button only where he took its place back, or for a past hour. */
 function CureRow({ cure, past, old }: { cure: BottleneckModel['cure']; past: boolean; old: boolean }) {
   const sentence = cureSentence(cure, useNow(30_000))
-  if (cure === null) return <p className="text-sm text-muted-foreground">Nothing is to repair here.</p>
+  if (cure === null) return <EmptyState tier="line" cause="Nothing is to repair here." />
   if (cure === 'none') return <p className="text-sm">{sentence}.</p>
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -422,8 +422,7 @@ function Undo({ issue, title }: { issue: string; title: string }) {
 }
 
 function Rest({ model }: { model: BottleneckModel }) {
-  if (model.rest.length === 0)
-    return <p className="text-sm text-muted-foreground">No figure of the other limits for this time.</p>
+  if (model.rest.length === 0) return <EmptyState tier="line" cause="No figure of the other limits for this time." />
   return <Facts rows={model.rest.map((other) => ({ label: capital(other.words), value: other.figure }))} />
 }
 
@@ -457,7 +456,7 @@ function Held({ model }: { model: BottleneckModel }) {
         getBand={(one) => ({ state: one.kind ?? 'none' })}
       />
       {totals.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No limit in these hours.</p>
+        <EmptyState tier="line" cause="No limit in these hours." />
       ) : (
         <BarList
           title="Hours by limit"

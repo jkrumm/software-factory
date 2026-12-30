@@ -1,5 +1,5 @@
 import { RowList } from 'basalt-ui/cards'
-import { Section, usePhone } from 'basalt-ui/page'
+import { EmptyState, Section, usePhone } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { ClockIcon } from '@phosphor-icons/react'
 import { Link, linkOptions } from '@tanstack/react-router'
@@ -49,7 +49,7 @@ export function YoursBlock({ reading, settled }: { reading: Reading<Yours>; sett
         {({ sentence, lines }, { old }) => (
           <>
             {lines.length === 0 ? (
-              <p className="text-muted-foreground">{sentence}</p>
+              <EmptyState tier="line" cause={sentence} />
             ) : (
               <RowList
                 size={72}

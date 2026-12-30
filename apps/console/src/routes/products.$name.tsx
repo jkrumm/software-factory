@@ -1,9 +1,9 @@
+import { Loading } from '@/components/loading'
 import { createFileRoute, Link, Navigate, useNavigate } from '@tanstack/react-router'
-import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { Answer, Page, PageHead, Missing } from '@/components/page'
 import { ProductPage } from '@/components/product/product-page'
 import { LINK } from '@/components/project/parts'
 import { PRODUCTS } from '@/lib/path'
-import { ProjectSkeleton } from '@/components/skeletons'
 import { ApiError, failureNote } from '@/lib/api'
 import { keyOfProduct, nearestProducts, productAt, slugOfProduct } from '@/lib/product'
 import { prefetchProduct, useProduct, useProductsLive } from '@/queries/products'
@@ -33,13 +33,13 @@ function Product() {
         {product.isError ? null : <Answer loading />}
       </PageHead>
       {product.isError ? (
-        <EmptyState
-          title="The product did not load"
-          cause={failureNote(product.error)}
+        <Missing
+          says="The product did not load"
+          why={failureNote(product.error)}
           action={{ label: 'Try again', onClick: () => void product.refetch() }}
         />
       ) : (
-        <ProjectSkeleton />
+        <Loading what="the project" rows={12} />
       )}
     </Page>
   )
@@ -60,9 +60,9 @@ function Unknown({ name }: { name: string }) {
       </PageHead>
       {live.data ? (
         <>
-          <EmptyState
-            title="No product of that name"
-            cause={
+          <Missing
+            says="No product of that name"
+            why={
               near.length > 0
                 ? `The factory has no product called ${name}. The nearest are listed below.`
                 : `The factory has no product called ${name}.`
@@ -78,13 +78,13 @@ function Unknown({ name }: { name: string }) {
           </nav>
         </>
       ) : live.isError ? (
-        <EmptyState
-          title="The products did not load"
-          cause={failureNote(live.error)}
+        <Missing
+          says="The products did not load"
+          why={failureNote(live.error)}
           action={{ label: 'Try again', onClick: () => void live.refetch() }}
         />
       ) : (
-        <ProjectSkeleton />
+        <Loading what="the project" rows={12} />
       )}
     </Page>
   )

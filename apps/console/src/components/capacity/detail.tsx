@@ -1,10 +1,11 @@
+import { Loading } from '@/components/loading'
 import { type CapacityLoopModel, limitName, type ThroughputModel, whenWords } from '@software-factory/contract'
 import { linkOptions } from '@tanstack/react-router'
-import { Facts, Section } from 'basalt-ui/page'
+import { EmptyState, Facts, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { col } from 'basalt-ui/table'
 import { lazy, type ReactNode, Suspense, useState } from 'react'
-import { Fold, InfoHint, type InfoWord, Skeleton } from '@/components/kit'
+import { Fold, InfoHint, type InfoWord } from '@/components/kit'
 import { SERIES } from '@/components/kit/series'
 import { busyPct } from '@/lib/capacity'
 import { LANGUAGE } from '@/lib/language.gen'
@@ -126,11 +127,11 @@ function Timeline({ model }: { model: Model }) {
       words={['cpu busy', 'memory used', 'swap used', 'memory pressure', 'load']}
     >
       {points.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{NO_MINUTE}</p>
+        <EmptyState tier="line" cause={NO_MINUTE} />
       ) : (
         <div className="grid gap-4 @wide:grid-cols-3">
           {charts.map((chart) => (
-            <Suspense key={chart.name} fallback={<Skeleton height={HOST_CARD_HEIGHT} />}>
+            <Suspense key={chart.name} fallback={<Loading height={HOST_CARD_HEIGHT} />}>
               <HostChart {...chart} points={points} />
             </Suspense>
           ))}
@@ -734,7 +735,7 @@ export function Details({
           <Processes model={model} />
         </Detail>
         <Detail title="Queue over time">
-          <Suspense fallback={<Skeleton height={HOST_CARD_HEIGHT} />}>
+          <Suspense fallback={<Loading height={HOST_CARD_HEIGHT} />}>
             <QueueChart />
           </Suspense>
         </Detail>

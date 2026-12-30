@@ -27,7 +27,7 @@ import type { ReadIssueDetail } from '@software-factory/contract'
 import { Button } from 'basalt-ui/ui/button'
 import { useState } from 'react'
 import { Section } from 'basalt-ui/page'
-import { EmptyState } from '@/components/kit/empty-state'
+import { EmptyState } from '@/components/page'
 import { type Step, StepRail, stepSpanWords } from '@/components/kit/step-rail'
 import { type ActivityStep, activityGroups, milestoneActivity, milestoneLines } from '@/lib/issue-page'
 
@@ -69,13 +69,7 @@ const iconed = ({ kind, ...step }: ActivityStep): Step => ({
 /** The milestones; the agents' own steps, by attempt and with their durations, behind one button. */
 export function Activity({ issue, now }: { issue: ReadIssueDetail; now: number }) {
   const [agentSteps, setAgentSteps] = useState(false)
-  if (issue.timeline.length === 0)
-    return (
-      <EmptyState
-        title="Nothing has happened to this Issue yet."
-        cause="Its first event shows here when a lead starts or a note arrives."
-      />
-    )
+  if (issue.timeline.length === 0) return <EmptyState tier="line" cause="Nothing has happened to this Issue yet." />
   const hidden = issue.timeline.length > milestoneLines(issue.timeline).length
   const groups = agentSteps
     ? activityGroups({ timeline: issue.timeline, sessions: issue.sessions, now, closed: issue.state === 'closed' })

@@ -48,6 +48,8 @@ export function Sentence({
       <HeadPart name="sentence" reading={shown}>
         {({ kind, title, line, under }) => ({
           sentence: title,
+          // the head of a held stretch speaks of past hours, never what the Overview says now
+          kept: onNow === undefined,
           // one line of why: an absence says since when, a stretch nothing; else the server's line of why so little runs,
           // and the verdict's own sentence only where there is none.
           facts: [

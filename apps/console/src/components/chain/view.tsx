@@ -1,11 +1,10 @@
+import { Loading } from '@/components/loading'
 import type { ChainModel } from '@software-factory/contract'
-import { QueryState } from 'basalt-ui/page'
+import { QueryState, EmptyState } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Schedule } from '@/components/chain/schedule'
 import { SeatLegend } from '@/components/work/seat-legend'
-import { EmptyState } from '@/components/page'
-import { ChainSkeleton } from '@/components/skeletons'
 import { chainOf, type ChainFilters, isolatedNote } from '@/lib/chain'
 import { collapseOf, toggled } from '@/lib/chain-collapse'
 import type { WorkState } from '@/lib/work'
@@ -44,7 +43,7 @@ export function WorkChain({
         }}
       />
     )
-  if (!data || !whole || !view) return <ChainSkeleton />
+  if (!data || !whole || !view) return <Loading what="the chain" rows={12} />
 
   const waiting = whole.edges.filter((edge) => !edge.closed).length
   const scheduled = data.nodes.filter((node) => node.notBefore && (!filters.own || filters.own(node)))
@@ -75,7 +74,7 @@ export function WorkChain({
       </div>
       {whole.edges.length === 0 ? (
         <EmptyState
-          title="No dependencies"
+          tier="line"
           cause={
             filters.own
               ? 'No Issue or plan row of this filter waits or is waited for.'
@@ -83,7 +82,7 @@ export function WorkChain({
           }
         />
       ) : (
-        <Suspense fallback={<ChainSkeleton />}>
+        <Suspense fallback={<Loading what="the chain" rows={12} />}>
           <ChainGraph view={view} states={states} onOpen={open} />
         </Suspense>
       )}
