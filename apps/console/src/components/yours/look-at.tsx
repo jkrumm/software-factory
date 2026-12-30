@@ -71,7 +71,10 @@ function Thumb({ entry, tall }: { entry: LookAtEntry; tall?: boolean }) {
   if (entry.picture && !failed) return <Cut src={entry.picture} tall={tall} onError={() => setFailed(true)} />
   // a picture and an icon stand in the same box
   return (
-    <span aria-hidden className="flex h-22 w-full items-center justify-center rounded-md bg-muted text-muted-foreground">
+    <span
+      aria-hidden
+      className="flex h-22 w-full items-center justify-center rounded-md bg-muted text-muted-foreground"
+    >
       <KindIcon className="size-5" />
     </span>
   )
