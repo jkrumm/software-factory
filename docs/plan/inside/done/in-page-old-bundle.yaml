@@ -3,7 +3,9 @@ name: "Yesterday's page meets today's server"
 kind: feature
 repo: software-factory
 prio: 6
-after: [in-page-frames]
+after: [ in-page-frames ]
+issue: 13129
+outcome: done
 facts:
   why: |-
     A page stays open while the server moves on, many times a day. On 29 December a new frame made pages of the day before ask ten times as often, and no check saw it: each browser test runs the page and the server of one commit.
