@@ -6,9 +6,7 @@ import { format } from './format.ts'
 export type SignalPart = { kind: 'text'; text: string } | { kind: 'time'; iso: string }
 
 const ISO_TIME = /\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z/
-const ISO_FRAGMENT = /\d{4}-\d\d-\d\dT\d\d:\d\d/
 const ENV_NAME = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/
-const MACHINE_ID = /\bissue_\d+|\blead-\d+-\d+|\bartifact_/
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
 const DIGIT_WORD = 'zero|one|two|three|four|five|six|seven|eight|nine'
 
@@ -64,15 +62,6 @@ export function sourceLabel(source: string): string | null {
   const rest = value.slice(colon + 1)
   if (prefix === 'agent') return rest === '' ? 'Agent' : `Agent in ${rest}`
   return /^[A-Za-z][\w.-]*$/.test(rest) ? rest : value
-}
-
-/** The "What it is" sentence, or null when it repeats the title or is not a clean sentence (the server can cut it mid-word). */
-export function aboutLine(about: string | null, title: string, filedTitle: string | null): string | null {
-  const text = about?.trim() ?? ''
-  if (text === '' || text === title || text === filedTitle) return null
-  if (!/^[A-Z"'“‘]/.test(text) || !/[.!?…]["'”’)]?$/.test(text)) return null
-  if (ISO_FRAGMENT.test(text) || ENV_NAME.test(text) || MACHINE_ID.test(text)) return null
-  return text
 }
 
 const ENTITIES: Record<string, string> = {

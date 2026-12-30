@@ -45,13 +45,13 @@ function artifactScreens() {
   ]
 }
 
-/** The Issue page: each tab of the Issue with a rich history, the one that is working, and one in the middle of the chain. */
+/** The change page: each fold of the Issue with a rich history, the one that is working, and one in the middle of the chain. */
 function issueScreens() {
   const ids = JSON.parse(process.env.E2E_HISTORY ?? '{}') as { rich: string; working: string }
   const chain = JSON.parse(process.env.E2E_CHAIN ?? '{}') as { middle: string }
   const path = (ref: string, tab?: string) => `/issues/${ref.replace('issue_', '')}${tab ? `?tab=${tab}` : ''}`
   return [
-    { name: 'issue-overview', path: path(ids.rich) },
+    { name: 'issue-page', path: path(ids.rich) },
     { name: 'issue-activity', path: path(ids.rich, 'activity') },
     { name: 'issue-evidence', path: path(ids.rich, 'evidence') },
     { name: 'issue-checkpoints', path: path(ids.rich, 'checkpoints') },

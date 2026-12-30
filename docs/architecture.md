@@ -282,7 +282,7 @@ nothing copied: kept pictures (six, newest first), web addresses of the ships' `
 minutes, the plan with its state and figures, pull requests (the number of the ship's CI evidence, linked from the checkout's
 GitHub origin) and the open asks. An Issue shows its own things and names its plan; a plan joins all its Issues, what shows
 something first; a chat joins its plans and what its agent wrote. The read token hears nothing of a work repo or a chat. The
-Console draws it as one card (`components/library/left-card.tsx`) on an Issue's Evidence tab and in a plan's panel.
+Console draws it as one card (`components/library/left-card.tsx`) in the fold "Checked" of a change's page and in a plan's panel.
 
 ## Loops and agw
 
@@ -502,7 +502,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   read for lack of GitHub reads, a check in line beside a free step host) with the newest repair Issue. The host loop writes a `factory.way_time` row per closed
   Issue (50 a pass, 14 days back); the throughput loop files a cause with three ships or 30 minutes in seven days on software-factory. A kind with no
   source is listed under `unknown` (a running CI run or review is not stored). `usual` is the repo's median of those rows over seven days (`usualOf`, none
-  under three changes). The Console draws it as the tab "Its way" (`?tab=way`, the bare address of a closed change; `lib/way.ts`) and, without the cards,
+  under three changes). The Console draws it in the fold "How it was built" of a change's page (open on a closed change; `lib/way.ts`) and, without the cards,
   in the panel beside a list.
 - **The flow map** (`GET /v1/flow-map?window=24h|7d`, `factory read flow-map`, `read/flow-map.ts`, kept 3 s, under the Console's pace of 4): inputs by
   source (`came` = `became` + `without` + `waiting`), the stations with their jam, the last 50 moves (state changes, slot

@@ -7,8 +7,8 @@
 ## The panel
 
 560 px over the right edge of the page, nothing reflows; on a phone it fills the content area between the app's header and
-bar. The entry is `components/peek/change-entry.tsx` (the model in `lib/change-entry.ts`); the change's page does not draw
-it yet (row `cl-change-page`). Drawn in `clear.md`, "Change panel".
+bar. The entry is `components/peek/change-entry.tsx` (the model in `lib/change-entry.ts`); the change's page
+([issue.md](issue.md)) draws the same parts at full width. Drawn in `clear.md`, "Change panel".
 
 1. **Path.** Where it was opened from and its state ("Work / Building"), previous and next through the list it came from,
    Open full page, Close.

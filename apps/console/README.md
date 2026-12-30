@@ -353,24 +353,20 @@ crop for an applied mark alone). Unsent marks and `[probe]` marks are never show
 Yours shows "N marks are kept for the next sitting" at its foot, linking to the tab: not a kind, not in
 his count, no button. The words and counts are `src/lib/marks.ts`.
 
-## The Issue page
+## The page of a change
 
-`/issues/<n>` (the Issue's number; the API takes `12` or `issue_12`) reads `GET /v1/issues/:id` and `GET /v1/chain`, nothing
-else. A header (kind, state, project chip, title, summary, the owner's next moves as links, the facts), then, where the page's
-own column is 50 rem or wider (a container query), two columns: tabs on the left and an aside on the right (Properties; the Chain
-around this Issue, Waits on and Blocks); narrower, the aside stacks under the tabs. The tab is the URL's `?tab=way|overview|activity|evidence|checkpoints` (the bare
-address is Its way for a closed change and Overview for an open one; history is replaced, not pushed). Overview: what it is, a StatCard row (active time, turns, tokens out, cache read
-share; bars per attempt from two attempts), the attempts, and how it was filed and amended (`triage`). Activity: the event
-log in words as a StepRail per attempt. Evidence: each ship with its commits, review, acceptance, watch and verify runs, then
-the evidence. Checkpoints: Decisions with their options, artifacts, the notes you sent; the tab shows how many wait on you.
-The pure model (tabs, groups, series, chain links, tones) is `src/lib/issue-page.ts`. Every figure is the API's, only
-phrased; no id is on screen. A matter of Yours and a Pulse row link to it. It is read-only on purpose: the Console never cancels an Issue. An open
-Decision links to `/yours?item=<id>`, an artifact to `/artifacts/<id>`, where the answer is given.
+`/issues/<n>` (the Issue's number; the API takes `12` or `issue_12`) reads `GET /v1/issues/:id`, `GET /v1/chain` and the
+reads of the change panel. The head says the name and where it stands, with the first act that works. Below it the main
+column (what there is now, the picture, or the wait to its start) stands beside a side column (what you said, why, decided
+for you, left over, its plan or chain, about it) where the page is wide; narrower, the side stands below. How it was made is
+folded: How it was built, Checked or Done when, History, The whole order. There are no tabs; an older `?tab=` link opens the
+fold that holds it. What it shows and why: `docs/design/issue.md`; the pure model is `src/lib/change-page.ts` and
+`src/lib/issue-page.ts`. Every figure is the API's, only phrased; no id is on screen. It never cancels an Issue.
 `tests/e2e/issue.e2e.ts` compares the page's numbers with the API's.
 
 ## Kit
 
-`src/components/kit/` holds the Console's own components (StatCard, Lozenge, KindBadge,
+`src/components/kit/` holds the Console's own components (StatCard, Lozenge,
 Section and Fold, StepRail and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
 tokens and, where one fits, basalt-ui's parts (`StatCard` is a feed into basalt-ui's card; a sparkline is basalt-ui's own).
 An InfoHint's text is the word's definition from `docs/language.md`: `scripts/language.ts` writes

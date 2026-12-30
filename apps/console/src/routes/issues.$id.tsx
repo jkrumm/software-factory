@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute } from '@tanstack/react-router'
 import { IssueView } from '@/components/issue/view'
 import { Page } from '@/components/page'
 import { type TabKey, tabOf } from '@/lib/issue-page'
@@ -7,10 +7,7 @@ import { warm } from '@/queries/client'
 import { prefetchDetail } from '@/queries/detail'
 
 export const Route = createFileRoute('/issues/$id')({
-  /**
-   * `?tab=way|overview|activity|evidence|checkpoints` (Its way, Overview, History, Evidence, Asks); the bare address is Its way
-   * for a closed change and the overview for an open one.
-   */
+  /** An older link's `?tab=` opens the fold that now holds what that tab held. */
   validateSearch: (search: Record<string, unknown>): { tab?: TabKey } => {
     const tab = tabOf(search.tab)
     return tab ? { tab } : {}
@@ -29,14 +26,10 @@ export const Route = createFileRoute('/issues/$id')({
 function IssuePage() {
   const { id } = Route.useParams()
   const { tab } = Route.useSearch()
-  const navigate = useNavigate({ from: Route.fullPath })
   return (
     <Page>
-      <IssueView
-        id={id}
-        tab={tab}
-        onTab={(next) => void navigate({ search: next ? { tab: next } : {}, replace: true })}
-      />
+      {/* keyed: each change mounts its folds with its own defaults */}
+      <IssueView key={id} id={id} tab={tab} />
     </Page>
   )
 }

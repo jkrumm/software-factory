@@ -218,8 +218,8 @@ test('on the Issue page itself a link goes to the page, no peek opens', async ({
   const working = await firstWorking(apiUrl)
   await page.goto(`/issues/${numberOf(working.id)}`)
   await expect(page.getByRole('heading', { level: 1, name: working.title })).toBeVisible()
-  await page.getByRole('link', { name: 'Open Chain' }).click()
-  await expect(page).toHaveURL(/\/work\/chain$/)
+  await page.getByRole('main').getByRole('link', { name: working.repo, exact: true }).last().click()
+  await expect(page).toHaveURL(new RegExp(`/products/${working.repo}$`))
   await expect(panel(page)).toBeHidden()
 })
 

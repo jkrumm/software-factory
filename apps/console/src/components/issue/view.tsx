@@ -1,25 +1,26 @@
+import { NOW_WORDS, type ReadIssueDetail } from '@software-factory/contract'
+import { useNow } from 'basalt-ui'
+import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
+import { actIcon } from '@/components/acts/as-actions'
+import { useActs } from '@/components/acts/context'
+import { ThingMore } from '@/components/acts/thing-more'
+import { useThingActs } from '@/components/acts/use-thing-acts'
+import { Lozenge } from '@/components/kit/lozenge'
+import { TONE_TEXT } from '@/components/kit/tone'
+import { Answer, EmptyState, headActs, PageHead } from '@/components/page'
+import { useChangeEntry } from '@/components/peek/use-change-entry'
 import { PageBox } from '@/components/talk/page-box'
-import { Activity } from '@/components/issue/activity'
-import { ChainAround, Properties } from '@/components/issue/aside'
-import { Checkpoints } from '@/components/issue/checkpoints'
-import { Evidence } from '@/components/issue/evidence'
-import { IssueAnswer, IssueLead } from '@/components/issue/header'
-import { Overview } from '@/components/issue/overview'
-import { ItsWay } from '@/components/issue/way'
-import { issueNumber } from '@/lib/needs'
-import { IssueSkeleton } from '@/components/issue/skeleton'
-import { TONE_TEXT, TONE_TINT } from '@/components/kit/tone'
-import { EmptyState, PageHead } from '@/components/page'
-import { Tabs, TabsList, TabsContent as TabsPanel, TabsTrigger as TabsTab } from 'basalt-ui/ui/tabs'
 import { ApiError } from '@/lib/api'
-import { useScreen } from '@/lib/screen'
+import type { ChangeEntry } from '@/lib/change-entry'
+import { regressionCount, type TabKey, waitedWords, waitingOnYou } from '@/lib/issue-page'
 import { productPath, WORK } from '@/lib/path'
 import { productOfRepo, slugOfProduct } from '@/lib/product'
-import { useProductsLive } from '@/queries/products'
-import { checkpointTally, defaultTab, TAB_LABEL, type TabKey, tabCounts, tabOf, tabOrder } from '@/lib/issue-page'
-import { useNow } from 'basalt-ui'
+import { useScreen } from '@/lib/screen'
 import { useIssue } from '@/queries/detail'
-import { cn } from 'basalt-ui/core/cn'
+import { useProductsLive } from '@/queries/products'
+import { ChangeMain } from './main'
+import { ChangeSide } from './side'
+import { IssueSkeleton } from './skeleton'
 
 /** What the Issue shows while it loads or when it cannot be shown. `narrow`: the column is a panel's, not the page's. */
 export function IssueGap({ id, narrow }: { id: string; narrow?: boolean }) {
@@ -40,123 +41,108 @@ export function IssueGap({ id, narrow }: { id: string; narrow?: boolean }) {
   return <IssueSkeleton narrow={narrow} />
 }
 
+/** The one mark of a change, by where it stands. */
+function markOf(issue: ReadIssueDetail, entry: ChangeEntry): ChangeState {
+  if (issue.state === 'closed') return 'shipped'
+  if (entry.line?.warn) return 'stuck'
+  // set aside or paused by him: the mark Work's list draws for it
+  if (issue.state === 'waiting') return 'blocked'
+  if (issue.state === 'queued' || issue.state === 'settling') {
+    const held = [
+      'Cannot start yet',
+      `${NOW_WORDS.pausedByYou.word.charAt(0).toUpperCase()}${NOW_WORDS.pausedByYou.word.slice(1)}`,
+    ].includes(entry.line?.strong ?? '')
+    return held || issue.waitCause ? 'blocked' : 'ready'
+  }
+  return 'working'
+}
+
+/** Its name, where it stands in one line and what is to be done with it. */
+function Head({ issue, entry, now }: { issue: ReadIssueDetail; entry: ChangeEntry; now: number }) {
+  const thing = { kind: 'change', number: issue.id } as const
+  const { acts } = useThingActs(thing)
+  const { run } = useActs()
+  const wanted = ['live-page', 'write', 'ask']
+  const shown = wanted.flatMap((id) => acts?.find((act) => act.id === id && act.grey === undefined) ?? [])
+  const his = waitingOnYou(issue)
+  const regressions = regressionCount(issue)
+  const strong = entry.line?.strong ?? entry.word
+  return (
+    <Answer
+      sentence={issue.title}
+      more={<ThingMore thing={thing} label="Change actions" />}
+      actions={headActs(
+        // the first is the one that leads: the real page where there is one, else asking about it
+        shown.map((act, at) => ({
+          id: act.id,
+          label: act.label,
+          icon: actIcon(act.id),
+          primary: at === 0,
+          run: () => run(act, thing),
+        })),
+      )}
+      facts={[
+        <span key="state" className="inline-flex items-center gap-2">
+          <span aria-hidden className={changeMarkVariants({ state: markOf(issue, entry) })} />
+          <span className={entry.line?.warn ? `font-semibold ${TONE_TEXT.warn}` : 'font-semibold'}>{strong}</span>
+        </span>,
+        entry.line?.quiet ?? null,
+        his?.since ? `on you for ${waitedWords(now - Date.parse(his.since))}` : null,
+        regressions > 0 ? <Lozenge key="regressed" tone="bad">{`Regressed ${regressions}×`}</Lozenge> : null,
+        issue.gate ? (
+          <Lozenge key="gate" tone="accent">
+            Owner gate
+          </Lozenge>
+        ) : null,
+      ]}
+    />
+  )
+}
+
 /**
- * The Issue: its head, tabs and the properties beside them (under them in a `peek`, where the column is narrow). The page
- * and the peek panel show this one view; the tab is the caller's (a search param either way).
+ * The change's page: its name, what there is now or what it waits for, then how it was made, folded. `?tab=` of an older
+ * link opens the fold that holds what that tab held.
  */
-export function IssueView({
-  id,
-  tab,
-  onTab,
-  peek,
-}: {
-  id: string
-  tab: TabKey | undefined
-  onTab: (tab: TabKey) => void
-  peek?: boolean
-}) {
+export function IssueView({ id, tab }: { id: string; tab: TabKey | undefined }) {
   const now = useNow(30_000)
-  const { data } = useIssue(id)
+  const { issue, entry, unread } = useChangeEntry(id)
   // the product the change is one of stands above its name; Work where no product has its repo
   const live = useProductsLive().data
-  const product = data && live ? productOfRepo(live, data.repoName) : null
+  const product = issue && live ? productOfRepo(live, issue.repoName) : null
   const above = product === null ? WORK : productPath(slugOfProduct(product), product)
-  if (!data)
-    return peek ? (
-      <IssueGap id={id} narrow />
-    ) : (
+  if (!issue || !entry)
+    return (
       <>
         <PageHead title={`Issue ${id}`} parent={WORK} />
         <IssueGap id={id} />
       </>
     )
-
-  const counts = tabCounts(data)
-  const open = checkpointTally(data).open
-  const closed = data.state === 'closed'
-  // an address can carry any word: the router passes it through beside the validated search
-  const current = tabOf(tab) ?? defaultTab(closed)
-  const tabs = (
-    <TabsList aria-label="Issue sections">
-      {tabOrder(closed).map((key) => (
-        <TabsTab key={key} value={key}>
-          {TAB_LABEL[key]}
-          {/* while something is open its dot is the count: two numbers side by side read as one */}
-          {counts[key] && !(key === 'checkpoints' && open > 0) ? (
-            // a narrow column has no room for them: the last tab would leave the screen
-            <span className="hidden text-xs font-normal text-muted-foreground tabular-nums @regular:inline">
-              {counts[key]}
-            </span>
-          ) : null}
-          {key === 'checkpoints' && open > 0 ? (
-            <span
-              className={cn(
-                'inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-medium tabular-nums',
-                TONE_TINT.warn,
-                TONE_TEXT.warn,
-              )}
-            >
-              <span className="sr-only">Open: </span>
-              {open}
-            </span>
-          ) : null}
-        </TabsTab>
-      ))}
-    </TabsList>
-  )
   return (
-    <Tabs variant="pill" value={current} onValueChange={(value) => onTab(tabOf(value) ?? defaultTab(closed))}>
-      <div className="min-w-0">
-        {peek ? (
-          <div className="flex min-w-0 flex-col gap-4 pb-6">
-            <IssueAnswer issue={data} now={now} />
-            {tabs}
+    <>
+      <PageHead title={issue.title} parent={above}>
+        <Head issue={issue} entry={entry} now={now} />
+      </PageHead>
+      <div className="@container flex flex-col gap-8">
+        {unread ? <p className={`text-sm ${TONE_TEXT.warn}`}>Its station could not be read</p> : null}
+        <div className="grid items-start gap-8 @wide:grid-cols-3">
+          <div className="min-w-0 @wide:col-span-2">
+            <ChangeMain issue={issue} entry={entry} now={now} tab={tab} />
           </div>
-        ) : (
-          <PageHead
-            title={data.title}
-            parent={above}
-            tools={{ tabs: { kind: 'controls-slot', count: 1, render: () => tabs } }}
-          >
-            <IssueAnswer issue={data} now={now} />
-          </PageHead>
-        )}
-        {/* the page's own column widths follow this container; a peek stays one column */}
-        <div className="@container flex flex-col gap-8">
-          <IssueLead issue={data} />
-          <div className={cn('grid items-start gap-8', !peek && '@wide:grid-cols-[minmax(0,1fr)_auto]')}>
-            <div className="min-w-0">
-              <TabsPanel value="way">
-                <ItsWay id={Number(issueNumber(data.ref))} />
-              </TabsPanel>
-              <TabsPanel value="overview">
-                <Overview issue={data} now={now} />
-              </TabsPanel>
-              <TabsPanel value="activity">
-                <Activity issue={data} now={now} />
-              </TabsPanel>
-              <TabsPanel value="evidence">
-                <Evidence issue={data} now={now} />
-              </TabsPanel>
-              <TabsPanel value="checkpoints">
-                <Checkpoints issue={data} now={now} />
-              </TabsPanel>
-            </div>
-            <aside aria-label="About this Issue" className={cn('flex min-w-0 flex-col gap-8', !peek && '@wide:w-88')}>
-              <Properties issue={data} />
-              <ChainAround issue={data} />
-            </aside>
-          </div>
-          {/* an agent at work on it has its own box, on its page */}
-          {peek || data.state === 'working' ? null : (
-            <PageBox
-              hint={closed ? 'Ask about this change, or say what should follow' : 'Change the order, or ask about it'}
-              about={data.title}
-              of={data.repoName}
-            />
-          )}
+          <ChangeSide issue={issue} entry={entry} now={now} />
         </div>
+        {/* an agent at work on it has its own box, on its page */}
+        {issue.state === 'working' ? null : (
+          <PageBox
+            hint={
+              issue.state === 'closed'
+                ? 'Ask about this change, or say what should follow'
+                : 'Change the order, or ask about it'
+            }
+            about={issue.title}
+            of={issue.repoName}
+          />
+        )}
       </div>
-    </Tabs>
+    </>
   )
 }

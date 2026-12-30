@@ -184,7 +184,8 @@ export function changeEntry(reads: EntryReads): ChangeEntry {
     result: sentence ?? issue.why,
     station,
     line: lineOf(reads, station),
-    said: agent ? { words: agent.say.words, at: clock(agent.say.at, reads.now) } : null,
+    // a finished change keeps no agent's line: what there is now says it
+    said: agent && issue.state !== 'closed' ? { words: agent.say.words, at: clock(agent.say.at, reads.now) } : null,
     facts: factsOf(reads),
   }
 }

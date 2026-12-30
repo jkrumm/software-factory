@@ -1,4 +1,4 @@
-# The page of a change, tab "Its way"
+# The page of a change, fold "How it was built"
 
 - **Who opens it:** the owner, from a link to a change, to see how and where its time went.
 - **The one question:** which of its minutes were for nothing, and is the repair on its way.
