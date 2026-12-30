@@ -14,7 +14,7 @@ import { longestFirst, STATION_NAMES } from './at-work.ts'
 import { numberOf } from './flow.ts'
 import { format } from './format.ts'
 import { type StandingCard, standingOf } from './flow-room.ts'
-import { figureWords, type Stay, stayOf } from './stay.ts'
+import { type Stay, stayOf, usualWords } from './stay.ts'
 import { timeWords } from './sealed.ts'
 
 // The picture of Flow (`docs/design/flow.md`) as pure functions over `GET /v1/flow-map` (what came in, the usual times, what
@@ -194,7 +194,7 @@ function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
         does: STATION_DOES[id],
         // the track's line stands where the words measure: at building at nine in ten, never at the median
         usual: id === 'building' ? (stay ?? null) : usual,
-        figure: figureWords(id, usual, stay),
+        figure: usualWords(id === 'building' ? (stay ?? null) : usual),
         dots: own.map((agent) => ({
           issue: agent.issue,
           number: numberOf(agent.issue),
@@ -215,7 +215,7 @@ function stationsOf(map: FlowMapModel, work: AtWork, now: number): Station[] {
     name: STATION_NAMES.proving,
     does: STATION_DOES.proving,
     usual: usualOf('proving'),
-    figure: figureWords('proving', usualOf('proving'), null),
+    figure: usualWords(usualOf('proving')),
     dots: work.proving
       .toSorted((a, b) => a.since.localeCompare(b.since))
       .map((change) => ({
@@ -376,13 +376,14 @@ export const dotWords = (station: Station, dot: Dot, now: number): string =>
     dot.name,
     dot.product,
     ...(dot.long
-      ? [dot.long.stay.line, dot.long.say]
+      ? [dot.long.stay.words, station.figure, dot.long.say]
       : [
           dot.minutes === null ? station.name : `${station.name} for ${minutesWords(dot.minutes)}`,
           station.figure ?? 'no usual time yet',
         ]),
     dot.until === null ? null : `watched until ${timeWords(dot.until, now)}`,
-    dot.stuck ? 'stuck' : null,
+    // never "stuck": time at a station is no sign that nothing moves
+    dot.stuck ? 'long here' : null,
     dot.on,
   ]
     .filter(Boolean)

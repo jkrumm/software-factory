@@ -18,12 +18,12 @@ serves (from 1100 px; below that each group says its part) with their last act, 
 
 **The band.** One grey, 128 px, a chevron where one station hands to the next. A mark is an agent, placed by its time against
 the station's usual: the dashed line stands at 40 % of a station and means the usual, the ticks mean 2, 4 and 8 times it. A
-mark over 2 times carries its minutes, and a stuck one is amber. The one that stands longest past 1.5 times the usual, or
-stuck, or any one where fewer than four are at work, is named under its station. A station with no usual time yet places its marks at
+mark over 2 times carries its minutes, and one long at its station is amber and says "long here", never "stuck"; what has
+not happened is in the words under its name. The one that stands longest past 1.5 times the usual, or amber, or any one where fewer than four are at work, is named under its station. A station with no usual time yet places its marks at
 its start and names by the last two rules only. In Proving a mark stands by the share of its watch that is over, and its name
 says until when.
 
-**What came back.** Two returns are drawn: from Landing back to Building, the landings their tests refused; from what shipped
+**What came back.** Two returns are drawn, each in a row of its own under the names: from Landing back to Building, the landings their tests refused; from what shipped
 back into the queue, faults filed, changes that broke again and deploys put back. Each count opens its list.
 
 **Presses.** A mark opens its change. A row of "Just moved" opens its change in the panel. A source, a part of the queue, a
@@ -33,8 +33,8 @@ By touch a mark is too small to hit: a tap anywhere on a station opens its list,
 from that list or from "Just moved".
 
 **Data.** One row is a change (a mark, a square of the queue) or a count of changes (a stream). Time: the last 24 hours for the
-sources, what shipped and what came back; now for the queue and the stations. Reference: what a station usually takes; at building
-what nine in ten stay under (`lib/stay.ts`), for the words and for the dashed line of its track.
+sources, what shipped and what came back; now for the queue and the stations. Reference: what a station usually takes, "usually 21 min"
+under its name; at building the number is what nine in ten stay under, for those words and for the dashed line of its track.
 
 **Movement.** A mark whose station differs from the reading before glides there, ten at once at most. A change that starts
 comes out of the queue. Nothing moves with reduced motion, in a hidden tab or from an old reading.
