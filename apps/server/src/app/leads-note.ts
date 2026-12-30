@@ -7,7 +7,7 @@ import type { Issue } from '../domains/work/issue.ts'
 import type { EffectOf } from '../domains/work/effects.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import { leadGone, NO_ORIGIN, seatOf } from './leads-start.ts'
+import { leadGone, NO_ORIGIN, seatOf, trialWindow } from './leads-start.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 
 type NoteEffect = EffectOf<'note_lead'> & { issueId: IssueId }
@@ -463,6 +463,7 @@ export async function reviveAndTell(
         ...(projectEnv.ok && Object.keys(projectEnv.value).length > 0 ? { env: projectEnv.value } : {}),
         tabName: tabName(dormant.issue.title),
         session: dormant.session,
+        ...trialWindow(issue, seat.value.program),
       })
   if (!started.ok) {
     const failed = await deps.uow.run(async ({ leads }) => ok(await leads.reviveFailed(issue, attempt)))

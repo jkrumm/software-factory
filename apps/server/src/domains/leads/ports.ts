@@ -49,6 +49,8 @@ export interface StartTerminal {
   program?: string
   /** a team member's session instead of a lead's (row tm-member-runtime); only a chat's agent starts with a prompt */
   member?: MemberSession
+  /** the tokens at which the program compacts a lead's context; unset: the owner's own setting */
+  compactWindow?: number
 }
 
 /**
@@ -97,6 +99,7 @@ export interface LeadProgram {
     effort: Effort
     prompt: string
     member?: Pick<MemberSession, 'charter' | 'disallowedTools' | 'settings' | 'live'>
+    compactWindow?: number
   }): string[]
   /** whether `start` puts a member's charter and refused tools in its arguments: a member never runs on a program that drops them */
   members?: boolean
@@ -112,6 +115,7 @@ export interface LeadProgram {
     session: string
     earlier: readonly (readonly string[])[]
     member?: Pick<MemberSession, 'charter' | 'disallowedTools' | 'settings' | 'live'>
+    compactWindow?: number
   }): string[]
   /** the variables of a session on `account`; `refused` is an account it cannot run on, which no retry fixes */
   environment(account: string): Promise<Result<Record<string, string>>>

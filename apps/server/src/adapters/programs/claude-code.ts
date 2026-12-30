@@ -101,8 +101,9 @@ const liveHooks = (liveDir: string) => {
  * A lead's `--settings`: a layer over the user's own settings, for this session only. It talks to no one, so it carries
  * neither the owner's memory index nor the output style written for his chats. Its hooks add to the user's own.
  */
-const leadSettings = (liveDir: string): string =>
+const leadSettings = (liveDir: string, compactWindow?: number): string =>
   JSON.stringify({
+    ...(compactWindow === undefined ? {} : { autoCompactWindow: compactWindow }),
     autoMemoryEnabled: false,
     outputStyle: 'default',
     skillOverrides: Object.fromEntries(NAME_ONLY_SKILLS.map((skill) => [skill, 'name-only'])),
@@ -159,7 +160,6 @@ async function trustFiles(accountsFile: string, home: string, account: string): 
 export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
   const bin = options.bin ?? 'claude'
   const liveDir = defaultLiveDir(options.home)
-  const settings = leadSettings(liveDir)
 
   /**
    * The program and its arguments; the prompt is last, and an empty one is left out. `--strict-mcp-config` with no
@@ -173,6 +173,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     effort: string
     prompt: string
     session?: string
+    compactWindow?: number
     member?: {
       charter: string
       disallowedTools: readonly string[]
@@ -187,7 +188,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     '--effort',
     input.effort,
     '--strict-mcp-config',
-    ...(input.member ? memberArgs(input.member, liveDir) : ['--settings', settings]),
+    ...(input.member ? memberArgs(input.member, liveDir) : ['--settings', leadSettings(liveDir, input.compactWindow)]),
     ...(input.session ? ['--resume', input.session] : []),
     // `--disallowedTools` takes every word after it: the prompt is set off as an argument, never read as a tool's name
     ...(input.prompt ? (input.member ? ['--', input.prompt] : [input.prompt]) : []),
@@ -197,7 +198,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
     id: DEFAULT_PROGRAM,
     start: (input) => argv(input),
     members: true,
-    resume: ({ tier, effort, prompt, session, earlier, member }) => {
+    resume: ({ tier, effort, prompt, session, earlier, member, compactWindow }) => {
       // What the session ran on: a finished terminal's own arguments, so a changed role table never switches a resumed lead.
       // A chat's agent is resumed for the seat it is given: a terminal a failed resume left behind must not override it.
       const ranOn = member
@@ -211,6 +212,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
         prompt,
         session,
         ...(member ? { member } : {}),
+        ...(compactWindow === undefined ? {} : { compactWindow }),
       })
     },
 

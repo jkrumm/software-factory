@@ -160,6 +160,36 @@ describe("a chat agent's resume", () => {
   })
 })
 
+describe("a lead's compaction limit", () => {
+  const claude = () => claudeCode({ accountsFile: join(dir, 'no-accounts.json'), home: dir })
+  const seat = { key: 'lead-2-1', tier: 'opus', effort: 'medium', prompt: 'go' } as const
+  const settingsOf = (argv: string[]) => argv[argv.indexOf('--settings') + 1] ?? ''
+
+  test('stands in the settings at start and at resume', () => {
+    const start = claude().start({ ...seat, compactWindow: 200_000 })
+    const resume = claude().resume({ ...seat, session: 's-2', earlier: [], compactWindow: 200_000 })
+    expect(settingsOf(start)).toContain('"autoCompactWindow":200000')
+    expect(settingsOf(resume)).toContain('"autoCompactWindow":200000')
+  })
+
+  test('with none given the settings are as before', () => {
+    expect(settingsOf(claude().start(seat))).toEqual(WITH_HOOKS)
+  })
+
+  test("a team member's and a chat's settings never carry it", () => {
+    for (const member of [
+      { charter: '/c.md', disallowedTools: [] },
+      { charter: '/c.md', disallowedTools: [], live: true as const },
+    ]) {
+      expect(
+        claude()
+          .start({ ...seat, member, compactWindow: 200_000 })
+          .join(' '),
+      ).not.toContain('autoCompactWindow')
+    }
+  })
+})
+
 describe('a lead program', () => {
   test('a brief with the OpenCode section keeps the verb index and no order to read help first', () => {
     const verbs = verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n')
