@@ -22,6 +22,8 @@ export function figureWords(station: string, usual: number | null, stay: number 
 export interface Stay {
   /** what has not happened and for how long; at another station, the time against the usual there */
   words: string
+  /** true where `words` already says the stay is long, so a mark beside it needs no word of its own */
+  saysLong: boolean
   figure: string | null
   /** both as one sentence */
   line: string
@@ -32,11 +34,17 @@ export function stayOf(agent: Stayed, station: string, now: number): Stay | null
   const { hereMinutes: here } = agent
   if (here === null) return null
   const figure = figureWords(agent.station, agent.usualMinutes, agent.stayMinutes)
-  const joined = (words: string): Stay => ({ words, figure, line: figure === null ? words : `${words}, ${figure}` })
-  if (agent.station !== 'building' || agent.stayMinutes == null) return joined(`Long at ${station}: ${span(here)}`)
+  const joined = (words: string, saysLong: boolean): Stay => ({
+    words,
+    saysLong,
+    figure,
+    line: figure === null ? words : `${words}, ${figure}`,
+  })
+  if (agent.station !== 'building' || agent.stayMinutes == null)
+    return joined(`Long at ${station}: ${span(here)}`, true)
   const silent =
     agent.stuck && agent.heardAt
       ? `, nothing from its agent for ${span((now - Date.parse(agent.heardAt)) / 60_000)}`
       : ''
-  return joined(`No check for ${span(here)}${silent}`)
+  return joined(`No check for ${span(here)}${silent}`, false)
 }

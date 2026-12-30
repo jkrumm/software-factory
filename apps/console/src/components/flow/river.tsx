@@ -1,7 +1,7 @@
 import { BAND, MARK, HEAD, COUNT, SHIPPED_WIDE, STRETCH } from '@/components/flow/frame'
 import { Link } from '@tanstack/react-router'
 import { cn, vars } from 'basalt-ui/core/cn'
-import { Status } from 'basalt-ui/ui/status'
+import { Status, statusVariants } from 'basalt-ui/ui/status'
 import { Return } from '@/components/flow/back'
 import { DotLabel, Dot } from '@/components/flow/dot'
 import { Outs } from '@/components/flow/shipped-fan'
@@ -62,10 +62,20 @@ const Seam = () => (
   </svg>
 )
 
+/** The amber mark of a stay that stands long: its word is left out where the line above already says long. */
+function StuckMark({ wordless }: { wordless: boolean }) {
+  return wordless ? (
+    <span aria-hidden className={statusVariants({ tone: 'warn' })} />
+  ) : (
+    <Status tone="warn">long here</Status>
+  )
+}
+
 /** The one that stands longest at a station, named under it. */
 export function Longest({ station, agents, now }: { station: Station; agents: number; now: number }) {
   const worst = namedOf(station, agents)
   if (!worst) return null
+  const wordless = worst.until === null && worst.long?.stay.saysLong === true
   return (
     <Link
       to="/issues/$id"
@@ -81,7 +91,7 @@ export function Longest({ station, agents, now }: { station: Station; agents: nu
               ? 'for some time'
               : minutesWords(worst.minutes)}
       </span>
-      {worst.stuck ? <Status tone="warn">long here</Status> : null}
+      {worst.stuck ? <StuckMark wordless={wordless} /> : null}
       <span className="line-clamp-2 break-words">{worst.name}</span>
     </Link>
   )
