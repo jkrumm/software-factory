@@ -28,6 +28,7 @@ const open = async (page: Page, path: string) => {
 }
 const menu = (page: Page) => page.locator('[data-slot="menu-content"]').first()
 const item = (page: Page, name: string) => page.getByRole('menuitem', { name })
+const railRow = (page: Page, thread: number) => page.locator(`[data-slot="shell-rail-list"] a[href="/chats/${thread}"]`)
 const rightClick = async (link: Locator) => link.click({ button: 'right' })
 
 interface Row {
@@ -116,7 +117,7 @@ test('"Do it differently" puts its words after what he already wrote', async ({ 
   )
 })
 
-test('a chat is marked as new, and Undo marks it read again', async ({ page }) => {
+test('a chat is marked as new, and Undo marks it read again', async ({ page, apiUrl }) => {
   const id = `acts-new-${Date.now()}`
   const thread = await withSql(async (sql) => {
     const made = await makeChat(sql, id, new Date())
@@ -124,20 +125,22 @@ test('a chat is marked as new, and Undo marks it read again', async ({ page }) =
     return made
   })
   await open(page, `/chats/${thread}`)
-  const row = page.locator(`[data-chat="${thread}"]`).first()
-  await expect(row).not.toContainText('new for you')
+  const row = railRow(page, thread)
+  const isNew = async () => {
+    const list = await api<{ threads: { thread: number; new: boolean }[] }>(apiUrl, '/v1/threads')
+    return list.threads.find((one) => one.thread === thread)?.new
+  }
+  await expect.poll(isNew).toBe(false)
   await rightClick(row)
-  await item(page, 'More').click()
   await item(page, 'Mark as new').click()
-  await expect(row).toContainText('new for you')
+  await expect.poll(isNew).toBe(true)
   await page.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Undo' }).click()
-  await expect(row).not.toContainText('new for you')
+  await expect.poll(isNew).toBe(false)
 
   // where no agent has spoken there is nothing to mark, and it says so
   const silent = await withSql((sql) => makeChat(sql, `${id}-silent`, new Date()))
   await open(page, `/chats/${silent}`)
-  await rightClick(page.locator(`[data-chat="${silent}"]`).first())
-  await item(page, 'More').click()
+  await rightClick(railRow(page, silent))
   await item(page, 'Mark as new').click()
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Nothing in it to mark as new')
 })
@@ -148,7 +151,7 @@ test('a chat is pinned, ended and opened again from the list beside the page', a
   const endedAt = () =>
     withSql(async (sql) => (await sql`SELECT ended_at FROM factory.threads WHERE thread = ${thread}`)[0]?.ended_at)
   await open(page, `/chats/${thread}`)
-  const row = page.locator(`[data-chat="${thread}"]`).first()
+  const row = railRow(page, thread)
   await rightClick(row)
   await expect(item(page, 'Stop answering')).toHaveAttribute('aria-disabled', 'true')
   await item(page, 'Pin').click()

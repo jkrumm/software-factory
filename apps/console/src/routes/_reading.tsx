@@ -7,6 +7,7 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Status } from 'basalt-ui/ui/status'
 import { useEffect, useMemo, useState } from 'react'
 import { Answer, Page, PageHead } from '@/components/page'
+import { DOCUMENTS } from '@/lib/path'
 import { readingAnswer } from '@/lib/answers'
 import { useReadingData } from '@/components/reading/data'
 import { ReadingBack } from '@/lib/reading-back'
@@ -65,6 +66,14 @@ function Reading() {
   )
   const shown = useMemo(() => rowsOfTab(everything, tab), [everything, tab])
   const forYou = everything.filter((row) => row.forOwner).length
+  // the open item's name is the end of the path
+  // looked up in all that was read: what the filters or a collection keep off the list still opens
+  const chosenTitle =
+    chosen === null
+      ? null
+      : (data.rows.find((row) => `a:${row.artifact.id}` === chosen)?.artifact.title ??
+        data.entries.find((entry) => `c:${entry.collection.id}` === chosen)?.collection.title ??
+        'Document')
 
   // the open item's row is in view, wherever the address came from (a click, a key, a link)
   useEffect(() => {
@@ -196,7 +205,7 @@ function Reading() {
   if (chosen?.startsWith('a:')) {
     return (
       <Page fill>
-        <PageHead title="Documents" />
+        <PageHead title={chosenTitle ?? 'Documents'} {...(chosenTitle === null ? {} : { parent: DOCUMENTS })} />
         <ReadingBack value={back}>
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <Outlet />
@@ -208,9 +217,13 @@ function Reading() {
 
   return (
     <Page fill={chosen !== null}>
-      {barHidden ? null : (
+      {barHidden ? (
+        // no filters or tabs over a phone's open item, but its path and the way up stay
+        <PageHead title={chosenTitle ?? 'Documents'} parent={DOCUMENTS} />
+      ) : (
         <PageHead
-          title="Documents"
+          title={chosenTitle ?? 'Documents'}
+          {...(chosenTitle === null ? {} : { parent: DOCUMENTS })}
           tools={{
             controls,
             tabs: viewTabs('/documents/reading'),

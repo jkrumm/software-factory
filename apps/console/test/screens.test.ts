@@ -14,15 +14,15 @@ describe('shortcuts', () => {
     )
 
   test('the rail has the six places in one group', () => {
-    expect(drawn(RAIL_HIDDEN)).toEqual(['Factory', 'Yours', 'Work', 'Results', 'Limits', 'Documents'])
+    expect(drawn(RAIL_HIDDEN)).toEqual(['Overview', 'Yours', 'Work', 'Results', 'Limits', 'Documents'])
     expect(RAIL.sections).toHaveLength(1)
   })
 
-  test("the phone's bar has Factory, Yours, Chats and Find around its middle act", () => {
+  test("the phone's bar has Overview, Yours, Chats and Find around its middle act", () => {
     const slots = RAIL.sections.flatMap((section) =>
       section.items.flatMap((item): string[] => ('mobile' in item && item.mobile === 'slot' ? [item.label] : [])),
     )
-    expect(slots).toEqual(['Factory', 'Yours', 'Chats', 'Find'])
+    expect(slots).toEqual(['Overview', 'Yours', 'Chats', 'Find'])
   })
 
   test('every screen of the nav is named by it', () => {

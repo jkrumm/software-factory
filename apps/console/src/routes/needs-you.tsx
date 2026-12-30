@@ -14,6 +14,7 @@ import { NeedCard, NeedDetail } from '@/components/needs/card'
 import { DefaultedList } from '@/components/needs/defaulted'
 import { NeedsSkeleton } from '@/components/skeletons'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { YOURS } from '@/lib/path'
 import { intakeOf, KIND_LABEL, kindCounts, projectCounts, projectsOfNeeds, visibleNeeds } from '@/lib/needs'
 import { deskAnswer, needsAnswer } from '@/lib/answers'
 import { needsFilters } from '@/lib/filters'
@@ -78,7 +79,11 @@ function NeedsYou() {
   if (!data)
     return (
       <Page>
-        <PageHead title="Needs you" tools={{ tabs: { state: needsFilters.field.mode, label: 'View', labels: MODES } }}>
+        <PageHead
+          parent={YOURS}
+          title="Needs you"
+          tools={{ tabs: { state: needsFilters.field.mode, label: 'View', labels: MODES } }}
+        >
           <Answer loading={screen === 'loading' && !note} sentence="Needs you" facts={[note]} />
         </PageHead>
         {screen === 'loading' ? <NeedsSkeleton /> : null}
@@ -102,7 +107,7 @@ function NeedsYou() {
   if (total === 0 && (data.defaulted ?? []).length === 0) {
     return (
       <Page>
-        <PageHead title="Needs you">
+        <PageHead parent={YOURS} title="Needs you">
           <Answer
             sentence={needsAnswer(data.counts).sentence}
             facts={['The factory will say here when it needs a decision.']}
@@ -123,7 +128,7 @@ function NeedsYou() {
   if (desk) {
     return (
       <Page>
-        <PageHead title="Back at desk" tools={{ tabs }}>
+        <PageHead parent={YOURS} title="Back at desk" tools={{ tabs }}>
           <Answer sentence={deskAnswer(errandCount)} facts={['By where they must be']} />
         </PageHead>
         <div className="flex min-w-0 flex-col gap-4">
@@ -166,7 +171,7 @@ function NeedsYou() {
   ])
   return (
     <Page>
-      <PageHead title="Needs you" tools={{ tabs, controls }}>
+      <PageHead parent={YOURS} title="Needs you" tools={{ tabs, controls }}>
         <Answer {...needsAnswer(data.counts)} />
       </PageHead>
       <div className="flex min-w-0 flex-col gap-4">

@@ -112,13 +112,18 @@ test('a change and a document keep their address, as page and as panel', async (
 test('the tabs of a place walk its views, and Back walks them too', async ({ page }) => {
   for (const { name, views } of PLACES) {
     await page.goto('/yours')
-    await nav(page).getByRole('link', { name, exact: true }).click()
+    await nav(page)
+      .getByRole('link', { name: new RegExp(`^${name}\\b`) })
+      .click()
     const tabs = page.getByRole('navigation', { name, exact: true })
     for (const view of views) {
       await tabs.getByRole('link', { name: view.name, exact: true }).click()
       await expect(page).toHaveURL((url) => url.pathname === view.to)
       await expect(marked(page)).toHaveText([view.name])
-      await expect(nav(page).getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page')
+      await expect(nav(page).getByRole('link', { name: new RegExp(`^${name}\\b`) })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
     }
     await page.goBack()
     await expect(marked(page)).toHaveText([views.at(-2)?.name ?? ''])

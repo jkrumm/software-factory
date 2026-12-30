@@ -1,37 +1,34 @@
-import {
-  ChatsIcon,
-  HandIcon,
-  MicrophoneIcon,
-  PlusIcon,
-  PulseIcon,
-  QuestionIcon,
-  WarningIcon,
-} from '@phosphor-icons/react'
+import { ColumnsIcon, MicrophoneIcon, PlusIcon } from '@phosphor-icons/react'
+import { NOW_WORDS } from '@software-factory/contract'
 import { ActsHost } from '@/components/acts/host'
-import { linkOptions, Outlet, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
+import { Outlet, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
 import { useSizeClass } from 'basalt-ui/page'
-import { navTarget } from 'basalt-ui/router'
-import { AppShell, type GlobalAction, type MobileBar, type RailBlock } from 'basalt-ui/shell'
+import { AppShell, type GlobalAction, type MobileBar, type RailBlock, useHotkey } from 'basalt-ui/shell'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { lastChat } from '@/lib/about'
 import { endsTheHead, leftTheHead } from '@/lib/away'
+import { besideAddress, pageAt, roomSearch } from '@/lib/beside'
+import type { Room } from '@/lib/rooms'
+import { useSaidAbove } from '@/lib/path'
+import { placeAt } from '@/lib/views'
 import { useVisitMark } from '@/queries/needs'
+import { useQuery } from '@tanstack/react-query'
 import { createPortal } from 'react-dom'
 import { HeaderStatus } from '@/components/header/status'
-import { YoursCount } from '@/components/header/yours-count'
 import { Logo } from '@/components/logo'
-import { FactoryCard } from '@/components/overview/card'
 import { ConsolePalette } from '@/components/palette'
 import { PeekHost } from '@/components/peek/host'
 import { useListKeys } from '@/components/shortcuts'
-import { ChatRail } from '@/components/talk/chat-rail'
+import { useProductRail } from '@/components/rail'
+import { RailStart } from '@/components/talk/chat-rail'
 import { YoursDrawer } from '@/components/yours/drawer'
 import { useThreads } from '@/queries/threads'
 import { chatOfPath, handToIris, holdKeyboard, irisRecords, isIPhone } from '@/lib/iris'
 import { NAV, RAIL_HIDDEN } from '@/lib/nav'
 import type { CardSignal } from '@/lib/now'
 import { RAIL_KEY } from '@/lib/rail'
-import { useCardReadings } from '@/queries/now'
+import { atWorkQuery, useFrameSignal } from '@/queries/now'
 import { useOutbox } from '@/queries/outbox'
 import { useYours } from '@/queries/yours'
 import { useRecordVisits } from '@/lib/recent'
@@ -42,57 +39,50 @@ function SurfaceMark({ onFound }: { onFound: (surface: Element | null) => void }
 }
 
 /** What the card says without its figures, handed up only when it changes: the card's clock must not redraw the app. */
-function CardWatch({ onChange }: { onChange: (signal: CardSignal) => void }) {
-  const { signal } = useCardReadings()
-  const { tone, words } = signal
-  useEffect(() => onChange({ tone, words }), [tone, words, onChange])
+function CardWatch({ onChange }: { onChange: (signal: FrameSignal) => void }) {
+  const { tone, words, blind, act, limitsUnread } = useFrameSignal()
+  useEffect(
+    () => onChange({ tone, words, blind, act, limitsUnread }),
+    [tone, words, blind, act, limitsUnread, onChange],
+  )
   return null
 }
 
-const TONE_DOT = { calm: undefined, act: 'warn', down: 'bad', unread: undefined, loading: undefined } as const
-/** The collapsed icon says its state by its shape too: a dot's colour alone tells red from amber to nobody who sees one. */
-const TONE_ICON = {
-  calm: PulseIcon,
-  act: HandIcon,
-  down: WarningIcon,
-  unread: QuestionIcon,
-  loading: PulseIcon,
-} as const
+type FrameSignal = CardSignal & { blind: boolean; act: string | null; limitsUnread: string | null }
 
-/** The card above the places; collapsed it is an icon with its dot that opens it. */
-const cardBlock = (signal: CardSignal, current: boolean): RailBlock => {
-  const dot = TONE_DOT[signal.tone]
-  return {
-    kind: 'custom',
-    id: 'factory',
-    placement: 'top',
-    href: navTarget(linkOptions({ to: '/' })),
-    current,
-    collapsed: {
-      label: `Factory: ${signal.words}`,
-      icon: TONE_ICON[signal.tone],
-      ...(dot ? { dot } : {}),
-    },
-    render: () => <FactoryCard />,
-  }
-}
+const TONE_DOT = { calm: undefined, act: 'warn', down: 'bad', unread: undefined, loading: undefined } as const
 
 /**
- * The phone has no rail: the first place carries a dot while the card is amber, red or could not read, in the card's
- * colour, and its label says which. Grey is normal and draws none.
+ * The phone has no rail: the first place carries a dot while something is his or broken or could not be read, and its
+ * label says which. Grey is normal and draws none.
  */
-const cardBadge = ({ tone, words }: CardSignal) => {
+const phoneBadge = ({ tone, words }: CardSignal) => {
   if (tone === 'calm' || tone === 'loading') return null
   const hue = TONE_DOT[tone]
   return { dot: true, label: words, ...(hue ? { tone: hue } : {}) } as const
 }
 
-const chatsBlock = (onFind: () => void): RailBlock => ({
+/** The Overview's row: the agents at work, or in red how many things are broken. */
+const overviewBadge = ({ tone, words, blind }: FrameSignal, agents: number | null) => {
+  if (tone === 'down') return { text: words.split(':')[0] ?? words, tone: 'bad' } as const
+  // what nobody could read is never shown as calm
+  if (blind) return { dot: true, label: 'not read' } as const
+  return agents === null || agents === 0 ? null : ({ live: agents, label: NOW_WORDS.atWork.word } as const)
+}
+
+/** The Limits row's dot: amber while an act of his helps, grey while what would say so could not be read. */
+const limitsBadge = ({ act, limitsUnread }: FrameSignal) => {
+  if (act !== null) return { dot: true, tone: 'warn', label: act } as const
+  return limitsUnread === null ? null : ({ dot: true, label: limitsUnread } as const)
+}
+
+const startBlock = (onFind: () => void): RailBlock => ({
   kind: 'custom',
-  id: 'chats',
-  placement: 'nav',
-  collapsed: { label: 'Chats', icon: ChatsIcon },
-  render: () => <ChatRail onFind={onFind} />,
+  id: 'start',
+  placement: 'top',
+  // the icon rail draws the two behind one icon
+  collapsed: { label: 'New chat and Find', icon: PlusIcon },
+  render: () => <RailStart onFind={onFind} />,
 })
 
 /** A plain click on the bar's Find opens the palette over the page he is on; its address stays for a cold link. */
@@ -136,23 +126,74 @@ function useMobileBar(path: string): MobileBar {
   }
 }
 
-/** The header: the page's name (the shell's breadcrumb), what waits on the owner when anything does, and how live the screen is. */
-const HEADER_ACTIONS: readonly GlobalAction[] = [
-  { id: 'yours', label: 'Yours', kind: 'custom', mobile: 'hidden', render: () => <YoursCount /> },
+/** Opens the chat he was in last with this room at its right, hour and filters kept; B does it too. */
+function useBesideAChat(room: Room | null): () => void {
+  const router = useRouter()
+  const open = () => {
+    if (!room) return
+    const last = lastChat.get()
+    const { pathname, search } = router.state.location
+    void router.navigate({
+      ...besideAddress(last === null ? 'talk' : String(last), pageAt(pathname) ?? { room }),
+      search: roomSearch(search as Record<string, unknown>, room),
+    } as never)
+  }
+  useHotkey('B', open, { enabled: room !== null, meta: { name: 'Beside a chat' } })
+  return open
+}
+
+/** The header: the path (the shell's breadcrumb), how live the screen is, and beside a chat on a room's own page. */
+const headerActions = (beside: (() => void) | null): readonly GlobalAction[] => [
   { id: 'status', label: 'Live status', kind: 'custom', render: () => <HeaderStatus /> },
+  ...(beside
+    ? [
+        {
+          id: 'beside',
+          label: 'Beside a chat',
+          kind: 'button' as const,
+          icon: ColumnsIcon,
+          // a phone has one pane
+          mobile: 'hidden' as const,
+          onClick: beside,
+        },
+      ]
+    : []),
 ]
 
 const BRAND = { name: 'Factory', logo: Logo }
 
+/** The window's title is the path: the place of a view, what a page says stands above it, the page's name. */
+const pathOf = (pathname: string, above: string | undefined, page: string | undefined): string => {
+  const place = placeAt(pathname)
+  const view = place && pathname !== place.views[0].to ? place.name : undefined
+  const parts = [view, above, page].filter((part, i, all) => part !== undefined && all.indexOf(part) === i)
+  return parts.length === 0 ? '' : `${parts.join(' / ')} · `
+}
+
+/** The acts of every link stand around the whole frame: the rail's rows offer them too. */
 export function Shell() {
+  return (
+    <ActsHost>
+      <Frame />
+    </ActsHost>
+  )
+}
+
+function Frame() {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const openPalette = useCallback(() => setPaletteOpen(true), [])
   const router = useRouter()
-  const count = useYours().data?.head.count ?? 0
-  const [card, setCard] = useState<CardSignal>({ tone: 'loading', words: 'reading' })
+  const head = useYours().data?.head
+  const count = head?.count ?? 0
+  const [card, setCard] = useState<FrameSignal>({
+    tone: 'loading',
+    words: 'reading',
+    blind: false,
+    act: null,
+    limitsUnread: null,
+  })
   // the shell's own line between rail and section bar: under 840 px
   const bar = useSizeClass() === 'compact'
-  const dot = bar ? cardBadge(card) : null
   useRecordVisits()
   useListKeys()
   useVisitMark()
@@ -173,9 +214,17 @@ export function Shell() {
       state.location.pathname.startsWith('/chats/') &&
       (state.location.search as { peekBeside?: unknown }).peekBeside === 'yes',
   })
+  const above = useSaidAbove()
+  const products = useProductRail(path, card.blind)
+  const agents = useQuery(atWorkQuery).data?.agents.length ?? null
+  const overview = bar ? phoneBadge(card) : overviewBadge(card, agents)
+  const limits = limitsBadge(card)
+  // a room beside a chat is the chat's page: it offers no second way there
+  const room = path.startsWith('/chats/') ? null : (pageAt(path)?.room ?? null)
+  const openBeside = useBesideAChat(room)
 
   return (
-    <ActsHost>
+    <>
       <AppShell
         nav={NAV}
         hidden={bar ? [] : RAIL_HIDDEN}
@@ -185,12 +234,18 @@ export function Shell() {
         // 24 px of page inset from the tablet up, 16 on a phone: the place every head starts from
         roomy
         badges={{
-          ...(count > 0 ? { yours: { count } } : {}),
-          ...(dot ? { overview: dot } : {}),
+          ...(count > 0
+            ? { yours: { count, ...(!bar && head && head.minutes > 0 ? { text: `takes ${head.minutes} min` } : {}) } }
+            : {}),
+          ...(overview ? { overview } : {}),
+          ...(!bar && limits ? { limits } : {}),
         }}
         // a phone has no rail to draw them in
-        blocks={bar ? [] : [cardBlock(card, path === '/'), chatsBlock(openPalette)]}
-        globalActions={HEADER_ACTIONS}
+        blocks={bar ? [] : [startBlock(openPalette), products]}
+        globalActions={headerActions(room ? openBeside : null)}
+        documentTitle={({ page, brand, count: waiting }) =>
+          `${waiting ? `(${waiting}) ` : ''}${pathOf(path, above, page)}${brand}`
+        }
         titleCount={count > 0 ? count : undefined}
       >
         <CardWatch onChange={setCard} />
@@ -208,6 +263,6 @@ export function Shell() {
         />
       </AppShell>
       {surface && !beside ? createPortal(<PeekHost />, surface) : null}
-    </ActsHost>
+    </>
   )
 }

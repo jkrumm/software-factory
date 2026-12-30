@@ -790,7 +790,7 @@ test('Back at desk groups the Errands by where the hands must be, copies a comma
   const { counts: deskCounts } = await api<{ counts: { yours: number } }>(apiUrl, '/v1/needs')
   await page.goto('/needs-you?mode=desk')
   await expect(page).toHaveTitle(
-    deskCounts.yours > 0 ? `(${deskCounts.yours}) Back at desk · Factory` : 'Back at desk · Factory',
+    deskCounts.yours > 0 ? `(${deskCounts.yours}) Yours / Back at desk · Factory` : 'Yours / Back at desk · Factory',
   )
   const macGroup = page.getByRole('heading', { name: /^On the MacBook/ })
   const phoneGroup = page.getByRole('heading', { name: /^On the iPhone/ })
@@ -825,5 +825,7 @@ test('Back at desk groups the Errands by where the hands must be, copies a comma
   // the list view's tab title is the page's name with the shell's brand, and the open count ahead of it when there is one
   const { counts } = await api<{ counts: { yours: number } }>(apiUrl, '/v1/needs')
   await page.goto('/needs-you')
-  await expect(page).toHaveTitle(counts.yours > 0 ? `(${counts.yours}) Needs you · Factory` : 'Needs you · Factory')
+  await expect(page).toHaveTitle(
+    counts.yours > 0 ? `(${counts.yours}) Yours / Needs you · Factory` : 'Yours / Needs you · Factory',
+  )
 })

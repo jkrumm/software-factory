@@ -6,6 +6,7 @@ import { ProjectFaults } from '@/components/project/faults'
 import { PageBox } from '@/components/talk/page-box'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { ProjectSkeleton } from '@/components/skeletons'
+import { PRODUCTS } from '@/lib/path'
 import { prefetchProject, useProjectPage } from '@/queries/projects'
 import { useScreen, useScreenNote } from '@/lib/screen'
 
@@ -39,7 +40,7 @@ function ProjectLayout() {
   if (page.error instanceof ApiError && page.error.status === 404 && !page.data) {
     return (
       <Page>
-        <PageHead title={name} />
+        <PageHead title={name} parent={PRODUCTS} />
         <EmptyState
           title="No project of that name"
           cause={`The factory has not read a project called ${name}.`}
@@ -51,7 +52,7 @@ function ProjectLayout() {
   if (!page.data) {
     return (
       <Page>
-        <PageHead title={name}>
+        <PageHead title={name} parent={PRODUCTS}>
           <Answer loading={screen === 'loading' && !note} sentence={name} facts={[note]} />
         </PageHead>
         {screen === 'loading' ? <ProjectSkeleton /> : null}

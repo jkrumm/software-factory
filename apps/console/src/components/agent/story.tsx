@@ -31,6 +31,7 @@ import {
 } from '@/lib/agent'
 import { ApiError } from '@/lib/api'
 import { dollars } from '@/lib/issue-page'
+import { WORK } from '@/lib/path'
 import { useScreen } from '@/lib/screen'
 import { lengthWords, type StoryEntry, workLines } from '@/lib/work-lines'
 import { useIssue } from '@/queries/detail'
@@ -40,7 +41,7 @@ const NAME = /^(?:lead-([1-9][0-9]*)-[1-9][0-9]*|thread-([1-9][0-9]*))$/
 
 const NoAgent = () => (
   <>
-    <PageHead title="Agent" />
+    <PageHead title="Agent" parent={WORK} />
     <EmptyState title="No such agent" cause="It may have ended long ago. Open its Issue or its chat." />
   </>
 )
@@ -62,13 +63,13 @@ function gapOf(error: Error | null, screen: ReturnType<typeof useScreen>) {
   if (screen === 'failed')
     return (
       <>
-        <PageHead title="Agent" />
+        <PageHead title="Agent" parent={WORK} />
         <EmptyState title="This agent is not available" cause="The factory could not be reached. It will try again." />
       </>
     )
   return (
     <>
-      <PageHead title="Agent">
+      <PageHead title="Agent" parent={WORK}>
         <Answer loading />
       </PageHead>
       <div aria-busy="true" aria-label="Loading the agent" className="h-64" data-skeleton />
@@ -125,7 +126,7 @@ function LeadAgent({ session, issue }: { session: string; issue: string }) {
   ]
   return (
     <Layout
-      parent={{ label: 'The Issue', href: navTarget(linkOptions({ to: '/issues/$id', params: { id: issue } })) }}
+      parent={{ label: 'The change', href: navTarget(linkOptions({ to: '/issues/$id', params: { id: issue } })) }}
       title={data.title}
       session={session}
       story={story.data}

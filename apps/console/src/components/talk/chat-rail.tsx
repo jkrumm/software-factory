@@ -8,15 +8,13 @@ import { Kbd } from 'basalt-ui/ui/kbd'
 import { useState } from 'react'
 import { chatTime, dotOf, type RailGroup, railGroups } from '@/lib/chat-rail'
 import { chatOfPath } from '@/lib/iris'
+import { useKept } from '@/lib/held'
 import { planCount } from '@/lib/plan-roadmap'
 import { useDownProducts } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
 import { useThreads } from '@/queries/threads'
 
 const MINUTE_MS = 60_000
-
-/** Past so many open chats a row's sentence takes one line, so the list stays on one screen. */
-const MANY_CHATS = 30
 
 const DOT_WORDS = { new: 'new for you', work: 'an agent works' } as const
 
@@ -64,13 +62,11 @@ function Ring({ chat }: { chat: ThreadListItemView }) {
 export function ChatRow({
   chat,
   current,
-  oneLine,
   large,
   now,
 }: {
   chat: ThreadListItemView
   current: boolean
-  oneLine: boolean
   large: boolean
   now: Date
 }) {
@@ -117,10 +113,9 @@ export function ChatRow({
         </span>
         <span
           data-slot="chat-sentence"
-          data-shot-cut={oneLine ? 'one line past 30 open chats, so 80 fit a screen' : 'two lines at most'}
+          data-shot-cut="two lines at most"
           className={cn(
-            'text-xs wrap-anywhere',
-            oneLine ? 'block truncate' : 'line-clamp-2',
+            'line-clamp-2 text-xs wrap-anywhere',
             dot === 'new' ? 'text-foreground' : 'text-muted-foreground',
           )}
         >
@@ -139,8 +134,6 @@ function ProductChats({
   group,
   chats,
   current = null,
-  oneLine = false,
-  large = false,
   broken = false,
   pinned = false,
   now,
@@ -148,8 +141,6 @@ function ProductChats({
   group: RailGroup
   chats: ReadonlyMap<number, ThreadListItemView>
   current?: number | null
-  oneLine?: boolean
-  large?: boolean
   broken?: boolean
   /** he keeps this product in the rail */
   pinned?: boolean
@@ -162,7 +153,7 @@ function ProductChats({
   const heading = 'min-w-0 truncate text-xs font-medium text-muted-foreground'
   return (
     <div data-rail-group={group.key} className="flex flex-col">
-      <div className={cn('flex min-h-6 items-center gap-1.5 px-2', large && 'min-h-11')}>
+      <div className="flex min-h-11 items-center gap-1.5 px-2">
         {group.product === null ? (
           <>
             <span className={heading}>{group.name}</span>
@@ -175,8 +166,7 @@ function ProductChats({
             data-rail-row
             className={cn(
               heading,
-              'rounded-ctrl py-1 outline-none hover:text-foreground focus-ring pointer-coarse:min-w-11 pointer-coarse:py-3.5',
-              large && 'py-3',
+              'rounded-ctrl py-3 outline-none hover:text-foreground focus-ring pointer-coarse:min-w-11 pointer-coarse:py-3.5',
             )}
           >
             {group.name}
@@ -206,14 +196,7 @@ function ProductChats({
         ) : null}
       </div>
       {rows.map((chat) => (
-        <ChatRow
-          key={chat.thread}
-          chat={chat}
-          current={chat.thread === current}
-          oneLine={oneLine}
-          large={large}
-          now={now}
-        />
+        <ChatRow key={chat.thread} chat={chat} current={chat.thread === current} large now={now} />
       ))}
     </div>
   )
@@ -263,10 +246,9 @@ function listening(setUnder: (under: boolean) => void) {
 /** The order and the rows of `view`, held while a mouse is over the list, each row still saying what is new. */
 function useHeld(view: ThreadsView | undefined, pinned: readonly { key: string; name: string }[]) {
   const [under, setUnder] = useState(false)
-  const [kept, setKept] = useState(view)
+  const kept = useKept(view, under)
   const [ref] = useState(() => listening(setUnder))
-  if (!under && kept !== view) setKept(view)
-  const placed = under ? (kept ?? view) : view
+  const placed = kept ?? view
   return {
     ref,
     groups: placed ? railGroups(placed, pinned) : [],
@@ -274,8 +256,8 @@ function useHeld(view: ThreadsView | undefined, pinned: readonly { key: string; 
   }
 }
 
-/** The chats by product, in the rail and on `/chats`. Rows do not move under a mouse: a new order waits until it left. */
-export function ChatList({ large = false }: { large?: boolean }) {
+/** The chats by product on `/chats`. Rows do not move under a mouse: a new order waits until it left. */
+export function ChatList() {
   const view = useThreads().data
   const down = useDownProducts()
   const standing = view?.threads.find((chat) => chat.standing)?.thread ?? null
@@ -284,26 +266,18 @@ export function ChatList({ large = false }: { large?: boolean }) {
   const { ref, groups, chats } = useHeld(view, pinned)
   const now = new Date(useNow(MINUTE_MS))
   if (!view) return null
-  const oneLine = !large && view.threads.filter((chat) => chat.state !== 'ended').length > MANY_CHATS
   return (
     <fieldset
       ref={ref}
       data-testid="chat-list"
-      data-shot={large ? 'chat-list' : undefined}
+      data-shot="chat-list"
       aria-label="Chats"
       className="flex min-w-0 flex-col gap-2"
     >
       {view.threads
         .filter((chat) => chat.standing)
         .map((chat) => (
-          <ChatRow
-            key={chat.thread}
-            chat={chat}
-            current={chat.thread === current}
-            oneLine={oneLine}
-            large={large}
-            now={now}
-          />
+          <ChatRow key={chat.thread} chat={chat} current={chat.thread === current} large now={now} />
         ))}
       {groups.map((group) => (
         <ProductChats
@@ -311,8 +285,6 @@ export function ChatList({ large = false }: { large?: boolean }) {
           group={group}
           chats={chats}
           current={current}
-          oneLine={oneLine}
-          large={large}
           broken={group.product !== null && down.has(group.product)}
           pinned={pinned.some((one) => one.key === group.product)}
           now={now}
@@ -322,29 +294,26 @@ export function ChatList({ large = false }: { large?: boolean }) {
   )
 }
 
-/** The rail's part under the places: New chat, Find, then the chats. */
-export function ChatRail({ onFind }: { onFind: () => void }) {
+/** The rail's first line under its mark: New chat and Find. */
+export function RailStart({ onFind }: { onFind: () => void }) {
   return (
-    <div className="flex flex-col gap-3 pt-2">
-      <div className="flex gap-1">
-        <Link
-          to="/chats"
-          // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
-          search={{ new: true }}
-          aria-label="New chat"
-          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'flex-1')}
-        >
-          <PlusIcon aria-hidden />
-          New chat
-          <Kbd aria-hidden="true">N</Kbd>
-        </Link>
-        <Button variant="secondary" size="sm" className="flex-1" aria-label="Find" onClick={onFind}>
-          <MagnifyingGlassIcon aria-hidden />
-          Find
-          <Kbd aria-hidden="true">⌘K</Kbd>
-        </Button>
-      </div>
-      <ChatList />
+    <div className="flex gap-1 pt-1">
+      <Link
+        to="/chats"
+        // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
+        search={{ new: true }}
+        aria-label="New chat"
+        className={cn(buttonVariants({ variant: 'secondary' }), 'flex-1')}
+      >
+        <PlusIcon aria-hidden />
+        New chat
+        <Kbd aria-hidden="true">N</Kbd>
+      </Link>
+      <Button variant="secondary" className="flex-1" aria-label="Find" onClick={onFind}>
+        <MagnifyingGlassIcon aria-hidden />
+        Find
+        <Kbd aria-hidden="true">⌘K</Kbd>
+      </Button>
     </div>
   )
 }

@@ -1,6 +1,8 @@
 title: "Places and products in the rail, and a path on every page"
 repo: "software-factory"
-after: ["cl-frame","cl-ui-rail","cl-chat-state","cl-product-read","cl-fields-his"]
+after: [ "cl-frame", "cl-ui-rail", "cl-chat-state", "cl-product-read", "cl-fields-his" ]
+issue: 12876
+outcome: done
 facts:
   why: |-
     Products stand nowhere in the rail and no page says where it stands or leads up. The owner asked for "clear Layout and seperation and clear flows and amazing navigation".

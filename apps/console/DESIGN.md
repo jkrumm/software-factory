@@ -65,34 +65,41 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 
 The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the basalt-design order. **Question:** is the
 factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
-**Form:** a way (rail or section bar) that shows the places, the rail with the Factory card above them, a header whose right end always says how live the screen is,
+**Form:** a way (rail or section bar) that shows the places and the products, a header with the page's path and, at its right end, how live the screen is,
 filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filters`, `Menu`; window classes at 840 and
 1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit stays on `GET /health`, the start time on
-`GET /v1/host`); the needs count is absent until it is known and while it is zero; the status at the top right is always
-drawn (the owner, 28 December 2026: he could not see how live the data is). No figure of the host or the accounts is in the frame but on the Factory card, which names the accounts only while
-the forecast speaks or when one lost its login: the host's are the Figures page's, the accounts' the Subscriptions page's.
+`GET /v1/host`); the Yours count is absent until it is known and while it is zero; the status at the top right is always
+drawn (the owner, 28 December 2026: he could not see how live the data is). No figure of the host or the accounts is in the
+frame: they are the Figures page's and the Subscriptions page's.
 
-- **Rail** (from 840 px; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and "Factory"
-  (on the open rail), then the Factory card, a link to `/` (`docs/design/overview.md`, "The card in the rail"), outside the
-  scrolling part. Under it the six places: Factory (the Overview), Yours (its count), Work, Results, Limits and Documents
-  (`docs/design/clear.md` "The frame"); New chat (`n`) and Find (`Mod+K`); then the chats
-  (`components/talk/chat-rail.tsx`, plan `docs/design/chat-rail.md`). The icon rail draws every place as an icon and the
-  chats behind one "Chats" icon that opens them over the page. A project has no place: its page is reached from its name over
-  its chats, the Figures page's Projects section, the roadmap and the palette. A place is lit on each of its views and on the pages under them.
+- **Rail** (from 840 px, 240 wide; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
+  "Factory" (on the open rail), then New chat (`n`) and Find (`Mod+K`), then the six places
+  (`docs/design/clear.md` "The frame"): Overview (the agents at work with their lamp, or "2 broken" in red while something
+  nobody can use now is broken), Yours (its count and the minutes), Work, Results, Limits (a grey dot while what holds it back or the accounts could not be read, amber only when an act of
+  the owner helps) and Documents. Under them **Products** (`components/rail.tsx`, what it lists in `lib/rail-list.ts`):
+  "Just talk" first, then each product with an agent at work, an open chat or a pin, alphabetical, with the red lamp
+  (broken) or else the blue one (new for him) and the green count of its agents; under it its chats that are new, at work
+  or pinned, at most 15 in the whole rail and the rest a number that opens; "All chats" last; "All N" leads to every
+  product. A row holds its place while a mouse is over the list. A list nobody could read is named "Products, not read". The
+  icon rail draws every place as an icon and the products behind one icon that opens them over the page. A place is lit on
+  each of its views and on the pages under them.
 - **Places and views** (`lib/views.ts`). Work, Results, Limits and Documents have views; each view is an address and a tab of the
   tool row, and the first stands at the place's own address. The rail, the tabs, the keys and Find read this one list; the table is
   under "The screens".
-- **Chats in the rail** (`components/talk/chat-rail.tsx`): what a row shows, which rows stand and how they move is the page
-  plan, `docs/design/chat-rail.md`.
-- **Section bar** (below 840 px): five places and no More: Factory, Yours (its count), the middle act, Chats, Find. The middle
+- **Chats in the rail** (`components/rail.tsx`): what a row shows, which rows stand and how they move is the page plan,
+  `docs/design/chat-rail.md`.
+- **Section bar** (below 840 px): five places and no More: Overview, Yours (its count), the middle act, Chats, Find. The middle
   is New chat with the field focused; on an iPhone whose Iris records for a chat (`basalt:talk:iris`, `lib/iris.ts`) it is the
   microphone, which hands over with `iris://record?to=factory&chat=<n>`. Chats is `/chats`, the same rows, 44 px high at
-  least. Find opens the palette over the page; its address `/find` does the same from cold. Work, Results, Limits and Documents
-  are reached through Find, their views through the tabs.
-- **Header.** The page's name, "N yours" only while N is not zero (not on a phone, where the bar's badge says it) and the
-  status (`components/header/status.tsx`, `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`,
-  `Old, 6 min`, `Offline`, `Reconnecting`, the time that of the oldest reading on the screen (the reads that poll and the
-  room's own, as the server stamped them). On a phone the dot alone while all is well, with its words when it is not. It opens a menu: which way the screen is read and how
+  least. Find opens the palette over the page; its address `/find` does the same from cold. Work, Results, Limits, Documents,
+  Products and All chats are a grid at the top of Chats; an empty Find lists the places first, without Products until
+  `/products` exists. Their views are the tabs.
+- **Header.** The page's path ("Limits / Subscriptions", "Products / Argo / a change's title"), a part a link to where it
+  leads, the whole of it the window's title (`lib/path.ts`; a phone keeps the nearest part). At the right: the status (`components/header/status.tsx`,
+  `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`, `Old, 6 min`, `Offline`, `Reconnecting`, the time
+  that of the oldest reading on the screen (the reads that poll and the room's own, as the server stamped them). On a phone
+  the dot alone while all is well, with its words when it is not; and "Beside a chat" as an icon (key `b`, not on a phone)
+  on every page a chat can hold. The status opens a menu: which way the screen is read and how
   old its oldest reading is, **Read again** (every query of the screen anew, the page stays, a failed read says so) and
   **Reload the Console** (newest version, stored snapshot and service worker cache left behind, reading position kept;
   off without a server). A new version that has waited two minutes is the words `New version` there and the menu's first
@@ -134,7 +141,7 @@ the forecast speaks or when one lost its login: the host's are the Figures page'
   what was filed for a change). It is basalt-ui's `CommandPalette`: each row has an icon, a muted reference and a kind
   column, and a command's keys stand in the reference column.
 - **Keys** (`?` shows basalt's shortcut list: the commands of `lib/commands.ts` and the shell's own). `g` then a letter opens each place
-  (`o` Factory, `y` Yours, `c` Work, `r` Results, `h` Limits, `l` Documents, `t` the chats; `f` Figures); `n` a new chat; Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
+  (`o` Overview, `y` Yours, `c` Work, `r` Results, `h` Limits, `l` Documents, `t` the chats; `f` Figures); `n` a new chat; Mod+K the palette; `/` focuses the first filter of the page bar and searches where a page has
   none; `y` opens Yours in a drawer at the right over any page and closes it (on a phone it leads to `/yours`); Escape
   closes the topmost layer only (a popup, the drawer's open matter, the drawer, the peek), then goes back from a page of
   one thing; `j` and `k` move through the
@@ -402,14 +409,12 @@ This section and the next four are the new pages, as the owner's prototype draws
 wins. Where a new page replaces one, these sections replace "The frame" and "The screens" for it. The prototype lives outside
 the repo (the plan rows of talk, overview and desk name it). The frame, the look and the figures hold as drawn (1).
 
-**Rail**, in the order of "The frame" above; still to come in it: Yours' minutes and a deadline that runs, "Just talk" and
-"All chats, N ended". No line on top of the page. The card says what
-holds the factory back, a 24-hour strip with the limit band, then shipped, at work, queued; it is the way to the Overview. It
-is grey while the factory handles it, amber only when an act of the owner helps, red when something in use is down, with the
-number and names of the faults. The Overview opens first unless a link or a reload names a place.
+**Rail**: "The frame" above. No line on top of the page. The Overview's row in the rail says whether something is broken and
+how many agents are at work; what holds the factory back is the page's own head and its clock.
+The Overview opens first unless a link or a reload names a place.
 
-**Tool row** (4): a room is a view of its place, so its tabs are the views of that place ("Tool row" above); the room's filters and
-"Beside a chat" stand right. Each name's sentence is its tooltip, and no line of text stands under them. Beside a chat a room stands at
+**Tool row** (4): a room is a view of its place, so its tabs are the views of that place ("Tool row" above); the room's filters stand
+right. Each name's sentence is its tooltip, and no line of text stands under them. Beside a chat a room stands at
 `/chats/<n>/<room>`.
 
 | Name | Sentence |
@@ -440,8 +445,7 @@ Impact shows the links a product's project names; the factory asks for no analyt
 **Fresh** (2): every page is fed by the change stream (`apps/console/src/lib/live.ts`); while the stream is open a figure on screen
 is at most 5 seconds behind a change, and nobody reloads.
 
-**Old and missing.** Every figure knows when it was read. An old reading turns the figures grey under a line "Read at 14:10";
-the card says "read 14:10". A figure nobody counted is hatched pale and says "not counted" or "not read", never 0.
+**Old and missing.** Every figure knows when it was read. An old reading turns the figures grey under a line "Read at 14:10". A figure nobody counted is hatched pale and says "not counted" or "not read", never 0.
 
 **Grammar.** Solid is work, hatched is waiting, outline is still to come, amber outline was for nothing, hatched pale is not
 known. Grey is normal, blue is yours or new for you, amber: an act helps here, red: broken, green only the verdict "it worked"
@@ -471,7 +475,7 @@ will go on. Pushed down to the box, its lines would move up with every line that
 "Worked for 4 min, 3 helpers". The grey lines name no file or command; those are on the agent's page.
 
 **The writing box** is one part: one line at rest with "+", For, the model with its effort and Send. New chat asks "What
-should happen?" and offers three chats to go on with. It also stands at the foot of Overview, a product, a plan, a change
+should happen?" and stands above all chats by product. It also stands at the foot of Overview, a product, a plan, a change
 no agent works on, Documents and a document, where it begins a chat about what is shown (`docs/design/talk.md`).
 
 **Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
@@ -516,9 +520,9 @@ offers Documents.
 ## Tablet
 
 Lenovo Tab M11 (10), taken as 1280x800 and 800x1280 CSS pixels, by touch. **Landscape:** the desk's frame, talk and side panel
-beside each other. Wanted and filed with basalt-ui: a rail of icons (List, Factory, Yours, New chat, Chats, Find, Documents)
+beside each other. Wanted and filed with basalt-ui: a rail of icons (List, Overview, Yours, New chat, Chats, Find, Documents)
 whose List opens the whole rail over the page. How a control is sized for a thumb: `docs/design/tablet.md`.
-**Portrait:** the bar at the bottom (Factory, Yours, New chat, Chats, Find), one column, the side panel as a sheet, the writing
+**Portrait:** the bar at the bottom (Overview, Yours, New chat, Chats, Find), one column, the side panel as a sheet, the writing
 box above the screen keyboard. The **phone** (iPhone 15, 390) has the same bar with the microphone in the middle, which hands
 over to Iris. With a coarse pointer a target is at least 44 px and nothing needs hover. Turning keeps page, scroll and draft.
 The Mac and the iPhone install it as an app.

@@ -296,28 +296,11 @@ function heldOf({ kind, words }: NowLimit): Held {
   return { lead: 'Limited by', name: words, his: words.startsWith(HIS_RULE_WORDS) }
 }
 
-/** One bar of the card: an hour of the last 24; null: nobody read it. */
-export interface HourBar {
-  label: string
-  value: number | null
-}
-
-/** The 24 hours that end with the hour of `until`, out of an hourly clock. */
-export function dayBars({ points }: Pick<Clock, 'points'>, until: number): HourBar[] {
-  const last = Math.floor(until / HOUR_MS) * HOUR_MS
-  return Array.from({ length: 24 }, (_, i) => {
-    const from = last - (23 - i) * HOUR_MS
-    return { label: hhmm(from), value: points.find((point) => point.from.getTime() === from)?.shipped ?? null }
-  })
-}
-
 export interface NowReadings {
   /** when the page was read */
   page: Reading<true>
   headline: Reading<NowHead>
   held: Reading<Held>
-  /** shipped by the hour over the last day; only of the 24-hour window */
-  hours: Reading<HourBar[]>
   queued: Reading<string>
   split: Reading<{ canStart: string; cannotYet: string }>
   atWork: Reading<string>
@@ -339,7 +322,6 @@ const every = (reading: Reading<never>): NowReadings => ({
   page: reading,
   headline: reading,
   held: reading,
-  hours: reading,
   queued: reading,
   split: reading,
   atWork: reading,
@@ -418,17 +400,10 @@ export function nowReadings(
   // in a stretch the figures of now are its means, and say so
   const mean_ = (part: NowPart, value: number | null) => of(part, value === null ? null : `about ${count(value)}`)
   const clock = clockOf(model, now)
-  // an old reading keeps its hours up to now: the ones after it stay empty
-  const clockOld =
-    parts.clock.state === 'old' || (parts.clock.readAt !== null && isOld(parts.clock.readAt, now, undefined, model.at))
   return {
     page: seal(true as const, { at: model.at, old: isOld(model.at, now) }),
     headline,
     held,
-    hours: of(
-      parts.clock,
-      clock && model.window === '24h' ? dayBars(clock, clockOld ? now : clock.readAt.getTime()) : null,
-    ),
     queued: stretch ? mean_(parts.work, counts.queued) : of(parts.work, words(counts.queued)),
     split: of(
       parts.queue,
@@ -446,7 +421,7 @@ export function nowReadings(
   }
 }
 
-// -- the card in the rail ---------------------------------------------------------------------------------------------------
+// -- what the rail says ----------------------------------------------------------------------------------------------------
 
 /** What nobody can use now (`faults` of `GET /v1/now`), in words: up to two products by name, more as a count. */
 export interface Faults {
@@ -492,6 +467,14 @@ export interface CardSignal {
   words: string
 }
 
+/** The act of his that helps right now, in words; null: none, and an old reading asks nothing of him. */
+function actWords(held: Reading<Held>, pool: Reading<PoolWords>): string | null {
+  const limit = open(held)
+  const accounts = open(pool)
+  if (limit?.his && held.state === 'live') return [limit.lead, limit.name].filter(Boolean).join(' ')
+  return accounts?.his && pool.state === 'live' ? accounts.words : null
+}
+
 export function cardSignal(
   held: Reading<Held>,
   faults: Reading<Faults>,
@@ -503,12 +486,10 @@ export function cardSignal(
 ): CardSignal {
   const limit = open(held)
   const down = open(faults)
-  const accounts = open(pool)
   const name = limit ? [limit.lead, limit.name].filter(Boolean).join(' ') : ''
   if (down && down.count > 0) return { tone: 'down', words: down.words }
-  // an old reading asks nothing of him
-  if (limit?.his && held.state === 'live') return { tone: 'act', words: name }
-  if (accounts?.his && pool.state === 'live') return { tone: 'act', words: accounts.words }
+  const act = actWords(held, pool)
+  if (act !== null) return { tone: 'act', words: act }
   // The order is the rule. What is known speaks at once: red, then amber, then a read that failed or aged (never calm).
   // Only then does a read still loading hold the card back, and only with every read landed is it unknown or calm.
   const unread = [...shown, held.state, faults.state, pool.state].some((state) => state === 'failed' || state === 'old')
@@ -516,6 +497,37 @@ export function cardSignal(
   if ([...shown, held.state, faults.state, pool.state].includes('loading')) return { tone: 'loading', words: 'reading' }
   if (limit?.unknown) return { tone: 'unread', words: 'what holds it back is not known' }
   return { tone: 'calm', words: name || 'no limit named' }
+}
+
+/**
+ * What the desktop rail says for each of its rows, from the reads of the frame: every read that fails or ages is said on the
+ * row it feeds, so a missing answer never looks calm. Flat values, so the frame redraws only when one changes.
+ */
+export function railSignal(
+  held: Reading<Held>,
+  faults: Reading<Faults>,
+  atWork: Reading<unknown>,
+  pool: Reading<PoolWords>,
+  /** the last refresh of the head's reads and of the accounts failed, though an older answer may still read as live */
+  missed: { head: boolean; accounts: boolean },
+): { blind: boolean; act: string | null; limitsUnread: string | null } {
+  const unread = (reading: Reading<unknown>) => reading.state === 'failed' || reading.state === 'old'
+  const act = actWords(held, pool)
+  const lost = missed.head || missed.accounts || unread(held) || unread(pool)
+  return {
+    // the Overview's row and the products under it: what is broken and who works
+    blind: missed.head || unread(faults) || unread(atWork),
+    // the Limits row: an act of his outranks a read that is missing
+    act,
+    limitsUnread:
+      act !== null
+        ? null
+        : lost
+          ? 'the last reading is missing'
+          : open(held)?.unknown
+            ? 'what holds it back is not known'
+            : null,
+  }
 }
 
 // -- the meters ---------------------------------------------------------------------------------------------------------------

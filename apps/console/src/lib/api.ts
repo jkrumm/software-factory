@@ -343,6 +343,7 @@ export const fetchProduct = (key: string, signal?: AbortSignal) =>
   getJson(`/v1/products/${encodeURIComponent(key)}`, ProductModel, signal)
 export const fetchProductHeads = (signal?: AbortSignal) => getJson('/v1/products', ProductsModel, signal)
 export const fetchProductsLive = (signal?: AbortSignal) => getJson('/v1/products/live', ProductsLiveModel, signal)
+
 /** How long a change takes until it is live, and where the time goes. */
 export const fetchWay = (window: WayWindow, signal?: AbortSignal) =>
   getJson(`/v1/way?window=${window}`, WayModel, signal, pollHeaders())

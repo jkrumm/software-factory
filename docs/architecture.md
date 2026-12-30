@@ -515,7 +515,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   station rule is the spans read's (`stationOf`); the sources are read once for all of them and the host's merge line and deploy locks outside the transaction. A turn that
   ended by itself with nothing running is `landing` (CI or merge). No running review of a working change is stored, so its agent shows as `building`. Watches are `proving`,
   waits `aside`. Each agent has a `say` (`words`, at most 90 characters, and `at`): the first sentence of the last thing it wrote itself in this turn, else its running check, merge wait or open step in the station's words (`read/say.ts`). A work repo's change carries no words, its `say` the station's alone. Kept 10 s, the usual times 5 min.
-- **The factory now** (`GET /v1/now?window=24h|7d|30d`, `read/now.ts`, not the read token's): the one read of the Factory card, the Overview and its rooms. Each word
+- **The factory now** (`GET /v1/now?window=24h|7d|30d`, `read/now.ts`, not the read token's): the one read of the rail's state, the Overview and its rooms. Each word
   has its one definition in `packages/contract/src/now.ts`. The headline is the sum of the rows (the products and `other`, the work repos without a name), so they cannot disagree. Its buckets
   cover the window exactly: the first is cut at its start, the last ends now and is marked `running`. It is four readings (`work`, `queue`, `clock`, `lasts`), each with `readAt`: one that fails
   answers its last figures as `old`, or null as `failed`. `limit` is null until its loop exists. A poll may be served an answer kept 15 s.

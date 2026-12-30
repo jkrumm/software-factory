@@ -2,6 +2,7 @@ import { createFileRoute, Navigate } from '@tanstack/react-router'
 import * as z from 'zod'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
 import { productTabs } from '@/components/product/product-tabs'
+import { PRODUCTS } from '@/lib/path'
 import { SetupAnswer, SetupBody } from '@/components/product/setup-view'
 import { ProjectSkeleton } from '@/components/skeletons'
 import { failureNote } from '@/lib/api'
@@ -31,7 +32,9 @@ function ProductSetup() {
   if (!found) {
     return (
       <Page>
-        <PageHead title={name}>{live.isError ? null : <Answer loading />}</PageHead>
+        <PageHead title={name} parent={PRODUCTS}>
+          {live.isError ? null : <Answer loading />}
+        </PageHead>
         {live.isError ? (
           <EmptyState
             title="The products did not load"
@@ -51,7 +54,7 @@ function ProductSetup() {
   const target = threads.data ? chatTargetOf(threads.data.on, found.product) : null
   return (
     <Page>
-      <PageHead title={found.product} tools={{ tabs: productTabs(key, 'setup') }}>
+      <PageHead title={found.product} parent={PRODUCTS} tools={{ tabs: productTabs(key, 'setup') }}>
         {part ? (
           <SetupAnswer repo={part} name={repos.length > 1 ? part : found.product} />
         ) : (

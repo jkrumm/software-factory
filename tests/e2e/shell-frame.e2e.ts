@@ -10,9 +10,9 @@ import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
  * bar, and nothing scrolling the document.
  */
 
-const PLACES = ['Factory', 'Yours', 'Work', 'Results', 'Limits', 'Documents']
+const PLACES = ['Overview', 'Yours', 'Work', 'Results', 'Limits', 'Documents']
 // the bar's middle one is an act, a button and no place
-const BAR = ['Factory', 'Yours', 'Chats', 'Find']
+const BAR = ['Overview', 'Yours', 'Chats', 'Find']
 const SIZES = [
   { width: 1800, height: 1200 },
   { width: 1280, height: 800 },
@@ -22,15 +22,15 @@ const SIZES = [
 
 const sideways = (page: Page) =>
   page.evaluate<number>('document.documentElement.scrollWidth - document.documentElement.clientWidth')
-// the Factory card above the places and the chats under them link too: neither is a place
+// New chat above the places and the products under them link too: neither is a place
 const placeNames = (page: Page) =>
   nav(page)
-    .locator('a:not([data-slot="shell-rail-block-link"]):not([data-slot="shell-rail-block"] a)')
+    .locator('a:not([data-slot^="shell-rail-list"]):not([data-slot="shell-rail-block"] a)')
     // a folded section's links are not on screen
     .filter({ visible: true })
     // a badge's count or a dot's words follow the name
     .evaluateAll((els) =>
-      els.map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/(,.*|,? ?\d+)$/, '')),
+      els.map((el) => (el.getAttribute('aria-label') ?? el.textContent ?? '').replace(/(,.*|,? ?\d.*)$/, '')),
     )
 
 for (const size of SIZES) {
@@ -56,7 +56,6 @@ for (const size of SIZES) {
         await expect(nav(page)).not.toContainText(words)
       await expect(frame.getByText(/above recent pace/i)).toHaveCount(0)
       if (phone) {
-        await expect(page.getByTestId('header-yours')).toBeHidden()
         await expect(nav(page).getByRole('link', { name: /^Yours/ })).toContainText(String(count))
       } else await expect(badge(page)).toHaveText(String(count))
       expect(await sideways(page)).toBeLessThanOrEqual(0)

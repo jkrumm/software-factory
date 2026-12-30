@@ -160,7 +160,7 @@ export const LANGUAGE = {
   message:
     'One entry of a chat: a message, answer, question, news, marks or a comment on a document. Its author says by which way it came: owner (one of his devices through the Console), host (any call to the API), thread (the agent), factory or probe; only owner is his word. A message to the agent is received, reading (taken) or answered, derived from its times; it has one answer',
   needs:
-    "What waits on the owner right now: Reports that ask for his comments, open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. counts.yours counts them and age takes none off; the Console's rail and header show the matters of read yours, where Errands for one thing are one. Needs you shows one more group beside them, never in that count: intake",
+    "What waits on the owner right now: Reports that ask for his comments, open Decisions, artifacts awaiting a verdict, open gates on the owner and open Errands. counts.yours counts them and age takes none off; the Console's rail and section bar show the matters of read yours, where Errands for one thing are one. Needs you shows one more group beside them, never in that count: intake",
   'not measured':
     'A KPI with no figure: nothing was counted in the window, fewer samples than the floor of three stand under a share or a duration, or the source is not there (the usage schema). It never reads as zero, and its card says which. A friction count is read against the window of the same length just before it',
   origin: 'Where it came from, in words a person uses: you, application, infrastructure, GitHub, feedback, factory',

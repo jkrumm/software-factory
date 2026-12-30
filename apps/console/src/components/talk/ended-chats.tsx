@@ -40,7 +40,7 @@ export function EndedChats() {
           />
         </ControlHome>
         {found.slice(0, shown).map((chat) => (
-          <ChatRow key={chat.thread} chat={chat} current={false} oneLine={false} large now={now} />
+          <ChatRow key={chat.thread} chat={chat} current={false} large now={now} />
         ))}
         {found.length === 0 ? <p className="text-sm text-muted-foreground">No ended chat says that.</p> : null}
         {found.length > shown ? (

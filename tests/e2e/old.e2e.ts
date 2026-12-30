@@ -17,7 +17,7 @@ const READ = {
   overview: { path: '/v1/now', others: true },
   bottleneck: { path: '/v1/bottleneck', others: false },
   subscriptions: { path: '/v1/accounts', others: false },
-  queue: { path: '/v1/queue', others: true },
+  queue: { path: '/v1/queue', others: false },
   flow: { path: '/v1/flow-map', others: false },
   machines: { path: '/v1/places', others: false },
   delivery: { path: '/v1/way', others: false },

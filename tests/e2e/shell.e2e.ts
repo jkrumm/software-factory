@@ -4,7 +4,7 @@ import { badge, chip, expectLive, nav } from './shell-support.ts'
 import { askHands, yoursCount } from './seed.ts'
 
 const PLACES = [
-  { label: 'Factory', path: '/', key: 'O' },
+  { label: 'Overview', path: '/', key: 'O' },
   { label: 'Yours', path: '/yours', key: 'Y' },
   { label: 'Work', path: '/work', key: 'C' },
   { label: 'Results', path: '/results', key: 'R' },
@@ -43,7 +43,7 @@ test.describe('with nothing waiting on the owner', () => {
   // page.route does not see requests a service worker answers
   test.use({ serviceWorkers: 'block' })
 
-  test('the header has no count', async ({ page }) => {
+  test('Yours has no count', async ({ page }) => {
     await page.route('**/v1/yours*', async (route) => {
       const response = await route.fetch()
       const body = (await response.json()) as { head: { count: number } }
@@ -53,7 +53,7 @@ test.describe('with nothing waiting on the owner', () => {
     await page.goto('/work')
     await expectLive(page)
     await expect(nav(page)).toBeVisible()
-    await expect(page.getByTestId('header-yours')).toHaveCount(0)
+    await expect(badge(page)).toHaveCount(0)
     await page.unrouteAll({ behavior: 'ignoreErrors' })
   })
 })

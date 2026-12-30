@@ -4,7 +4,7 @@ import {
   CpuIcon,
   CreditCardIcon,
   DesktopIcon,
-  FactoryIcon,
+  HouseIcon,
   FileTextIcon,
   GaugeIcon,
   GraphIcon,
@@ -19,7 +19,7 @@ import { SCREENS, type ScreenTarget } from './screens.ts'
 import { type Place, placeAt } from './views.ts'
 
 const ICON = {
-  '/': FactoryIcon,
+  '/': HouseIcon,
   '/yours': LightningIcon,
   '/work': GraphIcon,
   '/results': ChartBarIcon,

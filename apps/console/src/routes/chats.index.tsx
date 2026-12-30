@@ -1,21 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { useSizeClass } from 'basalt-ui/page'
 import { useEffect, useRef } from 'react'
 import * as z from 'zod'
 import { Skeleton } from '@/components/kit/skeleton'
 import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { PlaceGrid } from '@/components/place-grid'
 import { ChatList } from '@/components/talk/chat-rail'
 import { EndedChats } from '@/components/talk/ended-chats'
-import { GoOn } from '@/components/talk/go-on'
 import { NewChat } from '@/components/talk/new-chat'
 import { productOfRepo } from '@/lib/for-picker'
-import { useRailOpen } from '@/lib/rail'
 import { useCameFromRepo } from '@/queries/came-from'
 import { CHATS_OFF } from '@/lib/talk'
 import { useThreads } from '@/queries/threads'
 
 /**
- * The box that begins a chat, and three chats to go on with; where the rail is not open beside it, all chats by
- * product as the rail has them. `?for=` is the product he came from; `?new=` came to write, so the box takes the focus.
+ * The box that begins a chat, and all chats by product (the rail lists only those new, at work or pinned). `?for=` is the product he came from; `?new=` came to write, so the box takes the focus.
  */
 export const Route = createFileRoute('/chats/')({
   validateSearch: z.object({ for: z.string().optional(), new: z.boolean().optional() }),
@@ -39,8 +38,7 @@ function Chats() {
   }, [writing])
   const threads = useThreads()
   const on = threads.data?.on ?? []
-  // the open rail beside this page holds the chats: they are listed once
-  const listed = !useRailOpen()
+  const phone = useSizeClass() === 'compact'
   const came = productOfRepo(useCameFromRepo(), on)
 
   // the answer lists no product when chats are off: a box that nothing can leave would only look broken
@@ -52,15 +50,16 @@ function Chats() {
         <Answer sentence="What should happen?" />
       </PageHead>
       <div className="mx-auto flex w-full max-w-prose flex-col gap-8">
+        {phone ? <PlaceGrid /> : null}
         <NewChat ref={box} open of={from ?? came} />
         {!threads.data ? (
           <Skeleton height={160} width="100%" />
         ) : threads.data.threads.length === 0 ? (
           <EmptyState tier="section" bare cause="What you write above starts one." />
-        ) : listed ? (
-          <ChatList large />
         ) : (
-          <GoOn threads={threads.data.threads} />
+          <div id="all">
+            <ChatList />
+          </div>
         )}
         <EndedChats />
       </div>

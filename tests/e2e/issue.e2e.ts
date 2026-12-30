@@ -94,7 +94,8 @@ test('the header shows title, kind, state, project, regressions and the facts', 
     ).toBeVisible()
   const header = page.getByTestId('page-head')
   await expect(header.getByText(/^(Running|At work|Queued|Proving|Done|Closed)/).first()).toBeVisible()
-  const project = page.getByRole('link', { name: issue.repoName, exact: true }).first()
+  // the page's own chip: the header's path names the product too
+  const project = page.getByRole('main').getByRole('link', { name: issue.repoName, exact: true }).first()
   await expect(project).toHaveAttribute('href', `/projects/${issue.repoName}`)
   await project.click()
   await expect(page).toHaveURL(new RegExp(`/products/${issue.repoName}$`))
@@ -161,7 +162,7 @@ test('the project chip and Open Work are at least 24 px high, on a phone too', a
   ]) {
     await page.setViewportSize(viewport)
     await open(page, working)
-    const links = page.getByRole('link', { name: /^(pearl|Open Work)$/ })
+    const links = page.getByRole('main').getByRole('link', { name: /^(pearl|Open Work)$/ })
     // the header's chip, the one under About and Open Work
     await expect(page.getByRole('link', { name: 'Open Work' })).toBeVisible()
     for (const link of await links.all()) {

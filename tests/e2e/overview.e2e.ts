@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import type { NowModel, PulseModel } from '@software-factory/contract'
+import type { NowModel } from '@software-factory/contract'
 import { expect, suiteNow, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
 import { lookEntries, serveLookAt } from './look-fixture.ts'
@@ -17,7 +17,7 @@ import { servePlaces } from './places-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { ship } from './ship.ts'
-import { badge, chip, expectLive } from './shell-support.ts'
+import { badge, chip, expectLive, nav } from './shell-support.ts'
 
 /** The Overview (`docs/design/overview.md`): its words in each state, its address, and that it follows the factory by itself. */
 
@@ -456,102 +456,34 @@ test('with the stream cut the page polls and says when it was read', async ({ pa
   await expect(counted(page, 'shipped')).toHaveText(String(before + 1), { timeout: 25_000 })
 })
 
-const card = (page: Page) => page.getByTestId('factory-card')
-/** What nobody can use now, as `GET /v1/now` says it: the card and the heading read these faults and nothing else. */
+/** What nobody can use now, as `GET /v1/now` says it: the rail and the heading read these faults and nothing else. */
 const faultsNow = (names: readonly string[] = ['argo', 'basalt-ui']) => ({ count: names.length, names: [...names] })
-const cardLink = (page: Page) => page.locator('[data-slot="shell-rail-block-link"]')
+const overviewRow = (page: Page) => nav(page).getByRole('link', { name: /^Overview/ })
+const limitsRow = (page: Page) => nav(page).getByRole('link', { name: /^Limits/ })
 
-/** The open incidents as `GET /v1/pulse` says them: two products by default (the seeded world has one of its own). */
-async function serveFaults(page: Page, down: readonly string[] = ['argo', 'basalt-ui']): Promise<void> {
-  await page.route('**/v1/pulse*', async (route) => {
-    const response = await route.fetch()
-    const body = (await response.json()) as PulseModel
-    const exceptions = down.map((project) => ({
-      kind: 'red' as const,
-      issue: null,
-      project,
-      words: `${project} has 1 open incident in production`,
-    }))
-    await route.fulfill({ response, json: { ...body, exceptions } })
-  })
-}
-
-test('the card in the rail shows the figures of the Overview, is the way there and stands on every page', async ({
-  page,
-}) => {
-  await serveNow(page, { limit: limitFixture() })
-  await page.goto('/')
-  await expect(part(page, 'card-shipped')).toHaveText('216')
-  for (const [mine, theirs] of [
-    ['card-shipped', 'shipped'],
-    ['card-queued', 'queued'],
-  ] as const)
-    await expect(station(page, theirs)).toContainText(await part(page, mine).innerText())
-  await expect(part(page, 'card-limit')).toHaveText(/Limited by\s*the merge line/)
-  await expect(card(page)).toHaveAttribute('data-tone', 'calm')
-  await expect(cardLink(page)).toHaveAttribute('aria-current', 'page')
-  // the card is always the last day, and says so beside a page that counts another window
-  await page.goto('/?window=7d')
-  await expect(station(page, 'shipped')).toContainText('Shipped, 7 days')
-  await expect(part(page, 'card-shipped')).toHaveText('216')
-  await expect(card(page)).toContainText('shipped, 24 h')
+test('two faults stand in red on the Overview row of every page', async ({ page }) => {
+  await serveNow(page, { limit: limitFixture(), faults: faultsNow() })
   await page.goto('/work')
-  await expect(part(page, 'card-queued')).toHaveText('212')
-  await expect(cardLink(page)).not.toHaveAttribute('aria-current', 'page')
-  await cardLink(page).click()
-  await expect(page).toHaveURL(/\/$/)
+  await expect(overviewRow(page)).toContainText('2 broken')
+  await expect(overviewRow(page).locator('.text-bad')).toBeVisible()
 })
 
-test('a limit that is his own rule turns the card amber', async ({ page }) => {
+test('a limit that is his own rule puts a dot on Limits', async ({ page }) => {
   await serveNow(page, { limit: { ...limitFixture(), kind: 'places', words: 'your rule: 2 places for argo' } })
   await page.goto('/work')
-  await expect(card(page)).toHaveAttribute('data-tone', 'act')
-})
-
-test('two faults turn the card red and stand beside the limit', async ({ page }) => {
-  await serveNow(page, { limit: limitFixture(), faults: faultsNow() })
-  await page.goto('/work')
-  await expect(card(page)).toHaveAttribute('data-tone', 'down')
-  await expect(part(page, 'card-faults')).toHaveText('2 broken: argo, basalt-ui')
-  await expect(part(page, 'card-limit')).toContainText('the merge line')
-})
-
-test('an old reading greys the card and says when it was read', async ({ page }) => {
-  await serveNow(page, { ageMs: 2 * 3_600_000 })
-  await page.goto('/work')
-  await expect(part(page, 'card-shipped')).toHaveAttribute('data-reading', 'old')
-  await expect(card(page)).toContainText(/read .*\d{1,2}:\d\d/)
-})
-
-test('the collapsed rail keeps an icon with the dot, and the card opens from it', async ({ page }) => {
-  await serveNow(page, { limit: limitFixture(), faults: faultsNow() })
-  await page.goto('/work')
-  await expect(card(page)).toBeVisible()
-  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
-  await expect(card(page)).toBeHidden()
-  const icon = page.getByRole('button', { name: 'Factory: 2 broken: argo, basalt-ui' })
-  await expect(icon.locator('[data-slot="shell-rail-block-dot"]')).toHaveAttribute('data-tone', 'bad')
-  await icon.click()
-  await expect(page.getByRole('dialog').getByTestId('factory-card')).toContainText('the merge line')
-})
-
-test('open incidents of the Pulse alone leave the card calm: it reads the faults of /v1/now', async ({ page }) => {
-  await serveNow(page, { limit: limitFixture() })
-  await serveFaults(page)
-  await page.goto('/work')
-  await expect(card(page)).toHaveAttribute('data-tone', 'calm')
+  await expect(limitsRow(page).locator('[data-slot="shell-rail-row-badge"]')).toBeVisible()
+  await expect(overviewRow(page)).not.toContainText('broken')
 })
 
 for (const width of [390, 800])
-  test(`at ${width} px there is no card in the bar: the first place says what is down`, async ({ page }) => {
+  test(`at ${width} px the first place says what is down`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1200 })
     await serveNow(page, { limit: limitFixture(), faults: faultsNow() })
     await page.goto('/work')
-    const first = page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Factory/ })
+    const first = overviewRow(page)
     await expect(first).toHaveAccessibleName(/2 broken: argo, basalt-ui/)
-    // red like the card, not the brand dot of something new
+    // red, not the brand dot of something new
     await expect(first.locator('.bg-bad')).toBeVisible()
-    await expect(card(page)).toBeHidden()
   })
 
 const cards = (page: Page) => page.getByTestId('fault-card')

@@ -5,14 +5,13 @@ tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no l
 basalt-ui's `AppShell`, the command palette, and the screens (the Overview, Yours, the views of Work, Results, Limits and Documents,
 and the Issue page; a project opens its product's page (`/products/<name>`, `docs/design/product.md`) from the Figures page's Projects section). `DESIGN.md` "The frame" holds its design.
 
-**Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with the Factory card
-(`components/overview/card.tsx`), then Factory `/` (the Overview), Yours `/yours` (with its count), Work `/work`, Results `/results`,
-Limits `/limits` and Documents `/documents`, New chat and Find, and the chats by product
-(`components/talk/chat-rail.tsx`); icons only up to 1199 px. Below 840 px the section bar holds five places and no More:
-Factory, Yours, New chat (on an iPhone whose Iris records for a chat, the microphone), Chats and Find.
-The header holds the page name, "N yours" only while N is not zero, and the live status (`components/header/status.tsx`). No top line, no pace and no build fact is in the frame (the commit is on `GET /health`, the start time on
-`GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page and, while the forecast
-speaks, on the card.
+**Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with New chat and
+Find, then Overview `/`, Yours `/yours` (count and minutes), Work `/work`, Results `/results`, Limits `/limits` and
+Documents `/documents`, then the products with their chats (`components/rail.tsx`); icons only up to 1199 px. Below 840 px
+the section bar holds five places and no More: Overview, Yours, New chat (on an iPhone whose Iris records for a chat, the
+microphone), Chats and Find. The header holds the page's path (`lib/path.ts`) and the live status
+(`components/header/status.tsx`). No top line, no pace and no build fact is in the frame (the commit is on `GET /health`,
+the start time on `GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page.
 
 **Places and views** (`lib/views.ts`, drawn by `components/views.tsx`): each view of a place is an address and a tab. A page that moves
 gets one row in `lib/old-addresses.ts` and no route file: the root route (`routes/__root.tsx`) asks that table first, and
@@ -71,7 +70,7 @@ Two folds of How fast (`/results/fast`, `components/fast/`; screen plan `docs/de
 `/needs-you` holds only what waits on the owner: the list below, with the item he selected beside it. It shows no band of what changed since his last visit and no load line.
 **The visit marker** lives on the server and no read moves it; the owner's `POST /v1/since/visit` is what moves it (a new visit starts after 30 quiet minutes, a return after two hours starts the desk pass). `useVisitMark` posts it once when the tab is visible and he touched it (pointerdown, keydown, wheel or touchmove: a `scroll` event also fires for a programmatic scroll) in the last 120 seconds, at most once per 30 minutes per tab (the first mark of a tab opened from the daily letter's link names its day and is sent even inside that gap), never on focus alone and never from a poll; the shell posts, so any page counts as a visit. Its answer says the absence it ended (`awayFrom`, `awayMs`); after two hours or more the tab keeps it for 20 minutes or until he leaves the first screen (`lib/away.ts`) and reads the head of `GET /v1/now` with `?since=`.
 
-The list has two groups. **Yours** is the Decisions, Reviews, Comment asks, Gates and Errands: `counts.yours`, the number of the view link and the Herdr bar (the rail's badge, the section bar and the header count the matters of `GET /v1/yours`, where Errands for one thing are one) (the page note appears only while a filter is on: "Showing 3 of 10"). **Intake** follows under its own
+The list has two groups. **Yours** is the Decisions, Reviews, Comment asks, Gates and Errands: `counts.yours`, the number of the view link and the Herdr bar (the rail's badge and the section bar count the matters of `GET /v1/yours`, where Errands for one thing are one) (the page note appears only while a filter is on: "Showing 3 of 10"). **Intake** follows under its own
 heading with its own count: quarantined signals and long waits. Within a group the items are grouped by kind (each heading
 with its count and an InfoHint). Every
 card leads with its title, on the card's full width. The line under it starts with the project, a chip that opens
@@ -243,7 +242,7 @@ override the palette stores (`src/lib/theme.ts`, `persisted('console-theme')`, r
 
 ## Chats
 
-`/chats` begins a chat (For: one or several products) over three chats to go on with (where no open rail lists them, the chats by product); `/chats/<n>` is one chat: the talk, the line that
+`/chats` begins a chat (For: one or several products) over all chats by product; `/chats/<n>` is one chat: the talk, the line that
 says what its agent is at, the box. A message is kept on the device under its own id until it is stored, so a lost answer or
 a restart stores it once. Also reached by `g t`, New chat (`n`) and the phone's Chats. Opened on the mini
 itself the pages read and a send is refused. Plan: `docs/design/talk.md`.

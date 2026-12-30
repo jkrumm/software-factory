@@ -40,7 +40,7 @@ async function walkRooms(page: Page): Promise<void> {
   for (const room of ROOMS) {
     const place = placeAt(room.to)
     await nav(page)
-      .getByRole('link', { name: place?.name ?? 'Factory', exact: true })
+      .getByRole('link', { name: new RegExp(`^${place?.name ?? 'Overview'}\\b`) })
       .click()
     if (place)
       await page.locator('[data-slot="page-bar-tabs"] nav').getByRole('link', { name: room.name, exact: true }).click()
