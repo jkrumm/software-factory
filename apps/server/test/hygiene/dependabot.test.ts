@@ -239,6 +239,8 @@ describe('the procedure the finding carries', () => {
       "epx jira transition <KEY> 'In Progress' --commit",
       '.github/dependabot.yml',
       'prompts/dependency.md',
+      'factory signal file --repo <its project>',
+      'before each `factory land`',
       'factory signal file --repo software-factory',
       'Lessons',
     ]) {
