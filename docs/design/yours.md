@@ -26,7 +26,7 @@ unsent words stay on the device.
 Under the list, on the page only: what ended without his answer (`GET /v1/settled`, seven days). Who and why: he is to
 trust what he no longer sees. "You may see it differently" comes first (a change he, others or a library's users notice,
 or nobody has said), "Technical" (only agents or nobody notice it) behind a closed fold; six lines of each, then "n more".
-A line is the thing, under it what was taken (else its proof), its product, its time and one way back as plain text: Undo
+A line is the thing, under it what was taken (else its proof), its product, its time (on a narrow list under the name, beside the product) and one way back as plain text: Undo
 (a Decision's other options open in the row; on a shipped change the row says that this files a new one), Still needed
 (his words, then back on his list), Copy command (a pause), Stop or Write back (a chat). The line's name opens the change
 in the panel, where the whole proof stands. A week with nothing is one line. Nothing here is new, unread or counted as
