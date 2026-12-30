@@ -667,6 +667,14 @@ host, counting the steps sent there, the leads' steps together within half of it
 grant on the mini, so the CLI runs the command in the container. Its costs are stored on that host and size the step;
 they answer no later call and prove nothing off the mini.
 
+A declared `remote: true` step does not only wait there: it moves to another step host when the lead's host cannot run it
+soon enough, meaning that host would make it wait, or its learned run there is over 1.2 times (`PREFER_TOLERANCE`) that
+on another step host. Either way another step host must have room now; the answer then says `relay` and nothing is held.
+The CLI sends the step through the request relay, described below, with `--off-mini`: the mini's placement picks the step
+host, never the mini itself. Only `make` of the step's own target with its declared `vars`, from the worktree's root, is
+sent; any other command stays in the container. Where no step host runs it, or the attempt's one step request is taken,
+the call goes back to the line of the lead's host.
+
 Such a lead lands and deploys by request (`app/lead-requests.ts`). `factory land` there pushes to the attempt's out repo
 and asks the mini, which runs `factory land` with the same flags in the twin; `factory deploy-lock ... -- make deploy`
 asks it to run the project's `make deploy` from its main checkout under the deploy lock. The server builds both command

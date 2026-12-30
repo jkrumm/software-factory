@@ -11,7 +11,7 @@ import { RETURN_PATH } from '@software-factory/contract'
 import { FactoryError } from './exit.ts'
 import { git, must, type RemoteCall, type RemoteLeadSession, request, sink } from './lead-remote.ts'
 import type { Io } from './operation.ts'
-import { miniStepOf } from './own-slots.ts'
+import { type MiniStep, miniStepOf } from './own-slots.ts'
 import { makeCommandOf, makeValue, snapshot } from './remote-step.ts'
 import { applyReturns } from './returns.ts'
 
@@ -67,19 +67,30 @@ async function takeReturns(
   }
 }
 
-/** The exit code of the step the mini ran; null: this call is no step the mini runs, so it goes on here. */
+/** A declared `remote: true` step the server sends off the lead's host, and its `make` call without make's own flags. */
+export interface Relayed {
+  found: Extract<MiniStep, { kind: 'yes' }>
+  make: NonNullable<ReturnType<typeof makeCommandOf>>
+}
+
+/**
+ * The exit code of the step the mini ran; null: this call is no step the mini runs, so it goes on here. A `relayed` step
+ * runs on a step host, never on the mini itself (`--off-mini`, so 75 says no host judged it); where the mini takes no
+ * request, it goes on here too.
+ */
 export async function remoteStepVerb(
   call: StepCall,
   lead: RemoteLeadSession,
   io: Io,
   cwd: string | undefined,
+  relayed?: Relayed,
 ): Promise<number | null> {
   const top = await git({ io, lead, cwd }, 'rev-parse', '--show-toplevel')
   if (top.code !== 0) return null
   const root = top.out
-  const make = makeCommandOf(call.command)
+  const make = relayed?.make ?? makeCommandOf(call.command)
   const targets = make?.args.filter((word) => !ASSIGNED.test(word)) ?? []
-  const found = miniStepOf(call.name, targets.length === 1 ? (targets[0] ?? null) : null, root)
+  const found = relayed?.found ?? miniStepOf(call.name, targets.length === 1 ? (targets[0] ?? null) : null, root)
   if (found.kind === 'no') return null
   if (found.kind === 'unread') {
     io.err(`factory: project.yaml: ${found.why}; the command runs here\n`)
@@ -98,10 +109,15 @@ export async function remoteStepVerb(
       'origin',
       `+${shot.sha}:refs/factory/steps/${lead.issue}-${lead.attempt}`,
     )
-    io.err(`factory: step "${found.step}" runs on the mini, as make runs it there\n`)
+    io.err(
+      relayed
+        ? `factory: step "${found.step}" runs off this host, on the step host the mini picks\n`
+        : `factory: step "${found.step}" runs on the mini, as make runs it there\n`,
+    )
     const flags = [
       ...(call.again || io.env.FACTORY_SLOT_AGAIN === '1' ? ['--again'] : []),
       ...(call.confirm || io.env.FACTORY_SLOT_CONFIRM === '1' ? ['--confirm'] : []),
+      ...(relayed ? ['--off-mini'] : []),
     ]
     const step = { name: found.step, vars: varsOf(found.vars, io.env, make), sha: shot.sha, tree: shot.tree }
     const ran = await request({ kind: 'step', flags, step }, to, out)
@@ -120,6 +136,11 @@ export async function remoteStepVerb(
   } catch (error) {
     if (!(error instanceof FactoryError)) throw error
     out.line(error.toErrorLine())
+    if (relayed) {
+      out.end(error.exitCode)
+      io.err(`factory: "${found.step}" could not be sent off this host; it runs here\n`)
+      return null
+    }
     return out.end(error.exitCode)
   }
 }

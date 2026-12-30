@@ -1,6 +1,7 @@
 import type { GreenStep, StepStart } from '@software-factory/contract'
 import { quietStepRefusal } from '../domains/capacity/quiet-window.ts'
-import { decideRemote } from '../domains/capacity/remote.ts'
+import type { CapacityStore } from '../domains/capacity/ports.ts'
+import { decideRemote, PREFER_TOLERANCE, tooSmallWhy } from '../domains/capacity/remote.ts'
 import {
   isLeadRow,
   LEAD_SHARE,
@@ -11,11 +12,13 @@ import {
   SLOT_LEASE_MS,
   type SlotRow,
 } from '../domains/capacity/slots.ts'
+import { heldHostWhy } from '../kernel/host-hold.ts'
 import { LEAD_CONTAINER_PATHS, leadKey } from '../kernel/lead-layout.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
-import { MINI } from '../kernel/step-hosts.ts'
+import { hostLabel, MINI } from '../kernel/step-hosts.ts'
 import {
+  declaredRemoteStep,
   giveSlotBack,
   grantView,
   hostHolders,
@@ -28,10 +31,13 @@ import {
   pressureLine,
   projectsOf,
   recordStepCost,
+  stepBenchOn,
+  stepLedger,
   recordStepStart,
   runLimitMs,
   type SlotDeps,
   type SlotGrant,
+  type StepHostDep,
   stepSizer,
   type touchSlot,
 } from './capacity-slots.ts'
@@ -71,14 +77,74 @@ const placeOf = (deps: PlanningDeps, lead: SlotCaller) =>
   )
 
 /**
+ * The other step hosts that would take a lead's step now, as a step the mini sends off would be weighed: declared
+ * `remote: true`, admitted, large enough, not held, not benched for the step, and with room by its reading. Never the mini.
+ */
+async function hostsWithRoom(input: {
+  deps: SlotDeps
+  capacity: CapacityStore
+  projects: Projects
+  hosts: readonly StepHostDep[]
+  own: string
+  others: readonly SlotRow[]
+  sizeOf: ReturnType<typeof stepSizer>
+  request: Parameters<typeof touchSlot>[1]
+  now: Date
+}): Promise<{ name: string; spare: boolean }[]> {
+  const { deps, capacity, projects, sizeOf, request, now } = input
+  const step = await sizeOf(request.name, request.cwd)
+  const owner = ownerIn(projects, request.cwd)
+  const faults = await capacity.hostStartFaults()
+  const ledger = await stepLedger(capacity, deps, { key: step.key, project: owner?.name }, now)
+  const found: { name: string; spare: boolean }[] = []
+  for (const host of input.hosts) {
+    const name = nameOf(host)
+    if (name === input.own) continue
+    const spec = declaredRemoteStep({
+      owner,
+      key: step.key,
+      typed: step.loose,
+      host,
+      box: deps.boxProjects?.includes(owner?.name ?? '') === true,
+      // what the mini's placement will read off the same call: an install or a host tool may keep it off a host
+      input: { remote: true, installs: request.installs, hostTool: request.hostTool, repoBun: request.repoBun },
+    })
+    if (spec === null || typeof spec === 'string' || spec.learned) continue
+    // benched there, the mini's placement would refuse it and the step would only lose its place here
+    if (stepBenchOn(ledger, { host: name, branch: request.branch, now }) !== null) continue
+    const probed = host.probe.latest(liveOn.get(host) ?? null)
+    const holding = liveAwayHolders(input.others, now).filter((one) => one.host === name)
+    const room = decideRemote({
+      host: name,
+      pressure: await pressureLine(capacity, host, now),
+      reading: probed?.reading ?? null,
+      now,
+      holders: await hostHolders(holding, probed, sizeOf),
+      step: { peakMib: step.mib, cores: step.cores },
+      // the mini's placement reads the copy's own bytes when it places the step
+      copyExists: true,
+      offer: probed?.offer,
+      heldWhy: heldHostWhy(faults, { host: name, holding: holding.filter((row) => !isLeadRow(row)).length, now }),
+    })
+    if (room.grant && probed && tooSmallWhy(probed.reading, spec.minMib, name) === null)
+      found.push({ name, spare: spec.spare })
+  }
+  return found
+}
+
+/**
  * One slot call of a lead on another machine. Its step runs in its container, so it joins the line of its attempt's host,
  * never the mini's, and is granted by the fit of a step sent there (`decideRemote`) within the leads' share of the
  * machine. The answer reads as a local grant: the command runs where the caller stands. What the caller says about
  * placement (pin, not on, off the mini, remote) or a merge window (`landing`) is ignored.
+ *
+ * A step the caller can relay (`relay`, a declared `remote: true` step) is sent off instead when the lead's host would
+ * make it wait, or its learned run there is over `PREFER_TOLERANCE` times that on another host, and another step host has
+ * room now: the answer says `relay`, holds nothing, and the mini's placement picks the host.
  */
 export async function touchLeadSlot(
   deps: SlotDeps,
-  request: Parameters<typeof touchSlot>[1],
+  request: Parameters<typeof touchSlot>[1] & { relay?: boolean | undefined },
   lead: SlotCaller,
 ): Promise<Result<SlotGrant, PortError>> {
   const place = await placeOf(deps, lead)
@@ -116,7 +182,23 @@ export async function touchLeadSlot(
       ...(mine === undefined ? newWaiter(input, now) : seenAgain(mine, input, now)),
       host: attemptHost,
     }
+    let away: (() => Promise<{ name: string; spare: boolean }[]>) | undefined
+    /** The step is to go off this host: it leaves the line here and holds nothing. */
+    const sendOff = async (to: readonly { name: string }[], why: string): Promise<Result<SlotGrant, PortError>> => {
+      await capacity.saveSlots(others, now)
+      const names = to.map((one) => hostLabel(one.name)).join(', ')
+      return ok({
+        ...grantView(row, runMs),
+        id: request.id,
+        host: MINI,
+        remote: null,
+        relay: true,
+        why: `${why}; room on ${names}`,
+      })
+    }
     const wait = async (why: string): Promise<Result<SlotGrant, PortError>> => {
+      const to = (await away?.()) ?? []
+      if (to.length > 0) return sendOff(to, why)
       const waiter: SlotRow = { ...row, why, whyKind: 'slots' }
       // a waiter on no step host would stand in the mini's line
       if (waiter.host === null || waiter.host === undefined) await capacity.saveSlots(others, now)
@@ -134,11 +216,13 @@ export async function touchLeadSlot(
         await capacity.saveSlots(others, now)
         return answer({ ...row, why: quiet, whyKind: 'slots' })
       }
+      const sizeOf = stepSizer({ deps, capacity, projects, hosts, now })
+      if (request.relay === true)
+        away = () => hostsWithRoom({ deps, capacity, projects, hosts, own: name, others, sizeOf, request: input, now })
       const ahead = others.filter(
         (one) => isLeadRow(one) && one.host === name && one.slot === null && one.requestedAt < row.requestedAt,
       ).length
       if (ahead > 0) return wait(`${ahead} steps of leads on ${name} are ahead`)
-      const sizeOf = stepSizer({ deps, capacity, projects, hosts, now })
       const step = await sizeOf(input.name, input.cwd)
       const room = decideRemote({
         host: name,
@@ -160,6 +244,16 @@ export async function touchLeadSlot(
         if (mib > reading.ramMib * LEAD_SHARE || cores > reading.cores * LEAD_SHARE)
           return wait(`the leads on ${name} run ${ofLeads.length} steps in their share of the machine`)
       }
+      // it has room here: sent off only where its learned runs say another host ends it sooner
+      const own = step.awayRunMs.get(name) ?? null
+      const sooner =
+        own === null
+          ? []
+          : ((await away?.()) ?? []).filter((one) => {
+              const there = step.awayRunMs.get(one.name) ?? null
+              return !one.spare && there !== null && own > there * PREFER_TOLERANCE
+            })
+      if (sooner.length > 0) return sendOff(sooner, `${hostLabel(name)} ends this step later than another host`)
     }
     const numbers = new Set(holders.filter(isLeadRow).map((one) => one.slot))
     let slot = 1

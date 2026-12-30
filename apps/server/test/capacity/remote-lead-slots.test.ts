@@ -130,6 +130,90 @@ describe("a remote lead's steps run in its container, charged to its host", () =
     expect(value(await ask('b', OTHER_LEAD)).granted).toBe(true)
   })
 
+  /** The VPS, where the lead stands, and the MacBook beside it. */
+  const twoHosts = (vpsAvailableMib: number, macAvailableMib: number): SlotDeps => {
+    const host = (name: string, availableMib: number) => {
+      const probe = probed()
+      const { reading } = probe
+      if (reading === null) throw new Error('the fake probe reads nothing')
+      return {
+        name,
+        target: name,
+        projects: ['p'],
+        probe: { latest: () => ({ ...probe, reading: { ...reading, availableMib } }) },
+      }
+    }
+    return { ...deps(), remote: [host('vps', vpsAvailableMib), host('laptop', macAvailableMib)] }
+  }
+  const relayed = (hosts: SlotDeps, extra: { relay?: boolean } = { relay: true }) =>
+    touchLeadSlot(hosts, { id: 'a', name: 'p unit', cwd: '/factory/work/1-1', ...extra }, LEAD)
+  const rowHosts = async () => {
+    const rows = await world.db.sql`SELECT host, slot FROM factory.capacity_slots`
+    return rows.map((row: { host: string | null; slot: number | null }) => [row.host, row.slot !== null])
+  }
+
+  test('with its host full and another with room, a relayable step is sent off and holds nothing', async () => {
+    const answer = value(await relayed(twoHosts(100, 30_000)))
+    expect(answer).toMatchObject({ id: 'a', granted: false, relay: true, host: 'mini', remote: null })
+    expect(answer.why).toContain('room on')
+    expect(await rowHosts()).toEqual([])
+  })
+
+  test('with room on its own host it runs there', async () => {
+    const answer = value(await relayed(twoHosts(30_000, 30_000)))
+    expect(answer.granted).toBe(true)
+    expect(answer.relay).toBeUndefined()
+  })
+
+  test('with both full it waits in the line of its host, never in the mini’s', async () => {
+    await fillMini()
+    const answer = value(await relayed(twoHosts(100, 100)))
+    expect(answer.granted).toBe(false)
+    expect(answer.relay).toBeUndefined()
+    expect(await rowHosts()).toContainEqual(['vps', false])
+    expect(await miniHolders()).toBe(1)
+  })
+
+  test('an install is not sent to a host the mini would refuse it on', async () => {
+    const answer = value(
+      await touchLeadSlot(
+        twoHosts(100, 30_000),
+        { id: 'a', name: 'p unit', cwd: '/factory/work/1-1', relay: true, installs: true },
+        LEAD,
+      ),
+    )
+    expect(answer.relay).toBeUndefined()
+  })
+
+  test('a step benched on the other host is not sent off', async () => {
+    await world.db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, disagreed, disagreed_with)
+      VALUES (${AT}, 'p unit', '/src/p', 900, 1, 1000, 0, 0, true, 'laptop')`
+    expect(value(await relayed(twoHosts(100, 30_000))).relay).toBeUndefined()
+  })
+
+  test('a call that cannot be relayed waits as before', async () => {
+    const answer = value(await relayed(twoHosts(100, 30_000), {}))
+    expect(answer.granted).toBe(false)
+    expect(answer.relay).toBeUndefined()
+  })
+
+  test('a step the project does not declare remote is not sent off', async () => {
+    await world.db
+      .sql`UPDATE factory.planning_projects SET project = ${JSON.stringify({ ...PROJECT, steps: { unit: { make: 'test' } } })}::text::jsonb`
+    const answer = value(await relayed(twoHosts(100, 30_000)))
+    expect(answer.relay).toBeUndefined()
+  })
+
+  test('learned to end much sooner elsewhere, it is sent off although its host has room', async () => {
+    const run = { name: 'p unit', peakRssMib: 500, cpuSeconds: 5, waitMs: 0, exitCode: 0 }
+    for (let i = 0; i < 3; i++) {
+      value(await recordLeadStepCost(deps(), { ...run, cwd: '/factory/work/1-1', durationMs: 100_000 }, LEAD))
+      value(await recordStepCost(world.deps, { ...run, cwd: '/src/p', durationMs: 20_000, host: 'laptop' }))
+    }
+    expect(value(await relayed(twoHosts(30_000, 30_000)))).toMatchObject({ relay: true })
+  })
+
   test('a lead gives back its own slot only', async () => {
     value(await ask('a'))
     expect(value(await giveLeadSlotBack(deps(), 'a', OTHER_LEAD))).toBe(false)

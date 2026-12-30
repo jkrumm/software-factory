@@ -301,8 +301,28 @@ function splitOf(
   return split === undefined ? {} : { split }
 }
 
+/** What a step has shown on every host, as its project's steps are judged (`ledgerFor`). */
+export async function stepLedger(
+  capacity: CapacityStore,
+  deps: Pick<SlotDeps, 'boxProjects'>,
+  step: { key: string; project: string | undefined },
+  now: Date,
+): Promise<LedgerEvent[]> {
+  return ledgerFor(
+    await capacity.ledgerEvents(step.key, new Date(now.getTime() - BENCH_LOOKBACK_MS)),
+    deps.boxProjects?.includes(step.project ?? '') === true,
+  )
+}
+
+/** The bench that keeps a step off a host now (`hostBenchOf`), null where none does. */
+export function stepBenchOn(events: readonly LedgerEvent[], at: Parameters<typeof hostBenchOf>[1]) {
+  const hold = hostBenchOf(events, at)
+  const benched = activeBench(hold, at.now)
+  return benched === null ? null : { ...benched, branch: hold.branch }
+}
+
 /** A grant, and how to run it when it is off the mini. */
-export type SlotGrant = SlotView & { remote: RemoteGrant | null; split?: number }
+export type SlotGrant = SlotView & { remote: RemoteGrant | null; split?: number; relay?: true }
 
 // Per host, keyed on its entry (one object for the server's life).
 
@@ -770,11 +790,7 @@ export async function touchSlot(
     // what the step has shown on every host, read once and only for a step its project did not declare remote
     let shown: LedgerEvent[] | undefined
     const ledgerOf = async (key: string = mine.key, project = owner?.name): Promise<LedgerEvent[]> => {
-      const read = async () =>
-        ledgerFor(
-          await capacity.ledgerEvents(key, new Date(now.getTime() - BENCH_LOOKBACK_MS)),
-          deps.boxProjects?.includes(project ?? '') === true,
-        )
+      const read = () => stepLedger(capacity, deps, { key, project }, now)
       return key === mine.key ? (shown ??= await read()) : read()
     }
     // the hosts that would take the step if it were not benched on them
@@ -819,16 +835,15 @@ export async function touchSlot(
       // red there and green on the mini: the step stays off that host. One branch's red holds that branch for an hour;
       // the step's own (`hostBenchOf`) holds all of them on a bench that doubles with each repeat within a week and
       // halves after a green run off the mini
-      const hold =
-        input.holding === true ? null : hostBenchOf(await ledgerOf(), { host: name, branch: input.branch, now })
-      const benched = hold === null ? null : activeBench(hold, now)
+      const benched =
+        input.holding === true ? null : stepBenchOn(await ledgerOf(), { host: name, branch: input.branch, now })
       if (benched === null)
         options.push({ host, name, step: stated.step, minMib: stated.minMib, trial, spare: stated.spare })
       else {
         benchedOn++
         stays.push({
           name,
-          why: `it was red on ${hostLabel(name)} and green on the mini${hold?.branch === undefined ? '' : ` (branch ${hold.branch} only)`}; it stays on the mini for ${benchWords(benched.benchMs)}, until ${whenWords(benched.until)}`,
+          why: `it was red on ${hostLabel(name)} and green on the mini${benched.branch === undefined ? '' : ` (branch ${benched.branch} only)`}; it stays on the mini for ${benchWords(benched.benchMs)}, until ${whenWords(benched.until)}`,
         })
       }
     }
@@ -1321,7 +1336,7 @@ type RemoteStepSpec = Pick<
  * Pinned to the host (`FACTORY_SLOT_HOST=<name>`), a declared step goes whatever its `remote` says, never one that needs
  * what only the mini has.
  */
-function declaredRemoteStep(input: {
+export function declaredRemoteStep(input: {
   owner: { name: string; source: string; project: ProjectFile } | undefined
   key: string
   /** the step was found among the words of a typed label (`looseStepName`) */

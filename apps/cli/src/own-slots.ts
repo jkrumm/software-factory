@@ -87,6 +87,41 @@ export function miniStepOf(name: string | undefined, target: string | null, root
   return { kind: 'yes', step: only, vars, carry, returns }
 }
 
+/**
+ * The declared `remote: true` step a command of a lead on another machine is, where the mini can run exactly it: `make` of
+ * the step's own target with its declared `vars` only, and no `dockerfile` (such a step goes to the mini anyway). Null:
+ * anything else, which stays in the container.
+ */
+export function relayStepOf(
+  name: string,
+  make: { args: readonly string[]; env: Readonly<Record<string, string>> },
+  root: string,
+): Extract<MiniStep, { kind: 'yes' }> | null {
+  let steps: z.output<typeof ProjectSteps>['steps']
+  try {
+    const file = z
+      .object({ steps: ProjectSteps.nullish() })
+      .parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8')))
+    steps = file.steps?.steps ?? {}
+  } catch {
+    return null
+  }
+  const assigned = make.args.flatMap((word) => /^([A-Za-z_]\w*)=/.exec(word)?.[1] ?? [])
+  const targets = make.args.filter((word) => !/^[A-Za-z_]\w*=/.test(word))
+  const [target] = targets
+  if (target === undefined || targets.length !== 1) return null
+  const runs = (step: string): boolean => (steps[step]?.make ?? step) === target
+  const label = name.split(' ').at(-1) ?? ''
+  const matching = Object.hasOwn(steps, label) && runs(label) ? [label] : Object.keys(steps).filter(runs)
+  const [only, ...others] = matching
+  if (only === undefined || others.length > 0) return null
+  const step = steps[only]
+  if (step?.remote !== true || step.dockerfile !== undefined) return null
+  const { vars = [], carry, returns = [] } = step
+  if (![...assigned, ...Object.keys(make.env)].every((variable) => vars.includes(variable))) return null
+  return { kind: 'yes', step: only, vars, carry, returns }
+}
+
 export type OwnSlots = { kind: 'no' } | { kind: 'yes' } | { kind: 'unread'; why: string }
 
 /**

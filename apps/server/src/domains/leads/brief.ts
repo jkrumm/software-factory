@@ -229,7 +229,7 @@ function hostSection(host: string, id: IssueId, attempt: number): string {
 You run in a container on the lead host \`${host}\`, not on the mini. Where that differs from the orders:
 
 - A push from here reaches the mini and nobody else. Commit before \`/review\`: the mini sees committed work alone.
-- \`factory land\` and the \`factory deploy-lock … deploy\` line run on the mini and stream back. A declared check step with an image of its own runs elsewhere, through the same \`factory slot run\`.
+- \`factory land\` and the \`factory deploy-lock … deploy\` line run on the mini and stream back. A declared check step with an image of its own, or a \`remote: true\` one this host has no room for, runs elsewhere through the same \`factory slot run\`.
 - \`gh\` (reads, a rerun, a workflow run, edits of your pull request), \`rollhook\` (reads) and \`make verify\` are answered by the mini. \`agw\` has review, web, research, prose-gate and the telemetry reads.
 - There is no ssh, docker, browser, \`secrets-run\`, \`taskpolicy\` or \`lockf\` here. Work that needs one moves to the mini: \`factory lead to-mini ${id} --attempt ${attempt} --reason "<why>"\`. A page is checked through a declared step or after that move.
 - Other public repos are at \`~/SourceRoot\`, read-only: a change there is a signal.
