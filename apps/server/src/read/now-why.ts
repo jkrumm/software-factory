@@ -21,5 +21,7 @@ export function whyWords({ atWork, usual, queued, cannotYet, places }: WhyFacts)
   const only = full.length === 1 ? full[0]?.[0] : ''
   const place =
     waiting === 0 ? '' : `, ${waiting} ${waiting === 1 ? 'waits' : 'wait'} for a place${only ? ` in ${only}` : ''}`
-  return `${head}: ${cannotYet} of ${queued} cannot start yet${place}`
+  // the rest of the queue can start; a queue that is all held says only that
+  const ready = queued > cannotYet ? `${queued - cannotYet} can start, ` : ''
+  return `${head}: ${ready}${cannotYet} of ${queued} cannot start yet${place}`
 }

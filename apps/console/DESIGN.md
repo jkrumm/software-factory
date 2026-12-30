@@ -240,7 +240,7 @@ click, and keeps the working screen where it was.
   `apps/console/test/no-raw-colour.test.ts`.
 - **A list of things is basalt-ui's `RowList` with a `size`** (32 one line, 48 two, 72 with a picture): no card, fixed
   columns (place, seat, time), 28 px free at the right for "...". Only time at a station stands bare: his own reads
-  "takes 20 min", proving "until 13:29". Text is cut at the row's edge, save his act (29 December
+  "takes 20 min", proving "2 h left". Text is cut at the row's edge, save his act (29 December
   2026): never cut, Yours on the Overview is a row of 72 with `labelLines: 2`, the second line may be cut, and 12 px
   stand before the time (held at 390 and 1800 in `overview.e2e.ts`). Built so: Waiting and Proving, the stretch's lines, Yours on the
   Overview, a chat's documents and earlier agents, a change's minutes, a collection's pages, what shipped, the
