@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { type AtWork, type ProductModel, type ProductShip, STATE_LABELS } from '@software-factory/contract'
 import { planPage } from '@/lib/plan-page'
 import { PlusIcon } from '@phosphor-icons/react'
@@ -6,11 +7,10 @@ import { useNow, vars } from 'basalt-ui'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { cn } from 'basalt-ui/core/cn'
 import { changeMarkVariants } from 'basalt-ui/ui/change-mark'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { type ReactNode, useState } from 'react'
-import { Skeleton } from '@/components/kit/skeleton'
 import { ChangeRow, Mark, MarkLegend, Marks } from '@/components/mark'
 import { LINK } from '@/components/project/parts'
 import { ChatRow } from '@/components/talk/chat-rail'
@@ -46,7 +46,11 @@ function unread(title: string, query: { data: unknown; isError: boolean }, heigh
   if (query.data !== undefined) return null
   return (
     <Section title={title}>
-      {query.isError ? <p className={QUIET}>Not read. Reload the page to try again.</p> : <Skeleton height={height} />}
+      {query.isError ? (
+        <EmptyState tier="line" cause="Not read. Reload the page to try again." />
+      ) : (
+        <Loading height={height} />
+      )}
     </Section>
   )
 }
@@ -125,7 +129,7 @@ export function CameOut({ product }: { product: ProductModel }) {
           }))}
         />
       ) : (
-        <p className={QUIET}>Nothing you can see came out this month.</p>
+        <EmptyState tier="line" cause="Nothing you can see came out this month." />
       )}
     </Section>
   )
@@ -155,7 +159,7 @@ export function OpenPlans({ product }: { product: ProductModel }) {
   if (plans.length === 0)
     return (
       <Section title="Open plans">
-        <p className={QUIET}>No plan is open.</p>
+        <EmptyState tier="line" cause="No plan is open." />
       </Section>
     )
   const shown = every ? plans : plans.slice(0, PLANS_SHOWN)
@@ -261,7 +265,7 @@ export function AtWorkRows({
       }
     >
       {agents.length === 0 ? (
-        <p className={QUIET}>Nothing is at work.</p>
+        <EmptyState tier="line" cause="Nothing is at work." />
       ) : (
         <DividedList label={STATE_LABELS.atWork} padding="compact">
           {(every ? agents : agents.slice(0, AT_WORK_SHOWN)).map((agent) => {
@@ -369,7 +373,7 @@ export function ProductChats({ product, large }: { product: string; large: boole
         {[...open, ...(all ? ended : [])].map((chat) => (
           <ChatRow key={chat.thread} chat={chat} current={false} large={large} now={now} />
         ))}
-        {open.length === 0 && !all ? <p className={QUIET}>No chat is open.</p> : null}
+        {open.length === 0 && !all ? <EmptyState tier="line" cause="No chat is open." /> : null}
         {ended.length > 0 ? (
           <Button variant="ghost" size="sm" className="self-start" aria-expanded={all} onClick={() => setAll(!all)}>
             {ended.length} ended

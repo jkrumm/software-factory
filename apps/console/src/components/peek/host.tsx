@@ -1,7 +1,7 @@
+import { Loading } from '@/components/loading'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { navTarget } from 'basalt-ui/router'
 import { Peek as PeekPanel } from 'basalt-ui/page'
-import { Skeleton } from '@/components/kit/skeleton'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { ThingFoot } from '@/components/acts/thing-foot'
 import { placeWords } from '@/lib/change-entry'
@@ -178,7 +178,7 @@ export function PeekHost({ beside = false }: { beside?: boolean }) {
       }
     >
       <div data-peek-own="">
-        <Suspense fallback={<Skeleton height={320} />}>
+        <Suspense fallback={<Loading height={320} />}>
           <PeekContent peek={peek} onChange={(next) => go(next, true)} />
         </Suspense>
       </div>

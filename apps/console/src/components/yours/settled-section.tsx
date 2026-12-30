@@ -1,12 +1,12 @@
+import { Loading } from '@/components/loading'
 import { ArrowClockwiseIcon, CaretDownIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import type { SettledEntry } from '@software-factory/contract'
 import { useRouterState } from '@tanstack/react-router'
 import { useFormat, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { useState } from 'react'
-import { Skeleton } from '@/components/kit/skeleton'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { PAGE_LINES, sinceYesterday } from '@/lib/settled'
 import { useSettled } from '@/queries/settled'
@@ -40,7 +40,7 @@ export function SettledSection() {
             </Button>
           </p>
         ) : (
-          <Skeleton height={96} />
+          <Loading height={96} />
         )}
       </Section>
     )
@@ -53,9 +53,9 @@ export function SettledSection() {
 
   if (entries.length === 0)
     return (
-      <p className="text-sm text-muted-foreground" data-testid="settled" id="settled">
-        Nothing was settled for you.
-      </p>
+      <div data-testid="settled" id="settled">
+        <EmptyState tier="line" cause="Nothing was settled for you." />
+      </div>
     )
 
   const recent = sinceYesterday(entries, new Date(now)).slice(0, PAGE_LINES)
@@ -66,7 +66,7 @@ export function SettledSection() {
       <Section title="Settled without you" summary={all ? 'in the last seven days' : 'since yesterday'}>
         {error ? <p className="text-sm text-muted-foreground">Read at {f.time(new Date(dataUpdatedAt))}</p> : null}
         {shown.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Nothing since yesterday.</p>
+          <EmptyState tier="line" cause="Nothing since yesterday." />
         ) : (
           <SettledRows entries={shown} done={done} onDone={keep} />
         )}

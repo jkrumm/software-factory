@@ -1,3 +1,4 @@
+import { EmptyState } from 'basalt-ui/page'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { Meter } from 'basalt-ui/ui/meter'
@@ -24,7 +25,7 @@ export function StuckLine({ reading }: { reading: Reading<{ stuck: ReturnType<ty
       <Part name="stuck" reading={reading} height={28}>
         {({ stuck }) =>
           stuck === null ? (
-            <p className="text-muted-foreground">Nothing is long at its station.</p>
+            <EmptyState tier="line" cause="Nothing is long at its station." />
           ) : (
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               <Mark

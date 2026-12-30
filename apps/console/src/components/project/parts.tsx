@@ -55,8 +55,3 @@ export function Table({
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
   return <span className={cn('font-mono text-xs wrap-anywhere', className)}>{children}</span>
 }
-
-/** One quiet sentence where a list has nothing to show. */
-export function None({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted-foreground">{children}</p>
-}

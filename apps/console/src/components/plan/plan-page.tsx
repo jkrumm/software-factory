@@ -1,8 +1,9 @@
+import { Loading } from '@/components/loading'
 import type { PlanGraphModel, PlanRoadmapDone, ProductsLiveModel } from '@software-factory/contract'
 import { linkOptions, Navigate, useNavigate } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { RowList } from 'basalt-ui/cards'
-import { EmptyState, Section, useSizeClass } from 'basalt-ui/page'
+import { Section, useSizeClass } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { actIcon } from '@/components/acts/as-actions'
 import { useActs } from '@/components/acts/context'
@@ -11,8 +12,7 @@ import { useThingActs } from '@/components/acts/use-thing-acts'
 import { Fold } from '@/components/kit/fold'
 import { LeftCard } from '@/components/library/left-card'
 import { MarkLegend, PlanMarks } from '@/components/mark'
-import { Answer, headActs, Page, PageHead } from '@/components/page'
-import { ProjectSkeleton } from '@/components/skeletons'
+import { Answer, headActs, Page, PageHead, Missing } from '@/components/page'
 import { PageBox } from '@/components/talk/page-box'
 import { STATION_NAMES } from '@/lib/at-work'
 import { ApiError, failureNote } from '@/lib/api'
@@ -311,9 +311,9 @@ export function PlanPage({ name, folder }: { name: string; folder: string }) {
       {found && drawn ? (
         <Body found={found} graph={drawn} />
       ) : failed ? (
-        <EmptyState
-          title="The plan did not load"
-          cause={failureNote(failed.error)}
+        <Missing
+          says="The plan did not load"
+          why={failureNote(failed.error)}
           action={{ label: 'Try again', onClick: () => void failed.refetch() }}
         />
       ) : missing && !at ? (
@@ -321,16 +321,16 @@ export function PlanPage({ name, folder }: { name: string; folder: string }) {
         <Navigate to="/projects/$name/plan" params={{ name }} replace />
       ) : missing ? (
         // so are those of a closed plan with nothing shipped, which has no card
-        <EmptyState
-          title="No page for this plan"
-          cause={`No card of a plan ${folder} under ${name}.`}
+        <Missing
+          says="No page for this plan"
+          why={`No card of a plan ${folder} under ${name}.`}
           action={{
             label: 'Open the plan table',
             onClick: () => void navigate({ to: '/projects/$name/plan', params: { name } }),
           }}
         />
       ) : (
-        <ProjectSkeleton />
+        <Loading what="the project" rows={12} />
       )}
       {found ? <PageBox hint="Change the plan, or ask about a step" about={found.name} of={found.product} /> : null}
     </Page>

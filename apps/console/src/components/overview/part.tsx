@@ -1,9 +1,9 @@
+import { Loading } from '@/components/loading'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { useNow } from 'basalt-ui'
 import type { ComponentProps, ReactNode } from 'react'
 import { InfoHint, type InfoHintProps } from '@/components/kit/info-hint'
-import { Skeleton } from '@/components/kit/skeleton'
 import { Answer } from '@/components/page'
 import { open, type Reading, readWords } from '@/lib/sealed'
 
@@ -50,7 +50,7 @@ export function Part<T>({
   if (reading.state === 'loading')
     return (
       <div aria-busy="true" className="min-w-0">
-        <Skeleton height={height} />
+        <Loading height={height} />
       </div>
     )
   const value = open(reading)
@@ -86,8 +86,9 @@ export function HeadPart<T>({
   children: (
     value: T,
     state: { old: boolean },
-  ) => Pick<ComponentProps<typeof Answer>, 'sentence' | 'facts' | 'aside' | 'actions'>
+  ) => Pick<ComponentProps<typeof Answer>, 'sentence' | 'facts' | 'aside' | 'actions' | 'kept'>
 }) {
+  if (reading.state === 'loading') return <Answer loading {...(testId ? { testId } : {})} />
   return (
     <Part name={name} reading={reading} height={56} stamp={false}>
       {(value, state) => {

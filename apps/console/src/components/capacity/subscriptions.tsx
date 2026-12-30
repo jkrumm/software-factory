@@ -2,7 +2,7 @@ import type { AccountsView } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
 import { ShortOrder } from './short-order.tsx'
 import { cn, vars } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import type { ReactNode } from 'react'
 import { TONE_TEXT, type Tone } from '@/components/kit/tone'
@@ -168,7 +168,7 @@ export function Accounts({ view, now, old, chart }: { view: AccountsView; now: D
           </ul>
         )}
         {rows.length === 0 ? (
-          <p className={QUIET}>No account is in service. Add one with claude-account add, then verify it.</p>
+          <EmptyState tier="line" cause="No account is in service. Add one with claude-account add, then verify it." />
         ) : (
           <DividedList label="Accounts">
             {rows.map((row) => (
@@ -200,7 +200,7 @@ export function Accounts({ view, now, old, chart }: { view: AccountsView; now: D
         )}
         <Section title="Done without you">
           {done.length === 0 ? (
-            <p className={QUIET}>Nothing is set that ends by itself.</p>
+            <EmptyState tier="line" cause="Nothing is set that ends by itself." />
           ) : (
             <ul aria-label="Done without you" className="grid gap-1 text-sm">
               {done.map((line) => (

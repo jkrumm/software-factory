@@ -241,7 +241,9 @@ test('on a phone the page does not scroll sideways and the chain is a list', asy
 
 test('a project without a dependency says so', async ({ page }) => {
   await page.goto('/work/chain?product=atlas')
-  await expect(page.getByText('No dependencies', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('No Issue or plan row of this filter waits or is waited for.', { exact: true }),
+  ).toBeVisible()
 })
 
 test('the schedule axis labels do not touch each other or Now', async ({ page }) => {

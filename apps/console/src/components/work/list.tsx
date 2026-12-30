@@ -1,15 +1,15 @@
+import { Loading } from '@/components/loading'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { RowList, type RowListItem, type RowListGroup } from 'basalt-ui/cards'
 import { Lines } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
-import { Section, usePhone } from 'basalt-ui/page'
+import { EmptyState, Section, usePhone } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { useDataTable, useTableViews } from 'basalt-ui/table'
 import { Meter } from 'basalt-ui/ui/meter'
 import { type ReactNode, useState } from 'react'
 import { WorkChain } from '@/components/chain/view'
-import { Skeleton } from '@/components/kit/skeleton'
 import { useHours } from '@/components/overview/hours'
 import { ReadAt } from '@/components/overview/part'
 import { Answer, Page, PageHead } from '@/components/page'
@@ -125,7 +125,7 @@ function Part({
   if (read.state === 'loading')
     return (
       <div aria-busy="true" className="min-w-0">
-        <Skeleton height={240} />
+        <Loading height={240} />
       </div>
     )
   if (read.state === 'failed')
@@ -326,6 +326,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         <Answer
           loading={read.agents.state === 'loading' && !read.agents.note}
           sentence={workSentence(read.items, known)}
+          kept={read.agents.state !== 'failed'}
           facts={[read.agents.note, read.queue.note, why ?? atWorkWords(read, known), ...read.missing]}
           testId="work-answer"
         />
@@ -338,7 +339,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         ) : (
           <>
             {filtered && read.reads.state === 'answered' && groups.length === 0 && cannot === 0 ? (
-              <p className="text-sm text-muted-foreground">No change matches these filters.</p>
+              <EmptyState tier="line" cause="No change matches these filters." />
             ) : null}
             <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>
               <Part name="work" read={read.agents} hidden={!listShown} {...(wide ? { className: 'col-span-2' } : {})}>
@@ -347,7 +348,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
                 </div>
                 {/* by station, not by head: one that asks him still can start */}
                 {!filtered && !rows.some((item) => item.station === 'can_start') && counts !== null ? (
-                  <p className="text-sm text-muted-foreground">Nothing can start now.</p>
+                  <EmptyState tier="line" cause="Nothing can start now." />
                 ) : null}
                 {!filtered && read.shipped !== null ? (
                   <p className="flex flex-wrap items-baseline gap-2 text-sm">
@@ -361,9 +362,12 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
               </Part>
               <Part name="queued" read={read.queue} hidden={!sideShown}>
                 {read.unread ? (
-                  <p data-testid="queue-unread" className="text-sm text-muted-foreground">
-                    Nothing to show since the restart. The list returns when the factory looks again.
-                  </p>
+                  <div data-testid="queue-unread">
+                    <EmptyState
+                      tier="line"
+                      cause="Nothing to show since the restart. The list returns when the factory looks again."
+                    />
+                  </div>
                 ) : (
                   <Section
                     title={
@@ -376,7 +380,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
                     <div className="flex min-w-0 flex-col gap-4">
                       {filtered ? null : <QueueSteps series={read.queuedSeries} />}
                       {causes.length === 0 ? (
-                        <p className="text-sm text-muted-foreground">Nothing waits to start.</p>
+                        <EmptyState tier="line" cause="Nothing waits to start." />
                       ) : (
                         causes.map((group) => <Cause key={group.cause} group={group} open={open} />)
                       )}

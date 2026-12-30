@@ -1,7 +1,8 @@
+import { Loading } from '@/components/loading'
 import type { LeadChanges } from '@software-factory/contract'
 import { ArrowClockwiseIcon, CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
 import { DiffView } from 'basalt-ui/diff'
-import { DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Num } from 'basalt-ui/ui/num'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
@@ -74,9 +75,9 @@ function Files({ read }: { read: Read }) {
           {gone ? 'Its worktree is gone.' : 'The changes could not be read. Press Again.'}
         </p>
       ) : !read.data ? (
-        <div aria-busy="true" aria-label="Reading the changes" className="h-24" data-skeleton />
+        <Loading what="the changes" rows={3} />
       ) : read.data.files.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing has changed yet.</p>
+        <EmptyState tier="line" cause="Nothing has changed yet." />
       ) : (
         <>
           <DividedList label="Changed files">

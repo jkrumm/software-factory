@@ -1,15 +1,16 @@
+import { Loading } from '@/components/loading'
 import { CI_AFTER_PUSH, type ProjectPageModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import { infoOf } from '@/components/kit/info-hint'
-import { Fold, Skeleton } from '@/components/kit'
+import { Fold } from '@/components/kit'
 import { ageWords } from '@/lib/age'
 import { numberOf } from '@/lib/flow'
 import { useProjectIndex, useProjectPlan } from '@/queries/projects'
-import { Facts, Section } from 'basalt-ui/page'
+import { EmptyState, Facts, Section } from 'basalt-ui/page'
 import { cn } from 'basalt-ui/core/cn'
 import { planOrder } from './activity'
-import { LINK, Mono, None, Table, TD, TH, WIDE_CELL } from './parts'
+import { LINK, Mono, Table, TD, TH, WIDE_CELL } from './parts'
 
 /** Where the factory reads the project from, and how fresh that is; and what its merge window measured, where it has one. */
 export function RepoFacts({ page, now }: { page: ProjectPageModel; now: number }) {
@@ -53,7 +54,11 @@ export function RepoFacts({ page, now }: { page: ProjectPageModel; now: number }
 function PlanKeyRows({ name }: { name: string }) {
   const plan = useProjectPlan(name)
   if (!plan.data) {
-    return plan.isError ? <None>The plan did not load. Reload the page.</None> : <Skeleton height={160} />
+    return plan.isError ? (
+      <EmptyState tier="line" cause="The plan did not load. Reload the page." />
+    ) : (
+      <Loading height={160} />
+    )
   }
   const { rows, pruned, warnings } = plan.data
   return (
@@ -73,7 +78,7 @@ function PlanKeyRows({ name }: { name: string }) {
         </p>
       ) : null}
       {rows.length === 0 ? (
-        <None>This project has no plan rows.</None>
+        <EmptyState tier="line" cause="This project has no plan rows." />
       ) : (
         <Table
           wraps

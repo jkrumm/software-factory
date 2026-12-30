@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { CHANGE_DAYS_MAX, type ChangeView } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
-import { Facts, Section } from 'basalt-ui/page'
+import { EmptyState, Facts, Section } from 'basalt-ui/page'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { ArrowUUpLeftIcon } from '@phosphor-icons/react'
 import { ClockChart } from '@/components/overview/clock'
@@ -31,7 +31,7 @@ function Around({ change }: { change: ChangeView }) {
   const limits = useLimitsReading(bandHoursOf(window ?? '30d'))
   const changes = useChangesReading(changeDays(Date.parse(change.at), now))
   if (window !== '24h' && window !== '7d')
-    return <p className="text-sm text-muted-foreground">The clock by the hour is kept for 7 days.</p>
+    return <EmptyState tier="line" cause="The clock by the hour is kept for 7 days." />
   return (
     <Part name="around" reading={clock} height={320} stamp={false}>
       {(model, { old }) => {
@@ -45,7 +45,7 @@ function Around({ change }: { change: ChangeView }) {
             mark={{ id: changeId(change), at: change.at }}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">No reading of that time is kept.</p>
+          <EmptyState tier="line" cause="No reading of that time is kept." />
         )
       }}
     </Part>

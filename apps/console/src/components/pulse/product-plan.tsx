@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { Link } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { shotState } from 'basalt-ui/data'
@@ -5,7 +6,6 @@ import { QueryState } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Badge } from 'basalt-ui/ui/badge'
 import type { ReactNode } from 'react'
-import { Skeleton } from '@/components/kit/skeleton'
 import { LINK } from '@/components/project/parts'
 import { numberOf } from '@/lib/flow'
 import { planRowWord } from '@/lib/project'
@@ -56,7 +56,7 @@ function Rows({ project, named, after }: { project: string; named: boolean; afte
         phase={plan}
         tier="section"
         label={`the plan of ${project}`}
-        skeleton={<Skeleton height={SKELETON_PX} />}
+        skeleton={<Loading height={SKELETON_PX} />}
       >
         {plan.data && lines ? (
           <>

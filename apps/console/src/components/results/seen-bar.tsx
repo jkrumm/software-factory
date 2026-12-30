@@ -1,3 +1,4 @@
+import { EmptyState } from 'basalt-ui/page'
 import type { SeenCounts } from '@software-factory/contract'
 import { navTarget } from 'basalt-ui/router'
 import { groupTokens } from 'basalt-ui/tokens'
@@ -25,7 +26,7 @@ const LOOKS: Readonly<
 export function SeenBar({ counts, open, search }: { counts: SeenCounts; open: string; search: ShippedSearch }) {
   const total = SEEN_PARTS.reduce((sum, key) => sum + counts[key], 0)
   const shown = SEEN_PARTS.filter((key) => counts[key] > 0)
-  if (shown.length === 0) return <p className="text-sm text-muted-foreground">Nothing shipped in this time.</p>
+  if (shown.length === 0) return <EmptyState tier="line" cause="Nothing shipped in this time." />
   return (
     <div data-testid="seen-bar" className="min-w-0">
       <Meter

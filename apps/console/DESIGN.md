@@ -99,7 +99,7 @@ frame: they are the Figures page's and the Subscriptions page's.
   `/products` exists. Their views are the tabs.
 - **Header.** The page's path ("Limits / Subscriptions", "Products / Argo / a change's title"), a part a link to where it
   leads, the whole of it the window's title (`lib/path.ts`; a phone keeps the nearest part). At the right: the status (`components/header/status.tsx`,
-  `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`, `Old, 6 min`, `Offline`, `Reconnecting`, the time
+  `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`, `12:54, 6 min old`, `Offline since 12:58`, `Reconnecting`, the time
   that of the oldest reading on the screen (the reads that poll and the room's own, as the server stamped them). On a phone
   the dot alone while all is well, with its words when it is not; and "Beside a chat" as an icon (key `b`, not on a phone)
   on every page a chat can hold. The status opens a menu: which way the screen is read and how
@@ -205,7 +205,7 @@ its anatomy.
 | Sparkline | basalt-ui's (`basalt-ui/charts`): graphite, a dashed reference line or a banded range, a readout in its label row under the pointer and the arrow keys |
 | MiniBars | basalt-ui's (`basalt-ui/charts`): bars on tokens with a readout per bar |
 | InfoHint | A small ⓘ beside a domain word; its text is that word's definition generated from `docs/language.md`, never retyped |
-| EmptyState, Skeleton | An empty state is basalt-ui's `EmptyState` (the owner's choice, 2026-12-03): the tray icon unless the screen names another, the title, one line of cause and at most one button. A skeleton is a quiet block at the final height of what it stands for (`components/skeletons.tsx` holds one per screen, built from the kit's `Skeleton`, basalt-ui's `ui/skeleton` at that height: a collapsed matter is 72 to 98 px, a StatCard 273, the trend chart 304 (it also holds the place while the chart code loads, as a 228 px one does for each of Capacity's host charts), an artifact in a Reading pane is one column, `components/reading/pane-skeleton.tsx`), so nothing jumps when the content arrives; the screen is `aria-busy` and named. It never reads "Loading" as text |
+| Empty, loading, stale, offline | One of each, in every room. **Empty:** a part with nothing to say is one faint line (`EmptyState tier="line"`, basalt-ui); a page or panel with nothing to show, or that did not load, says it in its head with why and at most one act (`Missing`, `components/page.tsx`). A read that failed never reads as empty. **Loading:** the head says what it said last on this device, greyed, with `read 12:54` (`lib/last-answer.ts`; a head never read holds its height), and a part draws hairline rows at row height (`Loading`, `components/loading.tsx`), shown after about 300 ms, `aria-busy` and named. No grey block and never "Loading" as text. **Stale:** an old figure is grey with `read 12:54` (`Part`), the header says `12:54, 6 min old`. **Offline:** the page stands, the header says `Offline since 12:58` and the head `You see the page as it was at 12:58.` (`components/offline-words.tsx`) |
 
 ## The peek
 
@@ -261,12 +261,12 @@ click, and keeps the working screen where it was.
   on a visible page with no open panel or menu, never while something is typed, and at once only for a screen that has no data
   until it does. An update reload keeps the reading position (`lib/scroll-keep.ts`: the containers marked
   `data-scroll-restoration-id`, stored by address before the reload and put back once the data has rendered). A screen that cannot read an answer
-  because the server is newer shows its skeleton, not words; only after 20 s without the new bundle does it say so. An answer
+  because the server is newer shows its loading state, not words; only after 20 s without the new bundle does it say so. An answer
   that only adds a field is read as it is.
-- **Every route renders its skeleton at once** (each place of the rail, a project, an Issue, an artifact, an open card's
+- **Every route renders its loading state at once** (each place of the rail, a project, an Issue, an artifact, an open card's
   body), and every link to an Issue or an artifact warms its data and its code on hover and focus (the route's loader, run by
   the router's intent preload; the matters do the same for a review's artifact and a Decision), so opening it after a
-  hover renders with no skeleton at all.
+  hover renders with no loading state at all.
 - Fast: routes split, lists over 100 items virtualised, the graph and chart code loaded only where used, interaction
   answers under 100 ms. A screen reads only what it shows, and nothing in advance: a closed palette reads nothing, an open
   one asks the server (`GET /v1/find`) as he types, and the palette reads the open Issues' cards for titles.
@@ -517,8 +517,8 @@ never on the page.
 - **A label is an action:** verb and object ("Send verdict", "Open Work"), never "Submit", "OK" or "Click here".
 - **An error says what happened and what to do next:** "The server cannot be reached. This page retries by itself; check that the
   factory is running." Never a bare "Error" or "Failed", never blame.
-- **An empty state says why it is empty and gives the first step:** a title and at most one button. A `cause` line under the
-  title is optional: give one where the title does not say why, with the next step when there is one; it is not a second title.
+- **An empty state says why it is empty and gives the first step:** a part with nothing to say is one `cause` line
+  (`EmptyState tier="line"`, no title, no icon); a page or panel with nothing to show says it in its head with at most one button.
 - **A StatCard may take a `hint`** (never `undefined`) where its figure needs a definition: the glossary word for what the figure
   counts. None is required. A figure of the host, an Issue, a project or the queue (Capacity, the Issue and project pages, the Pulse's
   Shipped) uses a word of "The host" or "The figures on a card" in `docs/language.md`, whose definition ends in "What to do:" and the step. A Targets KPI is a measure against a

@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { MarkView, ShippedLine, ThreadPoints, ThreadState, ThreadView } from '@software-factory/contract'
 import { ArrowLeftIcon, ArrowsInIcon, ArrowsOutIcon, ArrowSquareOutIcon, MapPinIcon } from '@phosphor-icons/react'
 import { vars } from 'basalt-ui/core/cn'
@@ -6,7 +7,6 @@ import { useHotkey } from 'basalt-ui/shell'
 import { Badge, CountBadge } from 'basalt-ui/ui/badge'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Card } from 'basalt-ui/ui/card'
-import { Skeleton } from '@/components/kit/skeleton'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode } from 'react'
@@ -173,7 +173,7 @@ function Picture({
         ) : picture.isError ? (
           <p className="text-sm text-muted-foreground">The picture could not be read.</p>
         ) : (
-          <Skeleton height={160} width="100%" />
+          <Loading height={160} />
         )}
         {draft?.below}
       </>

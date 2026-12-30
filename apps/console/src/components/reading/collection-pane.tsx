@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { Section } from 'basalt-ui/page'
@@ -5,8 +6,7 @@ import { navTarget } from 'basalt-ui/router'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { useEffect, useState } from 'react'
 import { PinButton } from '@/components/reading/pin-button'
-import { Skeleton } from '@/components/kit/skeleton'
-import { Answer, EmptyState } from '@/components/page'
+import { Answer, Missing } from '@/components/page'
 import { ageWords } from '@/lib/age'
 import { markCollectionRead, writesRefused } from '@/lib/api'
 import { type CollectionEntry, type Hidden, HIDDEN_WORDS, type Older } from '@/lib/artifacts'
@@ -54,11 +54,11 @@ export function CollectionPane({
   if (!entry)
     return loading ? (
       <div aria-busy aria-label="Loading the collection" className="grid gap-2 p-4">
-        <Skeleton height={32} width={240} />
-        <Skeleton height={240} />
+        <Loading height={32} />
+        <Loading height={240} />
       </div>
     ) : (
-      <EmptyState title="No such collection" cause="It may have been renamed or removed. Pick one from the list." />
+      <Missing says="No such collection" why="It may have been renamed or removed. Pick one from the list." />
     )
 
   const { collection, members } = entry

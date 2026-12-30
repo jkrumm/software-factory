@@ -5,7 +5,7 @@ import type { Lateness } from './stream-health.ts'
 
 export interface LiveStatus {
   tone: 'good' | 'warn' | 'bad'
-  /** "Live 09:42", "Polling 09:42", "Old, 6 min", "Offline", "Reconnecting" */
+  /** "Live 09:42", "Polling 09:42", "12:54, 6 min old", "Offline since 12:58", "Reconnecting" */
   words: string
   /** which way the screen is read */
   way: string
@@ -57,11 +57,18 @@ export function liveStatus(input: StatusInput, clock: (at: number) => string): L
       way: 'Server restarting. The screen reconnects by itself.',
       age,
     }
-  if (offline) return { tone: 'bad', words: 'Offline', way: 'Offline. Showing the last data read.', age }
+  if (offline) {
+    const newest = Math.max(0, lastEventAt ?? 0, ...read)
+    const words = newest > 0 ? `Offline since ${clock(newest)}` : 'Offline'
+    return { tone: 'bad', words, way: 'Offline. Showing the last data read.', age }
+  }
   const down = lateness
     ? `The live stream is ${lateness.silent ? 'silent for' : 'behind by'} ${ageShort(lateness.ms)}. Asking every 15 seconds.`
     : 'Live connection down. Asking every 15 seconds.'
   const way = live ? 'The screen updates by itself.' : down
-  if (worst) return { tone: 'warn', words: `Old, ${ageShort(worst.ms)}`, way, age }
+  if (worst) {
+    // the time and the age are of one read, the one furthest behind
+    return { tone: 'warn', words: `${clock(now - worst.ms)}, ${ageShort(worst.ms)} old`, way, age }
+  }
   return { tone: live ? 'good' : 'warn', words: at(live ? 'Live' : 'Polling'), way, age }
 }

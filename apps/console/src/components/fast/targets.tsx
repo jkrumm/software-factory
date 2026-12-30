@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { FrictionModel, Kpi, KpiKey, KpiModel } from '@software-factory/contract'
 import { dayWords } from '@software-factory/contract'
 import { HandPointingIcon, HourglassIcon, type Icon, SealCheckIcon, TimerIcon, WrenchIcon } from '@phosphor-icons/react'
@@ -11,7 +12,6 @@ import { Fold, StatCard } from '@/components/kit'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { EmptyState } from '@/components/page'
 import { useWindowKeys } from '@/components/shortcuts'
-import { ImproveSkeleton } from '@/components/skeletons'
 import { daysOf, fastFilters, windowOfDays } from '@/lib/filters'
 import {
   besideWords,
@@ -131,10 +131,7 @@ function FrictionBody({ model }: { model: FrictionModel }) {
     return (
       <Card>
         <div className="p-4">
-          <EmptyState
-            title="Nothing counted"
-            cause="No friction was recorded in this window. Choose a longer window under Targets."
-          />
+          <EmptyState tier="line" cause="Nothing counted: no friction in this window." />
         </div>
       </Card>
     )
@@ -187,8 +184,10 @@ function FrictionSection({ model, pending }: { model: FrictionModel | undefined;
       <PageSection title="Friction" {...(model ? { info: frictionAbout(model) } : {})}>
         {model ? (
           <FrictionBody model={model} />
+        ) : pending ? (
+          <Loading what="friction" />
         ) : (
-          <p className="text-sm text-muted-foreground">{pending ? 'Loading' : 'No data yet'}</p>
+          <EmptyState tier="line" cause="Friction was not read. Reload the page." />
         )}
       </PageSection>
     </div>
@@ -235,9 +234,9 @@ export function Targets() {
           <KpiBand model={model} />
         </fieldset>
       ) : kpis.isError ? (
-        <EmptyState title="Targets could not be read" cause="The server did not answer the key figures." />
+        <EmptyState tier="line" cause="The key figures could not be read." />
       ) : (
-        <ImproveSkeleton />
+        <Loading what="the key figures" rows={12} />
       )}
     </div>
   )

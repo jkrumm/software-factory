@@ -37,6 +37,7 @@ function Factory() {
         <Answer
           loading={screen === 'loading' && !note}
           sentence={said?.head ?? 'Figures'}
+          kept={said !== null}
           facts={[note, said?.under]}
           actions={[
             {

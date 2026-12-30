@@ -4,7 +4,7 @@ import { useNow } from 'basalt-ui'
 import { RowList, type RowListGroup, type RowListItem } from 'basalt-ui/cards'
 import { ControlHome } from 'basalt-ui/controls'
 import { navTarget } from 'basalt-ui/router'
-import { QueryState } from 'basalt-ui/page'
+import { EmptyState, QueryState } from 'basalt-ui/page'
 import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import type { ReactNode } from 'react'
@@ -86,7 +86,7 @@ function Changes({ groups }: { groups: WorkGroups }) {
     groups[key].length === 0 ? [] : [{ key, label, fold, items: groups[key].map((row) => rowOf(row, key, now)) }],
   )
   return drawn.length === 0 ? (
-    <p className="text-sm text-muted-foreground">No change is ordered yet.</p>
+    <EmptyState tier="line" cause="No change is ordered yet." />
   ) : (
     <RowList size={48} label="Changes of this chat" groups={drawn} />
   )

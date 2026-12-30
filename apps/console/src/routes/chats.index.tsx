@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { PlusIcon } from '@phosphor-icons/react'
 import { createFileRoute, linkOptions } from '@tanstack/react-router'
 import { useControl } from 'basalt-ui'
@@ -5,8 +6,7 @@ import { filter, filters } from 'basalt-ui/controls'
 import { useSizeClass } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { useEffect, useRef } from 'react'
-import { Skeleton } from '@/components/kit/skeleton'
-import { Answer, EmptyState, headActs, Page, PageHead } from '@/components/page'
+import { Answer, EmptyState, headActs, Page, PageHead, Missing } from '@/components/page'
 import { PlaceGrid } from '@/components/place-grid'
 import { ChatsList } from '@/components/talk/chats-list'
 import { NewChat } from '@/components/talk/new-chat'
@@ -36,7 +36,7 @@ function ChatsOff() {
   return (
     <Page>
       <PageHead title="Chats" />
-      <EmptyState title="Chats are off" cause={CHATS_OFF} />
+      <Missing says="Chats are off" why={CHATS_OFF} />
     </Page>
   )
 }
@@ -58,7 +58,7 @@ function Start({ from, writing }: { from: string | undefined; writing: boolean }
       <div className="mx-auto flex w-full max-w-prose flex-col gap-8">
         <NewChat ref={box} open of={from ?? came} />
         {threads.data && threads.data.threads.length === 0 ? (
-          <EmptyState tier="section" bare cause="What you write above starts one." />
+          <EmptyState tier="line" cause="What you write above starts one." />
         ) : going.length > 0 ? (
           <ChatsList groups={[{ key: 'works', label: 'Goes on', chats: going }]} on={on} />
         ) : null}
@@ -115,6 +115,7 @@ function AllChats() {
         <Answer
           loading={said === null}
           sentence={said?.sentence ?? 'Chats'}
+          kept={said !== null}
           facts={said ? [said.facts] : []}
           actions={
             phone
@@ -141,11 +142,11 @@ function AllChats() {
           <p className="text-sm text-muted-foreground">The search is away: only titles and lines are searched.</p>
         ) : null}
         {!view ? (
-          <Skeleton height={400} width="100%" />
+          <Loading height={400} />
         ) : groups.length > 0 ? (
           <ChatsList groups={groups} on={view.on} all={narrowed} />
         ) : search.isFetching ? null : (
-          <p className="text-sm text-muted-foreground">No chat has this.</p>
+          <EmptyState tier="line" cause="No chat has this." />
         )}
       </div>
     </Page>

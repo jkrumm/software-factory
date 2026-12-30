@@ -12,7 +12,7 @@ import { cn } from 'basalt-ui'
 import type { ReactNode } from 'react'
 import { Conversation, Message, type ConversationPlace } from 'basalt-ui/ai'
 import { Markdown } from 'basalt-ui/content'
-import { Prose } from 'basalt-ui/page'
+import { EmptyState, Prose } from 'basalt-ui/page'
 import { Badge } from 'basalt-ui/ui/badge'
 import { Button } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
@@ -618,9 +618,9 @@ export function Talk({
     <div className="relative flex min-h-0 flex-1 flex-col">
       {items.length === 0 && !more ? (
         <div className="pointer-events-none absolute inset-0 flex flex-col">
-          <p className="flex flex-1 items-center justify-center text-sm text-muted-foreground" data-testid="talk-empty">
-            Nothing said yet
-          </p>
+          <div className="flex flex-1 items-center justify-center" data-testid="talk-empty">
+            <EmptyState tier="line" cause="Nothing said yet" />
+          </div>
           {figure ? <div className="pointer-events-auto relative z-1">{figure}</div> : null}
         </div>
       ) : null}

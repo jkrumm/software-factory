@@ -1,3 +1,4 @@
+import { EmptyState } from 'basalt-ui/page'
 import { CHANGE_DAYS_MAX, CHANGE_WORDS, type ChangeView } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
 import { ControlHome, FilterSet, filter } from 'basalt-ui/controls'
@@ -69,9 +70,10 @@ function Narrowed({ changes }: { changes: ChangeView[] }) {
         )}
       </div>
       {listed.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {changes.length === 0 ? 'Nothing was changed on the machine yet.' : 'No change matches.'}
-        </p>
+        <EmptyState
+          tier="line"
+          cause={changes.length === 0 ? 'Nothing was changed on the machine yet.' : 'No change matches.'}
+        />
       ) : (
         <ChangeList changes={listed.slice(0, shown)} label="Factory changes" />
       )}

@@ -317,7 +317,7 @@ test.describe('old data', () => {
     await page.clock.fastForward(150_000)
     release()
     await Promise.all(held)
-    await expect(chip(page)).toHaveText(/^Old, \d+ min$/)
+    await expect(chip(page)).toHaveText(/, \d+ min old$/)
     await page.getByTestId('live-status').click()
     await expect(page.getByTestId('live-detail')).toContainText('Yours')
     await expect(page.getByTestId('build-age')).toHaveCount(0)

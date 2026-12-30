@@ -85,7 +85,7 @@ Planned. An Issue node opens the Issue in the peek, a plan row its project. An e
 a closed one dashed, and the legend names both. Zoom, pan, the trace of a node and the nested list on a narrow container
 are the part's. Nodes with no edge and no date are not drawn: the note over the graph counts them. The list's filters pick
 the Issues, and every node an edge joins them to stays, so an edge across projects stays readable. With no edge the graph
-part says "No dependencies".
+part says so in one line.
 
 **Schedule** (`components/chain/schedule.tsx`, the logic in `scheduleOf` in `src/lib/chain.ts`): every plan row with a
 `notBefore` under the project filter, with or without an edge, as a marker on a time axis from now to the last date inside 120
@@ -177,9 +177,9 @@ called from the router's `onBeforeLoad` in `main.tsx`), when the tab hides (`rel
 `src/lib/policy.ts` holds the rule, and never while a field has focus or a textarea holds a draft), or after 30 minutes
 without input on a visible page (`untouchedReload`: not offline, with typed words or an open panel or menu, nor on the first
 tick after the device slept; a hand inside an HTML artifact's frame counts, `public/frame/frame.js` says it is there). The reload keeps the reading position: `src/lib/scroll-keep.ts` stores the scroll of every
-container marked `data-scroll-restoration-id` by address before it and puts each back once the screen's skeletons are gone and
+container marked `data-scroll-restoration-id` by address before it and puts each back once the screen's loading rows are gone and
 its content reaches the position. The router's `scrollRestoration` keeps the same containers across back and forward. A screen that has no data
-because of a `ShapeError` is the exception: it shows its skeleton (`useScreen`, `src/lib/screen.ts`) and reloads the moment the
+because of a `ShapeError` is the exception: it shows its loading state (`useScreen`, `src/lib/screen.ts`) and reloads the moment the
 worker is in; after 20 s without it the screen says "This Console is older than the server. Reload the page to update it".
 Any other failure says the status.
 
@@ -193,11 +193,11 @@ page (`tests/e2e/build-swap.ts`) and sees the new build id without a reload by h
 
 ## Speed
 
-Every screen renders a skeleton at its final height while its first read loads (`src/components/skeletons.tsx`). A link to
+Every screen holds its last sentence and rows at row height while its first read loads (`src/components/loading.tsx`). A link to
 an Issue or an artifact warms the read and the chunk on hover and focus: the two routes have a loader that starts the query
 (`prefetchDetail`, `PREFETCH_STALE_MS`, 30 s) without waiting for it, which the router's intent preload runs, and a matter's row does the same for its review's artifact and its Decision. No page reads a list in advance for the palette, which asks
 the server as he types (`queries/find.ts`); Yours reads the open Issues' cards for titles. `tests/e2e/speed.e2e.ts`
-holds the skeleton, the update and the hover guarantees and shoots every skeleton.
+holds the loading state, the update and the hover guarantees and shoots every one.
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
 burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/factory`: KPIs, friction, finding
@@ -368,7 +368,7 @@ fold that holds it. What it shows and why: `docs/design/issue.md`; the pure mode
 ## Kit
 
 `src/components/kit/` holds the Console's own components (StatCard, Lozenge,
-Section and Fold, StepRail and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint, EmptyState, Skeleton), each on Basalt
+Section and Fold, StepRail and TimeChart (`kit/time-chart.tsx`, basalt-ui `Lines` with a reference line), InfoHint), each on Basalt
 tokens and, where one fits, basalt-ui's parts (`StatCard` is a feed into basalt-ui's card; a sparkline is basalt-ui's own).
 An InfoHint's text is the word's definition from `docs/language.md`: `scripts/language.ts` writes
 `src/lib/language.gen.ts` (`bun run --cwd apps/console language`) and `language:check` in `make check` fails when it is

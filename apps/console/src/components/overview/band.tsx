@@ -1,3 +1,4 @@
+import { EmptyState } from 'basalt-ui/page'
 import type { LimitHourView } from '@software-factory/contract'
 import { ArrowRightIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
@@ -303,7 +304,7 @@ export function StretchPanel({ clock, limits }: { clock: ClockModel; limits: Rea
             {(views) => {
               const band = bandOf(clock.points, views, +clock.readAt)
               const buckets = band ? stretchAt(band, stretch) : []
-              if (buckets.length === 0) return <p className="text-muted-foreground">No hour of this stretch is kept.</p>
+              if (buckets.length === 0) return <EmptyState tier="line" cause="No hour of this stretch is kept." />
               return (
                 <div data-testid="stretch-proof" className="flex flex-col gap-3">
                   {buckets.map((bucket) => (

@@ -1,9 +1,9 @@
+import { Loading } from '@/components/loading'
 import { createFileRoute } from '@tanstack/react-router'
 import { useFormat, useNow } from 'basalt-ui'
 import { shotState } from 'basalt-ui/data'
 import { usePhone } from 'basalt-ui/page'
 import { Answer, Page, PageHead } from '@/components/page'
-import { NeedsSkeleton } from '@/components/skeletons'
 import { YoursList } from '@/components/yours/list'
 import { Sitting } from '@/components/yours/sitting'
 import { yoursAnswer } from '@/lib/answers'
@@ -30,10 +30,10 @@ function SittingPage() {
           loading={screen === 'loading' && !note}
           {...(data
             ? yoursAnswer(data, { readAt: null, time: (at) => f.time(at) })
-            : { sentence: 'Yours', facts: [note] })}
+            : { sentence: 'Yours', facts: [note], kept: false })}
         />
       </PageHead>
-      {screen === 'loading' ? <NeedsSkeleton /> : null}
+      {screen === 'loading' ? <Loading what="what needs you" size={48} rows={6} /> : null}
       {data ? <YoursList yours={data} openId={undefined} now={now} /> : null}
     </Page>
   )

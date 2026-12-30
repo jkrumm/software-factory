@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import type { ErrandList, Matter, NeedItem } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useFormat, useNow } from 'basalt-ui'
@@ -8,7 +9,6 @@ import { useState } from 'react'
 import { ExhibitFigure } from './exhibit'
 import { ChatReply, SignalReply } from './reply-other.tsx'
 import { Fold } from '@/components/kit'
-import { Skeleton } from '@/components/kit/skeleton'
 import { useFillHeight } from '@/lib/fill-height'
 import { checkLine, effortWords, saidByHim, whenWords } from '@/lib/yours'
 import { useDecision, useErrands, useNeeds } from '@/queries/needs'
@@ -63,7 +63,7 @@ export function MatterView({
       : items.find((item) => item.kind === 'errand' && item.command === matter.command)?.id
   const reply = awaited ? (
     <div data-testid="reply-loading">
-      <Skeleton height={84} />
+      <Loading height={84} />
     </div>
   ) : unread ? (
     <p className="text-sm text-muted-foreground">Your answers could not be read.</p>

@@ -11,7 +11,7 @@ import {
 import { Link } from '@tanstack/react-router'
 import { notify, useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
-import { Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Lightbox } from 'basalt-ui/ui/lightbox'
@@ -281,7 +281,7 @@ function Rows({ model }: { model: LookAtModel }) {
       }
     >
       {shown.entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing new to look at.</p>
+        <EmptyState tier="line" cause="Nothing new to look at." />
       ) : (
         <ScrollArea orientation="horizontal">
           <ul aria-label="Look at" className="flex gap-3 text-sm">
@@ -376,7 +376,7 @@ export function LookSection() {
         ) : undefined
       }
     >
-      {all.length === 0 ? <p className="text-sm text-muted-foreground">Nothing new to look at.</p> : null}
+      {all.length === 0 ? <EmptyState tier="line" cause="Nothing new to look at." /> : null}
       <ul aria-label="Look at" className={grid}>
         {shown.map((entry) => (
           <Card key={entry.id} entry={entry} now={now} onOpen={() => fresh.keep(entry)} link={link} />

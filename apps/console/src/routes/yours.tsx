@@ -1,3 +1,4 @@
+import { Loading } from '@/components/loading'
 import { LaptopIcon, PlayIcon } from '@phosphor-icons/react'
 import type { DeskPushReply } from '@software-factory/contract'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
@@ -7,7 +8,6 @@ import { useSizeClass } from 'basalt-ui/page'
 import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Answer, headActs, Page, PageHead } from '@/components/page'
-import { NeedsSkeleton } from '@/components/skeletons'
 import { YoursList } from '@/components/yours/list'
 import { Standing } from '@/components/yours/standing'
 import { yoursAnswer } from '@/lib/answers'
@@ -47,9 +47,9 @@ function Yours() {
     return (
       <Page>
         <PageHead title="Yours">
-          <Answer loading={screen === 'loading' && !note} sentence="Yours" facts={[note]} />
+          <Answer loading={screen === 'loading' && !note} sentence="Yours" facts={[note]} kept={false} />
         </PageHead>
-        {screen === 'loading' ? <NeedsSkeleton /> : null}
+        {screen === 'loading' ? <Loading what="what needs you" size={48} rows={6} /> : null}
       </Page>
     )
 
