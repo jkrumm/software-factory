@@ -145,7 +145,8 @@ test('a change that asks him stands once: a press opens the change, a right clic
   await expect(page.locator('[data-slot="peek"]')).toBeVisible()
   // the filter of Asks you keeps it, though its station is another
   await page.goto('/work?station=asks')
-  await expect(rows).toHaveCount(1)
+  const kept = row(page.locator('main')).filter({ has: page.locator(`a[href*="/issues/${real.id}"]`) })
+  await expect(kept).toHaveCount(1)
 })
 
 test('Build it next moves the row at once, and Undo takes it back', async ({ page, apiUrl }) => {
