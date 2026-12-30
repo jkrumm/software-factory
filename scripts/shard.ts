@@ -151,7 +151,6 @@ if (import.meta.main) {
   if (!suite) throw new Error(`usage: shard.ts <${Object.keys(SUITES).join('|')}> <i>/<n> | --check`)
   const { current, total } = parseShard(process.argv[3])
   const files = await suiteFiles({ root, suite })
-  const mine =
-    planShards({ files, weights: await readWeights({ root, suite }), total })[current - 1] ?? []
+  const mine = planShards({ files, weights: await readWeights({ root, suite }), total })[current - 1] ?? []
   console.log(mine.map((file) => suite.runPath(file)).join('\n'))
 }
