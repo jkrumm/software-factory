@@ -220,7 +220,7 @@ override the palette stores (`src/lib/theme.ts`, `persisted('console-theme')`, r
 
 ## Chats
 
-`/chats` begins a chat (For: one or several products) over all chats by product; `/chats/<n>` is one chat: the talk, the line that
+`/chats` lists every chat by where it stands, with tabs, a search and a product filter; `/chats?new=true` begins one (For: one or several products); `/chats/<n>` is one chat: the talk, the line that
 says what its agent is at, the box. A message is kept on the device under its own id until it is stored, so a lost answer or
 a restart stores it once. Also reached by `g t`, New chat (`n`) and the phone's Chats. Opened on the mini
 itself the pages read and a send is refused. Plan: `docs/design/talk.md`.

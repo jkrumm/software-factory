@@ -1,62 +1,8 @@
-import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { chatTime, dotOf, railGroups } from '../src/lib/chat-rail.ts'
+import { chatTime, dotOf } from '../src/lib/chat-rail.ts'
 import { chatOfPath, irisRecordUrl, isIPhone } from '../src/lib/iris.ts'
 
-const chat = (thread: number, product: string | null, over: Partial<ThreadListItemView> = {}): ThreadListItemView => ({
-  thread,
-  title: `Chat ${thread}`,
-  product,
-  products: product === null ? [] : [product],
-  newProduct: null,
-  madeAt: '2026-12-01T10:00:00.000Z',
-  endedAt: null,
-  state: 'quiet',
-  sentence: 'No answer yet',
-  since: '2026-12-01T10:00:00.000Z',
-  built: 0,
-  total: 0,
-  plans: [],
-  workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
-  new: false,
-  pinned: false,
-  endWhy: null,
-  shown: true,
-  standing: false,
-  seat: { now: null, next: { tier: 'opus', effort: 'medium', name: 'Opus, medium', default: true }, switch: null },
-  ...over,
-})
-
 describe('the rail', () => {
-  const view: Pick<ThreadsView, 'threads' | 'on'> = {
-    on: [{ product: 'argo', name: 'Argo', group: 'Apps', repos: ['argo'] }],
-    threads: [
-      chat(4, 'argo'),
-      chat(3, 'argo', { shown: false }),
-      chat(2, 'argo', { shown: false, state: 'ended' }),
-      chat(5, 'draw', { shown: false }),
-      chat(6, 'iris', { shown: false, state: 'ended' }),
-      chat(1, null),
-      chat(7, null, { standing: true }),
-    ],
-  }
-
-  test('keeps the order of the read, several products last, and puts the open rest behind a number', () => {
-    expect(railGroups(view)).toEqual([
-      { key: 'argo', product: 'argo', name: 'Argo', fresh: false, shown: [4], quiet: [3] },
-      { key: 'draw', product: 'draw', name: 'draw', fresh: false, shown: [], quiet: [5] },
-      { key: '', product: null, name: 'Several products', fresh: false, shown: [1], quiet: [] },
-    ])
-  })
-
-  test('a new name stands as one product, apart from several', () => {
-    const threads = [chat(9, null, { newProduct: 'Garden' }), chat(8, null, { newProduct: 'garden' }), chat(1, null)]
-    expect(railGroups({ on: [], threads })).toEqual([
-      { key: 'new:garden', product: null, name: 'Garden', fresh: true, shown: [9, 8], quiet: [] },
-      { key: '', product: null, name: 'Several products', fresh: false, shown: [1], quiet: [] },
-    ])
-  })
-
   test('a dot is blue for what is his, green while an agent works', () => {
     expect(dotOf({ new: true, state: 'works' })).toBe('new')
     expect(dotOf({ new: false, state: 'asks' })).toBe('new')

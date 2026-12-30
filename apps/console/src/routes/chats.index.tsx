@@ -1,25 +1,36 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { PlusIcon } from '@phosphor-icons/react'
+import { createFileRoute, linkOptions } from '@tanstack/react-router'
+import { useControl } from 'basalt-ui'
+import { filter, filters } from 'basalt-ui/controls'
 import { useSizeClass } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
 import { useEffect, useRef } from 'react'
-import * as z from 'zod'
 import { Skeleton } from '@/components/kit/skeleton'
-import { Answer, EmptyState, Page, PageHead } from '@/components/page'
+import { Answer, EmptyState, headActs, Page, PageHead } from '@/components/page'
 import { PlaceGrid } from '@/components/place-grid'
-import { ChatList } from '@/components/talk/chat-rail'
-import { EndedChats } from '@/components/talk/ended-chats'
+import { ChatsList } from '@/components/talk/chats-list'
 import { NewChat } from '@/components/talk/new-chat'
+import { chatGroups, chatProducts, chatsHead } from '@/lib/chats-page'
+import { chatsFilters, chatsSearch } from '@/lib/filters'
 import { productOfRepo } from '@/lib/for-picker'
-import { useCameFromRepo } from '@/queries/came-from'
+import { pick } from '@/lib/pick-control'
 import { CHATS_OFF } from '@/lib/talk'
-import { useThreads } from '@/queries/threads'
+import { useCameFromRepo } from '@/queries/came-from'
+import { useAllThreads, useThreadSearch } from '@/queries/threads'
+import { SEARCH_MIN } from '@/queries/library'
 
 /**
- * The box that begins a chat, and all chats by product (the rail lists only those new, at work or pinned). `?for=` is the product he came from; `?new=` came to write, so the box takes the focus.
+ * All chats by where they stand (`docs/design/chat-rail.md`). `?new=` came to write and `?for=` names the product he
+ * came from: the box that begins a chat, with the chats that go on under it.
  */
 export const Route = createFileRoute('/chats/')({
-  validateSearch: z.object({ for: z.string().optional(), new: z.boolean().optional() }),
+  validateSearch: chatsSearch,
+  search: { middlewares: chatsFilters.middlewares },
   component: Chats,
 })
+
+/** How many chats stand under the box that begins one. */
+const GOING_ON = 3
 
 function ChatsOff() {
   return (
@@ -30,38 +41,112 @@ function ChatsOff() {
   )
 }
 
-function Chats() {
-  const { for: from, new: writing } = Route.useSearch()
+function Start({ from, writing }: { from: string | undefined; writing: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (writing) box.current?.querySelector<HTMLTextAreaElement>('textarea:not([aria-hidden])')?.focus()
   }, [writing])
-  const threads = useThreads()
+  const threads = useAllThreads()
   const on = threads.data?.on ?? []
-  const phone = useSizeClass() === 'compact'
   const came = productOfRepo(useCameFromRepo(), on)
-
-  // the answer lists no product when chats are off: a box that nothing can leave would only look broken
-  if (threads.data && on.length === 0) return <ChatsOff />
-
+  const going = (threads.data?.threads ?? []).filter((chat) => chat.shown && chat.state !== 'ended').slice(0, GOING_ON)
   return (
     <Page>
       <PageHead title="Chats">
         <Answer sentence="What should happen?" />
       </PageHead>
       <div className="mx-auto flex w-full max-w-prose flex-col gap-8">
-        {phone ? <PlaceGrid /> : null}
         <NewChat ref={box} open of={from ?? came} />
-        {!threads.data ? (
-          <Skeleton height={160} width="100%" />
-        ) : threads.data.threads.length === 0 ? (
+        {threads.data && threads.data.threads.length === 0 ? (
           <EmptyState tier="section" bare cause="What you write above starts one." />
-        ) : (
-          <div id="all">
-            <ChatList />
+        ) : going.length > 0 ? (
+          <ChatsList groups={[{ key: 'works', label: 'Goes on', chats: going }]} on={on} />
+        ) : null}
+      </div>
+    </Page>
+  )
+}
+
+function Chats() {
+  const { for: from, new: writing } = Route.useSearch()
+  const threads = useAllThreads()
+  // the answer lists no product when chats are off: a box that nothing can leave would only look broken
+  if (threads.data?.on.length === 0) return <ChatsOff />
+  // nothing to list is a page to write on
+  if (writing || from !== undefined || threads.data?.threads.length === 0)
+    return <Start from={from} writing={writing === true} />
+  return <AllChats />
+}
+
+function AllChats() {
+  const view = useAllThreads().data
+  const [tab] = useControl(chatsFilters.field.show)
+  const [product] = useControl(chatsFilters.field.product)
+  const [words] = useControl(chatsFilters.field.q)
+  const search = useThreadSearch(words)
+  const phone = useSizeClass() === 'compact'
+  const searching = words.trim() !== ''
+  const found = new Set(words.trim().length >= SEARCH_MIN ? (search.data?.results.map((hit) => hit.thread) ?? []) : [])
+  const groups = view ? chatGroups(view, { tab, product, words, found }) : []
+  const said = view ? chatsHead(view.threads) : null
+  const narrowed = searching || product !== ''
+  return (
+    <Page>
+      <PageHead
+        title="Chats"
+        tools={{
+          tabs: { state: chatsFilters.field.show, label: 'Show' },
+          search: { state: chatsFilters.field.q, label: 'Find a word' },
+          ...(view
+            ? {
+                controls: filters([
+                  filter(chatsFilters.field.product, 'Product', {
+                    as: pick,
+                    options: [
+                      { value: '', label: 'All products' },
+                      ...chatProducts(view).map((name) => ({ value: name, label: name })),
+                    ],
+                  }),
+                ]),
+              }
+            : {}),
+        }}
+      >
+        <Answer
+          loading={said === null}
+          sentence={said?.sentence ?? 'Chats'}
+          facts={said ? [said.facts] : []}
+          actions={
+            phone
+              ? headActs([
+                  {
+                    id: 'new',
+                    label: 'New chat',
+                    icon: PlusIcon,
+                    primary: true,
+                    href: navTarget(linkOptions({ to: '/chats', search: { new: true } })),
+                  },
+                ])
+              : undefined
+          }
+        />
+      </PageHead>
+      <div className="flex min-w-0 flex-col gap-4">
+        {phone ? (
+          <div className="pt-2">
+            <PlaceGrid here="All chats" />
           </div>
+        ) : null}
+        {search.isError && searching ? (
+          <p className="text-sm text-muted-foreground">The search is away: only titles and lines are searched.</p>
+        ) : null}
+        {!view ? (
+          <Skeleton height={400} width="100%" />
+        ) : groups.length > 0 ? (
+          <ChatsList groups={groups} on={view.on} all={narrowed} />
+        ) : search.isFetching ? null : (
+          <p className="text-sm text-muted-foreground">No chat has this.</p>
         )}
-        <EndedChats />
       </div>
     </Page>
   )

@@ -1,6 +1,8 @@
 title: "All chats says where each one stands"
 repo: "software-factory"
-after: ["cl-base-rows","cl-mark","cl-chat-state","cl-fields-work-chat"]
+after: [ "cl-base-rows", "cl-mark", "cl-chat-state", "cl-fields-work-chat" ]
+issue: 12921
+outcome: done
 facts:
   why: |-
     The page of all chats holds ended ones beside a short list; no chat says where it stands, and no row of this plan builds the page.

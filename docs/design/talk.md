@@ -9,9 +9,8 @@
 One column of the reading width: title in the page bar with the way back to the list; the head (where the chat stands as a
 sentence, one line of facts under it with its products, the menu at its right end), the talk (`Conversation`), one line
 over the box that says what the agent is at or what it waits for, the box (`Composer`; what it waits for is the box's own waiting line, only where the line over it says nothing). "Stop answering" stands at that
-line, "Stop looking" at a rhythm's. `/chats` asks "What should happen?", then the box that
-begins a chat, then every chat by product (`docs/design/chat-rail.md`). On a phone the places the bar has no room for
-stand over the box as a grid (`docs/design/clear.md` "The frame").
+line, "Stop looking" at a rhythm's. `/chats` lists every chat by where it stands (`docs/design/chat-rail.md`, "All chats"); `/chats?new=true` asks "What
+should happen?" over the box that begins a chat.
 
 **The box** is one part everywhere. At rest it is one line: "+", "For", the model with its effort, Send; it grows while he
 writes. A new chat's box on `/chats` stands open. In a chat "For" names its product and another pick moves the chat (the

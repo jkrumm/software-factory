@@ -250,7 +250,7 @@ test.describe('on a phone', () => {
 
 test('Just talk stands first, opens by name, names its day and splits off a chat of its own', async ({ page }) => {
   await page.goto('/chats')
-  const first = page.getByTestId('chat-list').getByRole('link').first()
+  const first = page.getByTestId('chat-list').getByRole('link', { name: 'Just talk' })
   await expect(first).toContainText('Just talk')
   await first.click()
   await expect(page).toHaveURL(/\/chats\/talk$/)
@@ -400,7 +400,7 @@ test.describe('an ended chat on a phone', () => {
     await expect(page.getByTestId('talk-ending')).toContainText('not answered')
     await page.getByRole('link', { name: 'Chats' }).first().click()
     await expect(page).toHaveURL(/\/chats$/)
-    await expect(page.getByTestId('ended-chats')).toContainText('Cold link')
+    await expect(page.getByTestId('chat-list')).toContainText('Cold link')
   })
 })
 
@@ -595,10 +595,8 @@ test('a half-written text stays with its chat while he opens another', async ({ 
     .first()
     .click()
     .catch(() => page.goto('/chats'))
-  // a chat nobody wrote in stands behind its product's number
   const list = page.getByTestId('chat-list')
   await expect(page).toHaveURL(/\/chats$/)
-  await list.getByRole('button', { name: /^argo, \d+ quiet$/i }).click()
   await list.getByRole('link', { name: /Draft two/ }).click()
   await expect(box(page)).toHaveValue('')
   await page.goto(`/chats/${one}`)
@@ -678,7 +676,7 @@ test('older messages load on scrolling up and the line he reads stays', async ({
 })
 
 test('with no product on, the list and a chat say that chats are off', async ({ page }) => {
-  await page.route('**/v1/threads', (route) =>
+  await page.route(/\/v1\/threads(\?ended=\d+)?$/, (route) =>
     route.fulfill({ json: { threads: [], rest: [], used: [], newProducts: [], on: [] } }),
   )
   await page.route('**/v1/threads/999999', (route) =>
@@ -1159,18 +1157,9 @@ test('a new name in "For" begins a chat that stands in the rail under it', async
   const rail = page.locator('[data-slot="shell-rail-list"]')
   await expect(rail.locator('[data-slot="shell-rail-list-head"]', { hasText: 'Garden' })).toBeVisible()
   await page.goto('/chats')
-  const group = page.locator('[data-rail-group="new:garden"]')
-  await expect(group).toContainText('Garden')
-  await expect(group).toContainText('no repo yet')
   await expect(
-    group
-      .locator('[data-chat]')
-      .or(group.getByRole('button', { name: /quiet$/ }))
-      .first(),
-  ).toBeVisible()
-  const quiet = group.getByRole('button', { name: /quiet$/ })
-  if (await quiet.isVisible()) await quiet.click()
-  await expect(group.locator('[data-chat]')).toContainText('A plan for my garden.')
+    page.getByTestId('chat-list').locator('[data-chat]', { hasText: 'A plan for my garden.' }),
+  ).toContainText('Garden')
 
   // the name stays in the list, once, for the next chat
   await page.goto('/chats?for=argo')

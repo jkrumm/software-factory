@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
 import { TAB_ADDRESSES } from './talk.ts'
+import { CHATS_TABS } from './chats-page.ts'
 import { WENT_BY, WENT_BY_LABELS } from './impact.ts'
 import { listStateOf } from './flow.ts'
 import { READING_TABS } from './reading-list.ts'
@@ -135,6 +136,20 @@ export const libraryFilters = defineControls({
     q: field.string(''),
   },
 })
+
+/** All chats: the tab, the product and the words, so a filtered view is an address (`/chats?show=ended&product=Argo`). */
+export const chatsFilters = defineControls({
+  id: 'chats',
+  scope: 'page',
+  fields: {
+    show: field.enum(CHATS_TABS, 'all', { history: 'push' }).labels({ all: 'All', open: 'Open', ended: 'Ended' }),
+    product: field.string('', { history: 'push' }),
+    q: field.string(''),
+  },
+})
+
+/** Beside the list's fields: `for`, the product he came from, and `new`, he came to write. */
+export const chatsSearch = chatsFilters.extend(z.object({ for: z.string().optional(), new: z.boolean().optional() }))
 
 export const readingFilters = defineControls({
   id: 'reading',

@@ -14,10 +14,11 @@ const BAR_LESS_PLACES = [
   { label: 'All chats', icon: ChatsIcon, link: linkOptions({ to: '/chats', hash: 'all' }) },
 ] as const
 
-export function PlaceGrid() {
+/** `here`: the place it stands on, which it does not offer. */
+export function PlaceGrid({ here }: { here?: (typeof BAR_LESS_PLACES)[number]['label'] }) {
   return (
     <nav aria-label="Places" className="grid grid-cols-3 gap-2">
-      {BAR_LESS_PLACES.map(({ label, icon: Icon, link }) => (
+      {BAR_LESS_PLACES.filter((place) => place.label !== here).map(({ label, icon: Icon, link }) => (
         <Link
           key={label}
           {...(link as { to: string })}
