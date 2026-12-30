@@ -2,6 +2,8 @@
 export type ThingRef =
   | { kind: 'change'; number: number }
   | { kind: 'chat'; thread: number }
+  /** the standing chat by its own address, `/chats/talk` */
+  | { kind: 'talk' }
   | { kind: 'product'; slug: string }
   | { kind: 'document'; id: string }
   /** a plan by its id, or by the address of its page (`name/folder`) */
@@ -28,6 +30,7 @@ export function thingAt(pathname: string): ThingRef | null {
   if (change) return { kind: 'change', number: Number(change[1]) }
   const chat = CHAT.exec(pathname)
   if (chat) return { kind: 'chat', thread: Number(chat[1]) }
+  if (pathname === '/chats/talk') return { kind: 'talk' }
   const plan = PLAN.exec(pathname)
   if (plan)
     return { kind: 'plan', plan: `${decodeURIComponent(plan[1] as string)}/${decodeURIComponent(plan[2] as string)}` }

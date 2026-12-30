@@ -74,12 +74,14 @@ function useChangeActs(number: number | null): ThingActs {
   }
 }
 
-function useChatActs(thread: number | null): ThingActs {
+/** `talk`: the standing chat, whose address holds no number. */
+function useChatActs(thread: number | 'talk' | null): ThingActs {
   const open = useThreads()
-  const found = open.data?.threads.find((one) => one.thread === thread)
-  // an ended chat is in no list but the ended one
-  const ended = useEndedThreads(thread !== null && open.data !== undefined && found === undefined)
+  const found = open.data?.threads.find((one) => (thread === 'talk' ? one.standing : one.thread === thread))
+  // an ended chat is in no list but the ended one; the standing chat is never ended
+  const ended = useEndedThreads(typeof thread === 'number' && open.data !== undefined && found === undefined)
   if (thread === null) return READING
+  if (thread === 'talk' && open.data && !found) return FAILED
   const chat = found ?? ended.data?.threads.find((one) => one.thread === thread)
   if (!chat) return open.isError || ended.isError || ended.data ? FAILED : READING
   return { name: chat.title, failed: false, acts: chatActs({ ...chat, installed: installed() }) }
@@ -199,11 +201,11 @@ function useMatterActs(id: string | null): ThingActs {
 /** The acts of one thing, from the reads its page uses; only its own kind is read. */
 export function useThingActs(ref: ThingRef | null): ThingActs {
   const change = useChangeActs(ref?.kind === 'change' ? ref.number : null)
-  const chat = useChatActs(ref?.kind === 'chat' ? ref.thread : null)
+  const chat = useChatActs(ref?.kind === 'chat' ? ref.thread : ref?.kind === 'talk' ? 'talk' : null)
   const product = useProductActs(ref?.kind === 'product' ? ref.slug : null)
   const document = useDocumentActs(ref?.kind === 'document' ? ref.id : null)
   const plan = usePlanActs(ref?.kind === 'plan' ? ref.plan : null)
   const matter = useMatterActs(ref?.kind === 'matter' ? ref.id : null)
   if (ref === null) return READING
-  return { change, chat, product, document, plan, matter }[ref.kind]
+  return { change, chat, talk: chat, product, document, plan, matter }[ref.kind]
 }

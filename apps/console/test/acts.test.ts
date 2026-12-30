@@ -174,10 +174,10 @@ test('a write names its params in the route and takes the click id', () => {
 test('a link to a change, a chat or a product has a menu; a part of its page or a list has none', () => {
   expect(thingAt('/issues/7')).toEqual({ kind: 'change', number: 7 })
   expect(thingAt('/chats/3')).toEqual({ kind: 'chat', thread: 3 })
+  expect(thingAt('/chats/talk')).toEqual({ kind: 'talk' })
   expect(thingAt('/products/argo')).toEqual({ kind: 'product', slug: 'argo' })
   for (const path of [
     '/chats',
-    '/chats/talk',
     '/chats/3/flow',
     '/products/argo/plans/x/more',
     '/queue',

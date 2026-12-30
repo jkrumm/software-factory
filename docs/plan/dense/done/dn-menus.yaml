@@ -1,6 +1,8 @@
 title: "Every row of the rail and every product answers a right click with its own acts"
 name: "One menu everywhere"
 repo: "software-factory"
+issue: 13292
+outcome: done
 facts:
   why: |-
     The owner: "Often richt click are useless". Rows of chats still say Open twice, products on the Overview have no menu, and the keys printed in a menu run the page's acts.

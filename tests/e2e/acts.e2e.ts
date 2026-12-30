@@ -132,6 +132,7 @@ test('a chat is marked as new, and Undo marks it read again', async ({ page, api
   }
   await expect.poll(isNew).toBe(false)
   await rightClick(row)
+  await item(page, 'More').click()
   await item(page, 'Mark as new').click()
   await expect.poll(isNew).toBe(true)
   await page.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Undo' }).click()
@@ -141,6 +142,7 @@ test('a chat is marked as new, and Undo marks it read again', async ({ page, api
   const silent = await withSql((sql) => makeChat(sql, `${id}-silent`, new Date()))
   await open(page, `/chats/${silent}`)
   await rightClick(railRow(page, silent))
+  await item(page, 'More').click()
   await item(page, 'Mark as new').click()
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Nothing in it to mark as new')
 })
@@ -264,6 +266,79 @@ test("a product's head in the rail offers New chat first, as any other link to t
   await expect(item(page, 'Copy link')).toBeVisible()
   await expect(item(page, 'Open').first()).toBeVisible()
   await expect(item(page, 'New chat for it')).toHaveCount(0)
+})
+
+/** The open menu: each line once, the focus inside it. */
+const whole = async (page: Page) => {
+  await expect(menu(page)).toBeVisible()
+  await expect(menu(page)).not.toContainText('Reading…')
+  await expect.poll(() => menu(page).evaluate((node) => node.contains(document.activeElement))).toBe(true)
+  const labels = await page.getByRole('menuitem').allInnerTexts()
+  expect(labels.length).toBeGreaterThan(1)
+  expect(new Set(labels).size).toBe(labels.length)
+}
+
+test('the menu of a chat, a product and a change has each line once, takes the focus and runs its printed keys', async ({
+  page,
+  apiUrl,
+}) => {
+  const thread = await withSql((sql) => makeChat(sql, `Acts keys ${Date.now()}`, new Date()))
+  const queued = await issueIn(apiUrl, 'queued')
+  const asked = async () => {
+    await page.keyboard.press('a')
+    await expect(page.getByRole('textbox', { name: 'New chat' })).toBeVisible()
+    await expect(menu(page)).toHaveCount(0)
+  }
+
+  // the rail folds the chats past its first ones: the open chat's own row is always drawn
+  await open(page, `/chats/${thread}`)
+  await rightClick(railRow(page, thread))
+  await whole(page)
+  await asked()
+
+  // the row's "..." is the same menu
+  await open(page, `/chats/${thread}`)
+  await railRow(page, thread).hover()
+  await railRow(page, thread).locator('xpath=..').getByRole('button').click()
+  await whole(page)
+  await expect(item(page, 'End')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // the standing chat by its own address offers a fresh one first
+  await rightClick(page.locator('[data-slot="shell-rail-list"] a[href="/chats/talk"]'))
+  await whole(page)
+  await expect(page.getByRole('menuitem').first()).toContainText('New chat')
+  await page.keyboard.press('Escape')
+
+  const head = page.locator('[data-slot="shell-rail-list-head"][href^="/products/"]').first()
+  await rightClick(head)
+  await whole(page)
+  await page.keyboard.press('n')
+  await expect.poll(() => new URL(page.url()).searchParams.get('for')).not.toBeNull()
+
+  await open(page, '/')
+  const product = page.locator('[data-testid="product-row"] a[href^="/products/"]').first()
+  await rightClick(product)
+  await whole(page)
+  await page.keyboard.press('n')
+  await expect.poll(() => new URL(page.url()).searchParams.get('for')).not.toBeNull()
+
+  // while the facts are read the menu holds the focus already
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await open(page, '/work')
+  await page.route(`**/v1/issues/${queued.id}`, async (route) => {
+    await held
+    await route.continue()
+  })
+  await rightClick(page.locator(`main a[href$="/issues/${queued.id}"]`).first())
+  await expect(menu(page)).toContainText('Reading…')
+  await expect.poll(() => menu(page).evaluate((node) => node.contains(document.activeElement))).toBe(true)
+  release()
+  await whole(page)
+  await asked()
 })
 
 test.describe('a long press on a rail head', () => {
