@@ -126,7 +126,6 @@ export const UNPACED: ReadonlySet<string> = new Set([
   'project-page',
   'project-plan',
   'products-live',
-  'impact-shipped',
   'impact-finders',
   'insights',
   'decision-results',
