@@ -29,7 +29,7 @@ test('a stuck change says its station, the time there and the usual one', () => 
   const entry = changeEntry({ issue, agent, now: 0 })
   expect(entry.word).toBe('Checking')
   expect(entry.station).toBe(STATIONS.indexOf('Checking'))
-  expect(entry.line).toEqual({ strong: 'Checking for 41 min', quiet: 'usually 7', warn: true })
+  expect(entry.line).toEqual({ strong: 'Checking for 41 min', quiet: 'usually 7 min', warn: true })
   expect(entry.facts).toContainEqual({ label: 'Product', value: 'Argo' })
   expect(entry.facts).toContainEqual({ label: 'Agent', value: 'Sonnet, medium' })
 })

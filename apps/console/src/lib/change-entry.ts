@@ -137,7 +137,7 @@ function lineOf(reads: EntryReads, station: number | null): Line | null {
   if (agent?.stuck && station !== null && agent.hereMinutes !== null)
     return {
       strong: `${STATIONS[station]} for ${minutesWords(agent.hereMinutes)}`,
-      quiet: agent.usualMinutes === null ? null : `usually ${Math.round(agent.usualMinutes)}`,
+      quiet: figureWords(agent.station, agent.usualMinutes, agent.stayMinutes),
       warn: true,
     }
   return null
@@ -152,9 +152,9 @@ function wordOf({ issue }: EntryReads, station: number | null): string {
 
 /** What the time here stands against; at building a long stay's line says it already. */
 function againstWords(agent: AtWorkAgent): string | null {
-  if (agent.station === 'building')
-    return (agent.long ?? agent.stuck) ? null : figureWords(agent.station, agent.usualMinutes, agent.stayMinutes)
-  return agent.usualMinutes === null ? null : `usually ${Math.round(agent.usualMinutes)}`
+  // a long build's line says its figure already
+  if (agent.station === 'building' && (agent.long ?? agent.stuck)) return null
+  return figureWords(agent.station, agent.usualMinutes, agent.stayMinutes)
 }
 
 function factsOf({ issue, agent, queued }: EntryReads): ChangeEntry['facts'] {
