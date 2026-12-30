@@ -35,7 +35,7 @@ The ring is dotted where the chat has no plan; its arc is blue where the row's d
 - A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; "Just talk" has none. Arrows move between rows.
 - Phone: the other places as a grid on top, "New chat" at the head; a row drops product and model, so its line is not cut for them.
 
-The cells stand under the row's line and not in a column of their own: `RowList`'s chart column is 72 px wide.
+The cells stand under the row's line and not in a column of their own: `RowList`'s chart slot is a box 20 px high and at most 96 px wide.
 
 ## Shot rounds
 
