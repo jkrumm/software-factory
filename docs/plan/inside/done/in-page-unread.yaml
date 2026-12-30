@@ -3,7 +3,9 @@ name: "Unreadable news asks for the new version"
 kind: bug
 repo: software-factory
 prio: 9
-after: [in-page-frames]
+after: [ in-page-frames ]
+issue: 13130
+outcome: done
 facts:
   why: |-
     A frame that does not parse reads every pushed query, each time: 12 full reads a minute for a frame every 5 s. The page is then older than the server and should fetch the new version.
