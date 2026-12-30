@@ -1,8 +1,10 @@
 title: "A cut link is not a lost lead until the host has been silent past its allowance"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-saves
   - lh-wake
+issue: 13494
+outcome: done
 facts:
   why: |-
     With a host unreachable the follow pass would either hold the claim for ever or, seeing only the local core, call the lead gone after 120 s and run a second one.
