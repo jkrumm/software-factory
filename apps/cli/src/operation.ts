@@ -141,6 +141,8 @@ export interface OperationExtension {
   full?: boolean
   /** what narrows the answer, after "narrow with" in the line that ends plain output cut at 8 KB (`--all` prints it in full) */
   narrow?: string
+  /** the last line of plain output, appended after the cut so a long answer keeps it; empty adds none */
+  foot?: (data: unknown) => string
   /** a line on stderr after a 2xx answer, or in the key `notices` of JSON that was asked for; empty says nothing */
   notice?: (data: unknown) => string
 }
@@ -629,10 +631,12 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
       })
     }
     const written = extensionOf(op)?.plain?.(parsed.data, invocation.flags) ?? plain(parsed.data)
-    const text =
+    const capped =
       invocation.format === 'plain' && invocation.flags.all !== true
         ? capPlain(written, { narrow: extensionOf(op)?.narrow })
         : written
+    const foot = invocation.format === 'plain' ? (extensionOf(op)?.foot?.(parsed.data) ?? '') : ''
+    const text = [capped, foot].filter((part) => part !== '').join('\n')
     const print = () => {
       if (invocation.format === 'plain' && text === '') return
       io.out(render(invocation.format, io.held ? io.held.into(parsed.data) : parsed.data, text))

@@ -53,13 +53,40 @@ const held = {
 const app = createApp({
   tokens: { owner: TOKEN },
   health: { read: () => Promise.reject(new Error('unused')) },
-  planning: { projects: async () => ok([state, held]) } as unknown as PlanningApi,
+  planning: { projects: async () => ok([state, held, closing]) } as unknown as PlanningApi,
   log: () => {},
 })
 
-async function show(name: string) {
+const closing = {
+  project: { name: 'closing', source: 'file', project: { work: false } },
+  plan: {
+    sha: 'sha-closing',
+    error: null,
+    warnings: ['one warning'],
+    pruned: 1,
+    chunks: { ag: { First: ['one'] } },
+    rows: [
+      { key: 'ag-one', state: 'done', outcome: 'done', closedAt: new Date('2026-01-02T00:00:00Z') },
+      {
+        key: 'ag-two',
+        state: 'waiting',
+        reason: 'waits for ag-one',
+        waitCause: { kind: 'change', on: [], until: null, by: 'machine' },
+      },
+      { key: 'pg-one', state: 'done', outcome: 'dropped', closedAt: new Date('2026-01-02T00:00:00Z') },
+      { key: 'pg-two', state: 'filable' },
+    ].map((row) => ({ outcome: null, closedAt: null, reason: null, ...row, issue: null, target: null })),
+    written: ['ag-one', 'ag-two', 'pg-one', 'pg-two'].map((key) => ({
+      row: { key },
+      plan: key.slice(0, 2),
+      path: `docs/plan/${key.slice(0, 2)}/${key}.yaml`,
+    })),
+  },
+}
+
+async function show(name: string, query = '') {
   const response = await app.handle(
-    new Request(`http://localhost/v1/projects/${encodeURIComponent(name)}/plan`, {
+    new Request(`http://localhost/v1/projects/${encodeURIComponent(name)}/plan${query}`, {
       headers: { authorization: `Bearer ${TOKEN}` },
     }),
   )
@@ -81,6 +108,30 @@ describe('plan show', () => {
     expect(plan.rows.map((row) => row.key)).toEqual(['ag-one'])
     expect(plan.chunks).toEqual({ ag: { First: ['one'] } })
     expect(plan.pruned).toBe(0)
+  })
+
+  test('open=true answers only the rows that are not done, of every plan, and counts the rest', async () => {
+    const answer = await show('closing', '?open=true')
+    const plan = ProjectPlanModel.parse(answer.body)
+    expect(plan.rows.map((row) => row.key)).toEqual(['ag-two', 'pg-two'])
+    expect(plan.omitted).toEqual({ done: 2 })
+    expect([plan.documents, plan.chunks, plan.warnings]).toEqual([[], {}, ['one warning']])
+    const [waiting] = (answer.body as { rows: Record<string, unknown>[] }).rows
+    expect(waiting?.reason).toBe('waits for ag-one')
+    expect(Object.keys(waiting ?? {})).not.toContain('waitCause')
+    for (const field of ['kind', 'issue', 'outcome', 'closed', 'error']) expect(waiting).not.toHaveProperty(field)
+
+    const one = ProjectPlanModel.parse((await show('closing/pg', '?open=true')).body)
+    expect([one.rows.map((row) => row.key), one.omitted, one.pruned]).toEqual([['pg-two'], { done: 1 }, 0])
+  })
+
+  test('without open the answer holds every row whole, after an open one of the same name', async () => {
+    await show('closing', '?open=true')
+    const body = (await show('closing')).body as { rows: Record<string, unknown>[] }
+    expect(body.rows.map((row) => row.key)).toEqual(['ag-one', 'ag-two', 'pg-one', 'pg-two'])
+    expect(body).not.toHaveProperty('omitted')
+    expect(body.rows[3]).toMatchObject({ outcome: null, closed: null, reason: null, issue: null })
+    expect(ProjectPlanModel.parse(body).chunks).toEqual({ ag: { First: ['one'] } })
   })
 
   test('an open row says what holds its Issue: its parked plan, a lead, or a wait', async () => {

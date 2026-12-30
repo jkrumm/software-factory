@@ -24,6 +24,7 @@ import {
   needsPlain,
   yoursPlain,
   planContextPlain,
+  planFootPlain,
   projectPlanPlain,
   projectShowPlain,
   decidedPlain,
@@ -414,7 +415,8 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'plan.show': {
     rules: ['<name> is a project, or <project>/<plan> for one plan: `factory plan show software-factory/ag`.'],
     plain: projectPlanPlain,
-    narrow: '`factory issue show <n>` for one row',
+    foot: planFootPlain,
+    narrow: '`--open` for the open rows, `factory issue show <n>` for one row',
     fix: planShowFixOf,
   },
   'plan.context': {

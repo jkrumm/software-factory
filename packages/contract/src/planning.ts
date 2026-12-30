@@ -65,19 +65,19 @@ export const PlanRowView = z
     title: z.string().nullable(),
     /** the short name (at most 60 characters); null beside a null title */
     short: z.string().nullable(),
-    kind: z.string().nullable(),
+    kind: z.string().nullable().optional(),
     /** `open`: its Issue is not closed; `done`: its Issue closed; `filable`: due, not filed yet; `waiting`: see `reason` */
     state: z.enum(ROW_STATES),
     /** an open row only; absent for any other, and from a server before it was stored */
     stands: z.enum(ROW_STANDS).optional(),
-    issue: IssueRef.nullable(),
-    reason: z.string().nullable(),
-    /** the same as data, of a `waiting` row */
+    issue: IssueRef.nullable().optional(),
+    reason: z.string().nullable().optional(),
+    /** the same as data, of a `waiting` row; an `open=true` answer leaves it out */
     waitCause: WaitCause.optional(),
     /** how a `done` row's Issue closed (`done`, `healed`, `dropped`, `cancelled`, `shipped_elsewhere`); null for a row not done */
-    outcome: z.string().nullable(),
+    outcome: z.string().nullable().optional(),
     /** when a `done` row's Issue closed (ISO); null for a row not done */
-    closed: z.string().nullable(),
+    closed: z.string().nullable().optional(),
     /** the project the row's Issue is filed in */
     target: z.string().nullable(),
     /** the row keys it waits for, as written in the plan */
@@ -89,10 +89,13 @@ export const PlanRowView = z
     /** the file that holds the row */
     path: z.string(),
     /** why the row's file was not taken over: the fields are its last good ones, and it is not filed */
-    error: z.string().nullable(),
+    error: z.string().nullable().optional(),
   })
   .meta({ id: 'PlanRowView' })
 export type PlanRowView = z.infer<typeof PlanRowView>
+
+/** `plan show`'s query: `open=true` asks for the rows that are not `done`. */
+export const PlanShowQuery = z.object({ open: z.enum(['true']).optional() })
 
 /** A project's plan rows with their states, for a lead that must tell whether an open row owns a gap. */
 export const ProjectPlanModel = z
@@ -111,6 +114,11 @@ export const ProjectPlanModel = z
     orderedBy: z.record(z.string(), OrderedBy).default({}),
     /** the documents of the one plan asked for (`<project>/<plan>`), newest first; empty for a whole project */
     documents: z.array(PlanDocument).default([]),
+    /**
+     * what an `open=true` answer left out, absent otherwise. Such an answer has `chunks`, `orderedBy` and
+     * `documents` empty, and its rows drop `waitCause` and a null `kind`, `issue`, `reason`, `outcome`, `closed` or `error`
+     */
+    omitted: z.object({ done: z.number().int().nonnegative() }).optional(),
   })
   .meta({ id: 'ProjectPlanModel' })
 export type ProjectPlanModel = z.infer<typeof ProjectPlanModel>

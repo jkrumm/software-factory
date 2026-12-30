@@ -25,7 +25,7 @@ function waitsWords(project: string, row: PlanRowView, rows: readonly PlanRowVie
     const unmet = row.after.filter((key) => rows.some((other) => other.key === own(key) && other.state !== 'done'))
     return unmet.length === 0 ? '' : `after ${unmet.map(own).join(', ')}`
   }
-  if (row.reason === null) return ''
+  if (!row.reason) return ''
   const dated = AFTER_DAYS.exec(row.reason)
   if (!dated) return own(row.reason)
   const [, days, until] = dated
@@ -42,7 +42,7 @@ export function planLines(project: string, rows: readonly PlanRowView[]): { show
       title: row.title ?? (row.issue ? `Issue ${numberOf(row.issue)}` : row.key),
       state: row.state,
       stands: row.stands,
-      issue: row.issue,
+      issue: row.issue ?? null,
       // an open row with nothing before it names its Issue, whose own wait the peek of it shows
       waits: waitsWords(project, row, rows) || (row.issue && row.title ? `Issue ${numberOf(row.issue)}` : ''),
     })),
