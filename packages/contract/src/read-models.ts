@@ -21,7 +21,7 @@ import {
   type OpenIssueState,
 } from './vocab.ts'
 import { Standing, WITH_LEAD_TREND_STATES, WorkCounts } from './work-words.ts'
-import { NOW_CAN_START } from './now.ts'
+import { NOW_CAN_START, NowLimit } from './now.ts'
 import { isQueueKind } from './reasons.ts'
 
 /**
@@ -3466,17 +3466,8 @@ export const PulseModel = z
     /** the three oldest waits or holds, oldest first */
     oldest: z.array(PulseOldest).max(3),
     holds: z.array(PulseHold),
-    /** the ready reason that holds the most ready Issues, with its evidence; null when no ready Issue has one. Held Issues are never a limit. */
-    limit: z
-      .strictObject({
-        /** one reason, or several when they hold the same Issues (a tie, or `aim` with the test line or the load behind it) */
-        reasons: z.array(z.string()).min(1),
-        /** the ready Issues the first reason holds, of all ready */
-        issues: z.number().int().min(1),
-        ready: z.number().int().min(1),
-        evidence: z.array(PulseEvidence),
-      })
-      .nullable(),
+    /** what holds the factory back this minute, the judgement of `GET /v1/limit`; null: none stored or not read */
+    limit: NowLimit.nullable(),
     /** per admission rule that holds a queued Issue, how many it holds as their first reason and in all, in the order of the rules */
     reasonCounts: z.array(z.strictObject({ kind: z.string(), first: z.number().int(), any: z.number().int() })),
     /** the resources with figures that are not the limit */

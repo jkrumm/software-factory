@@ -1,11 +1,10 @@
 import { expect, test } from 'bun:test'
 import { type FlowModel, limitName, QUEUE_REASONS } from '@software-factory/contract'
 import { ageShort, countPoints, meanOfFullDays, shippedPoints } from '../src/lib/pulse-page.ts'
-import { limitHeadline } from '../src/lib/capacity.ts'
 import { REASON_WORDS } from '../src/lib/work.ts'
 
 test('an Issue being filed is named where a limit is named', () => {
-  expect(limitHeadline({ reasons: ['settling'], issues: 1, ready: 1, evidence: [] })).toBe(REASON_WORDS.settling)
+  expect(limitName('settling')).toBe(REASON_WORDS.settling)
   expect(REASON_WORDS.settling).toBe('Being filed')
 })
 

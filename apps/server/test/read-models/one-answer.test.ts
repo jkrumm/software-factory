@@ -1,13 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { AtWork, FlowMapModel, NowModel, QueueListModel } from '@software-factory/contract'
+import { AtWork, FlowMapModel, LimitNowReply, NowModel, PulseModel, QueueListModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { join } from 'node:path'
+import { createApp } from '../../src/api/app.ts'
 import { flowMembers } from '../../src/api/read-flow-map.ts'
 import { readAtWork } from '../../src/read/at-work.ts'
 import { readFlowMap } from '../../src/read/flow-map.ts'
 import type { QueueReasons } from '../../src/read/flow.ts'
 import { countedKind, meanAtWork, nowReader } from '../../src/read/now.ts'
+import { readPulseModel } from '../../src/read/pulse-headline.ts'
 import { readPulse } from '../../src/read/pulse.ts'
 import { readQueueList } from '../../src/read/queue-list.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -138,5 +140,52 @@ describe('one fact has one answer', () => {
     const [agent] = atWork.agents
     expect([agent?.station, agent?.hereMinutes]).toEqual(['building', 13])
     expect(flow.stations.find((s) => s.station === 'building')?.longestMinutes).toBe(13)
+  })
+
+  test('the Pulse, now and GET /v1/limit name the one stored limit, whatever the queue reasons say', async () => {
+    const loaded: QueueReasons = new Map(
+      ['issue_2', 'issue_3', 'issue_4'].map((id) => [
+        id,
+        { kind: 'load', kinds: ['load'], message: 'm', opensAt: null },
+      ]),
+    )
+    const queueReasons = () => Promise.resolve(loaded)
+    const app = createApp({
+      tokens: { owner: 'owner-token-0123456789' },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      log: () => {},
+      readModels: { sql, now: () => NOW, productsFile, queueReasons },
+    })
+    const three = async () => {
+      const response = await app.handle(
+        new Request('http://factory/v1/limit', { headers: { authorization: 'Bearer owner-token-0123456789' } }),
+      )
+      const pulse = await readPulseModel({ sql, productsFile, queueReasons }, { now: NOW, redact: true })
+      const now = NowModel.parse(await nowReader({ sql, productsFile, queueReasons })({ now: NOW, window: '24h' }))
+      return [PulseModel.parse(pulse).limit, now.limit, LimitNowReply.parse(await response.json()).limit]
+    }
+    const stretch = async (kind: string, project: string | null, places: object | null = null) => {
+      await sql`DELETE FROM factory.limit_now`
+      await sql`INSERT INTO factory.limit_now (kind, project, since, figures, seen_at)
+        VALUES (${kind}, ${project}, ${ago(30)}, ${{ proof: [], places, second: null }}, ${ago(1)})`
+    }
+
+    await stretch('merge', null)
+    const [pulse, now, limit] = await three()
+    expect(pulse).toMatchObject({ kind: 'merge' })
+    expect([now, limit]).toEqual([pulse, pulse])
+
+    await stretch('places', 'app', { places: 2, ruled: false })
+    const open = await three()
+    expect(open[0]).toMatchObject({ kind: 'places', project: 'app', words: '2 places for app' })
+    expect([open[1], open[2]]).toEqual([open[0], open[0]])
+
+    await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)
+      VALUES ('wk', '/src/wk', '{"work":true}'::jsonb, 'file', ${NOW})`
+    await stretch('places', 'wk')
+    const work = await three()
+    expect(work[0]).toMatchObject({ kind: 'places', project: null })
+    expect(JSON.stringify(work)).not.toContain('wk')
+    expect([work[1], work[2]]).toEqual([work[0], work[0]])
   })
 })

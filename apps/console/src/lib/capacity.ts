@@ -1,7 +1,6 @@
 import {
   type AccountRow,
   type AccountsView,
-  limitName,
   type MachineEntry,
   type PulseModel,
   type ThroughputModel,
@@ -32,9 +31,9 @@ export const busyPct = (value: number | null): number | null => (value === null 
 
 export const pctWords = (value: number | null): string => (value === null ? '–' : `${Math.round(value)} %`)
 
-/** The figure of the limit card: the reason's name, or that nothing holds a ready Issue. */
+/** The figure of the limit line: the judged limit's words as a sentence starts, or that none was read. */
 export const limitHeadline = (limit: PulseModel['limit']): string =>
-  limit === null ? 'No limit' : limit.reasons.map(limitName).join(' and ')
+  limit === null ? 'Not known' : `${limit.words.charAt(0).toUpperCase()}${limit.words.slice(1)}`
 
 /** One point of the mini's CPU and memory together, percent. */
 export interface MiniPoint {
