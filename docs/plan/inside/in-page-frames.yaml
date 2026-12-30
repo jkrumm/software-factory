@@ -1,0 +1,29 @@
+title: "An open page gets only the news it asked for"
+name: "A page hears what it asked for"
+kind: bug
+repo: software-factory
+prio: 20
+facts:
+  why: |-
+    On 29 December two tabs on an older build made about two thirds of the day's requests: a new frame (`beat`, every 5 s) went to every page, they could not read it, and an unreadable frame reads everything again. Any new frame does this to every open older tab.
+  what: |-
+    packages/contract/src/read.ts (CHANGE_KINDS, 576), apps/server/src/read/stream.ts (follow, encodeFrame), read/reader.ts (stream), api/read.ts (GET /stream), apps/cli/src/follow.ts (the query). Tests: apps/server/test/read/stream.test.ts and api.test.ts, apps/cli/test/follow.test.ts, tests/scenarios/read/read.test.ts, tests/scenarios/clients/replay.test.ts. One line in docs/architecture.md, Reads. Read at da89da3be4. Five source files; the rest are tests.
+  change: |-
+    1. Contract: STREAM_ASKS = beat, at-work, now. KIND_ASKED_BY, a Record over every ChangeKind: issue, session, decision, artifact, errand, signal, thread 'always'; queue, plan, place, agent 'beat'.
+    2. GET /stream takes beat=1, handed to follow with the other asks. An ask for at-work or now counts as beat too: today's Console sends those two and needs no change.
+    3. stream.ts: FRAME_ASKED_BY, a Record over every StreamEvent type but change: hello and keepalive 'always', the others their own ask. follow wraps the generator of today and yields only what mayHear(event, asks) allows by the two tables. The filter comes last: the feeds still see every change. A withheld change moves no cursor.
+    4. New event keepalive, encoded `: keepalive\n\n`: without the beat ask it takes the beat's place, and streamLag is not asked.
+    5. `factory follow` always sends beat=1, so its output stays. The scenario tests that wait for the newest cursor send it too, or a last change of a withheld kind never comes.
+  acceptance: |-
+    - stream.test.ts: follow without asks yields hello, keepalive and the seven kinds, nothing else (today: a beat first). Written out by hand, not from the tables. Each ask adds exactly its own frames; at-work alone still gets beats and all eleven kinds.
+    - A new event type or kind without an entry in its table does not compile.
+    - api.test.ts: an unknown field in the query is answered 200, so a newer page works after a rollback.
+    - A resume over withheld changes loses and doubles nothing.
+    - Live: 20 s of plain GET /v1/stream hold no `event: beat` (today at least four); with beat=1 as today.
+    - make e2e E2E_FILES="shell-live" and make check-fast pass.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A page built on 29 December between 08:00 and 15:45 UTC asks for nothing yet waits for beats: it counts the stream as silent and polls every 15 s, with a full read when a change comes after 11 s of silence. The server cannot tell it from the older ones, which read everything 12 times a minute. A reload ends it.
+  not: |-
+    Rows in-kinds and in-lag edit the same file: whichever comes later keeps the filter last.
+    What a page does with a frame it cannot read: in-page-unread. The story stream of one agent: it has its own address. streamLag: in-lag.

@@ -1,0 +1,27 @@
+title: "Frames an app cannot read refetch everything once a minute at most"
+name: "Unreadable frames are read once a minute"
+kind: bug
+repo: basalt-ui
+prio: 5
+facts:
+  why: |-
+    bindInvalidation answers every frame that does not parse, and every frame `map` throws on, with a refetch of all pushed queries. When a server adds a frame type, each open tab on an older bundle refetches everything at every such frame. In one app two tabs made about two thirds of a day's requests that way.
+  what: |-
+    packages/basalt-ui/src/data/live/bind-invalidation.ts (BindInvalidationOptions, 26; resolve, 258; onDelivered, 276; stopCurrent, 311), bind-invalidation.test.ts beside it, docs/bind-invalidation.md, agent/skills/basalt-app/references/live.md and a changie fragment. Read at fe57dbad85.
+  change: |-
+    1. New option `unreadableEveryMs?: number`, default 60_000; 0 means at every frame, as before.
+    2. An unparseable frame and a frame `map` throws on share one limiter on the given scheduler: the first notes 'all' at once; more within the time note 'all' once, when it ends. stopCurrent clears its timer.
+    3. A reset, a gap, the greeting and an 'all' that `map` returns are not limited.
+    4. The page and the reference: "An unparseable frame invalidates every pushed query, at most once a minute (`unreadableEveryMs`)."
+    5. Fragment, kind Fixed: "bindInvalidation refetches everything at most once a minute for frames it cannot read; `unreadableEveryMs: 0` brings back every frame."
+  acceptance: |-
+    - bind-invalidation.test.ts: an unparseable frame every 5 s for three minutes invalidates all pushed queries 4 times at most (today 36); the first at once; the last one is still followed by one; with unreadableEveryMs 0 every frame does.
+    - A throwing map is limited the same way. A gap in the middle still invalidates at once. After stop no timer runs.
+    - The present tests of "L2: unparseable frames and beats" stay green unchanged.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A default and not only an option: no app asks for the storm.
+    - No migration step: nothing an app wrote stops working.
+  not: |-
+    Fetching a new bundle: the app does that. The factory Console's own limit: in-page-unread; both together are harmless.

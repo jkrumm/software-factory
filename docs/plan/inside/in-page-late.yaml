@@ -1,0 +1,28 @@
+title: "A stream that was only late reads nothing again"
+name: "A late stream costs no reads"
+kind: bug
+repo: software-factory
+prio: 6
+after: [in-page-unread]
+facts:
+  why: |-
+    When the change stream was late or silent and is on time again, the page reads every pushed query, as if changes were lost. None were: the connection stayed open and the held changes come next. A host under load makes the stream late, so the reads come when they hurt most.
+  what: |-
+    apps/console/src/lib/stream-health.ts (Carried, 70; settle, 94), lib/live.ts (createLive: resumedAt, lost, onGap, 286 to 331), test/live.test.ts (the test that begins "a late stream and a silent one poll as today", 314), docs/architecture.md (Reads: "only a lost cursor or a late stream is"), apps/console/README.md. Read at da89da3be4.
+  change: |-
+    1. Carried gets kept?: () => void. settle calls it, before it tells the listeners, when a lateness ends while the raw channel is 'live'. One that ends because the connection dropped does not.
+    2. live.ts: resumedAt becomes keptAt, set by a resumed connection as today and by kept().
+    3. `lost` stays true today until the next drop, so a late spell hours after a lost cursor would read everything. When the raw channel goes live with lost set: lostAt = now, lost = false, keptAt untouched.
+    4. onGap: () => lost || now - lostAt < RESUMED_MS || now - keptAt >= RESUMED_MS. A real loss wins over a late spell right after it.
+    While the stream is late the reads poll as today; the status words stay.
+  acceptance: |-
+    - live.test.ts, the test of today changed: after lag 12 s and back to 0, `needs` is not read again (today once more) and polls every 5 minutes again. The same for 11 s of silence.
+    - New: a change held during the late spell and sent after it reads what it moves.
+    - New: a 410 still reads everything, also when the stream is late and on time again within 11 s of it; a late spell a minute after that 410 reads nothing.
+    - Unchanged and green: the restart test, the machine that slept, "a 410 cursor_gone starts over".
+    - make e2e E2E_FILES="shell-live" and make check-fast pass.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - What no change announces (a time that passed) waits for the read every 5 minutes, as on a stream that was never late.
+  not: |-
+    How late the stream gets, and its cost: in-lag. basalt-ui: its onGap already allows this.

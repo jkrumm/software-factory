@@ -1,0 +1,27 @@
+title: "A deploy that leaves the pages alone costs a phone nothing"
+name: "Same pages, same version"
+kind: chore
+repo: software-factory
+prio: 5
+after: [in-page-cache]
+facts:
+  why: |-
+    The build id is the time of the build and sits in the entry file (1.38 MB, about 400 KB over the wire). So every deploy makes a new entry, a new worker, a reload of every page and an empty snapshot, also when nothing of the Console changed. On 29 December that was 47 of 137 commits.
+  what: |-
+    apps/console/vite.config.ts (define, 77), apps/console/scripts/build-id.ts (new), apps/console/test/build-id.test.ts (new), apps/console/src/lib/build.ts (its comment). Read at da89da3be4.
+  change: |-
+    1. build-id.ts: buildId(repoRoot) returns the first 10 hex characters of a SHA-256 over the sorted relative paths and the bytes of: apps/console/src, public, index.html, vite.config.ts, package.json and tsconfig.json; packages/contract/src and package.json; .basalt/manifest.json and bun.lock of the repo. node:fs and node:crypto only. It reads files, not git: a release is an exported tree without a repository. A listed path that is missing is an error.
+    2. vite.config.ts: __BUILD_ID__ is buildId(root of the repo) in place of Date.now().
+    3. build.ts: the comment says what the id is now. It stays in the entry file: with equal sources the file is equal.
+    The id stays lower-case letters and digits, at most 12, as the request header of in-spans asks. Nothing reads a time out of it.
+  acceptance: |-
+    - build-id.test.ts on a small tree: equal twice; another after a changed byte, a renamed file or a changed bun.lock; the same after a change outside the list; an error for a missing path.
+    - Two builds in a row, the second after `touch README.md`: `shasum apps/console/dist/sw.js apps/console/dist/index.html` prints the same sums (today sw.js differs). If another file differs, it holds a stamp of its own: remove that in this change.
+    - A build after a changed word in src has another id, and update.e2e.ts passes unchanged.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The aim of under 100 KB for every deploy is not met by this: one that changes a page still costs the entry file. That needs the routes split out of it, which the plan software-factory/clear moves right now.
+    - After a rollback the id is the old one again; the worker still sees changed files and loads them.
+  not: |-
+    Splitting the entry file. What the worker stores: in-page-cache.

@@ -1,0 +1,28 @@
+title: "A page nobody touches for 30 minutes loads the new version"
+name: "An untouched page updates itself"
+kind: feature
+repo: software-factory
+prio: 8
+after: [in-page-drafts]
+facts:
+  why: |-
+    A new version is loaded when he navigates or the tab is hidden. A visible tab nobody touches never does: on 29 December one ran the morning's build for over 15 hours, and three fixes of that day never reached it.
+  what: |-
+    apps/console/src/lib: policy.ts (ReloadMoment, reloadNow, 72 to 82), update.ts (hasDraft, startUpdates; the comments that say a quiet tab is no moment). Tests: test/update.test.ts, tests/e2e/update.e2e.ts. Read at da89da3be4.
+  change: |-
+    1. policy.ts: the pure untouchedReload({ waiting, visible, online, idleMs, sinceTickMs, words, layer }): true when waiting, visible and online, idleMs at least 30 min, sinceTickMs at most 2 min, no words, no layer. The other moments keep their rules.
+    2. update.ts keeps lastInputAt: set at load, on pointerdown, keydown, input, wheel, touchstart, when the page becomes visible, and on a pointermove whose screenX or screenY changed (a browser sends one when the page moves under a still mouse). Not on scroll.
+    3. The 60 s interval that calls checkForUpdate asks untouchedReload first, then reloadPage(), which keeps address and scroll place. A tick over 2 min late means the device slept: set lastInputAt to now, so a phone taken in the hand never reloads in his face.
+    4. words: hasDraft(), or a text input or editable element with text. An empty field with the focus does not hold it. layer: a visible dialog[open], or role dialog, alertdialog, menu or listbox.
+    5. online: navigator.onLine and getFailingSince() (lib/restart.ts) is null.
+  acceptance: |-
+    - update.test.ts: 29 min no, 30 min yes; each of words, layer, offline, hidden, nothing waiting and a tick 3 min late: no.
+    - update.e2e.ts: a swapped build, no input, the clock moved in steps of one minute: after 31 minutes data-build is the new one at the same address and scroll place (today: never). With text in a chat's box, or a dialog open, it stays.
+    - make e2e E2E_FILES="update" and make check-fast pass.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - This reverses "a quiet tab is no moment"; taking out the one call brings it back.
+    - A tab left with a panel open stays behind until he closes it.
+    - Voice needs no rule: it is recorded in another app while the page is hidden, and dictation types into a field, which is input.
+  not: |-
+    Tabs built before this row: in-page-frames calms them. Words in a closed comment: in-page-drafts.

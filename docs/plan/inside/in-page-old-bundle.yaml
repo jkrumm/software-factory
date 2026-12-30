@@ -1,0 +1,26 @@
+title: "One command tries yesterday's page against today's server"
+name: "Yesterday's page meets today's server"
+kind: feature
+repo: software-factory
+prio: 6
+after: [in-page-frames]
+facts:
+  why: |-
+    A page stays open while the server moves on, many times a day. On 29 December a new frame made pages of the day before ask ten times as often, and no check saw it: each browser test runs the page and the server of one commit.
+  what: |-
+    tests/e2e/old-bundle.ts (new), tests/e2e/build-swap.ts (serveBuild, 26), Makefile (a target beside e2e-clock and its help line). Read at da89da3be4.
+  change: |-
+    1. serveBuild takes an optional last argument, the build to copy; default DIST.
+    2. old-bundle.ts is a script like words.ts, no *.e2e.ts, so no shard picks it up. It takes the folder of an old build, boots one seeded world and opens the old and the present build's Overview, each in a context of its own with PROXIED.
+    3. When both are quiet it counts the reads of /v1/ without the stream, each read of a batch as one: 60 s with nothing filed, then 60 s with one Errand at the start and one after 30 s (askHands of seed.ts).
+    4. It prints both minutes of both pages by address and exits 1 when the old page made more than 60 reads in either, shows the error page, or lacks the two Errands in its count at the end.
+    5. `make old-bundle [BASE=<commit>]`, by default the newest commit at least 24 hours old: git archive of BASE into a temporary folder, bun install --frozen-lockfile and the Console build there, the present Console and marks bar as `shot` builds them, the script, the folder removed.
+  acceptance: |-
+    - `make old-bundle BASE=450d151378^`, a page that knows no beat, against this branch exits 0. With mayHear made to answer true for every frame, by hand and not committed, it exits 1 (12 full reads a minute) and prints the reads that repeat. Both outputs stand in the pull request.
+    - Without BASE it passes on master; its run time stands in the pull request.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A fixed limit: a page of that age reads about ten lists for each change and polls once a minute, so about 35 reads in the busy minute; a storm makes over 120. A slow runner only lowers the counts.
+  not: |-
+    The run every night: in-page-old-bundle-night. Older pages than BASE. Other pages than the Overview. The new page against an older server: the test for unknown query fields in in-page-frames.

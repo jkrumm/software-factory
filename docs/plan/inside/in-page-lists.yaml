@@ -1,0 +1,28 @@
+title: "What waits for him is on every page within 10 seconds"
+name: "Yours is at most 10 seconds old"
+kind: feature
+repo: software-factory
+prio: 3
+after: [in-kinds, in-yours, in-page-queue]
+facts:
+  why: |-
+    The counts come on the stream within 3 seconds, the lists `needs` and `yours` at most once a minute. So on a busy factory a count can lead its list by a minute. The minute was set when each list was a request of its own and any change read it; since then due reads share one request, and in-kinds lets only seven kinds and the team move them.
+  what: |-
+    apps/console/src/lib/policy.ts (PACE_MS and its comment), apps/console/test/live.test.ts (368), apps/console/README.md ("are paced per root"), docs/architecture.md (Reads). Read at da89da3be4.
+  change: |-
+    1. PACE_MS: needs and yours get DUE_SPACING_MS (10 s) in place of LIST_MS. Move DUE_SPACING_MS above PACE_MS.
+    2. Every other pace stays. The list of chats needs nothing: a chat's own word already reads it after 5 s in the batch.
+    3. The comment says why: a request leaves at most every 10 s however many reads are due, so a list with this gap adds none.
+    4. The two documents say 10 seconds for needs and yours, a minute for the other lists.
+  acceptance: |-
+    - live.test.ts: a change every second for two minutes reads `needs` 11 to 13 times (today 2 to 3), never two within 10 s; the same test with `settled` keeps the minute.
+    - With needs, yours, settled and queue on screen and a change every second, at most 6 requests leave in any minute.
+    - In the browser, a busy hour: the Overview open and idle for 150 s sends under 20 requests besides the stream.
+    - A day after, spans GET /v1/needs with caller console: the sum of the time of those with factory.answer = computed, for each hour a page was open, is no higher than the day before this change. If it is, set LIST_MS again.
+    - make e2e E2E_FILES="overview needs-you yours" and make check-fast pass.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - No lists on the stream. The figure that decides: on 29 December the kinds that move these lists fell into at most 111 of the 360 ten-second windows of an hour, 1.9 a minute. Reading at 10 s gives lists under 10 s old at no new request in the batch; three feeds with rows and versions would save under two requests a minute.
+    - in-kinds first, or an agent's every step would compute both lists.
+  not: |-
+    The feeds for at-work and the counts stay. What the lists cost to compute: in-yours and Issue 12955.

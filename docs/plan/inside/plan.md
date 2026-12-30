@@ -19,12 +19,14 @@ decided:
     words: "really also check the ci and the throughput problems what's really inefficient what takes really really long how can we really improve on that"
 chunks:
   Reads: [figures, filed, lag, kinds, limit, spans, yours]
+  The open page: [page]
   Reaction: [kick, side, prune]
   Watching itself: [alert, route, upkeep, quiet, browser]
   CI and the merge line: [ci, first, ui]
   Agents at work: [lead, aim, note, agent, errand, referral, folded]
-  Machines: [slot, arm, host, e2e, since, cost, merge, plan]
+  Machines: [slot, arm, host, e2e, since, cost, merge]
   Commands: [cli, read, bar]
+  Plans and standing agents: [plan, landed, look, order, team, bumps, judge, class, use, retro]
   Chat as captain: [packet, held, news, rhythm, charter, offer]
 ---
 

@@ -1,0 +1,24 @@
+title: "A pushed answer a page cannot read costs one read a minute"
+name: "Unreadable pushes are read once a minute"
+kind: bug
+repo: software-factory
+prio: 3
+after: [in-page-unread]
+facts:
+  why: |-
+    The stream carries the agents at work and the counts: once whole, then what moved. When the shape of a part changes, an older page cannot read it, drops what it holds, and from then on reads the whole answer at every further part: up to twice a second for the agents.
+  what: |-
+    apps/console/src/lib/at-work-push.ts (atWorkTaker, 47), now-push.ts (nowTaker, 20), test/at-work-push.test.ts, test/live.test.ts. Read at da89da3be4.
+  change: |-
+    1. Both takers take a clock as an optional second argument and make one atMost (lib/at-most.ts, 60 s) around the invalidation of their root.
+    2. Where nothing is held after a frame, they call it in place of invalidateQueries. The first such frame still reads at once.
+    3. A whole answer is written into the cache at once, as today, whatever the timer says.
+  acceptance: |-
+    - at-work-push.test.ts: 100 parts within a minute with nothing held read at-work at most twice (today 100); a whole answer in between is on screen at once.
+    - live.test.ts: the same for the counts.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Such a page may show the agents up to a minute old until it loads the new version.
+  not: |-
+    A frame that is a change: in-page-unread.

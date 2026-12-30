@@ -1,0 +1,27 @@
+title: "A shipped picture is downloaded once, not at every visit"
+name: "Pictures are kept by the browser"
+kind: bug
+repo: software-factory
+prio: 7
+facts:
+  why: |-
+    The Overview loads 692 to 837 KB of pictures at every visit, a chat 1.4 MB. The answer says no-cache and carries no ETag, so the browser has nothing to compare and gets each picture whole: 2,553 times on 29 December.
+  what: |-
+    apps/server/src/api/ship-picture.ts (18 to 41) and the tests under "the picture a ship carries" in apps/server/test/quality/quality-write.test.ts (2438). Read at da89da3be4.
+  change: |-
+    1. After the checks of today (unknown Issue, work repo, no picture), make the tag: the first 32 hex characters of the SHA-256 of the bytes, in double quotes.
+    2. If the request's if-none-match names it, answer 304 without a body, with etag and the same cache-control. Compare each part of the list split at commas, trimmed, a leading W/ dropped; `*` counts as named.
+    3. Else answer as today, with etag added.
+    4. cache-control stays `private, no-cache`: the address answers the newest ship's picture, so the browser asks every time.
+    Nothing changes in the Console: images and fetchShipPicture use the browser's cache, which turns a 304 into the kept picture. The Console listener passes the header and a 304 through.
+  acceptance: |-
+    - Tests: a 200 has an etag (today none); the same request with if-none-match is 304 with an empty body; `W/"..."` and a list with it are 304 too; after a second ship with another picture the old tag gets 200 and the new bytes.
+    - The read token with the right tag still gets 404 for a work repo's Issue.
+    - A test through consoleHandler: a 304 keeps its status and etag.
+    - Live: `curl -s -o /dev/null -w '%{http_code} %{size_download}'` with the tag prints `304 0` (today 200 and the full size). A second visit of the Overview moves under 5 KB for its pictures.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - From the bytes, not from the stored file name: one file changes, and hashing 2 MB takes a few milliseconds.
+  not: |-
+    Smaller pictures. The pictures of a chat's messages: their address holds their hash.

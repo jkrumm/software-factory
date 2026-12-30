@@ -1,0 +1,26 @@
+title: "An idle Overview no longer reads the queue 18 times a minute"
+name: "The queue is read once a minute"
+kind: bug
+repo: software-factory
+prio: 12
+facts:
+  why: |-
+    `queue` is the one read of the Overview with no pace, so every change reads it at once. In 150 idle seconds it was 46 of 60 requests, 139 KB of JSON each. The Overview needs it only for the marks of queued changes on the belt.
+  what: |-
+    apps/console/src/lib/policy.ts (PACE_MS, 21; BY_ROOT stays), lib/live.ts (exports only), apps/console/test/policy.test.ts and live.test.ts, apps/console/README.md (the sentences "at most every 4 seconds" and "are paced per root"). Read at 799f65e84a.
+  change: |-
+    1. PACE_MS gets `queue: LIST_MS`. DUE in live.ts takes its lanes from there: read at once after a quiet spell, then at most once a minute, in the batch. "Build it next" and its Undo invalidate the query themselves, as today.
+    2. policy.ts exports UNPACED, the set of roots read at once on purpose, each group with one comment line why (details of one thing, pages with one reader, the slow tier). Fill it with every root of STREAM_ROOTS that is in none of DUE_ROOTS, PACED, 'at-work'. live.ts exports DUE_ROOTS and the roots of PACED for the test.
+    3. README, first sentence: the stream carries the counts of the last day; another window is read at most every 4 seconds. Second: a root with no pace must stand in UNPACED.
+  acceptance: |-
+    - policy.test.ts: every root of STREAM_ROOTS is in exactly one of DUE_ROOTS, PACED, UNPACED or is 'at-work'. The test names the root that is in none. Red for `queue` before step 1.
+    - live.test.ts: a change every second for two minutes reads `queue` 2 to 3 times (today about 100).
+    - make e2e E2E_FILES="queue overview" passes: a row says "next" at once after the press.
+    - In the browser: the Overview open and idle for 150 s sends under 20 requests besides the stream (today 60).
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A mark on the belt, and another person's change on the queue's own page, may be up to a minute late.
+    - 60 s as for the other lists.
+  not: |-
+    Which changes move the queue: in-kinds. The pace of needs and yours: in-page-lists.

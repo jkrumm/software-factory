@@ -1,0 +1,24 @@
+title: "A page never reloads over words he left in a closed comment"
+name: "Unsent words hold a reload"
+kind: bug
+repo: software-factory
+prio: 8
+facts:
+  why: |-
+    Before a page reloads for a new version it looks for text in the text fields on screen. The words of a document's comments live in a store of the page: when their panel is closed no field shows them, and a reload loses them. Today that can happen when the tab is hidden or he navigates.
+  what: |-
+    apps/console/src/lib/drafts.ts, components/artifact-view.tsx (takeUp and letGo, 125 to 135; ArtifactViewOf), lib/update.ts (hasDraft, 98), test/drafts.test.ts (new). Read at da89da3be4.
+  change: |-
+    1. Drafts gets words(): true when a value under general, verdict-note: or edit: is not blank. The other keys hold what is open or chosen, no words.
+    2. drafts.ts holds a module set of the stores in use: hold(store), release(store), wordsHeld().
+    3. The reader holds its store while it is mounted (an effect that releases it). A document beside a chat stays held as long as inHand has it; letGo releases them all.
+    4. hasDraft in update.ts is also true when wordsHeld() is.
+  acceptance: |-
+    - drafts.test.ts: a store with a comment holds, one with only opened: or verdict-choice: does not; a released one does not; blank text does not.
+    - make e2e E2E_FILES="update artifact" passes with a new case: a comment half written, its panel closed, a new build waiting, the tab hidden: data-build stays the old one and the words are there when the panel opens again (today they are gone).
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Found while checking the row in-page-reload, which would have made the loss more frequent.
+  not: |-
+    The message box of a chat: its draft is stored on the device and survives a reload.

@@ -1,0 +1,28 @@
+title: "The installed app stores half as much"
+name: "The app stores no code grammars"
+kind: chore
+repo: software-factory
+prio: 5
+facts:
+  why: |-
+    The service worker stores all 523 built files, 18 MB, on every device. 319 of them, 9.7 MB, are grammars and colour themes for code blocks; most of them no document ever uses.
+  what: |-
+    apps/console/vite.config.ts (rolldownOptions.output, 51; workbox, 116) and apps/console/scripts/chunk-budget.ts. Read at da89da3be4.
+  change: |-
+    1. output.chunkFileNames becomes a function: a chunk whose facadeModuleId matches /@shikijs[\\/](langs|themes)[\\/]/ is named assets/code/[name]-[hash].js, any other assets/[name]-[hash].js as today.
+    2. workbox.globIgnores gets 'assets/code/**'.
+    3. No runtimeCaching: the listener already serves /assets/ as immutable for a year, so the browser keeps a grammar after its first use.
+    4. chunk-budget.ts, which runs after every build, also fails when assets/code holds fewer than 200 files (the rule in step 1 no longer matches), when dist/sw.js names assets/code/, or when the stored files (dist without frame/ and assets/code/) pass 10 MB. Each failure says which and what to do.
+    The highlighter's core and its engines stay stored.
+  acceptance: |-
+    - After `bun run --cwd apps/console build`: `grep -o 'url:"' apps/console/dist/sw.js | wc -l` prints about 204 (today 523); the stored files are under 9 MB (today 18).
+    - chunk-budget.ts exits 1 with the globIgnores entry taken out.
+    - A browser test: a document with a TypeScript block shows it coloured, and one whose grammar request is aborted shows the plain block and no error page.
+    - make e2e E2E_FILES="boot update artifact" and make check-fast pass.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - With no network a code block is plain unless its grammar was used before.
+    - All languages stay: agents write documents in any of them, so basalt-ui's codeLanguages list is not used.
+    - When a deploy changes a grammar's file, a page still open on the build before shows such a block plain until it reloads.
+  not: |-
+    How often a device must load anything at all: in-page-build. The size of the entry file.

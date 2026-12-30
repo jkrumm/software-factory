@@ -1,0 +1,26 @@
+title: "Chats and documents he left leave the page's memory after an hour"
+name: "Old details leave memory"
+kind: chore
+repo: software-factory
+prio: 4
+facts:
+  why: |-
+    The page keeps every answer for 7 days, because the stored snapshot needs its queries that long. Chats, Issues, documents and pictures (kept as text, a third larger than the file) are not in the snapshot and stay all the same, so a tab open for days only grows. Read from the code; a day's growth was not measured.
+  what: |-
+    apps/console/src/lib/details.ts (new), queries/client.ts (17 to 32), main.tsx (SNAPSHOT_EXCLUDED, 79 to 106), apps/console/test/details.test.ts (new). Read at da89da3be4.
+  change: |-
+    1. details.ts: DETAIL_ROOTS, the nine names of SNAPSHOT_EXCLUDED moved here; DETAIL_KEEP_MS, one hour; isDetail(key): a root of the list, or key[1] === 'older'; keepDetailsShort(client), which calls client.setQueryDefaults([root], { gcTime: DETAIL_KEEP_MS }) for each root and for ['artifact-list', 'older'].
+    2. client.ts calls it right after queryClient is made, before any query exists: a query keeps the longest time it was ever given.
+    3. main.tsx: shouldDehydrateQuery uses !isDetail(query.queryKey) in place of its two conditions; the set there goes.
+    The default of 7 days stays for what the snapshot stores, and a query's own gcTime wins. The hour starts when nothing on screen uses the answer: an open chat never loses its messages.
+  acceptance: |-
+    - details.test.ts with createQueryClient: a query ['thread', 1] made by setQueryData and one by a read have gcTime 3,600,000 (today 604,800,000 through the default); ['needs'] keeps the default; ['artifact-list', 'older', 'x'] has the hour and ['artifact-list'] the default.
+    - isDetail answers as today's two conditions for one key of every root of STREAM_ROOTS.
+    - make e2e E2E_FILES="talk artifact" passes: a chat opened again shows its messages and place.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - One hour: going back and forth between chats stays instant. After it a chat loads its newest page again and its older ones when he scrolls up.
+    - Drafts are not touched: they are not in these answers.
+  not: |-
+    The size of the snapshot itself. Answers of the lists.

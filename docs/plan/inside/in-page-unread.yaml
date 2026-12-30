@@ -1,0 +1,25 @@
+title: "News a page cannot read no longer makes it read everything"
+name: "Unreadable news asks for the new version"
+kind: bug
+repo: software-factory
+prio: 9
+after: [in-page-frames]
+facts:
+  why: |-
+    A frame that does not parse reads every pushed query, each time: 12 full reads a minute for a frame every 5 s. The page is then older than the server and should fetch the new version.
+  what: |-
+    apps/console/src/lib: at-most.ts (new), stream-health.ts (watched, 87), live.ts (LiveHooks, createLive); src/main.tsx (the createLive call). Tests: test/at-most.test.ts (new), test/live.test.ts. Read at da89da3be4.
+  change: |-
+    1. at-most.ts: atMost(run, ms, clock) runs the first call at once; calls within ms of a run make one more run at the end of that time. stop() clears the timer.
+    2. watched: each frame that is not ok, the greeting 'hello' left out, calls the new carried.unread(). A beat does nothing more; a frame with a taker goes to it as today; any other goes on to the binding, which reads everything, through atMost with 60 s.
+    3. LiveHooks gets unread; main.tsx passes checkForUpdate, which asks at most every 30 s. Stopping the stream clears the timer.
+  acceptance: |-
+    - live.test.ts: an unreadable frame every 5 s for three minutes reads `needs` at most 4 times (today 36) and calls unread each time. A single one reads at once. The last one inside a minute is still followed by a read at its end.
+    - The greeting, whose data is no change, calls nothing.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A change in a frame the page cannot read may show up to a minute late.
+    - A reload is never forced here: the page loads the new version at its usual moments.
+  not: |-
+    A pushed answer it cannot read: in-page-unread-push. The same default in the library: in-page-unread-ui. The reload of an untouched tab: in-page-reload.

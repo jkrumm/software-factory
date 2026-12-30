@@ -1,0 +1,24 @@
+title: "Every night yesterday's page is tried against today's server"
+name: "The old page is tried every night"
+kind: chore
+repo: software-factory
+prio: 4
+after: [in-page-old-bundle]
+facts:
+  why: |-
+    `make old-bundle` finds a server change that makes the pages already open ask in a storm, as on 29 December. Nobody runs a command by hand every day.
+  what: |-
+    .github/workflows/e2e-clock.yml and one line in docs/ci-patterns.md beside the one on e2e-clock (81). Read at da89da3be4.
+  change: |-
+    1. A second job old-bundle beside e2e-clock: ubuntu-latest, timeout 20 minutes, checkout with fetch-depth 0, the setup action with playwright 'true', then `make old-bundle`.
+    2. report needs both jobs. The title and the text of the issue it opens name the job that failed and its make command.
+    3. The head comment of the file and docs/ci-patterns.md say what the job is for.
+  acceptance: |-
+    - A run started by hand (workflow_dispatch) on the branch is green in both jobs, old-bundle in under 15 minutes, and is linked in the pull request.
+    - report runs when only old-bundle fails, and its title names it: its `if` still is `failure()` on master alone, and the script that builds the title is run by hand once for each job; both outputs stand in the pull request. No test issue is opened.
+    - A pull request's CI has no new job; make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Once a night on a hosted runner of a public repo, not for each pull request: it needs a second install and build, and there the test of in-page-frames already refuses a frame nobody asked for.
+  not: |-
+    The script and its limits: in-page-old-bundle. ci.yml.
