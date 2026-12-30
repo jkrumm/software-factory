@@ -538,7 +538,7 @@ The agent behind a chat is its own API caller, `thread`, whose token is `<number
 - `hang`: a message open, the agent not at its prompt and no sign for 20 minutes (interrupt, close); or three lines typed without an answer.
 - `crash`: the terminal is gone, or an API error that three `continue`, each after 60 seconds, did not heal.
 - `asked`: the chat went off (its product left the list), or ended. One that closed its own chat may finish its turn for 2 minutes.
-- `fresh`: only looks of a rhythm of an hour or more wait, stored after the agent started, and it rests at its prompt; while its turn or background work runs the look is held, never typed into it.
+- `fresh`: only looks of a rhythm wait, stored after the agent started, and it rests at its prompt; while its turn or background work runs the look is held, never typed into it. A look with a message of his in the 30 minutes before it is no such look: it goes into the running session, so the agent he talks with is not replaced under the talk.
 
 **What wakes it on its own** (`app/thread-wakes.ts`, in the `threads` loop before the runner). Each is a message of the author `factory`, stored with what was seen or looked at, so a restart stores none twice. The Console never draws one as a bubble: the page read adds its sentence (`told`, `domains/threads/told.ts`, one for each kind, the joined chat's note included) and it stands as a line with the whole text folded under it; a new kind gets its sentence there.
 
