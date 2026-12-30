@@ -619,6 +619,32 @@ test('the counts the stream carries are written over, and an absence keeps its o
   expect(data('since')).toEqual({ at: '3', head: { kind: 'broken', title: 'broke' }, undertakings: 'away' })
 })
 
+test('counts parts it cannot read ask for the read at most once a minute, and a whole answer is on screen at once', async () => {
+  const clock = fakeClock()
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const now = watched(client, 'now')
+  await until(() => now.fetches === 1 && client.isFetching() === 0)
+  const take = nowTaker(client, clock.scheduler)
+  const parts = async () => {
+    for (let part = 0; part < 50; part += 1) {
+      await take(undefined)
+      await Bun.sleep(0)
+      clock.advance(500)
+    }
+  }
+
+  await parts()
+  const whole = { at: '2', head: null, undertakings: 'whole' }
+  client.setQueryData(['now', '24h', '', '', ''], whole)
+  await take({ now: { ...whole, at: '3' } as never })
+  expect(client.getQueryData<object>(['now', '24h', '', '', ''])).toEqual({ ...whole, at: '3' })
+  await parts()
+  expect(now.fetches).toBe(2)
+  clock.advance(10_000)
+  await until(() => now.fetches === 3)
+})
+
 test('one read cancelled leaves the rest of its batch to be answered', async () => {
   let aborted = false
   let answer = (_response: Response) => {}

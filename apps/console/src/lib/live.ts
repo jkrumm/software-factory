@@ -4,6 +4,7 @@ import type { Channel, Scheduler } from 'basalt-ui'
 import { bindInvalidation, createChannel, type Freshness, type Transport } from 'basalt-ui/data'
 import { z } from 'zod'
 import { ApiError } from './api.ts'
+import { REAL_CLOCK } from './at-most.ts'
 import { atWorkTaker } from './at-work-push.ts'
 import { batched } from './batch.ts'
 import { carried as carriedNow, nowTaker } from './now-push.ts'
@@ -143,12 +144,6 @@ const DUE: readonly Lane[] = [
 
 /** The roots `DUE` reads: the binding reads none of them at once. */
 export const DUE_ROOTS: ReadonlySet<string> = new Set(DUE.map((lane) => lane.root))
-
-const REAL_CLOCK: Scheduler = {
-  set: (run, ms) => setTimeout(run, ms),
-  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  now: () => Date.now(),
-}
 
 /**
  * Reads a costly view again after a change at its own pace, never sooner than `gap` after its last read. A read already on
@@ -299,8 +294,8 @@ export function createLive(
   let lostAt = -Infinity
   let seen = false
   // beats are kept from the binding, so what reaches it is a change or nothing it can parse
-  const takeWork = atWorkTaker(client)
-  const takeNow = nowTaker(client)
+  const takeWork = atWorkTaker(client, clock)
+  const takeNow = nowTaker(client, clock)
   const changes = watched(channel, clock, {
     take: {
       'at-work': (data) => void takeWork(data as AtWorkPush | undefined),
