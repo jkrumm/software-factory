@@ -269,7 +269,7 @@ async function refusedBy(response: Response, path: string): Promise<ApiError> {
 
 /**
  * A poll of a screen the server keeps a finished answer for (`x-factory-poll`); a CLI read is never served one.
- * `x-factory-since` names the newest change the stream told of: a kept answer from before it would hide it. `now`,
+ * `x-factory-since` names the newest change the stream told of: a kept answer from before it would hide it, bar the figures over days (kpis, seats, agents, capacity loop, friction), which follow a person's write alone. `now`,
  * `at-work` and `look-at` send it alone (`sinceHeaders`): the server keeps their answers for the Console without being asked.
  */
 const sinceHeaders = (): Record<string, string> => ({
