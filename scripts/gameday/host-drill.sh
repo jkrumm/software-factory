@@ -45,8 +45,9 @@ fi
 # The server's own settings, as it reads them at launch: the host list and, where set, the data directory.
 source "$ROOT/scripts/env-file.sh"
 load_env_file "${FACTORY_ENV_FILE:-$HOME/.config/factory/env}" || exit 2
-DATA_DIR=${FACTORY_DATA_DIR:-$DATA_DIR}
-ENTRY=$(jq -ce --arg host "$HOST" '[.[] | select(.name == $host and .leads != null)][0] // empty' <<<"${FACTORY_STEP_HOSTS:-[]}") ||
+# the server's rule (factoryDataDir): it reads no FACTORY_ROOT
+DATA_DIR=${FACTORY_DATA_DIR:-$HOME/.software-factory/data}
+ENTRY=$(jq -ce --arg host "$HOST" '[.[] | select(.name == $host and .leads != null)][0] // empty' <<<"${FACTORY_STEP_HOSTS:-[]}") && [[ -n $ENTRY ]] ||
   { echo "host-drill: no step host $HOST that takes leads in FACTORY_STEP_HOSTS" >&2; exit 2; }
 TARGET=$(jq -r '.target' <<<"$ENTRY")
 DOCKER_ENDPOINT=$(jq -r '.docker // empty' <<<"$ENTRY")

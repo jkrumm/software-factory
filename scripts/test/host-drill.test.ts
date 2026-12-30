@@ -77,7 +77,6 @@ async function drillHome(others: string[] = []): Promise<Record<string, string>>
     FACTORY_STEP_HOSTS: JSON.stringify(hosts),
     FACTORY_ROOT: join(home, 'factory'),
     FACTORY_ENV_FILE: join(home, 'no-env-file'),
-    FACTORY_DATA_DIR: join(home, 'data'),
     GAMEDAY_EVIDENCE: join(home, 'evidence'),
     GAMEDAY_REMOTES: join(home, 'remotes'),
     GAMEDAY_SOURCE_ROOT: join(home, 'src'),
@@ -106,6 +105,12 @@ test('DRY_RUN=1 prints the three cases and calls no ssh, docker, hc or factory',
   expect(await called()).toBe('')
 })
 
+test('a HOST that takes no leads is refused by name', async () => {
+  const { err, code } = await drill({ ...(await drillHome()), HOST: 'other' })
+  expect(code).toBe(2)
+  expect(err).toContain('no step host other that takes leads')
+})
+
 test('HOST=mini is refused, dry or not', async () => {
   const env = await drillHome()
   for (const DRY_RUN of ['', '1']) expect((await drill({ ...env, HOST: 'mini', DRY_RUN })).code).not.toBe(0)
@@ -116,7 +121,7 @@ test("a host that runs a lead not the drill's is left alone: no link cut, every 
   const { lines, code } = await drill(await drillHome(['issue_1']))
   expect(code).toBe(0)
   for (const [at, name] of CASES.entries()) expect(lines[at]).toStartWith(`SKIPPED ${name}: box runs a lead`)
-  expect(existsSync(join(home, 'data'))).toBe(false)
+  expect(existsSync(join(home, '.software-factory'))).toBe(false)
   expect(await called()).not.toMatch(/^(ssh|docker|hc|factory issue) /m)
 })
 
@@ -125,6 +130,6 @@ test('the three cases run green on a host that breaks as told, and leave no cut 
   expect({ lines, err }).toMatchObject({ lines: CASES.map((name) => expect.stringContaining(`GREEN ${name}: `)) })
   expect(lines.filter((line) => line.startsWith('GREEN '))).toHaveLength(3)
   expect(code).toBe(0)
-  expect(await readdir(join(home, 'data', 'drill'))).toEqual([])
+  expect(await readdir(join(home, '.software-factory', 'data', 'drill'))).toEqual([])
   expect(await called()).toContain('docker rm -f factory-lead-9003-1')
 }, 120_000)

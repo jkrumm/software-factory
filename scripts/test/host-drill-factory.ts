@@ -22,7 +22,7 @@ interface Issue {
 const file = at('issue.json')
 const read = (): Issue | null => (existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Issue) : null)
 const write = (issue: Issue) => writeFileSync(file, JSON.stringify(issue))
-const cut = () => existsSync(at('data/drill/cut-box'))
+const cut = () => existsSync(at('.software-factory/data/drill/cut-box'))
 const repo = at('src/factory-gameday')
 
 function git(args: string[], input?: string): string {
@@ -71,7 +71,7 @@ if (noun === 'read') {
   // the long cut is the one the card is read under; the short one ends with no look at it
   if (cut()) issue.moved = issue.wasCut = true
   const long = issue.number === 9002
-  const restored = issue.number === 9001 && !cut() && existsSync(at('data/drill'))
+  const restored = issue.number === 9001 && !cut() && existsSync(at('.software-factory/data/drill'))
   if (!issue.closed && ((long && issue.wasCut) || restored || existsSync(at('killed')))) {
     // the first look finds the lead at work, before any break
     if (existsSync(at(`seen-${issue.number}`))) close(issue)
