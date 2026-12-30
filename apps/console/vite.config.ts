@@ -6,6 +6,7 @@ import { basalt } from 'basalt-ui/vite'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { buildId } from './scripts/build-id.ts'
 
 const tokensCss = readFileSync(new URL('./src/styles/tokens.css', import.meta.url), 'utf8')
 
@@ -86,7 +87,7 @@ export default defineConfig({
       },
     },
   },
-  define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) },
+  define: { __BUILD_ID__: JSON.stringify(buildId(fileURLToPath(new URL('../..', import.meta.url)))) },
   plugins: [
     tanstackRouter({
       target: 'react',
