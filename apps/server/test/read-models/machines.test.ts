@@ -60,6 +60,7 @@ const host = (over: Partial<StepHostReading>): StepHostReading => ({
   kind: 'server',
   answer: answer(ago(0)),
   memoryPressureLine: 5,
+  leads: null,
   ...over,
 })
 

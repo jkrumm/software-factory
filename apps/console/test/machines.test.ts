@@ -11,6 +11,7 @@ const use = (...machines: MachineUse[]) => ({ hours: 168, machines }) as Machine
 
 const machine = (patch: Partial<MachineEntry>): MachineEntry => ({
   name: 'vps',
+  leads: null,
   role: 'step-host',
   state: 'available',
   reason: null,

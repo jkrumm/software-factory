@@ -8,6 +8,7 @@ const HOUR = 3_600_000
 
 const entry = (name: string, patch: Partial<MachineEntry>): MachineEntry => ({
   name,
+  leads: null,
   role: 'step-host',
   state: 'available',
   reason: null,

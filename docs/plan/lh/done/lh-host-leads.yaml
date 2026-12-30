@@ -1,4 +1,6 @@
 title: "A step host entry can say it takes leads, and an attempt records its host"
+issue: 10336
+outcome: done
 facts:
   why: |-
     Every later lead-host row needs to know which machine takes leads and where an attempt runs; today neither is stored.

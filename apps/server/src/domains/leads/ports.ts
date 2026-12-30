@@ -562,6 +562,8 @@ export interface LeadAttempt {
   account: string | null
   /** the account a start that is not yet known to run left; null: none */
   movedFrom: string | null
+  /** the lead host the attempt runs on, by its name; null: the mini */
+  host: string | null
   repoPath: string | null
   worktreePath: string | null
   baseSha: string | null

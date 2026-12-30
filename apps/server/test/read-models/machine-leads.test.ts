@@ -1,0 +1,93 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { MachinesModel } from '@software-factory/contract'
+import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
+import type { SQL } from 'bun'
+import { postgresLeadStore } from '../../src/adapters/leads/store.ts'
+import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
+import type { HostLeads } from '../../src/kernel/step-hosts.ts'
+import { readMachines, redactMachines, type StepHostReading } from '../../src/read/machines.ts'
+
+let db: TestCluster
+let sql: SQL
+const NOW = new Date('2026-12-30T12:00:00Z')
+
+beforeAll(async () => {
+  db = await startTestCluster()
+  sql = db.sql
+  await migrate(sql, await loadMigrations())
+})
+afterAll(() => db.stop())
+beforeEach(async () => {
+  await sql`DELETE FROM factory.lead_attempts`
+})
+
+const attempt = (issue: string, host: string | null, gone: Date | null) => sql`
+  INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, host, gone_at)
+  VALUES (${issue}, 1, ${`factory/${issue}`}, ${NOW}, ${host}, ${gone})`
+
+const leads: HostLeads = {
+  atMost: 2,
+  projects: ['open-app', 'closed-app'],
+  accounts: ['iu'],
+  seats: null,
+  silenceMinutes: 20,
+}
+
+const host = (name: string, takes: HostLeads | null): StepHostReading => ({
+  name,
+  kind: 'server',
+  answer: null,
+  memoryPressureLine: 5,
+  leads: takes,
+})
+
+const read = () =>
+  readMachines(sql, {
+    now: NOW,
+    mini: { load: 1, loadCeiling: 12, slots: 3 },
+    hosts: [host('vps', leads), host('plain', null)],
+  })
+
+let filed = 0
+async function issue(): Promise<string> {
+  const id = `issue_${++filed}`
+  await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, 'open-app', 'working', 1)`
+  return id
+}
+
+test('a live attempt on a host is listed there; a gone one and one of a closed Issue are not', async () => {
+  const live = await issue()
+  await attempt(live, 'vps', null)
+  await attempt(await issue(), 'vps', NOW)
+  await attempt(await issue(), null, null)
+  // a lead that finished normally: its Issue closes and nothing sets gone_at
+  const closed = await issue()
+  await attempt(closed, 'vps', null)
+  await sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = ${closed}`
+  const model = MachinesModel.parse(await read())
+  expect(model.machines.map((m) => [m.name, m.leads?.issues ?? null])).toEqual([
+    ['mini', null],
+    ['vps', [live]],
+    ['plain', null],
+  ])
+  expect(model.machines[1]?.leads).toEqual({
+    ...leads,
+    projects: [...leads.projects],
+    accounts: ['iu'],
+    seats: null,
+    issues: [live],
+  })
+  const stored = await sql.begin((tx) => postgresLeadStore(tx).attempt(live as never, 1))
+  expect(stored?.host).toBe('vps')
+})
+
+test('the column never holds the word mini', async () => {
+  const id = await issue()
+  await expect((async () => await attempt(id, 'mini', null))()).rejects.toThrow()
+})
+
+test('anyone but the owner reads no account id and no closed project name', async () => {
+  const redacted = MachinesModel.parse(redactMachines(await read(), [{ name: 'open-app', repo: 'open-app' }]))
+  expect(redacted.machines[1]?.leads).toMatchObject({ projects: ['open-app'], accounts: null })
+  expect(JSON.stringify(redacted)).not.toContain('closed-app')
+})

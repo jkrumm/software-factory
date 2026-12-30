@@ -458,7 +458,7 @@ export function composePlanning(input: {
           const answer = (await entry.probe.look?.()) ?? null
           // the MacBook's pressure is 0 or 100: it has no line of its own
           const memoryPressureLine = entry.kind === 'server' ? await memoryLineOf(entry.name) : 0
-          return { name: entry.name, kind: entry.kind, answer, memoryPressureLine }
+          return { name: entry.name, kind: entry.kind, answer, memoryPressureLine, leads: entry.leads }
         }),
       ),
     stepHostSamples: () =>

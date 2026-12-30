@@ -660,7 +660,16 @@ describe('the setting', () => {
       { name: 'one', target: 'one', platform: 'linux/amd64', projects: [] },
     ]
     expect(settings({ FACTORY_STEP_HOSTS: JSON.stringify(list) })).toEqual([
-      { name: 'vps', target: 'box', platforms: [], slowdown: 1.7, projects: ['a'], docker: null, kind: 'server' },
+      {
+        name: 'vps',
+        target: 'box',
+        platforms: [],
+        slowdown: 1.7,
+        projects: ['a'],
+        docker: null,
+        kind: 'server',
+        leads: null,
+      },
       {
         name: 'mb',
         target: 'me@mb',
@@ -669,6 +678,7 @@ describe('the setting', () => {
         projects: [],
         docker: 'unix:///d.sock',
         kind: 'server',
+        leads: null,
       },
       {
         name: 'one',
@@ -678,8 +688,31 @@ describe('the setting', () => {
         projects: [],
         docker: null,
         kind: 'server',
+        leads: null,
       },
     ])
+  })
+
+  const entry = (leads: unknown) =>
+    settings({ FACTORY_STEP_HOSTS: JSON.stringify([{ name: 'vps', target: 'box', projects: [], leads }]) })[0]?.leads
+
+  test('an entry that takes leads: silence 20 minutes and every seat unless said', () => {
+    expect(entry({ atMost: 2, projects: ['basalt-ui'], accounts: ['iu'] })).toEqual({
+      atMost: 2,
+      projects: ['basalt-ui'],
+      accounts: ['iu'],
+      seats: null,
+      silenceMinutes: 20,
+    })
+    expect(entry({ atMost: 1, projects: [], accounts: [], seats: ['lead'], silenceMinutes: 5 })).toMatchObject({
+      seats: ['lead'],
+      silenceMinutes: 5,
+    })
+  })
+
+  test('atMost 0 is the off switch and reads back; over 64 refuses the start', () => {
+    expect(entry({ atMost: 0, projects: [], accounts: [] })?.atMost).toBe(0)
+    expect(() => entry({ atMost: 65, projects: [], accounts: [] })).toThrow('leads.atMost')
   })
 
   test('an entry of kind runner-mode is the MacBook', () => {
