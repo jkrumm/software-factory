@@ -1,3 +1,4 @@
+// scans: apps/server/src scripts/env-file.sh
 import { expect, test } from 'bun:test'
 import { chmod, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
