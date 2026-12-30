@@ -103,17 +103,19 @@ export interface ShownRow {
   issue: string | null
 }
 
-/** The number of the row's Issue when a lead has had it, else null. */
+/** The number of the row's Issue when a lead has had it and the Issue is still open, else null. */
 export async function startedIssue(commands: Commands, issue: string | null | undefined): Promise<string | null> {
   if (!issue) return null
   const number = issue.replace(/^issue_/, '')
-  const shown = await commands.json<{ lead: string | null; insights: { attempts: number } | null }>([
-    'factory',
-    'issue',
-    'show',
-    number,
-  ])
-  return shown.lead === null && !shown.insights?.attempts ? null : number
+  const shown = await commands.json<{
+    state: string
+    lead: string | null
+    sessions: readonly { terminal: { id: string } | null }[]
+  }>(['factory', 'issue', 'show', number])
+  if (shown.state === 'closed') return null
+  // a session whose terminal is set is one that opened: the start writes the terminal with started_at, and a tried attempt has neither
+  const opened = shown.sessions.some((session) => session.terminal !== null)
+  return shown.lead === null && !opened ? null : number
 }
 
 /** Checks the plan folder as written in the put's tree; a problem is printed by file and line, and nothing is landed. */
