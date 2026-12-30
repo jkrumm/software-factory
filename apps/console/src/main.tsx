@@ -8,6 +8,7 @@ import { BasaltProvider, routerDefaults } from 'basalt-ui/router'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fetchMachine } from '@/lib/api'
+import { isDetail } from '@/lib/details'
 import { createLive } from '@/lib/live'
 import { startMarksSwitch } from '@/lib/marks-switch'
 import { markRecovered } from '@/lib/restart'
@@ -67,18 +68,6 @@ whenIdle(() => {
   void router.loadRouteChunk(router.routesById['/work/'])
 })
 
-const SNAPSHOT_EXCLUDED = new Set([
-  'artifact',
-  'issue',
-  'story',
-  'screen',
-  'tree',
-  'spans',
-  'chat',
-  'thread',
-  'ship-picture',
-])
-
 createRoot(root).render(
   <StrictMode>
     <PersistQueryClientProvider
@@ -89,11 +78,7 @@ createRoot(root).render(
         buster: __BUILD_ID__,
         // an artifact's text can be a megabyte and an Issue's detail carries its whole timeline, notes and signal text: both stay out of the snapshot, and so does the since read (a restored count would be of an older visit)
         dehydrateOptions: {
-          shouldDehydrateQuery: (query) =>
-            defaultShouldDehydrateQuery(query) &&
-            !SNAPSHOT_EXCLUDED.has(String(query.queryKey[0])) &&
-            // every older artifact would not fit localStorage beside the rest
-            query.queryKey[1] !== 'older',
+          shouldDehydrateQuery: (query) => defaultShouldDehydrateQuery(query) && !isDetail(query.queryKey),
         },
       }}
       // the snapshot is a first paint, not an answer: restoring refetches everything, and hydrate keeps the newer dataUpdatedAt, so an answer already fetched is never replaced by it
