@@ -39,19 +39,37 @@ const unavailable = () =>
     status: 503,
   })
 
-const unknownProduct = (found: ProductBoard, key: string): Response => {
+/** `hint` is what else the caller may type; a pin takes the key alone, so it gives none. */
+const unknownProduct = (found: ProductBoard, key: string, hint = ''): Response => {
   const nearest = nearestKeys(
     found.products.map((one) => one.key),
     key,
   )
   return Response.json(
     ErrorBody.parse({
-      error: `no product has the key "${key}"; the nearest: ${nearest.join(', ')}`,
+      error: `no product has the key "${key}"; the nearest: ${nearest.join(', ')}${hint}`,
       code: 'unknown_product',
       details: { nearest },
     }),
     { status: 404 },
   )
+}
+
+/**
+ * The product a word names: by its key, else its name, else the name of one of its projects, each without regard to
+ * case. A project of two products answers the one that stands first in the products file.
+ */
+async function productAsked(found: ProductBoard, word: string, productsPath: string) {
+  const wanted = word.toLowerCase()
+  const is = (text: string) => text.toLowerCase() === wanted
+  const named = found.products.find((one) => is(one.key)) ?? found.products.find((one) => is(one.name))
+  if (named) return named
+  const of = found.products.filter((one) => one.repos.some(is))
+  if (of.length < 2) return of[0]
+  const file = (await readProductsFile(productsPath)) as { products?: { name?: unknown }[] } | null
+  const order = (file?.products ?? []).map((one) => one.name)
+  const place = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length)
+  return of.toSorted((a, b) => place(a.name) - place(b.name))[0]
 }
 
 /** Every read the board is made of, then the board. */
@@ -197,8 +215,8 @@ export const productPageRoutes = (deps: ReadModelDeps | undefined, threads: Thre
       async ({ params }) => {
         const found = await board('all')
         if (!found) return unavailable()
-        const product = found.products.find((one) => one.key === params.key)
-        if (!product) return unknownProduct(found, params.key)
+        const product = await productAsked(found, params.key, deps?.productsFile ?? DEFAULT_PRODUCTS_FILE)
+        if (!product) return unknownProduct(found, params.key, "; a project's name works too")
         const pins = await pinsNow()
         return Response.json(ProductModel.parse({ ...product, pinned: pins.has(product.key) }))
       },
@@ -208,7 +226,7 @@ export const productPageRoutes = (deps: ReadModelDeps | undefined, threads: Thre
         detail: {
           operationId: 'read.product',
           summary:
-            'one product by key: the key of config/products.json, its head as read product-heads gives it, its open plans with progress, what came out last with pictures, its chats, new documents, faults, what is his, and per repo what is live and what its checks found',
+            'one product by its key in config/products.json, its name or the name of one of its projects: its head as read product-heads gives it, its open plans with progress, what came out last with pictures, its chats, new documents, faults, what is his, and per repo what is live and what its checks found',
         },
       },
     )

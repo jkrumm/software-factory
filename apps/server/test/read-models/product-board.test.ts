@@ -18,6 +18,7 @@ const FILE = {
     { key: 'pair', name: 'The Pair', repos: ['app', 'lib', 'work-app'] },
     { key: 'ghost', name: 'Ghost', repos: ['nowhere'] },
     { name: 'Job', repos: ['work-app-2'] },
+    { key: 'also', name: 'Also The Lib', repos: ['lib'] },
   ],
 }
 
@@ -92,12 +93,21 @@ test('a product filter takes the key of the file, or of a repo no product lists'
   expect(await productNamed(file, 'nothing', listed)).toBe('nothing')
 })
 
-test('an unknown key is a 404 with the nearest keys, and a name is no key', async () => {
+test('a key, a name and a project name give the same answer, whatever their case', async () => {
+  const byKey = await get('/v1/products/pair')
+  for (const word of ['PAIR', 'the%20pair', 'app', 'APP']) expect(await get(`/v1/products/${word}`)).toEqual(byKey)
+})
+
+test('a project of two products answers the first of the products file, not the first by name', async () => {
+  expect(ProductModel.parse((await get('/v1/products/lib')).body).key).toBe('pair')
+})
+
+test("an unknown word is a 404 with the nearest keys, and says a project's name works", async () => {
   const { status, body } = await get('/v1/products/pairs')
   expect(status).toBe(404)
-  expect(body).toMatchObject({ code: 'unknown_product' })
+  expect(body).toMatchObject({ code: 'unknown_product', error: expect.stringContaining("a project's name works") })
   expect((body as { details: { nearest: string[] } }).details.nearest[0]).toBe('pair')
-  expect((await get('/v1/products/The%20Pair')).status).toBe(404)
+  expect((await get('/v1/products/work-app-2')).status).toBe(404)
 })
 
 test('a pin of a product is one row of his, and unpin takes it back', async () => {

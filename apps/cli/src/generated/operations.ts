@@ -4528,7 +4528,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/products/{key}',
     summary:
-      'one product by key: the key of config/products.json, its head as read product-heads gives it, its open plans with progress, what came out last with pictures, its chats, new documents, faults, what is his, and per repo what is live and what its checks found',
+      'one product by its key in config/products.json, its name or the name of one of its projects: its head as read product-heads gives it, its open plans with progress, what came out last with pictures, its chats, new documents, faults, what is his, and per repo what is live and what its checks found',
     pathParams: ['key'],
     queryParams: [],
     body: false,
