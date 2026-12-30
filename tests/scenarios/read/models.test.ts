@@ -68,7 +68,7 @@ test('needs: the owner reads everything that waits, the read token gets the work
     errand: 1,
     held_signal: 1,
     long_wait: 0,
-    yours: 2,
+    yours: 3,
     intake: 1,
   })
   expect(item(owner, 'decision_scn')).toMatchObject({
