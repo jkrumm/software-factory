@@ -17,7 +17,7 @@ import { servePlaces } from './places-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { ship } from './ship.ts'
-import { badge, chip, expectLive, nav } from './shell-support.ts'
+import { badge, expectLive, nav } from './shell-support.ts'
 
 /** The Overview (`docs/design/overview.md`): its words in each state, its address, and that it follows the factory by itself. */
 
