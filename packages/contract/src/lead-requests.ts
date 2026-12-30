@@ -1,12 +1,13 @@
 /**
- * The three requests a lead on another machine sends the mini, which runs them: `factory land` in the attempt's twin, the
- * project's `make deploy` from its main checkout and a declared check step in the attempt's step twin. The server builds
- * every command line: from here come land's own flags and, of a step, its name and the values of its declared variables.
+ * The four requests a lead on another machine sends the mini, which runs them: `factory land` and `make verify` in the
+ * attempt's twin, the project's `make deploy` from its main checkout and a declared check step in the attempt's step twin.
+ * The server builds every command line: from here come land's own flags, verify's target names and, of a step, its name and
+ * the values of its declared variables.
  */
 import * as z from 'zod'
 import { STEP_VAR } from './capacity.ts'
 
-export const LEAD_REQUEST_KINDS = ['land', 'deploy', 'step'] as const
+export const LEAD_REQUEST_KINDS = ['land', 'deploy', 'step', 'verify'] as const
 export const LeadRequestKind = z.enum(LEAD_REQUEST_KINDS)
 export type LeadRequestKind = z.infer<typeof LeadRequestKind>
 
@@ -34,6 +35,8 @@ export const LeadRequestBody = z
     /** the project a `deploy-lock` named: any but the lead's own is refused */
     project: z.string().max(200).optional(),
     step: LeadStepRequest.optional(),
+    /** of a verify: the commit of the lead's checkout; a run of any other commit does not answer for it */
+    head: ObjectId.optional(),
   })
   .meta({ id: 'LeadRequestBody' })
 export type LeadRequestBody = z.infer<typeof LeadRequestBody>
@@ -45,7 +48,7 @@ export const LeadRequestAnswer = z
     /** one of this kind was running already: nothing was started */
     attached: z.boolean(),
     flags: z.array(z.string()),
-    /** the commit the twin stood at when the land started; null for a deploy and a step */
+    /** the commit the twin stood at when the command started; null for a deploy and a step */
     head: z.string().nullable(),
     /** of a step: the paths its files come back under (`returns` of the default branch's `project.yaml`) */
     returns: z.array(z.string()).optional(),
@@ -68,6 +71,9 @@ export const LeadRequestLog = z
   })
   .meta({ id: 'LeadRequestLog' })
 export type LeadRequestLog = z.infer<typeof LeadRequestLog>
+
+/** `verify` and the project's `verify-*` targets, which are all `make` of a lead may name on the mini */
+export const VERIFY_TARGET = /^verify(-[a-z0-9-]+)?$/
 
 const BASE = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/
 const VALUE_FLAGS: Record<string, (value: string) => boolean> = {

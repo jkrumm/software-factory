@@ -1,12 +1,12 @@
 /**
- * A lead on another machine cannot land or deploy, and its container has no docker: the mini runs those for it, and the
- * check steps that need one. One request per attempt and kind runs at a time, in a terminal of its own, and a repeat
- * attaches to it. A land and a deploy refuse each other; a step has a twin of its own and waits for neither. After a
- * land ended, however it ended, the branches are written back to the host before the lead is told; after a step, the
- * files its `returns` name.
+ * A lead on another machine cannot land, verify or deploy, and its container has no docker: the mini runs those for it,
+ * and the check steps that need one. One request per attempt and kind runs at a time, in a terminal of its own, and a
+ * repeat attaches to it. A land, a verify and a deploy refuse each other; a step has a twin of its own and waits for none.
+ * After a land ended, however it ended, the branches are written back to the host before the lead is told; after a step,
+ * the files its `returns` name.
  */
 import type { LeadRequestAnswer, LeadRequestBody, LeadRequestKind, LeadRequestLog } from '@software-factory/contract'
-import { landFlagRefusal, LEAD_REQUEST_KINDS, STEP_REQUEST_FLAGS } from '@software-factory/contract'
+import { landFlagRefusal, LEAD_REQUEST_KINDS, STEP_REQUEST_FLAGS, VERIFY_TARGET } from '@software-factory/contract'
 import type {
   LeadAttempt,
   LeadCheckout,
@@ -76,6 +76,9 @@ const GIVE_BACK_PAUSE_MS = 5_000
 const WRAPPER = 'log=$1 end=$2; shift 2; "$@" >"$log" 2>&1; echo "$?" >"$end.tmp" && mv "$end.tmp" "$end"'
 /** What keeps the branch of an attempt where it is, and refuses the other of the two. */
 const BRANCH_KINDS = LEAD_REQUEST_KINDS.filter((kind) => kind !== 'step')
+
+/** A hang guard on `make verify`, seconds: the alarm lives through the exec. */
+const VERIFY_LIMIT = ['/usr/bin/perl', '-e', 'alarm shift; exec @ARGV', '3600']
 
 const keyOf = (issue: number, attempt: number, kind: LeadRequestKind) => `${issue}-${attempt}-${kind}`
 /** Whose turn a key is: a step has its own, so it starts while a land stands in an install. */
@@ -158,6 +161,13 @@ export function leadRequests(deps: LeadRequestDeps): LeadRequests {
   function refusalOf(body: LeadRequestBody): string | null {
     if (body.kind === 'land') return body.step ? 'a land takes no step' : landFlagRefusal(body.flags)
     if (body.kind === 'deploy') return body.flags.length || body.step ? 'a deploy takes no flag and no step' : null
+    if (body.kind === 'verify') {
+      if (body.step) return 'a verify takes no step'
+      if (!body.head) return 'a verify names the commit it is about'
+      return body.flags.length && body.flags.every((target) => VERIFY_TARGET.test(target))
+        ? null
+        : `a verify takes verify and verify-* targets, not: ${body.flags.join(' ') || 'none'}`
+    }
     if (!body.step) return 'a step request names its step'
     if (body.flags.every((flag) => (STEP_REQUEST_FLAGS as readonly string[]).includes(flag))) return null
     return `a step request takes only ${STEP_REQUEST_FLAGS.join(', ')}`
@@ -224,12 +234,21 @@ export function leadRequests(deps: LeadRequestDeps): LeadRequests {
     // fetches what the lead pushed, so the twin holds it
     const twin = await deps.checkouts.twin(checkout)
     if (!twin.ok) return unavailable(twin.error)
-    const argv = [deps.factoryBin, 'land', ...body.flags]
+    // the push carries the attempt's branch alone, so a checkout elsewhere would read another commit's result
+    if (body.kind === 'verify' && twin.value.head !== body.head)
+      return refused(
+        `the mini holds ${twin.value.head} of the attempt's branch, not ${body.head}: commit on that branch and run it again`,
+      )
+    const argv =
+      body.kind === 'verify'
+        ? [...VERIFY_LIMIT, 'make', '-C', twin.value.path, ...body.flags]
+        : [deps.factoryBin, 'land', ...body.flags]
     return ok({ argv, cwd: twin.value.path, head: twin.value.head, step: null })
   }
 
-  /** Whether what runs is what was asked for again: a land or a deploy by its kind, a step by what it sees. */
+  /** Whether what runs is what was asked for again: a land or a deploy by its kind, a verify by its targets and commit, a step by what it sees. */
   function sameRun(running: LeadRequestRecord, body: LeadRequestBody): boolean {
+    if (body.kind === 'verify') return running.head === body.head && running.flags.join(' ') === body.flags.join(' ')
     if (!body.step || !running.step) return true
     const asked = [body.step.name, body.step.tree, Object.entries(body.step.vars).sort(), body.flags]
     const runs = [running.step.name, running.step.tree, Object.entries(running.step.vars).sort(), running.flags]
@@ -263,7 +282,11 @@ export function leadRequests(deps: LeadRequestDeps): LeadRequests {
     if (!last.ok) return unavailable(last.error)
     if (last.value && !last.value.settled) {
       if (sameRun(last.value, body)) return ok(answer(last.value, true))
-      return refused(`the step ${last.value.step?.name} of this attempt runs: ask again when it ended`)
+      // its exit code would answer for what it never ran
+      const runs = last.value.step
+        ? `the step ${last.value.step.name}`
+        : `a verify of ${last.value.flags.join(' ')} at ${last.value.head}`
+      return refused(`${runs} of this attempt runs: ask again when it ended`)
     }
     for (const kind of other) {
       const running = await current(keyOf(checkout.issue, checkout.attempt, kind))

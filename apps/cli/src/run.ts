@@ -215,7 +215,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'relay agw -- <agw arguments>',
-    'a lead on another machine runs agw on the mini: review (of pushed commits: --scope <base>..HEAD or --branch), web and research. The job of a prepare is unpacked here. An argument starting with @, --input and every other agw verb are refused',
+    "a lead on another machine runs agw on the mini: review (of pushed commits: --scope <base>..HEAD or --branch), web, research, prose-gate, hdx reads and otel. The job of a prepare is unpacked here. An argument starting with @, --input and every other agw verb are refused. Other programs go the same way, `factory relay <program> -- <arguments>`, by an allow list: gh reads and edits of its own pull request, rollhook's read verbs, make verify in the twin",
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]

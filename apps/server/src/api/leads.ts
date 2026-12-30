@@ -20,6 +20,7 @@ import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { ChangesRead } from '../app/lead-changes.ts'
 import type { LeadRequests } from '../app/lead-requests.ts'
 import type { LiveRead, ScreenRead } from '../app/lead-live.ts'
+import type { RelayReply } from '../app/relay.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
 import { isWorkRepo } from '../read/work.ts'
@@ -42,7 +43,7 @@ export interface LeadRoutes {
   changes(session: string): Promise<Result<ChangesRead, PortError>>
   /** the land and deploy requests of leads on other machines (`lead-requests.ts`) */
   requests?: LeadRequests
-  relay(lead: Pick<RemoteLead, 'issue' | 'attempt'>, body: RelayBody): Promise<Result<RelayAnswer, PortError>>
+  relay(lead: Pick<RemoteLead, 'issue' | 'attempt'>, body: RelayBody): Promise<Result<RelayReply, PortError>>
 }
 
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
@@ -128,7 +129,10 @@ export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenPro
         const lead = remoteLeadOf(request)
         if (!lead) return status(403, failure('only a lead on another machine relays, over its socket', 'forbidden'))
         const out = await routes.relay(lead, body)
-        if (out.ok) return status(200, out.value)
+        if (out.ok && out.value instanceof ReadableStream)
+          // a Response passes the schema of the buffered answer by, which the handler's type does not say
+          return new Response(out.value, { headers: { 'content-type': 'application/x-ndjson' } }) as never
+        if (out.ok) return status(200, out.value as RelayAnswer)
         return out.error.kind === 'refused'
           ? status(409, failure(out.error.detail, 'refused'))
           : status(503, failure(out.error.detail, 'unavailable'))

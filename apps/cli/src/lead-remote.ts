@@ -1,7 +1,7 @@
 /**
- * `factory land` and `deploy-lock` of a lead on another machine: its host holds no GitHub credential and runs no deploy,
- * so both ask the mini over the lead's socket, stream what the mini's command writes and end with its exit code. A check
- * step that needs docker goes the same way (`lead-step.ts`).
+ * `factory land`, `deploy-lock` and `make verify` of a lead on another machine: its host holds no GitHub credential and
+ * runs no deploy, so it asks the mini over the lead's socket, streams what the mini's command writes and ends with its
+ * exit code. A check step that needs docker goes the same way (`lead-step.ts`).
  */
 import { closeSync, openSync, writeSync } from 'node:fs'
 import { sendPatient, type Call } from '@software-factory/client'
@@ -211,6 +211,18 @@ export async function remoteLandVerb(words: readonly string[], to: RemoteCall): 
     code = error.exitCode
   }
   return out.end(code)
+}
+
+/** `make verify` and `verify-*` in the attempt's twin, at the commit pushed here. */
+export async function remoteVerifyVerb(targets: string[], to: RemoteCall): Promise<number> {
+  const out = sink(to.io, undefined)
+  // untracked files too: a new test that is not committed would read as passed
+  if (await must(to, 'status', '--porcelain'))
+    throw new FactoryError('conflict', 'make verify: the checkout has uncommitted changes: commit them first')
+  await must(to, 'push', '--quiet', 'origin')
+  const head = await must(to, 'rev-parse', 'HEAD')
+  const ran = await request({ kind: 'verify', flags: targets, head }, to, out)
+  return out.end(ran.code)
 }
 
 /** The project's `make deploy`, the one thing the mini runs for it: the server builds the command itself. */

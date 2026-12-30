@@ -17,7 +17,7 @@ const Step = z.object({
 
 const Stored = z.object({
   id: z.string(),
-  kind: z.enum(['land', 'deploy', 'step']),
+  kind: z.enum(['land', 'deploy', 'step', 'verify']),
   flags: z.array(z.string()),
   head: z.string().nullable(),
   // a record a server before the step requests wrote holds none

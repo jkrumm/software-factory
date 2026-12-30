@@ -1,8 +1,10 @@
 title: "A remote lead's gh, verify and other mini tools answer through its socket"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-review
   - lh-land
+issue: 13440
+outcome: done
 facts:
   why: |-
     Of 420 lead attempts of 18 to 24 December on the projects the VPS serves, 305 used a tool that works only on the mini: gh in 269, `make verify` in 92, `agw prose-gate` in 47, `agw hdx` or `agw otel` in 17, rollhook in 10. Without them a remote lead cannot read its CI run or prove its ship.

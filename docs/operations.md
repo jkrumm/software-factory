@@ -802,10 +802,22 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`.
 - **The kit** `~/factory-leads/kit/<sha>/`, mounted read-only into a lead: `bin/factory` compiled for the host's platform,
   `config/roles.json`, `claude/` (the agent files, made by `scripts/lead-bundle.sh` of the dotfiles checkout, so a skill change
   reaches leads at the next factory deploy), `login.sh`, and in `bin/` the shims of `deploy/leads/shims/`.
-- **agw in a lead** runs on the mini: `agw` is a shim that pushes HEAD (for `review`) and calls `factory relay agw`, the one
-  relayed program. The server runs review, web and research and refuses the rest; they run in the attempt's twin, a review
-  with the attempt's account, so it sees pushed commits alone. An argument starting with `@` and `--input` are refused, since agw
-  would read the mini's disk. A prepare marks its job dir with the Issue (`factory-relay.json`), and only that Issue's lead
+- **Programs of the mini** (`factory relay <program> -- <argv>`, one shim each): the allow list is one table,
+  `PROGRAMS` in `apps/server/src/domains/leads/relay.ts`, and a new program is one entry there, one shim and its name in
+  `scripts/lead-kit.ts`. No credential goes to the host, and an argument starting with `@` is refused for every program.
+  - `gh`: `run view|list|watch|rerun`, `pr view|list|checks|diff`, `pr edit` of the attempt's own pull request,
+    `workflow run`, `api` as a GET under the lead's repo. The server adds `--repo` from the origin of the mini's checkout;
+    a lead's own `-R` is refused. `--jq` of gh reads its process environment, so gh and rollhook get one made from nothing
+    (`relayEnv`), never the server's.
+  - `rollhook`: its read verbs. gh and rollhook stream (`RelayEvent` lines) and end after 5 minutes, a watch after an hour.
+  - `make verify` and `verify-*`: a request like land's (`app/lead-requests.ts`), run as `make -C <twin>` at the pushed
+    commit, at most an hour. It takes a clean checkout at its root, and a run of another commit never answers for it. The shim passes every other `make` to the host's own.
+  - `docker`, `ssh`, `secrets-run`, `playwright-cli`, `shared-chrome`, `launchctl`: refused.
+  - **A refusal** is one line naming `factory lead to-mini`, and `factory.lead_attempts.relay_missed` counts it by program:
+    `SELECT key, sum(value::int) FROM factory.lead_attempts, jsonb_each_text(relay_missed) GROUP BY key ORDER BY 2 DESC`.
+- **agw in a lead** runs on the mini: `agw` is a shim that pushes HEAD (for `review`) and calls `factory relay agw`. The
+  server runs review, web, research, `prose-gate`, the hdx reads and `otel`, and refuses the rest; they run in the attempt's
+  twin, a review with the attempt's account, so it sees pushed commits alone. `--input` is refused too. A prepare marks its job dir with the Issue (`factory-relay.json`), and only that Issue's lead
   submits, disposes or cancels it. The job dir comes back without its tree; the CLI unpacks it into
   `$TMPDIR/factory-jobs/<job>` with a detached worktree of the lead's clone and rewrites the mini's paths.
 - **`claude-account account`** in a lead prints `FACTORY_LEAD_ACCOUNT`, which the lead's start sets.
