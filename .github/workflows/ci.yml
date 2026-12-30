@@ -136,9 +136,9 @@ jobs:
       fail-fast: true
       matrix:
         include:
-          - { name: unit (1/3), make: test-unit UNIT_SHARD=1/3 }
-          - { name: unit (2/3), make: test-unit UNIT_SHARD=2/3 }
-          - { name: unit (3/3), make: test-unit UNIT_SHARD=3/3 }
+          - { name: unit (1/3), make: test-unit UNIT_SHARD=1/3, unit_parallel: '--parallel=8' }
+          - { name: unit (2/3), make: test-unit UNIT_SHARD=2/3, unit_parallel: '--parallel=8' }
+          - { name: unit (3/3), make: test-unit UNIT_SHARD=3/3, unit_parallel: '--parallel=8' }
           # The files of a unit, scenarios or e2e shard are planned by seconds (scripts/shard.ts; the weights are
           # scripts/unit-shard-weights.json for the unit tests, shard-weights.json beside the others): bun and Playwright cut by
           # count, and one scenarios shard of three ran 265 s against 167 and 191. The e2e suite runs as six shards: the slowest
@@ -146,12 +146,12 @@ jobs:
           - { name: scenarios (1/3), make: test-scenarios SHARD=1/3 }
           - { name: scenarios (2/3), make: test-scenarios SHARD=2/3 }
           - { name: scenarios (3/3), make: test-scenarios SHARD=3/3, hc: 'true' }
-          - { name: e2e (1/6), make: e2e E2E_SHARD=1/6, playwright: 'true', workers: '2' }
-          - { name: e2e (2/6), make: e2e E2E_SHARD=2/6, playwright: 'true', workers: '2' }
-          - { name: e2e (3/6), make: e2e E2E_SHARD=3/6, playwright: 'true', workers: '2' }
-          - { name: e2e (4/6), make: e2e E2E_SHARD=4/6, playwright: 'true', workers: '2' }
-          - { name: e2e (5/6), make: e2e E2E_SHARD=5/6, playwright: 'true', workers: '2' }
-          - { name: e2e (6/6), make: e2e E2E_SHARD=6/6, playwright: 'true', workers: '2' }
+          - { name: e2e (1/6), make: e2e E2E_SHARD=1/6, playwright: 'true', workers: '3' }
+          - { name: e2e (2/6), make: e2e E2E_SHARD=2/6, playwright: 'true', workers: '3' }
+          - { name: e2e (3/6), make: e2e E2E_SHARD=3/6, playwright: 'true', workers: '3' }
+          - { name: e2e (4/6), make: e2e E2E_SHARD=4/6, playwright: 'true', workers: '3' }
+          - { name: e2e (5/6), make: e2e E2E_SHARD=5/6, playwright: 'true', workers: '3' }
+          - { name: e2e (6/6), make: e2e E2E_SHARD=6/6, playwright: 'true', workers: '3' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -163,6 +163,7 @@ jobs:
         env:
           # Empty on every job but e2e: the Playwright config reads an empty string as unset.
           E2E_WORKERS: ${{ matrix.workers }}
+          UNIT_PARALLEL: ${{ matrix.unit_parallel || '--parallel=4' }}
       # The terminal port's contract against the real Herdr Core, on a core of the test's own (a home and a socket under
       # /tmp). The version here is the one the mini may run: raise it, with the sha256 from
       # https://releases.herdr.dev/core/latest.json, and update the mini only once this step is green.
