@@ -13,7 +13,7 @@ import { open } from '@/lib/sealed'
 import { ROOMS } from '@/lib/rooms'
 import { useWayReading } from '@/queries/now'
 
-const [, , , , , , ROOM] = ROOMS
+const [, , , , , ROOM] = ROOMS
 
 /**
  * How fast work gets live: every change as a dot by product, what takes longest, and folded under it the targets, what

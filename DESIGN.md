@@ -35,7 +35,7 @@ so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basal
 | Slots 1 to 8 | `s1` to `s8` | The parts of one total that a reader must tell apart: the named kinds of a total in a hand-drawn mark; `s1` is also the first series of a time chart (Peak on the Overview trend, CPU busy and swap on Capacity). Every chart that uses slots 2 to 5 carries a legend with totals and a table, since their light pairs sit under 3:1 on the page |
 | Reference rule | `console.rule` | A chart's own reference line (now, a reset): ink, not a series |
 | Waiting and working | `way.waits`, `way.works` | The waited and the worked share of one item: two greys, each reading apart from the other in both schemes |
-| Limits | `limit.mini`, `limit.memory`, `limit.accounts`, `limit.places`, `limit.merge`, `limit.ci`, `limit.pace`, `limit.rest` | What held an hour back, in the band under the clock and the limit's room only. One color per limit, the same in light and dark and on every page; the words in a stretch are dark |
+| Limits | `limit.mini`, `limit.memory`, `limit.accounts`, `limit.places`, `limit.merge`, `limit.ci`, `limit.pace`, `limit.rest` | What held an hour back, in the band under the clock and on Limits only. One color per limit, the same in light and dark and on every page; the words in a stretch are dark |
 
 ## Deviations
 

@@ -13,6 +13,7 @@ apps/console/src/lib/notes.ts stands  # "Where it stands" is a heading of a chat
 integrations/herdr/jk-glance/main.js at-work  # the glance mod runs in herdr and imports nothing of the workspace
 integrations/herdr/jk-glance/main.js queued  # the same
 integrations/herdr/jk-glance/main.js proving  # the same
+apps/console/src/components/overview/limit-strip.tsx held  # "What held it back" heads the strip of limits by hour, the words of plan row dense/dn-limits, never a count of Issues
 apps/console/src/components/overview/limit.tsx held  # "Held back by <cause>" heads a limit of an hour, never a count of Issues (plan row dense/dn-words)
 integrations/herdr/jk-glance/main.js held  # "starts held back" is a cause's word (docs/language.md "Causes of waiting"), not a count
 apps/console/src/components/overview/band.tsx held  # the lane "Held back by" names what held back an hour, never a count of Issues (plan row clear/cl-overview-clock)

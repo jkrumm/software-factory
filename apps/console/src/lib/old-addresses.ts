@@ -28,7 +28,8 @@ const MOVED: Readonly<Record<string, string>> = {
   '/results/impact': '/results',
   '/pulse': '/results/fast',
   '/bottleneck': '/limits',
-  '/machines': '/limits/machines',
+  '/machines': '/limits',
+  '/limits/machines': '/limits',
   '/subscriptions': '/limits/subscriptions',
   '/accounts': '/limits/subscriptions',
   '/library': '/documents',
@@ -82,6 +83,9 @@ export function leadsTo(pathname: string, search: Search): Lead | null {
   }
   if (Object.hasOwn(FOLDED, path)) return { to: '/results/fast', search: { ...search, open: FOLDED[path] } }
   if (Object.hasOwn(MOVED, path)) return { to: MOVED[path] as string, search }
+  // the view beside a chat of the room that is gone
+  const beside = /^(\/chats\/[^/]+)\/bottleneck$/.exec(path)?.[1]
+  if (beside !== undefined) return { to: `${beside}/machines`, search }
   for (const [old, base] of MOVED_THINGS) {
     const id = old.exec(path)?.[1]
     if (id !== undefined) return { to: base + id, search }

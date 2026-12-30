@@ -21,7 +21,6 @@ import { Route as CheckpointsIdRouteImport } from './routes/checkpoints.$id'
 import { Route as DocumentsIndexRouteImport } from './routes/documents.index'
 import { Route as IssuesIdRouteImport } from './routes/issues.$id'
 import { Route as LimitsIndexRouteImport } from './routes/limits.index'
-import { Route as LimitsMachinesRouteImport } from './routes/limits.machines'
 import { Route as LimitsSubscriptionsRouteImport } from './routes/limits.subscriptions'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsNameRouteImport } from './routes/products.$name'
@@ -34,7 +33,6 @@ import { Route as WorkEndedRouteImport } from './routes/work.ended'
 import { Route as WorkFlowRouteImport } from './routes/work.flow'
 import { Route as YoursSittingRouteImport } from './routes/yours_.sitting'
 import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifacts.$id'
-import { Route as ChatsIdBottleneckRouteImport } from './routes/chats.$id.bottleneck'
 import { Route as ChatsIdDeliveryRouteImport } from './routes/chats.$id.delivery'
 import { Route as ChatsIdFlowRouteImport } from './routes/chats.$id.flow'
 import { Route as ChatsIdImpactRouteImport } from './routes/chats.$id.impact'
@@ -119,11 +117,6 @@ const LimitsIndexRoute = LimitsIndexRouteImport.update({
   path: '/limits/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LimitsMachinesRoute = LimitsMachinesRouteImport.update({
-  id: '/limits/machines',
-  path: '/limits/machines',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const LimitsSubscriptionsRoute = LimitsSubscriptionsRouteImport.update({
   id: '/limits/subscriptions',
   path: '/limits/subscriptions',
@@ -183,11 +176,6 @@ const ReadingArtifactsIdRoute = ReadingArtifactsIdRouteImport.update({
   id: '/artifacts/$id',
   path: '/artifacts/$id',
   getParentRoute: () => ReadingRoute,
-} as any)
-const ChatsIdBottleneckRoute = ChatsIdBottleneckRouteImport.update({
-  id: '/bottleneck',
-  path: '/bottleneck',
-  getParentRoute: () => ChatsIdRoute,
 } as any)
 const ChatsIdDeliveryRoute = ChatsIdDeliveryRouteImport.update({
   id: '/delivery',
@@ -320,7 +308,6 @@ export interface FileRoutesByFullPath {
   '/chats/$id': typeof ChatsIdRouteWithChildren
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
-  '/limits/machines': typeof LimitsMachinesRoute
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
@@ -336,7 +323,6 @@ export interface FileRoutesByFullPath {
   '/results/': typeof ResultsIndexRoute
   '/work/': typeof WorkIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
-  '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
   '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
   '/chats/$id/flow': typeof ChatsIdFlowRoute
   '/chats/$id/impact': typeof ChatsIdImpactRoute
@@ -371,7 +357,6 @@ export interface FileRoutesByTo {
   '/chats/$id': typeof ChatsIdRouteWithChildren
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
-  '/limits/machines': typeof LimitsMachinesRoute
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/results/fast': typeof ResultsFastRoute
@@ -386,7 +371,6 @@ export interface FileRoutesByTo {
   '/results': typeof ResultsIndexRoute
   '/work': typeof WorkIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
-  '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
   '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
   '/chats/$id/flow': typeof ChatsIdFlowRoute
   '/chats/$id/impact': typeof ChatsIdImpactRoute
@@ -423,7 +407,6 @@ export interface FileRoutesById {
   '/chats/$id': typeof ChatsIdRouteWithChildren
   '/checkpoints/$id': typeof CheckpointsIdRoute
   '/issues/$id': typeof IssuesIdRoute
-  '/limits/machines': typeof LimitsMachinesRoute
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
@@ -439,7 +422,6 @@ export interface FileRoutesById {
   '/results/': typeof ResultsIndexRoute
   '/work/': typeof WorkIndexRoute
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
-  '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
   '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
   '/chats/$id/flow': typeof ChatsIdFlowRoute
   '/chats/$id/impact': typeof ChatsIdImpactRoute
@@ -476,7 +458,6 @@ export interface FileRouteTypes {
     | '/chats/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
-    | '/limits/machines'
     | '/limits/subscriptions'
     | '/products/$name'
     | '/projects/$name'
@@ -492,7 +473,6 @@ export interface FileRouteTypes {
     | '/results/'
     | '/work/'
     | '/artifacts/$id'
-    | '/chats/$id/bottleneck'
     | '/chats/$id/delivery'
     | '/chats/$id/flow'
     | '/chats/$id/impact'
@@ -527,7 +507,6 @@ export interface FileRouteTypes {
     | '/chats/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
-    | '/limits/machines'
     | '/limits/subscriptions'
     | '/products/$name'
     | '/results/fast'
@@ -542,7 +521,6 @@ export interface FileRouteTypes {
     | '/results'
     | '/work'
     | '/artifacts/$id'
-    | '/chats/$id/bottleneck'
     | '/chats/$id/delivery'
     | '/chats/$id/flow'
     | '/chats/$id/impact'
@@ -578,7 +556,6 @@ export interface FileRouteTypes {
     | '/chats/$id'
     | '/checkpoints/$id'
     | '/issues/$id'
-    | '/limits/machines'
     | '/limits/subscriptions'
     | '/products/$name'
     | '/projects/$name'
@@ -594,7 +571,6 @@ export interface FileRouteTypes {
     | '/results/'
     | '/work/'
     | '/_reading/artifacts/$id'
-    | '/chats/$id/bottleneck'
     | '/chats/$id/delivery'
     | '/chats/$id/flow'
     | '/chats/$id/impact'
@@ -631,7 +607,6 @@ export interface RootRouteChildren {
   ChatsIdRoute: typeof ChatsIdRouteWithChildren
   CheckpointsIdRoute: typeof CheckpointsIdRoute
   IssuesIdRoute: typeof IssuesIdRoute
-  LimitsMachinesRoute: typeof LimitsMachinesRoute
   LimitsSubscriptionsRoute: typeof LimitsSubscriptionsRoute
   ProductsNameRoute: typeof ProductsNameRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
@@ -741,13 +716,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LimitsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/limits/machines': {
-      id: '/limits/machines'
-      path: '/limits/machines'
-      fullPath: '/limits/machines'
-      preLoaderRoute: typeof LimitsMachinesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/limits/subscriptions': {
       id: '/limits/subscriptions'
       path: '/limits/subscriptions'
@@ -831,13 +799,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/artifacts/$id'
       preLoaderRoute: typeof ReadingArtifactsIdRouteImport
       parentRoute: typeof ReadingRoute
-    }
-    '/chats/$id/bottleneck': {
-      id: '/chats/$id/bottleneck'
-      path: '/bottleneck'
-      fullPath: '/chats/$id/bottleneck'
-      preLoaderRoute: typeof ChatsIdBottleneckRouteImport
-      parentRoute: typeof ChatsIdRoute
     }
     '/chats/$id/delivery': {
       id: '/chats/$id/delivery'
@@ -1024,7 +985,6 @@ const ReadingRouteWithChildren =
   ReadingRoute._addFileChildren(ReadingRouteChildren)
 
 interface ChatsIdRouteChildren {
-  ChatsIdBottleneckRoute: typeof ChatsIdBottleneckRoute
   ChatsIdDeliveryRoute: typeof ChatsIdDeliveryRoute
   ChatsIdFlowRoute: typeof ChatsIdFlowRoute
   ChatsIdImpactRoute: typeof ChatsIdImpactRoute
@@ -1036,7 +996,6 @@ interface ChatsIdRouteChildren {
 }
 
 const ChatsIdRouteChildren: ChatsIdRouteChildren = {
-  ChatsIdBottleneckRoute: ChatsIdBottleneckRoute,
   ChatsIdDeliveryRoute: ChatsIdDeliveryRoute,
   ChatsIdFlowRoute: ChatsIdFlowRoute,
   ChatsIdImpactRoute: ChatsIdImpactRoute,
@@ -1086,7 +1045,6 @@ const rootRouteChildren: RootRouteChildren = {
   ChatsIdRoute: ChatsIdRouteWithChildren,
   CheckpointsIdRoute: CheckpointsIdRoute,
   IssuesIdRoute: IssuesIdRoute,
-  LimitsMachinesRoute: LimitsMachinesRoute,
   LimitsSubscriptionsRoute: LimitsSubscriptionsRoute,
   ProductsNameRoute: ProductsNameRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,

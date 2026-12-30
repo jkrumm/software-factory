@@ -1,5 +1,4 @@
 import {
-  bottleneckFilters,
   fastFilters,
   flowFilters,
   machinesFilters,
@@ -18,7 +17,6 @@ import { type Room, ROOMS } from './rooms.ts'
  */
 export const BESIDE = {
   overview: { to: '/chats/$id/overview', fields: overviewFilters },
-  bottleneck: { to: '/chats/$id/bottleneck', fields: bottleneckFilters },
   subscriptions: { to: '/chats/$id/subscriptions', fields: subscriptionFilters },
   queue: { to: '/chats/$id/queue', fields: workListControls },
   flow: { to: '/chats/$id/flow', fields: flowFilters },
@@ -40,7 +38,9 @@ export function pageAt(pathname: string): RoomPage | null {
   for (const room of ROOMS) {
     const base = beside === undefined ? room.to : `/${room.id}`
     if (path === base) return { room, place: undefined }
-    const place = room.id === 'machines' && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : ''
+    // a place stands under `machines`, though the room of the machines is at its place's own address
+    const under = beside === undefined ? '/limits/machines' : base
+    const place = room.id === 'machines' && path.startsWith(`${under}/`) ? path.slice(under.length + 1) : ''
     if (place !== '' && !place.includes('/')) return { room, place: decodeURIComponent(place) }
   }
   return null

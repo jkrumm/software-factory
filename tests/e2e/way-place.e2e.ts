@@ -24,7 +24,7 @@ async function serveMacbook(page: Page, over: Parameters<typeof macbookFixture>[
 test('the mini says how full it is, what runs, what waits and why, and the repair of a check', async ({ page }) => {
   await servePlaces(page)
   await serveMachines(page)
-  await page.goto('/limits/machines')
+  await page.goto('/limits')
   await page.getByTestId('place-mini').getByRole('link', { name: 'Mini' }).click()
   await expect(page).toHaveURL(/\/limits\/machines\/mini/)
   await expect(page.getByRole('navigation', { name: 'Limits' }).locator('[aria-current="page"]')).toHaveText('Machines')

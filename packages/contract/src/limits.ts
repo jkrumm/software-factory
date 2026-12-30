@@ -18,6 +18,9 @@ export const LIMIT_KINDS = [
 ] as const
 export type LimitKind = (typeof LIMIT_KINDS)[number]
 
+/** A limit that names nothing that holds: no hours of it are counted. */
+export const NO_LIMIT: ReadonlySet<LimitKind> = new Set(['idle', 'quiet', 'unknown'])
+
 /** How a screen names a project: its product, null for a work repo or a project nobody knows, which are not named. */
 export interface ProductsNamed {
   productOf(project: string): string | null

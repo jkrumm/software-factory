@@ -15,11 +15,10 @@ test.use({ serviceWorkers: 'block' })
 /** The read a room cannot do without, and whether a part of it draws from another read. */
 const READ = {
   overview: { path: '/v1/now', others: true },
-  bottleneck: { path: '/v1/bottleneck', others: false },
   subscriptions: { path: '/v1/accounts', others: false },
   queue: { path: '/v1/queue', others: false },
   flow: { path: '/v1/flow-map', others: false },
-  machines: { path: '/v1/places', others: false },
+  machines: { path: '/v1/places', others: true },
   delivery: { path: '/v1/way', others: false },
   impact: { path: '/v1/shipped', others: true },
 } as const satisfies Record<Room['id'], { path: string; others: boolean }>

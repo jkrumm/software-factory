@@ -1,10 +1,40 @@
-# Machines (`/limits/machines`)
+# Limits (`/limits`)
 
-- Who: the owner, when the factory is slow and when he wonders whether the VPS and the MacBook help.
-- Question: how loaded is each machine now, what runs there and who waits for it.
-- Figures: the sentence built from `GET /v1/places` (the answer at rest), each place's share of its limit, its 24 hours, its running and waiting steps.
+- Who: the owner, when the factory is slow or the Overview named a limit. The page he opens most.
+- Question: what holds the factory back now, what is done against it, and how loaded is each machine.
+- Answer at rest: the head, "Held back by host load", since when and how many changes wait for room.
 
-One room of the Overview's kind: the sentence, one block per machine with the fullest first, then GitHub's jobs (every hosted job, Linux and Mac, against the account's limit), its Mac jobs and its reads in small. The hours are one clock for all places; a click keeps the hour (`?at=`) and the other views of Limits take it. The header's signs and the status panel take their figures from the same read. At 390 a block is its figure and meter, hours and work one tap below.
+Two tabs, Machines (this page) and Subscriptions. From the top:
+
+| Part | What it answers |
+|-|-|
+| What held it back | the limit of each hour as one strip with names, 24 hours or 3 days, and the hours by limit |
+| Against it | the cure, where it stands, Undo or "Build it next", and "Tried before", which is How fast's changes |
+| mini, VPS, MacBook | load against the limit, the last 24 hours, what runs and waits (three of each, a running check links its change); in the mini's column who holds its cores, as one bar. A machine full for another reason than load says it where the figure stands |
+| GitHub | one line on its reads and hosted jobs; a column only for what is over 80 % |
+
+A click on the strip or a load chart opens the panel of that hour (`?at=<hour>` in UTC, `at=now` for this minute): why the
+limit holds, the proof, who uses it (merge line, places with "3 places until 08:00" and lending, CI peak), the other limits'
+figures and the repairs. Every word comes from the record or the kind (`lib/limit-room.ts`), none from a model
+(`GET /v1/bottleneck`, `GET /v1/places`). The limits' colours are those of the band under the clock (`LIMIT_HUES` in
+`lib/band.ts`); a stretch of that band links here. The header's signs and the status panel take their figures from
+`/v1/places` too. At 390 a machine is its figure and meter, hours and work one tap below.
+
+## Where the blocks of the two old pages went
+
+| Block | Now |
+|-|-|
+| Bottleneck: head sentence | the page's head |
+| Bottleneck: why, proof, corrected | the panel |
+| Bottleneck: who uses it (cores, memory, merge, places, lending, CI, checks that stayed) | the panel; the mini's cores also its column |
+| Bottleneck: the rest is not the limit | the panel |
+| Bottleneck: Against it, other repairs | the line "Against it"; the others in the panel |
+| Bottleneck: Tried before | How fast, the Changes fold |
+| Bottleneck: what limited it, hours by limit | the strip and its line |
+| Machines: head sentence and "checks wait" line | each machine's state and its "Waits" line |
+| Machines: blocks, load charts | unchanged |
+| GitHub: jobs, reads | one line, a column over 80 % |
+| GitHub: Mac jobs chart | gone |
 
 ## Shot rounds
 

@@ -50,7 +50,7 @@ import {
   useWentReading,
 } from '@/queries/now'
 
-const [, , , , , , , ROOM] = ROOMS
+const [, , , , , , ROOM] = ROOMS
 
 type Row = NonNullable<RowListProps['items']>[number]
 

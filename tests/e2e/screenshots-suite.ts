@@ -24,8 +24,7 @@ const SCREENS = [
   { name: 'chain', path: '/work/chain' },
   { name: 'factory', path: '/factory' },
   { name: 'subscriptions', path: '/limits/subscriptions' },
-  { name: 'machines', path: '/limits/machines' },
-  { name: 'bottleneck', path: '/limits' },
+  { name: 'limits', path: '/limits' },
   { name: 'fast-targets', path: '/results/fast?open=targets&days=30d' },
   { name: 'factory-7d', path: '/factory?hours=168' },
 ] as const

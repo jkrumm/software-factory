@@ -28,7 +28,7 @@ import {
   stretchAt,
   stretches,
 } from '@/lib/band'
-import { bottleneckFilters, overviewFilters } from '@/lib/filters'
+import { machinesFilters, overviewFilters } from '@/lib/filters'
 import { bucketName, type Clock as ClockModel, hourName } from '@/lib/now'
 import { type Reading, tickWords } from '@/lib/sealed'
 
@@ -285,7 +285,7 @@ function RoomLink({ cell }: { cell: HourCell | undefined }) {
       size="sm"
       variant="secondary"
       className="w-fit"
-      render={<Link to="/limits" {...bottleneckFilters.field.at.link(cell.hour)} />}
+      render={<Link to="/limits" {...machinesFilters.field.at.link(cell.hour)} />}
     >
       <ArrowRightIcon />
       Open this hour

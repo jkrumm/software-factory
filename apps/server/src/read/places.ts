@@ -11,7 +11,6 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { GITHUB_SAMPLE_EVERY_MS } from '../kernel/github-cadence.ts'
 import type { WaitKind } from '../domains/capacity/slots.ts'
-import { MACOS_CAP_JOBS } from '../kernel/hosted-ci.ts'
 import { MINI, STEP_LOAD_PER_CORE } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { readGithubBudget, sameWindows } from './github-budget.ts'
@@ -35,6 +34,7 @@ const SlotRow = z.object({
   requested_at: z.date(),
   granted_at: z.date().nullable(),
   why_kind: z.string().nullable(),
+  cwd: z.string().nullable(),
 })
 type SlotRow = z.infer<typeof SlotRow>
 
@@ -45,7 +45,7 @@ const HourRow = z.object({
   at_limit: z.coerce.number(),
 })
 const Reading = z.object({ at: z.date(), reset_at: z.date(), used: z.number().int(), limit_total: z.number().int() })
-const Span = z.object({ s: z.coerce.date(), e: z.coerce.date(), macos: z.boolean() })
+const Span = z.object({ s: z.coerce.date(), e: z.coerce.date() })
 const Placement = z.object({ reason: z.string().nullable(), why: z.string().nullable() })
 
 /** What holds a waiting step, in words, from the gate the grant named (`capacity_slots.why_kind`). */
@@ -80,6 +80,12 @@ const count = <K>(keys: readonly K[]): [K, number][] => {
   return [...sums].toSorted((a, b) => b[1] - a[1])
 }
 
+/** The Issue a lead's worktree names (`…/factory-<issue>-<attempt>`). */
+const issueOf = (cwd: string | null): number | null => {
+  const found = /\/factory-(\d+)-\d+(?:\/|$)/.exec(cwd ?? '')?.[1]
+  return found === undefined ? null : Number(found)
+}
+
 function runsOf(rows: readonly SlotRow[], open: readonly OpenProject[], since: (row: SlotRow) => Date | null) {
   const runs: PlaceRun[] = []
   let work = 0
@@ -91,6 +97,7 @@ function runsOf(rows: readonly SlotRow[], open: readonly OpenProject[], since: (
         product,
         step: row.name.slice(product.length + 1) || row.name,
         since: since(row)?.toISOString() ?? null,
+        issue: issueOf(row.cwd),
       })
   }
   return { runs: runs.toSorted((a, b) => (a.since ?? '').localeCompare(b.since ?? '')), work }
@@ -178,6 +185,7 @@ function jobHours(
         : null,
     })),
     minutesAtLimit: read ? Math.round(overlapOf(jobs, { from, to: now }, limit).minutesAtCap) : null,
+    peak: read ? overlapOf(jobs, { from, to: now }, limit).peak : null,
   }
 }
 
@@ -211,9 +219,11 @@ function headOf(machines: readonly Place[]): PlacesModel['head'] {
     .filter((p) => p.waiting.length + p.workWaiting > 0)
     .map((p) => {
       const n = p.waiting.length + p.workWaiting
-      return `${n} ${n === 1 ? 'check waits' : 'checks wait'} for ${SENTENCE_NAMES[p.name] ?? p.name}${p.waitingWhy ? `, ${p.waitingWhy}` : ''}.`
+      const waits = `${n} ${n === 1 ? 'check waits' : 'checks wait'} for ${SENTENCE_NAMES[p.name] ?? p.name}`
+      return { waits: `${waits}.`, line: `${waits}${p.waitingWhy ? `, ${p.waitingWhy}` : ''}.` }
     })
-  return { title, line: lines.length === 0 ? null : lines.join(' ') }
+  const all = (key: 'waits' | 'line') => (lines.length === 0 ? null : lines.map((one) => one[key]).join(' '))
+  return { title, line: all('line'), waits: all('waits') }
 }
 
 /**
@@ -236,7 +246,7 @@ export async function readPlaces(
   const [found, github] = await Promise.all([
     boundedRead(sql, 5_000, async (tx) => {
       const slots: unknown[] = await tx`
-        SELECT name, host, slot, leased_until, seen_at, requested_at, granted_at, why_kind
+        SELECT name, host, slot, leased_until, seen_at, requested_at, granted_at, why_kind, cwd
         FROM factory.capacity_slots ORDER BY requested_at, name`
       const hours: unknown[] = await tx`
         SELECT ${MINI} AS host, date_trunc('hour', at, 'UTC') AS hour, avg(load / nullif(load_ceiling, 0))::float8 AS share,
@@ -247,7 +257,7 @@ export async function readPlaces(
           count(*) FILTER (WHERE load >= cores * ${STEP_LOAD_PER_CORE}::int)
         FROM factory.step_host_samples WHERE at >= ${from} AND at <= ${now} GROUP BY 1, 2`
       const spans: unknown[] = await tx`
-        SELECT (span ->> 0)::timestamptz AS s, (span ->> 1)::timestamptz AS e, coalesce(span ->> 2 = 'macos', false) AS macos
+        SELECT (span ->> 0)::timestamptz AS s, (span ->> 1)::timestamptz AS e
         FROM factory.ci_runs r, jsonb_array_elements(r.job_spans) AS span
         WHERE r.finished_at > ${from} AND NOT coalesce(r.self_hosted, false)
           AND (span ->> 0)::timestamptz < ${now} AND (span ->> 1)::timestamptz > ${from}`
@@ -323,7 +333,9 @@ export async function readPlaces(
           ? 'work stands in line'
           : null) ??
         (state === 'full' && slotCount !== null && running.runs.length + running.work >= slotCount
-          ? `all ${slotCount} slots are busy`
+          ? slotCount === 1
+            ? 'its one slot is busy'
+            : `all ${slotCount} slots are busy`
           : null),
       silent,
       since: silent ? entry.lastContactAt : null,
@@ -341,12 +353,16 @@ export async function readPlaces(
         starts,
         hourRows.filter((row) => row.host === entry.name),
       ),
+      peak: null,
     }
   }
 
   const gh = (
-    over: Pick<Place, 'key' | 'name' | 'state' | 'reason' | 'used' | 'limit' | 'unit' | 'hours' | 'minutesAtLimit'>,
+    over: Pick<Place, 'key' | 'name' | 'state' | 'reason' | 'used' | 'limit' | 'unit' | 'hours' | 'minutesAtLimit'> & {
+      peak?: number | null
+    },
   ): Place => ({
+    peak: null,
     kind: 'github',
     silent: false,
     since: null,
@@ -359,10 +375,10 @@ export async function readPlaces(
     waitingWhy: null,
     ...over,
   })
-  const jobs = (key: string, name: string, held: readonly z.infer<typeof Span>[], limit: number) =>
+  const jobs = (held: readonly z.infer<typeof Span>[], limit: number) =>
     gh({
-      key,
-      name,
+      key: 'github-jobs',
+      name: "GitHub's jobs",
       state: 'unread',
       // the ledger holds finished runs alone: how many jobs run this minute is in none of the factory's records
       reason: 'a job is counted once its run has finished',
@@ -375,13 +391,7 @@ export async function readPlaces(
   const places = [
     ...input.machines.machines.map(machine),
     // a macOS job holds a place of both limits: the account's counts every hosted job
-    jobs('github-jobs', "GitHub's jobs", spans, input.ciCapJobs),
-    jobs(
-      'github-mac',
-      "GitHub's Mac jobs",
-      spans.filter((span) => span.macos),
-      MACOS_CAP_JOBS,
-    ),
+    jobs(spans, input.ciCapJobs),
     gh({
       key: 'github-reads',
       name: "GitHub's reads",

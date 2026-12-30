@@ -88,6 +88,7 @@ test('a full mini with work in line says why it waits, and the sentence names ev
   })
   expect(model.head.title).toBe('The mini is full, the VPS has room')
   expect(model.head.line).toBe('1 check waits for the mini, for memory.')
+  expect(model.head.waits).toBe('1 check waits for the mini.')
 })
 
 test('every kind of wait has its words: an exclusive step behind another', async () => {
@@ -202,7 +203,7 @@ test('GitHub jobs: finished jobs fill the hours, the running minute is not count
   expect(linux).toMatchObject({ used: null, limit: 40, state: 'unread' })
   // 30 minutes of a Linux and a Mac job in the hour from 11:00, of the account's 40 at once
   expect(linux.hours.at(-2)?.share).toBe(0.03)
-  expect(place(model, 'github-mac').limit).toBe(5)
+  expect(linux.peak).toBe(2)
   expect(linux.minutesAtLimit).toBe(0)
 })
 

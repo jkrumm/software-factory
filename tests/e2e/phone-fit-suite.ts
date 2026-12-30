@@ -151,7 +151,6 @@ const PATHS = [
   '/factory',
   '/factory?hours=168',
   '/limits/subscriptions',
-  '/limits/machines',
   '/limits',
   '/limits/machines/mini',
   '/results',
@@ -287,7 +286,7 @@ const places = () => {
     '/results',
     '/limits/subscriptions',
     '/work/flow',
-    '/limits/machines',
+    '/limits',
     '/limits/machines/mini',
   ]
 }

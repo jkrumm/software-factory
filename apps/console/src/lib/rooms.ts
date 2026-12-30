@@ -8,9 +8,9 @@ import { linkOptions } from '@tanstack/react-router'
 export const ROOMS = [
   { id: 'overview', name: 'Overview', sentence: 'What came out, what is at work, what is next', to: '/' },
   {
-    id: 'bottleneck',
-    name: 'Bottleneck',
-    sentence: 'What holds the factory back right now, and its cure',
+    id: 'machines',
+    name: 'Machines',
+    sentence: 'What holds the factory back, its cure, and how loaded each machine is',
     to: '/limits',
   },
   {
@@ -30,12 +30,6 @@ export const ROOMS = [
     name: 'Flow',
     sentence: 'How work comes in and moves through the factory, and which standing agent acts where',
     to: '/work/flow',
-  },
-  {
-    id: 'machines',
-    name: 'Machines',
-    sentence: 'How loaded each machine is, what runs there, who waits',
-    to: '/limits/machines',
   },
   {
     id: 'delivery',

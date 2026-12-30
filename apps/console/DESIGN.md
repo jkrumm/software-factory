@@ -283,7 +283,7 @@ The places and their views (`lib/views.ts`), the first view at the place's own a
 | Yours `/yours` | none |
 | Work `/work` | List, Flow `/work/flow`, Chain `/work/chain` |
 | Results `/results` | What came out, How fast `/results/fast`; Figures `/factory` until its parts have moved |
-| Limits `/limits` | Bottleneck, Machines `/limits/machines`, Subscriptions `/limits/subscriptions` |
+| Limits `/limits` | Machines, Subscriptions `/limits/subscriptions` |
 | Documents `/documents` | none |
 
 A change (`/issues/<n>`) and a document (`/artifacts/<id>`) keep their address, as page and as panel.
@@ -375,7 +375,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 | `/changes/<id>` | `/results/changes/<id>` |
 | `/pulse`, `/results/delivery` | `/results/fast` |
 | `/targets`, `/improve` | `/results/fast?open=targets` |
-| `/bottleneck`, `/machines`, `/machines/<place>` | `/limits`, `/limits/machines`, `/limits/machines/<place>` |
+| `/bottleneck`, `/machines`, `/limits/machines`, `/machines/<place>` | `/limits` (the first three), `/limits/machines/<place>` |
 | `/subscriptions`, `/accounts` | `/limits/subscriptions` |
 | `/library` | `/documents` |
 | `/documents/reading`, `/reading`, `/artifacts` | `/documents` (`who=agent` opens By agents) |
@@ -411,9 +411,8 @@ right. Each name's sentence is its tooltip, and no line of text stands under the
 |-|-|
 | Overview | What came out, what is at work, what is next |
 | Work | Every open change by its station, what is queued and why it cannot start yet |
-| Bottleneck | What holds the factory back right now, and its cure |
 | How fast | How long a change takes until it is live, and what takes longest |
-| Machines | How loaded each machine is, what runs there and who waits |
+| Machines | What holds the factory back, its cure, and how loaded each machine is |
 | Subscriptions | Whether the accounts last, and what would expire |
 | What came out | What came out, who can see it and what is worth an act |
 | Flow | Where work comes from, where it stands against the usual, what went back and which standing agent acts |
@@ -423,10 +422,9 @@ beside Look at (from 1200 px; Yours first below); the one change long at its sta
 wrong and the writing box. No figure stands twice. At 1280x800 the head, Yours and the belt show without a scroll.
 
 **Rooms.** At 1800 and 1280x800 a room is one page under the top edge, "Ask about it" beside its figures; at 800x1280 and 390 one
-column. Bottleneck: hours by cause at the left, then the sentence, the hours strip, today against the cure, what was changed for
-it. How fast: filed to live, by product every change as a dot, waited and worked. Subscriptions: the accounts against the forecast
-and what would expire. Machines: one row per place (GitHub's jobs and reads are places), load and limit, 24 hours, what runs, who waits and
-why not elsewhere; a silent machine is hatched and its row says what happened to its work. Flow (13): sources, queue, one band
+column. Machines (Limits, `docs/design/machines.md`): the limit's sentence, the hours strip, the cure on one line, one block a
+machine and GitHub in one line; the proof, the other limits and the repairs of an hour are in a panel. How fast: filed to live, by product every change as a dot, waited and worked. Subscriptions: the accounts against the forecast
+and what would expire. Flow (13): sources, queue, one band
 of stations with a mark an agent placed by its time against the usual (in Proving by the share of its watch), the returns drawn, the standing agents in one strip below
 and what just moved; its head is the Overview's verdict (`docs/design/flow.md`).
 

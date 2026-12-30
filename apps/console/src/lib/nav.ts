@@ -3,7 +3,6 @@ import {
   ChatsIcon,
   CpuIcon,
   CreditCardIcon,
-  DesktopIcon,
   HouseIcon,
   FileTextIcon,
   GaugeIcon,
@@ -27,7 +26,6 @@ const ICON = {
   '/factory': CpuIcon,
   '/limits/subscriptions': CreditCardIcon,
   '/chats': ChatsIcon,
-  '/limits/machines': DesktopIcon,
 } as const satisfies Record<ScreenTarget, Icon>
 
 /** The screens of `screens.ts` with their icons, in their order. */

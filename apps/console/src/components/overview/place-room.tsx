@@ -10,7 +10,7 @@ import { capital } from '@/lib/limit-room'
 import { ROOMS } from '@/lib/rooms'
 import { usePlaceReading } from '@/queries/now'
 
-const [, , , , , ROOM] = ROOMS
+const [, ROOM] = ROOMS
 
 /** One place of the Machines room. */
 export function PlaceRoom({ place }: { place: string }) {
@@ -23,7 +23,7 @@ export function PlaceRoom({ place }: { place: string }) {
           return {
             sentence: `No place is called “${place}”`,
             facts: [
-              <Link key="all" to="/limits/machines" className="rounded-sm underline focus-ring">
+              <Link key="all" to="/limits" className="rounded-sm underline focus-ring">
                 All machines
               </Link>,
             ],

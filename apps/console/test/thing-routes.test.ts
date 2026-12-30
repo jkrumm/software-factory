@@ -10,7 +10,6 @@ const NONE: Record<string, string> = {
   '/results/changes/$id': "the machine's own change has no acts",
   '/limits/machines/$place': 'machines and subscriptions have no menu yet (plan row dn-status)',
   '/chats/$id/machines/$place': 'machines and subscriptions have no menu yet (plan row dn-status)',
-  '/chats/$id/bottleneck': 'a room beside a chat is a part of its page',
   '/chats/$id/delivery': 'a room beside a chat is a part of its page',
   '/chats/$id/flow': 'a room beside a chat is a part of its page',
   '/chats/$id/impact': 'a room beside a chat is a part of its page',

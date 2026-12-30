@@ -13,10 +13,10 @@ describe('the places and their views', () => {
 
   test('the header calls the first view by its place and the others by their name', () => {
     expect([
-      viewTitle('/limits', 'Bottleneck'),
-      viewTitle('/limits/machines', 'Machines'),
+      viewTitle('/limits', 'Machines'),
+      viewTitle('/limits/subscriptions', 'Subscriptions'),
       viewTitle('/', 'Overview'),
-    ]).toEqual(['Limits', 'Machines', 'Overview'])
+    ]).toEqual(['Limits', 'Subscriptions', 'Overview'])
   })
 
   test('every room but the Overview is a view of a place', () => {
