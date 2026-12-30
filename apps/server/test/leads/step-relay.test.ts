@@ -195,11 +195,12 @@ const ask = (step: { name: string; vars: Record<string, string>; sha: string; tr
 describe('a lead on another machine asks the mini to run a step', () => {
   test('a step or variable the default branch does not declare is refused and nothing runs', async () => {
     const shot = snapshot()
-    for (const asked of [
+    const refused: Parameters<typeof ask>[0][] = [
       { ...shot, name: 'deploy', vars: {} },
       { ...shot, name: 'e2e', vars: { PATH: '/x' } },
       { ...shot, name: 'constructor', vars: {} },
-    ]) {
+    ]
+    for (const asked of refused) {
       expect((await ask(asked)).status).toBe(409)
     }
     expect(
