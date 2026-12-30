@@ -6,6 +6,7 @@ import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, stepRuleOf, unnamedSte
 import { boundedRead } from './bounded.ts'
 import { type DeclaredStepRow, readDeclaredSteps } from './declared-steps.ts'
 import { queuedHours } from './queue-time.ts'
+import { admittedNames } from './work.ts'
 import { countedFrom, epochNote } from '../kernel/epoch.ts'
 import { EDGE_NEED_DAYS, notNeededShare, stopsEdges } from '../kernel/edge-need.ts'
 import { readEdgeNeed } from './edge-need.ts'
@@ -421,7 +422,7 @@ export async function readCapacityLoop(
     const stepStandings = await standingsOf(tx, {
       now,
       from: w.from,
-      projects: options.stepProjects ?? [],
+      projects: await admittedNames(tx, options.stepProjects ?? []),
       box: options.boxProjects ?? [],
     })
     return {

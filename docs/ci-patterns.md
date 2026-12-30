@@ -58,7 +58,7 @@ and "Confirm a red on another machine" above are two of them.
 | Declare that a step needs the network | it needed the network off the mini | `needs: [network]` with `remote: true` on the step |
 | Leave the tree as it was | it wrote files off the mini | a step the project did not declare `remote: true` writes no file in the worktree. Git-ignored files count too (a later step may read them, and a host returns none); only `node_modules`, `.cache`, `.turbo`, `*.tsbuildinfo` and `.eslintcache` do not. Name what must come back in `returns`, or declare the step `remote: true` |
 | Be green on every step host | it was red there and green on the mini | fix what differs: image, `needs`, timing |
-| Admit the repo to a step host | the project is not admitted to it | add it to `projects` of the host's entry in `FACTORY_STEP_HOSTS` |
+| Admit the repo to a step host | the project is not admitted to it | give the host's entry in `FACTORY_STEP_HOSTS` `projects` `["*"]`, or add the name to its list; a work repo is never admitted by `*` |
 | Run a step from inside the worktree | the command names a program outside it (a shell or a timer around the step) | call the Make target itself, or teach the factory to read through the wrapper |
 
 ## Traps

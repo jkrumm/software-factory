@@ -294,6 +294,25 @@ function unreasoned(text: string, value: unknown, locate: (path: Path) => { line
   return problems
 }
 
+/** A step held on the mini by `remote: false`, which takes no reason: off the mini is the default, and staying says its reason. */
+function unexplainedStays(value: unknown, at: (path: Path, message: string) => Problem): Problem[] {
+  const steps = valueAt(value, ['steps'])
+  if (!isJson(steps)) return []
+  return Object.entries(steps).flatMap(([name, step]) =>
+    name !== 'defaults' && isJson(step) && step.remote === false
+      ? [
+          {
+            ...at(
+              ['steps', name, 'remote'],
+              `steps.${name} is remote: false with no reason: write \`where: mini\` and \`why\``,
+            ),
+            advisory: true,
+          },
+        ]
+      : [],
+  )
+}
+
 /** CI that starts after the push gates nothing. Said, never refused: the intake's check watch files a red default branch. */
 function ungatedCi(project: ProjectFile, at: (path: Path, message: string) => Problem): Problem[] {
   if (!ciAfterPush(project)) return []
@@ -373,6 +392,7 @@ export async function checkProject(
     ),
   ]
   warnings.push(...ungatedCi(parsed.data, at))
+  warnings.push(...unexplainedStays(value, at))
   warnings.push(...unreasoned(text, value, (path) => positionOf(doc, lineCounter, path)))
   warnings.push(...leadsReasons(text, value, (path) => positionOf(doc, lineCounter, path)))
   const members = await memberProblems(

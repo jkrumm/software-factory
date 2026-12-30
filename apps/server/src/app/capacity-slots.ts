@@ -77,6 +77,7 @@ import {
   LEGACY_HOST,
   MINI,
   type StepHostConfig,
+  admits,
   stayReason,
   stepRuleOf,
   isAppleStep,
@@ -1278,7 +1279,7 @@ type RemoteStepSpec = Pick<
  * what only the mini has.
  */
 function declaredRemoteStep(input: {
-  owner: { name: string; project: ProjectFile } | undefined
+  owner: { name: string; source: string; project: ProjectFile } | undefined
   key: string
   /** the step was found among the words of a typed label (`looseStepName`) */
   typed: boolean
@@ -1302,8 +1303,7 @@ function declaredRemoteStep(input: {
   // that could change: an admission would not move it, and the throughput loop counts "not admitted" as time to win
   if (exclusiveStepOf(key) === 'apple') return APPLE_STAYS
   if (!owner) return 'the step belongs to no project'
-  if (!host.projects.includes(owner.name))
-    return `${owner.name} is not admitted to ${hostLabel(name)} (FACTORY_STEP_HOSTS)`
+  if (!admits(host.projects, owner)) return `${owner.name} is not admitted to ${hostLabel(name)} (FACTORY_STEP_HOSTS)`
   const kind = stepKindOf(key)
   // a step the project does not name is learned like one that says nothing about `remote` (`unnamedStep` has its needs)
   const step = stepRuleOf(owner.name, owner.project.steps, key, input.typed, owner.project.stepDefaults)

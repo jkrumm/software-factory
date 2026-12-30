@@ -87,6 +87,7 @@ const NEEDS_MINI = [
   'an apple step runs on the mini only',
   'which only the mini has',
   'is declared remote: false',
+  'stays on the mini: ',
   'writes node_modules',
 ]
 export const NOT_RECOGNISED = [

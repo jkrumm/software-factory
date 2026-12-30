@@ -194,23 +194,31 @@ describe('a lead whose tests run on another host', () => {
     pressure: pressureThreshold(null),
     ...over,
   })
+  const repo = (name: string, source = 'file', work?: boolean) => ({ name, source, project: { work } })
   const hosts = (over: Partial<RemoteReading> = {}, offer?: { serving: boolean; offered: number; why: string }) => [
     host({ answer: { reading: reading(over), offer } }),
   ]
 
+  test('a host that takes every own project takes no work repo', () => {
+    const every = [host({ projects: ['*'] })]
+    expect(freeHost(every, repo('unlisted'), AT)).toBe('runner')
+    expect(freeHost(every, repo('unlisted', 'file', true), AT)).toBeNull()
+    expect(freeHost(every, repo('unlisted', 'local'), AT)).toBeNull()
+  })
+
   test('a host counts while it takes the project, serves, answered within two minutes and has four cores free', () => {
-    expect(freeHost(hosts(), 'app', AT)).toBe('runner')
-    expect(freeHost(hosts(), 'other', AT)).toBeNull()
-    expect(freeHost(hosts({ at: at(-3) }), 'app', AT)).toBeNull()
-    expect(freeHost(hosts({ cpuBusyMeanPct: 75 }), 'app', AT)).toBeNull()
-    expect(freeHost(hosts({ load1: 9 }), 'app', AT)).toBeNull()
-    expect(freeHost(hosts({}, { serving: false, offered: 0, why: 'away' }), 'app', AT)).toBeNull()
-    expect(freeHost([host({ answer: null })], 'app', AT)).toBeNull()
+    expect(freeHost(hosts(), repo('app'), AT)).toBe('runner')
+    expect(freeHost(hosts(), repo('other'), AT)).toBeNull()
+    expect(freeHost(hosts({ at: at(-3) }), repo('app'), AT)).toBeNull()
+    expect(freeHost(hosts({ cpuBusyMeanPct: 75 }), repo('app'), AT)).toBeNull()
+    expect(freeHost(hosts({ load1: 9 }), repo('app'), AT)).toBeNull()
+    expect(freeHost(hosts({}, { serving: false, offered: 0, why: 'away' }), repo('app'), AT)).toBeNull()
+    expect(freeHost([host({ answer: null })], repo('app'), AT)).toBeNull()
     // as placement refuses a step: held after runs that never started, every offered slot taken, production squeezed
-    expect(freeHost([host({ heldWhy: 'held' })], 'app', AT)).toBeNull()
+    expect(freeHost([host({ heldWhy: 'held' })], repo('app'), AT)).toBeNull()
     const taken = { reading: reading(), offer: { serving: true, offered: 2, why: 'offers 2' } }
-    expect(freeHost([host({ answer: taken, holding: 2 })], 'app', AT)).toBeNull()
-    expect(freeHost(hosts({ memoryPressure: 99, ioPressure: 0 }), 'app', AT)).toBeNull()
+    expect(freeHost([host({ answer: taken, holding: 2 })], repo('app'), AT)).toBeNull()
+    expect(freeHost(hosts({ memoryPressure: 99, ioPressure: 0 }), repo('app'), AT)).toBeNull()
   })
 })
 

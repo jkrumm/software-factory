@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { EVERY_OWN_PROJECT } from '../kernel/step-hosts.ts'
 
 /** What a work-repo item says under the read token: the ids, kinds and times stay, the words go. */
 export const REDACTED_TITLE = 'Work in a private repository'
@@ -28,6 +29,13 @@ export function openProjectsOf(
   return stored
     .filter((p) => p.source === 'file' && p.project.work !== true)
     .map((p) => ({ name: p.name, repo: p.repo }))
+}
+
+/** The names a step-host list stands for: itself, and with `*` every open project (`admits`, for the reads that take names). */
+export async function admittedNames(sql: SQL, listed: readonly string[]): Promise<readonly string[]> {
+  if (!listed.includes(EVERY_OWN_PROJECT)) return listed
+  const open = (await loadOpenProjects(sql)).map((p) => p.name)
+  return [...new Set([...listed.filter((name) => name !== EVERY_OWN_PROJECT), ...open])]
 }
 
 /**

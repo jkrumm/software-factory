@@ -4,7 +4,7 @@
  * line, and the aim by a few leads, while such a host is free.
  */
 import type { PressureThreshold } from '../../kernel/remote-pressure.ts'
-import { diskFullWhy, isStepHost, type RemoteOffer } from '../../kernel/step-hosts.ts'
+import { admits, diskFullWhy, isStepHost, type RemoteOffer } from '../../kernel/step-hosts.ts'
 import { hostRefusal, idleCores, type RemoteReading } from './remote.ts'
 
 /** The window the share is read over. */
@@ -68,9 +68,9 @@ export interface AwayHost extends ProbedHost {
 }
 
 /** The first host that takes the project's steps and has room for them now; null: none, the lead waits as any other. */
-export function freeHost(hosts: readonly AwayHost[], project: string, now: Date): string | null {
+export function freeHost(hosts: readonly AwayHost[], project: Parameters<typeof admits>[1], now: Date): string | null {
   const free = hosts.find(({ name, projects, answer, holding, pressure, heldWhy }) => {
-    if (!projects.includes(project) || answer === null) return false
+    if (!admits(projects, project) || answer === null) return false
     const { reading, offer } = answer
     if (now.getTime() - reading.at.getTime() > AWAY_READING_MAX_AGE_MS) return false
     if (hostRefusal({ reading, holding, pressure, heldWhy, offer, label: name })) return false

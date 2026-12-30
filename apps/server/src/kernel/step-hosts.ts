@@ -14,7 +14,7 @@ export interface StepHostConfig {
   platforms: readonly StepPlatform[]
   /** how many times slower than the mini it is taken to be until its own runs say */
   slowdown: number
-  /** the projects whose declared steps it takes (the owner's admission) */
+  /** the projects whose declared steps it takes (the owner's admission); `*`: every one but a work project (`admits`) */
   projects: readonly string[]
   /** the docker endpoint on that host (its `DOCKER_HOST`); null: its default */
   docker: string | null
@@ -38,6 +38,23 @@ export interface RemoteOffer {
   why: string
   /** the host's own reason words (`mode-off`, `lid-closed`, `away`) */
   reasons?: readonly string[]
+}
+
+/** In a host's `projects`: every followed project but a work one. */
+export const EVERY_OWN_PROJECT = '*'
+
+/**
+ * Whether a host's list admits a project: by its name, or by `*`, which takes every project with a committed
+ * `project.yaml` of its own that does not say `work: true` (the work rule of `read/work.ts`: anything else fails closed).
+ */
+export function admits(
+  listed: readonly string[],
+  project: { name: string; source: string; project: { work?: boolean | undefined } },
+): boolean {
+  return (
+    listed.includes(project.name) ||
+    (listed.includes(EVERY_OWN_PROJECT) && project.source === 'file' && project.project.work !== true)
+  )
 }
 
 /** Over this share of its docker disk a step host takes no step, and it is a health line. */
@@ -101,6 +118,8 @@ export const isAppleStep = (name: string): boolean => /(^|[\s-])apple$/.test(nam
 export interface StepRule {
   needs: readonly string[]
   remote?: boolean | undefined
+  /** why the repo stays on the mini (`steps.defaults` `why`), beside `remote: false` */
+  why?: string | undefined
   dockerfile?: string | undefined
   minMemory?: string | undefined
   /** set by `unnamedStep`: the file does not name the step, and its `mac` and `browser` needs are taken from the other steps */
@@ -128,6 +147,7 @@ export function unnamedStep(
       ],
       carry: [],
       dockerfile: defaults.image,
+      ...(defaults.where === undefined ? {} : { remote: false, why: defaults.why }),
       ...(defaults.platforms === undefined ? {} : { platforms: defaults.platforms }),
       ...(defaults.bun === undefined ? {} : { bun: defaults.bun }),
       unnamed: true,
@@ -146,6 +166,9 @@ export const typedTargets = (project: string, key: string): string[] | null =>
         .filter((word) => word !== '')
     : null
 
+/** The entry a label runs as: the file's own step, or one made of several. */
+type DeclaredRule = ProjectFile['steps'][string] & Pick<StepRule, 'mixedImages' | 'why'> & { unnamed?: true }
+
 /**
  * The rule of a step by its name. `<project> <step>` is the entry the file has for it, else what stands for an unnamed one.
  * `<project> make <targets>` is a command somebody typed, which the test-slot hook named: it takes the needs and any
@@ -162,7 +185,19 @@ export function stepRuleOf(
   key: string,
   typed = false,
   defaults?: ProjectFile['stepDefaults'],
-): (ProjectFile['steps'][string] & Pick<StepRule, 'mixedImages'> & { unnamed?: true }) | undefined {
+): DeclaredRule | undefined {
+  const rule = declaredRuleOf(project, steps, key, typed, defaults)
+  // a step held on the mini in a repo that opts out says the repo's reason
+  return rule?.remote === false && defaults?.why !== undefined ? { ...rule, why: defaults.why } : rule
+}
+
+function declaredRuleOf(
+  project: string,
+  steps: ProjectFile['steps'],
+  key: string,
+  typed = false,
+  defaults?: ProjectFile['stepDefaults'],
+): DeclaredRule | undefined {
   if (!key.startsWith(`${project} `)) return undefined
   const words = key.slice(project.length + 1)
   // the words as `stepNameOf` splits them
@@ -213,7 +248,10 @@ export function stayReason(input: { key: string; kind: string; step: StepRule; p
   if (isAppleStep(key)) return 'an apple step runs on the mini only'
   const held = step.needs.filter((need) => (MINI_ONLY_NEEDS as readonly string[]).includes(need))
   if (held.length > 0) return `the step "${kind}" needs ${held.join(', ')}, which only the mini has`
-  if (step.remote === false && !input.pinnedHere) return `the step "${kind}" is declared remote: false`
+  if (step.remote === false && !input.pinnedHere)
+    return step.why === undefined
+      ? `the step "${kind}" is declared remote: false`
+      : `the step "${kind}" stays on the mini: ${step.why}`
   if (step.mixedImages) return `the targets "${kind}" belong to steps with different images`
   if (step.unnamed && step.needs.includes('browser'))
     return `the step "${kind}" is not named in project.yaml steps, whose other steps need a browser`

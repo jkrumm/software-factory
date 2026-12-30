@@ -423,6 +423,19 @@
               "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
               "type": "string",
               "pattern": "^\\d+\\.\\d+\\.\\d+$"
+            },
+            "where": {
+              "description": "`mini`: no step of the repo leaves the mini, a step the file does not name included, unless it says `remote` itself; needs `why`",
+              "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+              "type": "string",
+              "const": "mini"
+            },
+            "why": {
+              "description": "why the repo stays on the mini, shown where a step was placed; with `where` only",
+              "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
             }
           },
           "additionalProperties": false

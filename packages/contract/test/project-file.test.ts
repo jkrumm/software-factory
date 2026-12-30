@@ -251,6 +251,25 @@ describe('project.yaml schema', () => {
     expect(ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: browser }).success).toBe(true)
   })
 
+  test('steps.defaults `where: mini` holds every step that says nothing of where it runs, with its reason', () => {
+    const { steps, stepDefaults } = ProjectFile.parse({
+      apiVersion: 'factory/v2',
+      name: 'lab',
+      steps: {
+        defaults: { where: 'mini', why: 'needs the NAS' },
+        plain: {},
+        own: { where: 'mini', why: 'needs the simulator' },
+        away: { remote: true },
+      },
+    })
+    expect(steps.plain?.remote).toBe(false)
+    expect(steps.own?.remote).toBe(false)
+    expect(steps.away?.remote).toBe(true)
+    expect(stepDefaults).toEqual({ where: 'mini', why: 'needs the NAS' })
+    const bare = { defaults: { where: 'mini' }, s: {} }
+    expect(ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: bare }).success).toBe(false)
+  })
+
   test('where: mini without why, and an old word beside its new one, are refused with the line to write', () => {
     const refused = (step: unknown) =>
       ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', steps: { s: step } })

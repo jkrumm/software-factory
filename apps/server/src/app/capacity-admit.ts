@@ -753,7 +753,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
 
   /** The step host the project's tests run on, when its work runs away and one is free now. */
   const besideOf = (project: StoredProject): string | null =>
-    host.away && runsAway(host.away.shares.get(project.repo)) ? freeHost(host.away.hosts, project.name, snap.now) : null
+    host.away && runsAway(host.away.shares.get(project.repo)) ? freeHost(host.away.hosts, project, snap.now) : null
 
   /** The leads the aim counts whose tests run elsewhere now, by the rule of `besideOf`; a resting one is out of the count already. */
   const awayLeads = (): number =>

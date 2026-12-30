@@ -27,7 +27,7 @@ const Env = z.object({
   FACTORY_SLOTS: whole(1, 64).optional(),
   /** the hosted CI jobs at once the GitHub account's plan allows; GitHub's API does not say it */
   FACTORY_CI_CAP_JOBS: whole(1, 1000).optional(),
-  /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}; unset: every step runs on the mini */
+  /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?}, where `projects` `["*"]` is every followed project but a work one; unset: every step runs on the mini */
   FACTORY_STEP_HOSTS: z.string().optional(),
   /** the projects whose steps off the mini run in the worktree's warm box, space- or comma-separated; unset: none */
   FACTORY_STEP_BOX_PROJECTS: z.string().optional(),

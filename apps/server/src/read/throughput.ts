@@ -11,6 +11,7 @@ import { REPO_OF_STEP } from './retro-build.ts'
 import { readAccount } from './throughput-account.ts'
 import { answersOf, readAnswerFacts } from './throughput-answers.ts'
 import { readSeries } from './throughput-series.ts'
+import { admittedNames } from './work.ts'
 import { BASELINE_WINDOW_MS, pressureThreshold } from '../kernel/remote-pressure.ts'
 import { activeBench, BENCH_LOOKBACK_MS, hostBenchOf, type LedgerEvent, NO_BENCH } from '../kernel/remote-bench.ts'
 import { LEGACY_HOST, MINI, MINI_PLACEMENT_REASONS } from '../kernel/step-hosts.ts'
@@ -803,7 +804,7 @@ export async function readThroughput(
           events: holdRows.map((raw) => HoldRow.parse(raw)),
           last: disagreementRows.map((raw) => DisagreementRow.parse(raw)),
           declared: declaredRows.map((raw) => DeclaredRow.parse(raw)),
-          admitted: options.stepRemoteProjects ?? [],
+          admitted: await admittedNames(tx, options.stepRemoteProjects ?? []),
           baseline: BaselineRow.parse(baselineRows[0] ?? { n: 0, span_ms: null, memory_p99: null, io_p99: null }),
         }),
         flaky: flakyRows.map((raw) => {

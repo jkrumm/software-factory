@@ -70,6 +70,23 @@ describe('factory project check', () => {
     expect(await lint('gated', '[{ via: push }, { via: pr }]')).toEqual({ code: 0, warnings: [] })
   })
 
+  test('a step held by remote: false is a warning; with where: mini and a why it is not', async () => {
+    const file = await repo('held', {
+      'project.yaml': [
+        'apiVersion: factory/v2',
+        'name: held',
+        'steps:',
+        '  bare: { remote: false }',
+        '  new: { where: mini, why: reads the NAS mount }',
+        '',
+      ].join('\n'),
+    })
+    const { code, out } = await cli(['project', 'check', file])
+    expect(code).toBe(0)
+    expect(out).toContain('warning: steps.bare is remote: false with no reason: write `where: mini` and `why`')
+    expect(out).toContain('1 warning(s)')
+  })
+
   test('a typo under signals fails with its line and column, exit 2', async () => {
     const file = await repo('typo', {
       'project.yaml': ['apiVersion: factory/v2', 'name: typo', 'signals:', '  githb: { checks: true }', ''].join('\n'),
