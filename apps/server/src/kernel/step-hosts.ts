@@ -56,7 +56,15 @@ export interface RemoteOffer {
   why: string
   /** the host's own reason words (`mode-off`, `lid-closed`, `away`) */
   reasons?: readonly string[]
+  /** how many native steps (on its own macOS, beside its VM's) it takes at once; absent: none */
+  native?: number
 }
+
+/** The native steps a serving MacBook takes at once: one while somebody is at its keyboard. */
+export const NATIVE_STEPS = { idle: 2, 'in-use': 1 } as const
+
+/** Under a host's step directory: the bare repositories, copies and caches of its native steps, which no container mounts. */
+export const NATIVE_DIR = 'native'
 
 /** In a host's `projects`: every followed project but a work one. */
 export const EVERY_OWN_PROJECT = '*'
@@ -90,20 +98,22 @@ const GRANT_LAG_MS = 120_000
 /**
  * The cores a host has free now. Without a busy mean: the cores less the 1-minute load, as before (the load counts the
  * threads waiting for a core too, so it reads busier than the cores are). With one: the cores less their mean busy share,
- * less the learned cores of each holder granted in the last `GRANT_LAG_MS`, which the mean does not hold yet.
+ * less the learned cores of each holder granted in the last `GRANT_LAG_MS`, which the mean does not hold yet. A native
+ * step runs beside the VM the reading is of, so its learned cores count as long as it holds its place.
  */
 export function idleCores(input: {
   reading: { cores: number; load1: number; cpuBusyMeanPct?: number }
-  holders: readonly { cores: number; grantedAt?: Date | null }[]
+  holders: readonly { cores: number; grantedAt?: Date | null; native?: boolean }[]
   now: Date
 }): number {
   const { reading, holders, now } = input
-  if (reading.cpuBusyMeanPct === undefined) return reading.cores - reading.load1
+  const native = holders.reduce((sum, holder) => (holder.native ? sum + holder.cores : sum), 0)
+  if (reading.cpuBusyMeanPct === undefined) return reading.cores - reading.load1 - native
   const starting = holders.reduce((sum, holder) => {
     const granted = holder.grantedAt?.getTime()
-    return granted !== undefined && now.getTime() - granted < GRANT_LAG_MS ? sum + holder.cores : sum
+    return !holder.native && granted !== undefined && now.getTime() - granted < GRANT_LAG_MS ? sum + holder.cores : sum
   }, 0)
-  return reading.cores * (1 - reading.cpuBusyMeanPct / 100) - starting
+  return reading.cores * (1 - reading.cpuBusyMeanPct / 100) - starting - native
 }
 
 /** The share of a step host's docker disk that is used, percent. */
@@ -170,6 +180,8 @@ export interface StepRule {
   /** why the repo stays on the mini (`steps.defaults` `why`), beside `remote: false` */
   why?: string | undefined
   dockerfile?: string | undefined
+  /** with the need `mac`: the step may also run natively on a MacBook step host */
+  native?: boolean | undefined
   minMemory?: string | undefined
   /** set by `unnamedStep`: the file does not name the step, and its `mac` and `browser` needs are taken from the other steps */
   unnamed?: boolean | undefined
@@ -271,7 +283,10 @@ function declaredRuleOf(
   if (first === undefined) return unnamedStep(steps, defaults)
   const images = new Set(rules.map((r) => r.dockerfile))
   // a line of several targets is several steps in one: it runs whole
-  const { remote: _, split: __, ...rule } = first
+  const { remote: _, split: __, native: ___, ...rule } = first
+  // native only where every one of them that needs macOS says so: one that does not is the mini's
+  const onMac = rules.filter((r) => r.needs.includes('mac'))
+  const native = onMac.length > 0 && onMac.every((r) => r.native === true)
   // of the targets' stated sizes, the largest: one host runs them all
   const [largest] = rules.flatMap((r) => r.minMemory ?? []).sort((a, b) => (sizeMib(b) ?? 0) - (sizeMib(a) ?? 0))
   return {
@@ -281,26 +296,43 @@ function declaredRuleOf(
     vars: [...new Set(rules.flatMap((r) => r.vars ?? []))],
     returns: [...new Set(rules.flatMap((r) => r.returns ?? []))],
     ...(rules.some((r) => r.remote === false) ? { remote: false } : {}),
+    ...(native ? { native: true } : {}),
     ...(images.size > 1 ? { mixedImages: true } : {}),
     ...(largest === undefined ? {} : { minMemory: largest }),
   }
 }
 
+/** Whether a step off the mini runs on macOS itself: it needs it and its project says it may (`native`). */
+export const isNativeStep = (step: StepRule): boolean => step.native === true && step.needs.includes('mac')
+
 /**
  * Why a step stays on the mini whatever a host offers: an Apple step, a need only the mini has, the project's
  * `remote: false` (a pin to the host overrides that one word), a browser with no image that has one (assumed of a step the
  * file does not name beside browser steps, unless its `steps.defaults` name an image). Null: it may try a
- * step host. Placement and the capacity-loop read ask this one rule.
+ * step host. Placement and the capacity-loop read ask this one rule; `hostKind` asks it of one host.
  */
-export function stayReason(input: { key: string; kind: string; step: StepRule; pinnedHere: boolean }): string | null {
-  const { key, kind, step } = input
+export function stayReason(input: {
+  key: string
+  kind: string
+  step: StepRule
+  pinnedHere: boolean
+  hostKind?: StepHostKind | undefined
+}): string | null {
+  const { key, kind, step, hostKind } = input
   if (isAppleStep(key)) return 'an apple step runs on the mini only'
-  const held = step.needs.filter((need) => (MINI_ONLY_NEEDS as readonly string[]).includes(need))
+  const native = isNativeStep(step)
+  const held = step.needs.filter(
+    (need) => (MINI_ONLY_NEEDS as readonly string[]).includes(need) && !(native && need === 'mac'),
+  )
   if (held.length > 0) return `the step "${kind}" needs ${held.join(', ')}, which only the mini has`
   if (step.remote === false && !input.pinnedHere)
     return step.why === undefined
       ? `the step "${kind}" is declared remote: false`
       : `the step "${kind}" stays on the mini: ${step.why}`
+  if (native)
+    return hostKind === undefined || hostKind === 'runner-mode'
+      ? null
+      : `the step "${kind}" runs natively off the mini, which only a MacBook does`
   if (step.mixedImages) return `the targets "${kind}" belong to steps with different images`
   if (step.unnamed && step.needs.includes('browser'))
     return `the step "${kind}" is not named in project.yaml steps, whose other steps need a browser`

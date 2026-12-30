@@ -425,7 +425,7 @@
               "pattern": "^\\d+\\.\\d+\\.\\d+$"
             },
             "where": {
-              "description": "`mini`: no step of the repo leaves the mini, a step the file does not name included, unless it says `remote` itself; needs `why`",
+              "description": "`mini`: no step of the repo leaves the mini, a step the file does not name included, unless it says `remote` or `native: true` itself; needs `why`",
               "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
               "type": "string",
               "const": "mini"
@@ -452,7 +452,7 @@
           },
           "needs": {
             "default": [],
-            "description": "`linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini",
+            "description": "`linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini (a `mac` step with `native: true` may also run on a MacBook step host)",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
             "maxItems": 8,
             "type": "array",
@@ -480,6 +480,11 @@
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
             "type": "string",
             "pattern": "^(\\d+(?:\\.\\d+)?)(MiB|GiB)$"
+          },
+          "native": {
+            "description": "with `needs: [mac]`: `true` says the step may also run natively on a MacBook step host, off the mini, in a macOS sandbox: it writes only its own copy of the tree, reads nothing else of the home, and reaches the network only with `needs: [network]`. Not with `apple`, `secrets`, `services`, a `dockerfile` or `remote: false`; the owner still admits the project to the host (`FACTORY_STEP_HOSTS`)",
+            "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
+            "type": "boolean"
           },
           "dockerfile": {
             "description": "the repo's own image for the step off the mini (a Dockerfile in the repo, built on the step host once per content); unset: the factory's (Ubuntu 24.04, git, jq, make, shellcheck, Node, bun and the PostgreSQL server binaries). Required for `needs: [browser]` off the mini. A warm box needs `bun` on its `PATH`; without it the step says so and runs in a container of its own (an install stays on the mini)",

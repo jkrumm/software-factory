@@ -28,6 +28,25 @@ const fixtures = async (): Promise<{ name: string; value: unknown }[]> => {
   )
 }
 
+describe('a step that may run natively off the mini', () => {
+  const parsed = (step: Record<string, unknown>) =>
+    ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'p', steps: { build: { make: 'build', ...step } } })
+
+  test('needs mac and nothing else that keeps a step on the mini', () => {
+    expect(parsed({ needs: ['mac'], native: true }).success).toBe(true)
+    expect(parsed({ needs: ['mac', 'network'], native: true }).success).toBe(true)
+    for (const step of [
+      { native: true },
+      { needs: ['mac', 'apple'], native: true },
+      { needs: ['mac', 'secrets'], native: true },
+      { needs: ['mac', 'services'], native: true },
+      { needs: ['mac'], native: true, remote: false },
+      { needs: ['mac'], native: true, dockerfile: 'Dockerfile' },
+    ])
+      expect(parsed(step).success).toBe(false)
+  })
+})
+
 describe('project.yaml schema', () => {
   test('the JSON Schema and the zod schema both accept every repo file the factory reads (28, copied 2026-11-17)', async () => {
     const all = await fixtures()

@@ -187,6 +187,8 @@ export const memoryCeilingMib = (peakMib: number, maxMib = 0, minMib: number | n
 export interface RemoteStep {
   peakMib: number
   cores: number
+  /** it would run natively on the host, which takes only so many such steps at once */
+  native?: boolean
 }
 
 /**
@@ -209,6 +211,8 @@ export interface RemoteHolder {
   cores: number
   grantedAt?: Date | null
   heldMib?: number
+  /** it runs natively, beside the host's VM: its memory and cores are in no reading */
+  native?: boolean
 }
 
 /** Whether `cwd` is in `worktree` itself, not in a lead's worktree nested in that checkout. */
@@ -341,6 +345,10 @@ export function decideRemote(input: {
     return { grant: false, kind: 'probe', why: `${label} has not answered its probe for ${Math.round(age / 1000)} s` }
   const closed = hostRefusal({ ...input, reading, holding: input.holders.length, label })
   if (closed) return closed
+  const natives = input.holders.filter((holder) => holder.native).length
+  const atMost = input.offer?.native ?? 0
+  if (step.native && natives >= atMost)
+    return { grant: false, kind: 'offered', why: `${label} takes ${atMost} native steps at once and ${natives} run` }
   const copy = input.copyExists ? 0 : COPY_BYTES
   const usedPct = ((reading.diskUsedBytes + copy) / reading.diskSizeBytes) * 100
   // a host that says what it offers (the MacBook) has its docker disk to itself and no alert on it

@@ -85,6 +85,8 @@ import {
   isAppleStep,
   typedTargets,
   stepRootOf,
+  isNativeStep,
+  NATIVE_DIR,
 } from '../kernel/step-hosts.ts'
 import { quietStepRefusal } from '../domains/capacity/quiet-window.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
@@ -347,6 +349,8 @@ interface Size {
   key: string
   /** the name was found among the words of the caller's label (`looseStepName`) */
   loose: boolean
+  /** off the mini it runs natively on a MacBook (`isNativeStep`) */
+  native: boolean
   mib: number
   /** the largest peak its learned runs showed; 0: none measured */
   maxMib: number
@@ -444,6 +448,9 @@ export function stepSizer(input: {
     const declared = declaredFor(projects, name, cwd)
     const key = stepNameOf(name, cwd, owner?.name, declared)
     const loose = looseStepName(name, cwd, owner?.name, declared)
+    // on the MacBook such a step runs on macOS itself, outside its VM
+    const rule = owner && stepRuleOf(owner.name, owner.project.steps, key, loose, owner.project.stepDefaults)
+    const native = rule !== undefined && isNativeStep(rule)
     const cacheKey = `${owner?.repo ?? ''}\n${key}\n${loose}`
     const cached = sized.get(cacheKey)
     if (cached) return cached
@@ -470,7 +477,7 @@ export function stepSizer(input: {
       ),
     }
     let result: Size
-    if (learnedMib !== null) result = { key, loose, mib: learnedMib, from: 'learned', ...measured }
+    if (learnedMib !== null) result = { key, loose, native, mib: learnedMib, from: 'learned', ...measured }
     else {
       let steps = owner ? projectSteps.get(owner.repo) : undefined
       if (owner && !steps) {
@@ -479,7 +486,7 @@ export function stepSizer(input: {
         projectSteps.set(owner.repo, steps)
       }
       const prior = stepPrior(key, steps ?? new Map())
-      result = { key, loose, mib: prior.mib, from: prior.from, ...measured }
+      result = { key, loose, native, mib: prior.mib, from: prior.from, ...measured }
     }
     sized.set(cacheKey, result)
     return result
@@ -502,7 +509,9 @@ export async function hostHolders(
   return rows.map((row, i) => {
     const reported = isLeadRow(row) && row.rssMib !== null ? row.rssMib : undefined
     const heldMib = heldNow.get(row.id) ?? reported
-    const { mib = 0, cores = 0 } = sizes[i] ?? {}
+    const { mib = 0, cores = 0, native = false } = sizes[i] ?? {}
+    // a native step's memory is outside the VM the reading is of: a warm box of its worktree is not what it holds
+    if (native) return { peakMib: mib, cores, grantedAt: row.grantedAt, native }
     return { peakMib: mib, cores, grantedAt: row.grantedAt, ...(heldMib === undefined ? {} : { heldMib }) }
   })
 }
@@ -546,6 +555,8 @@ export async function touchSlot(
     peakRssMib?: number | undefined
     holding?: boolean | undefined
     remote?: boolean | undefined
+    /** the caller can run a native grant */
+    native?: boolean | undefined
     stays?: string | undefined
     installs?: boolean | undefined
     hostTool?: boolean | undefined
@@ -971,7 +982,7 @@ export async function touchSlot(
         ),
       )
       const slot = freeRemoteSlot(projectSlots)
-      const dir = copyDirOf(project, slot, rootOf(host))
+      const dir = copyDirOf(project, slot, option.step.root ?? rootOf(host))
       const probed = probes.get(name) ?? null
       const holds = await hostHolders(holding, probed, sizeOf)
       const room = decideRemote({
@@ -980,7 +991,7 @@ export async function touchSlot(
         reading: probed?.reading ?? null,
         now,
         holders: holds,
-        step: { peakMib: mine.mib, cores: mine.cores },
+        step: { peakMib: mine.mib, cores: mine.cores, ...(option.step.native ? { native: true } : {}) },
         copyExists: probed?.copies.includes(dir) ?? false,
         offer: probed?.offer,
         heldWhy: await heldWhy(name),
@@ -1198,10 +1209,10 @@ export async function touchSlot(
       remote: {
         ...(trusted ? { redCounts: true } : {}),
         ...taker.step,
-        ...(deps.boxProjects?.includes(project) ? { box: true } : {}),
-        repo: bareRepoOf(project, rootOf(taker.host)),
+        ...(deps.boxProjects?.includes(project) && !taker.step.native ? { box: true } : {}),
+        repo: bareRepoOf(project, taker.step.root ?? rootOf(taker.host)),
         dir: taker.dir,
-        ...(taker.probed?.docker ? { docker: taker.probed.docker } : {}),
+        ...(taker.probed?.docker && !taker.step.native ? { docker: taker.probed.docker } : {}),
         memoryMib: memoryCeilingMib(mine.mib, mine.maxMib, taker.minMib),
         cores: taker.probed ? grantedCores({ reading: taker.probed.reading, holders: taker.holders, now }) : 1,
       },
@@ -1328,6 +1339,7 @@ type RemoteStepSpec = Pick<
   | 'root'
   | 'volumes'
   | 'learned'
+  | 'native'
 >
 
 /**
@@ -1349,6 +1361,7 @@ export function declaredRemoteStep(input: {
     installs?: boolean | undefined
     hostTool?: boolean | undefined
     repoBun?: string | null | undefined
+    native?: boolean | undefined
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
   }
@@ -1368,8 +1381,32 @@ export function declaredRemoteStep(input: {
   // only another project's directory step (`stepOwnerIn`) has a key without the caller's project in front: it runs
   // elsewhere than the tree that would travel
   if (!step) return `the step "${key}" runs in another project's directory, not in the caller's tree`
-  const stays = stayReason({ key, kind, step, pinnedHere: pin === name })
+  const stays = stayReason({ key, kind, step, pinnedHere: pin === name, hostKind: host.kind ?? 'server' })
   if (stays !== null) return stays
+  if (isNativeStep(step)) {
+    if (input.input.native !== true) return 'this CLI cannot run a step natively'
+    if (input.input.installs === true)
+      return 'an install writes node_modules into its tree, and a native step keeps none'
+    // a typed line of make targets may write files its steps do not name: the run is then taken back to the mini
+    const typed = input.typed || typedTargets(owner.name, key) !== null
+    return {
+      learned: false,
+      spare: false,
+      minMib: sizeMib(step.minMemory),
+      step: {
+        target: host.target,
+        bun: step.bun ?? input.input.repoBun ?? null,
+        dockerfile: null,
+        carry: [...step.carry],
+        ...(step.vars?.length ? { vars: [...step.vars] } : {}),
+        ...(step.returns?.length ? { returns: [...step.returns] } : {}),
+        network: step.needs.includes('network'),
+        ...(typed && pin !== name ? { learned: true } : {}),
+        native: true,
+        root: `${rootOf(host)}/${NATIVE_DIR}`,
+      },
+    }
+  }
   if (input.input.installs === true && !input.box)
     return 'an install writes node_modules into its tree, and only a warm box keeps them (FACTORY_STEP_BOX_PROJECTS)'
   // `$(MAKE)` is how a Makefile wraps its own targets, one that writes files a later step reads among them, and nothing

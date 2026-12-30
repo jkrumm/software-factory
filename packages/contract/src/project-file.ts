@@ -247,7 +247,7 @@ const STEP_FIELDS = {
     .default([])
     .meta(
       about(
-        '`linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini',
+        '`linux`, `mac`, `browser`, `apple`, `secrets`, `services`, `git`, `network`: what the step needs of its host. `mac`, `apple`, `secrets` and `services` keep it on the mini (a `mac` step with `native: true` may also run on a MacBook step host)',
         STEPS,
       ),
     ),
@@ -269,6 +269,16 @@ const STEP_FIELDS = {
     .meta(
       about(
         "the least memory, RAM plus swap, a step host needs for the step (`8GiB`): a smaller one never takes it, and the step's container ceiling there is never below it. For a step its learned peak undersells: a cold build far heavier than the warm runs, or one that asks for more than it uses (a large `mmap`)",
+        STEPS,
+      ),
+    ),
+  // no schema default, like `platforms`
+  native: z
+    .boolean()
+    .optional()
+    .meta(
+      about(
+        'with `needs: [mac]`: `true` says the step may also run natively on a MacBook step host, off the mini, in a macOS sandbox: it writes only its own copy of the tree, reads nothing else of the home, and reaches the network only with `needs: [network]`. Not with `apple`, `secrets`, `services`, a `dockerfile` or `remote: false`; the owner still admits the project to the host (`FACTORY_STEP_HOSTS`)',
         STEPS,
       ),
     ),
@@ -367,6 +377,19 @@ const Step = z.strictObject(STEP_FIELDS).superRefine((step, ctx) => {
       path: ['split'],
       message: 'a step with `returns` or `needs: [apple]` runs whole: its parts would write over each other',
     })
+  if (step.native === true) {
+    const beside = step.needs.filter((need) => need !== 'mac' && MINI_ONLY_NEEDS.includes(need))
+    const problem = !step.needs.includes('mac')
+      ? '`native` is for a step with `needs: [mac]`'
+      : beside.length > 0
+        ? `a step that needs ${beside.join(', ')} runs on the mini only`
+        : step.dockerfile !== undefined
+          ? 'a native step runs on macOS itself, in no image'
+          : step.remote === false
+            ? '`remote: false` keeps the step on the mini'
+            : null
+    if (problem !== null) ctx.addIssue({ code: 'custom', path: ['native'], message: problem })
+  }
   if (step.remote !== true) return
   const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
   if (held.length > 0)
@@ -429,7 +452,7 @@ export const StepDefaults = z.strictObject({
     .optional()
     .meta(
       about(
-        '`mini`: no step of the repo leaves the mini, a step the file does not name included, unless it says `remote` itself; needs `why`',
+        '`mini`: no step of the repo leaves the mini, a step the file does not name included, unless it says `remote` or `native: true` itself; needs `why`',
         STEPS,
       ),
     ),
@@ -476,12 +499,14 @@ function expandSteps(
         if (held.length > 0) refuse('needs', `${line} and remove ${held.join(', ')} from \`needs\``)
       } else if (why !== undefined) refuse('why', '`why` explains `where: mini`: write `where: mini` or remove `why`')
       // the repo's own word holds a step that says nothing of where it runs
-      const repoStays = defaults.where !== undefined && where === undefined && step.remote === undefined
+      const repoStays =
+        defaults.where !== undefined && where === undefined && step.remote === undefined && step.native !== true
 
       const added = (['network', 'git'] as const).filter(
         (need) => !step.needs.includes(need) && (authored[need] ?? defaults[need]) === true,
       )
-      const dockerfile = step.dockerfile ?? image ?? defaults.image
+      // a native step runs in no image, so the default one is not its own
+      const dockerfile = step.dockerfile ?? image ?? (step.native === true ? undefined : defaults.image)
       const platforms = step.platforms ?? defaults.platforms
       const bun = step.bun ?? defaults.bun
       const returns = step.returns ?? writes

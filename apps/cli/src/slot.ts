@@ -850,7 +850,7 @@ async function slotRun(
     // Set once the command runs: a lease that lapsed meanwhile is taken back, not queued for.
     holding: meter || runningRemote ? true : undefined,
     // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
-    ...(keptHome() === null ? { remote: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
+    ...(keptHome() === null ? { remote: true, native: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
     // an install leaves the mini only for a warm box, where its node_modules stay
     installs: installs ? true : undefined,
     // `stays` then says why, should the mini be the one that confirms
@@ -1242,7 +1242,9 @@ async function slotRun(
         confirm: {
           ...red,
           // the factory's own image judged it: the next revision of it lifts what this red holds
-          ...(input.grant.dockerfile === null ? { imageRevision: STEP_IMAGE_REVISION } : {}),
+          ...(input.grant.dockerfile === null && input.grant.native !== true
+            ? { imageRevision: STEP_IMAGE_REVISION }
+            : {}),
         },
         ...ranOn,
         elsewhere: !miniOnlyRed,

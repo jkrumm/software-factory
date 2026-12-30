@@ -3,6 +3,7 @@ import { relative } from 'node:path'
 import { type BoxEnd, type BoxFile, BoxMode, type StepPhases } from '@software-factory/contract'
 import { collect } from '../collect.ts'
 import { openSinks } from '../redirect.ts'
+import { runNativeStep } from '../native-step.ts'
 import { returnChanged } from '../returns.ts'
 import {
   copyBack,
@@ -68,6 +69,8 @@ class NoBox extends Error {
 const NOTHING_MEASURED = { peakRssMib: null, cpuSeconds: null, tree: null, output: [], failedFiles: [] }
 
 export async function runStep(input: Input): Promise<RemoteRun> {
+  if (input.grant.native === true)
+    return input.installs ? keptHome('a native step keeps none of what it installs') : runNativeStep(input)
   if (input.grant.box !== true)
     return input.installs ? keptHome('the server gives it no warm box') : runRemoteStep(input)
   try {
