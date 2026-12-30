@@ -5,6 +5,8 @@ needs:
   - lh-mini-tools
   - lh-siblings
   - lh-step-relay
+issue: 13475
+outcome: done
 facts:
   why: |-
     The standing orders tell every lead to deploy from the main checkout and to push nothing before land; a lead in a container needs the few differences, or it burns turns on refused calls.
