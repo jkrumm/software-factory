@@ -86,10 +86,21 @@ function rowOf(item: WorkItem, side: boolean, matters: Matters): RowListItem {
       ...(stuck ? { tone: 'warn' as const } : item.station === 'asks' ? { tone: 'info' as const } : {}),
     },
     ...(number === null ? {} : { change: String(number) }),
-    // a row that asks him opens its matter; any other its change
+    // a row's link is its change, so a right click gives the change's acts; a press on a row that asks him opens the matter
     href: navTarget(
-      matter === null ? linkOptions({ to: '/issues/$id', params: { id: String(number) } }) : matterLink(matter),
+      number === null
+        ? matters.link(matter as string)
+        : linkOptions({ to: '/issues/$id', params: { id: String(number) } }),
     ),
+    ...(matter === null || number === null
+      ? {}
+      : {
+          onClick: (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return
+            event.preventDefault()
+            matters.open(matter)
+          },
+        }),
     ...(here === null || usual === null
       ? {}
       : {
