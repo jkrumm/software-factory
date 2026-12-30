@@ -715,6 +715,7 @@ async function serve(booted: Booted): Promise<void> {
     api: (request) => app.handle(request),
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
+    consoleUrl: checkpointSettings.line.consoleUrl,
     steps: storedSteps(uow),
     startWatch: startWatchPort({ uow, clock, projects, checkout, repos }),
     github: { ...intakeEnv.github, fetch: githubSpend.fetchFor('branches') },

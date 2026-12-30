@@ -61,6 +61,8 @@ export interface BriefInput {
   }
   attempt: number
   worktree: { path: string; branch: string }
+  /** the live Console's address, given only for the repo that serves it; absent or null: the brief names none */
+  consoleUrl?: string | null
   /** the verb index of a lead's caller class, as the contract prints it (`verbIndex`): the same in every brief */
   verbs: string
   /**
@@ -299,7 +301,7 @@ export function buildBrief(input: BriefInput): string {
     SHOWN_AT_SHIP,
     `# This Issue
 
-You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.
+You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.${input.consoleUrl ? `\n\nThe live Console: ${input.consoleUrl}. Before your deploy look at your change with \`make e2e\` or \`make shot\`; after it, here.` : ''}
 
 ## As filed${input.amended?.at ? `, amended ${input.amended.at.toISOString()}` : ''}
 

@@ -349,6 +349,7 @@ export interface World {
     kind?: 'bug' | 'docs',
     /** triage's size, kept on the Issue by its `settled` event */
     size?: 'small' | 'medium' | 'large',
+    repo?: string,
   ): Promise<IssueId>
   event(issue: IssueId, name: string, event: AnyIssueEvent): Promise<unknown>
   /** empties every table and every fake */
@@ -510,13 +511,13 @@ export async function startWorld(): Promise<World> {
     if (!result.ok) throw new Error(`event ${name}: ${JSON.stringify(result.error)}`)
     return result.value
   }
-  world.admitted = async (notes = [], seat, kind = 'bug', size) => {
+  world.admitted = async (notes = [], seat, kind = 'bug', size, repo = 'example') => {
     const filed = await uow.run(({ work }) =>
       fileIn(work, world.deps, {
         key: key('filed', world.deps.ids.next('signal')),
         event: {
           kind: 'filed',
-          payload: { repo: 'example', title: 'the probe fails', kind, origin: 'you', ...(seat ? { seat } : {}) },
+          payload: { repo, title: 'the probe fails', kind, origin: 'you', ...(seat ? { seat } : {}) },
           actor: 'factory',
         },
       }),

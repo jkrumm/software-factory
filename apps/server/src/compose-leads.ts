@@ -196,6 +196,8 @@ export function composeLeads(input: {
   threadCrowded: NonNullable<ThreadSessionDeps['crowded']>
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
+  /** the live Console's address (`FACTORY_CONSOLE_URL`), for the briefs of this repo's own leads */
+  consoleUrl: string
   /** the project's declared `steps:`, read from the stored project */
   steps: NonNullable<LeadRequestDeps['steps']>['declared']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
@@ -309,6 +311,7 @@ export function composeLeads(input: {
     checks: input.checks,
     mergeGuard: makefileMergeGuard(),
     basaltUi: basaltUiSkill(),
+    consoleUrl: input.consoleUrl,
     fixedBefore: githubFixedBefore(input.github),
     roles: fileRoles(
       s.rolesFile,

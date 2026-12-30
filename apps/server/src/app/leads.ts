@@ -72,6 +72,8 @@ export interface LeadDeps {
   mergeGuard: MergeGuard
   /** whether the repo has basalt-ui installed, for the brief */
   basaltUi: BasaltUi
+  /** the live Console's address, for the brief of a lead on this repo's own changes; unset, the brief names none */
+  consoleUrl?: string
   roles: Roles
   /** capacity's: the account, the claim, the window (package 3) */
   seats: Seats

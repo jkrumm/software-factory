@@ -47,7 +47,9 @@ import { measuresRow } from './measured.ts'
 import { recordIn } from './issues.ts'
 import { shippedCommits } from './leads-finalize.ts'
 import { moveUpIfDue } from './move-up.ts'
+import { repoNameOf } from '../domains/planning/sync.ts'
 import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
+import { CONSOLE_REPO } from './quality-ship.ts'
 import { hostPorts, openCheckout } from './lead-lines.ts'
 import { LEAD_CONTAINER_PATHS, leadKey as layoutKey } from '../kernel/lead-layout.ts'
 
@@ -445,6 +447,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       },
       attempt,
       worktree: { path: works, branch },
+      consoleUrl: repoNameOf(current.repo) === CONSOLE_REPO ? deps.consoleUrl : null,
       verbs: verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n'),
       amended: amended?.shown ?? null,
       reopened,

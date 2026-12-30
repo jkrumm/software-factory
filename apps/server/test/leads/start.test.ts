@@ -304,6 +304,17 @@ describe('start_lead', () => {
     }
   }, 60_000)
 
+  test("only a lead on the server's own repo is told the live Console's address", async () => {
+    const deps: LeadDeps = { ...w.deps, consoleUrl: 'https://example.com' }
+    const other = await w.admitted()
+    await startLead(deps, effect(other))
+    expect(w.terminals.started.at(-1)?.prompt).not.toContain('The live Console')
+
+    const own = await w.admitted([], undefined, 'bug', undefined, 'software-factory')
+    await startLead(deps, effect(own))
+    expect(w.terminals.started.at(-1)?.prompt).toContain('The live Console: https://example.com.')
+  })
+
   test('an Issue that closed meanwhile gets no lead', async () => {
     const issue = await w.admitted()
     await w.event(issue, 'cancel', { kind: 'cancelled', payload: { reason: 'no longer needed' }, actor: 'owner' })

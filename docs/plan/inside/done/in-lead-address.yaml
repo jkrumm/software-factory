@@ -3,6 +3,8 @@ repo: software-factory
 lane: spine
 after: [in-lead-ship]
 prio: 6
+issue: 13233
+outcome: done
 facts:
   why: |-
     Leads made about 1,000 calls in 4.5 days to find where the Console answers (329 by 113 leads in the history, which holds one lead in three): they read settings, listed ports and tried addresses. The server has the address as a setting.
