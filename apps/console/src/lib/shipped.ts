@@ -1,10 +1,5 @@
-import {
-  NOW_WINDOWS,
-  type NowWindow,
-  type ShippedFilter,
-  type ShippedGroup,
-  type ShippedLine,
-} from '@software-factory/contract'
+import { SEEN_PART_WORDS } from './impact.ts'
+import { NOW_WINDOWS, type NowWindow, type ShippedFilter, type ShippedLine } from '@software-factory/contract'
 
 /** The words and picks of "What came out" (`routes/results.index.tsx`). */
 
@@ -14,24 +9,9 @@ export type SeenFilter = ShippedFilter | 'dropped'
 export const SEEN_WORDS: Record<SeenFilter, string> = {
   person: 'You or others',
   all: 'All',
-  others: 'Others',
-  him: 'You',
-  library: 'A library',
-  agents: 'Agents',
-  nobody: 'Nobody',
-  notSaid: 'Nobody said',
+  ...SEEN_PART_WORDS,
   unchecked: 'Not checked live',
   dropped: 'Dropped',
-}
-
-/** The column of the rows that says who can see a change. */
-export const WHO_WORDS: Record<ShippedGroup, string> = {
-  others: 'Others',
-  him: 'You',
-  library: 'A library',
-  notSaid: 'Nobody said',
-  agents: 'Agents',
-  nobody: 'Nobody',
 }
 
 /** The heading over the rows. */
@@ -43,7 +23,7 @@ export const ROWS_TITLE: Record<SeenFilter, string> = {
   library: 'For a library',
   agents: 'For agents',
   nobody: 'Nobody sees it',
-  notSaid: 'Nobody said',
+  notSaid: 'Not said',
   unchecked: 'Not checked on the running product',
   dropped: 'Dropped without a change',
 }

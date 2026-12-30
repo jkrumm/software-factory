@@ -59,6 +59,13 @@ test('"All" under "Seen by" lists every change, the ones nobody sees too', async
   await expect(page.getByRole('main').getByRole('heading', { name: 'What shipped' })).toBeVisible()
 })
 
+test('a link that names "you or others" with nothing narrowing is the page as it opens', async ({ page }) => {
+  await serveShipped(page)
+  await page.goto('/results?seenBy=person')
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Who can see it' })).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { name: 'Look at' })).toBeVisible()
+})
+
 test('a row opens the change in the panel, and the address is a link of its own', async ({ page }) => {
   const { rich } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory
   await serveShipped(page, {

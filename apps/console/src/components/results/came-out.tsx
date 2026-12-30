@@ -36,7 +36,6 @@ import {
   type SeenFilter,
   type ShippedSearch,
   stretchOf,
-  WHO_WORDS,
   WINDOW_PHRASE,
 } from '@/lib/shipped'
 import { shipWentQuery } from '@/queries/impact'
@@ -96,7 +95,7 @@ function Rows({ lines, seenBy, label }: { lines: readonly ShippedLine[]; seenBy:
   const who = (line: ShippedLine): string => {
     const word = line.seenBy ?? 'notSaid'
     if (seenBy === 'dropped' || seenBy === word) return ''
-    return seenBy === 'person' && word === 'him' ? '' : WHO_WORDS[word]
+    return seenBy === 'person' && word === 'him' ? '' : SEEN_PART_WORDS[word]
   }
   const groups = daysOf(lines, now, (at) => format.date(at, 'day', { weekday: 'short' })).map((day) => ({
     key: day.key,
@@ -262,7 +261,10 @@ export function CameOutPage() {
     filter(shippedFilters.field.seenBy, 'Seen by', {
       options: [
         // unpicked lists what a person can see, or every change once a product, a stretch or a search narrows
-        { value: '' as const, label: everyChange ? 'All' : SEEN_WORDS.person },
+        {
+          value: seenBy === 'person' && !everyChange ? ('person' as const) : ('' as const),
+          label: everyChange ? 'All' : SEEN_WORDS.person,
+        },
         ...(Object.keys(SEEN_WORDS) as SeenFilter[])
           .filter((value) => everyChange || value !== 'person')
           .filter((value) => !everyChange || value !== 'all')
@@ -287,7 +289,7 @@ export function CameOutPage() {
     ? `From ${dayAndTime(stretch.from)}${stretch.to ? ` to ${dayAndTime(stretch.to)}` : ''}`
     : WINDOW_PHRASE[asked].replace('in the ', 'The ')
   const narrowed = Boolean(product) || stretch !== null
-  const free = !narrowed && !seenBy && !q
+  const free = !narrowed && (!seenBy || seenBy === 'person') && !q
   const listed: SeenFilter = seenBy || (everyChange ? 'all' : 'person')
   const title = ROWS_TITLE[listed]
   const search: ShippedSearch = {
