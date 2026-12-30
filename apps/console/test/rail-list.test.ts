@@ -1,6 +1,9 @@
 import type { ThreadListItemView } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { RAIL_CHATS, type RailInput, railList } from '../src/lib/rail-list.ts'
+import { type RailInput, type RailListed, railList, TALK_CHATS } from '../src/lib/rail-list.ts'
+
+const NOW = Date.parse('2026-12-10T12:00:00.000Z')
+const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
 
 const chat = (thread: number, product: string | null, over: Partial<ThreadListItemView> = {}): ThreadListItemView => ({
   thread,
@@ -34,27 +37,59 @@ const product = (key: string, over: Partial<RailInput['products'][number]> = {})
   pinned: false,
   broken: false,
   atWork: 0,
+  lastAgentEndedAt: null,
   ...over,
 })
+
+const none: RailListed = { chats: new Set(), products: new Set() }
 
 const input = (over: Partial<RailInput>): RailInput => ({
   threads: [],
   on: [],
   products: [product('argo'), product('basalt'), product('iris')],
   current: null,
+  now: NOW,
+  kept: none,
   ...over,
 })
 
+const rows = (view: ReturnType<typeof railList>) => view.products.flatMap((one) => one.chats.map((row) => row.thread))
+
 describe('the rail list', () => {
-  test('a product is listed for an agent at work, an open chat or a pin, alphabetical', () => {
+  test('a chat read an hour ago is in the list, one read 25 hours ago is not, one that waits is', () => {
     const view = railList(
       input({
-        threads: [chat(1, 'iris', { state: 'quiet' })],
+        threads: [
+          chat(1, 'argo', { openedAt: ago(1) }),
+          chat(2, 'argo', { openedAt: ago(25) }),
+          chat(3, 'argo', { state: 'waits', openedAt: ago(25) }),
+          chat(4, 'argo', { hisAt: ago(23) }),
+          chat(5, 'argo', { state: 'ended', openedAt: ago(2) }),
+        ],
+      }),
+    )
+    expect(rows(view)).toEqual([1, 3, 4, 5])
+  })
+
+  test('what was listed stays until he changes the page', () => {
+    const threads = [chat(1, 'argo', { openedAt: ago(25) }), chat(2, null, { state: 'ended' })]
+    expect(rows(railList(input({ threads })))).toEqual([])
+    const view = railList(input({ threads, kept: { chats: new Set([1, 2]), products: new Set(['basalt']) } }))
+    expect(rows(view)).toEqual([1])
+    expect(view.talk.map((one) => one.thread)).toEqual([2])
+    expect(view.products.map((one) => one.head.name)).toEqual(['argo', 'basalt'])
+  })
+
+  test('a product stays six hours after its last agent, and is listed for work, a chat or a pin', () => {
+    const view = railList(
+      input({
+        threads: [chat(1, 'iris')],
         products: [
           product('argo', { atWork: 2 }),
           product('basalt', { pinned: true }),
           product('iris'),
-          product('zed'),
+          product('late', { lastAgentEndedAt: ago(5) }),
+          product('long-gone', { lastAgentEndedAt: ago(7) }),
         ],
       }),
     )
@@ -62,37 +97,29 @@ describe('the rail list', () => {
       ['argo', 2],
       ['basalt', 0],
       ['iris', 0],
+      ['late', 0],
     ])
-    // a quiet chat has no row
-    expect(view.products.flatMap((one) => one.chats)).toEqual([])
+    expect(rows(view)).toEqual([])
   })
 
-  test('broken is red before new is blue, and an ended chat brings no product', () => {
+  test('broken is red before new is blue', () => {
     const view = railList(
       input({
-        threads: [
-          chat(1, 'argo', { new: true }),
-          chat(2, 'basalt', { new: true }),
-          chat(3, 'iris', { state: 'ended' }),
-        ],
-        products: [product('argo', { broken: true }), product('basalt'), product('iris')],
+        threads: [chat(1, 'argo', { new: true }), chat(2, 'basalt', { new: true })],
+        products: [product('argo', { broken: true }), product('basalt')],
       }),
     )
     expect(view.products.map((one) => one.head.sign)).toEqual(['broken', 'new'])
   })
 
-  test('the chat on screen keeps its row once it has ended and was read', () => {
-    const view = railList(input({ threads: [chat(3, 'iris', { state: 'ended' })], current: 3 }))
-    expect(view.products.map((one) => one.chats.map((row) => row.thread))).toEqual([[3]])
-  })
-
-  test('the standing chat is first of Just talk, and fifteen chats fit the whole rail', () => {
-    const many = Array.from({ length: RAIL_CHATS + 3 }, (_, i) => chat(i + 10, 'argo', { pinned: true }))
-    const view = railList(
-      input({ threads: [chat(1, null, { standing: true }), ...many], current: many.at(-1)?.thread ?? null }),
-    )
-    expect(view.talk.map((one) => one.thread)).toEqual([1])
-    expect(view.products[0]?.chats).toHaveLength(RAIL_CHATS + 1)
-    expect(view.products[0]?.more).toBe(2)
+  test('Just talk draws five, the rest is "earlier", what wants him and the chat on screen stay', () => {
+    const quiet = Array.from({ length: TALK_CHATS + 2 }, (_, i) => chat(i + 10, null, { openedAt: ago(i + 1) }))
+    const asks = chat(30, null, { state: 'asks' })
+    const standing = chat(1, null, { standing: true })
+    const old = chat(40, null, { openedAt: ago(48) })
+    const view = railList(input({ threads: [standing, ...quiet, asks, old], current: 16 }))
+    expect(view.standing?.thread).toBe(1)
+    expect(view.talk.map((one) => one.thread)).toEqual([10, 11, 12, 16, 30])
+    expect(view.earlier).toBe(4)
   })
 })

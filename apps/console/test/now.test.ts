@@ -7,7 +7,7 @@ import {
   cardSignal,
   faultsOf,
   poolWords,
-  railSignal,
+  railBlind,
   type Clock,
   clockLine,
   clockTicks,
@@ -370,45 +370,15 @@ describe('what the rail says', () => {
   })
 })
 
-describe('what each row of the desktop rail says', () => {
-  const at = new Date(NOW).toISOString()
+describe('whether the rail can say who works and what is broken', () => {
   const failed = readingOf<never, never>({ data: undefined, isError: true }, NOW, () => ({ at: '', value: null }))
-  const pool = seal({ words: '', his: false }, { at, old: false })
   const calm = read(day({ limit: limitFixture(NOW), faults: { count: 0, names: [] } }))
-  const landed = {
-    held: calm.held,
-    faults: calm.faults,
-    atWork: calm.atWork as Reading<unknown>,
-    pool,
-    missed: { head: false, accounts: false },
-  }
-  const signal = (changed: Partial<typeof landed> = {}) => {
-    const reads = { ...landed, ...changed }
-    return railSignal(reads.held, reads.faults, reads.atWork, reads.pool, reads.missed)
-  }
+  const atWork = calm.atWork as Reading<unknown>
 
-  test('every read landed: no row is unread', () => {
-    expect(signal()).toEqual({ blind: false, act: null, limitsUnread: null })
-  })
-
-  test('a failed read is said on the row it feeds, never calm', () => {
-    const missing = 'the last reading is missing'
-    expect(signal({ held: failed })).toEqual({ blind: false, act: null, limitsUnread: missing })
-    expect(signal({ faults: failed }).blind).toBe(true)
-    expect(signal({ atWork: failed }).blind).toBe(true)
-    expect(signal({ pool: failed })).toEqual({ blind: false, act: null, limitsUnread: missing })
-    expect(signal({ missed: { head: false, accounts: true } }).limitsUnread).toBe(missing)
-    expect(signal({ missed: { head: true, accounts: false } })).toEqual({
-      blind: true,
-      act: null,
-      limitsUnread: missing,
-    })
-  })
-
-  test('a lost login is his act on the Limits row, and a limit nobody knows is said', () => {
-    const lost = seal({ words: 'An account needs your login', his: true }, { at, old: false })
-    expect(signal({ pool: lost })).toEqual({ blind: false, act: 'An account needs your login', limitsUnread: null })
-    const unknown = read(day({ limit: unknownLimitFixture(NOW) })).held
-    expect(signal({ held: unknown }).limitsUnread).toBe('what holds it back is not known')
+  test('a failed read of the head, the faults or who works is never calm', () => {
+    expect(railBlind(calm.faults, atWork, false)).toBe(false)
+    expect(railBlind(failed, atWork, false)).toBe(true)
+    expect(railBlind(calm.faults, failed, false)).toBe(true)
+    expect(railBlind(calm.faults, atWork, true)).toBe(true)
   })
 })

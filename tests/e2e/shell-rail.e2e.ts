@@ -85,8 +85,7 @@ test('the rail lists a chat that is new, at work or pinned, under its product', 
   const ended = await seed({ title: 'Rail ended', ended: true })
   await page.goto('/')
   await shellReady(page)
-  await expect(railRow(page, asks)).toContainText('Asks you')
-  await expect(railRow(page, asks)).toContainText('Archived rows too?')
+  await expect(railRow(page, asks).locator('[data-state-sign="asks"]')).toBeVisible()
   await expect(railRow(page, works)).toBeVisible()
   await expect(railRow(page, pinned)).toBeVisible()
   await expect(railRow(page, quiet)).toHaveCount(0)
@@ -201,16 +200,11 @@ test('a product a fault hits is red in the rail, though another product names it
   await expect(head.locator('[data-sign="broken"]')).toHaveCount(1)
 })
 
-test('the rail takes fifteen chats and says how many more, and N is a key away', async ({ page }) => {
+test('the rail lists every chat of a product that is listed, and N is a key away', async ({ page }) => {
   for (let i = 0; i < 20; i++) await seed({ title: `Rail chat ${i}`, ageMin: 10 + i, pinned: true })
   await page.goto('/')
   await shellReady(page)
-  await expect(rail(page).locator('a[href^="/chats/"]')).toHaveCount(16)
-  await expect(
-    rail(page)
-      .getByRole('link', { name: /^\d+ more/ })
-      .first(),
-  ).toBeVisible()
+  await expect(rail(page).getByRole('link', { name: /Rail chat \d/ })).toHaveCount(20)
   await page.keyboard.press('n')
   await expect(page.getByRole('textbox', { name: 'New chat' })).toBeFocused()
 })

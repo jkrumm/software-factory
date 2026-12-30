@@ -1,26 +1,26 @@
 # Chats in the rail
 
-His chats under their products: in the rail of every page, on `/chats`, and later on a product's page.
+His chats in the rail of every page, on `/chats`, and later on a product's page.
 
-- Surface: the rail below the places, block Products (`components/rail.tsx`, `lib/rail-list.ts`); `/chats` lists every chat. The phone has no rail: its bar is Overview, Yours, the middle act, Chats, Find.
+- Surface: the rail below the places (`components/rail.tsx`, `lib/rail-list.ts`), two list blocks, "Chats" (Just talk) and "Products"; 280 px. `/chats` lists every chat. The phone has no rail: its bar is Overview, Yours, the middle act, Chats, Find.
 - Question: what came back, what works, and where do I go.
-- Answer at rest: one readable sentence a chat, a blue dot on what is new for him, a green one where an agent works.
-- Rows: a product with an agent at work, an open chat or a pin; under it its chats that are new, at work or pinned.
-- Measures: steps built of all, as the ring; when the state began, at the right end.
-- Reference: the ring's full turn is every step of the chat's plans.
-- Marks: an exception only. A broken product is marked once, at its name, with the word "broken".
-- A title holds one line. The sentence takes two at most. Both cuts are meant.
+- Answer at rest: one title a line, a sign for its state, when at the right end.
+- Rows: under "Just talk" at most five chats of no product and "n earlier"; then each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats; then All chats and Ended agents.
+- Listed: asks, stuck, at work, waits, new, pinned, on screen, or written in or opened within 24 hours. A row may appear at any time and leaves only when he changes the page.
+- Reference: none; the plan and its count are in the row's facts.
+- Marks: a broken product is marked once, at its head.
+- A title holds one line; 24 characters are never cut.
 
-In the rail: "Just talk" first (also chats over no product), products alphabetical, at most 15 chats in the whole rail and the rest a number that opens, "All chats" last. A quiet chat has no row there. A rail row carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...". A product's head opens the product's acts, "New chat for it" first, the same menu as any other link to the product (`components/acts/host.tsx`), from its "..." too; a head of a product with no key yet keeps Open and Copy link.
+A row is basalt-ui's dense row (28 px by mouse, 44 by touch). Its facts show on hover, on focus and at the top of its menu: title, sentence, plan, model; a product's: its sentence, at work, queued, shipped in 24 hours, its agents. It carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...". A head has a plus (a new chat for it) and a product head a number (its agents at work) that opens its Work; its menu is the product's (`components/acts/host.tsx`), "New chat for it" first. "Just talk" is its own head: it opens the standing chat, and its menu has New chat first. Folded to icons, each block is one icon with the number of chats in it.
 
-The ring is dotted where the chat has no plan; its arc is blue where the row's dot is.
-
-| State of a row | Drawn |
-|-|-|
-| New for him, a question, stuck | blue dot, title bold |
-| An agent works | green dot, "now" |
-| Ended and unread | muted title, blue dot |
-| Pinned | a pin |
+| State | Sign | Right end |
+|-|-|-|
+| A question, stuck | asks, stuck | minutes or hours; blue for a question |
+| An agent works | at work | nothing |
+| Waits | waits | minutes or hours |
+| New for him | new, title bold | minutes, hours or the day |
+| Read | quiet | the same |
+| Ended | ended | the same |
 
 ## All chats (`/chats`)
 
@@ -33,7 +33,7 @@ The ring is dotted where the chat has no plan; its arc is blue where the row's d
 - The words budget of `clear.md` (half of the page before) is not held here: the page lists every chat, where the old one listed the few in the rail and the ended ones.
 - `?new=true` and `?for=<product>` are the start: the box, and the three chats that go on.
 - A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; "Just talk" offers New chat first, and no End, Pin, Rename or Move. Arrows move between rows.
-- Phone: the other places as a grid on top, "New chat" at the head; a row drops product and model, so its line is not cut for them.
+- Phone: the other places as a grid on top, "New chat" at the head; the rail's groups instead of the states, one line a row.
 
 The cells stand under the row's line and not in a column of their own: `RowList`'s chart slot is a box 20 px high and at most 96 px wide.
 

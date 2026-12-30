@@ -49,8 +49,9 @@ function asBodyPress(event: Event): ThingPress {
 
 /** The "..." beside a rail row or head, which the shell would fill with the ways to the page alone; else null. */
 const railMore = (target: EventTarget | null): { button: Element; link: Element } | null => {
-  const button = target instanceof Element ? target.closest('[data-slot="shell-rail"] button') : null
-  const link = button?.parentElement?.querySelector(':scope > a[data-slot^="shell-rail-list-"]')
+  const button =
+    target instanceof Element ? target.closest('[data-slot="shell-rail"] button[aria-haspopup="menu"]') : null
+  const link = button?.parentElement?.querySelector('a[data-slot^="shell-rail-list-"]')
   return button && link ? { button, link } : null
 }
 

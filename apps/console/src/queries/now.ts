@@ -69,7 +69,7 @@ import { flowPicture } from '@/lib/flow-picture'
 import { flowListView } from '@/lib/flow-room'
 import { format } from '@/lib/format'
 import { type TeamRow, teamRows } from '@/lib/team-page'
-import { cardSignal, nowReadings, poolWords, railSignal, yoursOf } from '@/lib/now'
+import { cardSignal, nowReadings, poolWords, railBlind, yoursOf } from '@/lib/now'
 import { placesView } from '@/lib/places'
 import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib/place-page'
 import { plansByProduct } from '@/lib/now-products'
@@ -340,8 +340,7 @@ export function useFrameSignal() {
   const accounts = useMain(shotState(useAccounts()))
   const pool = readingOf(accounts.query, clock, (view) => ({ at: view.at, value: poolWords(view, new Date(clock)) }))
   const card = cardSignal(now.held, now.faults, pool, missed || accounts.missed, [now.atWork.state])
-  const rail = railSignal(now.held, now.faults, now.atWork, pool, { head: missed, accounts: accounts.missed })
-  return { ...card, ...rail }
+  return { ...card, blind: railBlind(now.faults, now.atWork, missed) }
 }
 
 /** "The week": read after an absence of `NOW_WEEK_AWAY_MS` and while the clock shows 7 days; else nothing is asked. */

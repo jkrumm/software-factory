@@ -17,14 +17,14 @@ Only those words are his. Every other choice here is this plan's, from ten readi
 ## The frame
 **The rail holds places. Views of one thing are tabs. A path on top leads up and sideways. A panel is a glance.**
 
-Rail, 240 px, from the top:
+Rail, 280 px, from the top:
 1. Mark and "Factory", fold button. One line: New chat (N) and Find (Cmd K).
 2. **Overview**, a row like the others; at its right the lamp and the number of agents at work, or in red "2 broken". No card, chart or legend. A change long at its station is not broken and not called stuck: the Overview says it under Yours, no headline leads with it.
 3. **Yours** (count, minutes) · **Work** · **Results** · **Limits** (an amber dot only when an act of his helps) · **Documents** (new).
-4. **Products** ("All 18" leads to /products): "Just talk" first, then products with an agent at work, an open chat or a pin, alphabetical, each a row of 32 px with a red lamp when broken, else a blue one when something is new for him, and beside it the green count of its agents. Under it stand its chats that are new, at work or pinned, fifteen in the whole rail; the rest is a number that opens. Last "All chats", ended ones too. Rows never move under the pointer.
+4. **Just talk**, a head with a plus, and under it at most five chats and "n earlier". Then **Products** ("All 18" leads to /products): each product with an agent at work in the last six hours, an open chat or a pin, alphabetical, with a red lamp when broken, else a blue one when something is new for him, a plus for a new chat and the number of its agents that opens its Work. Under it stand its listed chats. Last "All chats" and "Ended agents". A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or opened it within 24 hours. Rows never move under the pointer, and leave only when he changes the page (`chat-rail.md`).
 5. Nothing called "Before": an old page goes in the ship that replaces it, once the table "Homes" below holds for it.
 
-A chat's row: title (one line, bold when new), under it one line made by the server from facts: the open question, else "3 at work, 2 wait", else "6 done, 1 for you". At the right "Asks you" or the time.
+A chat's row is one line: a sign for its state, the title (bold when new) and at the right end when; a chat at work has nothing there. Its sentence, plan and model are on hover.
 
 **The path** stands in the header of every page: "Argo / Mail in daily use", "Products / Argo / Mail settings", "Work / Flow". A panel names where it was opened from: "Work / Building". A click on a part goes there; Find goes sideways. The path is also the window's title. At the right of the header: the live status, and "Beside a chat" as an icon (key B). The count of Yours stands in the rail alone; on a phone in the bar.
 
