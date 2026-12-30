@@ -1,10 +1,12 @@
 title: "A remote lead reviews through the mini: agw is a shim over the lead's socket"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-remote-caller
   - lh-cli-socket
   - lh-checkout
   - lh-lead-image
+issue: 13376
+outcome: done
 facts:
   why: |-
     The review ledger stays on the mini and `factory land` checks coverage there. agw reads the repository on its own disk, and the lead container has no agw, no gateway and no claude-account.
