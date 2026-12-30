@@ -1,5 +1,7 @@
 import type { AtWork, AtWorkPush, ThreadView } from '@software-factory/contract'
 import type { QueryClient } from '@tanstack/react-query'
+import type { Scheduler } from 'basalt-ui'
+import { atMost, REAL_CLOCK, UNREADABLE_PART_MS } from './at-most.ts'
 
 const WORK_KEY = ['at-work']
 
@@ -42,16 +44,21 @@ function withStations(view: ThreadView, work: AtWork): ThreadView {
 
 /**
  * Puts what the stream says of the agents at work into the cache: the at-work read and the cards of every chat held, so
- * neither is asked again for a station. Undefined: a frame that did not parse.
+ * neither is asked again for a station. Undefined: a frame that did not parse. While nothing is held (a part this page
+ * cannot read, or a delta it cannot apply) the whole read is asked for, at most once a minute.
  */
-export function atWorkTaker(client: QueryClient): (push: AtWorkPush | undefined) => Promise<void> {
+export function atWorkTaker(
+  client: QueryClient,
+  clock: Scheduler = REAL_CLOCK,
+): (push: AtWorkPush | undefined) => Promise<void> {
   let held: AtWork | null = null
+  const readWhole = atMost(() => void client.invalidateQueries({ queryKey: WORK_KEY }), UNREADABLE_PART_MS, clock)
   return async (push) => {
     if (push && 'work' in push) held = push.work
     else if (push && 'order' in push && held) held = merged(held, push)
     else held = null
     const work = held
-    if (!work) return client.invalidateQueries({ queryKey: WORK_KEY })
+    if (!work) return readWhole.call()
     client.setQueriesData<ThreadView>({ queryKey: ['thread'] }, (view) => view && withStations(view, work))
     if (!client.getQueryState(WORK_KEY)) return
     // a read on its way began before this: it would put an older answer back

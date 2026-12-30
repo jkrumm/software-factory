@@ -3,7 +3,9 @@ name: "Unreadable pushes are read once a minute"
 kind: bug
 repo: software-factory
 prio: 3
-after: [in-page-unread]
+after: [ in-page-unread ]
+issue: 13211
+outcome: done
 facts:
   why: |-
     The stream carries the agents at work and the counts: once whole, then what moved. When the shape of a part changes, an older page cannot read it, drops what it holds, and from then on reads the whole answer at every further part: up to twice a second for the agents.
