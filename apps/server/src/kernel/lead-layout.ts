@@ -1,4 +1,4 @@
-// fallow-ignore-file unused-file -- the checkout and start rows of docs/plan/lh read it
+// fallow-ignore-file unused-export -- the checkout and start rows of docs/plan/lh read them
 /**
  * The names of a lead on a lead host (`docs/plan/lh/plan.md` "Layout"): the folders on the host, where its container has
  * them, and the files, variables and refs inside. Host paths are relative to `LEAD_HOST_ROOT` in the remote user's home.

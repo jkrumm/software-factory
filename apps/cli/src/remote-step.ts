@@ -51,7 +51,8 @@ const SHELLCHECK = {
  * oxlint's report to a pipe is cut at a random length when it exits 1: `basalt-ui lint` was green on the mini and red off
  * it. A mini upgrade moves this pin (and its digest) with it.
  */
-const NODE = {
+// also the npm of the lead image (scripts/lead-kit.ts)
+export const NODE = {
   version: '26.14.0',
   sha256: {
     amd64: 'a7fa9204c3f21869de0e3e6658ad8fbd119ade99de373d5791c3b72a7f34341c',
