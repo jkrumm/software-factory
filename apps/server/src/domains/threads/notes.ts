@@ -7,6 +7,8 @@ import {
   THREAD_TITLE_CUT,
 } from '@software-factory/contract'
 
+import type { TitleBy } from './thread.ts'
+
 /**
  * The one page of a chat: Markdown under five headings. Code holds the frame (the headings, the length, who a decision
  * is said to be), the agent writes the words.
@@ -75,6 +77,19 @@ export function titleRefusal(title: string, agent?: { products: readonly (string
   const words = `${wordsOf(title)} `
   const product = agent.products.find((name) => name && words.startsWith(`${wordsOf(name)} `))
   return product ? `the title begins with ${product}: ${THREAD_AGENT_TITLE_RULE}` : null
+}
+
+/**
+ * The line of a chat's state that asks its agent to name it: it has no title of its own, or one its agent gave that is
+ * refused today. A title of the owner, or of nobody known, is never asked about, and the standing chat keeps its own.
+ */
+export function namingAsk(
+  own: { title: string | null; by: TitleBy },
+  chat: { standing: boolean; product: string | null; newProduct: string | null },
+): string | null {
+  const refused = (title: string) => titleRefusal(title, { products: [chat.product, chat.newProduct] }) !== null
+  if (chat.standing || (own.title !== null && !(own.by === 'agent' && refused(own.title)))) return null
+  return `Name this chat with this answer (\`factory thread name "<title>"\`): two to four words in his language, at most ${THREAD_AGENT_TITLE_MAX} characters, without the product's name.`
 }
 
 const MESSAGE_REF = /(?:#|\bmessage )(\d+)\b/gi

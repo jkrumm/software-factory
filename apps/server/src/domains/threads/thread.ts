@@ -66,6 +66,9 @@ export const TALK_TITLE = 'Just talk'
 export const standingRefusal = (verb: 'ended' | 'joined' | 'moved' | 'renamed'): string =>
   `${TALK_TITLE} is the chat that stays: it cannot be ${verb}`
 
+/** Who gave a chat its own title; null: the factory's words, or nobody knows. */
+export type TitleBy = 'agent' | 'owner' | null
+
 /** What the owner keeps about a chat: how far he has read it, and whether he pinned it. */
 export interface ThreadMarks {
   thread: number
@@ -641,7 +644,9 @@ export interface ThreadStore {
   /** whether `author` wrote a version above `version` */
   wroteSince(thread: number, version: number, author: ThreadNoteAuthor): Promise<boolean>
   /** sets the title, null: the one made from the first message; answers the title that was set before */
-  name(thread: number, title: string | null): Promise<string | null>
+  name(thread: number, title: string | null, by: TitleBy): Promise<string | null>
+  /** the chat's own title (null: it has none) and who gave it */
+  ownTitle(thread: number): Promise<{ title: string | null; by: TitleBy }>
   toldSession(thread: number): Promise<ToldSession | null>
   /** records that the session was shown this version of the notes */
   saw(session: number, version: number): Promise<void>
@@ -662,6 +667,7 @@ export interface ThreadStore {
     products: string[]
     at: Date
     title?: string
+    titleBy?: TitleBy
     standing?: boolean
   }): Promise<number | null>
   thread(thread: number): Promise<Thread | null>

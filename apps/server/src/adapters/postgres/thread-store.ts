@@ -382,6 +382,7 @@ const ThreadIdRow = ThreadRow.pick({ thread: true })
 const NewProductRow = z.object({ new_product: z.string() })
 const MessageNumberRow = Row.pick({ n: true })
 const OldTitleRow = z.object({ title: z.string().nullable() })
+const OwnTitleRow = OldTitleRow.extend({ title_by: z.enum(['agent', 'owner']).nullable() })
 const BegunRow = z.object({
   copy: z.coerce.number().int(),
   original: z.coerce.number().int(),
@@ -832,9 +833,16 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.length > 0
     },
 
-    async name(thread, title) {
+    async ownTitle(thread) {
+      const rows: unknown[] = await tx`SELECT title, title_by FROM factory.threads WHERE thread = ${thread}`
+      if (rows[0] === undefined) return { title: null, by: null }
+      const row = OwnTitleRow.parse(rows[0])
+      return { title: row.title, by: row.title_by }
+    },
+
+    async name(thread, title, by) {
       const rows: unknown[] = await tx`
-        UPDATE factory.threads t SET title = ${title}
+        UPDATE factory.threads t SET title = ${title}, title_by = ${title === null ? null : by}
         FROM (SELECT thread, title FROM factory.threads WHERE thread = ${thread} FOR UPDATE) old
         WHERE t.thread = old.thread
         RETURNING old.title`
@@ -897,11 +905,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map((raw) => NewProductRow.parse(raw).new_product)
     },
 
-    async open({ madeId, product, products, at, title, newProduct, standing = false }) {
+    async open({ madeId, product, products, at, title, titleBy, newProduct, standing = false }) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.threads (made_id, product, products, made_at, title, new_product, standing)
-        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null}, ${newProduct ?? null},
-          ${standing})
+        INSERT INTO factory.threads (made_id, product, products, made_at, title, title_by, new_product, standing)
+        VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null}, ${titleBy ?? null},
+          ${newProduct ?? null}, ${standing})
         ON CONFLICT (made_id) DO NOTHING
         RETURNING thread`
       return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread
