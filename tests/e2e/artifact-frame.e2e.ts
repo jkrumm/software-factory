@@ -8,6 +8,10 @@ const seeded = (): SeededArtifacts => JSON.parse(process.env.E2E_ARTIFACTS ?? '{
 
 const DARK_PAGE = 'rgb(39, 39, 42)'
 
+test('trial: red on purpose', () => {
+  expect(1).toBe(2)
+})
+
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.keyboard.press('ControlOrMeta+K')
   await page.getByRole('dialog').getByRole('combobox').fill(`theme: ${theme}`)
