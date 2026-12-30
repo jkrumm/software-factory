@@ -108,9 +108,22 @@ describe('aboutRender: the README block', () => {
     expect(text).toContain('workflows/build.yml/badge.svg')
     expect(text).not.toContain('security.yml')
     expect(text).toContain('img.shields.io/npm/v/@owner/thing')
-    expect(text).toContain('img.shields.io/homebrew/v/thing')
+    expect(text.split('img.shields.io/github/v/release/owner/rollhook')).toHaveLength(2)
+    expect(text).not.toContain('img.shields.io/homebrew')
     expect(text).not.toContain('github/license')
     expect(text).not.toContain('Built with')
+  })
+
+  test('a brew name without a slash is a formula of Homebrew itself', () => {
+    const text = readmeOf(aboutRender(input({ ...ROLLHOOK, packages: [{ registry: 'brew', name: 'thing' }] })))
+    expect(text).toContain('img.shields.io/homebrew/v/thing')
+    expect(text).not.toContain('github/v/release')
+  })
+
+  test('a tap and an image of one record draw the release badge once', () => {
+    const packages = [{ registry: 'brew', name: 'owner/tap/thing' }, ...ROLLHOOK.packages]
+    const text = readmeOf(aboutRender(input({ ...ROLLHOOK, packages })))
+    expect(text.split('img.shields.io/github/v/release/')).toHaveLength(2)
   })
 
   test('a private record has no badge and no link to its repo', () => {

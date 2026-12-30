@@ -1170,7 +1170,7 @@ export const AboutPackage = z.strictObject({
     .regex(/^\S+$/, 'a package name without spaces')
     .meta(
       about(
-        'its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew)',
+        'its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew). The README badge depends on registry and name: npm shows the npm version, ghcr and tap brew names (with a slash) the latest GitHub release, other brew names the Homebrew formula version',
         ABOUT,
       ),
     ),

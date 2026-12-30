@@ -486,7 +486,7 @@ without shows its own name, and `make check` names it in a notice.
 | `about.docs` | string | — | its documentation, when that has an address of its own |
 | `about.packages` | list of object | — | the packages it publishes, the main one first |
 | `about.packages[].registry` | `npm`, `ghcr`, `brew` | required | where the package is published |
-| `about.packages[].name` | string | required | its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew) |
+| `about.packages[].name` | string | required | its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew). The README badge depends on registry and name: npm shows the npm version, ghcr and tap brew names (with a slash) the latest GitHub release, other brew names the Homebrew formula version |
 | `about.topics` | list of string | required | up to 8 different topics for GitHub and the package keywords: lowercase letters, digits and hyphens, at most 50 characters each |
 | `about.uses` | list of string | required | the sibling projects it is built with, by their `name`; `[]` for none, never itself |
 | `about.facts` | list of string | required | three to five facts a visitor can check, each one line of at most 110 characters |
