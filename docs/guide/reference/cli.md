@@ -466,7 +466,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread seat <thread>` | set the tier and effort a chat answers with from his next message; --default gives it back |
 | `factory thread send <thread>` | store a message in a chat; the same --id again answers the stored one |
 | `factory thread show <thread>` | a chat, its messages oldest first, each with its state |
-| `factory thread split <thread>` | a new chat that begins with message n and a copy of the notes |
+| `factory thread split <thread>` | a new chat from message n with the notes; from a talk, with all said up to its answer |
 | `factory thread stop <thread>` | Stop: end the turn of the chat's agent; its open messages wait until he goes on |
 | `factory thread take <thread>` | take the unanswered messages of a chat, oldest first: the agent's receipt |
 | `factory thread tell` | put his sentence into the chat it belongs to (the one that holds the plan, else the last talked, else a new one); Hermes naming his spoken memo may leave out --text, --id and --to; the same --id again is one message |

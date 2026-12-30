@@ -6219,7 +6219,7 @@ export const OPERATIONS: readonly Operation[] = [
     command: ['thread', 'split'],
     method: 'POST',
     path: '/v1/threads/{thread}/split',
-    summary: 'a new chat that begins with message n and a copy of the notes',
+    summary: 'a new chat from message n with the notes; from a talk, with all said up to its answer',
     pathParams: ['thread'],
     queryParams: [],
     body: true,
