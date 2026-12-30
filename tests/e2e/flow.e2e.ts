@@ -201,6 +201,29 @@ test('the head is the Overview’s sentence, word for word', async ({ page }) =>
   await expect(head).toHaveText(words)
 })
 
+test('the way back has a row of its own under the names, at a desk and on a tablet', async ({ page }) => {
+  for (const [width, height] of [
+    [1800, 1200],
+    [800, 1100],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await serveFlow(page)
+    await page.goto('/work/flow')
+    const names = page.locator('[data-station] a[href*="issues/"]:not([data-square])')
+    await expect(names.first()).toBeVisible()
+    const refused = page.locator('[data-back="red_landings"]')
+    await expect(refused).toBeVisible()
+    const box = await refused.boundingBox()
+    expect(box).not.toBeNull()
+    for (const name of await names.all()) {
+      const own = await name.boundingBox()
+      expect((own?.y ?? Number.MAX_SAFE_INTEGER) + (own?.height ?? 0)).toBeLessThanOrEqual(box?.y ?? 0)
+    }
+    await expect(station(page, 'building')).toContainText('usually')
+    await expect(page.locator('main')).not.toContainText('9 in 10')
+  }
+})
+
 test('the arrow keys walk the dots', async ({ page }) => {
   await serveFlow(page)
   await page.goto('/work/flow')

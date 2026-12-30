@@ -115,6 +115,8 @@ export function flowMapFixture({
     count: value,
     longestMinutes: longest,
     usualMinutes: longest === null ? null : USUAL,
+    // nine in ten: the figure building is measured against
+    ...(longest === null ? {} : { stayMinutes: USUAL * 3 }),
     // at a jam every change at landing is stuck
     over: id === 'landing' && jammed ? value : 0,
   })

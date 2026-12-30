@@ -5,6 +5,9 @@ import { ageShort } from './age.ts'
 
 const span = (minutes: number): string => (minutes < 1 ? '<1 min' : ageShort(minutes * 60_000))
 
+/** One form and one rounding for a station's usual, wherever it is said. */
+export const usualWords = (usual: number | null): string | null => (usual === null ? null : `usually ${span(usual)}`)
+
 type Stayed = Pick<AtWorkAgent, 'station' | 'hereMinutes' | 'usualMinutes' | 'stayMinutes' | 'stuck' | 'heardAt'>
 
 /**
@@ -13,7 +16,7 @@ type Stayed = Pick<AtWorkAgent, 'station' | 'hereMinutes' | 'usualMinutes' | 'st
  */
 export function figureWords(station: string, usual: number | null, stay: number | null | undefined): string | null {
   if (station === 'building') return stay == null ? null : `9 in 10 stay under ${span(stay)}`
-  return usual === null ? null : `usually ${span(usual)}`
+  return usualWords(usual)
 }
 
 export interface Stay {

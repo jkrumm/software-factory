@@ -81,10 +81,7 @@ export function Longest({ station, agents, now }: { station: Station; agents: nu
               ? 'for some time'
               : minutesWords(worst.minutes)}
       </span>
-      {worst.long?.stay.figure ? (
-        <span className="block text-muted-foreground tabular-nums">{worst.long.stay.figure}</span>
-      ) : null}
-      {worst.stuck ? <Status tone="warn">stuck</Status> : null}
+      {worst.stuck ? <Status tone="warn">long here</Status> : null}
       <span className="line-clamp-2 break-words">{worst.name}</span>
     </Link>
   )
@@ -184,23 +181,21 @@ export function River({
           })}
         </ul>
         {back.refused > 0 && landing > 0 ? (
-          // under the ticks, from Landing back to Building
-          <Return
-            className="absolute top-(--y) left-(--from) z-2 h-6 w-(--span)"
-            style={vars({
-              '--y': `${HEAD + BAND + 22}px`,
-              '--from': `${column * 0.4}px`,
-              '--span': `${column * landing}px`,
-            })}
-          >
-            <Link
-              {...listLink(BACK_LISTS.refused)}
-              data-back={BACK_LISTS.refused}
-              className={cn(COUNT, 'text-xs whitespace-nowrap')}
+          // from Landing back to Building, in a row of its own under the names: it lies on no line and no words
+          <div className="pb-3 pointer-coarse:pb-6">
+            <Return
+              className="left-(--from) h-6 w-(--span)"
+              style={vars({ '--from': `${column * 0.4}px`, '--span': `${column * landing}px` })}
             >
-              {refusedWords(back.refused)}
-            </Link>
-          </Return>
+              <Link
+                {...listLink(BACK_LISTS.refused)}
+                data-back={BACK_LISTS.refused}
+                className={cn(COUNT, 'text-xs whitespace-nowrap')}
+              >
+                {refusedWords(back.refused)}
+              </Link>
+            </Return>
+          </div>
         ) : null}
       </div>
       <div

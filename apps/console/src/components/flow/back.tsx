@@ -41,7 +41,10 @@ export function CameBack({ back, refused, className }: { back: Back; refused?: b
     },
   ]
   return (
-    <p data-testid="flow-back" className={cn('flex flex-wrap gap-x-2 text-xs text-muted-foreground', className)}>
+    <p
+      data-testid="flow-back"
+      className={cn('flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground', className)}
+    >
       <span>Came back:</span>
       {parts.map((part) => (
         <Link key={part.id} {...listLink(part.id)} data-back={part.id} className={cn(COUNT, 'text-foreground')}>
