@@ -3,7 +3,9 @@ import * as z from 'zod'
 import {
   type HoldKind,
   type MachineModel,
+  type NowLimit,
   type OpenIssueState,
+  type ProductsNamed,
   PULSE_STALE_MS,
   type PulseEvidence,
   type PulseException,
@@ -14,12 +16,12 @@ import {
   pulseReasonOf,
   pulseStateOf,
   type QueueStatesView,
-  QUEUE_REASONS,
   reasonOf,
   holdKindOf,
   isHoldKind,
-  PLACE_QUEUE_KINDS,
 } from '@software-factory/contract'
+import { readLimitNow } from './limit-now.ts'
+import { reportLine } from '../kernel/telemetry.ts'
 import { liveQueueRows, QueueRow, type QueueReasons, readOpenIssueRows, readShippedHourly, switchesOf } from './flow.ts'
 import { projectOf } from '../kernel/project-of.ts'
 import { countKinds } from '../kernel/refusals.ts'
@@ -90,6 +92,8 @@ export interface PulseFacts {
   production: readonly { project: string; incidents: number; incidentAt: Date }[]
   tests: TestsReading | null
   host: HostReading | null
+  /** what holds the factory back, the stored judgement of `read/limit-now.ts`; null: none stored or not read */
+  limit: NowLimit | null
   /** the project an Issue's repo text (a name, a path, a worktree) belongs to; the repo itself when none does */
   projectOf: (repo: string) => string
   /** a project the reader may not read: its name, its drain's command and reason go */
@@ -217,7 +221,8 @@ const lineLong = (tests: TestsReading | null): boolean =>
   tests.slots.waiting > tests.slots.busy &&
   tests.slots.medianWaitMs > tests.medianStepMs
 
-function evidenceOf(reason: string, facts: PulseFacts, firstMessage: string | null, holding: number): PulseEvidence {
+/** One resource's figures; null when it has no reading. */
+function evidenceOf(reason: 'load' | 'memory' | 'tests', facts: PulseFacts): PulseEvidence | null {
   const { tests, host } = facts
   if (reason === 'tests' && tests?.slots) {
     const { slots } = tests
@@ -251,73 +256,25 @@ function evidenceOf(reason: string, facts: PulseFacts, firstMessage: string | nu
         swapUsedCeiling: host.memoryCeilings.swapUsedPct,
       },
     }
-  return {
-    reason,
-    words: firstMessage ?? `${holding} ready Issues wait on it`,
-    figures: { issues: holding, ...(reason === 'aim' ? aimFigures(firstMessage) : {}) },
-  }
-}
-
-/** The two figures of the lead aim's refusal (`aimRefusal`, which writes the message), so a screen can draw them. */
-function aimFigures(message: string | null): Record<string, number> {
-  const [, aim, running] = /takes (\d+) leads .*, (\d+) run$/.exec(message ?? '') ?? []
-  return aim && running ? { leadsAim: Number(aim), leadsRunning: Number(running) } : {}
+  return null
 }
 
 /** The resources with a reading that are within their line: not the limit, and nothing says otherwise. */
-function notLimitsOf(facts: PulseFacts, limiting: ReadonlySet<string>): PulseModel['notLimits'] {
-  const out: PulseModel['notLimits'] = []
+function notLimitsOf(facts: PulseFacts): PulseModel['notLimits'] {
   const { host, tests } = facts
-  if (host?.load != null && host.load <= host.loadCeiling && !limiting.has('load'))
-    out.push(evidenceOf('load', facts, null, 0))
+  const kind = facts.limit?.kind
+  const processor = kind === 'processor'
+  const within: ('load' | 'memory' | 'tests')[] = []
+  if (host?.load != null && host.load <= host.loadCeiling && !processor) within.push('load')
   if (
     host?.memory &&
     host.memory.swapoutMbPer300s <= host.memoryCeilings.swapoutMbPer300s &&
     host.memory.swapUsedPct <= host.memoryCeilings.swapUsedPct &&
-    !limiting.has('memory')
+    kind !== 'memory'
   )
-    out.push(evidenceOf('memory', facts, null, 0))
-  if (tests?.slots && !lineLong(tests) && !limiting.has('tests')) out.push(evidenceOf('tests', facts, null, 0))
-  return out
-}
-
-/** The capacity reason that holds the most waiting Issues (can start, or a full product); `none` and `settling` are Issues nothing keeps out, not a limit. */
-function limitOf(
-  waiting: readonly PulseIssue[],
-  ready: number,
-  facts: PulseFacts,
-): { limit: PulseModel['limit']; limiting: Set<string> } {
-  const counts = new Map<string, { count: number; message: string | null }>()
-  for (const issue of waiting) {
-    const kind = holdKindOf(issue.queue)
-    if (!kind) continue
-    const seen = counts.get(kind)
-    // the queue's words belong to its first reason, so they stand only for that one
-    const said = kind === issue.queue?.kind ? issue.queue.message : null
-    counts.set(kind, { count: (seen?.count ?? 0) + 1, message: seen?.message ?? said })
-  }
-  const order = (reason: string): number => (QUEUE_REASONS as readonly string[]).indexOf(reason)
-  const ranked = [...counts].sort((a, b) => b[1].count - a[1].count || order(a[0]) - order(b[0]))
-  const top = ranked[0]
-  if (!top) return { limit: null, limiting: new Set() }
-  const reasons = ranked.filter(([, seen]) => seen.count === top[1].count).map(([reason]) => reason)
-  // the lead aim is what the test line and the load allow: when it holds the Issues, those two hold them with it
-  if (reasons.includes('aim')) {
-    if (lineLong(facts.tests) && !reasons.includes('tests')) reasons.push('tests')
-    const host = facts.host
-    if (host?.load != null && host.load >= host.loadCeiling && !reasons.includes('load')) reasons.push('load')
-  }
-  return {
-    limit: {
-      reasons,
-      issues: top[1].count,
-      ready,
-      evidence: reasons.map((reason) =>
-        evidenceOf(reason, facts, counts.get(reason)?.message ?? null, counts.get(reason)?.count ?? top[1].count),
-      ),
-    },
-    limiting: new Set(reasons),
-  }
+    within.push('memory')
+  if (tests?.slots && !lineLong(tests) && !processor) within.push('tests')
+  return within.map((reason) => evidenceOf(reason, facts)).filter((e) => e !== null)
 }
 
 function flowOf(facts: PulseFacts, ready: number): PulseModel['flow'] {
@@ -437,9 +394,6 @@ export function pulseOf(facts: PulseFacts): PulseReading {
     .sort((a, b) => a.since.localeCompare(b.since) || a.issue.localeCompare(b.issue))
     .slice(0, 3)
 
-  // a product with no free agent is a limit too, though its changes cannot start yet
-  const full = by.held.filter((issue) => PLACE_QUEUE_KINDS.has(holdKindOf(issue.queue) ?? ''))
-  const { limit, limiting } = limitOf([...by.ready, ...full], by.ready.length, facts)
   const readingAgeMs = facts.readingAt ? facts.now.getTime() - facts.readingAt.getTime() : null
   return {
     at: iso(facts.now),
@@ -451,7 +405,7 @@ export function pulseOf(facts: PulseFacts): PulseReading {
     states,
     oldest,
     holds,
-    limit,
+    limit: facts.limit,
     reasonCounts: countKinds(
       facts.issues.flatMap((issue) =>
         issue.queue
@@ -465,7 +419,7 @@ export function pulseOf(facts: PulseFacts): PulseReading {
           : [],
       ),
     ),
-    notLimits: notLimitsOf(facts, limiting),
+    notLimits: notLimitsOf(facts),
   }
 }
 
@@ -487,6 +441,8 @@ export async function readPulse(
     queue?: QueueReasons | null
     host?: PulseHost | null
     slots?: SlotsReading | null
+    /** how the limit names a project; absent: it names none */
+    products?: ProductsNamed
     /** the read token: a work repo's name goes */ redact?: boolean
   },
 ): Promise<PulseReading> {
@@ -530,6 +486,10 @@ export async function readPulse(
       GROUP BY i.repo` as Promise<unknown[]>,
     sql`SELECT max(at) AS at FROM factory.host_samples WHERE at <= ${now}` as Promise<unknown[]>,
   ])
+  const limitRead = readLimitNow(sql, now, options.products ?? { productOf: () => null }).catch((error) => {
+    reportLine('warn', `the pulse has no limit: ${String(error)}`, 'read.now_part_failed', { part: 'limit' })
+    return null
+  })
   const [waitRecent, waitBefore, medianStep, loadRecent, loadBefore, states, aims] = await Promise.all([
     median('wait', recent, now),
     median('wait', before, recent),
@@ -554,6 +514,7 @@ export async function readPulse(
   const host = options.host
   return pulseOf({
     now,
+    limit: await limitRead,
     queueRead: queue !== null,
     issues: open.map((row) => ({
       id: row.id,

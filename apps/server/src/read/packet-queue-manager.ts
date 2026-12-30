@@ -146,7 +146,7 @@ function flowSection(pulse: PulseReading, staleWaits: StaleWaitsModel | null): s
     `- at work ${states.running.count}; proving ${states.proving.count}; ready ${states.ready.count}${bracketed(states.ready.reasons)}; waiting ${states.waiting.count}${bracketed(states.waiting.reasons)}; held ${states.held.count}${bracketed(states.held.reasons)}`,
     `- pace: ${flow.line}; ${flow.shippedLast24h} shipped in 24 h`,
     ...(staleWaits ? [`- stale waits: ${staleWaits.count}${staleWaits.queueRead ? '' : ' (held Issues unread)'}`] : []),
-    ...(limit ? [`- limit: ${limit.reasons.join(' and ')} holds ${limit.issues} of ${limit.ready} ready`] : []),
+    limit ? `- limit: ${limit.words}${limit.second ? `, next ${limit.second.words}` : ''}` : '- limit: not known',
     ...(flow.trend ? [`- ${flow.trend.words}`] : []),
     ...(pulse.stale ? ['- the host reading or the queue read is old: these figures are not current'] : []),
     ...pulse.exceptions.map((exception) => `- ${exception.issue ? `${exception.issue}: ` : ''}${exception.words}`),
@@ -283,6 +283,7 @@ export async function readQueueManagerPacket(
     host: facts.host,
     slots: facts.slots,
     redact: true,
+    products: { productOf: (project) => (repos.open(project) ? project : null) },
   })
   const needs = needsModel(
     await readNeeds(sql, now, { longWaitMs: input.longWaitMs, seatTable: input.seatTable, epoch: input.epoch }),

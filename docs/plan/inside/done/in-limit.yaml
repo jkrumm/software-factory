@@ -3,6 +3,8 @@ name: "One answer to what holds it back"
 kind: bug
 repo: software-factory
 prio: 5
+issue: 13057
+outcome: done
 facts:
   why: |-
     On 29 December at 23:38:10 UTC the Overview's read said the merge line holds the factory back; ten seconds later the pulse said the load, 32.6 against a ceiling of 36. The pulse counts first refusals itself, the others take the stored judgement of the last 30 minutes.

@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import type { QueueReasons } from './flow.ts'
 import { readHeadline } from './headline.ts'
 import { readHorizon, readStanding } from './horizon.ts'
+import { readProductRows } from './product-rows.ts'
 import { readPulse } from './pulse.ts'
 import { readProductsFile } from './roadmap.ts'
 import { readRunway } from './runway.ts'
@@ -32,7 +33,10 @@ export async function readPulseModel(
     sources.machine?.().catch(() => null),
     sources.slots?.().catch(() => null),
   ])
-  const pulse = await readPulse(sources.sql, { ...options, queue, host, slots })
+  // the limit names a product as `GET /v1/limit` does: a work repo and an unknown one have no row
+  const rows = await readProductRows(sources.sql, sources.productsFile)
+  const named = { productOf: (project: string) => rows.rowOf(project) || null }
+  const pulse = await readPulse(sources.sql, { ...options, queue, host, slots, products: named })
   const productsFile = await readProductsFile(sources.productsFile)
   const figures = { now: options.now, queue, productsFile, seatTable: sources.seatTable }
   // one standing for both, redacted as the caller is: the runway repeats a root's words

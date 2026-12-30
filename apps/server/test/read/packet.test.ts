@@ -214,6 +214,8 @@ describe('the Queue Manager packet of a busy day', () => {
   test('counts a drain of 25 as parked, never as a stale wait, and flags a cycle', async () => {
     const { text } = await build()
     expect(text).toContain('- parked, not stale: 25 (drain x25)')
+    // no look was ever stored: said, never left out as if nothing held the factory
+    expect(text).toContain('- limit: not known')
     expect(text).not.toContain('factory queue set run')
     expect(text).toContain('- CYCLE, these wait on each other: issue_51, issue_52')
     expect(text).toContain('- x1 app: issue_52, up to 20 h, behind issue_51 queued 3 h')

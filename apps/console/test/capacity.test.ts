@@ -64,15 +64,13 @@ describe('likely full', () => {
   })
 })
 
-const limit = (reasons: string[]): PulseModel['limit'] => ({ reasons, issues: 3, ready: 4, evidence: [] })
-
 describe('the likely limit', () => {
-  test('is named', () => {
-    expect(limitHeadline(limit(['tests']))).toBe('The test line')
-    expect(limitHeadline(limit(['aim', 'load']))).toBe('The lead aim and Host load')
+  test('is said as a sentence starts', () => {
+    const limit = { words: 'the merge line' } as PulseModel['limit']
+    expect(limitHeadline(limit)).toBe('The merge line')
   })
-  test('no limit says so', () => {
-    expect(limitHeadline(null)).toBe('No limit')
+  test('one that was not read is not known', () => {
+    expect(limitHeadline(null)).toBe('Not known')
   })
 })
 

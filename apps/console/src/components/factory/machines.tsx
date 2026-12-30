@@ -5,7 +5,7 @@ import { CardGrid, Section } from 'basalt-ui/page'
 import { Details } from '@/components/capacity/detail'
 import { StaysOnMini, WhoWorks, WorkOverTime } from '@/components/capacity/machine-work'
 import { MiniChart } from '@/components/capacity/machines'
-import { InfoHint, Skeleton } from '@/components/kit'
+import { Skeleton } from '@/components/kit'
 import { limitHeadline } from '@/lib/capacity'
 import { factoryFilters, hoursOf } from '@/lib/filters'
 import { machineWords, shareSentence } from '@/lib/machines'
@@ -13,7 +13,7 @@ import { epochLine, windowName } from '@/lib/throughput'
 import { useCapacityLoop, useMachines, useMachineUse, useThroughput } from '@/queries/figures'
 import { usePulse } from '@/queries/pulse'
 
-/** The likely limit in one line: what holds the most ready Issues, how many wait on it and what is stuck. */
+/** The likely limit in one line: what holds the factory back this minute, as the Overview and Limits say it. */
 function LimitLine() {
   const pulse = usePulse()
   const model = pulse.data
@@ -25,8 +25,7 @@ function LimitLine() {
     )
   return (
     <p data-testid="factory-limit" className="min-w-0 text-sm break-words">
-      <span className="font-medium">Likely limit: {limitHeadline(model.limit)}.</span>{' '}
-      <InfoHint word="binding reason" />
+      <span className="font-medium">Likely limit: {limitHeadline(model.limit)}.</span>
     </p>
   )
 }

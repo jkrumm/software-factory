@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { PulseModel, type OpenIssueState, dayWords } from '@software-factory/contract'
+import { type NowLimit, PulseModel, type OpenIssueState, dayWords } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { pulsePlain } from '../../../cli/src/plain-forms.ts'
 import { createApp } from '../../src/api/app.ts'
-import { aimRefusal } from '../../src/domains/capacity/admission.ts'
 import { type HeadlineFacts, headlineOf } from '../../src/read/headline.ts'
 import { type PulseFacts, type PulseIssue, pulseOf, readPulse } from '../../src/read/pulse.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -38,6 +37,7 @@ const facts = (over: Partial<PulseFacts> = {}): PulseFacts => ({
   production: [],
   tests: null,
   host: null,
+  limit: null,
   projectOf: (repo) => repo,
   hidden: () => false,
   nameOf: (project) => project,
@@ -163,7 +163,6 @@ describe('holds', () => {
     )
     expect(model.states.held.count).toBe(5)
     expect(model.states.ready.count).toBe(1)
-    expect(model.limit?.reasons).toEqual(['tests'])
     expect(
       model.holds.every((hold) => hold.kind === 'drain' && hold.setBy === 'owner' && hold.project === 'beta'),
     ).toBe(true)
@@ -193,7 +192,6 @@ describe('holds', () => {
     )
     expect(model.exceptions).toEqual([])
     expect(model.holds[0]).toMatchObject({ setBy: null, project: null, release: 'factory queue set run' })
-    expect(model.limit).toBeNull()
   })
 
   test('a date and a chain hold say what ends them', () => {
@@ -252,42 +250,39 @@ describe('the likely limit', () => {
     memoryCeilings: { swapoutMbPer300s: 2048, swapUsedPct: 50 },
   }
 
-  test('the reason that holds the most ready Issues, with its own figures and the resources that are not the limit', () => {
-    const issues = [queued('tests'), queued('tests'), queued('tests'), queued('claim')]
-    const model = parse(pulseOf(facts({ issues, tests, host })))
-    expect(model.limit).toMatchObject({ reasons: ['tests'], issues: 3, ready: 3 })
-    expect(model.limit?.evidence[0]?.figures).toEqual({
-      slotsBusy: 4,
-      slotsTotal: 4,
-      stepsWaiting: 9,
-      medianWaitMs: 600_000,
-      medianStepMs: 240_000,
-    })
-    expect(model.limit?.evidence[0]?.words).toBe(
-      '4 of 4 test slots busy, 9 steps waiting, median wait 10 min against a 4 min step',
+  const judged = (kind: string): NowLimit => ({
+    kind,
+    words: kind,
+    project: null,
+    since: ago(1).toISOString(),
+    proof: [],
+    second: null,
+    readAt: ago(0.01).toISOString(),
+  })
+
+  test('the limit is the judged one, whatever the queue reasons say, beside the resources within their line', () => {
+    const model = parse(
+      pulseOf(facts({ issues: [queued('load'), queued('load')], tests, host, limit: judged('merge') })),
     )
+    expect(model.limit).toEqual(judged('merge'))
     expect(model.notLimits.map((e) => e.reason)).toEqual(['load', 'memory'])
+    expect(model.notLimits[0]?.words).toBe('load 6 against a ceiling of 12')
   })
 
-  test('two reasons that hold the same count are both named; aim names the long test line and the load with it', () => {
-    const tie = parse(pulseOf(facts({ issues: [queued('tests'), queued('claim')], tests, host })))
-    expect(tie.limit?.reasons).toEqual(['tests', 'claim'])
-    const aim = parse(pulseOf(facts({ issues: [queued('aim'), queued('aim')], tests, host: { ...host, load: 13 } })))
-    expect(aim.limit?.reasons).toEqual(['aim', 'tests', 'load'])
-    expect(aim.notLimits.map((e) => e.reason)).toEqual(['memory'])
-  })
-
-  test("the lead aim's evidence carries the two figures of the admission's own message", () => {
-    const message = aimRefusal({ target: 13, running: 14 }, true) ?? ''
-    const held = issue('queued', { queue: { kind: 'aim', message, opensAt: null } })
-    const model = parse(pulseOf(facts({ issues: [held] })))
-    expect(model.limit?.evidence[0]?.figures).toEqual({ issues: 1, leadsAim: 13, leadsRunning: 14 })
+  test('the judged resource is never listed as no limit: memory, or the load and the tests for the processor', () => {
+    const short = { ...tests, slots: { total: 4, busy: 2, waiting: 0, medianWaitMs: 0 } }
+    const reasons = (kind: string) =>
+      parse(pulseOf(facts({ tests: short, host, limit: judged(kind) }))).notLimits.map((e) => e.reason)
+    expect(reasons('memory')).toEqual(['load', 'tests'])
+    expect(reasons('processor')).toEqual(['memory'])
   })
 
   test('steps over the aimed total are said so, not shown as "2 of 1"', () => {
-    const over = { ...tests, slots: { total: 1, busy: 2, waiting: 7, medianWaitMs: 600_000 } }
-    const model = parse(pulseOf(facts({ issues: [queued('tests')], tests: over, host })))
-    expect(model.limit?.evidence[0]?.words).toContain('2 test slots busy, over the aim of 1, 7 steps waiting')
+    const over = { ...tests, slots: { total: 1, busy: 2, waiting: 0, medianWaitMs: 600_000 } }
+    const model = parse(pulseOf(facts({ tests: over, host })))
+    expect(model.notLimits.find((e) => e.reason === 'tests')?.words).toContain(
+      '2 test slots busy, over the aim of 1, 0 steps waiting',
+    )
   })
 
   test('every rule that holds is counted beside the first reasons, and the plain form says both', () => {
@@ -562,7 +557,7 @@ describe('over the database', () => {
     expect(model.states.ready.issues).toEqual(['issue_2'])
     expect(model.holds[0]).toMatchObject({ setBy: 'owner', project: 'alpha' })
     expect(model.exceptions).toEqual([])
-    expect(model.limit?.reasons).toEqual(['tests'])
+    expect(model.limit).toBeNull()
     expect(model.flow.shippedLastHour).toBe(1)
   })
 })
