@@ -8,6 +8,7 @@ import { finalizeLead } from './leads-finalize.ts'
 import { followLeads } from './leads-follow.ts'
 import { quiesceLeads } from './leads-quiesce.ts'
 import { endSilentHosts, startCollectOutlived } from './leads-silence.ts'
+import { drainLeads } from './host-drain.ts'
 import { endSilentTurns, holdWalledLeads } from './leads-held.ts'
 import { type ApiErrorMemory, handleApiErrors, NO_API_ERRORS } from './leads-api-errors.ts'
 import { type LeadDeps } from './leads.ts'
@@ -138,6 +139,16 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
         `quiescing failed: ${error instanceof Error ? error.message : String(error)}`,
         'leads.quiesce_failed',
         errorAttrs(error),
+      )
+    })
+  }
+  // after quiescing: a lead on a drained host that reached its turn end moves in this pass
+  if (!draining()) {
+    await drainLeads(deps.leads).catch((error: unknown) => {
+      reportLine(
+        'error',
+        `draining a host failed: ${error instanceof Error ? error.message : String(error)}`,
+        'leads.drain_failed',
       )
     })
   }

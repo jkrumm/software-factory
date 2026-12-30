@@ -147,6 +147,8 @@ export interface LeadContainers {
   prepare(input: LeadContainerStart): Promise<Result<PreparedContainer>>
   /** What runs in the lead's container, each process tagged with `session`. */
   processes(input: { host: string; issue: number; attempt: number; session: string }): Promise<Result<QuiesceProcess[]>>
+  /** the lead's own save of its worktree, run in its container as its `Stop` hook runs it */
+  save(input: { host: string; issue: number; attempt: number }): Promise<Result<void>>
   /** none left is what was asked for */
   remove(input: { host: string; issue: number; attempt: number }): Promise<Result<void>>
 }
@@ -405,6 +407,14 @@ export function leadContainers(options: {
       const name = containerName(layoutKey(input.issue, input.attempt))
       const listed = await onHost(input.host, [`docker top ${name} -eo pid,ppid,comm`])
       return listed.ok ? ok(readProcesses(listed.value, input.session)) : listed
+    },
+
+    async save(input) {
+      const name = containerName(layoutKey(input.issue, input.attempt))
+      // the container's working directory is the worktree, and its environment the session's
+      const hook = `printf "{\\"cwd\\":\\"%s\\"}" "$PWD" | ${INSIDE.kitBin}/factory hook save`
+      const saved = await onHost(input.host, [`docker exec ${name} sh -c '${hook}'`])
+      return saved.ok ? ok(undefined) : saved
     },
 
     async remove(input) {

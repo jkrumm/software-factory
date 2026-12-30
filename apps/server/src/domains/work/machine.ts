@@ -62,6 +62,8 @@ function evolve(
   const started = kind === 'lead_started' ? PAYLOADS.lead_started.parse(payload) : undefined
   const moved = kind === 'moved_up' && transition.to === 'queued' ? PAYLOADS.moved_up.parse(payload) : undefined
   const movedHost = kind === 'moved_host' && transition.to === 'queued' ? PAYLOADS.moved_host.parse(payload) : undefined
+  // a move that keeps the wait: its attempt is over, the question stands
+  const left = kind === 'moved_host' && transition.to === 'waiting' ? issue.attempt : undefined
   const hostLosses = issue.hostLosses + (movedHost?.why === 'host_lost' ? 1 : 0)
   const pinned = movedHost?.why === 'to_mini' || hostLosses >= HOST_LOSSES_PIN
   const handed = kind === 'handed_over' && transition.to === 'queued' ? PAYLOADS.handed_over.parse(payload) : undefined
@@ -102,6 +104,7 @@ function evolve(
     ...(moved?.to ? { movedTo: moved.to } : previousMove && kind !== 'seated' ? { movedTo: previousMove } : {}),
     movedUp: kind === 'moved_up' && transition.to === 'queued' ? issue.movedUp + 1 : issue.movedUp,
     hostLosses,
+    ...(left === undefined ? {} : { leftAttempt: left }),
     ...(pinned ? { pinned: 'mini' as const } : {}),
     version,
     state: transition.to,

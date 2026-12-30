@@ -313,6 +313,10 @@ const RunSizeRow = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true })
 
 const LeadPlaceRow = z.object({ host: z.string().nullable(), worktree: z.string().nullable() })
 
+const HostDrainRow = z
+  .object({ host: z.string(), reason: z.string(), drained_at: z.date(), interrupt_at: z.date().nullable() })
+  .transform((r) => ({ host: r.host, reason: r.reason, drainedAt: r.drained_at, interruptAt: r.interrupt_at }))
+
 export function postgresCapacityStore(tx: SQL): CapacityStore {
   return {
     async lock() {
@@ -1014,6 +1018,23 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         .parse(raw)
       if (r.n === 0 || r.span_ms === null || r.memory_p99 === null || r.io_p99 === null) return null
       return { samples: r.n, spanMs: Math.round(r.span_ms), memoryP99: r.memory_p99, ioP99: r.io_p99 }
+    },
+
+    async drains() {
+      const rows = await tx`SELECT host, reason, drained_at, interrupt_at FROM factory.host_drains ORDER BY host`
+      return rows.map((raw: unknown) => HostDrainRow.parse(raw))
+    },
+
+    async drain(d) {
+      await tx`
+        INSERT INTO factory.host_drains (host, reason, drained_at, interrupt_at)
+        VALUES (${d.host}, ${d.reason}, ${d.drainedAt}, ${d.interruptAt})
+        ON CONFLICT (host) DO UPDATE SET reason = excluded.reason, interrupt_at = excluded.interrupt_at`
+    },
+
+    async undrain(host) {
+      const gone = await tx`DELETE FROM factory.host_drains WHERE host = ${host} RETURNING host`
+      return gone.length > 0
     },
 
     async recordPlacement(p) {

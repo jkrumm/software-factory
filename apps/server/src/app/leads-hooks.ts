@@ -132,7 +132,7 @@ export async function stopCheck(
   // a lead a quiet window holds parks: its turn ends with nothing to report
   if (await deps.claims.quiet?.(lead.issue)) return ok(through)
   const at = deps.clock.now()
-  const checked = await deps.uow.run(async ({ work, leads }) => {
+  const checked = await deps.uow.run(async ({ work, leads, capacity }) => {
     const loaded = await loadIssue(work, lead.issue)
     if (!loaded) return ok(through)
     const { issue, history } = loaded
@@ -142,6 +142,8 @@ export async function stopCheck(
     const view = deriveSession(await leads.hookFacts(session))
     const turn = view.turns
     if (!row?.startedAt || turn === 0 || !view.lastTurnAt) return ok(through)
+    // told to end its turn for a drain: sending it back would start work on the host being emptied
+    if (row.host !== null && (await capacity.drains()).some((drain) => drain.host === row.host)) return ok(through)
 
     // The first turn is the brief's; a later one is the factory's when a note was typed after the one before began.
     const typed = await leads.typedAt(lead.issue, lead.attempt)

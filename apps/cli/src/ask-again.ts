@@ -110,6 +110,9 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // an answer to a referral is one event by its referral and receiver: a repeat answers replayed
   'team.decline',
   'team.take',
+  // one row a host: the same drain again keeps its start, a return with nothing drained answers `drained: false`
+  'host.drain',
+  'host.return',
 ])
 
 const NO_NAME = 'the body names no call or key, so a repeat is not known as one'

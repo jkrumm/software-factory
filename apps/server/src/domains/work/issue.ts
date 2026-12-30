@@ -148,6 +148,8 @@ export interface Issue {
   restarts: number
   /** `mini`: every later lead starts on the mini, because a lead asked for it or hosts were lost too often */
   pinned?: 'mini'
+  /** the attempt that ended for a drain while its Issue waited: what ends the wait queues the Issue for a new lead */
+  leftAttempt?: number
   /** attempts ended because their host was lost */
   hostLosses: number
   /** regressions the lead was sent back for */

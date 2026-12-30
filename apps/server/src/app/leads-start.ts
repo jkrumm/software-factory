@@ -25,7 +25,8 @@ import {
 } from '../domains/leads/light.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { leadBranch, leadKey, tabName } from '../domains/leads/names.ts'
-import { senderOf } from '../domains/leads/note.ts'
+import { senderOf, isDrainOrder, newsOf } from '../domains/leads/note.ts'
+import { leaveDrained } from './host-drain.ts'
 import {
   type BriefSignal,
   type BriefReport,
@@ -158,18 +159,43 @@ function reopenedBefore(history: readonly AppliedRecord[], attempt: number) {
 }
 
 /**
+ * A drain ends an attempt that waits and keeps its question: what its lead had not been told reaches the next one as
+ * notes. Attempts a drain ended one after the other heard no more than the first of them.
+ */
+function newsSinceDrain(history: readonly AppliedRecord[], attempt: number, cut: number) {
+  let from: number | undefined
+  for (let earlier = attempt - 1; earlier > 0; earlier--) {
+    const left = history.findLast((record) => {
+      const payload = record.payload as { attempt?: number; why?: string }
+      return record.kind === 'moved_host' && payload.attempt === earlier && payload.why === 'drain'
+    })
+    if (!left) break
+    from = (left.payload as { told?: number }).told ?? left.version
+  }
+  if (from === undefined) return []
+  const after = from
+  return history
+    .filter((record) => record.version > after && record.version < cut)
+    .flatMap((record) => newsOf([record]).map((text) => ({ at: record.at, text, sender: senderOf(record) })))
+}
+
+/**
  * The notes recorded before the attempt's admission: the new lead has no memory, so all of them, but those in `replaced`
  * (the facts notes an amended brief shows as one).
  */
 function notesBefore(history: readonly AppliedRecord[], attempt: number, replaced: ReadonlySet<number> = new Set()) {
   const cut = admittedCut(history, attempt)
   const notes = history
-    .filter((record) => record.kind === 'noted' && record.version < cut && !replaced.has(record.version))
+    .filter(
+      (record) =>
+        record.kind === 'noted' && record.version < cut && !replaced.has(record.version) && !isDrainOrder(record),
+    )
     .map((record) => ({
       at: record.at,
       text: String((record.payload as { text?: unknown }).text ?? ''),
       sender: senderOf(record),
     }))
+    .concat(newsSinceDrain(history, attempt, cut))
   // Each kind has its own budget: a run of alert repeats must not push the owner's steer out of the brief.
   const binding = fitNotes(notes.filter((note) => note.sender !== 'data'))
   const others = fitNotes(notes.filter((note) => note.sender === 'data'))
@@ -230,12 +256,22 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   const own = leadBranch(issue, attempt)
   const name = leadKey(issue, attempt)
 
-  const looked = await deps.uow.run<Look, never>(async ({ work, leads, planning, quality }) => {
+  const looked = await deps.uow.run<Look, PortError>(async ({ work, leads, planning, quality, capacity }) => {
     const loaded = await loadIssue(work, issue)
     // An Issue that closed meanwhile, or moved to a later attempt, has no use for this lead.
     if (!loaded || loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt) return ok({ stop: true })
     const carried = loaded.issue.landing ? await carriedTree(leads, issue, attempt) : null
     const row = await leads.tried(issue, attempt, carried?.branch ?? own, deps.clock.now())
+    // Admitted before its host was drained: the attempt leaves before anything is opened there.
+    const drain =
+      row.host !== null && row.startedAt === null
+        ? (await capacity.drains()).find((found) => found.host === row.host)
+        : undefined
+    if (drain) {
+      // not applied means the attempt is over already (a replay of this start): nothing is opened either way
+      const left = await leaveDrained({ work, leads }, deps, { issue: loaded.issue, attempt, drain })
+      return left.ok ? ok({ stop: true }) : left
+    }
     const before = attempt > 1 ? await leads.finalization(issue, attempt - 1) : null
     const gone = loaded.history.findLast(
       (record) => record.kind === 'lead_gone' && (record.payload as { attempt?: number }).attempt === attempt - 1,

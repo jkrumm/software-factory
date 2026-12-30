@@ -320,8 +320,9 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
   // asked before the clock is read, so a probe's answer is never newer than the look
   const answers = (await deps.leadHosts?.()) ?? []
   const now = deps.clock.now()
-  const facts = await deps.uow.run(async ({ capacity, planning, reads }) =>
-    ok({
+  const facts = await deps.uow.run(async ({ capacity, planning, reads }) => {
+    const drained = new Set(answers.length ? (await capacity.drains()).map((drain) => drain.host) : [])
+    return ok({
       leadHosts: await Promise.all(
         answers.map(async ({ answer, ...host }) => ({
           ...host,
@@ -329,6 +330,7 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
             answer?.reading.leadKit && answer.reading.leadImage
               ? await capacity.leadCheck(host.name, answer.reading.leadKit, answer.reading.leadImage)
               : null,
+          drained: drained.has(host.name),
           reading: answer?.reading ?? null,
           offer: answer?.offer,
           pressure: pressureThreshold(await capacity.pressureBaseline(now, host.name)),
@@ -344,8 +346,8 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
       sizes: await capacity.worktreeSizes(),
       leadAim: (await capacity.leadAim())?.target ?? 0,
       away: await deps.runsAway?.(capacity, deps.stepHosts?.() ?? [], now),
-    }),
-  )
+    })
+  })
   if (!facts.ok)
     notes.push(
       `the worktree sizes and the lead aim's signals could not be read (${facts.error.detail}): no new lead until they are`,

@@ -132,6 +132,8 @@ export const PAYLOADS = {
     attempt,
     why: z.enum(['drain', 'host_lost', 'to_mini', 'account']),
     detail: text,
+    /** the last version the lead had been told of, where the Issue waited: the next brief's news starts after it */
+    told: z.number().int().optional(),
   }),
   /** the owner set the seat the next lead starts on, resolved (a role is kept beside what it said); only before a lead works */
   seated: z.object({
@@ -147,6 +149,8 @@ export const PAYLOADS = {
   /** `back`: on stored events only, a note of the Judge that sent a Decision back to its lead */
   noted: z.object({
     text,
+    /** the factory's own order to a lead on a drained host: told as an order, and in no later brief */
+    drain: z.literal(true).optional(),
     via: z.enum(['orchestrator']).optional(),
     back: text.optional(),
     /** every alert of the Issue reads up again: recorded, and typed to no working or watching lead, since it asks for no act */

@@ -121,6 +121,8 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'read health': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read horizon': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read host': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+  'host drain': ['owner', 'orchestrator'],
+  'host return': ['owner', 'orchestrator'],
   'read insights': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'insight not-useful': ['owner', 'orchestrator', 'console'],
   'issue list': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],

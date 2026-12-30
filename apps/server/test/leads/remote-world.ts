@@ -201,6 +201,8 @@ export async function bootRemoteWorld(): Promise<void> {
       '"rm -f") rm "$3" ;;',
       // a container's processes stand beside it
       '"top "*) [ -f "$2" ] || { echo "No such container: $2" >&2; exit 1; }; cat "$2.top" ;;',
+      // a command run in a lead's container: kept, so a test can read what was asked for
+      '"exec "*) printf "%s\\n" "$*" >>execs ;;',
       '"images --filter") echo factory-lead:one ;;',
       '"info --format") echo 12 ;;',
       '*) echo "unscripted: $*" >&2; exit 1 ;;',
