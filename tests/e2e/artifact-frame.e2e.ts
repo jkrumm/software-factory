@@ -25,6 +25,17 @@ const left = (frame: Frame, selector: string) =>
   frame.evaluate<number>(`document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect().left`)
 const width = (frame: Frame, selector: string) =>
   frame.evaluate<number>(`document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect().width ?? -1`)
+interface Box {
+  left: number
+  width: number
+}
+// The frame narrows once its headings bring up the Contents column, at any moment after the first layout: positions that are
+// compared are read in one evaluate, and polled because a read can also fall before the loader has laid the new width out.
+const boxes = (frame: Frame, selectors: string[]) =>
+  frame.evaluate<{ pane: number; at: Box[] }>(`({
+    pane: document.documentElement.clientWidth,
+    at: ${JSON.stringify(selectors)}.map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { left: r.left, width: r.width } }),
+  })`)
 const theme = (frame: Frame) => frame.evaluate<string>('document.documentElement.dataset.theme')
 
 // A wide window: at 1800 the three panes leave the document about 840 px, which the text column nearly fills, so there is no room for a
@@ -55,12 +66,9 @@ test.describe('an HTML artifact in a wide frame', () => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
     const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#first-p')).toBeGreaterThan(300)
-    const edge = await left(frame, '#first-p')
-    expect(await left(frame, '#first')).toBe(edge)
-    expect(await left(frame, '#second')).toBe(edge)
-    expect(await left(frame, '#second-p')).toBe(edge)
     // the h1 sits in a header, outside the wrapper that holds the rest
-    expect(await left(frame, 'h1')).toBe(edge)
+    const edges = ['#first-p', '#first', '#second', '#second-p', 'h1']
+    await expect.poll(async () => new Set((await boxes(frame, edges)).at.map((box) => box.left)).size).toBe(1)
   })
 
   test('a screenshot and an SVG figure use the pane; an icon stays inline; data-measure keeps one in the column', async ({
@@ -69,17 +77,29 @@ test.describe('an HTML artifact in a wide frame', () => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
     const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#shot')).toBeGreaterThan(900)
-    const column = await width(frame, '#first-p')
-    const pane = await frame.evaluate<number>('document.documentElement.clientWidth')
-    expect(await width(frame, '#shot')).toBeLessThanOrEqual(1600)
-    expect(await width(frame, '#shot')).toBeLessThanOrEqual(pane)
-    expect(await width(frame, '#figure')).toBeGreaterThan(column)
-    // centred on the pane
-    const shotLeft = await left(frame, '#shot')
-    expect(Math.abs(shotLeft + (await width(frame, '#shot')) / 2 - pane / 2)).toBeLessThan(2)
-    expect(await width(frame, '#icon')).toBe(24)
-    expect(await width(frame, '#kept')).toBeLessThanOrEqual(column + 1)
-    expect(await left(frame, '#kept')).toBe(await left(frame, '#first-p'))
+    await expect
+      .poll(async () => {
+        const { pane, at } = await boxes(frame, ['#first-p', '#shot', '#figure', '#icon', '#kept'])
+        const [text, shot, figure, icon, kept] = at as [Box, Box, Box, Box, Box]
+        return {
+          shotCapped: shot.width <= 1600,
+          shotInPane: shot.width <= pane,
+          figureWider: figure.width > text.width,
+          shotCentred: Math.abs(shot.left + shot.width / 2 - pane / 2) < 2,
+          iconWidth: icon.width,
+          keptInColumn: kept.width <= text.width + 1,
+          keptOffset: kept.left - text.left,
+        }
+      })
+      .toEqual({
+        shotCapped: true,
+        shotInPane: true,
+        figureWider: true,
+        shotCentred: true,
+        iconWidth: 24,
+        keptInColumn: true,
+        keptOffset: 0,
+      })
   })
 
   test('a click opens the lightbox: arrows step through the pictures, Esc closes it and focus returns', async ({
