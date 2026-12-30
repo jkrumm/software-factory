@@ -190,21 +190,22 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
   // what he put first stands first at once, before the factory's next look orders it
   const inLine = [...line.filter((entry) => entry.next), ...line.filter((entry) => !entry.next)]
   const agents = (work?.agents ?? []).toSorted((a, b) => (b.hereMinutes ?? -1) - (a.hereMinutes ?? -1))
-  // a stuck change that asks him stays at the head, under its own name, with what it asks as its line
-  const stuckAt = new Map(
-    agents.filter((agent) => agent.stuck).map((agent) => [numberOf(agent.issue), agentItem(agent)]),
-  )
-  const asked = matters
-    .map(matterItem)
-    .map((row): WorkItem => {
-      const change = row.number === null ? undefined : stuckAt.get(row.number)
-      return change ? { ...row, stuck: true, title: change.title, detail: row.title } : row
-    })
-    .toSorted((a, b) => Number(b.stuck ?? false) - Number(a.stuck ?? false))
+  const asked = matters.map(matterItem)
   // a change that asks him stands once, where it asks
   const asking = new Set(asked.flatMap((row) => (row.number === null ? [] : [row.number])))
+  const once = (rows: readonly WorkItem[]) => rows.filter((row) => row.number === null || !asking.has(row.number))
+  // a stuck one that asks keeps its place at the head, under its own name, with what it asks as its line
+  const head = agents
+    .filter((agent) => agent.stuck)
+    .map(agentItem)
+    .flatMap((change) => {
+      const asks = asked.filter((row) => row.number === change.number)
+      return asks.length === 0
+        ? [change]
+        : asks.map((row): WorkItem => ({ ...row, stuck: true, title: change.title, detail: row.title }))
+    })
+  const atHead = new Set(head.map((row) => row.id))
   const open: WorkItem[] = [
-    ...agents.filter((agent) => agent.stuck).map(agentItem),
     ...agents.filter((agent) => !agent.stuck).map(agentItem),
     ...(work?.proving ?? []).map((change): WorkItem => ({
       ...base,
@@ -233,12 +234,10 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       after: null,
     })),
   ]
-  const stuck = agents.filter((agent) => agent.stuck).length
-  const once = (rows: readonly WorkItem[]) => rows.filter((row) => row.number === null || !asking.has(row.number))
   return [
-    ...once(open.slice(0, stuck)),
-    ...asked,
-    ...once(open.slice(stuck)),
+    ...head,
+    ...asked.filter((row) => !atHead.has(row.id)),
+    ...once(open),
     ...closed.map((row): WorkItem => ({
       ...base,
       id: row.id,

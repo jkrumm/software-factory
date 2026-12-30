@@ -137,6 +137,17 @@ describe('the one list of Work', () => {
     expect(workSentence(rows, BOTH)).toBe(`${agent.short} is stuck, the rest moves`)
   })
 
+  test('keeps the Stuck head longest first when one of it asks', () => {
+    const [agent] = work.agents
+    if (!agent) throw new Error('the fixture has no agent')
+    const long = { ...agent, issue: 'issue_901', stuck: true, hereMinutes: 60 }
+    const short = { ...agent, issue: 'issue_902', stuck: true, hereMinutes: 30 }
+    const matter = { id: 'need_1', about: [long.issue], act: 'Say yes', product: null, place: '', minutes: null }
+    const both = { ...work, agents: [short, long] }
+    const rows = workItems({ work: both, queue, matters: [matter as never], closed: [] }, NOW)
+    expect(rows.filter((row) => row.stuck).map((row) => row.number)).toEqual([901, 902])
+  })
+
   test('keeps the filters of the lists that are gone', () => {
     expect(oldWorkSearch({ as: 'done' }, CAUSES)).toEqual({ station: 'closed' })
     expect(oldWorkSearch({ state: 'ready,proving', peek: 'issues/3' }, CAUSES)).toEqual({
