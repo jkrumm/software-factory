@@ -9,7 +9,6 @@
  * three green runs); an e2e file from the list reporter's test times, plus about 4 s.
  *
  * The unit tests (`unit`, weights in scripts/unit-shard-weights.json, measured from one full run) are planned the same way.
- * Their first shard also carries `head`: the checks CI's `static` job runs beside it, in the same seconds.
  *
  * `bun scripts/shard.ts scenarios 2/3` prints shard 2 of 3. A file with no weight (a new one) counts as the median of
  * the suite, so a lead adding a test file touches nothing here; the weights are refreshed from a CI log now and then.
@@ -30,8 +29,6 @@ export interface Suite {
   weightsFile: string
   /** the shards CI's matrix splits the suite into */
   shards: number
-  /** seconds (in the weights' units) the first shard also runs: the checks beside it in CI's `static` job */
-  head?: number
 }
 
 export const SUITES = {
@@ -41,7 +38,7 @@ export const SUITES = {
     match: /^(?!wide\/).*\.e2e\.ts$/,
     runPath: (file) => join('tests/e2e', file),
     weightsFile: 'tests/e2e/shard-weights.json',
-    shards: 4,
+    shards: 6,
   },
   scenarios: {
     dir: 'tests',
@@ -50,16 +47,14 @@ export const SUITES = {
     weightsFile: 'tests/scenarios/shard-weights.json',
     shards: 3,
   },
-  // Bun's test discovery: `*.test.*`, `*_test.*`, `*.spec.*`, `*_spec.*`. The first shard carries the checks of CI's static job:
-  // 45 s of wall time, which is 180 s of file time at the four workers of UNIT_PARALLEL.
+  // Bun's test discovery: `*.test.*`, `*_test.*`, `*.spec.*`, `*_spec.*`.
   unit: {
     dir: '.',
     within: ['apps', 'packages', 'scripts', 'integrations'],
     match: /[._](test|spec)\.[jt]sx?$/,
     runPath: (file) => `./${file}`,
     weightsFile: 'scripts/unit-shard-weights.json',
-    shards: 2,
-    head: 180,
+    shards: 3,
   },
 } satisfies Record<string, Suite>
 
@@ -107,17 +102,14 @@ export function planShards({
   files,
   weights,
   total,
-  head = 0,
 }: {
   files: string[]
   weights: Record<string, number>
   total: number
-  /** seconds the first shard starts with */
-  head?: number
 }): string[][] {
   const fallback = median(Object.values(weights))
   const weightOf = (file: string) => weights[file] ?? fallback
-  const shards = Array.from({ length: total }, (_, i) => ({ load: i === 0 ? head : 0, files: [] as string[] }))
+  const shards = Array.from({ length: total }, () => ({ load: 0, files: [] as string[] }))
   const ordered = [...files].sort((a, b) => weightOf(b) - weightOf(a) || a.localeCompare(b))
   for (const file of ordered) {
     const lightest = shards.reduce((best, shard) => (shard.load < best.load ? shard : best))
@@ -159,7 +151,6 @@ if (import.meta.main) {
   if (!suite) throw new Error(`usage: shard.ts <${Object.keys(SUITES).join('|')}> <i>/<n> | --check`)
   const { current, total } = parseShard(process.argv[3])
   const files = await suiteFiles({ root, suite })
-  const mine =
-    planShards({ files, weights: await readWeights({ root, suite }), total, head: suite.head })[current - 1] ?? []
+  const mine = planShards({ files, weights: await readWeights({ root, suite }), total })[current - 1] ?? []
   console.log(mine.map((file) => suite.runPath(file)).join('\n'))
 }

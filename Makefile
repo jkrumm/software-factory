@@ -88,7 +88,7 @@ check-quick:
 	@bun run --cwd apps/console copy
 	@echo "==> shard weights name no missing test file (scripts/shard.ts --check)"
 	@bun scripts/shard.ts --check
-	@echo "==> retired words in README.md (every visitor reads it; CI's unit shard checks it too)"
+	@echo "==> retired words in README.md (every visitor reads it; CI's unit jobs check it too)"
 	@bun scripts/retired-words.ts --files README.md
 	@echo "==> README agrees with the code (make docs-check)"
 	@$(MAKE) --no-print-directory docs-check
@@ -134,6 +134,8 @@ check-static:
 
 # check-static after its install and the quick checks: format, lint, doctor, shellcheck and the typechecks.
 check-static-steps:
+	@echo "==> the live plan files load (factory plan check docs/plan; a plan-folder change runs no unit test in CI)"
+	@out=$$(bun apps/cli/bin/factory.ts plan check docs/plan 2>&1) || { echo "$$out"; exit 1; }
 	@echo "==> format (bun fmt --check)"
 	@bun fmt --no-script --check .
 	@echo "==> lint (bun lint --type-aware, zero warnings)"
@@ -187,9 +189,9 @@ JUNIT = $(if $(FACTORY_JUNIT_DIR),--reporter=junit --reporter-outfile=$(FACTORY_
 
 test: test-unit test-scenarios
 
-# UNIT_SHARD=1/2 runs the files scripts/shard.ts plans for the first of two shards (CI: `static` runs the first beside the checks,
-# `unit (2/2)` the second; seconds per file in scripts/unit-shard-weights.json). Bun's own --shard cuts by file count, and one half
-# held the slow factory land tests. Unset, all of them.
+# UNIT_SHARD=1/3 runs the files scripts/shard.ts plans for the first of three shards (CI's matrix; seconds per file in
+# scripts/unit-shard-weights.json). Bun's own --shard cuts by file count, and one half held the slow factory land tests. Unset,
+# all of them. UNIT_SHARD=none leaves the unit tests of `check-fast` out (CI's `static` job, whose unit tests are jobs of the matrix).
 test-unit:
 	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), shard $(UNIT_SHARD)))"
 	@$(if $(UNIT_SHARD),files=$$(bun scripts/shard.ts unit $(UNIT_SHARD)) || exit 1;) \
@@ -217,7 +219,7 @@ test-unit-changed:
 # The run itself takes no slot: check-fast-steps and a step host already hold one, and a nested `slot run` under this step's
 # name would print a declared-remote notice on every check-fast run.
 test-unit-changed-run:
-	@if [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \
+	@if [ "$(UNIT_SHARD)" = none ]; then echo "==> no unit tests here (UNIT_SHARD=none)"; elif [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \
 	  echo "==> unit tests of the changed files (bun test --changed=$(UNIT_BASE)), the branch's own test files first (scripts/unit-changed.sh)"; \
 	  bash scripts/unit-changed.sh $(UNIT_BASE) $(UNIT_PARALLEL) $(UNIT_BAIL); fi
 

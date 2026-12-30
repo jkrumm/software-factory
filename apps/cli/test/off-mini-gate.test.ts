@@ -32,10 +32,9 @@ describe('checks.offMini of this repo', () => {
     const named = (gateOf(read('project.yaml')) ?? []).flatMap((step) => step.jobs)
     expect([...new Set(named)].sort()).toEqual([...names].sort())
     for (const job of jobs) {
-      // `static` runs the quick and static checks beside the first shard of the unit tests: off the mini two steps, the unit one
-      // whole, plus the guide's where the job names it
+      // `static` runs the quick and static checks without the unit tests, plus the guide's where the job names it
       const needed = job.startsWith('check-fast ')
-        ? ['check-static', 'test-unit', ...(job.split(' ').includes('guide-check') ? ['guide-check'] : [])]
+        ? ['check-static', ...(job.split(' ').includes('guide-check') ? ['guide-check'] : [])]
         : job.startsWith('test-unit ')
           ? ['test-unit']
           : [job]

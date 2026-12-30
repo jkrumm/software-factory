@@ -44,14 +44,31 @@ function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
     pullFiles: () => [],
     jobsOf: () => [
       { name: 'static', conclusion: 'success' },
-      { name: 'unit (2/2)', conclusion: 'success' },
+      { name: 'unit (1/3)', conclusion: 'success' },
       { name: 'warm', conclusion: 'skipped' },
     ],
     ...over,
   }
 }
 
+const MATRIX = [
+  'static',
+  ...[1, 2, 3].map((n) => `unit (${n}/3)`),
+  ...[1, 2, 3].map((n) => `scenarios (${n}/3)`),
+  ...[1, 2, 3, 4, 5, 6].map((n) => `e2e (${n}/6)`),
+]
+
 describe('judge', () => {
+  test('a green run needs every one of the 13 jobs', () => {
+    expect(MATRIX).toHaveLength(13)
+    const jobs = MATRIX.map((name) => ({ name, conclusion: 'success' }))
+    expect(judge({ ports: ports({ jobsOf: () => jobs }), sha: SHA })).toMatchObject({ stands: true })
+    for (const missed of MATRIX) {
+      const skipped = jobs.map((job) => (job.name === missed ? { ...job, conclusion: 'skipped' } : job))
+      expect(judge({ ports: ports({ jobsOf: () => skipped }), sha: SHA })).toMatchObject({ stands: false })
+    }
+  })
+
   test('equal trees with a green head run stand on that run', () => {
     expect(judge({ ports: ports(), sha: SHA })).toEqual({
       stands: true,
@@ -105,11 +122,11 @@ describe('judge', () => {
   test('a green run that skipped its matrix (a plan-folder run) proves nothing, the warm job aside', () => {
     const skipped = [
       { name: 'static', conclusion: 'success' },
-      { name: 'unit (2/2)', conclusion: 'skipped' },
+      { name: 'unit (1/3)', conclusion: 'skipped' },
     ]
     expect(judge({ ports: ports({ jobsOf: () => skipped }), sha: SHA })).toMatchObject({
       stands: false,
-      reason: expect.stringContaining('unit (2/2)'),
+      reason: expect.stringContaining('unit (1/3)'),
     })
     expect(judge({ ports: ports({ jobsOf: () => null }), sha: SHA })).toMatchObject({ stands: false })
   })
@@ -212,7 +229,7 @@ describe('judge on a batch member', () => {
       expect(judge({ ports: member({ pullRuns: () => [{ ...top, conclusion }] }), sha: SHA })).toMatchObject({
         stands: false,
       })
-    const jobsOf = () => [{ name: 'unit (2/2)', conclusion: 'skipped' }]
+    const jobsOf = () => [{ name: 'unit (1/3)', conclusion: 'skipped' }]
     expect(judge({ ports: member({ jobsOf }), sha: SHA })).toMatchObject({ stands: false })
   })
 
