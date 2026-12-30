@@ -148,9 +148,9 @@ describe('the theme of an artifact in the frame (public/frame/frame.js)', () => 
     }
     // the lightbox keeps its own dark palette; its faint is the same token
     expect(read('public/frame/lightbox.js')).toContain(`faint: '${value('--basalt-ink-faint')}'`)
-    // the hairline is the ink at 9 %, which the frame writes over its own ink
-    expect(value('--basalt-hairline')).toBe('color-mix(in srgb, var(--basalt-ink) 9%, transparent)')
-    expect(base).toContain('--fd-border: color-mix(in srgb, #e5e5e9 9%, transparent);')
+    // the hairline is the ink at 10 %, which the frame writes over its own ink
+    expect(value('--basalt-hairline')).toBe('color-mix(in srgb, var(--basalt-ink) 10%, transparent)')
+    expect(base).toContain('--fd-border: color-mix(in srgb, #ededf0 10%, transparent);')
     expect(base).not.toMatch(/invert|filter/)
     expect(loader).not.toMatch(/filter\s*:/)
   })
