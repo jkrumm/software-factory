@@ -204,3 +204,22 @@ test('box runs are counted per machine and project', async () => {
     ['mac', []],
   ])
 })
+
+test('the leads’ work outside slots: the ten largest names over 24 hours and the rest; no target of a work repo', async () => {
+  const lead = (step: string | null, repo: string | null, seconds: number, minutesAgo = 10) =>
+    sql`INSERT INTO factory.host_class_samples (at, class, repo, step, footprint_mib, cpu_ms, procs)
+      VALUES (${ago(minutesAgo)}, 'lead', ${repo}, ${step}, 1, ${seconds * 1000}, 1)`
+  for (let n = 1; n <= 11; n += 1) await lead(`make t${n}`, 'app', n * 360)
+  await lead('make secret-client', 'work-repo-1', 36_000)
+  await lead('git', null, 3600)
+  await lead('make old', 'app', 999_999, 25 * 60)
+  const ask = async (open: { name: string; repo: string }[] | null) =>
+    MachineUseModel.parse(await machineUseReader()(sql, { now: NOW, hours: 168, hosts: [], open })).leadWork
+  const all = await ask(null)
+  expect(all).toHaveLength(11)
+  expect(all?.[0]).toEqual({ name: 'make secret-client', cpuHours: 10 })
+  expect(all?.at(-1)).toEqual({ name: 'the rest', cpuHours: 0.6 })
+  const redacted = await ask([{ name: 'app', repo: '/src/app' }])
+  expect(redacted?.[0]).toEqual({ name: 'a work step', cpuHours: 11 })
+  expect(JSON.stringify(redacted)).not.toContain('secret-client')
+})

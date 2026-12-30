@@ -313,6 +313,7 @@ const snapProc = (pid: number, ppid: number, extra: Partial<SnapshotProc> = {}):
   slotActive: false,
   vm: null,
   cwd: null,
+  target: null,
   ...extra,
 })
 
@@ -475,6 +476,7 @@ test('a pass with a snapshot stores the signals, the class rows and the notable 
     slotActive: false,
     vm: null,
     cwd: null,
+    target: null,
     ...extra,
   })
   // a lead (claude in its worktree) with a slot run under it, a tenant job, the server's job, and a root daemon
@@ -552,7 +554,7 @@ test('a pass with a snapshot stores the signals, the class rows and the notable 
       cpu_ms: null,
       procs: 1,
     },
-    { class: 'lead', repo: 'app', tenant: null, issue: 9, step: null, footprint_mib: 200, cpu_ms: null, procs: 1 },
+    { class: 'lead', repo: 'app', tenant: null, issue: 9, step: 'other', footprint_mib: 200, cpu_ms: null, procs: 1 },
     { class: 'factory', repo: null, tenant: null, issue: null, step: null, footprint_mib: 100, cpu_ms: null, procs: 2 },
     { class: 'system', repo: null, tenant: null, issue: null, step: null, footprint_mib: 10, cpu_ms: null, procs: 1 },
   ])

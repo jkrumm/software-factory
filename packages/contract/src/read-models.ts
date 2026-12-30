@@ -1882,6 +1882,11 @@ export const MachineUseModel = z
         ),
       }),
     ),
+    /**
+     * what the leads ran on the mini outside any test slot over the last 24 hours, whatever the window: the ten names
+     * with the most processor hours, then `the rest`
+     */
+    leadWork: z.array(z.strictObject({ name: z.string(), cpuHours: z.number() })).optional(),
   })
   .meta({ id: 'MachineUseModel' })
 export type MachineUseModel = z.infer<typeof MachineUseModel>
