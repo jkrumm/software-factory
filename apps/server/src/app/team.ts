@@ -27,6 +27,9 @@ export interface TeamDeps {
   checkBudget?: (member: string) => Promise<unknown>
   /** the context size a transcript's last model call held; null when it does not read */
   contextTokens?: (transcript: string) => Promise<number | null>
+  /** the chat holding the plan a referral to planning is about (`read/plan-holder.ts`), read outside the transaction */
+  planHolder?: (about: string) => Promise<Result<PlanHolder | null, PortError>>
+  log?: (message: string) => void
 }
 
 /** What the record refuses; the route turns each into its status. */
@@ -37,6 +40,19 @@ export type TeamError =
   | { kind: 'not_receiver'; referral: string; receiver: string }
   /** the receiver answered it the other way already */
   | { kind: 'answered'; referral: string; answer: 'taken' | 'declined' }
+
+type PlanHolder = { chat: number; plan: string }
+
+/** What a stored (or already open) referral answers. */
+interface Referred {
+  referral: string
+  from: string
+  to: string
+  by: string
+  woke: string | null
+  wakesAt?: string
+  holder?: PlanHolder
+}
 
 /** The reason a referral wakes its receiver; the referral's own key is the wake key (`wakes.ts`). */
 const REFERRAL_WAKE = 'referral'
@@ -64,6 +80,17 @@ export function teamUses(deps: TeamDeps) {
     if (!deps.contextTokens) return null
     const path = await uow.run(async ({ team }) => ok(memberTranscript(await team.events(), member)))
     return path.ok && path.value ? deps.contextTokens(path.value) : null
+  }
+
+  /** An unreadable one leaves the answer without a holder: the referral is stored all the same. */
+  const holderOf = async (about: string) => {
+    const read = await deps.planHolder?.(about)
+    if (!read) return {}
+    if (!read.ok) {
+      deps.log?.(`the chat holding the plan of a referral did not read: ${read.error.detail}`)
+      return {}
+    }
+    return read.value ? { holder: read.value } : {}
   }
 
   return {
@@ -104,8 +131,9 @@ export function teamUses(deps: TeamDeps) {
 
     /**
      * A referral to one member or to planning. To a member it queues a wake of the receiver and no one else's, unless the
-     * receiver is paused or parked. To planning it wakes nobody, and an open one about the same subject is answered again
-     * rather than doubled: a stateless shift sees the same dry queue every time.
+     * receiver is paused; a parked one keeps the wake until its park ends. To planning it wakes nobody, names the chat
+     * that holds the plan, and an open one about the same subject is answered again rather than doubled: a stateless shift
+     * sees the same dry queue every time.
      */
     refer: async (input: {
       from: string
@@ -117,7 +145,8 @@ export function teamUses(deps: TeamDeps) {
     }) => {
       const toPlanning = input.to === PLANNING
       if (!toPlanning) await deps.checkBudget?.(input.to)
-      return run(async (team) => {
+      const holder = toPlanning ? await holderOf(input.about) : {}
+      return run<Referred>(async (team) => {
         const now = clock.now()
         const by = parseBy(input.by)
         if (!by)
@@ -134,7 +163,8 @@ export function teamUses(deps: TeamDeps) {
         if (toPlanning) {
           const open = openReferrals(await team.events(), now, PLANNING).find((r) => r.about === input.about)
           if (open) {
-            return ok({ referral: open.key, from: open.from, to: open.to, by: open.by.toISOString(), woke: null })
+            const { key: referral, from, to } = open
+            return ok({ referral, from, to, by: open.by.toISOString(), woke: null, ...holder })
           }
         }
         const referral = key('referral', ids.next('referral'))
@@ -160,9 +190,13 @@ export function teamUses(deps: TeamDeps) {
               now,
               cap: wakesPerDay,
               ownerTyping: false,
+              keptWhileParked: true,
             })
         const woke = wake === 'refused' ? null : input.to
-        return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke })
+        // only a budget park has an end; a pause someone set hides it (`pauseState`)
+        const until = woke === null ? undefined : pausedBy(pauseState(await team.events(), now), woke)?.until
+        const wakesAt = until ? { wakesAt: until.toISOString() } : {}
+        return ok({ referral, from: input.from, to: input.to, by: by.toISOString(), woke, ...wakesAt, ...holder })
       })
     },
 

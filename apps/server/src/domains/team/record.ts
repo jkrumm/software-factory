@@ -171,6 +171,8 @@ export interface Pause {
   reason: string
   by: string
   at: Date
+  /** a budget park's end; a pause someone set has none */
+  until?: Date
 }
 export interface PauseState {
   /** the whole team is stopped */
@@ -197,7 +199,7 @@ export function pauseState(events: readonly TeamEvent[], now: Date): PauseState 
         event.kind === 'budget_parked'
           ? `weekly budget spent: ${event.payload.spent} of ${event.payload.budget} list dollars; parked until ${whenWords(until, { now })}`
           : `day allowance spent: ${event.payload.spent} of ${event.payload.allowance} list dollars; parked until ${whenWords(until, { now })}`
-      parked[event.member] = { reason, by: BUDGET, at: event.at }
+      parked[event.member] = { reason, by: BUDGET, at: event.at, until }
       ends[event.member] = end
     } else if (event.kind === 'paused') {
       const pause = { reason: event.payload.reason, by: event.payload.by, at: event.at }
