@@ -3,7 +3,9 @@ name: "Same pages, same version"
 kind: chore
 repo: software-factory
 prio: 5
-after: [in-page-cache]
+after: [ in-page-cache ]
+issue: 13252
+outcome: done
 facts:
   why: |-
     The build id is the time of the build and sits in the entry file (1.38 MB, about 400 KB over the wire). So every deploy makes a new entry, a new worker, a reload of every page and an empty snapshot, also when nothing of the Console changed. On 29 December that was 47 of 137 commits.
