@@ -60,7 +60,7 @@ export function StuckLine({ reading }: { reading: Reading<{ stuck: ReturnType<ty
                 </span>
               ) : null}
               {stuck.more > 0 ? (
-                <Link to="/work/at-work" className={`${LINK} text-sm`}>
+                <Link to="/work/at-work" className={`${LINK} justify-center text-sm pointer-coarse:min-w-11`}>
                   {stuck.more} more
                 </Link>
               ) : null}
