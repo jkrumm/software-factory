@@ -427,7 +427,7 @@ right. Each name's sentence is its tooltip, and no line of text stands under the
 | How fast | How long a change takes until it is live, and what takes longest |
 | Machines | How loaded each machine is, what runs there and who waits |
 | Subscriptions | Whether the accounts last, and what would expire |
-| Results | What came out, who can see it and what is worth an act |
+| What came out | What came out, who can see it and what is worth an act |
 | Flow | Where work comes from, where it stands against the usual, what went back and which standing agent acts |
 
 **The Overview** (`docs/design/overview.md`), one column at every width: the sentence; what is broken while it is; Yours

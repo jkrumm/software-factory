@@ -16,15 +16,16 @@ import { Insights } from '@/components/impact/insights'
 import { WentSection } from '@/components/impact/went'
 import { SERIES } from '@/components/kit/series'
 import { HeadPart, Part } from '@/components/overview/part'
-import { EmptyState, Page, PageHead } from '@/components/page'
+import { RoomHead } from '@/components/overview/rooms'
+import { EmptyState, Page } from '@/components/page'
 import { SeenBar } from '@/components/results/seen-bar'
-import { viewTabs } from '@/components/views'
 import { LookSection } from '@/components/yours/look-at'
 import tokens from '@/basalt.tokens'
 import { shippedFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { count, SEEN_PART_WORDS, SEEN_PARTS } from '@/lib/impact'
 import { hhmm } from '@/lib/sealed'
+import { ROOMS } from '@/lib/rooms'
 import {
   daysOf,
   listOf,
@@ -48,6 +49,8 @@ import {
   useNotUseful,
   useWentReading,
 } from '@/queries/now'
+
+const [, , , , , , , ROOM] = ROOMS
 
 type Row = NonNullable<RowListProps['items']>[number]
 
@@ -298,105 +301,105 @@ export function CameOutPage() {
 
   return (
     <Page>
-      <PageHead
-        title="Results"
-        tools={{
-          tabs: viewTabs('/results', stretch ? { from, to } : undefined),
-          search: { state: shippedFilters.field.q, label: 'Search what came out' },
-          controls,
-        }}
+      <RoomHead
+        here={ROOM}
+        reading={reading}
+        controls={controls}
+        search={{ state: shippedFilters.field.q, label: 'Search what came out' }}
+        {...(note && !first ? { note } : {})}
+        answer={
+          <HeadPart reading={reading} testId="shipped-total">
+            {(model) => ({
+              sentence: headSentence(model, narrowed, product),
+              facts: [
+                first ? note : null,
+                phrase,
+                model.unchecked ? `${count(model.unchecked)} not checked on the running product yet` : null,
+                model.otherWork > 0 ? `${count(model.otherWork)} of them in work repos` : null,
+              ],
+              // one link, one step of history: Back returns to the stretch
+              actions: stretch
+                ? [
+                    {
+                      id: 'whole',
+                      label: 'Show the whole window',
+                      icon: ArrowsOutLineHorizontalIcon,
+                      href: navTarget(
+                        listOf({
+                          window: asked,
+                          ...(product ? { product } : {}),
+                          ...(seenBy ? { seenBy } : {}),
+                          ...(q ? { q } : {}),
+                        }),
+                      ),
+                    },
+                  ]
+                : undefined,
+            })}
+          </HeadPart>
+        }
       >
-        <HeadPart reading={reading} testId="shipped-total">
-          {(model) => ({
-            sentence: headSentence(model, narrowed, product),
-            facts: [
-              first ? note : null,
-              phrase,
-              model.unchecked ? `${count(model.unchecked)} not checked on the running product yet` : null,
-              model.otherWork > 0 ? `${count(model.otherWork)} of them in work repos` : null,
-            ],
-            // one link, one step of history: Back returns to the stretch
-            actions: stretch
-              ? [
-                  {
-                    id: 'whole',
-                    label: 'Show the whole window',
-                    icon: ArrowsOutLineHorizontalIcon,
-                    href: navTarget(
-                      listOf({
-                        window: asked,
-                        ...(product ? { product } : {}),
-                        ...(seenBy ? { seenBy } : {}),
-                        ...(q ? { q } : {}),
-                      }),
-                    ),
-                  },
-                ]
-              : undefined,
-          })}
-        </HeadPart>
-        {note && !first ? <p className={QUIET}>{note}</p> : null}
-      </PageHead>
-      <div className="@container flex min-w-0 flex-col gap-8">
-        <Part name="seen" reading={reading} height={64} stamp={false}>
-          {(model) => (
-            <Section
-              title="Who can see it"
-              end={
-                model.dropped > 0 ? (
-                  <Link
-                    {...listOf({ ...search, seenBy: seenBy === 'dropped' ? '' : 'dropped' })}
-                    className={buttonVariants({ variant: 'ghost', size: 'sm' })}
-                  >
-                    {count(model.dropped)} dropped
-                    <CaretRightIcon aria-hidden />
-                  </Link>
-                ) : undefined
-              }
-            >
-              {days && split.data ? (
-                <SeenDays split={split.data} days={days} />
-              ) : (
-                <SeenBar counts={model.counts} open={seenBy} search={search} />
-              )}
-            </Section>
-          )}
-        </Part>
-        {free ? <LookSection /> : null}
-        <div className={free ? 'grid min-w-0 items-start gap-8 @wide:grid-cols-3' : 'min-w-0'}>
-          <div className={free ? 'min-w-0 @wide:col-span-2' : 'min-w-0'}>
-            <Part name="rows" reading={reading} height={320} stamp={false}>
-              {(model) => (
-                <Section title={title}>
-                  {lines.length === 0 ? (
-                    <EmptyState
-                      tier="section"
-                      cause={
-                        model.total === 0
-                          ? 'Nothing shipped in this time. Widen the window.'
-                          : 'No change matches. Clear a filter to see more.'
-                      }
-                    />
-                  ) : (
-                    <Rows lines={lines} seenBy={listed} label={title} />
-                  )}
-                  {feed.hasNextPage ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      loading={feed.isFetchingNextPage}
-                      onClick={() => void feed.fetchNextPage()}
+        <div className="@container flex min-w-0 flex-col gap-8">
+          <Part name="seen" reading={reading} height={64} stamp={false}>
+            {(model) => (
+              <Section
+                title="Who can see it"
+                end={
+                  model.dropped > 0 ? (
+                    <Link
+                      {...listOf({ ...search, seenBy: seenBy === 'dropped' ? '' : 'dropped' })}
+                      className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                     >
-                      Show more
-                    </Button>
-                  ) : null}
-                </Section>
-              )}
-            </Part>
+                      {count(model.dropped)} dropped
+                      <CaretRightIcon aria-hidden />
+                    </Link>
+                  ) : undefined
+                }
+              >
+                {days && split.data ? (
+                  <SeenDays split={split.data} days={days} />
+                ) : (
+                  <SeenBar counts={model.counts} open={seenBy} search={search} />
+                )}
+              </Section>
+            )}
+          </Part>
+          {free ? <LookSection /> : null}
+          <div className={free ? 'grid min-w-0 items-start gap-8 @wide:grid-cols-3' : 'min-w-0'}>
+            <div className={free ? 'min-w-0 @wide:col-span-2' : 'min-w-0'}>
+              <Part name="rows" reading={reading} height={320} stamp={false}>
+                {(model) => (
+                  <Section title={title}>
+                    {lines.length === 0 ? (
+                      <EmptyState
+                        tier="section"
+                        cause={
+                          model.total === 0
+                            ? 'Nothing shipped in this time. Widen the window.'
+                            : 'No change matches. Clear a filter to see more.'
+                        }
+                      />
+                    ) : (
+                      <Rows lines={lines} seenBy={listed} label={title} />
+                    )}
+                    {feed.hasNextPage ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={feed.isFetchingNextPage}
+                        onClick={() => void feed.fetchNextPage()}
+                      >
+                        Show more
+                      </Button>
+                    ) : null}
+                  </Section>
+                )}
+              </Part>
+            </div>
+            {free ? <Side split={split} /> : null}
           </div>
-          {free ? <Side split={split} /> : null}
         </div>
-      </div>
+      </RoomHead>
     </Page>
   )
 }

@@ -1,7 +1,7 @@
 import type { ControlsSlot } from 'basalt-ui/controls'
 import type { ReactNode } from 'react'
 import { useHours } from '@/components/overview/hours'
-import { PageHead } from '@/components/page'
+import { PageHead, type Tools } from '@/components/page'
 import { viewTabs } from '@/components/views'
 import type { Room } from '@/lib/rooms'
 import { viewTitle } from '@/lib/views'
@@ -17,6 +17,7 @@ export function RoomHead({
   here,
   reading,
   controls,
+  search,
   note,
   at,
   answer,
@@ -26,6 +27,8 @@ export function RoomHead({
   /** the room's main reading: the header's status takes its time and its age */
   reading: Reading<unknown>
   controls?: ControlsSlot<'page' | 'global'>
+  /** a search of the room's own, in its tool row */
+  search?: Tools['search']
   note?: string
   at?: string
   /** its `HeadPart` */
@@ -43,6 +46,7 @@ export function RoomHead({
         tools={{
           ...(here.to === '/' ? {} : { tabs: viewTabs(here.to, carried) }),
           ...(controls ? { controls } : {}),
+          ...(search ? { search } : {}),
         }}
       >
         {answer}

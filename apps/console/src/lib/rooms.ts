@@ -44,7 +44,12 @@ export const ROOMS = [
     sentence: 'How long a change takes until it is live, and what takes longest',
     to: '/results/fast',
   },
-  { id: 'impact', name: 'Results', sentence: 'What came out, who can see it and what is worth an act', to: '/results' },
+  {
+    id: 'impact',
+    name: 'What came out',
+    sentence: 'What came out, who can see it and what is worth an act',
+    to: '/results',
+  },
 ] as const satisfies ReadonlyArray<{ id: string; name: string; sentence: string; to: string }>
 
 export type Room = (typeof ROOMS)[number]
