@@ -158,6 +158,9 @@ const UNSIZED_RANK = SIZE_RANK.medium
 /** A queued Issue moves up one size rank for every this long it has waited, so a large one is not starved (12 hours at most). */
 const AGEING_STEP_MS = 6 * 3_600_000
 
+/** The most steps behind that count for a step's pull, so one hub does not stand in front for ever. */
+const BEHIND_MAX = 8
+
 /** How long a queued Issue has waited for capacity; 0 with no clock or no `since` to count from. */
 function waitedMs(issue: OpenIssue, now: Date | undefined): number {
   if (!now || !issue.since) return 0
@@ -174,6 +177,11 @@ function waitedMs(issue: OpenIssue, now: Date | undefined): number {
 function throughputKey(issue: OpenIssue, now: Date | undefined): number {
   const rank = issue.size ? SIZE_RANK[issue.size] : UNSIZED_RANK
   return Math.max(0, rank - Math.floor(waitedMs(issue, now) / AGEING_STEP_MS))
+}
+
+/** What draws a step of a plan forward among that plan's: the steps behind it, and one for each `AGEING_STEP_MS` it has waited. */
+function pull(issue: OpenIssue, behind: ReadonlyMap<IssueId, number>, now: Date | undefined): number {
+  return Math.min(behind.get(issue.id) ?? 0, BEHIND_MAX) + Math.floor(waitedMs(issue, now) / AGEING_STEP_MS)
 }
 
 /** 1 for a loop's Issue that still stands behind the others (not a repair, queued under `LOOP_BEHIND_MS`), else 0. */
@@ -193,6 +201,10 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
  * Within one rank, project and prio a loop's Issue stands behind the others (`loopBehind`: an order, nothing is held), and
  * otherwise the order is for throughput: what finishes sooner first (`throughputKey`, with
  * ageing), then the lower Issue number.
+ * Then the places that the steps of one plan hold in such a group are exchanged among themselves (`behind`): the one the
+ * others wait for first (`pull`, the higher first), within the loop rule and before the size. An Issue of no plan or of
+ * another plan keeps its place, and pull is never compared across plans, or new steps would starve upkeep. A fix and a
+ * landing keep theirs.
  * An Issue of `next` (`queue next`, oldest first), and whatever open Issue of its chain must close before it, stands
  * right after the fixes and landings and before every plan rank; that passes nothing else that holds it.
  * Only the places of one project's Issues of one rank and prio are exchanged among themselves: the plan rank, the owner's
@@ -211,6 +223,8 @@ export function orderQueue(input: {
   paused?: ReadonlySet<string> | undefined
   /** the open entries of `queue next`, oldest first */
   next?: readonly IssueId[] | undefined
+  /** the steps of its plan that wait behind each Issue (`stepsBehind`); absent: the order looks at none */
+  behind?: ReadonlyMap<IssueId, number> | undefined
 }): Ordered[] {
   const nextPlaces = placesOfNext(input.next ?? [], input.edges)
   const stopped = stoppedProjects(input.open, input.edges, input.now)
@@ -247,6 +261,29 @@ export function orderQueue(input: {
     throughputKey(a.issue, input.now) - throughputKey(b.issue, input.now) ||
     issueNumber(a.issue.id) - issueNumber(b.issue.id)
 
+  /** Gives the places that each plan's steps hold among `places` to those steps again, the one the others wait for first. */
+  const exchangePlanSteps = (placed: Ordered[], places: readonly number[]): void => {
+    const behind = input.behind
+    if (!behind) return
+    const ofPlan = Map.groupBy(
+      places.filter((at) => (placed[at] as Ordered).issue.plan !== undefined),
+      (at) => (placed[at] as Ordered).issue.plan,
+    )
+    for (const held of ofPlan.values()) {
+      const members = held
+        .map((at) => placed[at] as Ordered)
+        .sort(
+          (a, b) =>
+            loopBehind(a.issue, input.now) - loopBehind(b.issue, input.now) ||
+            pull(b.issue, behind, input.now) - pull(a.issue, behind, input.now) ||
+            sooner(a, b),
+        )
+      held.forEach((at, i) => {
+        placed[at] = members[i] as Ordered
+      })
+    }
+  }
+
   /** The order the rules give, the project priority counted as `projectPrioOf` says. */
   const place = (projectPrioOf: (row: Ordered) => number): Ordered[] => {
     const sorted = [...rows].sort(
@@ -271,6 +308,8 @@ export function orderQueue(input: {
       places.forEach((at, i) => {
         placed[at] = members[i] as Ordered
       })
+      // a fix and a landing keep their places
+      if (rank(members[0] as Ordered) !== 0) exchangePlanSteps(placed, places)
     }
     return placed
   }

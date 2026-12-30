@@ -1,5 +1,7 @@
 title: "Inside a plan the step most others wait for starts first"
 repo: software-factory
+issue: 13120
+outcome: done
 facts:
   why: |-
     Between two ready steps of one plan the queue looks at size, wait and number, never at what waits behind. On 29 December 20 of 32 hand-made `queue next` entries gave the reason "others wait for this". One late step of the plan clear held 12 others for half a day.

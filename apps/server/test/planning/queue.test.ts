@@ -9,6 +9,7 @@ import {
   openBlockers,
   releaseAtOf,
 } from '../../src/domains/planning/chain.ts'
+import { type RowsOfPlans, stepsBehind } from '../../src/domains/planning/plan.ts'
 import { type OpenIssue, orderQueue, stoppedProjects } from '../../src/domains/planning/queue.ts'
 import { type IssueId, issueId } from '../../src/kernel/ids.ts'
 
@@ -444,5 +445,100 @@ describe('the effective plan rank', () => {
     const small = issue(2, { size: 'small', since: NOW })
     expect(sorted([large, small], { now: NOW })).toEqual([1, 2])
     expect(sorted([large, { ...small, plan: 'app/first' }], { now: NOW })).toEqual([2, 1])
+  })
+})
+
+describe('inside a plan the step most others wait for starts first', () => {
+  const NOW = new Date('2026-12-30T12:00:00Z')
+  const hoursAgo = (hours: number) => new Date(NOW.getTime() - hours * 3_600_000)
+  const step = (n: number, extra: Partial<OpenIssue> = {}) => issue(n, { plan: 'app/one', since: NOW, ...extra })
+  const ordered = (open: OpenIssue[], behind: [number, number][], prio: [number, number][] = []) =>
+    orderQueue({
+      open,
+      edges: [],
+      now: NOW,
+      prio: new Map(prio.map(([n, v]) => [id(n), v])),
+      behind: new Map(behind.map(([n, v]) => [id(n), v])),
+    }).map((row) => issueNumber(row.issue.id))
+
+  type Spec = { key: string; after?: string[]; issue?: number; plan?: string | null }
+  const served = (specs: Spec[]): RowsOfPlans[] => [
+    {
+      project: 'app',
+      stored: { name: 'app', project: { name: 'app' } },
+      written: specs.map(({ plan, ...row }) => ({ row, plan: plan === undefined ? 'one' : plan })),
+    },
+  ]
+  const behindOf = (specs: Spec[], openIssues: number[]) =>
+    stepsBehind(served(specs), new Map(), new Set(openIssues.map(id)))
+
+  test('of two ready steps of one size the one with three behind it goes first', () => {
+    expect(ordered([step(1), step(2)], [[2, 3]])).toEqual([2, 1])
+    expect(ordered([step(1), step(2)], [])).toEqual([1, 2])
+  })
+
+  test('a chain counts every row behind it, filed or not; a done row and another plan count nothing', () => {
+    const chain = [
+      { key: 'a', issue: 1 },
+      { key: 'b', after: ['a'] },
+      { key: 'c', after: ['app:b'] },
+    ]
+    expect([...behindOf(chain, [1])]).toEqual([[id(1), 2]])
+    const done = [...chain, { key: 'd', after: ['a'], issue: 9 }, { key: 'e', after: ['a'], plan: 'two' }]
+    expect(behindOf(done, [1]).get(id(1))).toBe(2)
+    // a closed row's own Issue gets no count
+    expect(behindOf(done, []).size).toBe(0)
+  })
+
+  test('a cycle ends', () => {
+    const ring = [
+      { key: 'a', issue: 1, after: ['b'] },
+      { key: 'b', after: ['a'] },
+    ]
+    expect(behindOf(ring, [1]).get(id(1))).toBe(1)
+  })
+
+  test('a leaf that waited a day goes before a new step with three behind it', () => {
+    expect(ordered([step(1), step(2, { since: hoursAgo(24) })], [[1, 3]])).toEqual([2, 1])
+  })
+
+  test('an Issue of no plan or of another plan keeps its place', () => {
+    for (const plan of [undefined, 'app/two']) {
+      expect(
+        ordered(
+          [step(1), step(2, { plan }), step(3)],
+          [
+            [2, 8],
+            [3, 4],
+          ],
+        ),
+      ).toEqual([3, 2, 1])
+    }
+  })
+
+  test('a landing keeps its place, and the owner prio still wins', () => {
+    expect(ordered([step(1, { landing: true }), step(2, { landing: true })], [[2, 3]])).toEqual([1, 2])
+    expect(ordered([step(1), step(2)], [[2, 3]], [[1, 1]])).toEqual([1, 2])
+  })
+
+  test('a graph of 71 steps gives the same order at every call', () => {
+    const specs = Array.from({ length: 71 }, (_, i): Spec => ({
+      key: `s${i}`,
+      plan: i % 3 === 0 ? 'two' : 'one',
+      ...(i > 0 ? { after: [`s${Math.floor((i - 1) / 3)}`, `s${(i * 7) % i}`] } : {}),
+      ...(i % 2 === 0 ? { issue: i + 1 } : {}),
+    }))
+    const open = specs.flatMap((s) =>
+      s.issue === undefined ? [] : [step(s.issue, { plan: `app/${s.plan}`, since: hoursAgo(s.issue % 13) })],
+    )
+    const behind = [
+      ...behindOf(
+        specs,
+        open.map((o) => issueNumber(o.id)),
+      ),
+    ].map(([issueId, count]): [number, number] => [issueNumber(issueId), count])
+    const first = ordered(open, behind)
+    expect(first).toHaveLength(36)
+    for (let i = 0; i < 5; i++) expect(ordered(open.toReversed(), behind)).toEqual(first)
   })
 })
