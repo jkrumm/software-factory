@@ -512,6 +512,11 @@ export const SlotBody = z
     runningOn: z.object({ host: StepHost, slot: z.number().int().min(1) }).optional(),
     /** the caller runs inside its landing's merge window (`FACTORY_LANDING=window`); the server checks who holds it */
     landing: z.literal('window').optional(),
+    /**
+     * A lead on another machine can send this command off its host through its request relay: a declared `remote: true`
+     * step, typed as its `make` call
+     */
+    relay: z.boolean().optional(),
   })
   .meta({ id: 'SlotBody' })
 
@@ -539,6 +544,8 @@ export const Slot = z
     split: z.number().int().min(2).max(8).optional(),
     /** an `offMini` call that no step host would take: nothing is waited for */
     never: z.boolean().optional(),
+    /** nothing is held here: the caller runs its step off its host through the relay (answers `SlotBody.relay`) */
+    relay: z.boolean().optional(),
   })
   .meta({ id: 'Slot' })
 export type Slot = z.infer<typeof Slot>

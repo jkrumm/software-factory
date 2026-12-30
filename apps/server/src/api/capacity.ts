@@ -143,9 +143,10 @@ export interface CapacityApi {
       confirms: boolean | undefined
       runningOn: { host: StepHost; slot: number } | undefined
       landing: 'window' | undefined
+      relay: boolean | undefined
     },
     lead?: RemoteLead | null,
-  ): Promise<Result<SlotView & { remote: RemoteGrant | null }, PortError>>
+  ): Promise<Result<SlotView & { remote: RemoteGrant | null; relay?: true }, PortError>>
   // `lead`: the call came from a lead on another machine, whose steps have their own line (`app/lead-slots.ts`)
   giveSlotBack(id: string, lead?: RemoteLead | null): Promise<Result<boolean, PortError>>
   recordStepCost(cost: StepCost, lead?: RemoteLead | null): Promise<Result<true, PortError>>
@@ -281,7 +282,7 @@ const statesView = (states: QueueStates, notice: string | null = null): QueueSta
   })
 }
 
-const slotView = (slot: SlotView & { remote: RemoteGrant | null }): Slot => Slot.parse(slot)
+const slotView = (slot: SlotView & { remote: RemoteGrant | null; relay?: true }): Slot => Slot.parse(slot)
 
 /**
  * Capacity: the accounts, the host, who holds which claim, the queue states, the admission pass, and the test slots. The
@@ -689,6 +690,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
             runningOn: body.runningOn,
             branch: body.branch,
             landing: body.landing,
+            relay: body.relay,
           },
           remoteLeadOf(request),
         )

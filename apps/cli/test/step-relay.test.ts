@@ -12,7 +12,12 @@ const PROJECT = `steps:
     returns: [out]
   unit:
     make: test
+  quick:
+    make: quick-check
+    remote: true
+    vars: [N]
 `
+const MAKEFILE = 'quick-check:\n\t@echo in the container $(N)\n\t@exit 0\n'
 
 let base: string
 let clone: string
@@ -20,6 +25,9 @@ let hub: string
 let out: string
 let server: ReturnType<typeof Bun.serve>
 const bodies: { kind: string; flags: string[]; step: { name: string; vars: object; sha: string } }[] = []
+/** whether the lead's host has no room, and how the step the mini ran ended */
+let hostFull = false
+let ranExit = 3
 /** what the mini answers as the step's returned paths */
 let returns = ['out']
 
@@ -52,6 +60,7 @@ beforeAll(() => {
   writeFileSync(join(clone, 'project.yaml'), PROJECT)
   writeFileSync(join(clone, '.gitignore'), 'secret.env\nout/\n')
   writeFileSync(join(clone, 'work.txt'), 'committed\n')
+  writeFileSync(join(clone, 'Makefile'), MAKEFILE)
   git(clone, 'add', '-A')
   git(clone, 'commit', '-qm', 'one')
   git(clone, 'push', '-q', 'origin', 'HEAD:main')
@@ -59,6 +68,19 @@ beforeAll(() => {
   server = Bun.serve({
     unix: join(base, 'a.sock'),
     async fetch(request) {
+      const path = new URL(request.url).pathname
+      if (path.includes('/slots/')) {
+        if (request.method !== 'PUT') return Response.json({ released: true, green: null })
+        const asked = (await request.json()) as { name: string; relay?: boolean }
+        const relay = hostFull && asked.relay === true
+        const slot = { id: path.split('/').at(-1), name: asked.name, leaseMs: 60_000, ahead: 0, runMs: 60_000 }
+        return Response.json(
+          relay
+            ? { ...slot, granted: false, slot: null, why: 'vps is full; room on laptop', relay: true }
+            : { ...slot, granted: true, slot: 1 },
+        )
+      }
+      if (path.includes('/step-costs')) return Response.json({ released: true })
       if (request.method === 'POST') {
         bodies.push((await request.json()) as (typeof bodies)[number])
         return Response.json({ id: '1', kind: 'step', attached: false, flags: [], head: null, returns })
@@ -68,7 +90,7 @@ beforeAll(() => {
         data: data.toString('base64'),
         next: data.length,
         running: false,
-        exit: 3,
+        exit: ranExit,
         notice: null,
         written: givenBack(),
       })
@@ -160,5 +182,73 @@ describe('a declared step of a lead on another machine', () => {
     expect((await run(['bun', 'test', 'x'])).code).toBeNull()
     expect((await run(['bun', 'test'], 'proj unit')).code).toBeNull()
     expect(bodies).toEqual([])
+  })
+})
+
+describe('a remote: true step of a lead whose host is full', () => {
+  /** `factory slot run` as the lead's make calls it, from the worktree's root. */
+  async function slotRun(...command: string[]) {
+    const child = Bun.spawn(
+      [process.execPath, join(import.meta.dir, '../bin/factory.ts'), 'slot', 'run', '--', ...command],
+      {
+        cwd: clone,
+        env: {
+          ...process.env,
+          GIT_AUTHOR_NAME: 'lead',
+          GIT_AUTHOR_EMAIL: 'lead@example.com',
+          GIT_COMMITTER_NAME: 'lead',
+          GIT_COMMITTER_EMAIL: 'lead@example.com',
+          FACTORY_API_SOCKET: join(base, 'a.sock'),
+          FACTORY_SESSION: 'lead-7-1',
+          FACTORY_SLOT_ACTIVE: '',
+        },
+        stdout: 'pipe',
+        stderr: 'pipe',
+      },
+    )
+    const [said, notes] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
+    return { code: await child.exited, said, notes }
+  }
+  const sent = () => {
+    bodies.length = 0
+    returns = []
+    return bodies
+  }
+
+  test('goes off the host with the mini told never to take it, exit code and output as it ran there', async () => {
+    const asked = sent()
+    hostFull = true
+    const ran = await slotRun('make', '--no-print-directory', 'quick-check', 'N=4')
+    expect(ran).toMatchObject({ code: 3, said: 'e2e: 1 failed\n' })
+    expect(asked[0]).toMatchObject({ kind: 'step', flags: ['--off-mini'], step: { name: 'quick', vars: { N: '4' } } })
+  })
+
+  test('stays in the container while its host has room', async () => {
+    const asked = sent()
+    hostFull = false
+    expect(await slotRun('make', '--no-print-directory', 'quick-check')).toMatchObject({
+      code: 0,
+      said: 'in the container\n',
+    })
+    expect(asked).toEqual([])
+  })
+
+  test('runs in the container where no step host ran it', async () => {
+    const asked = sent()
+    hostFull = true
+    ranExit = 75
+    const ran = await slotRun('make', 'quick-check')
+    ranExit = 3
+    expect(ran.code).toBe(0)
+    expect(ran.said).toContain('in the container')
+    expect(asked).toHaveLength(1)
+  })
+
+  test('a command that is not the step’s own make call is never sent', async () => {
+    const asked = sent()
+    hostFull = true
+    expect((await slotRun('make', 'quick-check', 'OTHER=1')).code).toBe(0)
+    expect((await slotRun('echo', 'typed')).code).toBe(0)
+    expect(asked).toEqual([])
   })
 })

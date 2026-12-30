@@ -34,6 +34,7 @@ import {
   namesAbsolutePath,
   pathOutside,
   remoteUrl,
+  makeCommandOf,
   makeRemoteUrl,
   namesSecret,
   portableCommand,
@@ -45,10 +46,10 @@ import {
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { keptByWords } from './command-home.ts'
-import { declaredRemote, ownSlotsCheck } from './own-slots.ts'
+import { declaredRemote, ownSlotsCheck, relayStepOf } from './own-slots.ts'
 import { callerCwd } from './caller-cwd.ts'
 import { remoteLeadIn } from './lead-remote.ts'
-import { remoteStepVerb } from './lead-step.ts'
+import { type Relayed, remoteStepVerb } from './lead-step.ts'
 import { answeredByRun, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
@@ -239,6 +240,8 @@ type Asked =
   | { kind: 'outage'; why: string; away: boolean }
   /** `--off-mini` only: nothing will ever grant it */
   | { kind: 'never'; why: string }
+  /** a remote lead's declared step only: the server sends it off the lead's host */
+  | { kind: 'relay'; why: string }
 
 /**
  * Asks until the slot is granted. `granted`: it is ours. `open`: run without one (the wait ran out under
@@ -264,7 +267,7 @@ export async function acquire(input: {
   stopped: () => boolean
   /** `--off-mini`: a server that stays away ends the wait with `EX_TEMPFAIL`; a host-local slot is the mini's, never taken */
   offMini: boolean
-}): Promise<'granted' | 'open' | 'stopped' | { outage: string; onHost: boolean } | number> {
+}): Promise<'granted' | 'open' | 'stopped' | 'relay' | { outage: string; onHost: boolean } | number> {
   const { ask, io, waitMs, pollMs, open } = input
   const started = Date.now()
   const deadline = started + waitMs
@@ -313,6 +316,10 @@ export async function acquire(input: {
       continue
     }
     awaySince = undefined
+    if (answer.kind === 'relay') {
+      io.err(`factory: off this host: ${answer.why}\n`)
+      return 'relay'
+    }
     if (answer.slot.granted) {
       if (queued) io.err(`factory: got a test slot after ${Math.round((Date.now() - started) / 1000)}s\n`)
       // a pinned call granted on the mini: the server says why the pin did not go
@@ -557,6 +564,17 @@ async function sayHeld(name: string, command: readonly string[], io: Io): Promis
   )
 }
 
+/** Make's own flags a step's recipe adds, which change neither what runs nor its values. */
+const QUIET_MAKE_FLAG = /^(-s|--silent|--no-print-directory)$/
+
+/** The command as a step the mini can run for a remote lead (`relayStepOf`): only from the worktree's own root. */
+async function relayOf(name: string, command: readonly string[], cwd: string): Promise<Relayed | null> {
+  const make = makeCommandOf(command.filter((word) => !QUIET_MAKE_FLAG.test(word)))
+  if (make === null || (await git(cwd, ['rev-parse', '--show-prefix'])) !== '') return null
+  const found = relayStepOf(name, make, cwd)
+  return found === null ? null : { found, make }
+}
+
 /** A `make` option whose value is the next word, short ones possibly bundled (`-sC dir`). */
 const MAKE_VALUE_OPTION = /^(-[A-Za-z]*[CfIoW]|--(directory|file|makefile))$/
 /** A `make` option that takes the next word only when that is a number (`-j 4`). */
@@ -781,6 +799,11 @@ async function slotRun(
   }
   const home = offMini ? keptHome() : null
   if (home !== null) return notOffMini(home)
+  // a lead on another machine: a declared `remote: true` step the server may send off its host, instead of waiting there
+  let relayable: Relayed | null =
+    away && !offMini && !quick && part === undefined && pin === undefined && cwd !== undefined && keptHome() === null
+      ? await relayOf(name, command, cwd)
+      : null
   const recordedName = quick ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name
   // only a call the worktree's tree fully describes is answered by an earlier run, or answers a later one
   const answerable =
@@ -838,6 +861,7 @@ async function slotRun(
     branch: branch || undefined,
     pin,
     notOn: notOn.length === 0 ? undefined : notOn,
+    relay: relayable ? true : undefined,
     // only the holder of the merge window stops others: a land proving ahead in line (`line`) says nothing
     landing: io.env.FACTORY_LANDING === 'window' ? 'window' : undefined,
     // a lapsed lease is taken back where the step runs, not on the mini
@@ -873,6 +897,7 @@ async function slotRun(
         why: `the server answered ${answer.status} with a body this CLI does not know`,
         away: false,
       }
+    if (relayable && parsed.data.relay) return { kind: 'relay', why: parsed.data.why ?? 'another step host has room' }
     if (offMini && parsed.data.never) return { kind: 'never', why: parsed.data.why ?? 'no step host would take it' }
     // a server that does not know the flag grants the mini: nothing runs there
     if (offMini && parsed.data.granted && parsed.data.host === 'mini')
@@ -1265,6 +1290,25 @@ async function slotRun(
       })
     }
     let outcome = await take()
+    if (outcome === 'relay' && relayable && away) {
+      await release()
+      // the relay is a wait a signal ends, as it is for every other step sent to the mini
+      for (const signal of signals) process.off(signal, onSignal)
+      const ran = await remoteStepVerb(
+        { command: input.command, name, again: input.again, confirm: forceConfirm },
+        away,
+        io,
+        cwd,
+        relayable,
+      )
+      for (const signal of signals) process.on(signal, onSignal)
+      if (ran !== null && ran !== EX_TEMPFAIL) return ran
+      io.err(`factory: no step host ran "${name}" for this call; back in the line of this host\n`)
+      // asked once: from here it waits and runs as any step of this lead
+      relayable = null
+      lineSince = Date.now()
+      outcome = await take()
+    }
     // a redirect of the whole command would have every part write the same file: such a step runs whole
     if (outcome === 'granted' && part === undefined && split > 1 && redirect === null && kept === null && !installs) {
       const places = await placesOf()

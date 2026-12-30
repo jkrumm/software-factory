@@ -156,7 +156,7 @@ const SHORT_TOLERANCE = 1.7
  */
 export const PREFER_WINDOW_MS = 7 * 86_400_000
 const PREFER_MIN_RUNS = 5
-const PREFER_TOLERANCE = 1.2
+export const PREFER_TOLERANCE = 1.2
 
 /**
  * While queued Issues wait on the mini, a preferred host stays in use up to this many times the mini's median: a slower
