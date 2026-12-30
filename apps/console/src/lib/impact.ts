@@ -110,20 +110,13 @@ export const insightCard = (one: Insight): InsightCard => ({
 })
 
 /** One single-quoted shell word. */
-const quoted = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`
-
-/** The command that says an insight's act in a new chat of its product. A product with no chats names none. */
-export function actCommand(
-  card: { id: number; product: string; act: string },
+/** The sentence an insight puts into a new chat's box, and the product that chat is for. One with no chats names it in words. */
+export function actSentence(
+  card: { product: string; act: string },
   products: ThreadsView['on'] | undefined,
-): string {
-  const slug = products?.find((one) => one.name === card.product || one.product === card.product)?.product
-  return [
-    'factory thread new',
-    ...(slug ? [`--product ${slug}`] : []),
-    `--id ${['insight', card.id].join('-')}`,
-    `--text ${quoted(slug ? card.act : `${card.product}: ${card.act}`)}`,
-  ].join(' ')
+): { product: string | null; text: string } {
+  const slug = products?.find((one) => one.name === card.product || one.product === card.product)?.product ?? null
+  return { product: slug, text: slug ? card.act : `${card.product}: ${card.act}` }
 }
 
 export const WENT_BY = ['product', 'undertaking'] as const

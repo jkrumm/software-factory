@@ -147,13 +147,14 @@ test('a change that asks him stands once: a press opens the change, a right clic
   await title.click()
   await expect(page).toHaveURL(new RegExp(`peek=issues(%2F|/)${real.id}$`))
   await expect(page.locator('[data-slot="peek"]')).toBeVisible()
-  // the filter of Asks you keeps it, though its station is another
+  // no group of its own: the change stands in its station, and the filter of Asks you keeps it
+  await expect(list(page).getByRole('button', { name: /^Asks you/ })).toHaveCount(0)
   await page.goto('/work?station=asks')
   const kept = row(page.locator('main')).filter({ has: page.locator(`a[href*="/issues/${real.id}"]`) })
   await expect(kept).toHaveCount(1)
 })
 
-test('a row holds its agent only where the list is wide enough for its title too', async ({ page }) => {
+test('a row names no model, at any width', async ({ page }) => {
   const work = atWorkFixture({ stations: { building: 2 }, proving: 0, aside: 0 })
   const agents = work.agents.map((agent) => ({
     ...agent,
@@ -172,11 +173,7 @@ test('a row holds its agent only where the list is wide enough for its title too
   await page.route('**/v1/at-work', (route) => route.fulfill({ json: { ...work, agents } }))
   await page.reload()
   await expect(row(list(page)).first()).toBeVisible()
-  // a row holds its words twice, one of them hidden by its own width
-  const seat = page.locator('main').getByText('Sonnet, medium').filter({ visible: true })
-  await expect(seat.first()).toBeVisible()
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await expect(seat).toHaveCount(0)
+  await expect(page.locator('main').getByText('Sonnet, medium')).toHaveCount(0)
 })
 
 test('Build it next moves the row at once, and Undo takes it back', async ({ page, apiUrl }) => {

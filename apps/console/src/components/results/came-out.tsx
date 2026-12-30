@@ -73,13 +73,7 @@ const dayAndTime = (at: string) => `${format.date(new Date(at), 'day', { weekday
 /** One change of the rows: its title, which opens it in the panel, with why it is worth a second look. */
 function rowOf(line: ShippedLine, dropped: boolean, who: string): Row {
   const number = line.issue.replace('issue_', '')
-  const detail = dropped
-    ? line.line
-    : line.members
-      ? `${line.members.length} changes`
-      : line.tried === 'live'
-        ? ''
-        : 'not checked live yet'
+  const detail = dropped ? line.line : line.members ? `${line.members.length} changes` : ''
   return {
     key: line.issue,
     label: line.title,

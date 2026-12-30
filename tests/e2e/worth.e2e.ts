@@ -51,15 +51,13 @@ test('four insights: three show, and "1 more" shows the fourth', async ({ page }
   await expect(insights(page)).toHaveCount(4)
 })
 
-test('an act copies the command that says it, and Why opens what could be wrong', async ({ page }) => {
+test('an act opens a chat box holding its sentence, and Why opens what could be wrong', async ({ page }) => {
   await open(page, { insights: INSIGHTS.slice(0, 1) })
-  await expect(insights(page)).toContainText('Deploy Planning Poker.')
-  await page.getByRole('button', { name: 'Copy command' }).click()
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toMatch(/^factory thread new .*--id insight-1 --text '.*Deploy Planning Poker\.'$/)
   await page.getByRole('button', { name: 'Why', exact: true }).click()
   await expect(page.getByTestId('insight-why')).toContainText('A deploy made by hand is not read.')
+  await page.getByRole('button', { name: 'Ask about it' }).click()
+  await expect(page).toHaveURL(/\/chats\?.*new=/)
+  await expect(page.getByRole('textbox').last()).toHaveValue(/Deploy Planning Poker\.$/)
 })
 
 test('a done-twice insight says its share, and Why lists the changes it counted', async ({ page }) => {
@@ -100,7 +98,7 @@ test('a read that fails: its part says so, and the others stand', async ({ page 
   await expect(page.getByTestId('impact-twice-share')).toHaveCount(0)
 })
 
-test('at 390 and 1024 a long act stays inside its column, and Why lists five changes before the rest', async ({
+test('at 390 and 1024 an act button stays inside its column, and Why lists five changes before the rest', async ({
   page,
 }) => {
   const long = 'Show me what came of "A file-first drawing workspace in Argo, and the notes reader beside it".'
@@ -114,7 +112,8 @@ test('at 390 and 1024 a long act stays inside its column, and Why lists five cha
   const act = insights(page).locator('[data-act="insight"]')
   for (const width of [1024, 390]) {
     await page.setViewportSize({ width, height: 844 })
-    await expect(insights(page)).toContainText('the notes reader beside it')
+    // the sentence waits in the chat box: the card holds the button alone
+    await expect(insights(page)).not.toContainText('the notes reader beside it')
     const [button, column] = [await act.boundingBox(), await insights(page).boundingBox()]
     const right = (box: typeof button) => (box?.x ?? 0) + (box?.width ?? 0)
     expect(right(button)).toBeLessThanOrEqual(right(column) + 1)
