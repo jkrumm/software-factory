@@ -53,4 +53,16 @@ describe('make e2e with E2E_FILES from a lead', () => {
     expect(await makeE2e(['e2e', 'E2E_FILES=work phone-fit'], {})).toBe(0)
     expect(await readFile(log, 'utf8')).toContain('E2E_FILES=work phone-fit')
   })
+
+  test("hands one test's words to the step e2e-files as one argument", async () => {
+    // the stub writes each argument on a line of its own, so a split argument shows
+    await writeFile(join(dir, 'factory'), `#!/bin/bash\nprintf '%s\\n' "$@" >> "$LOG_FILE"\n`)
+    expect(await makeE2e(['e2e', 'E2E_FILES=work', "E2E_TEST=the owner's list"], {})).toBe(0)
+    expect((await readFile(log, 'utf8')).split('\n')).toContain("E2E_TEST=the owner's list")
+  })
+
+  test("refuses one test's words without a file", async () => {
+    expect(await makeE2e(['e2e', 'E2E_TEST=the list'], {})).toBe(2)
+    expect(await Bun.file(log).exists()).toBe(false)
+  })
 })

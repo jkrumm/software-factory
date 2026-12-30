@@ -240,12 +240,15 @@ marks-bar:
 # Outside CI the run has three workers, each with a world of its own (tests/e2e/global-setup.ts): E2E_FILES passes --workers as the files named when fewer than that.
 # A step host's image says how many it has cores for (E2E_WORKERS, tests/e2e/step.Dockerfile).
 E2E_MOST = $(or $(E2E_WORKERS),3)
+# E2E_TEST="<words of one test's title>" runs that test of the named files alone (tests/e2e/playwright.config.ts); a red run prints the line.
+E2E_TEST_WORD = $(if $(E2E_TEST),E2E_TEST='$(subst ','\'',$(E2E_TEST))')
 # A lead's `make e2e E2E_FILES=…` runs as the step `e2e-files` (project.yaml): placement takes an arm64 step host (the MacBook when it
 # serves) when one is sooner, else the mini in its own slot. Not in CI, not a shard, not inside a slot already: those run here.
 e2e:
+	@if [ -n "$$E2E_TEST" ] && [ -z "$(E2E_FILES)" ]; then echo 'E2E_TEST (one test'\''s title) needs E2E_FILES (the file that holds it)' >&2; exit 2; fi
 	@if [ -n "$(E2E_FILES)" ] && [ -z "$(E2E_SHARD)" ] && [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
-	  factory slot run --name "$(SLOT_PROJECT) e2e-files" -- $(MAKE) --no-print-directory e2e-files E2E_FILES='$(E2E_FILES)'; \
-	else $(MAKE) --no-print-directory e2e-files E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)'; fi
+	  factory slot run --name "$(SLOT_PROJECT) e2e-files" -- $(MAKE) --no-print-directory e2e-files E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD); \
+	else $(MAKE) --no-print-directory e2e-files E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD); fi
 
 e2e-files:
 	@echo "==> console build (apps/console/dist)"
