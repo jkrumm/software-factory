@@ -1,6 +1,8 @@
 title: "The status bar asks once a minute"
 repo: software-factory
 prio: 7
+issue: 13109
+outcome: done
 facts:
   why: |-
     Herdr's bar runs five reads every 15 seconds, about 28,500 requests a day and 323 KB a round, to draw a few counts. Nothing it shows needs an answer that fresh.
