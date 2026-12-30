@@ -8,8 +8,19 @@ import { useCallback, useSyncExternalStore } from 'react'
 export interface Drafts {
   get: (key: string) => string | undefined
   set: (key: string, value: string | undefined) => void
+  /** whether he has written something a reload would lose */
+  words: () => boolean
   subscribe: (listener: () => void) => () => void
 }
+
+/** The keys that hold his words; the others say what is open or chosen. */
+const WORD_KEYS = /^(general$|verdict-note:|edit:)/
+
+/** The stores a page still has in use: their words may stand in no field on screen. */
+const held = new Set<Drafts>()
+export const hold = (drafts: Drafts): void => void held.add(drafts)
+export const release = (drafts: Drafts): void => void held.delete(drafts)
+export const wordsHeld = (): boolean => [...held].some((drafts) => drafts.words())
 
 export function createDrafts(): Drafts {
   const values = new Map<string, string>()
@@ -22,6 +33,7 @@ export function createDrafts(): Drafts {
       else values.set(key, value)
       for (const listener of listeners) listener()
     },
+    words: () => [...values].some(([key, value]) => WORD_KEYS.test(key) && value.trim() !== ''),
     subscribe: (listener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)

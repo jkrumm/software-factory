@@ -171,12 +171,16 @@ export function VerdictControl({ detail, now, drafts }: { detail: ArtifactDetail
   const [written, setNote] = useDraft(drafts, `verdict-note:${detail.revision}`)
   const note = written ?? ''
   const [shown, setShown] = useDraft(drafts, `verdict-open:${detail.revision}`)
-  const write = useWrite(detail.artifact.id, (verdict: keyof typeof VERDICT_WORDS) =>
-    postVerdict(detail.artifact.id, {
-      verdict,
-      revision: detail.revision,
-      ...(note.trim() ? { note: note.trim() } : {}),
-    }),
+  const write = useWrite(
+    detail.artifact.id,
+    (verdict: keyof typeof VERDICT_WORDS) =>
+      postVerdict(detail.artifact.id, {
+        verdict,
+        revision: detail.revision,
+        ...(note.trim() ? { note: note.trim() } : {}),
+      }),
+    // sent words are no draft: kept, they would hold every reload of this page
+    () => setNote(undefined),
   )
 
   const verdictForm = (label: string) => (

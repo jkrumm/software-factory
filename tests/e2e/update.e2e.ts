@@ -6,6 +6,7 @@ import { patient } from '../scenarios/patience.ts'
 import { serveBuild } from './build-swap.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
+import type { SeededArtifacts } from './seed-artifacts.ts'
 import { chip, nav } from './shell-support.ts'
 
 /**
@@ -29,9 +30,16 @@ const workerOf = (page: Page): Promise<string> =>
     )
     .catch((error: Error) => error.message)
 
-async function openUnderClock(page: Page, url: string): Promise<string> {
+/** The tab goes away, as the browser says it. */
+const hideTab = (page: Page) =>
+  page.evaluate(`(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+  })()`)
+
+async function openUnderClock(page: Page, url: string, path = '/yours'): Promise<string> {
   await page.clock.install()
-  await page.goto(`${url}/yours`)
+  await page.goto(`${url}${path}`)
   await expect(nav(page)).toBeVisible()
   await page.waitForFunction('navigator.serviceWorker.controller !== null')
   const id = await buildOf(page)
@@ -80,14 +88,7 @@ for (const { name, staysWaiting } of takeovers) {
         .poll(
           async () => {
             await page.clock.fastForward(10_000).catch(() => undefined)
-            await page
-              .evaluate(
-                `(() => {
-                Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
-                document.dispatchEvent(new Event('visibilitychange'))
-              })()`,
-              )
-              .catch(() => undefined)
+            await hideTab(page).catch(() => undefined)
             return buildOf(page)
           },
           { timeout: patient(60_000), intervals: [500] },
@@ -139,6 +140,45 @@ test('an update that cannot be applied for two minutes is said in the status, an
     await page.getByRole('menuitem', { name: 'Update now' }).click()
     await expect.poll(() => buildOf(page), { timeout: patient(30_000) }).toBe(after)
     await expect(page.getByTestId('live-new-version')).toHaveCount(0)
+  } finally {
+    await site.stop()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('words left in a closed verdict panel hold the reload, and are there when it opens again', async ({
+  page,
+  consoleUrl,
+}, info) => {
+  info.setTimeout(patient(90_000))
+  const dir = await mkdtemp(join(tmpdir(), 'console-swap-'))
+  const site = await serveBuild(dir, consoleUrl)
+  try {
+    const { review } = JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
+    const before = await openUnderClock(page, site.url, `/artifacts/${review}`)
+    const verdict = page.getByRole('button', { name: 'Give your verdict' })
+    const note = page.getByRole('textbox', { name: 'Verdict note' })
+    await verdict.click()
+    await note.fill('half a sentence')
+    await page.keyboard.press('Escape')
+    await expect(note).toHaveCount(0)
+    await site.swap(before)
+    // the status says it once the new worker has been in for two minutes: from here a hidden tab would load it
+    await expect
+      .poll(
+        async () => {
+          await page.clock.fastForward(20_000)
+          return page.getByTestId('live-new-version').count()
+        },
+        { timeout: patient(60_000), intervals: [500] },
+      )
+      .toBe(1)
+    await hideTab(page)
+    // a reload would be under way by now: the page's network has settled again
+    await networkQuiet(page)
+    expect(await buildOf(page)).toBe(before)
+    await verdict.click()
+    await expect(note).toHaveValue('half a sentence')
   } finally {
     await site.stop()
     await rm(dir, { recursive: true, force: true })

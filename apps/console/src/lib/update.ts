@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { registerSW } from 'virtual:pwa-register'
+import { wordsHeld } from './drafts.ts'
 import { updatePhase, UPDATE_STUCK_MS, type UpdatePhase } from './freshness.ts'
 import { reloadNow, type ReloadMoment } from './policy.ts'
 import { keepScroll } from './scroll-keep.ts'
@@ -95,7 +96,9 @@ function askWaitingWorker(): void {
   registration?.waiting?.postMessage({ type: 'SKIP_WAITING' })
 }
 
-const hasDraft = (): boolean => [...document.querySelectorAll('textarea')].some((field) => field.value !== '')
+/** Words in a field on screen, or in a store whose panel is closed. */
+const hasDraft = (): boolean =>
+  wordsHeld() || [...document.querySelectorAll('textarea')].some((field) => field.value !== '')
 
 function reloadAt(moment: ReloadMoment): boolean {
   const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null
