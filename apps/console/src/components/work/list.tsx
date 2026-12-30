@@ -315,10 +315,11 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
           controls: views.controls,
         }}
       >
+        {/* the factory's own sentence says who is at work and why no more start; ours stands in until it has one */}
         <Answer
           loading={read.agents.state === 'loading' && !read.agents.note}
           sentence={workSentence(read.items, known)}
-          facts={[read.agents.note, read.queue.note, atWorkWords(read, known), why, ...read.missing]}
+          facts={[read.agents.note, read.queue.note, why ?? atWorkWords(read, known), ...read.missing]}
           testId="work-answer"
         />
       </PageHead>

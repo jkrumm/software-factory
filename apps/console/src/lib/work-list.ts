@@ -16,7 +16,6 @@ import {
 import { ageShort } from './age.ts'
 import { numberOf } from './flow.ts'
 import { endsWords, nextWords } from './queue.ts'
-import { timeWords } from './sealed.ts'
 import { capital } from './standing.ts'
 import { WHY_WORDS, type WorkRow } from './work.ts'
 
@@ -176,7 +175,8 @@ function queueItem(entry: QueueListEntry, line: readonly QueueListEntry[], now: 
     station: canStart ? 'can_start' : 'cannot',
     cause: canStart ? 'can_start' : waitCause.kind,
     detail: entry.next ? capital(nextWords(entry, line)) : canStart ? '' : capital(endsWords(entry, now)),
-    value: canStart ? `since ${timeWords(entry.since, now)}` : minutes(entry.since, now),
+    // ages only: a dated "since" reserves its width in every row of the list
+    value: minutes(entry.since, now),
     matter: null,
     after: canStart ? null : afterOf(entry, now),
   }
@@ -210,7 +210,7 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       product: change.product ?? OTHER_WORK,
       station: 'proving',
       detail: 'Watched on the live product',
-      value: change.until === null ? '' : `until ${timeWords(change.until, now)}`,
+      value: change.until === null ? '' : `${ageShort(Math.max(0, Date.parse(change.until) - now))} left`,
       matter: null,
       after: null,
     })),
