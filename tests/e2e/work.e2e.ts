@@ -165,6 +165,8 @@ test('a row holds its agent only where the list is wide enough for its title too
   // after the page's own fixtures: the later route answers
   await page.route('**/v1/at-work', (route) => route.fulfill({ json: { ...work, agents } }))
   await page.reload()
+  await expect(row(list(page)).first()).toBeVisible()
+  console.log('DBG', await list(page).evaluate((el) => `${el.clientWidth} :: ${el.innerHTML.length} :: ${el.textContent?.slice(0, 600)}`))
   const seat = page.locator('main').getByText('Sonnet, medium')
   await expect(seat.first()).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
