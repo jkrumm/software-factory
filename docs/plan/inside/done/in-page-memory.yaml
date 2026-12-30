@@ -3,6 +3,8 @@ name: "Old details leave memory"
 kind: chore
 repo: software-factory
 prio: 4
+issue: 13103
+outcome: done
 facts:
   why: |-
     The page keeps every answer for 7 days, because the stored snapshot needs its queries that long. Chats, Issues, documents and pictures (kept as text, a third larger than the file) are not in the snapshot and stay all the same, so a tab open for days only grows. Read from the code; a day's growth was not measured.
