@@ -329,7 +329,7 @@ test's own timeout still win; `--timeout` does not, `TEST_TIMEOUT_MS=<ms>` does.
 
 **The terminal port's contract.** The real herdr-core and the test stand-in must both pass `test/support/terminal-contract.ts`
 (in `apps/server`), twelve cases stating what the leads rely on of `Terminals`, and a new core version waits for it: CI's
-`unit (2/2)` job installs the pin, and the installed core is raised only once that step is green (`ci.yml`).
+`scenarios (3/3)` job installs the pin, and the installed core is raised only once that step is green (`ci.yml`).
 `leads/terminal-contract.test.ts` covers the stand-in (`leads/world.ts`). `terminal-contract.hc.test.ts` runs herdr-core on a
 core of its own, only with `HC_CONTRACT=1 HC_BIN=<hc>`, and only on Linux: on the mini, use a Linux container, because a second
 macOS core would take the live core's launchd label.

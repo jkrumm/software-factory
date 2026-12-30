@@ -1,5 +1,7 @@
 title: "The Herdr Core contract test leaves CI's longest job"
 kind: chore
+issue: 13069
+outcome: done
 facts:
   why: |-
     unit (2/2) is the longer of the two unit jobs and also carries the Herdr Core contract test, 48 seconds that no shard plan counts. The scenarios jobs end earlier.
