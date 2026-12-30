@@ -59,7 +59,7 @@ Phone and upright tablet: Overview, Yours, the middle act (microphone or new cha
 | Agents' documents, a document's versions and text size | Documents, the filter "By agents"; the document's menu |
 | An agent's screen, diff, helpers, the agents before it | the page of its change: Says, Files, Screen; "How it was built" |
 | Judges, finders, seats, CPU hours, memory by class, the capacity loop, team budget, processes | the command line (`factory read ...`): agents use them, he does not |
-| Yours: "What you told it to keep to", Take back | Yours, last fold |
+| Yours: "What you told it to keep to", Undo | Yours, a fold at the side |
 | Needs you: push to the MacBook, promote or dismiss a held signal, asks between agents | Yours |
 | Impact: worth an act, not useful, what came of decisions, work by week | Results, What came out |
 | Impact: done twice; Figures: targets, friction, agents' yield; Changes | Results, How fast |

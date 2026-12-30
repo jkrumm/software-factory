@@ -9,7 +9,7 @@ import { Alert } from 'basalt-ui/ui/alert'
 import { Button } from 'basalt-ui/ui/button'
 import { Answer, headActs, Page, PageHead } from '@/components/page'
 import { YoursList } from '@/components/yours/list'
-import { Standing } from '@/components/yours/standing'
+import { YoursSide } from '@/components/yours/side'
 import { yoursAnswer } from '@/lib/answers'
 import { pushDesk } from '@/lib/api'
 import { yoursControls } from '@/lib/filters'
@@ -77,16 +77,20 @@ function Yours() {
           actions={headActs(sittable ? [doThemNow] : [])}
         />
       </PageHead>
-      <div className="flex min-w-0 flex-col gap-4">
-        {toPush ? (
-          <Button variant="secondary" className="self-start" disabled={push.disabled} onClick={() => push.send()}>
-            <LaptopIcon />
-            Push to MacBook
-          </Button>
-        ) : null}
-        {push.error ? <Alert tone="bad">{push.error}</Alert> : null}
-        <YoursList yours={data} openId={rawItem || undefined} now={now} />
-        <Standing />
+      <div className="grid min-w-0 grid-cols-1 items-start gap-8 @wide:grid-cols-12">
+        <div className="flex min-w-0 flex-col gap-4 @wide:col-span-8">
+          {toPush ? (
+            <Button variant="secondary" className="self-start" disabled={push.disabled} onClick={() => push.send()}>
+              <LaptopIcon />
+              Push to MacBook
+            </Button>
+          ) : null}
+          {push.error ? <Alert tone="bad">{push.error}</Alert> : null}
+          <YoursList yours={data} openId={rawItem || undefined} now={now} />
+        </div>
+        <div className="min-w-0 @wide:col-span-4">
+          <YoursSide />
+        </div>
       </div>
     </Page>
   )

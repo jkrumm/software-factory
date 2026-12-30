@@ -8,13 +8,14 @@ import { pageLink } from '@/components/yours/link'
 import { outbox } from '@/lib/outbox'
 import { endsSoon, KIND_WORD, matterLine } from '@/lib/yours'
 import { SettledSection } from './settled-section.tsx'
+import { TRACK } from './track.ts'
 
 /** His list: one row per matter, in the read's order, with what it is and how long it takes. What was settled stands under it. */
 export function YoursList({ yours, openId, now }: { yours: YoursModel; openId: string | undefined; now: number }) {
   const [entries] = useControl(outbox)
   const kept = new Set(entries.map((entry) => entry.matterId))
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-testid="yours-list">
+    <div className="@container flex min-w-0 flex-col gap-8" data-testid="yours-list">
       {yours.matters.length === 0 ? null : (
         <DividedList padding="none">
           {yours.matters.map((matter) => (
@@ -45,15 +46,18 @@ function Row({ matter, open, kept, now }: { matter: Matter; open: boolean; kept:
       data-keynav=""
       aria-current={open ? 'page' : undefined}
       className={cn(
-        'flex min-h-12 items-center gap-3 rounded-md px-2 py-2 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
+        TRACK.row,
+        'rounded-md outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
         open && 'bg-accent',
       )}
     >
-      <span aria-hidden className="size-2 shrink-0 rounded-full bg-primary" />
-      <span className="grid min-w-0 flex-1 gap-1">
+      <span aria-hidden className={TRACK.sign}>
+        <span aria-hidden className="size-2 rounded-full bg-primary" />
+      </span>
+      <span className={TRACK.name}>
         <span className="wrap-anywhere">{matter.act}</span>
         <span className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">{matterLine(matter)}</span>
-        <span className="text-xs text-muted-foreground @wide:hidden">{where}</span>
+        <span className="text-xs text-muted-foreground @regular:hidden">{where}</span>
         {kept ? <span className="text-sm">Goes when you are back online</span> : null}
         {matter.endsAt !== null && endsSoon(matter, now) ? (
           <span>
@@ -61,11 +65,9 @@ function Row({ matter, open, kept, now }: { matter: Matter; open: boolean; kept:
           </span>
         ) : null}
       </span>
-      <span className="hidden w-28 shrink-0 text-sm wrap-anywhere text-muted-foreground @wide:block">
-        {matter.product}
-      </span>
-      <span className="hidden w-24 shrink-0 text-sm text-muted-foreground @wide:block">{KIND_WORD[matter.kind]}</span>
-      <span className="shrink-0 text-right text-sm text-muted-foreground tabular-nums @wide:w-20">
+      <span className={TRACK.product}>{matter.product}</span>
+      <span className={TRACK.kind}>{KIND_WORD[matter.kind]}</span>
+      <span className={cn(TRACK.end, 'text-muted-foreground')}>
         {matter.minutes === null ? 'no time' : `takes ${matter.minutes} min`}
       </span>
     </Link>

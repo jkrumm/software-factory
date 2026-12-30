@@ -13,6 +13,7 @@ import {
   type SeenBy,
   SETTLED_MAX_ENTRIES,
   type SettledBack,
+  type Answerer,
   type SettledEntry,
   type SettledModel,
 } from '@software-factory/contract'
@@ -43,6 +44,7 @@ interface Context {
 }
 /** An entry before who notices it is read. */
 type Found = Omit<SettledEntry, 'technical'> & {
+  answerer: Answerer
   /** the Issues of its changes, empty where one has none; null: nobody notices it, whatever they are */
   changes: readonly string[] | null
 }
@@ -136,6 +138,8 @@ const matters: Source = async ({ tx, from, now, product }) => {
       changes: changesOf(group.map((row) => row.issue_id)),
       at: head.done_at.toISOString(),
       words: group.length > 1 ? `${act} ${countWord(group.length)} requests closed.` : act,
+      taken: null,
+      answerer: head.closed_by === 'check' || head.closed_by === 'judge' ? 'check' : 'agent',
       proof: proofOf(
         ...group.flatMap((row) => [
           // a note from before the matter ended is no proof that it ended
@@ -168,6 +172,7 @@ const DecisionRow = z.object({
   answer: z.string(),
   changed_to: z.string().nullable(),
   settled_by: z.string(),
+  state: z.string().nullable(),
   checked: z.string(),
   answered_at: z.date(),
 })
@@ -175,7 +180,7 @@ const DecisionRow = z.object({
 /** A Decision settled at once, by its default, under his standing word or by the orchestrator. */
 const decisions: Source = async ({ tx, from, product }) => {
   const found: unknown[] = await tx`
-    SELECT d.id, d.issue_id, d.repo, i.plan, d.question, d.options, d.answer, d.changed_to, d.settled_by, d.checked, d.answered_at
+    SELECT d.id, d.issue_id, d.repo, i.plan, i.state, d.question, d.options, d.answer, d.changed_to, d.settled_by, d.checked, d.answered_at
     FROM factory.decisions d LEFT JOIN factory.issues i ON i.id = d.issue_id
     WHERE d.answered_at >= ${from} AND d.settled_by NOT IN ('owner', 'owner:hermes')
     ORDER BY d.answered_at DESC, d.id DESC`
@@ -191,11 +196,16 @@ const decisions: Source = async ({ tx, from, product }) => {
       issue: row.issue_id,
       changes: [row.issue_id],
       at: row.answered_at.toISOString(),
-      words: `${sentence(plain(row.question, DECISION_LIMITS.question))} ${row.changed_to === null ? 'Taken' : 'Changed to'}: ${sentence(plain(held, 80))}`,
+      words: sentence(plain(row.question, DECISION_LIMITS.question)),
+      taken: `${row.changed_to === null ? 'Taken' : 'Changed to'}: ${sentence(plain(held, 80))}`,
+      answerer: row.settled_by === 'permission' ? 'word' : row.settled_by === 'orchestrator' ? 'agent' : 'answer',
       proof: proofOf(row.checked),
       by: DECIDED_BY[row.settled_by] ?? row.settled_by,
       since: null,
-      back: row.changed_to === null && others.length > 0 ? { kind: 'change', id: row.id, options: others } : null,
+      back:
+        row.changed_to === null && others.length > 0
+          ? { kind: 'change', id: row.id, options: others, files: row.state === 'closed' }
+          : null,
     }
   })
 }
@@ -230,12 +240,16 @@ const gates: Source = async ({ tx, from, product }) => {
       issue: row.issue_id,
       changes: [row.issue_id],
       at: row.defaulted_at.toISOString(),
-      words: `${sentence(plain(row.ref, DECISION_LIMITS.question))} Taken: ${sentence(plain(row.outcome, 80))}`,
+      words: sentence(plain(row.ref, DECISION_LIMITS.question)),
+      taken: `Taken: ${sentence(plain(row.outcome, 80))}`,
+      answerer: 'answer',
       proof: null,
       by: 'the default, unanswered',
       since: null,
       back:
-        row.state !== 'closed' && others.length > 0 ? { kind: 'change', id: `gate_${row.id}`, options: others } : null,
+        row.state !== 'closed' && others.length > 0
+          ? { kind: 'change', id: `gate_${row.id}`, options: others, files: false }
+          : null,
     }
   })
 }
@@ -297,6 +311,8 @@ const pauses: Source = async ({ tx, from, product }) => {
         changes: [],
         at: row.at.toISOString(),
         words: `Paused the plan ${plain(row.plan_title ?? plan.join('/'), 80)}.`,
+        taken: null,
+        answerer: 'agent',
         proof: proofOf(row.reason),
         by: chatName(row.chat),
         since: null,
@@ -314,6 +330,8 @@ const pauses: Source = async ({ tx, from, product }) => {
         changes: [row.issue_id],
         at: row.at.toISOString(),
         words: `Paused: ${sentence(plain(row.title ?? row.issue_id, 160))}`,
+        taken: null,
+        answerer: 'agent',
         proof: proofOf(row.reason),
         by: chatName(row.chat),
         since: null,
@@ -381,6 +399,8 @@ const next: Source = async ({ tx, from, product }) => {
       changes: rows.map((one) => one.issue_id),
       at: row.at.toISOString(),
       words: `The cure of ${limit ?? 'a limit'} is built next: ${named}`,
+      taken: null,
+      answerer: 'factory',
       proof: limit === null ? null : `${limit.charAt(0).toUpperCase()}${limit.slice(1)} was the limit`,
       by: 'the factory',
       since: row.since?.toISOString() ?? null,
@@ -420,6 +440,8 @@ const lent: Source = async ({ tx, from, product }) => {
       changes: null,
       at: row.at.toISOString(),
       words: `${name} took a lent place${row.title === null ? '.' : `: ${sentence(plain(row.title, 140))}`}`,
+      taken: null,
+      answerer: 'factory',
       proof: null,
       by: 'the factory',
       since: null,
@@ -506,6 +528,8 @@ const chats: Source = async ({ tx, from, product }) => {
       changes: changesOf(acts.map((row) => row.issue)),
       at: head.at.toISOString(),
       words: `${actWords(head)}${more > 0 ? `, and ${more} more` : ''}.`,
+      taken: null,
+      answerer: 'agent',
       proof: null,
       by: chatName(head.chat),
       since: null,
@@ -540,7 +564,8 @@ export async function readSettled(
   return {
     asOf: input.now.toISOString(),
     days: input.days,
-    entries: all.slice(0, SETTLED_MAX_ENTRIES).map(({ changes, ...entry }) => ({
+    tally: all.map(({ at, answerer }) => ({ at, by: answerer })),
+    entries: all.slice(0, SETTLED_MAX_ENTRIES).map(({ changes, answerer: _answerer, ...entry }) => ({
       ...entry,
       technical: changes === null || (changes.length > 0 && changes.every((id) => UNNOTICED.has(seen.get(id)?.word))),
     })),

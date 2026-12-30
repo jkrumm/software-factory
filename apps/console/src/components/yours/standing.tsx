@@ -1,5 +1,4 @@
 import type { SetByYou } from '@software-factory/contract'
-import { ArrowUUpLeftIcon } from '@phosphor-icons/react'
 import { useFormat, useNow } from 'basalt-ui'
 import { DividedItem, DividedList } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
@@ -24,7 +23,7 @@ export function Standing() {
   const words = settings.filter((setting) => setting.kind === 'permission')
   const set = settings.filter((setting) => setting.kind !== 'permission')
   return (
-    <div className="flex max-w-3xl min-w-0 flex-col gap-2 empty:hidden" data-testid="standing">
+    <div className="flex min-w-0 flex-col gap-2 empty:hidden" data-testid="standing">
       {!needs.data && needs.error ? (
         <p className="text-sm text-muted-foreground">What you told it to keep to could not be read.</p>
       ) : null}
@@ -74,8 +73,7 @@ function Word({ word }: { word: SetByYou }) {
           void takeBack([word.id], `Taken back. It comes to you again: ${word.summary}`).finally(() => setBusy(false))
         }}
       >
-        <ArrowUUpLeftIcon />
-        Take back
+        Undo
       </Button>
     </div>
   )
