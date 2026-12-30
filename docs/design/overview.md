@@ -119,7 +119,7 @@ number, a mark a change that waits (those that can start first), and each cause 
 another change"), a link to Work filtered to it.
 
 - One mark per agent (`components/mark.tsx`, basalt-ui's `ChangeMark`): solid ink at work, amber when it takes longer than
-  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 64 queued, is the number and a bar. A mark opens its change.
+  nine of ten or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 56 queued, is the number and a bar. A mark opens its change.
 - The station of the present limit is outlined: the merge line and CI at Landing; memory, accounts, places, the processor and
   the ramp at Queued.
 - Pointing at a square says title, product, since when and its state, and lights every mark and row of that change on the
@@ -134,7 +134,7 @@ A station opens the one list of Work narrowed to it (`/work?station=…`, `docs/
 **The Overview's row in the rail** (`components/shell.tsx`) says, on every page, "2 broken" in red while something nobody can
 use now is broken (the `faults` of `GET /v1/now`, the figure the Overview heading reads), else the agents at work (`GET
 /v1/at-work`) with their lamp; the phone's bar shows a dot. The accounts and what holds the factory back are the page's and
-the Limits page's; the Limits row carries an amber dot only while an act of his helps.
+the Limits page's; the Limits row carries no dot.
 
 **Held back by.** Under the bars, what held each hour back (`GET /v1/limits`, `lib/band.ts`): 16 px, a tint with a solid
 foot, neighbouring hours of one kind as one stretch with its word where one fits, the rest on hover. An hour with two causes

@@ -20,7 +20,7 @@ Only those words are his. Every other choice here is this plan's, from ten readi
 Rail, 280 px, from the top:
 1. Mark and "Factory", fold button. One line: New chat (N) and Find (Cmd K).
 2. **Overview**, a row like the others; at its right the lamp and the number of agents at work, or in red "2 broken". No card, chart or legend. A change long at its station is not broken and not called stuck: the Overview says it under Yours, no headline leads with it.
-3. **Yours** (count, minutes) · **Work** · **Results** · **Limits** (an amber dot only when an act of his helps) · **Documents** (new).
+3. **Yours** (count, minutes) · **Work** · **Results** · **Limits** · **Documents** (new).
 4. **Just talk**, a head with a plus, and under it at most five chats and "n earlier". Then **Products** ("All 18" leads to /products): each product with an agent at work in the last six hours, an open chat or a pin, alphabetical, with a red lamp when broken, else a blue one when something is new for him, a plus for a new chat and the number of its agents that opens its Work. Under it stand its listed chats. Last "All chats" and "Ended agents". A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or opened it within 24 hours. Rows never move under the pointer, and leave only when he changes the page (`chat-rail.md`).
 5. Nothing called "Before": an old page goes in the ship that replaces it, once the table "Homes" below holds for it.
 
