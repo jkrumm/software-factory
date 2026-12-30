@@ -1,7 +1,9 @@
 title: "A refused command says which field is wrong and what to run"
 repo: software-factory
-after: [in-cli-quiet]
+after: [ in-cli-quiet ]
 prio: 7
+issue: 13142
+outcome: done
 facts:
   why: |-
     A refusal of a request reads "the body does not match the contract: Expected string"; which field it was stands only in `details`, and 46 % of refusals carry no command. Agents then open help and try again. And `issue list --project X` is refused, though it has one obvious meaning.

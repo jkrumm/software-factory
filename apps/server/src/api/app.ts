@@ -143,6 +143,22 @@ const failure = (error: string, code: string, details?: Record<string, unknown>)
 /** When a caller the read line sent away should ask again: about the time a full line takes to move on. */
 const LINE_RETRY_S = 30
 
+/** The fields a refused request names in its sentence; the rest count in the words `and N more`. */
+const NAMED_FIELDS = 3
+
+/**
+ * The sentence of a refused body, query or params: the fields it names first, then the validator's summary of the first
+ * issue. `the field prio of the body is wrong: Expected string`, or `the fields a and b of the body are wrong: ...`.
+ */
+const refusedSentence = (type: string, fields: readonly string[], summary: string | undefined): string => {
+  const named = fields.slice(0, NAMED_FIELDS)
+  const rest = fields.length - named.length
+  const names = [...named, ...(rest > 0 ? [`${rest} more`] : [])]
+  const subject =
+    names.length === 1 ? `the field ${names[0]}` : `the fields ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  return `${subject} of the ${type} ${fields.length === 1 ? 'is' : 'are'} wrong${summary ? `: ${summary}` : ''}`
+}
+
 /** The names of the fields a validation refused, from the paths Elysia's standard-schema issues carry. */
 const fieldsOf = (all: readonly unknown[]): string[] => [
   ...new Set(
@@ -266,7 +282,8 @@ export function createApp(deps: ApiDeps) {
           return failure('the body is not valid JSON', 'unparseable')
         case 'VALIDATION': {
           const first = error.all[0]
-          const detail = first && 'summary' in first && first.summary ? first.summary : error.type
+          const summary = first && 'summary' in first && first.summary ? first.summary : undefined
+          const detail = summary ?? error.type
           // Elysia 1.4 answers a response that fails its schema with 422 too: that is the server's bug, a 500.
           if (error.type === 'response') {
             set.status = 500
@@ -276,8 +293,12 @@ export function createApp(deps: ApiDeps) {
           const fields = fieldsOf(error.all)
           noteFields(request, fields)
           const filing = request.method === 'POST' && new URL(request.url).pathname === '/issues'
+          const sentence =
+            fields.length > 0
+              ? refusedSentence(error.type, fields, summary)
+              : `the ${error.type} does not match the contract: ${detail}`
           return failure(
-            `the ${error.type} does not match the contract: ${detail}${filing ? `\n${GOOD_ISSUE_LINE}` : ''}`,
+            `${sentence}${filing ? `\n${GOOD_ISSUE_LINE}` : ''}`,
             'invalid_request',
             fields.length ? { fields } : undefined,
           )

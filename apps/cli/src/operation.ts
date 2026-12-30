@@ -671,20 +671,23 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
     (error.success
       ? extensionOf(op)?.hint?.({ op, invocation, env: io.env, status: answer.status, message: error.data.error })
       : undefined)
+  // a refusal its operation has no fix for names the verb's help: the shape of the command is the next thing to read
+  const ownFix =
+    extensionOf(op)?.fix?.({
+      op,
+      invocation,
+      env: io.env,
+      status: answer.status,
+      message: error.success ? error.data.error : '',
+    }) ?? ''
+  const helpFix = error.success && error.data.code === 'invalid_request' ? `${BIN} ${commandOf(op)} --help` : ''
   throw new FactoryError(
     kind,
     error.success ? error.data.error : `HTTP ${answer.status}${answer.text ? `: ${answer.text.slice(0, 200)}` : ''}`,
     {
       code: error.success ? error.data.code : null,
       ...(hint ? { hint } : {}),
-      fix:
-        extensionOf(op)?.fix?.({
-          op,
-          invocation,
-          env: io.env,
-          status: answer.status,
-          message: error.success ? error.data.error : '',
-        }) ?? '',
+      fix: ownFix || helpFix,
       details: { status: answer.status, ...(error.success ? error.data.details : {}) },
     },
   )
