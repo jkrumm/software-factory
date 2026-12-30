@@ -128,7 +128,7 @@ function Part({
   if (hidden) return null
   if (read.state === 'loading')
     return (
-      <div aria-busy="true" className="min-w-0">
+      <div aria-busy="true" className={cn('min-w-0', className)}>
         <Loading height={240} />
       </div>
     )
