@@ -158,7 +158,14 @@ test('a row holds its agent only where the list is wide enough for its title too
   const work = atWorkFixture({ stations: { building: 2 }, proving: 0, aside: 0 })
   const agents = work.agents.map((agent) => ({
     ...agent,
-    seat: { tier: 'sonnet' as const, effort: 'medium' as const, role: null, planned: false, rule: null, sizeKnown: true },,
+    seat: {
+      tier: 'sonnet' as const,
+      effort: 'medium' as const,
+      role: null,
+      planned: false,
+      rule: null,
+      sizeKnown: true,
+    },
   }))
   await page.setViewportSize({ width: 1800, height: 1200 })
   await open(page, '/work', queueFixture())
