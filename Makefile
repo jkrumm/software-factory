@@ -3,7 +3,7 @@
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
-	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them), then, where the Console or the basalt-ui version changed, the tablet's 44 px test (it reports, never refuses; scripts/tablet-touch.sh); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
+	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files changed since its last green run here, or by the whole branch without one (CHECK_FAST_ALL=1: all of them), then, where the Console or the basalt-ui version changed, the tablet's 44 px test (it reports, never refuses; scripts/tablet-touch.sh); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
 	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, charters, boundaries, per-row zod schemas, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (--allow-red only for the change that fixes a red master)"
 	@echo "make docs-check  the README's shape (its six pictures, no fenced block, an opening of at most 80 words and at most 600 below it, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
@@ -48,7 +48,7 @@ check:
 # passes on only PASSED_ENV and the step's `vars` (apps/cli/src/remote-step.ts), so a value set in the environment never reaches
 # the unit tests there. Unset, nothing is added and the command stays as it was. UNIT_BAIL counts as set when the command line
 # or the environment names it, an empty value included: the Makefile's own `?=` default has origin "file".
-CHECK_FAST_STEP_WORDS = $(if $(CHECK_FAST_ALL),'CHECK_FAST_ALL=$(subst ','\'',$(CHECK_FAST_ALL))') $(if $(filter-out file default,$(origin UNIT_BAIL)),'UNIT_BAIL=$(subst ','\'',$(UNIT_BAIL))')
+CHECK_FAST_STEP_WORDS = $(if $(CHECK_FAST_ALL),'CHECK_FAST_ALL=$(subst ','\'',$(CHECK_FAST_ALL))') $(if $(filter-out file default,$(origin UNIT_BAIL)),'UNIT_BAIL=$(subst ','\'',$(UNIT_BAIL))') $(if $(UNIT_SINCE),'UNIT_SINCE=$(subst ','\'',$(UNIT_SINCE))')
 
 check-fast:
 	@out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }
@@ -56,7 +56,9 @@ check-fast:
 	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> bun fmt reformatted files in this tree: commit them"; fi
 	@$(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }
 	@bash scripts/static-steps.sh $(MAKE)
+	@bash scripts/unit-since.sh take
 	@$(call slot,check-fast) make --no-print-directory check-fast-steps $(CHECK_FAST_STEP_WORDS)
+	@bash scripts/unit-since.sh keep
 	@bash scripts/tablet-touch.sh make
 
 # One lease on a test slot for the test steps (a lead sees "queued for a test slot" and waits, it does not poll the load);
@@ -209,6 +211,10 @@ LOCAL_BAIL = $(if $(CI),,$(UNIT_BAIL))
 # 419 s serial and 124 s with 4 workers on the mini (4201 tests, all green; Issue 3190), and a slot's minutes are wall time. `UNIT_PARALLEL=` runs them serially.
 UNIT_PARALLEL ?= --parallel=4
 UNIT_BASE = $(shell git merge-base HEAD origin/master 2>/dev/null)
+# The tree the last green check-fast of this worktree tested (scripts/unit-since.sh): the unit tests then cover only what changed
+# since. Empty (no green run, a rebase, CI, CHECK_FAST_ALL) means the whole branch; `make check-fast UNIT_SINCE=` turns it off.
+# Neither `take` nor `keep` shares a recipe line with $(MAKE): `make -n` would run it and store a green that never ran.
+UNIT_SINCE ?= $(if $(CI)$(CHECK_FAST_ALL),,$(shell bash scripts/unit-since.sh read))
 # A lead's own `make test-unit-changed` takes the slot `unit-changed`, a step of its own (project.yaml `steps.unit-changed`,
 # `remote: true`), so placement may take a step host as check-fast's does. The step's command is a bare `make` that names the
 # variables it reads on its command line (CHECK_FAST_STEP_WORDS): a value set on the command line is not in the environment a
@@ -220,8 +226,8 @@ test-unit-changed:
 # name would print a declared-remote notice on every check-fast run.
 test-unit-changed-run:
 	@if [ "$(UNIT_SHARD)" = none ]; then echo "==> no unit tests here (UNIT_SHARD=none)"; elif [ -n "$(CHECK_FAST_ALL)" ] || [ -z "$(UNIT_BASE)" ]; then $(MAKE) --no-print-directory test-unit; else \
-	  echo "==> unit tests of the changed files (bun test --changed=$(UNIT_BASE)), the branch's own test files first (scripts/unit-changed.sh)"; \
-	  bash scripts/unit-changed.sh $(UNIT_BASE) $(UNIT_PARALLEL) $(UNIT_BAIL); fi
+	  echo "==> unit tests of the changed files (bun test --changed), the branch's own test files first (scripts/unit-changed.sh)"; \
+	  UNIT_SINCE='$(UNIT_SINCE)' bash scripts/unit-changed.sh $(UNIT_BASE) $(UNIT_PARALLEL) $(UNIT_BAIL); fi
 
 # SHARD=1/3 runs the files scripts/shard.ts plans for the first of three shards of the scenarios (CI's matrix; seconds per file in
 # tests/scenarios/shard-weights.json); unset, all of them. The files run in UNIT_PARALLEL's worker processes, as the unit tests do:

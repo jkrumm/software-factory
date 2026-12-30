@@ -498,7 +498,9 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
     if (held === undefined) box.client.close()
     else held.close()
     // neither is waited for: a warm run's time is its step's, and a gone host answers neither
-    box.release(pushed ? [`${repoGit(grant)} update-ref -d refs/steps/${input.id}`] : [])
+    box.release(
+      pushed ? [input.id, `${input.id}-green`].map((ref) => `${repoGit(grant)} update-ref -d refs/steps/${ref}`) : [],
+    )
   }
 
   /** A run that gave no result of the step. */
