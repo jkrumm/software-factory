@@ -3,7 +3,9 @@ name: "Figures over days are kept"
 kind: chore
 repo: software-factory
 prio: 20
-paths: [apps/server/src/api/read-models.ts]
+paths: [ apps/server/src/api/read-models.ts ]
+issue: 13053
+outcome: done
 facts:
   why: |-
     The Console waits 4.3 s at the median for its KPIs (200 asks and 827 s in the 24 hours to 29 December, 23:27 UTC). kpisRun is written to be kept 2 minutes and served up to 5, but every change a page hears of drops it, and by day one comes about every 3.5 s.

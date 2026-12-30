@@ -526,7 +526,7 @@ export const readModelRoutes = (
         }),
       )
     },
-    { keepMs: SEATS_FRESH_MS, staleMs: STALE_SERVE_MS },
+    { keepMs: SEATS_FRESH_MS, staleMs: STALE_SERVE_MS, afterWritesOnly: true },
   )
   const readWeek = async (key: string) => {
     if (!deps) return null
@@ -593,6 +593,7 @@ export const readModelRoutes = (
     parse: (value) => FixFollowModel.parse(value),
     read: readFollow,
   })
+  /** The figures over days (kpis, seats, agents, capacity-loop, friction) are sums over a window: they follow a person's write alone, so a heard change does not end them. */
   const kpisRun = sharedRun(
     async (key: string) => {
       if (!deps) return null
@@ -605,14 +606,14 @@ export const readModelRoutes = (
         }),
       )
     },
-    { keepMs: KPIS_FRESH_MS, staleMs: STALE_SERVE_MS },
+    { keepMs: KPIS_FRESH_MS, staleMs: STALE_SERVE_MS, afterWritesOnly: true },
   )
   const agentsRun = sharedRun(
     async (key: string) => {
       if (!deps) return null
       return AgentsModel.parse(await readAgents(deps.sql, { now: now(), days: Number(key) }))
     },
-    { keepMs: AGENTS_FRESH_MS, staleMs: STALE_SERVE_MS },
+    { keepMs: AGENTS_FRESH_MS, staleMs: STALE_SERVE_MS, afterWritesOnly: true },
   )
   /** the capacity loop's figures by the days asked: the unredacted model, redacted per caller after the run */
   const capacityRun = sharedRun(
@@ -631,7 +632,7 @@ export const readModelRoutes = (
         ...(deps.boxProjects === undefined ? {} : { boxProjects: deps.boxProjects }),
       })
     },
-    { keepMs: CAPACITY_FRESH_MS, staleMs: STALE_SERVE_MS },
+    { keepMs: CAPACITY_FRESH_MS, staleMs: STALE_SERVE_MS, afterWritesOnly: true },
   )
   /** the throughput model by the hours asked: the unredacted model, redacted per caller after the run */
   const throughputRun = sharedRun(
@@ -669,17 +670,20 @@ export const readModelRoutes = (
     const groups = await readProjectGroups(deps.projectGroupsFile)
     return readProjectIndex(deps.sql, { now: now(), groups, queue: queue ?? undefined })
   }, polled)
-  const frictionRun = sharedRun(async (key: string) => {
-    if (!deps) return null
-    return FrictionModel.parse(
-      await readFriction(deps.sql, {
-        now: now(),
-        days: Number(key.split('|')[0]),
-        compare: true,
-        epoch: deps.epoch ?? null,
-      }),
-    )
-  }, polled)
+  const frictionRun = sharedRun(
+    async (key: string) => {
+      if (!deps) return null
+      return FrictionModel.parse(
+        await readFriction(deps.sql, {
+          now: now(),
+          days: Number(key.split('|')[0]),
+          compare: true,
+          epoch: deps.epoch ?? null,
+        }),
+      )
+    },
+    { ...polled, afterWritesOnly: true },
+  )
   /** no key part for redaction: the policy keeps the read token off this route and nothing in the answer is masked */
   const testFailuresRun = sharedRun(
     async (key: string, signal) => {
