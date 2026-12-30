@@ -36,7 +36,7 @@ still open. A plan stays open while a row is held, also one held for a paused pr
 A row of Building or Done opens the plan beside the page (the table's detail door, `detailById`), the page staying live
 under it: the outcome, the rows as one parts meter (done, at work, queued, cannot yet) with its key, the facts (product,
 standing, build rows, the end or proof date, the projects it builds), the rows shipped per day over 14 days, the chunks
-with their progress, the dates and gates ahead, and a link to every row of the plan. A finished plan shows when it finished
+with their progress, and the dates and gates ahead. A finished plan shows when it finished
 and the Issues it shipped, then at most three pictures of its changes, the newest ship first, each with its Issue's title as
 the link (no picture, nothing there). A group's line opens its plans, each with its state and steps and a link to its rows; once the
 group is over it opens one card: the verdict over all of them, only the plans that are missed, unclear or leave something

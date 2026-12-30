@@ -1,6 +1,12 @@
 import { Loading } from '@/components/loading'
 import { PageBox } from '@/components/talk/page-box'
-import type { ArtifactSearch, LibraryDocument, LibraryModel, LibraryPlan } from '@software-factory/contract'
+import type {
+  ArtifactSearch,
+  LibraryDocument,
+  LibraryModel,
+  LibraryPlan,
+  ProductModel,
+} from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { filter, filters } from 'basalt-ui/controls'
 import { EmptyState, Heading, QueryState, Section } from 'basalt-ui/page'
@@ -10,6 +16,8 @@ import { useState, type ReactNode } from 'react'
 import { Fold } from '@/components/kit/fold'
 import { DocumentLink, DocumentRows, PlanBlock, PlanName } from '@/components/library/row'
 import { Answer, Page, PageHead } from '@/components/page'
+import { productTabs } from '@/components/product/product-tabs'
+import { useViewHead } from '@/components/product/view-head'
 import { viewTabs } from '@/components/views'
 import { libraryAnswer } from '@/lib/answers'
 import { ageWords } from '@/lib/age'
@@ -305,8 +313,10 @@ function Shelves({ model, product, now }: CurrentProps) {
 }
 
 /** The Library: search, what he had open, the current documents by their plan, and what waits beside them. */
-export function LibraryPage() {
-  const [product] = useControl(libraryFilters.field.product)
+export function LibraryPage({ product: at }: { product?: ProductModel }) {
+  const [picked] = useControl(libraryFilters.field.product)
+  const product = at?.name ?? picked
+  const bar = useViewHead(at, 'Documents')
   const [q] = useControl(libraryFilters.field.q)
   const query = useLibrary(product)
   const screen = useScreen(query)
@@ -323,10 +333,10 @@ export function LibraryPage() {
   return (
     <Page>
       <PageHead
-        title="Documents"
+        {...bar}
         tools={{
-          tabs: viewTabs('/documents'),
-          ...(model
+          tabs: at ? productTabs(at.key, 'documents') : viewTabs('/documents'),
+          ...(model && !at
             ? {
                 controls: filters([
                   filter(libraryFilters.field.product, 'Product', {
@@ -339,7 +349,7 @@ export function LibraryPage() {
                 ]),
               }
             : {}),
-          search: { state: libraryFilters.field.q, label: 'Find in every document' },
+          search: { state: libraryFilters.field.q, label: at ? 'Find in its documents' : 'Find in every document' },
         }}
       >
         <Answer

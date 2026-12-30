@@ -1281,18 +1281,14 @@ test('Stop holds the message, Go on lets it go again, without a reload', async (
   await expect(page.getByRole('button', { name: 'Stop answering' })).toBeVisible()
 })
 
-test('said from a plan step, the toast leads to the chat and the answer stands there', async ({ page }) => {
-  // a title no other plan's step has
-  await withSql(async (sql) => {
-    await storePlan(sql, 'argo', 'sayit', 'Said from a step', 1)
-    await sql`UPDATE factory.plan_rows SET head = ${{ title: 'Send by thumb' }}::jsonb WHERE project = 'argo' AND key = 'sayit-1'`
-  })
-  await page.goto('/projects/argo/plan')
-  const row = page.getByRole('row').filter({ hasText: 'Send by thumb' })
-  await row.getByRole('button', { name: 'Ask' }).dblclick()
-  await page.getByRole('button', { name: 'Open' }).click()
+test("said from a product's setup, the toast leads to the chat and the answer stands there", async ({ page }) => {
+  await page.goto('/products/argo/setup?repo=argo')
+  await page.getByRole('list', { name: 'Findings' }).getByRole('button', { name: 'Fix it now' }).first().dblclick()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
   await expect(page).toHaveURL(/\/chats\/\d+$/)
-  const text = 'Where does the step "Send by thumb" stand? (plan row sayit-1)'
+  const sent = page.getByText(/^Fix now in/).first()
+  await expect(sent).toBeVisible()
+  const text = (await sent.innerText()).trim()
   await expect(said(page, text)).toContainText('Received')
   const rows = await rowsOf(text)
   expect(rows).toHaveLength(1)

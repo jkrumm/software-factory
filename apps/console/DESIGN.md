@@ -96,7 +96,8 @@ frame: they are the Figures page's and the Subscriptions page's.
   microphone, which hands over with `iris://record?to=factory&chat=<n>`. Chats is `/chats`, rows 44 px high at
   least. Find opens the palette over the page; its address `/find` does the same from cold. Work, Results, Limits, Documents,
   Products and All chats are a grid at the top of Chats; an empty Find lists the places first, without Products until
-  `/products` exists. Their views are the tabs.
+  `/products` exists. Their views are the tabs. One product has five views at its own addresses (Overview, Plans, Work,
+  Documents, Setup); Work and Documents are the global parts over that product alone (`docs/design/product.md`).
 - **Header.** The page's path ("Limits / Subscriptions", "Products / Argo / a change's title"), a part a link to where it
   leads, the whole of it the window's title (`lib/path.ts`; a phone keeps the nearest part). At the right: the status (`components/header/status.tsx`,
   `lib/live-status.ts`): a dot and words, `Live 09:42`, `Polling 09:42`, `12:54, 6 min old`, `Offline since 12:58`, `Reconnecting`, the time

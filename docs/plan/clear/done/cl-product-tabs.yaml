@@ -1,6 +1,8 @@
 title: "A product's plans, work and documents are tabs on its page"
 repo: "software-factory"
-after: ["cl-product","cl-work"]
+after: [ "cl-product", "cl-work" ]
+issue: 13173
+outcome: done
 facts:
   why: |-
     The plan page of a product has 11,984 words.

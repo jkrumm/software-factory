@@ -71,7 +71,7 @@ function Rows({ project, named, after }: { project: string; named: boolean; afte
       </QueryState>
       <p className="flex flex-wrap gap-x-4 pr-2 pl-6 text-xs text-muted-foreground">
         <Link to="/projects/$name/plan" params={{ name: project }} className={FOOT_LINK}>
-          {lines && lines.more > 0 ? `${lines.more} more in the plan` : 'Whole plan'}
+          {lines && lines.more > 0 ? `${lines.more} more, see its plans` : 'Its plans'}
         </Link>
         {after}
       </p>

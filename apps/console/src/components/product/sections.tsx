@@ -15,8 +15,7 @@ import { ChangeRow, Mark, MarkLegend, Marks } from '@/components/mark'
 import { LINK } from '@/components/project/parts'
 import { ChatRow } from '@/components/talk/chat-rail'
 import { STATION_NAMES } from '@/lib/at-work'
-import { libraryFilters, yoursControls } from '@/lib/filters'
-import { workAt } from '@/lib/work-url'
+import { yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
 import { changeId, openMarks, SQUARE_STATE } from '@/lib/mark'
 import {
@@ -136,7 +135,7 @@ export function CameOut({ product }: { product: ProductModel }) {
 }
 
 /** The built steps of a plan as one length in the grey of a shipped mark, its share of the longest one. */
-function BuiltLength({ share }: { share: number }) {
+export function BuiltLength({ share }: { share: number }) {
   return (
     <span
       aria-hidden
@@ -258,7 +257,12 @@ export function AtWorkRows({
       count={agents.length}
       end={
         queued > 0 ? (
-          <Link {...workAt('can_start,cannot', product.name)} className={`${LINK} text-sm`}>
+          <Link
+            to="/products/$name/work"
+            params={{ name: product.key }}
+            search={{ station: 'can_start,cannot' } as never}
+            className={`${LINK} text-sm`}
+          >
             The queue
           </Link>
         ) : undefined
@@ -385,7 +389,7 @@ export function ProductChats({ product, large }: { product: string; large: boole
 }
 
 /** The newest current documents, a title and an age each: their sentences are the Library's. */
-export function ProductDocuments({ product }: { product: string }) {
+export function ProductDocuments({ product, slug }: { product: string; slug: string }) {
   const query = useLibrary(product)
   const now = useNow(60_000)
   if (!query.data) return unread('Documents', query)
@@ -395,7 +399,7 @@ export function ProductDocuments({ product }: { product: string }) {
     <Section
       title="Documents"
       end={
-        <Link to="/documents" {...libraryFilters.field.product.link(product)} className={`${LINK} text-sm`}>
+        <Link to="/products/$name/documents" params={{ name: slug }} className={`${LINK} text-sm`}>
           All {total}
         </Link>
       }

@@ -47,7 +47,7 @@ export function ProductPage({ product }: { product: ProductModel }) {
             <Yours product={product} />
             <AtWorkRows product={product} atWork={atWork} />
             <ProductChats product={product.name} large={phone} />
-            <ProductDocuments product={product.name} />
+            <ProductDocuments product={product.name} slug={product.key} />
             <Parts product={product} />
           </div>
         </div>

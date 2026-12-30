@@ -39,7 +39,7 @@ A plan: Stop the plan or Go on (its pause, with Undo; none once every step shipp
 
 ## Stand-ins
 
-- "Its plans" opens the repo's plan table; for a product of several repos, the open plans on its page.
+- "Its plans" opens the product's Plans tab (`/products/<key>/plans`).
 - "Pin" keeps the product's name in the rail, with a pin sign, also with no chat.
 - A product no chat takes offers "Copy the command to stop it" (or to go on) instead.
 - "Stop them too" is in the toast after Stop answering while helpers run, as a sentence to the chat: there is no write

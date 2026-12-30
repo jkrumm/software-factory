@@ -1,6 +1,7 @@
 import { Loading } from '@/components/loading'
 import { createFileRoute, Link, Navigate, useNavigate } from '@tanstack/react-router'
 import { Answer, Page, PageHead, Missing } from '@/components/page'
+import { ProductUnread } from '@/components/product/at-product'
 import { ProductPage } from '@/components/product/product-page'
 import { LINK } from '@/components/project/parts'
 import { PRODUCTS } from '@/lib/path'
@@ -27,22 +28,7 @@ function Product() {
     return <ProductPage key={product.data.key} product={product.data} />
   }
   if (product.error instanceof ApiError && product.error.status === 404) return <Unknown name={name} />
-  return (
-    <Page>
-      <PageHead title={name} parent={PRODUCTS}>
-        {product.isError ? null : <Answer loading />}
-      </PageHead>
-      {product.isError ? (
-        <Missing
-          says="The product did not load"
-          why={failureNote(product.error)}
-          action={{ label: 'Try again', onClick: () => void product.refetch() }}
-        />
-      ) : (
-        <Loading what="the project" rows={12} />
-      )}
-    </Page>
-  )
+  return <ProductUnread name={name} query={product} />
 }
 
 /** No product is at the slug of this address: a key that is not its name's slug is found in the list, else the nearest. */

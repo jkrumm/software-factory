@@ -117,6 +117,23 @@ test("a product of three repos: its parts' live changes and each repo's setup", 
   await expect(page).toHaveURL(new RegExp(`/products/${TRIO_KEY}$`))
 })
 
+test("a product's plans, work and documents are tabs, each its own product alone", async ({ page }) => {
+  await page.goto(`/products/${PROJECT}`)
+  await settle(page)
+  const sections = page.getByRole('navigation', { name: 'Product sections' })
+  await sections.getByRole('link', { name: 'Plans' }).click()
+  await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}/plans$`))
+  await expect(page.getByTestId('plans-sentence')).toContainText(/open/)
+  await sections.getByRole('link', { name: 'Work' }).click()
+  await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}/work$`))
+  await expect(page.getByTestId('work-answer')).toBeVisible()
+  await sections.getByRole('link', { name: 'Documents' }).click()
+  await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}/documents$`))
+  await expect(page.getByRole('button', { name: /^Product/ })).toHaveCount(0)
+  await sections.getByRole('link', { name: 'Overview' }).click()
+  await expect(page).toHaveURL(new RegExp(`/products/${PROJECT}$`))
+})
+
 test('the busy product: its plans, its day, its chats and documents', async ({ page }) => {
   await page.goto(`/products/${PROJECT}`)
   await settle(page)

@@ -531,16 +531,7 @@ export function productActs(product: ProductFacts): Act[] {
           { go: 'copy', text: product.stopCommand, said: 'Command copied' },
           { more: true },
         ),
-    // a plan table is one repo's: a product of several lists its open plans on its own page
-    pageWay(
-      'its-plans',
-      'Its plans',
-      {
-        go: 'open',
-        path: product.repos.length === 1 ? `/projects/${repo}/plan` : `/products/${slug}#open-plans`,
-      },
-      { more: true },
-    ),
+    pageWay('its-plans', 'Its plans', { go: 'open', path: `/products/${slug}/plans` }, { more: true }),
   ]
 }
 

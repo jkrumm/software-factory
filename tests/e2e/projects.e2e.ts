@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { networkQuiet } from './network.ts'
@@ -70,15 +71,13 @@ test('three tabs, each an address, with the plan and the findings counted', asyn
   const argo = index.projects.find((p) => p.name === PROJECT)
   if (!argo) throw new Error('argo is not a project')
   expect(argo.hygiene.findings).toBeGreaterThan(0)
-  await page.goto(`/projects/${PROJECT}/plan`)
+  await page.goto(`/projects/${PROJECT}/marks`)
   await settle(page)
   const nav = sections(page)
   await expect(nav.getByRole('link')).toHaveCount(TABS.length)
   // no plan, so no figure beside the tab
   await expect(nav.getByRole('link', { name: 'Plan', exact: true })).toBeVisible()
   await expect(nav.getByRole('link', { name: /^Setup/ })).toContainText(String(argo.hygiene.findings))
-  await nav.getByRole('link', { name: /^Marks/ }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${PROJECT}/marks$`))
   // the other screens, filtered to the project
   const others = page.getByTestId('page-head')
   await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/work?project=${PROJECT}`)
@@ -103,21 +102,40 @@ test('the old Work and Shipped addresses lead to Work, filtered to the project',
   await expect(page.getByRole('heading', { level: 1, name: 'Work' })).toHaveCount(1)
 })
 
-test('the plan tab shows every row with its state; the keys are a closed fold on Setup', async ({ page, apiUrl }) => {
+test("the old plan table address leads to the product's plans; the keys are a closed fold on Setup", async ({
+  page,
+  apiUrl,
+}) => {
   const plan = await api<Plan>(apiUrl, `/v1/projects/${PLANNED}/plan`)
   expect(plan.rows.length).toBeGreaterThan(0)
   await page.goto(`/projects/${PLANNED}/plan`)
+  await expect(page).toHaveURL(new RegExp(`/products/${PLANNED}/plans$`))
   await settle(page)
-  const table = page.getByRole('region', { name: 'Plan rows' }).getByRole('table', { name: 'Plan rows' })
-  await expect(table.getByRole('row')).toHaveCount(plan.rows.length + 1)
-  await expect(table.getByRole('columnheader')).toHaveText(['Row', 'State', 'Why'])
-  await sections(page)
-    .getByRole('link', { name: /^Setup/ })
-    .click()
+  await expect(page.getByTestId('plans-sentence')).toContainText('open')
+  await page.getByRole('navigation', { name: 'Product sections' }).getByRole('link', { name: 'Setup' }).click()
   const keys = page.getByRole('table', { name: 'Plan keys' })
   await expect(keys).toHaveCount(0)
   await page.getByRole('button', { name: /^Plan keys/ }).click()
   await expect(keys.getByRole('row')).toHaveCount(plan.rows.length + 1)
+})
+
+test('a work repo, of no product, keeps its plan rows at their own address', async ({ page, apiUrl }) => {
+  const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
+  try {
+    await sql`
+      INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+      VALUES ('chat', 'kept-1', 'kept', 'docs/plan/kept/1.yaml', true, 'seed', 'seed',
+        ${{ title: 'Keep the rows' }}::jsonb, ${{ why: 'no product holds them' }}::jsonb, now())`
+  } finally {
+    await sql.end()
+  }
+  const plan = await api<Plan>(apiUrl, '/v1/projects/chat/plan')
+  expect(plan.rows.length).toBeGreaterThan(0)
+  await page.goto('/projects/chat/plan')
+  await settle(page)
+  const table = page.getByRole('region', { name: 'Plan rows' }).getByRole('table', { name: 'Plan rows' })
+  await expect(table.getByRole('row')).toHaveCount(plan.rows.length + 1)
+  await expect(table.getByRole('columnheader')).toHaveText(['Row', 'State', 'Why'])
 })
 
 test('the setup is one form of the settings that matter, the rest and the file folded, the health beside it', async ({
@@ -202,7 +220,7 @@ test('the project switcher moves to another project on the tab that is open, and
   const index = await api<Index>(apiUrl, '/v1/projects')
   const other = index.projects.find((p) => p.name !== PROJECT && !p.work)
   if (!other) throw new Error('the seed has no second project')
-  await page.goto(`/projects/${PROJECT}/plan`)
+  await page.goto(`/projects/${PROJECT}/marks`)
   await settle(page)
   // the sidebar's own section for the page is gone: no project of the list is a link in it
   await expect(page.getByRole('complementary').getByRole('link', { name: other.name, exact: true })).toHaveCount(0)
@@ -210,7 +228,7 @@ test('the project switcher moves to another project on the tab that is open, and
   const list = page.getByRole('dialog', { name: 'Projects' })
   await expect(list.getByRole('link')).toHaveCount(index.projects.filter((p) => !p.work || p.name === PROJECT).length)
   await list.getByRole('link', { name: other.name }).click()
-  await expect(page).toHaveURL(new RegExp(`/projects/${other.name}/plan$`))
+  await expect(page).toHaveURL(new RegExp(`/projects/${other.name}/marks$`))
   await expect(page.getByRole('heading', { level: 1, name: other.name })).toBeVisible()
 })
 
