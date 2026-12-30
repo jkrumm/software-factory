@@ -14,8 +14,11 @@ import { walkOptions } from './walk.ts'
  * against the invariants. A failure names its seed; `WORK_MODEL_SEED=<seed> bun test apps/server/test/work` plays that
  * sequence alone.
  */
-const SEQUENCES = 20_000
+/** A pull request plays 2,000 sequences; the nightly run sets 20,000 (.github/workflows/nightly-wide.yml). */
+const SEQUENCES = Number(process.env.WORK_MODEL_SEQUENCES || 2_000)
 const MAX_STEPS = 60
+/** Every second sequence: a third regression is so deep that no ten ranges of 2,000 seeds reached it at 60 steps. */
+const DEEP_STEPS = 3 * MAX_STEPS
 const DAY_MS = 24 * 60 * 60_000
 
 /** mulberry32: a small seeded PRNG, the same numbers for the same seed everywhere. */
@@ -67,7 +70,7 @@ function play(seed: number, seen: Seen, extra?: (issue: Issue) => string | null)
   const effectPayloads = new Map<string, string>()
   /** notes recorded while the Issue waits: the move back to work must tell the lead every one */
   let waitingNotes: number[] = []
-  const steps = 1 + Math.floor(random() * MAX_STEPS)
+  const steps = 1 + Math.floor(random() * (seed % 2 === 0 ? DEEP_STEPS : MAX_STEPS))
 
   for (let step = 1; step <= steps; step++) {
     const jump = random()
@@ -177,20 +180,24 @@ function checkShape(issue: Issue, now: Date, fail: (what: string) => never): voi
   if (!exits.some(leaves)) fail(`the wait on a person ${wait.reason} has no exit`)
 }
 
-test(`the Issue machine holds its invariants over ${SEQUENCES} random sequences`, () => {
-  const seen: Seen = { states: new Set(), waits: new Set(), applied: new Set() }
-  const only = process.env.WORK_MODEL_SEED
-  if (only) {
-    play(Number(only), seen)
-    return
-  }
-  for (let seed = 1; seed <= SEQUENCES; seed++) play(seed, seen)
-  // The walk reached everything, so the invariants were tested where they matter.
-  expect([...seen.states].sort()).toEqual([...ISSUE_STATES].sort())
-  expect([...seen.waits].sort()).toEqual([...WAIT_REASONS].sort())
-  expect(seen.applied.has('closed:reopened')).toBe(true)
-  // 34 s on a step host at the lowest CPU priority (3.8 times the mini's run of the suite): the walk is CPU-bound, so the limit is generous
-}, 120_000)
+test(
+  `the Issue machine holds its invariants over ${SEQUENCES} random sequences`,
+  () => {
+    const seen: Seen = { states: new Set(), waits: new Set(), applied: new Set() }
+    const only = process.env.WORK_MODEL_SEED
+    if (only) {
+      play(Number(only), seen)
+      return
+    }
+    for (let seed = 1; seed <= SEQUENCES; seed++) play(seed, seen)
+    // The walk reached everything, so the invariants were tested where they matter.
+    expect([...seen.states].sort()).toEqual([...ISSUE_STATES].sort())
+    expect([...seen.waits].sort()).toEqual([...WAIT_REASONS].sort())
+    expect(seen.applied.has('closed:reopened')).toBe(true)
+    // 20,000 took 34 s on a step host at the lowest CPU priority (3.8 times the mini's run): CPU-bound, so the limit is generous
+  },
+  Math.max(30_000, SEQUENCES * 12),
+)
 
 test('a failing sequence names its seed, and the seed plays it again', () => {
   const seen: Seen = { states: new Set(), waits: new Set(), applied: new Set() }

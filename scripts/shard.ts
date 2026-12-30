@@ -37,7 +37,8 @@ export interface Suite {
 export const SUITES = {
   e2e: {
     dir: 'tests/e2e',
-    match: /\.e2e\.ts$/,
+    // wide/ is the nightly's (make e2e-walks): no pull request shard runs it
+    match: /^(?!wide\/).*\.e2e\.ts$/,
     runPath: (file) => join('tests/e2e', file),
     weightsFile: 'tests/e2e/shard-weights.json',
     shards: 4,

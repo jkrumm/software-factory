@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-clock shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
+.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock shot words fmt deploy rollback verify issue-rows-check version drill drill-setup hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -14,6 +14,7 @@ help:
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
 	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
+	@echo "make e2e-walks  the screen walks no pull request runs (tests/e2e/wide: the other widths and themes), one at a time (nightly on master)"
 	@echo "make e2e-clock  the browser files that read the clock, run in the time zones where it is now 00, 06 and 23 o'clock (nightly on master, not per pull request)"
 	@echo "make shot  the design round's basalt-ui shot over one seeded world at 390, 1024, 1280 and 1800 wide plus the manifest's named states (apps/console/.shots/seeded; SHOT_ROUTES=\"/ /work\" walks those alone, a bare run / and every named state); basalt-ui shot detect --out .shots/seeded in apps/console lists what moves between each pair"
 	@echo "make words  the words a person reads in the main area of each place at 1800x1200 over one seeded world (tests/e2e/words.ts; WORDS_ROUTES=\"/ /work\", default the five places)"
@@ -252,7 +253,12 @@ e2e-files:
 	@$(MAKE) --no-print-directory marks-bar
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
-	  $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(addprefix tests/e2e/,$(notdir $(E2E_FILES))))
+	  $(if $(findstring wide/,$(E2E_FILES)),E2E_WIDE=1) $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(foreach f,$(E2E_FILES),tests/e2e/$(if $(findstring wide/,$(f)),wide/)$(notdir $(f))))
+
+# The screen walks that no pull request runs (tests/e2e/wide: the other widths and themes), one at a time: nightly on master
+# (.github/workflows/nightly-wide.yml). One of them: make e2e E2E_FILES="wide/screenshots-tablet-dark".
+e2e-walks:
+	@$(MAKE) --no-print-directory e2e-files E2E_WORKERS=1 E2E_FILES='$(patsubst tests/e2e/%,%,$(wildcard tests/e2e/wide/*.e2e.ts))'
 
 # The browser files that read the clock, at three hours of the day: a time zone in which it is now 00, 06 and 23 o'clock, so a
 # test that holds only for some hours of the day fails here. The instants stay real, so the server, its seeded rows and the

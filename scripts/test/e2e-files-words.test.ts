@@ -38,6 +38,17 @@ describe('make e2e with E2E_FILES from a lead', () => {
     )
   })
 
+  test('runs a named wide walk from its folder, with the folder switched on', async () => {
+    const proc = Bun.spawn(['make', '-n', 'e2e-files', 'E2E_FILES=work wide/screenshots-tablet-dark'], {
+      cwd: ROOT,
+      stdout: 'pipe',
+    })
+    const recipe = await new Response(proc.stdout).text()
+    expect(recipe).toMatch(
+      /E2E_WIDE=1 .*playwright test .* tests\/e2e\/work tests\/e2e\/wide\/screenshots-tablet-dark$/m,
+    )
+  })
+
   test('keeps several files as one argument', async () => {
     expect(await makeE2e(['e2e', 'E2E_FILES=work phone-fit'], {})).toBe(0)
     expect(await readFile(log, 'utf8')).toContain('E2E_FILES=work phone-fit')

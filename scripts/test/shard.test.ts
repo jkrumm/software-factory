@@ -63,6 +63,17 @@ describe('parseShard', () => {
   })
 })
 
+describe('the e2e suite', () => {
+  test('no shard holds a file of wide/, and every other e2e file is in exactly one', async () => {
+    const suite: Suite = SUITES.e2e
+    const all = [...new Bun.Glob('**/*.e2e.ts').scanSync(join(ROOT, suite.dir))].filter((n) => !n.startsWith('out/'))
+    const weights = await readWeights({ root: ROOT, suite })
+    const plan = planShards({ files: await suiteFiles({ root: ROOT, suite }), weights, total: suite.shards })
+    expect(all.some((name) => name.startsWith('wide/'))).toBe(true)
+    expect(plan.flat().sort()).toEqual(all.filter((name) => !name.startsWith('wide/')).sort())
+  })
+})
+
 describe('the committed weights', () => {
   for (const [name, suite] of Object.entries<Suite>(SUITES)) {
     test(`${name}: name no missing file, every file in exactly one of its ${suite.shards} shards, and the shards within 20% of each other`, async () => {
