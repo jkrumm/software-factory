@@ -1,4 +1,10 @@
-import { type ClosedMember, joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
+import {
+  type ClosedMember,
+  latestRest,
+  type LaterMatter,
+  restingIds as idsOfRestingGroups,
+  restsOn,
+} from '../kernel/matter-groups.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import type { ErrandRecord } from '../domains/errands/ports.ts'
@@ -44,11 +50,8 @@ export async function restingIds(
   const out = new Set(rows.map((row) => row.matterId))
   if (rows.length === 0) return out
   const open = await stores.errands.openErrands(ERRAND_LIMIT)
-  const groups = joinByThing(open.map((errand) => ({ ...errand, since: errand.raisedAt.toISOString() })))
-  for (const group of groups) {
-    if (restsOn(group, rows).length > 0) for (const errand of group) out.add(errand.id)
-  }
-  return out
+  const items = open.map((errand) => ({ ...errand, since: errand.raisedAt.toISOString() }))
+  return out.union(idsOfRestingGroups(items, rows))
 }
 
 /**

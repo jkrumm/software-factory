@@ -18,7 +18,7 @@ import {
   whenWords,
 } from '@software-factory/contract'
 import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
-import { joinByThing, type Joinable, type Rest, restsOn } from '../kernel/matter-groups.ts'
+import { joinByThing, type Joinable, type Rest, restingIds } from '../kernel/matter-groups.ts'
 import { readChain } from './chain.ts'
 import { readChatAsks } from './yours-chats.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
@@ -84,15 +84,6 @@ type Unseated = Omit<ScopedNeed, 'seat' | 'holds' | 'doThis' | 'plan' | 'product
 export interface CountedMatter {
   product: string | null
   work: boolean
-}
-
-/** The ids of the items whose matter rests (`matter later`): grouped as `read yours` groups them. */
-function restingIds(items: readonly Joinable[], rests: readonly Rest[]): Set<string> {
-  return new Set(
-    joinByThing(items)
-      .filter((members) => restsOn(members, rests).length > 0)
-      .flatMap((members) => members.map((one) => one.id)),
-  )
 }
 
 type Countable = Joinable & { product: string | null; productWork: boolean }
