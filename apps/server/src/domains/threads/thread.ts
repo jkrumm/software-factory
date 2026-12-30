@@ -18,6 +18,7 @@ import {
   REPLY_NOTE_IDS,
   productSlug,
 } from '@software-factory/contract'
+import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
 import type { JoinMoved } from './moves.ts'
@@ -704,6 +705,8 @@ export interface ThreadStore {
   goOn(thread: number, at: Date): Promise<void>
   /** what was said to the chat's agent and has no answer yet, oldest first */
   unanswered(thread: number): Promise<ThreadMessage[]>
+  /** the owner's last message in the chat */
+  newestOfOwner(thread: number): Promise<ThreadMessage | null>
   /** the newest message of the chat stored by `at` */
   newestAt(thread: number, at: Date): Promise<ThreadMessage | null>
   /** what was taken and had no answer at `at`, oldest first */
@@ -785,6 +788,8 @@ export interface ThreadStore {
   act(thread: number, act: ThreadAct & { wrong: number | null }): Promise<void>
   /** the chat's acts, oldest first */
   acts(thread: number): Promise<ReadThreadAct[]>
+  /** the Issues of this chat: of the plans it holds, and filed by it or a chat joined into it, or replacing those */
+  chatIssues(thread: number): Promise<Set<IssueId>>
   /** the acts of one page: those of its messages `ns`, and the agent's own from `from` up to `until`; oldest first */
   pageActs(thread: number, page: { ns: readonly number[]; from?: Date; until?: Date }): Promise<ReadThreadAct[]>
   /** the wrong numbers no take has told yet, marked as told */

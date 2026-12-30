@@ -1,6 +1,7 @@
 import { parseArgs } from 'node:util'
 import { ErrorBody, QueueLendReply, QueuePlacesReply, whenWords } from '@software-factory/contract'
 import { EXIT, noticeLine, usage } from './exit.ts'
+import { onHisWord } from './fix.ts'
 import { type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
 
@@ -104,10 +105,13 @@ export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<
   const places = Number(given)
   if (!clear && (given === undefined || !Number.isInteger(places) || places < 1))
     throw usage('queue places: give the number of places, 1 or more', PLACES_USAGE)
+  const call = clear
+    ? answer(CLEAR, [project], {}, io)
+    : answer(SET, [project], { body: JSON.stringify({ places, until: until ?? null, why: why ?? null }) }, io)
   const reply = QueuePlacesReply.parse(
-    clear
-      ? await answer(CLEAR, [project], {}, io)
-      : await answer(SET, [project], { body: JSON.stringify({ places, until: until ?? null, why: why ?? null }) }, io),
+    await call.catch((error: unknown) => {
+      throw onHisWord(error, ['queue', 'places', ...argv])
+    }),
   )
   if (reply.notice) io.err(`${noticeLine({ kind: 'correction', message: reply.notice, fix: '' })}\n`)
   const word = reply.override

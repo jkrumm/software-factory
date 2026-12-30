@@ -1,3 +1,4 @@
+import { chatIssues } from './chat-issues.ts'
 import { chainOf, joinedChats, standing } from './joined-chats.ts'
 import type { Order } from '../../domains/threads/orders.ts'
 import { questionsOfIssues } from '../../read/questions.ts'
@@ -1131,6 +1132,13 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map(messageOf)
     },
 
+    async newestOfOwner(thread) {
+      return first(
+        await tx`
+          SELECT * FROM factory.thread_messages WHERE thread = ${thread} AND author = 'owner' ORDER BY n DESC LIMIT 1`,
+      )
+    },
+
     async newestAt(thread, at) {
       return first(
         await tx`
@@ -1380,6 +1388,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         ON CONFLICT ON CONSTRAINT thread_acts_once DO UPDATE SET wrong = EXCLUDED.wrong, told_at = NULL
         WHERE EXCLUDED.wrong IS NOT NULL AND EXCLUDED.wrong IS DISTINCT FROM held.wrong`
     },
+
+    chatIssues: (thread) => chatIssues(tx, thread),
 
     async acts(thread) {
       const all = tx`SELECT * FROM factory.thread_acts WHERE thread = ${thread}`

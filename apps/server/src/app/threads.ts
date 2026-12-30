@@ -274,6 +274,8 @@ export type ThreadError =
   | { kind: 'unknown_renewal'; id: number }
   /** a write of the agent's on a work repo */
   | { kind: 'work_repo'; repo: string }
+  /** a write the agent may make only on a message of his, which it did not name; `newest`: his last one here */
+  | { kind: 'needs_word'; detail: string; newest: number | null }
   /** a write of the agent's on an artifact that is no Report */
   | { kind: 'not_report'; artifact: string }
   /** another wrote the notes after the version the writer read */
@@ -302,6 +304,8 @@ export interface WriteRefs {
   plans?: readonly string[]
   /** the owner's message the write says it follows */
   message?: number | null
+  /** the write needs that message: `always`, or only for an Issue that is not the chat's own */
+  onWord?: 'always' | 'unless_own'
 }
 
 /** A message of the owner in the chat, as the write that follows it may quote it. */
@@ -1015,6 +1019,13 @@ export function threads(deps: ThreadsDeps) {
     return thread === null || offOf(thread) ? err({ kind: 'no_thread', thread: other }) : work(thread)
   }
 
+  /** Whether every Issue named is the chat's own (`chatIssues`). */
+  const ownsAll = async (store: ThreadStore, number: number, ids: readonly IssueId[] = []): Promise<boolean> => {
+    if (ids.length === 0) return false
+    const own = await store.chatIssues(number)
+    return ids.every((id) => own.has(id))
+  }
+
   /** Every repo a write concerns, or why it is refused whatever the repo. */
   const reposOfWrite = async (stores: Stores, refs: WriteRefs): Promise<Result<string[], ThreadError>> => {
     const { work, planning, checkpoints, collections } = stores
@@ -1447,6 +1458,18 @@ export function threads(deps: ThreadsDeps) {
                 at: message.storedAt,
               }
             : null
+        if (refs.onWord && !his && !(refs.onWord === 'unless_own' && (await ownsAll(store, number, refs.issues)))) {
+          const newest = (await store.newestOfOwner(number))?.n ?? null
+          const needed =
+            refs.onWord === 'always'
+              ? "a chat's agent sets a project's places only on a message of his"
+              : 'this chat neither filed the Issue nor holds its plan: it moves it only on a message of his'
+          const missing =
+            given === null
+              ? 'set FACTORY_MESSAGE to the number of the one that orders this'
+              : `message ${given} is none of his in this chat; set FACTORY_MESSAGE to the number of the one that orders this`
+          return err({ kind: 'needs_word', detail: `${needed}: ${missing}`, newest })
+        }
         return ok({ joins, his })
       })
     },

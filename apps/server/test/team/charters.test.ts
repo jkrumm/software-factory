@@ -116,7 +116,8 @@ describe('config/thread', () => {
 
   test('a planted command the row refuses fails it, with or without the program name', () => {
     for (const span of ['`factory queue prio`', '`queue prio`']) {
-      expect(threadProblemsOf(`${text}\n${span}\n`)).toEqual(['the policy row refuses "queue prio" to thread'])
+      // alone: the charter itself sits a few bytes under its cap
+      expect(threadProblemsOf(`${span}\n`)).toEqual(['the policy row refuses "queue prio" to thread'])
     }
     expect(threadProblemsOf(`${text}\n${'x'.repeat(THREAD_CHARTER_MAX)}\n`).join()).toContain('at most')
   })

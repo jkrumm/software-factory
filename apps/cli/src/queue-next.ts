@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util'
 import { ErrorBody, QueueNextList, QueueNextReply } from '@software-factory/contract'
 import { issueIdOf } from './body-schema.ts'
 import { EXIT, noticeLine, usage } from './exit.ts'
+import { onHisWord } from './fix.ts'
 import { type Io, type Operation, runOperation } from './operation.ts'
 import { type Format, render } from './output.ts'
 
@@ -99,8 +100,11 @@ export async function queueNextVerb(argv: readonly string[], io: Io): Promise<nu
   const issue = issueIdOf(given)
   if (undo && why !== undefined) throw usage('--undo takes no --why', USAGE)
   if (!undo && why === undefined) throw usage('queue next: --why says why it goes first', USAGE)
+  const call = undo ? answer(UNDO, [issue], {}, io) : answer(ADD, [], { body: JSON.stringify({ issue, why }) }, io)
   const reply = QueueNextReply.parse(
-    undo ? await answer(UNDO, [issue], {}, io) : await answer(ADD, [], { body: JSON.stringify({ issue, why }) }, io),
+    await call.catch((error: unknown) => {
+      throw onHisWord(error, ['queue', 'next', ...argv])
+    }),
   )
   const word = undo
     ? reply.stored

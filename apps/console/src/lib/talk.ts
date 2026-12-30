@@ -172,6 +172,10 @@ const ACT_WORDS: Record<string, string> = {
   'artifact.revise': 'Revised',
   'queue.pause': 'Paused the queue of',
   'queue.run': 'Started again the queue of',
+  'queue.next-add': 'Put first',
+  'queue.next-undo': 'No longer first:',
+  'queue.places-set': 'Set the places of',
+  'queue.places-clear': 'Gave back its own places to',
 }
 
 export interface ActLine {
@@ -185,7 +189,7 @@ export interface ActLine {
 export function actLine({ act, target, title, state }: ThreadActView): ActLine {
   const words = ACT_WORDS[act] ?? act.replace('.', ' ')
   const issue = /^(?:issue_)?(\d+)$/.exec(target)?.[1]
-  if (act.startsWith('issue.') && issue !== undefined)
+  if ((act.startsWith('issue.') || act.startsWith('queue.next')) && issue !== undefined)
     return { words, name: title ?? `#${issue}`, link: { to: 'issue', number: issue }, state }
   if ((act === 'artifact.new' || act === 'artifact.revise') && target.startsWith('artifact_'))
     return { words, name: title ?? target, link: { to: 'document', id: target }, state }

@@ -129,6 +129,15 @@ export function refused(error: ThreadError | PortError): Response {
       return failure(404, `no message ${error.n}`, 'not_found')
     case 'unknown_renewal':
       return failure(404, `no change of agent ${error.id} in this chat`, 'not_found')
+    case 'needs_word':
+      return Response.json(
+        ErrorBody.parse({
+          error: error.detail,
+          code: 'forbidden',
+          ...(error.newest === null ? {} : { details: { hisMessage: error.newest } }),
+        }),
+        { status: 403 },
+      )
     case 'work_repo':
       return failure(
         403,

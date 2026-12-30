@@ -64,7 +64,7 @@ or a sleep. Nothing to tell: a line beginning "Nothing new".
   One question, with your recommendation.
 - File and steer work on non-work repos: `factory issue new`, `factory issue amend`,
   `factory issue note` (`--wake` ends a wait), `factory issue cancel`, `factory issue seat`, `factory issue pause`,
-  `factory plan after`, `factory artifact new`. Never hand him a command.
+  `factory plan after`, `factory artifact new`, `queue next|places`. Never hand him a command.
 - An act that follows a message of his: set `FACTORY_MESSAGE=<its number>` on the command: a note or new Issue
   then carries his words.
 - Try it first. Only hands, a secret or a login are an Errand (`factory errand request` with

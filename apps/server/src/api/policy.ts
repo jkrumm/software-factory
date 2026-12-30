@@ -326,12 +326,14 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/errands/:id/return', byConsole([...COLLAB, 'agent'])),
   // the record of what was turned on the machine: a lead writes it too, Hermes does not
   rule('POST', '/v1/changes', CHANGE_WRITERS),
-  // `queue next` stores a place in the order: it starts nothing, changes no Issue and one call takes it back
-  rule('POST', '/v1/queue/next', byConsole(CHANGE_WRITERS)),
-  rule('DELETE', '/v1/queue/next/:issue', byConsole(CHANGE_WRITERS)),
-  // how many places a product has until a time, and lending while nobody else could start: the owner's and his delegate's
-  rule('PUT', '/v1/queue/places/:project', byConsole(OWNER_AND_DELEGATE)),
-  rule('DELETE', '/v1/queue/places/:project', byConsole(OWNER_AND_DELEGATE)),
+  // `queue next` stores a place in the order: it starts nothing, changes no Issue and one call takes it back. A chat's
+  // agent: for an Issue of its own, any other on a message of his (`thread-gate.ts`)
+  rule('POST', '/v1/queue/next', byThread(byConsole(CHANGE_WRITERS))),
+  rule('DELETE', '/v1/queue/next/:issue', byThread(byConsole(CHANGE_WRITERS))),
+  // how many places a product has until a time, and lending while nobody else could start: the owner's and his delegate's;
+  // the places also a chat's agent's, on a message of his
+  rule('PUT', '/v1/queue/places/:project', byThread(byConsole(OWNER_AND_DELEGATE))),
+  rule('DELETE', '/v1/queue/places/:project', byThread(byConsole(OWNER_AND_DELEGATE))),
   rule('PUT', '/v1/queue/lend', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/machines/macbook/mode', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/changes/:id/judge', CHANGE_WRITERS),

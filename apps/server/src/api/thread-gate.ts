@@ -1,4 +1,4 @@
-import { ErrorBody } from '@software-factory/contract'
+import { ErrorBody, QUEUE_REASON_MAX } from '@software-factory/contract'
 import type { Admitted, Threads, WriteRefs } from '../app/threads.ts'
 import { type ArtifactId, type CollectionId } from '../domains/checkpoints/artifact.ts'
 import { agentRepoOf } from '../kernel/events.ts'
@@ -65,6 +65,10 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'POST /planning/pass': () => ({}),
   'POST /merge-windows': (_, body) => ({ repos: words(body.project) }),
   'PUT /queue': (_, body) => ({ repos: words(body.project) }),
+  'POST /v1/queue/next': (_, body) => ({ issues: issues(body.issue), onWord: 'unless_own' }),
+  'DELETE /v1/queue/next/:issue': (id) => ({ issues: issues(id), onWord: 'unless_own' }),
+  'PUT /v1/queue/places/:project': (project) => ({ repos: words(project), onWord: 'always' }),
+  'DELETE /v1/queue/places/:project': (project) => ({ repos: words(project), onWord: 'always' }),
   'POST /v1/plans/rank': (_, body) => ({ plans: words(body.plan, body.above, body.below) }),
   'POST /v1/plans/pause': (_, body) => ({ plans: words(body.plan) }),
   'POST /v1/plans/resume': (_, body) => ({ plans: words(body.plan) }),
@@ -103,6 +107,15 @@ export const threadCallOf = (request: Request): ThreadCall | null => calls.get(r
 const forbidden = (error: string): Response =>
   Response.json(ErrorBody.parse({ error, code: 'forbidden' }), { status: 403 })
 
+/**
+ * The reason a chat's write stores: its number and, on a message of the owner, that number and his words, never the
+ * agent's (`PUT /queue` does the same).
+ */
+export function chatWhy(call: ThreadCall, own: string | null): string {
+  const said = call.his ? `, message ${call.his.n}: ${call.his.text}` : own ? `: ${own}` : ''
+  return `chat ${call.thread}${said}`.replace(/\s+/g, ' ').slice(0, QUEUE_REASON_MAX)
+}
+
 /** Lets a write of the chat's agent through, or answers why not. */
 export async function admitWrite(
   threads: Pick<Threads, 'admit'> | undefined,
@@ -119,8 +132,11 @@ export async function admitWrite(
   const refsOf = WRITES[`${request.method} ${route}`]
   if (!refsOf) return forbidden(`the agent of a chat has no ${request.method} ${route}`)
   const done = await threads.admit(thread, {
-    // a route names its target `:id`, the session note `:session`
-    ...refsOf(fields(params).id ?? fields(params).session, fields(body)),
+    // a route names its target `:id`, the session note `:session`, the queue `:issue` or `:project`
+    ...refsOf(
+      fields(params).id ?? fields(params).session ?? fields(params).issue ?? fields(params).project,
+      fields(body),
+    ),
     message: callerFilerOf(request)?.message ?? null,
   })
   if (!done.ok) return refused(done.error)
