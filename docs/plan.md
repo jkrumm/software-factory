@@ -456,7 +456,7 @@ reads the file offline (no server, no token) and prints every problem with its l
 (`docs/plan.yaml:12:5: ...`), exit 2 when there is one; `-` reads stdin, `--format json` prints the problems as data, and `--home <plan.yaml>` lets a fragment (a file of rows with no other plan around it) name the keys of the plan it joins in its `after`, without holding those rows. It
 applies the same schema the server does. Where the checkout has a `scripts/public-scan.ts` (a public repo's scan for host
 names, home paths and the like), a check of a file or folder also runs it over every plan file, tracked or not, and prints its lines
-on stderr as `public scan: <file>:<line>: ...`. Fix them before the push: a plan commit may reach the default branch with
+on stderr as `public scan: <file>:<line>: ...` (with `--format json` they are the `notices` of the answer, and stderr stays empty). Fix them before the push: a plan commit may reach the default branch with
 no CI run before it. They never change the exit code.
 
 The check also warns about a lane the repo's `project.yaml` does not declare, a seat above the lead row with no why,

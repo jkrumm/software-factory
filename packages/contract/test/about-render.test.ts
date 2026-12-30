@@ -34,6 +34,7 @@ const sibling = (id: string, over: Partial<AboutEntry> = {}): AboutEntry => ({
   repo: `https://github.com/owner/${id}`,
   licence: null,
   release: null,
+  releaseWhy: null,
   ...over,
 })
 

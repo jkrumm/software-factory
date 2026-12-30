@@ -13,6 +13,7 @@ import {
 } from '@software-factory/contract'
 import { parse as parseYaml } from 'yaml'
 import { EXIT, usage } from './exit.ts'
+import { sayInPassing } from './held.ts'
 import type { Io } from './operation.ts'
 import { capPlain, type Format, render } from './output.ts'
 
@@ -126,9 +127,10 @@ async function withFigures(entries: AboutEntry[], io: Io, fetcher: Fetcher): Pro
       ...entry,
       figures: await Promise.all(
         entry.figures.map(async (figure) => {
+          // a JSON answer carries the reason as `why`, so its stderr line is dropped on success
           const failed = (why: string) => {
-            io.err(`about: ${entry.id}: figure "${figure.label}": ${why}\n`)
-            return { ...figure, value: null, text: null }
+            sayInPassing(io, `about: ${entry.id}: figure "${figure.label}": ${why}\n`)
+            return { ...figure, value: null, text: null, why }
           }
           try {
             const response = await answerOf(figure.url)
@@ -155,9 +157,10 @@ async function withReleases(entries: AboutEntry[], io: Io, fetcher: Fetcher): Pr
     entries.map(async (entry) => {
       const name = entry.packages.find((pkg) => pkg.registry === 'npm')?.name
       if (entry.release !== null || name === undefined) return entry
+      // a JSON answer carries the reason as `releaseWhy`, so its stderr line is dropped on success
       const failed = (why: string) => {
-        io.err(`about: ${entry.id}: release of "${name}": ${why}\n`)
-        return entry
+        sayInPassing(io, `about: ${entry.id}: release of "${name}": ${why}\n`)
+        return { ...entry, releaseWhy: why }
       }
       const url = `https://registry.npmjs.org/${name}/latest`
       try {

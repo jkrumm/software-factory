@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { aboutVerb } from '../src/about.ts'
+import { HeldLines } from '../src/held.ts'
 import { run } from '../src/run.ts'
 
 let dir: string
@@ -43,6 +44,18 @@ async function repo(root: string, name: string, extra: string, files: Record<str
 }
 
 const GIT = (url: string) => `[remote "origin"]\n\turl = ${url}\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n`
+
+/** A call that asks for JSON, as `run` makes it: its held stderr lines end with the code, so a success drops those no notice carries. */
+async function asJson(
+  handle: Parameters<typeof aboutVerb>[1],
+  argv: string[],
+  fetcher: Parameters<typeof aboutVerb>[2],
+) {
+  const held = new HeldLines((text) => handle.err(text))
+  const code = await aboutVerb(argv, { ...handle, held }, fetcher)
+  held.end(code)
+  return code
+}
 
 function io(root: string) {
   const result = { out: '', err: '' }
@@ -148,7 +161,7 @@ describe('factory about list', () => {
     expect(full.trim().split('\n')).toHaveLength(200)
   })
 
-  test('--figures reads each number; a failure is null and a line on stderr', async () => {
+  test('--figures reads each number; a failure is null with its why, and a JSON answer says nothing on stderr', async () => {
     const root = join(dir, 'figures')
     const figure = (label: string, url: string) =>
       [`  figures:`, `    - { label: ${label}, url: ${url}, path: data.0.count, floor: 1000 }`].join('\n')
@@ -159,11 +172,15 @@ describe('factory about list', () => {
       url.endsWith('/ok')
         ? { ok: true, status: 200, json: async () => ({ data: [{ count: 20_431 }] }) }
         : { ok: false, status: 503, json: async () => ({}) }
-    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    expect(await asJson(handle, ['list', '--figures', '--format', 'json'], fetcher)).toBe(0)
     const list = JSON.parse(result.out) as { id: string; figures: { value: number | null; text: string | null }[] }[]
     expect(list.find((e) => e.id === 'good')?.figures[0]).toMatchObject({ value: 20_000, text: '20k' })
-    expect(list.find((e) => e.id === 'bad')?.figures[0]).toMatchObject({ value: null, text: null })
-    expect(result.err).toContain('about: bad: figure "users"')
+    expect(list.find((e) => e.id === 'bad')?.figures[0]).toMatchObject({
+      value: null,
+      text: null,
+      why: 'https://example.com/down answered 503',
+    })
+    expect(result.err).toBe('')
   })
 
   test('--figures tries a url once more when the fetch throws; the second answer is the number, with no stderr line', async () => {
@@ -178,7 +195,7 @@ describe('factory about list', () => {
       if (calls.length === 1) throw new Error('The operation timed out.')
       return { ok: true, status: 200, json: async () => ({ data: [{ count: 20_431 }] }) }
     }
-    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    expect(await asJson(handle, ['list', '--figures', '--format', 'json'], fetcher)).toBe(0)
     const list = JSON.parse(result.out) as { id: string; figures: { value: number | null }[] }[]
     expect(list.find((e) => e.id === 'cold')?.figures[0]).toMatchObject({ value: 20_000 })
     expect(calls).toHaveLength(2)
@@ -206,14 +223,14 @@ describe('factory about list', () => {
         return { data: [{ count: 20_431 }] }
       },
     })
-    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    expect(await asJson(handle, ['list', '--figures', '--format', 'json'], fetcher)).toBe(0)
     const list = JSON.parse(result.out) as { id: string; figures: { value: number | null }[] }[]
     expect(list.find((e) => e.id === 'stall')?.figures[0]).toMatchObject({ value: 20_000 })
     expect(reads).toBe(2)
     expect(result.err).toBe('')
   })
 
-  test('--figures gives null and one stderr line for a figure whose url throws twice', async () => {
+  test('--figures gives null with its why, and no stderr line in a JSON answer, for a figure whose url throws twice', async () => {
     const root = join(dir, 'figure-gone')
     const figure = (label: string, url: string) =>
       [`  figures:`, `    - { label: ${label}, url: ${url}, path: data.0.count, floor: 1000 }`].join('\n')
@@ -224,16 +241,29 @@ describe('factory about list', () => {
       calls.push(url)
       throw new Error('The operation timed out.')
     }
-    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    expect(await asJson(handle, ['list', '--figures', '--format', 'json'], fetcher)).toBe(0)
     const list = JSON.parse(result.out) as { id: string; figures: { value: number | null; text: string | null }[] }[]
-    expect(list.find((e) => e.id === 'gone')?.figures[0]).toMatchObject({ value: null, text: null })
+    expect(list.find((e) => e.id === 'gone')?.figures[0]).toMatchObject({
+      value: null,
+      text: null,
+      why: 'The operation timed out.',
+    })
     expect(calls).toHaveLength(2)
-    expect(result.err.split('\n').filter((line) => line !== '')).toEqual([
-      'about: gone: figure "users": The operation timed out.',
-    ])
+    expect(result.err).toBe('')
   })
 
-  test('--figures fills a null release from npm; a .changes/ release is not fetched, a 404 is null with a line', async () => {
+  test('--figures in plain output still says each failed figure on stderr', async () => {
+    const root = join(dir, 'figure-plain')
+    const figure = (label: string, url: string) =>
+      [`  figures:`, `    - { label: ${label}, url: ${url}, path: data.0.count, floor: 1000 }`].join('\n')
+    await repo(root, 'plain', about('Plain', [figure('users', 'https://example.com/plain')]))
+    const { io: handle, result } = io(root)
+    const fetcher = async () => ({ ok: false, status: 503, json: async () => ({}) })
+    expect(await aboutVerb(['list', '--figures'], handle, fetcher)).toBe(0)
+    expect(result.err).toBe('about: plain: figure "users": https://example.com/plain answered 503\n')
+  })
+
+  test('--figures fills a null release from npm; a .changes/ release is not fetched, a 404 is null with its releaseWhy', async () => {
     const root = join(dir, 'release')
     const npm = (name: string) => ['  packages:', `    - { registry: npm, name: '${name}' }`]
     await repo(root, 'lib', about('Lib', npm('@scope/lib')))
@@ -248,9 +278,13 @@ describe('factory about list', () => {
     }
     const releases = async (argv: string[]) => {
       const { io: handle, result } = io(root)
-      expect(await aboutVerb(['list', '--format', 'json', ...argv], handle, fetcher)).toBe(0)
-      const list = JSON.parse(result.out) as { id: string; release: string | null }[]
-      return { release: Object.fromEntries(list.map((e) => [e.id, e.release])), err: result.err }
+      expect(await asJson(handle, ['list', '--format', 'json', ...argv], fetcher)).toBe(0)
+      const list = JSON.parse(result.out) as { id: string; release: string | null; releaseWhy: string | null }[]
+      return {
+        release: Object.fromEntries(list.map((e) => [e.id, e.release])),
+        why: Object.fromEntries(list.map((e) => [e.id, e.releaseWhy])),
+        err: result.err,
+      }
     }
     expect((await releases([])).release).toEqual({ lib: null, own: '2.0.0', none: null })
     expect(calls).toEqual([])
@@ -260,7 +294,12 @@ describe('factory about list', () => {
       'https://registry.npmjs.org/@scope/lib/latest',
       'https://registry.npmjs.org/none/latest',
     ])
-    expect(figures.err).toBe('about: none: release of "none": https://registry.npmjs.org/none/latest answered 404\n')
+    expect(figures.why).toEqual({
+      lib: null,
+      own: null,
+      none: 'https://registry.npmjs.org/none/latest answered 404',
+    })
+    expect(figures.err).toBe('')
   })
 
   test('--figures fetches a url shared by two figures once and both read its number', async () => {
@@ -282,7 +321,7 @@ describe('factory about list', () => {
       calls.push(url)
       return { ok: true, status: 200, json: async () => ({ data: [{ count: 20_431 }] }) }
     }
-    expect(await aboutVerb(['list', '--figures', '--format', 'json'], handle, fetcher)).toBe(0)
+    expect(await asJson(handle, ['list', '--figures', '--format', 'json'], fetcher)).toBe(0)
     const list = JSON.parse(result.out) as { id: string; figures: { value: number | null }[] }[]
     const shared = list.find((e) => e.id === 'shared')
     expect(shared?.figures.map((f) => f.value)).toEqual([20_000, 20_000])
@@ -378,6 +417,6 @@ describe('factory about schema', () => {
   test('prints the JSON Schema of the list', async () => {
     const { code, out } = await cli(dir, ['about', 'schema'])
     expect(code).toBe(0)
-    expect(Object.keys(JSON.parse(out).items.properties)).toHaveLength(18)
+    expect(Object.keys(JSON.parse(out).items.properties)).toHaveLength(19)
   })
 })

@@ -166,6 +166,13 @@
                 "string",
                 "null"
               ]
+            },
+            "why": {
+              "description": "why the number is null when its fetch failed; null when it was not fetched or read",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -174,7 +181,8 @@
             "path",
             "floor",
             "value",
-            "text"
+            "text",
+            "why"
           ],
           "additionalProperties": false
         },
@@ -210,6 +218,13 @@
           "string",
           "null"
         ]
+      },
+      "releaseWhy": {
+        "description": "why the release is null when its npm lookup failed; null when no lookup was made",
+        "type": [
+          "string",
+          "null"
+        ]
       }
     },
     "required": [
@@ -230,7 +245,8 @@
       "figures",
       "repo",
       "licence",
-      "release"
+      "release",
+      "releaseWhy"
     ],
     "additionalProperties": false
   }

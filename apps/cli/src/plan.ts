@@ -15,6 +15,7 @@ import { OPERATIONS } from './generated/operations.ts'
 import planDoc from '../../../docs/plan.md' with { type: 'text' }
 import { publicScanOf } from './plan-public-scan.ts'
 import { repoNameOfCheckout } from './checkout.ts'
+import { sayNotice } from './held.ts'
 import { EXIT, usage } from './exit.ts'
 import { type Format, render } from './output.ts'
 import { type Io, runOperation } from './operation.ts'
@@ -309,22 +310,17 @@ async function checkFolderVerb(input: {
     ...aimed.map(({ file, message }) => `${file}: warning: ${message}`),
     ...opus.map(({ message }) => message),
   ]
-  io.out(
-    render(
-      format,
-      {
-        ok,
-        file: arg,
-        rows: folder.rows,
-        done: folder.done,
-        errors: problems,
-        warnings,
-        seats: plans.flatMap(({ report }) => report.seats),
-        plans: plans.map(({ plan, report }) => ({ plan, summary: report.summary, seats: report.seats })),
-      },
-      lines.join('\n'),
-    ),
-  )
+  const answer = {
+    ok,
+    file: arg,
+    rows: folder.rows,
+    done: folder.done,
+    errors: problems,
+    warnings,
+    seats: plans.flatMap(({ report }) => report.seats),
+    plans: plans.map(({ plan, report }) => ({ plan, summary: report.summary, seats: report.seats })),
+  }
+  io.out(render(format, io.held ? io.held.into(answer) : answer, lines.join('\n')))
   if (!ok) throw usage(`${arg}: ${problems.length} problem(s)`)
   return EXIT.ok
 }
@@ -499,7 +495,7 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
   if (target !== null && parsed.values.home !== undefined)
     throw usage('--home takes a plan file, not a folder', 'factory plan check <fragment.yaml> --home <plan.yaml>')
   // warnings only: they never change the exit code
-  if (file !== '-') for (const line of await publicScanOf(path)) io.err(`public scan: ${line}\n`)
+  if (file !== '-') for (const line of await publicScanOf(path)) sayNotice(io, `public scan: ${line}\n`)
   if (target !== null) return await checkFolderVerb({ arg: file, target, base, format, io })
   const { text, label } = await readPlan(file, path, io)
   const home = await homeKeysOf(parsed.values.home, base, io)
@@ -523,21 +519,16 @@ async function checkVerb(argv: readonly string[], io: Io): Promise<number> {
     message,
     ...(hint ? { hint } : {}),
   }))
-  io.out(
-    render(
-      format,
-      {
-        ok,
-        file: label,
-        rows,
-        errors,
-        warnings,
-        seats: report?.seats ?? [],
-        ...(report ? { summary: report.summary } : {}),
-      },
-      lines.join('\n'),
-    ),
-  )
+  const answer = {
+    ok,
+    file: label,
+    rows,
+    errors,
+    warnings,
+    seats: report?.seats ?? [],
+    ...(report ? { summary: report.summary } : {}),
+  }
+  io.out(render(format, io.held ? io.held.into(answer) : answer, lines.join('\n')))
   if (!ok) throw usage(`${label}: ${problems.length} problem(s)`)
   return EXIT.ok
 }

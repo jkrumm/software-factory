@@ -59,27 +59,46 @@ const linesOf = (out: string, path: string) =>
     .filter((l) => l.startsWith(`${path}:`))
     .map((l) => Number(l.slice(path.length + 1).split(':')[0]))
 
+/** A checkout whose one plan file holds a home path: the public scan's warning is the only thing wrong with it. */
+async function publicRepo(name: string): Promise<{ repo: string; home: string }> {
+  const repo = join(dir, name)
+  await mkdir(join(repo, '.git'), { recursive: true })
+  await mkdir(join(repo, 'scripts'), { recursive: true })
+  await mkdir(join(repo, 'docs', 'plan', 'demo'), { recursive: true })
+  // a copy: a symlinked script would take this repository for its root
+  await writeFile(
+    join(repo, 'scripts', 'public-scan.ts'),
+    await Bun.file(join(ROOT, 'scripts', 'public-scan.ts')).text(),
+  )
+  await writeFile(join(repo, 'docs', 'plan.yaml'), 'version: 1\nrows: []\n')
+  // joined here so this file holds no home path of its own
+  const home = ['', 'home', 'jdoe'].join('/')
+  await writeFile(join(repo, 'docs', 'plan', 'demo', 'a.yaml'), `title: A at ${home}\n`)
+  return { repo, home }
+}
+
 describe('factory plan check', () => {
   test('a checkout with scripts/public-scan.ts prints its lines for every plan file, and exits as before', async () => {
-    const repo = join(dir, 'public-repo')
-    await mkdir(join(repo, '.git'), { recursive: true })
-    await mkdir(join(repo, 'scripts'), { recursive: true })
-    await mkdir(join(repo, 'docs', 'plan', 'demo'), { recursive: true })
-    // a copy: a symlinked script would take this repository for its root
-    await writeFile(
-      join(repo, 'scripts', 'public-scan.ts'),
-      await Bun.file(join(ROOT, 'scripts', 'public-scan.ts')).text(),
-    )
-    await writeFile(join(repo, 'docs', 'plan.yaml'), 'version: 1\nrows: []\n')
-    // joined here so this file holds no home path of its own
-    const home = ['', 'home', 'jdoe'].join('/')
-    await writeFile(join(repo, 'docs', 'plan', 'demo', 'a.yaml'), `title: A at ${home}\n`)
+    const { repo, home } = await publicRepo('public-repo')
 
     const result = await cli(['plan', 'check', 'docs/plan.yaml'], {}, repo)
 
     expect(result.err).toContain(`public scan: docs/plan/demo/a.yaml:1: home-path "${home}"`)
     expect(result.out).toContain('ok: docs/plan.yaml, 0 rows')
     expect(result.code).toBe(0)
+  })
+
+  test('plan check --format json: the public scan warning is a notice of the answer, and stderr is empty', async () => {
+    const { repo, home } = await publicRepo('public-json')
+
+    const result = await cli(['plan', 'check', 'docs/plan.yaml', '--format', 'json'], {}, repo)
+
+    expect(result.err).toBe('')
+    expect(result.code).toBe(0)
+    expect(JSON.parse(result.out)).toMatchObject({
+      ok: true,
+      notices: [{ message: expect.stringContaining(`public scan: docs/plan/demo/a.yaml:1: home-path "${home}"`) }],
+    })
   })
 
   test('a plan whose done rows are all pruned is valid: rows: [] checks ok, 0 rows', async () => {
