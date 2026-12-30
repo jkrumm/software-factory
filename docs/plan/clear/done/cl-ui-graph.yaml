@@ -1,5 +1,8 @@
 title: "A drawing of what waits for what, readable from 5 to 100 steps"
 repo: "basalt-ui"
+issue: 12670
+outcome: done
+closed: 2026-12-29T06:07:26.899Z
 facts:
   why: |-
     The Console draws its chains and plans with two graphs of its own; names are cut and lines cross.

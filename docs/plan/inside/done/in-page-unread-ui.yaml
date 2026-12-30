@@ -3,6 +3,9 @@ name: "Unreadable frames are read once a minute"
 kind: bug
 repo: basalt-ui
 prio: 5
+issue: 13106
+outcome: done
+closed: 2026-12-30T07:18:56.949Z
 facts:
   why: |-
     bindInvalidation answers every frame that does not parse, and every frame `map` throws on, with a refetch of all pushed queries. When a server adds a frame type, each open tab on an older bundle refetches everything at every such frame. In one app two tabs made about two thirds of a day's requests that way.

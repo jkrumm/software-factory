@@ -1,5 +1,8 @@
 title: "An app can choose bright surfaces, so frame, page and well stand apart"
 repo: "basalt-ui"
+issue: 12652
+outcome: done
+closed: 2026-12-29T01:53:02.666Z
 facts:
   why: |-
     In the Console frame, page and card differ by 1.03 to 1.06 in contrast, so nothing separates and lines and boxes were added to help. An app cannot change a surface token itself.

@@ -1,5 +1,8 @@
 title: "The writing box rests on one line and has places for product and model"
 repo: "basalt-ui"
+issue: 12647
+outcome: done
+closed: 2026-12-29T01:50:22.968Z
 facts:
   why: |-
     The box is always two rows high and has one model slot, so the Console cannot show 'For' and the effort, nor a line saying what the chat waits for.

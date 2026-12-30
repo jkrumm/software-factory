@@ -1,5 +1,8 @@
 title: "A belt of stations with one mark per agent, and a meter on one line"
 repo: "basalt-ui"
+issue: 12646
+outcome: done
+closed: 2026-12-29T06:41:58.009Z
 facts:
   why: |-
     The Overview's eight station cards with 40 separate buttons are the heaviest thing on the page. No part shows a way of stations with counts and who stands where.

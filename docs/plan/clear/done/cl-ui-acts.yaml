@@ -1,5 +1,8 @@
 title: "An act that cannot be done now stays and says why"
 repo: "basalt-ui"
+issue: 12644
+outcome: done
+closed: 2026-12-29T04:45:27.853Z
 facts:
   why: |-
     Action.enabled is yes or no, so an act vanishes or is grey without a reason.

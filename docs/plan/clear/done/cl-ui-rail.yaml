@@ -1,5 +1,8 @@
 title: "The rail can list things: a sign with a number, two lines, a menu"
 repo: "basalt-ui"
+issue: 12649
+outcome: done
+closed: 2026-12-29T04:44:39.329Z
 facts:
   why: |-
     The Console draws its chat list and its factory card as custom blocks, so spacing, icons, keys and the narrow rail differ from the rest of the rail.

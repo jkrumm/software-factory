@@ -1,6 +1,9 @@
 title: "A table's name column takes the free width instead of cutting titles at 40 characters"
 repo: "basalt-ui"
 kind: "bug"
+issue: 12628
+outcome: done
+closed: 2026-12-29T01:04:48.926Z
 facts:
   why: |-
     In the Console's Work table titles are cut at 344 px while 666 px stand empty at the right.

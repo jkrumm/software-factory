@@ -1,5 +1,8 @@
 title: "A question card: who asks, one matter, answers with one proposed"
 repo: "basalt-ui"
+issue: 12645
+outcome: done
+closed: 2026-12-29T08:04:49.951Z
 facts:
   why: |-
     ApprovalCard knows approve and deny only. The Console built its own ask-card and draws questions in three forms.

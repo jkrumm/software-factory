@@ -1,5 +1,8 @@
 title: "Toast in the middle, chips that filter, live sign with acts"
 repo: "basalt-ui"
+issue: 12651
+outcome: done
+closed: 2026-12-29T02:43:27.546Z
 facts:
   why: |-
     Three small gaps the Console works around.

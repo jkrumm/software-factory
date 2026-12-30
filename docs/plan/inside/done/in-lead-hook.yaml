@@ -2,6 +2,9 @@ title: "The design hook no longer refuses an edit, it only names the skill"
 repo: basalt-ui
 kind: bug
 prio: 8
+issue: 13074
+outcome: done
+closed: 2026-12-30T08:02:28.580Z
 facts:
   why: |-
     The hook refuses a session's first edit of a screen file so the design skill is read first. 16 of 21 such refusals hit an agent that had loaded the skill already. Each costs a repeated edit and a turn.

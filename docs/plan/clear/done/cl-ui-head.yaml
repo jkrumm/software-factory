@@ -1,5 +1,8 @@
 title: "One page head and one section head with room between them"
 repo: "basalt-ui"
+issue: 12648
+outcome: done
+closed: 2026-12-29T04:44:27.318Z
 facts:
   why: |-
     Rooms set their own headline (18, 20, 24 and 30 px in use) and their own gaps, because the parts have fixed ones.

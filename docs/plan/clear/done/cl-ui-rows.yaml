@@ -1,5 +1,8 @@
 title: "One flat row in three heights, for lists, faults and loading"
 repo: "basalt-ui"
+issue: 12650
+outcome: done
+closed: 2026-12-29T04:43:08.500Z
 facts:
   why: |-
     The Console has 52 divided lists, 9 tables and 39 row functions of its own in a dozen heights, because RowList always draws a card, wants a title and has rows of 40 or 48.

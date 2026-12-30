@@ -1,5 +1,8 @@
 title: "Bars stand on a time axis and every mark says its value under the pointer"
 repo: "basalt-ui"
+issue: 12653
+outcome: done
+closed: 2026-12-29T15:58:23.635Z
 facts:
   why: |-
     Bars need a band axis, so the Console draws its clock with a series of its own, and a part of an hour looks like a whole one. The pointer shows one box beside the plot instead of values on the marks.

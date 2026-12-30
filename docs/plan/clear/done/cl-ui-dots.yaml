@@ -1,5 +1,8 @@
 title: "Every single value as a dot with its middle, and bars that grow both ways"
 repo: "basalt-ui"
+issue: 12669
+outcome: done
+closed: 2026-12-29T06:07:28.682Z
 facts:
   why: |-
     Medians hide the spread; the Console wants every change visible and a stack that says who can see it.

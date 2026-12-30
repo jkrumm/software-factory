@@ -1,6 +1,9 @@
 title: "A version bump is called basalt-ui 3.70.0, not spelled out in words"
 repo: "basalt-ui"
 kind: "bug"
+issue: 12622
+outcome: done
+closed: 2026-12-28T23:30:32.169Z
 facts:
   why: |-
     'Bump basalt-ui to 3.69.0 (three point six nine point zero)' stands on 11 of 39 queued changes, 9 of the 59 ships a person can see and 3 of the 5 things he is offered to look at. The version was spelled out because the factory's fingerprint of a title once dropped digits. Since 21 December 2026 it keeps versions (software-factory apps/server/src/domains/intake/rules.ts near line 164), so the workaround has no cause any more.

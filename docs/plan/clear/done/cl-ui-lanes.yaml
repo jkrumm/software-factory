@@ -1,6 +1,9 @@
 title: "Lanes, small bars and marks share the clock's axis"
 repo: "basalt-ui"
-after: ["cl-ui-time"]
+after: [ "cl-ui-time" ]
+issue: 12884
+outcome: done
+closed: 2026-12-29T20:04:44.827Z
 facts:
   why: |-
     Products under the clock, lanes of limits and the marks of changes are padded by hand to stand under the same hours, and drift at other widths.
