@@ -7,6 +7,7 @@ supervises them, and one person decides only what a person must.** Signed by the
 
 The December model in one sentence: you decide before the work, the factory owns everything after a plan lands, code wakes
 and remembers, and a model judges from a packet in a fresh context. This page draws what is built. "You" is the owner.
+A landed plan has a holder: the chat or the session that landed it.
 
 ## One map
 
@@ -73,7 +74,8 @@ clock, and it has no persona. A charter in `team/` names its figure and the rule
 </picture>
 
 **A loop has one figure and one read that closes it.** A finder whose Issues are mostly dropped or leave the figure flat
-is muted. The production loop's second read is its next weekly answer, which judges a closed finding by its new
+is muted. The figure is the sum over all cases, never the case a loop picked: a loop can improve each of its samples while
+the whole gets worse. The production loop's second read is its next weekly answer, which judges a closed finding by its new
 figure (`docs/loops.md`).
 
 ## Your part
@@ -124,7 +126,8 @@ A principle that decides no real case is cut. Each case below is one the factory
 1. Show what needs the owner, and nothing else, until asked.
 2. Show what runs, what comes next and what shipped, globally and per project, with the dependency chain.
 3. Take work in natural language and do the project management itself: triage, merge, amend, order, chain.
-4. Mean it when it says shipped: deployed and verified in production.
+4. Mean it when it says shipped: deployed and verified in production. That proves the change runs; whether it is right shows
+   in a second look at the page or the figure.
 5. Find its own friction, fix it, and prove the fix worked.
 
 ## Not this
@@ -136,7 +139,7 @@ rollback machinery (a bad change gets a new change), or personal analytics (Argo
 
 | Surface | Job |
 |-|-|
-| Console (this repo) | Factory (the Overview: what holds it back, what shipped, what is at work), Documents, Yours, Work, Pulse and Figures (subscriptions, machines, projects, targets, agents, team), and the Issue, project and artifact pages. A PWA on the tailnet |
+| Console (this repo) | Factory (the Overview: what holds it back, what shipped, what is at work), Documents, Yours, Work, Pulse and Figures (subscriptions, machines, projects, targets, agents, team), and the Issue, project and artifact pages. **Chats:** he says what should happen, and the chat's agent plans it, lands the rows, watches them and reports. A PWA on the tailnet |
 | Herdr | Working in terminals, plus a glance that links to the Console |
 | Iris | A Hermes interface, and the factory on the owner's phone: the questions he answers (Decisions, reviews, owner gates) with their pictures, and the factory board as a pin |
 | Hermes | Conversation, and the owner's delegate: files signals, reads state and steers the factory on his word under its own token; a verdict, an Errand's approval and his read marks stay his |
