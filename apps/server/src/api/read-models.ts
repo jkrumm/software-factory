@@ -74,6 +74,8 @@ import {
   PlanListModel,
   PlanListQuery,
   PlanRoadmapModel,
+  PlanRoadmapServed,
+  type PlanRoadmapShort,
   PlanStatsModel,
   StaleWaitsModel,
   TeamModel,
@@ -195,6 +197,13 @@ import type { Caller } from './policy.ts'
  * `%2F` (GHSA-pxh4-839p-c8c8, encoded path routing), so the slashes are put back here, after the route is matched.
  */
 const projectParam = (value: string): string => value.replace(/%2F/gi, '/')
+
+const shortRoadmapOf = ({ entries, folded: { items: _items, ...folded }, ...model }: PlanRoadmapModel) =>
+  ({
+    ...model,
+    folded,
+    entries: entries.map(({ steps: _steps, ...entry }) => entry),
+  }) satisfies PlanRoadmapShort
 
 /** What the read models read from: the database, and the reasons the capacity use case gives queued Issues. */
 export interface ReadModelDeps {
@@ -1338,15 +1347,16 @@ export const readModelRoutes = (
         const model = await (query.plan === undefined
           ? (pollMode(request) === 'poll' ? roadmapPolled : readRoadmapModel)('all')
           : readPlanOfRoadmap(query.plan))
-        return model ? Response.json(model) : unavailable
+        if (!model) return unavailable
+        return Response.json(query.view === 'short' ? shortRoadmapOf(model) : model)
       },
       {
         query: PlanRoadmapQuery,
-        response: { 200: PlanRoadmapModel, ...errorResponses(422, 503) },
+        response: { 200: PlanRoadmapServed, ...errorResponses(422, 503) },
         detail: {
           operationId: 'read.plan-roadmap',
           summary:
-            'the roadmap by plan: each plan with an open row (a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. Work repos are never on it',
+            'the roadmap by plan: each plan with an open row (a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. view=short leaves out the steps of each entry and folded.items. Work repos are never on it',
         },
       },
     )

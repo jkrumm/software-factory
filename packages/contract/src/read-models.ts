@@ -3851,7 +3851,11 @@ export const PlanGraphQuery = z.object({
 })
 
 /** `GET /v1/plan-roadmap`: without `plan` the whole roadmap, with it that one plan, a finished one however old. */
-export const PlanRoadmapQuery = z.object({ plan: PlanGraphQuery.shape.plan.optional() })
+export const PlanRoadmapQuery = z.object({
+  plan: PlanGraphQuery.shape.plan.optional(),
+  /** absent: full */
+  view: z.enum(['full', 'short']).optional(),
+})
 
 export const PlanGraphNode = z.strictObject({
   /** an Issue's id, or `row:<project>:<key>` for a plan row not yet filed */

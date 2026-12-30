@@ -135,6 +135,8 @@ export interface OperationExtension {
   statusHints?: Readonly<Record<number, string>>
   /** body flags with a second name: `{ why: 'reason' }` takes `--why` as `--reason`; giving both with different values is a usage error */
   flagAliases?: Readonly<Record<string, string>>
+  /** query parameters the command sends when the caller typed none: the route's own default stays for every other caller */
+  queryDefaults?: Readonly<Record<string, string>>
   /** the plain rendering of a 2xx answer, instead of the generic `key<TAB>value` lines; empty prints nothing */
   plain?: (data: unknown, flags: Invocation['flags']) => string
   /** `--full` is taken without `--help` too: the plain rendering then says more */
@@ -436,7 +438,7 @@ async function request(op: Operation, invocation: Invocation, ioOf: Io) {
         : name === words
           ? invocation.args.slice(at).join(' ')
           : invocation.args[at]
-    const value = invocation.flags[name] ?? given
+    const value = invocation.flags[name] ?? given ?? extensionOf(op)?.queryDefaults?.[name]
     if (typeof value !== 'string') continue
     const bare = op.queryFlags.find((flag) => flag.name === name)
     const bound = op.queryBounds?.find((b) => b.name === name)

@@ -96,6 +96,7 @@ const NOT_A_CHANGE: Record<string, readonly string[]> = {
     'DecisionPlan.title',
     'PlanRoadmapEntry.title',
     'PlanRoadmapModel.folded.items.title',
+    'PlanRoadmapServed|1.entries.title',
     'NowHead.title',
     'PlacesModel.head.title',
     'SessionStory.helpers.title',

@@ -381,6 +381,19 @@ export const PlanRoadmapModel = z
   .meta({ id: 'PlanRoadmapModel' })
 export type PlanRoadmapModel = z.infer<typeof PlanRoadmapModel>
 
+/** `view=short`: the roadmap without each plan's steps and without the folded plans' rows, for a reader that draws no bar. */
+export const PlanRoadmapShort = PlanRoadmapModel.omit({ entries: true, folded: true })
+  .extend({
+    entries: z.array(PlanRoadmapEntry.omit({ steps: true })),
+    folded: PlanRoadmapModel.shape.folded.omit({ items: true }),
+  })
+  .meta({ id: 'PlanRoadmapShort' })
+export type PlanRoadmapShort = z.infer<typeof PlanRoadmapShort>
+
+/** What the route answers. The full model stands first: the short one first, zod would strip the steps of a full answer. */
+export const PlanRoadmapServed = z.union([PlanRoadmapModel, PlanRoadmapShort]).meta({ id: 'PlanRoadmapServed' })
+export type PlanRoadmapServed = z.infer<typeof PlanRoadmapServed>
+
 /**
  * The groups that have a line of their own, whose plans then stand nowhere else: not a later one, and one that is over
  * only for PLAN_ROADMAP_DAYS days after its date. The `now?.` is for an answer a page kept from before groups had a state.

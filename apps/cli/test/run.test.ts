@@ -98,6 +98,17 @@ describe('a positional query parameter', () => {
   })
 })
 
+test('read plan-roadmap asks for the short view unless --view names one', async () => {
+  answer = { status: 500, body: { error: 'unused' } }
+  for (const [argv, view] of [
+    [['read', 'plan-roadmap'], 'short'],
+    [['read', 'plan-roadmap', '--view', 'full'], 'full'],
+  ] as const) {
+    await cli([...argv], { FACTORY_TOKEN: 'x'.repeat(20) })
+    expect(new URL(seen?.url ?? '').searchParams.get('view')).toBe(view)
+  }
+})
+
 describe('hand-written verbs', () => {
   test("a chat refused for want of the owner's message gets the same command on it as its fix", async () => {
     const env = { FACTORY_TOKEN: 'x'.repeat(20) }
