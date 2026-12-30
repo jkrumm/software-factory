@@ -131,8 +131,16 @@ describe('a lead host checkout', () => {
     const local = commit(clone(8), 'work.txt', 'unpushed\n')
 
     const kept = await port.remove(attempt(8))
-    expect(kept).toEqual({ ok: true, value: { kept: 'its clone holds 1 commits the mini has not fetched' } })
+    expect(kept).toEqual({ ok: true, value: { kept: 'it holds 1 commits the mini has not fetched' } })
     expect(existsSync(clone(8))).toBe(true)
+
+    // pushed under another name, which the mini does not fetch: the out repo holds the only copy
+    sh(clone(8), 'git', 'push', '-q', 'origin', 'HEAD:refs/heads/side')
+    expect(await port.remove(attempt(8))).toMatchObject({ ok: true, value: { kept: expect.stringContaining('1 commits') } })
+    sh(clone(8), 'git', 'reset', '-q', '--hard', 'origin/HEAD')
+    expect(await port.remove(attempt(8))).toMatchObject({ ok: true, value: { kept: expect.stringContaining('1 commits') } })
+    sh(clone(8), 'git', 'push', '-q', 'origin', ':refs/heads/side')
+    sh(clone(8), 'git', 'reset', '-q', '--hard', local)
 
     sh(clone(8), 'git', 'push', '-q')
     writeFileSync(join(clone(8), 'work.txt'), 'edited\n')

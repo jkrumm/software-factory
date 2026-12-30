@@ -255,32 +255,40 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     const there = await onHost(host, [`[ ! -d ${shq(at.work)} ] && [ ! -d ${shq(at.out)} ] || echo there`])
     if (!there) return { removed: true }
     const { sha } = await fetchBranch(checkout)
-    // The lead can write its clone's config, and git runs commands a config names: its refs, index and files are read
-    // through a git directory made here, on the host, outside the container. Every ref counts, a stash too.
-    const except = [...(sha ? [shq(sha)] : []), '--remotes=origin', '"$start"'].join(' ')
-    const read = 'git --git-dir="$look" --work-tree="$clone"'
+    // The lead can write the config of its clone and its out repo, and git runs commands a config names: their refs, index
+    // and files are read through git directories made here, on the host, outside the container. Every ref of both counts, a
+    // stash too, against what only the mini wrote (the hub) or holds (the fetched commit): the clone's own remote refs are
+    // the lead's to write.
     const left = await onHost(host, [
+      `scratch=$(mktemp -d "$PWD/look.XXXXXX")`,
+      `trap 'rm -rf "$scratch"' EXIT`,
+      `held="$(git -C ${shq(at.hub)} for-each-ref --format='%(objectname)')"${sha ? ` ; held="$held ${sha}"` : ''}`,
+      // look <git dir> <name>: a git directory of ours over that one's objects and refs
+      `look() {`,
+      `  git init -q --bare "$scratch/$2"`,
+      `  echo "$1/objects" > "$scratch/$2/objects/info/alternates"`,
+      `  cp "$1/HEAD" "$scratch/$2/"`,
+      `  cp -R "$1/refs/." "$scratch/$2/refs/"`,
+      `  [ ! -f "$1/packed-refs" ] || cp "$1/packed-refs" "$scratch/$2/"`,
+      `  git --git-dir="$scratch/$2" rev-list --ignore-missing --all --not $held >> "$scratch/left"`,
+      `}`,
+      `: > "$scratch/left"`,
+      `[ ! -d ${shq(at.out)} ] || look "$PWD"/${shq(at.out)} out`,
+      `changes=`,
       `if [ -d ${shq(at.work)} ]; then`,
       `  clone="$PWD"/${shq(at.work)}`,
-      `  start=$(git -C ${shq(at.hub)} rev-parse ${shq(at.start)})`,
-      `  look=$(mktemp -d "$PWD/look.XXXXXX")`,
-      `  trap 'rm -rf "$look"' EXIT`,
-      `  git init -q --bare "$look"`,
-      `  echo "$clone/.git/objects" > "$look/objects/info/alternates"`,
-      `  cp "$clone/.git/HEAD" "$clone/.git/index" "$look/"`,
-      `  cp -R "$clone/.git/refs/." "$look/refs/"`,
-      `  [ ! -f "$clone/.git/packed-refs" ] || cp "$clone/.git/packed-refs" "$look/"`,
-      `  ${read} rev-list --count --ignore-missing --all --not ${except}`,
+      `  look "$clone/.git" work`,
+      `  cp "$clone/.git/index" "$scratch/work/"`,
       // its own assignment: a status that fails must not read as a clean tree
-      `  changes=$(${read} status --porcelain --untracked-files=no --ignore-submodules=all)`,
-      `  [ -z "$changes" ] && echo clean || echo changed`,
+      `  changes=$(git --git-dir="$scratch/work" --work-tree="$clone" status --porcelain --untracked-files=no --ignore-submodules=all)`,
       `fi`,
+      `sort -u "$scratch/left" > "$scratch/commits"`,
+      `wc -l < "$scratch/commits"`,
+      `[ -z "$changes" ] && echo clean || echo changed`,
     ])
-    if (left) {
-      const [commits, tree] = left.split('\n').map((line) => line.trim())
-      if (commits !== '0') return { kept: `its clone holds ${commits} commits the mini has not fetched` }
-      if (tree !== 'clean') return { kept: 'its clone has uncommitted changes to tracked files' }
-    }
+    const [commits, tree] = left.split('\n').map((line) => line.trim())
+    if (commits !== '0') return { kept: `it holds ${commits} commits the mini has not fetched` }
+    if (tree !== 'clean') return { kept: 'its clone has uncommitted changes to tracked files' }
     await onHost(host, [
       `rm -rf ${shq(at.work)} ${shq(at.out)}`,
       `[ ! -d ${shq(at.hub)} ] || git -C ${shq(at.hub)} update-ref -d ${shq(at.start)}`,
