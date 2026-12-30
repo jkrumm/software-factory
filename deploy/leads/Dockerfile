@@ -6,6 +6,7 @@
 ARG BASE
 FROM ${BASE}
 ARG CLAUDE_VERSION
+ARG MINI_HOME
 ARG NODE_VERSION
 ARG NODE_SHA256_AMD64
 ARG NODE_SHA256_ARM64
@@ -39,6 +40,9 @@ RUN set -eu; case "$(dpkg --print-architecture)" in \
  rm /tmp/node.tar.gz /tmp/actionlint.tar.gz /tmp/lefthook.gz /tmp/uv.tar.gz
 # Ubuntu's own user holds uid 1000, which the host's folders belong to
 RUN userdel -r ubuntu 2>/dev/null || true; groupadd -g 1000 lead && useradd -m -u 1000 -g 1000 -s /bin/bash lead
+# the mini's home path (the kit passes it), so an absolute path a rule or a skill names resolves here too
+RUN set -eu; if [ -n "$MINI_HOME" ] && [ "$MINI_HOME" != /home/lead ]; then \
+  mkdir -p "$(dirname "$MINI_HOME")"; ln -s /home/lead "$MINI_HOME"; fi
 USER lead
 WORKDIR /home/lead
 # the mount points, made as the user's: docker would make a missing parent as root's

@@ -1,7 +1,9 @@
 title: "A remote lead can read the other repos at the paths it knows"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-start
+issue: 13420
+outcome: done
 facts:
   why: |-
     54 of 420 lead attempts of 18 to 24 December read another repo beside their own, mostly dotfiles, software-factory and the basalt libraries. In a container with one checkout those reads find nothing, and the lead guesses.

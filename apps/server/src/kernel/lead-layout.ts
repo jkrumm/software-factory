@@ -25,6 +25,8 @@ export const LEAD_HOST_PATHS = {
   sock: (key: string) => `sock/${key}`,
   /** the other public repos at their default branch */
   ref: 'ref',
+  /** one of them: the checkout, or a folder with `LEAD_REF_NOTE` alone where the repo stays on the mini */
+  refRepo: (repo: string) => `ref/${repo}`,
   spool: (key: string) => `spool/${key}`,
   /** the release's CLI and shims in `bin/`, the agent bundle in `claude/` */
   kit: (sha: string) => `kit/${sha}`,
@@ -55,6 +57,8 @@ export const LEAD_CONTAINER_PATHS = {
 /** The one socket in `sock/`; both socket variables name it. */
 export const LEAD_SOCKET_FILE = 'api.sock'
 export const LEAD_SOCKET_ENV = ['FACTORY_API_SOCKET', 'FACTORY_SOCKET'] as const
+/** The file that says why a repo has no checkout in `ref/`. */
+export const LEAD_REF_NOTE = 'README'
 export const LEAD_SPOOL_ENV = 'FACTORY_SPOOL_DIR'
 export const LEAD_ACCOUNT_ENV = 'CLAUDE_CONFIG_DIR'
 

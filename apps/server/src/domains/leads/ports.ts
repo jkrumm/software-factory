@@ -303,6 +303,21 @@ export type LeadCheckoutRemoval =
   /** why the clone and its out repo stayed */
   | { kept: string }
 
+/** Whether a repo may lie on a lead host for every lead to read; `unknown`: GitHub could not say. */
+export type RepoVisibility = 'public' | 'private' | 'unknown'
+
+/** The reference checkouts of a lead host (`docs/plan/lh/plan.md` "Layout"): the other repos, read-only to a lead. */
+export interface LeadRefs {
+  /**
+   * Makes the host's `ref/` what the list says: a public repo at its default branch, else a folder with a note; one not
+   * listed goes. An `unknown` one keeps what is there. `problems`: the repos that could not be done.
+   */
+  sync(
+    host: string,
+    repos: readonly { repo: string; visibility: RepoVisibility }[],
+  ): Promise<Result<{ problems: string[] }>>
+}
+
 /**
  * The checkout of a lead that runs on a lead host, and its twin: a worktree of the attempt's branch on the mini, where
  * review and landing run. Every call is idempotent.

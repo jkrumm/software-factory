@@ -8,9 +8,16 @@
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { LeadCheckout, LeadCheckoutRemoval, LeadCheckouts, Worktree } from '../../domains/leads/ports.ts'
+import type {
+  LeadCheckout,
+  LeadCheckoutRemoval,
+  LeadCheckouts,
+  LeadRefs,
+  RepoVisibility,
+  Worktree,
+} from '../../domains/leads/ports.ts'
 import type { HostLinks } from '../../kernel/host-link.ts'
-import { LEAD_HOST_PATHS, LEAD_HOST_ROOT, leadKey } from '../../kernel/lead-layout.ts'
+import { LEAD_HOST_PATHS, LEAD_HOST_ROOT, LEAD_REF_NOTE, leadKey } from '../../kernel/lead-layout.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { serialized } from '../../kernel/serialized.ts'
@@ -50,7 +57,15 @@ export interface LeadCheckoutsOptions {
   ssh?: string
 }
 
-export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
+/** What a repo without a reference checkout says to the lead that looks for it. */
+const refNote = (name: string, visibility: Exclude<RepoVisibility, 'public'>): string =>
+  [
+    visibility === 'private' ? `${name} is private` : `Whether ${name} is public could not be read`,
+    ': no checkout of it is here, it stays on the mini. A lead of this repo works in its own checkout; other work that',
+    ' needs it moves there: factory lead to-mini <issue> --attempt <n> --reason <why>',
+  ].join('')
+
+export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts & LeadRefs {
   const requestRuns = options.requestRuns ?? (async () => false)
   const worktrees = gitWorktrees({ wtp: null })
   // two pushes of one hub, or a fetch beside a remove, would take each other's refs
@@ -137,16 +152,20 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
   }
 
   /** Puts the default branch and one more ref into the repo's hub on the host, made where it is missing. */
-  async function fillHub(checkout: LeadCheckout, main: string, tip: string, ref: string): Promise<void> {
-    const { host, repo } = checkout
-    const at = names(checkout)
+  async function fillHub(
+    { host, repo }: { host: string; repo: string },
+    main: string,
+    tip: string,
+    ref?: string,
+  ): Promise<void> {
+    const at = { hub: LEAD_HOST_PATHS.hub(repoNameOf(repo)) }
     await hubs(`${host}:${at.hub}`, async () => {
       // Never gc: the clones and out repos borrow these objects, those of a default branch that was rewritten too.
       await onHost(host, [
         `[ -d ${shq(at.hub)} ] || git init -q --bare ${shq(at.hub)}`,
         `git -C ${shq(at.hub)} config gc.auto 0`,
       ])
-      const refs = [`+${tip}:refs/heads/${main}`, ref]
+      const refs = [`+${tip}:refs/heads/${main}`, ...(ref === undefined ? [] : [ref])]
       await must(repo, ['push', '-q', '--no-verify', remote(host, at.hub), ...refs], TRANSFER_TIMEOUT_MS)
       await onHost(host, [`git -C ${shq(at.hub)} symbolic-ref HEAD ${shq(`refs/heads/${main}`)}`])
     })
@@ -340,18 +359,118 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     return { removed: true }
   }
 
+  /** By name, what `ref/` holds on the host: a checkout's commit, else null. */
+  async function refsThere(host: string): Promise<Map<string, string | null>> {
+    const listed = await onHost(host, [
+      `mkdir -p ${LEAD_HOST_PATHS.ref}`,
+      `for dir in ${LEAD_HOST_PATHS.ref}/*/; do`,
+      '  [ -d "$dir" ] || continue',
+      '  at=-',
+      // a checkout whose head cannot be read is made again
+      '  [ ! -d "$dir.git" ] || at=$(git -C "$dir" rev-parse -q --verify HEAD) || at=broken',
+      '  echo "$(basename "$dir") $at"',
+      'done',
+    ])
+    return new Map(
+      listed
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => {
+          const [name = '', at = '-'] = line.split(' ')
+          return [name, at === '-' ? null : at]
+        }),
+    )
+  }
+
+  async function refCheckout(host: string, repo: string, there: string | null | undefined): Promise<void> {
+    const name = repoNameOf(repo)
+    const { main, tip } = await fetchedDefault(repo)
+    if (there === tip) return
+    await fillHub({ host, repo }, main, tip)
+    const hub = LEAD_HOST_PATHS.hub(name)
+    const dir = LEAD_HOST_PATHS.refRepo(name)
+    const fresh = `${LEAD_HOST_PATHS.ref}/.new-${name}`
+    const checkout = (at: string) => `git -C ${shq(at)} checkout -q -f -B ${shq(main)} ${shq(tip)}`
+    // Its own objects, not the hub's by alternates: a container mounts no hub but its lead's. Built beside and moved in,
+    // so a lead reads a whole tree or the note.
+    await onHost(host, [
+      `if git -C ${shq(dir)} rev-parse -q --verify HEAD >/dev/null 2>&1 && [ -d ${shq(`${dir}/.git`)} ]; then`,
+      `  git -C ${shq(dir)} fetch -q origin`,
+      `  ${checkout(dir)}`,
+      `else`,
+      `  rm -rf ${shq(fresh)}`,
+      `  git clone -q --no-checkout ${shq(hub)} ${shq(fresh)}`,
+      `  ${checkout(fresh)}`,
+      `  rm -rf ${shq(dir)}`,
+      `  mv ${shq(fresh)} ${shq(dir)}`,
+      `fi`,
+    ])
+  }
+
+  async function refWithout(
+    host: string,
+    name: string,
+    visibility: Exclude<RepoVisibility, 'public'>,
+    there: string | null | undefined,
+  ): Promise<void> {
+    // what was public when it was read last stays until GitHub says it is not
+    if (visibility === 'unknown' && there) return
+    const dir = LEAD_HOST_PATHS.refRepo(name)
+    // the folder itself stays where it can: a lead may look at it now
+    await onHost(host, [
+      ...(there ? [`rm -rf ${shq(dir)}`] : []),
+      `mkdir -p ${shq(dir)}`,
+      `echo ${shq(refNote(name, visibility))} > ${shq(`${dir}/${LEAD_REF_NOTE}`)}`,
+    ])
+  }
+
+  async function sync(host: string, repos: readonly { repo: string; visibility: RepoVisibility }[]) {
+    const there = await refsThere(host)
+    const problems: string[] = []
+    const listed = new Set<string>()
+    for (const { repo, visibility } of repos) {
+      const name = repoNameOf(repo)
+      listed.add(name)
+      try {
+        if (visibility === 'public') await refCheckout(host, repo, there.get(name))
+        else await refWithout(host, name, visibility, there.get(name))
+        if (visibility === 'unknown') problems.push(`${name}: its visibility could not be read`)
+      } catch (error) {
+        if (!(error instanceof Failed || error instanceof GitTimeout || error instanceof CannotExecute)) throw error
+        problems.push(`${name}: ${error.message}`)
+      }
+    }
+    // a repo nobody follows any more is a repo whose visibility nobody reads
+    const gone = [...there.keys()].filter((name) => !listed.has(name))
+    if (repos.length > 0 && gone.length > 0) {
+      await onHost(host, [`rm -rf ${gone.map((name) => shq(LEAD_HOST_PATHS.refRepo(name))).join(' ')}`])
+    }
+    return { problems }
+  }
+
+  const failure = (error: unknown) => {
+    if (error instanceof Failed) return err(portError(error.kind, error.message))
+    if (error instanceof GitTimeout) return err(portError('timeout', error.message))
+    if (error instanceof CannotExecute) return err(portError('gone', error.message))
+    throw error
+  }
+
   const guarded = async <T>(checkout: LeadCheckout, step: () => Promise<T>): Promise<Result<T>> => {
     try {
       return ok(await attempts(leadKey(checkout.issue, checkout.attempt), step))
     } catch (error) {
-      if (error instanceof Failed) return err(portError(error.kind, error.message))
-      if (error instanceof GitTimeout) return err(portError('timeout', error.message))
-      if (error instanceof CannotExecute) return err(portError('gone', error.message))
-      throw error
+      return failure(error)
     }
   }
 
   return {
+    sync: async (host, repos) => {
+      try {
+        return ok(await sync(host, repos))
+      } catch (error) {
+        return failure(error)
+      }
+    },
     open: (checkout) => guarded(checkout, () => open(checkout)),
     fetchBranch: (checkout) => guarded(checkout, () => fetchBranch(checkout)),
     twin: (checkout) => guarded(checkout, () => twin(checkout)),
