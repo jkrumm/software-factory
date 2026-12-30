@@ -21,6 +21,7 @@ import { readNeeds } from '../read/needs.ts'
 import { nowReader } from '../read/now.ts'
 import { readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readProductBoard } from '../read/product-board.ts'
+import { productsOf } from '../read/products.ts'
 import { readProductsLive } from '../read/product-live.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProjectIndex } from '../read/project-index.ts'
@@ -56,20 +57,17 @@ const unknownProduct = (found: ProductBoard, key: string, hint = ''): Response =
 }
 
 /**
- * The product a word names: by its key, else its name, else the name of one of its projects, each without regard to
- * case. A project of two products answers the one that stands first in the products file.
+ * The product a word names, as `productsOf` matches it: by its key, else its name, else the name of one of its
+ * projects, each without regard to case. A project of two products answers the first of the products file.
  */
 async function productAsked(found: ProductBoard, word: string, productsPath: string) {
+  const projects = found.products.flatMap((one) => one.repos.map((name) => ({ name, repo: '', work: false })))
+  const products = productsOf(await readProductsFile(productsPath), { order: [], of: () => 'Other' }, projects)
   const wanted = word.toLowerCase()
-  const is = (text: string) => text.toLowerCase() === wanted
-  const named = found.products.find((one) => is(one.key)) ?? found.products.find((one) => is(one.name))
-  if (named) return named
-  const of = found.products.filter((one) => one.repos.some(is))
-  if (of.length < 2) return of[0]
-  const file = (await readProductsFile(productsPath)) as { products?: { name?: unknown }[] } | null
-  const order = (file?.products ?? []).map((one) => one.name)
-  const place = (name: string) => (order.includes(name) ? order.indexOf(name) : order.length)
-  return of.toSorted((a, b) => place(a.name) - place(b.name))[0]
+  const project = projects.find((one) => one.name.toLowerCase() === wanted)
+  const onBoard = (name: string | undefined) => found.products.find((one) => one.name === name)
+  // `named` also answers a project's own name, which is no product where the file lists the project
+  return onBoard(products.named(word)) ?? onBoard(project && products.productOf(project.name))
 }
 
 /** Every read the board is made of, then the board. */

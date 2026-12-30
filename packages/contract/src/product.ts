@@ -9,7 +9,7 @@ import { NOW_WORDS } from './now.ts'
 /**
  * How a product stands: `GET /v1/products` (every product's head, for the table and the rail) and `GET /v1/products/:key`
  * (one product's page), both from one stored board (`apps/server/src/read/product-board.ts`). A product is its key in
- * `config/products.json`; the name is only for the eye. Work repos are never on either.
+ * `config/products.json`; a page's read also takes its name or the name of one of its projects. Work repos are never on either.
  */
 
 const at = z.string().describe('an ISO timestamp')
