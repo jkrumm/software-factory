@@ -3,7 +3,9 @@ name: "A late stream costs no reads"
 kind: bug
 repo: software-factory
 prio: 6
-after: [in-page-unread]
+after: [ in-page-unread ]
+issue: 13210
+outcome: done
 facts:
   why: |-
     When the change stream was late or silent and is on time again, the page reads every pushed query, as if changes were lost. None were: the connection stayed open and the held changes come next. A host under load makes the stream late, so the reads come when they hurt most.
