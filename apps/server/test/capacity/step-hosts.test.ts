@@ -309,6 +309,37 @@ describe('a list of step hosts', () => {
     expect(row.why).toContain('not on beta: p is not admitted to beta')
   })
 
+  describe('a host that takes every own project (`*`)', () => {
+    const stored = async (source: string, project: object) => {
+      await world.db.sql`UPDATE factory.planning_projects SET source = ${source},
+        project = ${JSON.stringify(project)}::text::jsonb WHERE name = 'p'`
+      hosts = hosts.map((host) => ({ ...host, projects: ['*'] }))
+    }
+
+    test('admits a project no list names', async () => {
+      await stored('file', PROJECT)
+      expect(value(await step())).toMatchObject({ granted: true, host: 'alpha' })
+    })
+
+    test.each([
+      { source: 'file', work: true },
+      { source: 'local', work: false },
+      { source: 'defaults', work: false },
+    ])('never admits a work project ($source, work: $work)', async ({ source, work }) => {
+      await stored(source, { ...PROJECT, work })
+      expect(value(await step()).host).toBe('mini')
+      const [row] = await world.db.sql`SELECT why FROM factory.step_placements`
+      expect(row.why).toContain('p is not admitted to alpha')
+    })
+
+    test('keeps a repo that opts out, with its reason in the placement, for a step it does not name too', async () => {
+      await stored('file', { ...PROJECT, steps: {}, stepDefaults: { where: 'mini', why: 'it reads the NAS mount' } })
+      expect(value(await step({ name: 'p check' })).host).toBe('mini')
+      const [row] = await world.db.sql`SELECT why FROM factory.step_placements`
+      expect(row.why).toContain('stays on the mini: it reads the NAS mount')
+    })
+  })
+
   test('an apple step of a project no host admits says apple, whatever the caller saw: an admission would not move it', async () => {
     hosts = hosts.map((host) => ({ ...host, projects: [] }))
     value(await step({ name: 'p ios-apple' }))

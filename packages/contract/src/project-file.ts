@@ -424,6 +424,22 @@ export const StepDefaults = z.strictObject({
   network: StepNetwork,
   git: StepGit,
   bun: StepBun.optional().meta(about('the `bun` of every step that states none', STEPS)),
+  where: z
+    .literal('mini')
+    .optional()
+    .meta(
+      about(
+        '`mini`: no step of the repo leaves the mini, a step the file does not name included, unless it says `remote` itself; needs `why`',
+        STEPS,
+      ),
+    ),
+  why: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .optional()
+    .meta(about('why the repo stays on the mini, shown where a step was placed; with `where` only', STEPS)),
 })
 
 /**
@@ -435,6 +451,11 @@ function expandSteps(
   ctx: z.RefinementCtx,
 ): { steps: Record<string, z.input<typeof Step>>; defaults?: z.output<typeof StepDefaults> } {
   const defaults: Partial<z.output<typeof StepDefaults>> = stated ?? {}
+  const bare = (message: string) => ctx.addIssue({ code: 'custom', path: ['defaults', 'why'], message })
+  if (defaults.where !== undefined && defaults.why === undefined)
+    bare('`where: mini` needs the reason: write `why: <why it stays on the mini>`')
+  if (defaults.where === undefined && defaults.why !== undefined)
+    bare('`why` explains `where: mini`: write `where: mini` or remove `why`')
   const expanded = Object.entries(steps as Record<string, z.output<typeof AuthoredStep>>).map(
     ([name, authored]): [string, z.input<typeof Step>] => {
       const { image, network, git, writes, where, why, ...step } = authored
@@ -454,6 +475,8 @@ function expandSteps(
         const held = step.needs.filter((need) => MINI_ONLY_NEEDS.includes(need))
         if (held.length > 0) refuse('needs', `${line} and remove ${held.join(', ')} from \`needs\``)
       } else if (why !== undefined) refuse('why', '`why` explains `where: mini`: write `where: mini` or remove `why`')
+      // the repo's own word holds a step that says nothing of where it runs
+      const repoStays = defaults.where !== undefined && where === undefined && step.remote === undefined
 
       const added = (['network', 'git'] as const).filter(
         (need) => !step.needs.includes(need) && (authored[need] ?? defaults[need]) === true,
@@ -472,7 +495,7 @@ function expandSteps(
           ...(platforms !== undefined && { platforms }),
           ...(bun !== undefined && { bun }),
           ...(returns !== undefined && { returns }),
-          ...(where !== undefined && { remote: false }),
+          ...((where !== undefined || repoStays) && { remote: false }),
         },
       ]
     },

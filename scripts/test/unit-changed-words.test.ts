@@ -1,3 +1,4 @@
+// scans: project.yaml Makefile
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -66,6 +67,6 @@ describe('project.yaml declares the unit-changed step remote, with the variables
 
   test('steps.test stays at home for the filing lead runs', async () => {
     const text = await readFile(join(ROOT, 'project.yaml'), 'utf8')
-    expect(text).toMatch(/^ {2}test: \{ make: test, remote: false \}/m)
+    expect(Bun.YAML.parse(text)).toMatchObject({ steps: { test: { make: 'test', where: 'mini' } } })
   })
 })
