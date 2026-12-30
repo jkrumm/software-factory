@@ -1,3 +1,4 @@
+import { countsForAim } from '../domains/capacity/claims.ts'
 import { SAMPLE_MAX_AGE_MS } from '../domains/capacity/costs.ts'
 import { LOAD_TRIP_HISTORY_SAMPLES, loadTrip, sustainedSwapoutMb } from '../domains/capacity/host.ts'
 import {
@@ -69,7 +70,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
     await capacity.saveSlotAim(step.state, now)
     // The lead aim reads what binds a host that runs leads: the test line the admission judges, the load tripwire and a sustained sign of memory trouble.
     const stepMs = await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS))
-    const running = (await capacity.claims()).length
+    const running = countsForAim(await capacity.claims(), await capacity.restingLeads(now))
     const lead = leadAimStep(leadBefore, {
       at: now,
       tests: { ...testLineOf(slots, now), stepMs },

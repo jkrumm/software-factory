@@ -39,6 +39,7 @@ import {
   type Claimant,
   claimOrder,
   claimRoom,
+  countsForAim,
   holdsClaim,
   keepsClaim,
   leadStarts,
@@ -203,6 +204,8 @@ interface Snapshot {
   edges: Edge[]
   prio: Map<IssueId, number>
   claims: Claim[]
+  /** the claims the lead aim does not count (`countsForAim`) */
+  resting: ReadonlySet<IssueId>
   readings: AccountReading[]
   states: QueueStates
   assignments: Assignment[]
@@ -404,6 +407,7 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     edges: await chainEdges(stores),
     prio: await stores.planning.prios(),
     claims,
+    resting: await stores.capacity.restingLeads(now),
     readings: await stores.capacity.latestReadings(),
     states: await stores.capacity.queueStates(now),
     assignments: await stores.capacity.recentAssignments(),
@@ -823,7 +827,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
         host.leadAim && !landing
           ? {
               ...host.leadAim,
-              running: claims.length,
+              running: countsForAim(claims, snap.resting),
               waiting: waitingLandings.size,
               woken,
               wokenLandings,
@@ -1416,7 +1420,7 @@ async function wakeHold(
   const ahead = wokenLeads(snap).filter((o) => o.id !== row.id && claimOrder(claimantOf(o.id, o, o.since), self) < 0)
   const gate = {
     target: aim.target,
-    running: snap.claims.length,
+    running: countsForAim(snap.claims, snap.resting),
     woken: ahead.length,
     wokenLandings: ahead.filter((o) => o.lightLanding).length,
     started: leadStarts(snap.claims, snap.assignments, lightLandings(snap).add(row.id)),

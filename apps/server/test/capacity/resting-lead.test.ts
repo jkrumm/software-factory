@@ -1,0 +1,162 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { slotAimPass } from '../../src/app/capacity-aim.ts'
+import { admissionPass } from '../../src/app/capacity-admit.ts'
+import { syncProjects } from '../../src/app/planning-sync.ts'
+import { LEAD_PACE_WINDOW_MS } from '../../src/domains/capacity/admission.ts'
+import type { SlotRow } from '../../src/domains/capacity/slots.ts'
+import type { IssueId } from '../../src/kernel/ids.ts'
+import { ok } from '../../src/kernel/result.ts'
+import { account, startWorld, value, type World } from '../planning/support.ts'
+
+// A lead that ended its turn and waits for GitHub or the merge line, with no step of its own running, takes no place of the
+// lead aim (NL106). Six leads run against an aim of six; the seventh Issue asks for a place.
+
+let world: World
+
+beforeAll(async () => {
+  world = await startWorld()
+})
+afterAll(async () => {
+  await world.stop()
+})
+
+const LEADS = { app: 2, solo: 1, lab: 2, listed: 2 }
+
+beforeEach(async () => {
+  await world.reset()
+  for (const [name, leads] of Object.entries(LEADS)) {
+    world.source.add(name, {
+      project: {
+        state: 'text' as const,
+        sha: `sha-${name}`,
+        value: { apiVersion: 'factory/v2', name, leads, lanes: {} },
+      },
+    })
+  }
+  value(await syncProjects(world.deps, { fetch: false }))
+  world.accounts.rows = [account('a'), account('b'), account('c')]
+})
+
+const aim = async (target: number) => {
+  await world.db.sql`DELETE FROM factory.slot_aim`
+  await world.db.sql`
+    INSERT INTO factory.slot_aim (id, target, quiet_since, changed_at, lead_target)
+    VALUES (1, 2, NULL, ${world.clock.now()}, ${target})`
+}
+
+/** Six working leads, one of each place but the last of `listed`; the first is the one that rests. */
+const sixLeads = async (): Promise<IssueId> => {
+  const issues: IssueId[] = []
+  for (const repo of ['app', 'app', 'solo', 'lab', 'lab', 'listed']) issues.push(await world.queued({ repo }))
+  await aim(40)
+  for (let n = 0; n < issues.length; n++) {
+    value(await admissionPass(world.deps))
+    world.clock.advance(LEAD_PACE_WINDOW_MS + 1_000)
+  }
+  for (const issue of issues) {
+    await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: 't' })
+    await world.db.sql`
+      INSERT INTO factory.lead_attempts (issue_id, attempt, branch, worktree_path, first_try_at)
+      VALUES (${issue}, 1, 'b', ${`/w/${issue}`}, ${world.clock.now()})
+      ON CONFLICT (issue_id, attempt) DO UPDATE SET worktree_path = EXCLUDED.worktree_path`
+  }
+  await aim(6)
+  const [first] = issues
+  if (!first) throw new Error('no lead')
+  return first
+}
+
+const turn = async (issue: IssueId, kind: 'turn_started' | 'turn_ended', agoMs: number) => {
+  const at = new Date(world.clock.now().getTime() - agoMs)
+  await world.db.sql`
+    INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+    VALUES (${`${issue}:${kind}:${agoMs}`}, ${`lead-${issue}`}, ${issue}, 1, ${kind}, ${at}, ${at})`
+}
+
+const slot = async (issue: IssueId, held: boolean) => {
+  const now = world.clock.now()
+  const row = {
+    id: 'slot-1',
+    name: 'unit',
+    requestedAt: now,
+    seenAt: now,
+    slot: held ? 1 : null,
+    leasedUntil: held ? new Date(now.getTime() + 60_000) : null,
+    grantedAt: held ? now : null,
+    runMs: null,
+    rssMib: null,
+    peakRssMib: null,
+    why: null,
+    cwd: `/w/${issue}/apps/server`,
+    passedAt: null,
+    passedBy: null,
+    whyKind: null,
+    waitSplit: {},
+  } satisfies SlotRow
+  value(await world.deps.uow.run(async ({ capacity }) => ok(await capacity.saveSlots([row], now))))
+}
+
+/** The kind that keeps a new `listed` Issue out, or null when it is admitted. */
+const newIssue = async (repo = 'listed', over: Partial<typeof world.deps> = {}): Promise<string | null> => {
+  const issue = await world.queued({ repo })
+  const result = value(await admissionPass({ ...world.deps, ...over }))
+  if (result.admitted.some((a) => a.issue === issue)) return null
+  return result.queue.find((e) => e.issue === issue)?.reason?.kind ?? 'unknown'
+}
+
+describe('a resting lead and the lead aim', () => {
+  test('a turn ended two minutes ago with no slot: a new Issue is admitted', async () => {
+    await turn(await sixLeads(), 'turn_ended', 120_000)
+    expect(await newIssue()).toBeNull()
+  })
+
+  test('no hook event: the lead counts', async () => {
+    await sixLeads()
+    expect(await newIssue()).toBe('aim')
+  })
+
+  test('a held slot: the lead counts', async () => {
+    const lead = await sixLeads()
+    await turn(lead, 'turn_ended', 120_000)
+    await slot(lead, true)
+    expect(await newIssue()).toBe('aim')
+  })
+
+  test('a waiting slot: the lead counts', async () => {
+    const lead = await sixLeads()
+    await turn(lead, 'turn_ended', 120_000)
+    await slot(lead, false)
+    expect(await newIssue()).toBe('aim')
+  })
+
+  test('an open turn: the lead counts', async () => {
+    const lead = await sixLeads()
+    await turn(lead, 'turn_ended', 180_000)
+    await turn(lead, 'turn_started', 120_000)
+    expect(await newIssue()).toBe('aim')
+  })
+
+  test('a turn ended 30 seconds ago: the lead counts', async () => {
+    await turn(await sixLeads(), 'turn_ended', 30_000)
+    expect(await newIssue()).toBe('aim')
+  })
+
+  test('memory over its ceiling keeps the Issue out all the same', async () => {
+    await turn(await sixLeads(), 'turn_ended', 120_000)
+    const limits = { ...world.deps.limits, memoryCeilings: { swapoutMbPer300s: -1, swapUsedPct: -1 } }
+    expect(await newIssue('listed', { limits })).toBe('memory')
+  })
+
+  test("the repo's own places still count the resting lead", async () => {
+    // the first lead is one of app's two
+    await turn(await sixLeads(), 'turn_ended', 120_000)
+    expect(await newIssue('app')).toBe('claim')
+  })
+
+  test('the minute pass of the aim stores the same count', async () => {
+    await turn(await sixLeads(), 'turn_ended', 120_000)
+    value(await slotAimPass({ ...world.deps, slots: 4, loadCeiling: 36 }))
+    const [row] = await world.db.sql`SELECT leads_running FROM factory.slot_shadow ORDER BY at DESC LIMIT 1`
+    expect(row?.leads_running).toBe(5)
+  })
+})

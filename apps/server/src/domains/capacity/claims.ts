@@ -14,6 +14,17 @@ export interface Claim {
   lent?: boolean
 }
 
+/**
+ * The leads the lead aim counts: every claim but those of a resting lead (`restingLeads`: its turn has ended and no
+ * step of it holds or asks for a slot, so it waits for GitHub or the merge line, NL106). Only the aim uses this: memory,
+ * load, disk, accounts, pace and the repo's places keep every claim.
+ */
+export const countsForAim = (claims: readonly Claim[], resting: ReadonlySet<IssueId>): number =>
+  claims.filter((c) => !resting.has(c.issue)).length
+
+/** How long ago a lead's turn has to have ended for it to rest: a turn often begins again at once. */
+export const RESTING_AFTER_MS = 60_000
+
 export interface Claimant {
   issue: IssueId
   urgent: boolean

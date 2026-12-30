@@ -26,7 +26,11 @@ function world() {
   const deps: TeamLoopDeps = {
     members: [MEMBER],
     uow: {
-      run: async (work) => work({ team: store, capacity: { latestReadings: unread, leadAim: unread, claims: unread } }),
+      run: async (work) =>
+        work({
+          team: store,
+          capacity: { latestReadings: unread, leadAim: unread, claims: unread, restingLeads: unread },
+        }),
       inTransaction: () => false,
     },
     clock,
