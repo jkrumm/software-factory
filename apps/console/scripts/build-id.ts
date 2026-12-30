@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
 /** Everything the bundle is made of, from the repository's root. */
-const INPUTS = [
+export const INPUTS = [
   'apps/console/src',
   'apps/console/public',
   'apps/console/index.html',
@@ -13,6 +13,7 @@ const INPUTS = [
   'packages/contract/src',
   'packages/contract/package.json',
   '.basalt/manifest.json',
+  'config/team.json',
   'bun.lock',
 ]
 
