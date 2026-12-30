@@ -27,6 +27,8 @@ export async function holdWalledLeads(deps: LeadDeps): Promise<number> {
     const found: { name: string; account: string; turns: number; helpers: readonly string[] | undefined }[] = []
     for (const row of await leads.followed()) {
       if (!row.terminal || !row.account) continue
+      // the process table is the mini's: it shows no tool of a lead on a lead host
+      if (row.host !== null) continue
       const traits = deps.programTraits?.(row.program ?? DEFAULT_PROGRAM)
       if (traits && !traits.events.includes('limit_stop')) continue
       const loaded = await loadIssue(work, row.issueId)

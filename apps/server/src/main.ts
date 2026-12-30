@@ -704,6 +704,7 @@ async function serve(booted: Booted): Promise<void> {
     version: settings.version,
     stepHosts: planningEnv.stepHosts,
     hostLinks: planning.hostLinks.of,
+    api: (request) => app.handle(request),
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
     startWatch: startWatchPort({ uow, clock, projects, checkout, repos }),
@@ -1231,7 +1232,11 @@ async function serve(booted: Booted): Promise<void> {
       },
     },
     { name: 'host links.close', timeoutMs: HOST_LINKS_STOP_MS, run: () => planning.hostLinks.close() },
-    { name: 'hook socket.stop', timeoutMs: HOOK_SOCKET_STOP_MS, run: () => socket.stop() },
+    {
+      name: 'hook socket.stop',
+      timeoutMs: HOOK_SOCKET_STOP_MS,
+      run: () => Promise.all([socket.stop(), leads.closeLines()]),
+    },
     // a lost lock's connection is not asked for anything more: the process ends and the database closes it
     { name: 'lock.release', timeoutMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : lock.release()) },
     { name: 'health.probe.stop', run: () => healthProbe.stop() },

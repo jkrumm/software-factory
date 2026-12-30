@@ -1,13 +1,14 @@
 import { HANDOVER_TURN_GRACE_MS, HANDOVER_WAIT_MS } from '../domains/leads/light.ts'
 import { leadKey } from '../domains/leads/names.ts'
 import { deriveSession } from '../domains/leads/session.ts'
-import type { BranchClosure, FinalizeStep } from '../domains/leads/ports.ts'
+import type { BranchClosure, FinalizeStep, LeadCheckout } from '../domains/leads/ports.ts'
 import type { QualityStore } from '../domains/quality/store.ts'
 import type { EffectOf } from '../domains/work/effects.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, portError, type Result } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import { hostPorts } from './lead-lines.ts'
 
 /** Why a finalize of a handed-over landing left the worktree: the next lead goes on in it. */
 const KEPT_FOR_LANDING = 'the next lead lands from it'
@@ -69,9 +70,36 @@ async function handoverPending(
 }
 
 /**
+ * What the attempt has on its lead host, taken away after a last fetch of what it pushed; with `twin` the mini's worktree
+ * of its branch is made first, for the next lead to go on in. Answers why something stayed there, null when nothing did. A
+ * host that cannot be reached is an error: the outbox asks again.
+ */
+async function clearHost(
+  deps: LeadDeps,
+  input: { checkout: Omit<LeadCheckout, 'repo'>; repo: string; twin: boolean },
+): Promise<Result<string | null, PortError>> {
+  const ports = hostPorts(deps)
+  if (!ports.ok) return ports
+  const { checkouts } = ports.value
+  const { host } = input.checkout
+  const located = await deps.repos.locate(input.repo)
+  if (!located.ok) {
+    return located.error.kind === 'refused' ? ok(`its checkout on ${host} stayed: ${located.error.detail}`) : located
+  }
+  const checkout = { ...input.checkout, repo: located.value }
+  if (input.twin) {
+    const made = await checkouts.twin(checkout)
+    if (!made.ok) return made
+  }
+  const removed = await checkouts.remove(checkout)
+  if (!removed.ok) return removed
+  return ok('kept' in removed.value ? `its checkout on ${host} stayed: ${removed.value.kept}` : null)
+}
+
+/**
  * `finalize`, once per attempt (and once more when a close plans its own, `closed`), in this order: the repo claim goes back (through capacity's port), so nothing below can
  * keep the next Issue waiting; the lead's terminals are closed, so nothing writes after them; its transcripts are
- * archived; its worktree and branch are removed when clean and on the base, otherwise kept and said so; and when the
+ * archived; what it has on a lead host is removed there; its worktree and branch are removed when clean and on the base, otherwise kept and said so; and when the
  * Issue is closed, the branches of all its leads are cleaned off the remote default's side (`LeadBranches`). Each step is a
  * fact stored when it is done, so a crash between two steps replays to one of each, and a finalize that is done is a no-op.
  * The exception is the close's: an attempt a restart already finalized while the Issue was open skips every step, and
@@ -154,6 +182,11 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
       return ok(undefined)
     })
     if (!ended.ok) return ended
+    if (row?.host != null) {
+      const ports = hostPorts(deps)
+      const shut = ports.ok ? await ports.value.lines.close({ issueId: issue, attempt, host: row.host }) : ports
+      if (!shut.ok) return shut
+    }
     const marked = await mark('terminals')
     if (!marked.ok) return marked
   }
@@ -177,9 +210,20 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
   }
 
   if (!done('worktree')) {
+    let left: string | null = null
+    if (repo !== null && row?.host != null && row.worktreePath !== null) {
+      const away = await clearHost(deps, {
+        checkout: { host: row.host, issue: issueNumber(issue), attempt, branch: row.branch },
+        repo,
+        twin: effect.payload.keep !== undefined && closing === null,
+      })
+      if (!away.ok) return away
+      left = away.value
+    }
     if (effect.payload.keep && closing === null && row?.worktreePath != null) {
       // The next attempt lands from this tree and branch.
-      const marked = await mark('worktree', { kept: KEPT_FOR_LANDING, path: row.worktreePath })
+      const kept = [KEPT_FOR_LANDING, left].filter(Boolean).join('; ')
+      const marked = await mark('worktree', { kept, path: row.worktreePath })
       if (!marked.ok) return marked
     } else if (repo === null || (row?.worktreePath == null && closing === null)) {
       // No worktree was ever made for this attempt, and no branches to clean: nothing to take away.
@@ -188,7 +232,7 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
     } else {
       const located = await deps.repos.locate(repo)
       if (!located.ok && located.error.kind !== 'refused') return located
-      const notes: string[] = []
+      const notes: string[] = left === null ? [] : [left]
       let path: string | null = null
       if (row?.worktreePath != null) {
         const removal = located.ok

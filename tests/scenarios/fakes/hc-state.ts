@@ -48,8 +48,16 @@ export const openCodeScreen = (text: string): string =>
     '  ~/work/tree:factory/7-1                                         ↓ 1 shell · 76.1K (9%)  ctrl+p commands',
   ].join('\n')
 
+/** Another core this one reaches; `on` of a `terminal.run` names it, and its terminals are `<name>/t<n>`. */
+export interface FakeMachine {
+  name: string
+  target: string
+  state: 'connected' | 'unreachable'
+}
+
 export interface FakeHcState {
   next: number
+  machines?: FakeMachine[]
   terminals: Record<string, FakeTerminal>
   doc: { value: unknown; version: number } | null
   /** `terminal.run` answers this error once, then clears it: a start that fails */

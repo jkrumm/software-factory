@@ -51,6 +51,11 @@ export interface StartTerminal {
   member?: MemberSession
   /** the tokens at which the program compacts a lead's context; unset: the owner's own setting */
   compactWindow?: number
+  /**
+   * The lead host it runs on, in a container; unset: the mini. `cwd` is then not used (the container starts in its own
+   * checkout), and the lead commits as the git identity of `space`.
+   */
+  host?: string
 }
 
 /**
@@ -169,6 +174,8 @@ export interface LeadProgram {
   events: readonly EventKind[]
   /** the directories its transcripts lie in */
   transcriptDirs(): Promise<string[]>
+  /** the program inside a lead host's container, where nothing of the mini's paths holds; absent: it runs on the mini only */
+  container?: Pick<LeadProgram, 'start' | 'resume' | 'environment' | 'runs'>
 }
 
 /** A file of a lead's tree that differs from where its branch left the default branch. */
@@ -189,11 +196,14 @@ export interface WorktreeChanges {
   read(worktree: string): Promise<Result<{ kind: 'gone' } | { kind: 'read'; files: ChangedFile[]; more: number }>>
 }
 
-/** herdr-core. Every call has a process timeout; `start` looks before it acts, so a replay never starts a second terminal. */
+/**
+ * herdr-core. Every call has a process timeout; `start` looks before it acts, so a replay never starts a second terminal.
+ * A lead on a lead host is unknown while its host cannot be asked: a call about it is an error, never "no terminal".
+ */
 export interface Terminals {
   /** every terminal that carries the key, live or finished */
   find(key: string): Promise<Result<TerminalInfo[]>>
-  /** the same look for many keys in one herdr-core call: each asked key maps to its terminals (empty when it has none); a failed look fails for all of them */
+  /** the same look for many keys in one herdr-core call: each asked key maps to its terminals (empty when it has none) and is left out while its host cannot be asked; a failed look fails for all of them */
   findMany(keys: readonly string[]): Promise<Result<Map<string, TerminalInfo[]>>>
   /** the key's running agent if there is one, else a new terminal with the prompt as the program's last argument */
   start(input: StartTerminal): Promise<Result<TerminalInfo>>
@@ -353,6 +363,29 @@ export interface LeadRequestFiles {
 export interface RequestTerminals {
   run(input: { key: string; argv: string[]; cwd: string; env: Record<string, string> }): Promise<Result<void>>
   live(key: string): Promise<Result<boolean>>
+}
+
+/** An attempt that runs on a lead host. */
+export interface RemoteAttempt {
+  issueId: IssueId
+  attempt: number
+  host: string
+  /** the Issue's project name */
+  repo: string
+  branch: string
+}
+
+/**
+ * The lines of the leads on lead hosts: per attempt a socket on the mini that takes its hooks and API calls, and the
+ * forward of its host that leads there. A restart of the server closes them all.
+ */
+export interface LeadLines {
+  /** opens the attempt's line where it is not open; an error while its host cannot be reached, the socket then standing already */
+  open(lead: RemoteAttempt): Promise<Result<void>>
+  /** opens the line of every one of these and closes any other; answers what did not open and was not said before */
+  keep(live: readonly RemoteAttempt[]): Promise<string[]>
+  /** closes the attempt's line and removes its folder on the host */
+  close(lead: Pick<RemoteAttempt, 'issueId' | 'attempt' | 'host'>): Promise<Result<void>>
 }
 
 export interface Worktree {
@@ -815,6 +848,8 @@ export interface LeadStore {
   reviveFailed(issue: IssueId, attempt: number): Promise<number>
   /** attempts with a terminal that are not marked gone, of Issues that are not closed: the ones to look at */
   followed(): Promise<LeadAttempt[]>
+  /** the attempts on lead hosts whose terminals are not closed for good, of closed Issues too */
+  remote(): Promise<RemoteAttempt[]>
   /** the lead's terminal runs no agent: a loss is opened (one open at a time, a second call keeps the first) */
   markAgentLost(issue: IssueId, attempt: number, at: Date): Promise<void>
   /** the lead's agent runs again: the open loss, if any, is closed */

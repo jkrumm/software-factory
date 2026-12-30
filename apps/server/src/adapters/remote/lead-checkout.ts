@@ -263,8 +263,9 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
   }
 
   async function twin(checkout: LeadCheckout): Promise<{ path: string; head: string }> {
-    const path = names(checkout).twin
-    await fetchBranch(checkout)
+    const { twin: path, out } = names(checkout)
+    // `remove` took the out repo once the mini held all of it: the branch here is then the whole of it
+    if (await onHost(checkout.host, [`[ ! -d ${shq(out)} ] || echo there`])) await fetchBranch(checkout)
     const made = await worktrees.restore({ repo: checkout.repo, branch: checkout.branch, path })
     if (!made.ok) throw new Failed(made.error.detail, made.error.kind)
     if (!(await requestRuns(checkout.issue, checkout.attempt))) await install(path)

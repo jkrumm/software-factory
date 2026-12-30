@@ -43,6 +43,8 @@ import { measuresRow } from './measured.ts'
 import { recordIn } from './issues.ts'
 import { moveUpIfDue } from './move-up.ts'
 import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
+import { hostPorts, openCheckout } from './lead-lines.ts'
+import { LEAD_CONTAINER_PATHS, leadKey as layoutKey } from '../kernel/lead-layout.ts'
 
 type StartEffect = EffectOf<'start_lead'> & { issueId: IssueId }
 
@@ -163,6 +165,7 @@ function amendedBrief(history: readonly AppliedRecord[]) {
  * `start_lead`: claim and look (one transaction), the worktree, then the terminal, then record the lead started (one
  * transaction), never a port inside one. The terminal is found by its key before it is made, so a replay after a crash
  * attaches to the lead that runs; a failure the retry cannot fix is the lead gone, any other is tried again, uncapped.
+ * An attempt with a `host` has a checkout there instead of the worktree, and its line is opened before its terminal.
  */
 export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Result<void, PortError>> {
   const { issueId: issue } = effect
@@ -293,7 +296,19 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       if (!located.ok) return fail(located.error, START_STEPS.repo)
       const seat = await deps.seats.seat({ issue, attempt })
       if (!seat.ok) return fail(seat.error, START_STEPS.account)
-      const made = carried ? await goOnIn(deps, carried) : await deps.worktrees.create({ repo: located.value, branch })
+      const made =
+        row.host !== null
+          ? await openCheckout(deps, {
+              host: row.host,
+              repo: located.value,
+              issue: issueNumber(issue),
+              attempt,
+              branch,
+              ...(carried?.baseSha ? { start: carried.baseSha } : {}),
+            })
+          : carried
+            ? await goOnIn(deps, carried)
+            : await deps.worktrees.create({ repo: located.value, branch })
       if (!made.ok) return fail(made.error, startCommandOf(made.error.detail) ? undefined : START_STEPS.worktree)
       worktree = made.value.path
       repoPath = located.value
@@ -322,8 +337,11 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const tiers = await deps.checks.of(repoPath)
     // The project's `env` reaches the session; a read that fails starts the lead without it, as before the key existed.
     const projectEnv = await deps.checks.env(repoPath)
-    const mergeGuard = await deps.mergeGuard.has(worktree)
-    const basaltSkill = await deps.basaltUi.skill(worktree)
+    // A lead on a lead host works in its container's checkout; what its files say is read off the mini's.
+    const works = row.host === null ? worktree : LEAD_CONTAINER_PATHS.work(layoutKey(issueNumber(issue), attempt))
+    const files = row.host === null ? worktree : repoPath
+    const mergeGuard = await deps.mergeGuard.has(files)
+    const basaltSkill = await deps.basaltUi.skill(files)
     // a read that fails is the brief of today: it says nothing of merging
     const policy = await deps.checks.merge(repoPath)
     // What the finding names as its fix, asked only of a first start: a later attempt has the earlier lead's look, and a
@@ -351,7 +369,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         ...(current.checkpoint ? { checkpoint: current.checkpoint } : {}),
       },
       attempt,
-      worktree: { path: worktree, branch },
+      worktree: { path: works, branch },
       verbs: verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n'),
       amended: amended?.shown ?? null,
       reopened,
@@ -371,15 +389,23 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       // a lead-row seat filed with the move-up: its handover goes to the strong row
       handoverTo: role.value.moveUp === true && (role.value.role === LEAD_ROLE || role.value.role === OPEN_LEAD_ROLE),
       program: otherProgram
-        ? (deps.programBrief?.(otherProgram, { issue: issueNumber(issue), worktree }) ?? null)
+        ? (deps.programBrief?.(otherProgram, { issue: issueNumber(issue), worktree: works }) ?? null)
         : null,
       movedUp,
       landing,
     })
+    if (row.host !== null) {
+      const ports = hostPorts(deps)
+      const opened = ports.ok
+        ? await ports.value.lines.open({ issueId: issue, attempt, host: row.host, repo: current.repo, branch })
+        : ports
+      if (!opened.ok) return err(stepError(START_STEPS.terminal, opened.error))
+    }
     const started = await deps.terminals.start({
       key: name,
       cwd: worktree,
       space: repoPath,
+      ...(row.host === null ? {} : { host: row.host }),
       prompt,
       tier: role.value.tier,
       effort: role.value.effort,

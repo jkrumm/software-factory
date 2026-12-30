@@ -97,7 +97,13 @@ beforeAll(async () => {
     log: () => {},
   })
   path = join(base, 'a.sock')
-  socket = await openRemoteLeadSocket({ path, lead: { issue: issueId(10), attempt: 2, repo: 'mine' }, app, hooks })
+  socket = await openRemoteLeadSocket({
+    path,
+    lead: { issue: issueId(10), attempt: 2, repo: 'mine' },
+    app,
+    hooks,
+    fetchBranch: async () => ok(undefined),
+  })
 })
 
 afterAll(async () => {

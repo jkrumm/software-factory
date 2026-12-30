@@ -47,20 +47,28 @@ export interface SlotCaller {
 type Projects = Awaited<ReturnType<typeof projectsOf>>
 
 /**
- * Where the lead's directory stands as the mini reads it: a worktree of its project's repo named for the attempt, so its
- * step is sized and stored as that project's (`stepNameOf`). Anything outside its checkout reads as the checkout.
+ * Where the lead's directory stands as the mini reads it: the attempt's worktree of its project's repo, so its step is
+ * sized and stored as that project's (`stepNameOf`), and what looks for a slot of that worktree finds it (`slotLiveIn`).
+ * Anything outside its checkout reads as the checkout.
  */
-function leadCwd(projects: Projects, lead: SlotCaller, cwd: string | undefined): string | undefined {
+function leadCwd(
+  projects: Projects,
+  lead: SlotCaller,
+  worktree: string | null,
+  cwd: string | undefined,
+): string | undefined {
   const project = projects.find((one) => one.name === lead.repo)
   if (project === undefined) return cwd
   const key = leadKey(issueNumber(lead.issue), lead.attempt)
   const work = LEAD_CONTAINER_PATHS.work(key)
   const rest = cwd?.startsWith(`${work}/`) ? cwd.slice(work.length) : ''
-  return `${project.repo}/.claude/worktrees/${key}${rest}`
+  return `${worktree ?? `${project.repo}/.claude/worktrees/${key}`}${rest}`
 }
 
-const hostOfAttempt = (deps: PlanningDeps, lead: SlotCaller): Promise<Result<string | null, PortError>> =>
-  deps.uow.run(async ({ capacity }) => ok(await capacity.leadHost(lead.issue, lead.attempt)))
+const placeOf = (deps: PlanningDeps, lead: SlotCaller) =>
+  deps.uow.run<{ host: string | null; worktree: string | null }, PortError>(async ({ capacity }) =>
+    ok(await capacity.leadPlace(lead.issue, lead.attempt)),
+  )
 
 /**
  * One slot call of a lead on another machine. Its step runs in its container, so it joins the line of its attempt's host,
@@ -73,8 +81,11 @@ export async function touchLeadSlot(
   request: Parameters<typeof touchSlot>[1],
   lead: SlotCaller,
 ): Promise<Result<SlotGrant, PortError>> {
+  const place = await placeOf(deps, lead)
+  if (!place.ok) return place
+  const attemptHost = place.value.host
   const projects = await projectsOf(deps)
-  const cwd = leadCwd(projects, lead, request.cwd)
+  const cwd = leadCwd(projects, lead, place.value.worktree, request.cwd)
   const input = namedByMake(projects, {
     ...request,
     cwd,
@@ -82,9 +93,7 @@ export async function touchLeadSlot(
   })
   const runMs = runLimitMs(projects, input)
   const hosts = hostsOf(deps.remote)
-  const attemptHost = await hostOfAttempt(deps, lead)
-  if (!attemptHost.ok) return attemptHost
-  const host = hosts.find((one) => nameOf(one) === attemptHost.value)
+  const host = hosts.find((one) => nameOf(one) === attemptHost)
   const probed = host?.probe.latest(liveOn.get(host) ?? null) ?? null
   const answer = (row: SlotRow): Result<SlotGrant, PortError> =>
     // the caller's own id back, and "mini" for where it stands: a host's name would send the command there
@@ -105,7 +114,7 @@ export async function touchLeadSlot(
     }
     const row: SlotRow = {
       ...(mine === undefined ? newWaiter(input, now) : seenAgain(mine, input, now)),
-      host: attemptHost.value,
+      host: attemptHost,
     }
     const wait = async (why: string): Promise<Result<SlotGrant, PortError>> => {
       const waiter: SlotRow = { ...row, why, whyKind: 'slots' }
@@ -194,11 +203,12 @@ export async function recordLeadStepStart(
   input: StepStart,
   lead: SlotCaller,
 ): Promise<Result<true, PortError>> {
-  const host = await hostOfAttempt(deps, lead)
-  if (!host.ok) return host
-  if (host.value === null) return ok(true)
-  const cwd = leadCwd(await projectsOf(deps), lead, input.cwd)
-  return recordStepStart(deps, { ...input, host: host.value, ...(cwd === undefined ? {} : { cwd }) })
+  const place = await placeOf(deps, lead)
+  if (!place.ok) return place
+  const { host, worktree } = place.value
+  if (host === null) return ok(true)
+  const cwd = leadCwd(await projectsOf(deps), lead, worktree, input.cwd)
+  return recordStepStart(deps, { ...input, host, ...(cwd === undefined ? {} : { cwd }) })
 }
 
 /**
@@ -210,8 +220,9 @@ export async function recordLeadStepCost(
   input: Parameters<typeof recordStepCost>[1],
   lead: SlotCaller,
 ): Promise<Result<true, PortError>> {
-  const host = await hostOfAttempt(deps, lead)
-  if (!host.ok) return host
+  const place = await placeOf(deps, lead)
+  if (!place.ok) return place
+  const { host, worktree } = place.value
   const {
     tree: _tree,
     commandKey: _key,
@@ -222,10 +233,10 @@ export async function recordLeadStepCost(
     placementFault: _fault,
     ...measured
   } = input
-  const cwd = leadCwd(await projectsOf(deps), lead, input.cwd)
+  const cwd = leadCwd(await projectsOf(deps), lead, worktree, input.cwd)
   return recordStepCost(deps, {
     ...measured,
-    host: host.value ?? undefined,
+    host: host ?? undefined,
     leadContainer: true,
     ...(cwd === undefined ? {} : { cwd }),
   })

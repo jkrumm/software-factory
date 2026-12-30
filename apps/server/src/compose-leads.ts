@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path'
 import { githubFixedBefore } from './adapters/github/fixed-before.ts'
 import type { SQL } from 'bun'
 import type { OpenWhen, TickAnswer } from '@software-factory/contract'
@@ -6,7 +7,6 @@ import { readClaudeShort } from './app/open-seat.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { sshLeadCheckouts } from './adapters/remote/lead-checkout.ts'
 import { hcRequestTerminals } from './adapters/hc/request-terminals.ts'
 import { leadRequestFiles } from './adapters/leads/request-files.ts'
@@ -15,6 +15,9 @@ import { basaltUiSkill } from './adapters/basalt/ui.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
 import { HcTerminals } from './adapters/hc/terminals.ts'
+import { leadContainers } from './adapters/remote/lead-container.ts'
+import { leadLines } from './adapters/remote/lead-lines.ts'
+import { openRemoteLeadSocket } from './compose-remote-lead.ts'
 import { leadPrograms } from './adapters/programs/programs.ts'
 import { SpoolReplayer } from './adapters/leads/spool.ts'
 import { liveFiles } from './adapters/leads/live-files.ts'
@@ -23,7 +26,7 @@ import { linewatchOnline } from './adapters/leads/linewatch.ts'
 import { fileRoles } from './adapters/leads/roles.ts'
 import type { LeadSettings } from './adapters/leads/settings.ts'
 import { fileTranscripts, fileTranscriptTails } from './adapters/leads/transcripts.ts'
-import { listenOnSocket, type SocketListener } from './adapters/socket/listener.ts'
+import { type HookHandlers, listenOnSocket, type SocketListener } from './adapters/socket/listener.ts'
 import type { LeadRoutes } from './api/leads.ts'
 import { backgroundEnded } from './app/leads-held.ts'
 import { LeadGuard } from './app/lead-guard.ts'
@@ -50,7 +53,8 @@ import { reportLine } from './kernel/telemetry.ts'
 import { issueCosts } from './read/issue-costs.ts'
 import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
 import { readSpend } from './adapters/leads/spend.ts'
-import type { IdSource } from './kernel/ids.ts'
+import { type IdSource, issueNumber } from './kernel/ids.ts'
+import { hostsByKey } from './app/lead-lines.ts'
 import { leadToken, memberToken } from './kernel/member-token.ts'
 import { threadToken } from './kernel/thread-token.ts'
 import { memberHooks, type TeamUow } from './app/team-hooks.ts'
@@ -126,6 +130,8 @@ export interface LeadsComposition {
   tidyArchive(): Promise<Result<ArchiveTidy | null, PortError>>
   /** the hook socket, bound; stopping it removes the file */
   listen(): Promise<SocketListener>
+  /** closes the sockets of the leads on lead hosts; the next server opens them again */
+  closeLines(): Promise<void>
   /** the team members' shifts: one pass per member starts its tab on a wake and types the shift (row tm-member-runtime) */
   team: TeamShifts
   /** the chats' agents: one pass starts those a message waits for and types the lines that point at it */
@@ -148,6 +154,8 @@ export function composeLeads(input: {
   stepHosts?: readonly StepHostConfig[]
   /** the server's ssh link per lead host (`kernel/host-link.ts`); unset, no host has one */
   hostLinks?: HostLinks
+  /** the API, for the leads on lead hosts: asked at a call, since the app is made after the leads */
+  api: (request: Request) => Response | Promise<Response>
   /** the light seat's gate, one reading shared with the badge's planned seat (`lightReaders`) */
   light: Pick<LeadDeps, 'lightGate'>
   /** the open seat's readers (`openReaders`) */
@@ -205,10 +213,14 @@ export function composeLeads(input: {
     archiveDir: s.archiveDir,
     projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
   })
+  const links = input.hostLinks ?? (() => null)
+  const leadHost = (name: string) => input.stepHosts?.find((host) => host.name === name && host.leads) ?? null
+  const target = (name: string) => leadHost(name)?.target ?? null
+  const repos = rootedRepos(s.repoRoots, s.repoAllow)
   const requestTerminals = hcRequestTerminals({ bin: s.hcBin, ...(s.hcSession ? { session: s.hcSession } : {}) })
   const checkouts = sshLeadCheckouts({
-    links: input.hostLinks ?? (() => null),
-    target: (name) => input.stepHosts?.find((host) => host.name === name && host.leads)?.target ?? null,
+    links,
+    target,
     // the two need each other: a fetch asks whether a request runs, a request fetches
     requestRuns: (issue, attempt) => requests.runs(issue, attempt),
   })
@@ -227,6 +239,26 @@ export function composeLeads(input: {
     ),
     now: () => input.clock.now(),
   })
+  const hooks: HookHandlers = {
+    event: (body) => recordHook(deps, body),
+    stopCheck: (session, body) => stopCheck(deps, session, body),
+  }
+  const lines = leadLines({
+    dir: join(dirname(s.socket), 'leads'),
+    links,
+    listen: ({ issueId, attempt, host, repo, branch }, path) =>
+      openRemoteLeadSocket({
+        path,
+        lead: { issue: issueId, attempt, repo },
+        app: { handle: input.api },
+        hooks,
+        fetchBranch: async () => {
+          const located = await repos.locate(repo)
+          if (!located.ok) return located
+          return checkouts.fetchBranch({ host, repo: located.value, issue: issueNumber(issueId), attempt, branch })
+        },
+      }),
+  })
   const deps: LeadDeps = {
     uow: input.uow,
     clock: input.clock,
@@ -238,6 +270,11 @@ export function composeLeads(input: {
       ...(s.agentToken ? { agentToken: s.agentToken } : {}),
       leadToken: (key) => leadToken(input.team.ownerToken, key),
       ...(s.apiUrl ? { apiUrl: s.apiUrl } : {}),
+      hosts: {
+        placed: () => hostsByKey(input.uow),
+        target,
+        containers: leadContainers({ links, docker: (name) => leadHost(name)?.docker ?? null }),
+      },
     }),
     guard: new LeadGuard(),
     revivals: new LeadRevivals(),
@@ -245,8 +282,9 @@ export function composeLeads(input: {
     stories,
     worktrees: gitWorktrees({ archiveDir: s.archiveDir }),
     checkouts,
+    lines,
     branches: gitBranches(input.github),
-    repos: rootedRepos(s.repoRoots, s.repoAllow),
+    repos,
     checks: input.checks,
     mergeGuard: makefileMergeGuard(),
     basaltUi: basaltUiSkill(),
@@ -397,10 +435,7 @@ export function composeLeads(input: {
       spoolReplayed: () => spoolReplayed,
       crowded: input.threadCrowded,
     }),
-    listen: () =>
-      listenOnSocket(s.socket, {
-        event: (body) => recordHook(deps, body),
-        stopCheck: (session, body) => stopCheck(deps, session, body),
-      }),
+    listen: () => listenOnSocket(s.socket, hooks),
+    closeLines: () => lines.stop(),
   }
 }

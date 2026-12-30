@@ -1,4 +1,6 @@
 title: "A lead starts, hears, resumes and ends in a capped container on a lead host"
+issue: 13377
+outcome: done
 seat: {"tier":"opus","effort":"high","why":"Seat: opus because the container, address and lifecycle shape it sets is what saves, silence, drain, review and landing build on."}
 needs:
   - lh-link

@@ -12,9 +12,12 @@ import {
 } from '../../domains/leads/ports.ts'
 import { parseLeadKey } from '../../domains/leads/names.ts'
 import { kindOfApiError } from '../../domains/leads/apierror.ts'
+import { issueNumber } from '../../kernel/ids.ts'
+import { LEAD_HOST_ROOT } from '../../kernel/lead-layout.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
 import { CannotExecute, HcClient, HcError } from './client.ts'
+import { type LeadContainers, programOfContainer } from '../remote/lead-container.ts'
 import { DEFAULT_PROCESS_TIMEOUT_MS } from '../process.ts'
 
 export interface HcTerminalsOptions {
@@ -38,6 +41,17 @@ export interface HcTerminalsOptions {
   interruptWatchMs?: number
   deliverWaitMs?: number
   pollMs?: number
+  /** the leads on lead hosts; unset, every terminal is the mini's */
+  hosts?: LeadHosts
+}
+
+/** Where the leads on lead hosts are, and their containers. */
+export interface LeadHosts {
+  /** the host of each lead that runs on one, by its key */
+  placed(): Promise<Result<ReadonlyMap<string, string>>>
+  /** the ssh target of a host; null: no such host takes leads */
+  target(host: string): string | null
+  containers: LeadContainers
 }
 
 /** Longest one `start` may take, all steps together. */
@@ -68,7 +82,17 @@ const Terminal = z
   })
   .loose()
 type Terminal = z.infer<typeof Terminal>
-const TerminalList = z.object({ terminals: z.array(Terminal) }).loose()
+const Machine = z
+  .object({
+    name: z.string(),
+    target: z.string(),
+    via: z.boolean().default(false),
+    state: z.string().default('connected'),
+  })
+  .loose()
+type Machine = z.infer<typeof Machine>
+const MachineList = z.object({ machines: z.array(Machine).default([]) }).loose()
+const TerminalList = z.object({ terminals: z.array(Terminal), machines: z.array(Machine).default([]) }).loose()
 const Empty = z.object({}).loose()
 const Put = z.object({ path: z.string() }).loose()
 const Interrupted = z.object({ outcome: z.string() }).loose()
@@ -121,12 +145,17 @@ class Budget {
 /** A refusal the retry cannot fix: the caller records the lead gone. */
 class Permanent extends Error {}
 
-function asPortError(error: unknown): PortError {
+/** A lead host that cannot be asked, or lacks something: it says nothing of the lead. */
+class HostAway extends Error {}
+
+/** `onHost`: the core's refusal is the lead host's trouble, which a later try can find gone. */
+function asPortError(error: unknown, onHost = false): PortError {
   if (error instanceof Permanent) return portError('refused', error.message)
+  if (error instanceof HostAway) return portError('gone', error.message)
   if (error instanceof BudgetSpent) return portError('timeout', error.message)
   if (error instanceof CannotExecute) return portError('gone', error.message)
   if (error instanceof HcError) {
-    if (error.refusal) return portError('refused', error.message)
+    if (error.refusal && !onHost) return portError('refused', error.message)
     return portError(error.message.includes('timed out') ? 'timeout' : 'gone', error.message)
   }
   throw error
@@ -155,6 +184,12 @@ const infoOf = (terminal: Terminal, agent: boolean): TerminalInfo => ({
   space: terminal.labels['herdr.space'] ?? null,
 })
 
+/** The terminal's command is the program, on the mini or in a container of a lead host. */
+function runsProgram(program: LeadProgram, terminal: Terminal): boolean {
+  const contained = programOfContainer(terminal.argv)
+  return contained ? (program.container?.runs(contained) ?? false) : program.runs(terminal.argv)
+}
+
 /** A login or plain shell, as a terminal's first argument. */
 const SHELL = /(^|\/)-?(sh|bash|zsh|fish|dash|ksh|nu)$/
 
@@ -167,6 +202,9 @@ const SHELL = /(^|\/)-?(sh|bash|zsh|fish|dash|ksh|nu)$/
  * started again, a finished one that worked is not either, a stale one is removed and the key started afresh. No call
  * is made without a process timeout, and all of a start's together stay inside its budget.
  *
+ * A lead on a lead host runs in a container there (`adapters/remote/lead-container.ts`), in a terminal of that host's core,
+ * reached as a machine of the mini's. While the host or that machine is away a call about the lead is an error.
+ *
  * Placement is by labels, no window needed: the tab carries `herdr.space` (the app's space for the path, else a stable
  * id) and `herdr.tab` (a stable id for the key).
  */
@@ -176,6 +214,8 @@ export class HcTerminals implements Terminals {
   private readonly settled = new Set<string>()
   /** Looking, placing and running go one at a time: two starts must not both see an empty space and both take its id. */
   private creating: Promise<unknown> = Promise.resolve()
+  /** The same per lead host, so a slow host holds no start of the mini. */
+  private readonly creatingOn = new Map<string, Promise<unknown>>()
 
   private readonly programs: ReadonlyMap<string, LeadProgram>
 
@@ -192,7 +232,8 @@ export class HcTerminals implements Terminals {
 
   /** What runs in the terminal is its program, not the shell the core put in its place. */
   private isAgent(terminal: Terminal): boolean {
-    return this.programOf(terminal)?.runs(terminal.argv) ?? false
+    const program = this.programOf(terminal)
+    return program !== undefined && runsProgram(program, terminal)
   }
 
   /**
@@ -202,7 +243,7 @@ export class HcTerminals implements Terminals {
    */
   private listener(terminal: Terminal): LeadProgram | undefined {
     const program = this.programOf(terminal)
-    if (program?.runs(terminal.argv)) return program
+    if (program && runsProgram(program, terminal)) return program
     const byHand =
       terminal.labels[PROGRAM_LABEL] === undefined &&
       SHELL.test(terminal.argv[0] ?? '') &&
@@ -247,6 +288,22 @@ export class HcTerminals implements Terminals {
     return run
   }
 
+  private serializedOn<T>(host: string, step: () => Promise<T>): Promise<T> {
+    const run = (this.creatingOn.get(host) ?? Promise.resolve()).then(step, step)
+    this.creatingOn.set(
+      host,
+      run.catch(() => {}),
+    )
+    return run
+  }
+
+  private create(input: StartTerminal, budget: Budget, resume?: string) {
+    const { host } = input
+    return host === undefined
+      ? this.serialized(() => this.findOrRun(input, budget, resume))
+      : this.serializedOn(host, () => this.findOrRunOn(host, input, budget, resume))
+  }
+
   async find(key: string): Promise<Result<TerminalInfo[]>> {
     try {
       return ok((await this.findAll(key, this.budget())).map((t) => this.info(t)))
@@ -258,11 +315,25 @@ export class HcTerminals implements Terminals {
   async findMany(keys: readonly string[]): Promise<Result<Map<string, TerminalInfo[]>>> {
     const budget = this.budget()
     try {
+      const placed = await this.placed()
       const listed = await this.rpc('terminal.list', { all: true }, TerminalList, budget)
-      const found = new Map(keys.map((key): [string, TerminalInfo[]] => [key, []]))
+      const found = new Map<string, TerminalInfo[]>()
+      const missing = new Set<string>()
+      for (const key of keys) {
+        const host = placed.get(key)
+        const machine = host === undefined ? undefined : this.machineOf(host, listed.machines)
+        if (host === undefined || this.answers(host, machine)) found.set(key, [])
+        else if (!machine) missing.add(host)
+      }
       for (const terminal of listed.terminals) {
-        const list = found.get(terminal.labels['factory.key'] ?? '')
-        if (list) list.push(this.info(terminal))
+        const key = terminal.labels['factory.key'] ?? ''
+        if (this.isOf(terminal, placed.get(key), listed.machines)) found.get(key)?.push(this.info(terminal))
+      }
+      // The core dials a machine it knows again by itself; one it lost (a state made anew) is added here for the next look.
+      for (const host of missing) {
+        await this.reach(host, budget).catch((error: unknown) => {
+          if (!(error instanceof HcError || error instanceof HostAway)) throw error
+        })
       }
       return ok(found)
     } catch (error) {
@@ -275,12 +346,12 @@ export class HcTerminals implements Terminals {
     if (input.prompt.startsWith('-')) return err(portError('refused', 'a prompt cannot start with "-"'))
     const budget = this.budget()
     try {
-      const outcome = await this.serialized(() => this.findOrRun(input, budget))
+      const outcome = await this.create(input, budget)
       // Proving takes as long as the agent does to report: outside the lock, other starts go on.
       if (!outcome.proven) await this.prove(outcome.terminal.address, budget)
       return ok(this.info(outcome.terminal))
     } catch (error) {
-      return err(asPortError(error))
+      return err(asPortError(error, input.host !== undefined))
     }
   }
 
@@ -288,10 +359,11 @@ export class HcTerminals implements Terminals {
     const budget = this.budget()
     try {
       // The finished terminal stays: it is the record of what the session ran on, and the wake removes it.
-      for (const terminal of await this.findAll(key, budget)) {
+      const host = (await this.placed()).get(key)
+      for (const terminal of await this.findAll(key, budget, host)) {
         if (terminal.state === 'live') await this.kill(terminal.address, budget)
       }
-      return ok(undefined)
+      return host === undefined ? ok(undefined) : await this.removeContainer(host, key)
     } catch (error) {
       return err(asPortError(error))
     }
@@ -301,12 +373,12 @@ export class HcTerminals implements Terminals {
     if (input.prompt.startsWith('-')) return err(portError('refused', 'a prompt cannot start with "-"'))
     const budget = this.budget()
     try {
-      const outcome = await this.serialized(() => this.findOrRun(input, budget, input.session))
+      const outcome = await this.create(input, budget, input.session)
       // Another's start: there is nothing of this one to prove.
       if (!outcome.wasRunning && !outcome.proven) await this.prove(outcome.terminal.address, budget)
       return ok({ ...this.info(outcome.terminal), wasRunning: outcome.wasRunning })
     } catch (error) {
-      return err(asPortError(error))
+      return err(asPortError(error, input.host !== undefined))
     }
   }
 
@@ -528,13 +600,15 @@ export class HcTerminals implements Terminals {
   async close(key: string): Promise<Result<void>> {
     const budget = this.budget()
     try {
-      for (const terminal of await this.findAll(key, budget)) {
+      const host = (await this.placed()).get(key)
+      if (host !== undefined) await this.reach(host, budget)
+      for (const terminal of await this.findAll(key, budget, host)) {
         if (terminal.state === 'live') await this.kill(terminal.address, budget)
         await this.rpc('terminal.rm', { terminal: terminal.address }, Empty, budget).catch((error: unknown) => {
           if (!(error instanceof HcError && error.refusal?.kind === 'not_found')) throw error
         })
       }
-      return ok(undefined)
+      return host === undefined ? ok(undefined) : await this.removeContainer(host, key)
     } catch (error) {
       return err(asPortError(error))
     }
@@ -557,6 +631,78 @@ export class HcTerminals implements Terminals {
     resume?: string,
   ): Promise<{ terminal: Terminal; proven: boolean; wasRunning: boolean }> {
     const found = await this.findAll(input.key, budget)
+    const standing = this.standing(found, input, resume)
+    if (standing) return standing
+    const program = this.programFor(input, resume ? found : [])
+    if (input.member) await this.checkMember(program, input.member, input.cwd)
+    const env = await this.environment(program, input)
+
+    const space = await this.place(input.space, budget)
+    await this.prepare(program, input, budget)
+    await this.clear(found, budget)
+    const argv = resume
+      ? program.resume({ ...input, session: resume, earlier: found.map((t) => t.argv) })
+      : program.start(input)
+    const created = await this.run(input, program, space, { argv, cwd: input.cwd, env }, budget)
+    return { terminal: created, proven: false, wasRunning: false }
+  }
+
+  /** `findOrRun` for a lead on a lead host: the program runs in a container, in a terminal of the host's core. */
+  private async findOrRunOn(
+    host: string,
+    input: StartTerminal,
+    budget: Budget,
+    resume?: string,
+  ): Promise<{ terminal: Terminal; proven: boolean; wasRunning: boolean }> {
+    const lead = parseLeadKey(input.key)
+    if (!lead || input.member) throw new Permanent(`${input.key} is no lead: only a lead runs on a lead host`)
+    const machine = await this.reach(host, budget)
+    const found = await this.findAll(input.key, budget, host)
+    const standing = this.standing(found, input, resume)
+    if (standing) return standing
+    const program = this.programFor(input, resume ? found : [])
+    const contained = program.container
+    if (!contained) throw new HostAway(`${program.id} does not run on a lead host`)
+    const own = await contained.environment(input.account)
+    if (!own.ok) throw new Permanent(own.error.detail)
+    const prepared = await this.hosts().containers.prepare({
+      host,
+      issue: issueNumber(lead.issue),
+      attempt: lead.attempt,
+      repo: input.space,
+      account: input.account,
+      prompt: input.prompt,
+    })
+    if (!prepared.ok) throw new HostAway(prepared.error.detail)
+    const { prompt, env } = prepared.value
+    const argv = resume
+      ? contained.resume({
+          ...input,
+          prompt,
+          session: resume,
+          earlier: found.map((t) => programOfContainer(t.argv) ?? []),
+        })
+      : contained.start({ ...input, prompt })
+    // the app's document is the mini's: its spaces are made one at a time across every host
+    const space = await this.serialized(() => this.place(input.space, budget))
+    await this.clear(found, budget)
+    const created = await this.run(
+      input,
+      program,
+      space,
+      {
+        argv: prepared.value.command(argv, this.leadVariables(input, own.value)),
+        cwd: LEAD_HOST_ROOT,
+        env,
+        on: machine.name,
+      },
+      budget,
+    )
+    return { terminal: created, proven: false, wasRunning: false }
+  }
+
+  /** The key's terminal that needs no start: its agent runs, or it did its work. */
+  private standing(found: readonly Terminal[], input: StartTerminal, resume?: string) {
     // A kept terminal whose program was killed lives on as the shell the core put in its place, under the same label: that is no agent.
     const live = found.find((t) => t.state === 'live' && this.isAgent(t))
     if (live) return { terminal: live, proven: false, wasRunning: true }
@@ -565,32 +711,40 @@ export class HcTerminals implements Terminals {
     // A member's session repeats nothing by a second run (a chat's prompt only points at a message): a finished one is replaced by a fresh session.
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
     if (worked && !resume && !input.member) return { terminal: worked, proven: true, wasRunning: false }
-    const program = this.programFor(input, resume ? found : [])
-    if (input.member) await this.checkMember(program, input.member, input.cwd)
-    const env = await this.environment(program, input)
+    return null
+  }
 
-    const root = real(input.space)
+  /** The id of the app's space for the folder, its entry made where the app has none. */
+  private async place(folder: string, budget: Budget): Promise<string> {
+    const root = real(folder)
     const space = await this.spaceId(root, budget)
     if (space.seed) await seedSpace(this.docRpc(budget), { id: space.id, folder: root })
-    await this.prepare(program, input, budget)
-    for (const stale of found) {
-      if (stale.state === 'live') await this.kill(stale.address, budget)
-      await this.rpc('terminal.rm', { terminal: stale.address }, Empty, budget)
+    return space.id
+  }
+
+  private async clear(stale: readonly Terminal[], budget: Budget): Promise<void> {
+    for (const terminal of stale) {
+      if (terminal.state === 'live') await this.kill(terminal.address, budget)
+      await this.rpc('terminal.rm', { terminal: terminal.address }, Empty, budget)
     }
-    const tab = tabId(input.key)
-    const created = await this.rpc(
+  }
+
+  private run(
+    input: StartTerminal,
+    program: LeadProgram,
+    space: string,
+    command: { argv: string[]; cwd: string; env: Record<string, string>; on?: string },
+    budget: Budget,
+  ): Promise<Terminal> {
+    return this.rpc(
       'terminal.run',
       {
-        argv: resume
-          ? program.resume({ ...input, session: resume, earlier: found.map((t) => t.argv) })
-          : program.start(input),
-        cwd: input.cwd,
-        env,
+        ...command,
         labels: {
           'factory.key': input.key,
           [PROGRAM_LABEL]: program.id,
-          'herdr.space': space.id,
-          'herdr.tab': tab,
+          'herdr.space': space,
+          'herdr.tab': tabId(input.key),
           'factory.tab_name': input.tabName,
         },
         keep: true,
@@ -600,7 +754,75 @@ export class HcTerminals implements Terminals {
       Terminal,
       budget,
     )
-    return { terminal: created, proven: false, wasRunning: false }
+  }
+
+  // --- lead hosts ------------------------------------------------------------------------------------------------
+
+  private hosts(): LeadHosts {
+    if (!this.options.hosts) throw new HostAway('no lead host is set up')
+    return this.options.hosts
+  }
+
+  private async placed(): Promise<ReadonlyMap<string, string>> {
+    if (!this.options.hosts) return new Map()
+    const placed = await this.options.hosts.placed()
+    if (!placed.ok) throw new HostAway(`where the leads run could not be read: ${placed.error.detail}`)
+    return placed.value
+  }
+
+  /** The host among the core's machines; undefined: the core does not know it. */
+  private machineOf(host: string, machines: readonly Machine[]): Machine | undefined {
+    const target = this.hosts().target(host)
+    return machines.find((machine) => !machine.via && machine.target === target)
+  }
+
+  /** Whether a list the core gave says anything of the host's terminals. */
+  private answers(host: string, machine: Machine | undefined): machine is Machine {
+    return machine?.state === 'connected' && this.hosts().containers.up(host)
+  }
+
+  /** Whether the terminal lies where its lead runs: a label is the word of whoever runs there. */
+  private isOf(terminal: Terminal, host: string | undefined, machines: readonly Machine[]): boolean {
+    if (host === undefined) return !terminal.address.includes('/')
+    const machine = this.machineOf(host, machines)
+    return machine !== undefined && terminal.address.startsWith(`${machine.name}/`)
+  }
+
+  /** The host as a connected machine of the core, added where it is missing. */
+  private async reach(host: string, budget: Budget): Promise<Machine> {
+    const target = this.hosts().target(host)
+    if (!target) throw new HostAway(`no lead host is named ${host}`)
+    if (!this.hosts().containers.up(host)) throw new HostAway(`the link to lead host ${host} is down`)
+    const { machines } = await this.rpc('machine.list', {}, MachineList, budget)
+    const known = this.machineOf(host, machines)
+    if (known?.state === 'connected') return known
+    const machine = known
+      ? await this.rpc('machine.connect', { machine: known.name }, Machine, budget)
+      : await this.rpc('machine.add', { target, name: host }, Machine, budget)
+    if (machine.state !== 'connected') throw new HostAway(`lead host ${host} is ${machine.state} to herdr-core`)
+    return machine
+  }
+
+  private async removeContainer(host: string, key: string): Promise<Result<void>> {
+    const lead = parseLeadKey(key)
+    if (!lead) return ok(undefined)
+    return this.hosts().containers.remove({ host, issue: issueNumber(lead.issue), attempt: lead.attempt })
+  }
+
+  /** What a lead's container is started with beside the names of the layout: its line is its credential, so no token and no address of the API. */
+  private leadVariables(input: StartTerminal, own: Record<string, string>): Record<string, string> {
+    const { FACTORY_TOKEN: _token, FACTORY_URL: _url, ...project } = input.env ?? {}
+    return { ...BUILD_FAN_OUT, ...project, ...own, ...this.sessionVariables(input) }
+  }
+
+  /** The variables that switch the hooks on and tell the usage record who it is. */
+  private sessionVariables(input: StartTerminal): Record<string, string> {
+    return {
+      USAGE_LANE: input.member?.usageLane ?? this.options.usageLane ?? 'wave',
+      // FACTORY_SESSION switches the hooks on: they report this session's events under the key.
+      FACTORY_SESSION: input.key,
+      FACTORY_ROLE: input.member?.role ?? 'lead',
+    }
   }
 
   /**
@@ -628,9 +850,13 @@ export class HcTerminals implements Terminals {
     return program
   }
 
-  private async findAll(key: string, budget: Budget): Promise<Terminal[]> {
+  /** The key's terminals, on the host its lead runs on: `host` where the caller knows it. */
+  private async findAll(key: string, budget: Budget, host?: string): Promise<Terminal[]> {
+    const on = host ?? (await this.placed()).get(key)
     const list = await this.rpc('terminal.list', { all: true, labels: { 'factory.key': key } }, TerminalList, budget)
-    return list.terminals
+    if (on !== undefined && !this.answers(on, this.machineOf(on, list.machines)))
+      throw new HostAway(`lead host ${on} cannot be asked now: nothing is known of ${key}`)
+    return list.terminals.filter((terminal) => this.isOf(terminal, on, list.machines))
   }
 
   private async kill(address: string, budget: Budget): Promise<void> {
@@ -808,10 +1034,7 @@ export class HcTerminals implements Terminals {
       // The project's own switches next: every variable below is the factory's and wins over a name of the same spelling.
       ...input.env,
       ...own.value,
-      USAGE_LANE: input.member?.usageLane ?? this.options.usageLane ?? 'wave',
-      // FACTORY_SESSION switches the hooks on: they report this session's events under the key.
-      FACTORY_SESSION: input.key,
-      FACTORY_ROLE: input.member?.role ?? 'lead',
+      ...this.sessionVariables(input),
       // `factory --help` lists a member its own verbs, not a lead's; a chat is told by FACTORY_THREAD first.
       ...(input.member ? { FACTORY_CALLER: 'member' } : {}),
       ...(token ? { FACTORY_TOKEN: token } : {}),

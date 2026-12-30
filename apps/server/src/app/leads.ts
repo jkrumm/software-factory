@@ -16,6 +16,7 @@ import type {
   Windows,
   Worktrees,
   LeadCheckouts,
+  LeadLines,
   LeadBranches,
   LiveFiles,
   QuiescePorts,
@@ -59,6 +60,8 @@ export interface LeadDeps {
   worktrees: Worktrees
   /** the checkouts and twins of leads on a lead host; unset, no lead runs on one */
   checkouts?: LeadCheckouts
+  /** the sockets and forwards of leads on a lead host; unset with `checkouts` */
+  lines?: LeadLines
   branches: LeadBranches
   repos: Repos
   /** what a finding names as already fixing it, for the brief; unset, the brief says nothing of it */
