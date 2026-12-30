@@ -136,9 +136,15 @@ describe('a lead host checkout', () => {
 
     // pushed under another name, which the mini does not fetch: the out repo holds the only copy
     sh(clone(8), 'git', 'push', '-q', 'origin', 'HEAD:refs/heads/side')
-    expect(await port.remove(attempt(8))).toMatchObject({ ok: true, value: { kept: expect.stringContaining('1 commits') } })
+    expect(await port.remove(attempt(8))).toMatchObject({
+      ok: true,
+      value: { kept: expect.stringContaining('1 commits') },
+    })
     sh(clone(8), 'git', 'reset', '-q', '--hard', 'origin/HEAD')
-    expect(await port.remove(attempt(8))).toMatchObject({ ok: true, value: { kept: expect.stringContaining('1 commits') } })
+    expect(await port.remove(attempt(8))).toMatchObject({
+      ok: true,
+      value: { kept: expect.stringContaining('1 commits') },
+    })
     sh(clone(8), 'git', 'push', '-q', 'origin', ':refs/heads/side')
     sh(clone(8), 'git', 'reset', '-q', '--hard', local)
 
@@ -149,7 +155,10 @@ describe('a lead host checkout', () => {
       value: { kept: 'its clone has uncommitted changes to tracked files' },
     })
     sh(clone(8), 'git', 'stash', '-q')
-    expect(await port.remove(attempt(8))).toMatchObject({ ok: true, value: { kept: expect.stringContaining('commits') } })
+    expect(await port.remove(attempt(8))).toMatchObject({
+      ok: true,
+      value: { kept: expect.stringContaining('commits') },
+    })
     sh(clone(8), 'git', 'stash', 'drop', '-q')
 
     // what the lead writes into its clone's config runs nothing on the host
