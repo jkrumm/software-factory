@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ArtifactDetail } from '@software-factory/contract'
-import { markState } from '../src/lib/doc-marks.ts'
+import { markState, standingPlaces } from '../src/lib/doc-marks.ts'
 import { type Delivery, highlightAnchors, imageComments, reviewItems } from '../src/lib/review.ts'
 
 type Annotation = ArtifactDetail['annotations'][number]
@@ -71,6 +71,17 @@ describe('comments on pictures in the review', () => {
       y: 0.25,
       text: 'A switch, please.',
     })
+  })
+
+  test('the stored comment takes the place of its pending card until the page reports its own', () => {
+    const written = [{ key: 'w1', body: { revision: 1, quote: 'The queue', comment: 'Why?' } }]
+    const [item] = reviewItems(detail([text]), [], written)
+    expect(item?.stoodAs).toBe('pending:w1')
+    const items = item ? [item] : []
+    expect(standingPlaces(new Map([['pending:w1', 180]]), items).get('a2')).toBe(180)
+    // the page has reported since: its word holds, a comment it shows nowhere included
+    expect(standingPlaces(new Map([['a2', 40]]), items).get('a2')).toBe(40)
+    expect(standingPlaces(new Map(), items).has('a2')).toBe(false)
   })
 
   test('a long comment is cut for the frame', () => {

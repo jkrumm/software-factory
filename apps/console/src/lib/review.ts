@@ -34,12 +34,30 @@ export interface ReviewItem extends Annotation {
   anchored: boolean
   /** the write that has not been acknowledged yet, when there is one (a `saved` one is done and shows as plain) */
   delivery: Delivery | null
+  /** the `pending:` id the comment's card had before the server's copy took its place */
+  stoodAs?: string
 }
+
+/** A comment written in this visit, kept after its write is done: the card that replaces its pending one is matched by it. */
+export interface Written {
+  key: string
+  body: NewComment
+}
+
+const sameComment = (a: Annotation, body: NewComment) =>
+  a.revision === body.revision &&
+  a.quote === body.quote &&
+  a.comment === body.comment &&
+  a.occurrence === (body.occurrence ?? null)
 
 const live = (d: Delivery | undefined) => d !== undefined && d.state !== 'saved'
 
 /** The list the sidebar shows: the server's comments with every write not yet read back applied on top. */
-export function reviewItems(detail: ArtifactDetail, pending: readonly Delivery[]): ReviewItem[] {
+export function reviewItems(
+  detail: ArtifactDetail,
+  pending: readonly Delivery[],
+  written: readonly Written[] = [],
+): ReviewItem[] {
   const edits = new Map<string, Delivery>()
   const deletes = new Map<string, Delivery>()
   for (const d of pending) {
@@ -57,8 +75,10 @@ export function reviewItems(detail: ArtifactDetail, pending: readonly Delivery[]
     if (gone && gone.state !== 'failed') continue
     const edit = edits.get(annotation.id)
     const delivery = gone ?? (edit && live(edit) ? edit : null)
+    const own = written.findLast((w) => sameComment(annotation, w.body))
     items.push({
       ...annotation,
+      ...(own ? { stoodAs: `pending:${own.key}` } : {}),
       anchored,
       comment: edit ? (edit as { comment: string }).comment : annotation.comment,
       delivery,
@@ -68,17 +88,7 @@ export function reviewItems(detail: ArtifactDetail, pending: readonly Delivery[]
     if (d.kind !== 'create') continue
     const { revision, quote, path, comment, occurrence, prefix, suffix, image } = d.body
     // a saved comment hides when the server's list already has it (the read-back can overtake the write's bookkeeping)
-    if (
-      d.state === 'saved' &&
-      server.some(
-        (s) =>
-          s.annotation.revision === revision &&
-          s.annotation.quote === quote &&
-          s.annotation.comment === comment &&
-          s.annotation.occurrence === (occurrence ?? null),
-      )
-    )
-      continue
+    if (d.state === 'saved' && server.some((s) => sameComment(s.annotation, d.body))) continue
     items.push({
       id: `pending:${d.key}`,
       revision,
@@ -161,6 +171,7 @@ export function imageComments(
 export function useReview(id: string) {
   const queryClient = useQueryClient()
   const [pending, setPending] = useState<Delivery[]>([])
+  const [written, setWritten] = useState<Written[]>([])
   const counter = useRef(0)
   // what a retry reads after the render that showed it
   const latest = useRef(pending)
@@ -206,11 +217,13 @@ export function useReview(id: string) {
       ),
       { ...write, key, state: 'sending', error: null, at: new Date().toISOString() },
     ])
+    if (write.kind === 'create') setWritten((all) => [...all, { key, body: write.body }])
     void send({ ...write, key })
   }
 
   return {
     pending,
+    written,
     create: (body: NewComment) => start({ kind: 'create', body: { ...body, comment: body.comment.trim() } }),
     edit: (annotationId: string, comment: string) => start({ kind: 'edit', annotationId, comment: comment.trim() }),
     remove: (annotationId: string) => start({ kind: 'delete', annotationId }),
