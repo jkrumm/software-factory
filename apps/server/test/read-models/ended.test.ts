@@ -58,6 +58,10 @@ beforeAll(async () => {
   await issue(2, { closed: 1, outcome: 'dropped', reason: 'already fixed' })
   await issue(3, { closed: 1, lead: false })
   await issue(4, { closed: 30, turn: 31 })
+  // its first lead's terminal was lost 10 minutes into a turn
+  await issue(5, { closed: 4, turn: 24 })
+  await db.sql`INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+    VALUES ('lead-5-1:g', 'lead-5-1', 'issue_5', 1, 'pane_gone', ${ago(24 - 1 / 6)}, ${ago(24 - 1 / 6)})`
 })
 
 afterAll(async () => {
@@ -69,7 +73,8 @@ test('what closed in the last 24 hours with a lead, newest first, worked to the 
   const response = await get(TOKENS.owner)
   expect(response.status).toBe(200)
   const { rows } = EndedModel.parse(await response.json())
-  expect(rows.map((row) => row.number)).toEqual([2, 1])
+  expect(rows.map((row) => row.number)).toEqual([2, 1, 5])
+  expect(rows[2]?.workedMs).toBe(600_000)
   expect(rows[0]).toMatchObject({ outcome: 'dropped', reason: 'already fixed', workedMs: 0, from: null })
   expect(rows[1]).toMatchObject({
     product: 'platform',

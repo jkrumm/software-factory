@@ -180,14 +180,14 @@ async function loadFacts(sql: SQL, keys: readonly string[]): Promise<Map<string,
   return facts
 }
 
-/** Time a turn was open: started to ended, or to `until` while it is open. */
+/** Time a turn was open: started to ended or to a lost terminal, else to `until`, which nothing outlasts. */
 export function workingMsOf(facts: readonly Pick<HookFact, 'kind' | 'at'>[], until: Date): number {
   let total = 0
   let openedAt: Date | null = null
   for (const fact of facts) {
     if (fact.kind === 'turn_started') openedAt ??= fact.at
-    if ((fact.kind === 'turn_ended' || fact.kind === 'session_ended') && openedAt) {
-      total += Math.max(0, fact.at.getTime() - openedAt.getTime())
+    if ((fact.kind === 'turn_ended' || fact.kind === 'session_ended' || fact.kind === 'pane_gone') && openedAt) {
+      total += Math.max(0, Math.min(fact.at.getTime(), until.getTime()) - openedAt.getTime())
       openedAt = null
     }
   }

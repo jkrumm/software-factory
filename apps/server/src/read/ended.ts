@@ -26,7 +26,7 @@ const Closed = z.object({
 const Turn = z.object({
   session: z.string(),
   issue_id: z.string(),
-  kind: z.enum(['turn_started', 'turn_ended', 'session_ended']),
+  kind: z.enum(['turn_started', 'turn_ended', 'session_ended', 'pane_gone']),
   at: z.date(),
 })
 type Turn = z.infer<typeof Turn>
@@ -57,7 +57,7 @@ export async function readEnded(sql: SQL, input: { now: Date; productsFile: stri
     sql`
       SELECT e.session, e.issue_id, e.kind, e.at FROM factory.lead_hook_events e
       JOIN factory.issues i ON i.id = e.issue_id AND e.at <= i.closed_at
-      WHERE e.issue_id IN ${sql(ids)} AND e.kind IN ('turn_started', 'turn_ended', 'session_ended')
+      WHERE e.issue_id IN ${sql(ids)} AND e.kind IN ('turn_started', 'turn_ended', 'session_ended', 'pane_gone')
       ORDER BY e.at, e.seq` as Promise<unknown[]>,
   ])
   const turns = Map.groupBy(

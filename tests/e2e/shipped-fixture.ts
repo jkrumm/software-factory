@@ -75,6 +75,7 @@ export function shippedFixture(search: URLSearchParams, now = Date.now()): Shipp
     unchecked: 131,
     dropped: 4,
     droppedWork: 0,
+    droppedUnled: 0,
     products: PRODUCTS,
     lines,
     next: null,

@@ -8,8 +8,8 @@
 
 **Surface.** Two parts that share the search, the filters (Product, Waits for, Agent, Only) and the saved views.
 
-- **The list**: Stuck, Asks you, Building to Proving, Can start in the order the factory takes them, Set aside (folded),
-  and under Only, Set aside. A row: sign, title, the agent's sentence, product, seat (not on a list under 900 px), time at its station
+- **The list**: Stuck, Asks you, Building to Proving, Can start in the order the factory takes them, Set aside (folded).
+  A row: sign, title, the agent's sentence, product, seat (not on a list under 900 px), time at its station
   against the usual. "Shipped N in 24 hours" leads to Results.
 - **Cannot yet**: the queue of the last day in steps under its figure, then by cause, the largest first: a date, another
   change (its rows under the change they wait for), paused by you, a limit ("Why this limit" leads to Limits).

@@ -387,7 +387,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 | `/kit` | `/` |
 | `/projects` | `/products` |
 | `/projects/<name>/work` | `/work?product=<name>` |
-| `/projects/<name>/shipped` | `/work?station=closed&product=<name>` |
+| `/projects/<name>/shipped`, `/work?station=closed` | `/work/ended` |
 | `/projects/<name>/health`, `/hygiene` | `/projects/<name>/setup`, and on to the product's Setup view |
 
 ## The Overview and its rooms

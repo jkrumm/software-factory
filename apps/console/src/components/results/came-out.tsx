@@ -379,8 +379,8 @@ export function CameOutPage() {
                 end={
                   model.dropped > 0 ? (
                     <Link
-                      // the last day's are on Work, each with its reason
-                      {...(asked === '24h' && !stretch && !product
+                      // the last day's are on Work, each with its reason, when a lead worked on every one
+                      {...(asked === '24h' && !stretch && !product && model.droppedUnled === 0
                         ? linkOptions({ to: '/work/ended' })
                         : listOf({ ...search, seenBy: seenBy === 'dropped' ? '' : 'dropped' }))}
                       className={buttonVariants({ variant: 'ghost', size: 'sm' })}

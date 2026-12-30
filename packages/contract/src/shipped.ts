@@ -116,6 +116,8 @@ export const ShippedModel = z
     dropped: count,
     /** the dropped changes of work repos, which have no line */
     droppedWork: count,
+    /** of `dropped`, those no lead worked on: the Ended page lists none of them; absent from an older server */
+    droppedUnled: count.optional(),
     /** the products with a shipped change in the window, whatever `product` filters to */
     products: z.array(z.string()),
     /** in the order of `SHIPPED_ORDER`, in each the newest first; with `outcome=dropped` the dropped ones, newest first */
