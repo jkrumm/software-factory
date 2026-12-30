@@ -29,6 +29,7 @@ import { filePictureCopies } from './adapters/blobs/picture-copies.ts'
 import { irisPort } from './adapters/iris/iris.ts'
 import { makeNotifier } from './adapters/ntfy/ntfy.ts'
 import { DEFAULT_PRODUCTS_FILE } from './api/read-roadmap.ts'
+import { letterHeadline } from './read/headline.ts'
 import { readPulseModel } from './read/pulse-headline.ts'
 import { letterCredit, loginEnds, readLetterIncidents, readLetterShipped } from './read/away-letter.ts'
 import { readQueuePauses } from './read/letter.ts'
@@ -879,7 +880,7 @@ async function serve(booted: Booted): Promise<void> {
     retroFigures,
     letter: {
       notifier: makeNotifier(checkpointSettings.line),
-      headline: async (now) => (await pulseModelAt(now)).headline.line,
+      headline: async (now) => letterHeadline((await pulseModelAt(now)).headline),
       plans: async (now, since) =>
         letterPlansOf(
           await readPlanRoadmap(sql, {

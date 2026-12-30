@@ -3,7 +3,7 @@ import { type NowLimit, PulseModel, type OpenIssueState, dayWords } from '@softw
 import type { TestCluster } from '@software-factory/tests/pg'
 import { pulsePlain } from '../../../cli/src/plain-forms.ts'
 import { createApp } from '../../src/api/app.ts'
-import { type HeadlineFacts, headlineOf } from '../../src/read/headline.ts'
+import { type HeadlineFacts, headlineOf, letterHeadline } from '../../src/read/headline.ts'
 import { type PulseFacts, type PulseIssue, pulseOf, readPulse } from '../../src/read/pulse.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -396,6 +396,16 @@ describe('the headline', () => {
     expect(runway({ hours: 72 })).toBe('work for 3 days, then idle')
     expect(runway({ hours: null })).toBe('the runway is unknown')
     expect(runway({ running: 0, ready: 0, blocked: 0, hours: 0 })).toBe('no work is queued')
+  })
+
+  test('letterHeadline drops the nothing-queued words and keeps the rest; with none it is the same line', () => {
+    const filled = headlineOf({ ...december, noSupply: ['Iris', 'Atlas'] })
+    expect(filled.line).toContain('nothing queued for Iris, Atlas')
+    expect(letterHeadline(filled)).toBe(
+      '133 shipped in 24 h, 11 of them planned · 3 things wait on you · work for 3 h, then idle',
+    )
+    const supplied = headlineOf(december)
+    expect(letterHeadline(supplied)).toBe(supplied.line)
   })
 
   test('more than three products without supply are counted', () => {
