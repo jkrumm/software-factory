@@ -1,6 +1,8 @@
 title: "Results shows what came out that you or others can see"
 repo: "software-factory"
-after: ["cl-frame","cl-acts","cl-base-rows","cl-look-fold","cl-fields-work"]
+after: [ "cl-frame", "cl-acts", "cl-base-rows", "cl-look-fold", "cl-fields-work" ]
+issue: 12923
+outcome: done
 facts:
   why: |-
     Shipped lists 3,363 words, Look at and Impact show the same changes again.
