@@ -46,8 +46,8 @@ page's acts are the "..." at the sentence: no button stops all work.
 - Head, came out, plans, hours, yours, parts: `GET /v1/products/:key`, one read.
 - Beside it: `/v1/projects` (which repo is stopped, and why), `/v1/at-work` (the changes and which is stuck), `/v1/plan-roadmap` (one mark a step), `/v1/threads`,
   `/v1/library`, `/v1/faults` (the cards of an open fault).
-- The hours: one row an hour of one product; shipped adds, at work and queued are means; three charts on one axis, the
-  counts drawn as steps.
+- The hours: one row an hour of one product; shipped adds, at work and queued are means; three charts on one axis, shipped
+  as bars and the two means as lines.
 
 ## Where each thing of the older page stands
 

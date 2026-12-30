@@ -1,6 +1,8 @@
 title: "Secondary text is readable again, the clock draws lines and the live words appear only when something is wrong"
 name: "First cures"
 repo: "software-factory"
+issue: 13291
+outcome: done
 facts:
   why: |-
     Four small faults touch every page, and none needs a new part.

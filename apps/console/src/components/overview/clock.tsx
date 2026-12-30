@@ -108,7 +108,7 @@ const LANE_NAME = 'pointer-events-none absolute top-1/2 left-0 -translate-y-1/2 
 const usualOf = (key: PaneKey): ((point: ClockPoint) => number | null) | null =>
   key === 'shipped' ? (point) => point.usualShipped : key === 'atWork' ? (point) => point.usualAtWork : null
 
-/** A count is drawn in steps: a slot holds its figure from its start to its end. */
+/** What shipped is a count and stands as bars; a mean over an hour is a straight line through the hours' middles. */
 function seriesOf(key: PaneKey, hasUsual: boolean): Series<ClockPoint>[] {
   const usual = usualOf(key)
   const own: Series<ClockPoint> =
@@ -129,6 +129,7 @@ function seriesOf(key: PaneKey, hasUsual: boolean): Series<ClockPoint>[] {
           label: PANE_TITLES[key],
           legend: false,
           color: SERIES.quiet,
+          curve: 'linear',
           area: 'fade',
           format: mean,
           y: (point) => point[key],
@@ -138,6 +139,7 @@ function seriesOf(key: PaneKey, hasUsual: boolean): Series<ClockPoint>[] {
     own,
     {
       mark: 'line',
+      curve: 'linear',
       key: `usual-${key}`,
       label: 'the usual day',
       legend: false,

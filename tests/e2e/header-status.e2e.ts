@@ -119,6 +119,16 @@ test('every room has the same head and tool row while a new version waits', asyn
   }
 })
 
+test('the status is a dot while the stream is on time, and says in words when it is not', async ({ page, context }) => {
+  await page.goto('/yours')
+  await expect(chip(page)).toHaveText(/^Live \d\d:\d\d$/)
+  // the words stay for a screen reader, in a box of one pixel
+  await expect(chip(page)).toHaveClass('sr-only')
+  await context.setOffline(true)
+  await expect(chip(page)).toHaveText(/^Offline/)
+  await expect(chip(page)).not.toHaveClass(/sr-only/)
+})
+
 test('Read again reads the screen anew and the time moves', async ({ page }) => {
   await page.clock.install()
   await page.goto('/yours')
