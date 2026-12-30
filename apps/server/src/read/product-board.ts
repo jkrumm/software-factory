@@ -18,6 +18,7 @@ import {
   type YoursModel,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
+import { z } from 'zod'
 import { dependencyOnly } from './dependency-only.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -60,6 +61,17 @@ export interface BoardOptions {
   zone?: string | undefined
 }
 
+const AgentEndRow = z.object({ repo: z.string(), at: z.date() })
+
+/** When an agent last stopped working in each repo: the newest time an Issue of it left `working`. */
+async function readAgentEnds(sql: SQL, since: Date): Promise<ReadonlyMap<string, Date>> {
+  const rows: unknown[] = await sql`
+    SELECT i.repo, max(e.at) AS at FROM factory.issue_events e JOIN factory.issues i ON i.id = e.issue_id
+    WHERE e.result = 'applied' AND e.at >= ${since} AND e.from_state = 'working' AND e.to_state <> 'working'
+    GROUP BY i.repo`
+  return new Map(rows.map((raw) => AgentEndRow.parse(raw)).map((row) => [row.repo, row.at]))
+}
+
 /** The products a page is read for: the file's and every open project's own, each once by key. */
 async function listProducts(sql: SQL, productsPath: string) {
   const [projects, file] = await Promise.all([loadProjects(sql), readProductsFile(productsPath)])
@@ -81,6 +93,9 @@ async function listProducts(sql: SQL, productsPath: string) {
   return [...byKey.values()].toSorted((a, b) => a.name.localeCompare(b.name))
 }
 
+const newestOf = (times: readonly Date[]): string | null =>
+  times.length === 0 ? null : new Date(Math.max(...times.map((time) => time.getTime()))).toISOString()
+
 /** A day as a sentence says it: today or yesterday, a weekday within a week, else the date. */
 const dayWords = (now: Date, zone: string | undefined) => (at: string) => {
   const calendar = new Intl.DateTimeFormat('en-GB', { timeZone: zone, dateStyle: 'short' })
@@ -97,10 +112,11 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
   const { now, productsFile } = options
   const { factory, roadmap, faults, yours, library, index, live, way, chats } = sources
   const since = new Date(now.getTime() - SHIPPED_DAYS * DAY_MS)
-  const [products, rows, closed] = await Promise.all([
+  const [products, rows, closed, agentEnds] = await Promise.all([
     listProducts(sql, productsFile),
     readProductRows(sql, productsFile),
     shippedSince(sql, since),
+    readAgentEnds(sql, since),
   ])
   const weekFrom = now.getTime() - 7 * DAY_MS
   const week = new Map<string, number>()
@@ -227,6 +243,7 @@ export async function readProductBoard(sql: SQL, sources: BoardSources, options:
         queued: series(row?.queuedPerBucket),
       },
       lastShippedAt: shipped?.newestAt ?? null,
+      lastAgentEndedAt: newestOf(repos.flatMap((repo) => agentEnds.get(repo) ?? [])),
       lastsHours: row?.lastsHours ?? null,
       his: matters.length,
       chats: { open: own.length, new: own.filter((chat) => chat.new).length },

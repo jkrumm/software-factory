@@ -301,6 +301,7 @@ describe('the line of what it ordered', () => {
     new: false,
     lastAt: ago(10),
     hisAt: ago(20),
+    openedAt: null,
     plans: [],
     workCounts: NONE,
     workAsk: null,
@@ -442,20 +443,62 @@ describe('the list', () => {
     expect(iris).toEqual(iris.toSorted((a, b) => b - a))
   })
 
-  test('at work, pinned and the last three he wrote in are shown without anything new', async () => {
+  test('at work, waiting, pinned and what he wrote in within 24 hours are shown without anything new', async () => {
     const working = await chat('w')
     await say(working, 'message', 'go', { minutes: 500 })
     await session(working)
     const pinned = await chat('p')
     await db.sql`UPDATE factory.threads SET pinned_at = ${NOW} WHERE thread = ${pinned}`
     const written: number[] = []
-    for (const minutes of [10, 20, 30, 40]) {
-      const thread = await chat(`h${minutes}`)
-      await say(thread, 'message', 'x', { minutes, answered: true })
+    for (const hours of [1, 2, 3, 4, 23, 25]) {
+      const thread = await chat(`h${hours}`)
+      await say(thread, 'message', 'x', { minutes: hours * 60, answered: true })
       written.push(thread)
     }
-    const shown = (await list()).threads.filter((item) => item.shown).map((item) => item.thread)
-    expect(shown.toSorted((a, b) => a - b)).toEqual([working, pinned, ...written.slice(0, 3)])
+    // it waits for a date its plan names, and he was last there two days ago
+    const waiting = await chat('d')
+    await say(waiting, 'message', 'x', { minutes: 48 * 60, answered: true })
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'poker', 'queued', 1)`
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, at) VALUES (${waiting}, 'issue.new', 'issue_1', ${ago(48 * 60)})`
+    const { threads: items } = await list()
+    expect(items.find((item) => item.thread === waiting)?.state).toBe('waits')
+    const shown = items.filter((item) => item.shown).map((item) => item.thread)
+    expect(shown.toSorted((a, b) => a - b)).toEqual([working, pinned, ...written.slice(0, 5), waiting])
+  })
+
+  test('a chat he opened in the last 24 hours is shown, also with nothing new in it', async () => {
+    const opened = async (id: string, hours: number) => {
+      const thread = await chat(id)
+      const answer = await say(thread, 'answer', 'Done.', { minutes: 72 * 60 })
+      await read(thread, answer)
+      await db.sql`UPDATE factory.threads SET read_at = ${ago(hours * 60)} WHERE thread = ${thread}`
+      return thread
+    }
+    const lately = await opened('lately', 23)
+    const before = await opened('before', 25)
+    expect(await one(lately)).toMatchObject({ shown: true, openedAt: ago(23 * 60).toISOString(), hisAt: null })
+    expect((await one(before)).shown).toBe(false)
+  })
+
+  test('the read mark stores when he opened it, also when nothing is new, and the stream says so', async () => {
+    const thread = await chat('a')
+    const answer = await say(thread, 'answer', 'Done.', { minutes: 72 * 60 })
+    await read(thread, answer)
+    await db.sql`UPDATE factory.threads SET read_at = ${ago(25 * 60)} WHERE thread = ${thread}`
+    const changes = async () =>
+      ((await db.sql`SELECT count(*)::int AS n FROM factory.changes WHERE kind = 'thread'`) as { n: number }[])[0]?.n ??
+      0
+    const before = await changes()
+    await read(thread, answer)
+    expect(await one(thread)).toMatchObject({ shown: true, openedAt: NOW.toISOString() })
+    expect(await changes()).toBe(before + 1)
+    // the list as the Console asks for it on the stream's word
+    const pushed = await app.handle(
+      new Request('http://localhost/v1/threads', {
+        headers: { authorization: `Bearer ${TOKENS.owner}`, 'x-factory-poll': '1' },
+      }),
+    )
+    expect(ThreadsView.parse(await pushed.json())).toEqual(await list())
   })
 
   test('an answer to a quiet chat moves nothing', async () => {
@@ -623,6 +666,7 @@ describe('what a chat ordered', () => {
       new: false,
       lastAt: ago(10),
       hisAt: ago(20),
+      openedAt: null,
       plans: [{ ...plan, notLookedAt: 'Phones.' }],
       workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
       workAsk: null,

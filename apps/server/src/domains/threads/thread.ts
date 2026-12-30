@@ -693,8 +693,8 @@ export interface ThreadStore {
   answered(n: number, at: Date): Promise<void>
   /** whether question `n` still waits: no tap answered it and he wrote nothing since */
   openQuestion(thread: number, n: number): Promise<boolean>
-  /** moves the owner's read mark forward to `n`, never back and never past the chat's newest message */
-  read(thread: number, n: number): Promise<ThreadMarks>
+  /** moves the owner's read mark forward to `n`, never back and never past the chat's newest message; `at` is when he last read it */
+  read(thread: number, n: number, at: Date): Promise<ThreadMarks>
   /** moves the read mark back to before the newest message of the agent's side, so the chat is new again */
   unread(thread: number): Promise<ThreadMarks>
   /** pins at `at` or unpins (null); a pinned chat keeps the time it was first pinned */

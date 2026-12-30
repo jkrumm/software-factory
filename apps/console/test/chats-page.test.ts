@@ -21,6 +21,8 @@ const chat = (thread: number, over: Partial<ThreadListItemView> = {}): ThreadLis
   pinned: false,
   endWhy: null,
   shown: true,
+  openedAt: null,
+  hisAt: null,
   standing: false,
   seat: { now: null, next: { tier: 'opus', effort: 'medium', name: 'Opus, medium', default: true }, switch: null },
   ...over,

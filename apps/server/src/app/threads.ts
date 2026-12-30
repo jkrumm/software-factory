@@ -1725,7 +1725,7 @@ export function threads(deps: ThreadsDeps) {
 
     /** the owner has read the chat up to message `n`; the mark never moves back */
     markRead: (number: number, n: number) =>
-      inThread<ThreadMarks>(number, async (store) => ok(await store.read(number, n))),
+      inThread<ThreadMarks>(number, async (store) => ok(await store.read(number, n, clock.now()))),
 
     /** "mark as new": the chat is unread again; reading it (`markRead`) takes that back */
     markUnread: (number: number) => inThread<ThreadMarks>(number, async (store) => ok(await store.unread(number))),

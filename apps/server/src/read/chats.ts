@@ -37,8 +37,6 @@ import { cut, openingOf } from './plain.ts'
 import { loadProjects } from './project-page.ts'
 import { storedPlanName } from './short-name.ts'
 
-/** How many of the chats the owner wrote in last belong in the rail for that alone. */
-const RECENT_HIS = 3
 const DAY_MS = 86_400_000
 
 /** A plan a chat holds, as far as the list reads it. */
@@ -134,6 +132,8 @@ export interface ChatFacts {
   lastAt: Date | null
   /** the newest message of his */
   hisAt: Date | null
+  /** when he last read it */
+  openedAt: Date | null
   plans: ChatPlan[]
   /** what it ordered or holds, by where it stands */
   workCounts: ThreadWorkCounts
@@ -319,32 +319,29 @@ interface Listed {
   facts: ChatFacts
 }
 
+/** When he last opened or wrote in a chat; 0: never. */
+const touchedAt = ({ openedAt, hisAt }: ChatFacts): number => Math.max(openedAt?.getTime() ?? 0, hisAt?.getTime() ?? 0)
+
 /**
- * Which chats the rail shows: what needs him or is new, then what is at work, then the pinned, then the last three he
- * wrote in; at most fifteen, in that order. An ended chat stands only while it holds something new. The standing chat is
- * always one of them.
+ * Which chats the rail shows: what needs him or is new, then what is at work, then the pinned, then what waits, then what
+ * he opened or wrote in within 24 hours; at most fifteen, in that order. An ended chat stands only while it holds
+ * something new. The standing chat is always one of them.
  */
-function railOf(listed: readonly Listed[]): ReadonlySet<number> {
-  const recent = new Set(
-    listed
-      .flatMap(({ item, facts }) =>
-        item.state !== 'ended' && facts.hisAt ? [{ thread: item.thread, at: facts.hisAt.getTime() }] : [],
-      )
-      .toSorted((a, b) => b.at - a.at)
-      .slice(0, RECENT_HIS)
-      .map((one) => one.thread),
-  )
-  const rankOf = ({ item }: Listed): number | null => {
+function railOf(listed: readonly Listed[], now: Date): ReadonlySet<number> {
+  const recentFrom = now.getTime() - DAY_MS
+  const rankOf = ({ item, facts }: Listed): number | null => {
     if (item.standing) return -1
     if (item.new || item.state === 'asks' || item.state === 'stuck') return 0
     if (item.state === 'ended') return null
     if (item.state === 'works') return 1
     if (item.pinned) return 2
-    return recent.has(item.thread) ? 3 : null
+    if (item.state === 'waits') return 3
+    return touchedAt(facts) > recentFrom ? 4 : null
   }
   const ranked = listed.flatMap((one) => {
     const rank = rankOf(one)
-    const at = (one.facts.lastAt ?? one.facts.chat.madeAt).getTime()
+    // among the recent ones the fifteen keep those he was at last
+    const at = rank === 4 ? touchedAt(one.facts) : (one.facts.lastAt ?? one.facts.chat.madeAt).getTime()
     return rank === null ? [] : [{ thread: one.item.thread, rank, at }]
   })
   ranked.sort((a, b) => a.rank - b.rank || b.at - a.at || b.thread - a.thread)
@@ -392,10 +389,12 @@ export function chatsOf(input: {
           new: facts.new,
           pinned: facts.pinned,
           endWhy: facts.endWhy,
+          openedAt: facts.openedAt?.toISOString() ?? null,
+          hisAt: facts.hisAt?.toISOString() ?? null,
         },
       }
     })
-  const shown = railOf(listed)
+  const shown = railOf(listed, now)
   const threads = listed.map(({ item }) => ({ ...item, shown: shown.has(item.thread) }))
   const rest = new Map<string | null, number>()
   for (const item of threads)
@@ -422,6 +421,7 @@ const FactRow = z.object({
   is_new: z.boolean(),
   last_at: At,
   his_at: At,
+  read_at: At,
 })
 const PlanNameRow = z.object({
   id: z.string(),
@@ -578,7 +578,7 @@ export async function readChatFacts(
   const shown = shownMessage(sql)
   const [factRows, planRows] = (await Promise.all([
     sql`
-      SELECT t.thread, t.end_why, t.end_words, t.pinned_at IS NOT NULL AS pinned,
+      SELECT t.thread, t.end_why, t.end_words, t.pinned_at IS NOT NULL AS pinned, t.read_at,
         q.text AS question, q.stored_at AS question_at,
         h.held_why, h.stored_at AS held_at,
         (SELECT min(COALESCE(m.taken_at, m.stored_at)) FROM factory.thread_messages m
@@ -646,6 +646,7 @@ export async function readChatFacts(
         new: row.is_new,
         lastAt: row.last_at,
         hisAt: row.his_at,
+        openedAt: row.read_at,
         plans,
         workCounts: workCounts(work.get(chat.thread) ?? []),
         workAsk: workAskOf(work.get(chat.thread) ?? []),

@@ -1078,10 +1078,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.length > 0
     },
 
-    async read(thread, n) {
+    async read(thread, n, at) {
       return marksOf(
         await tx`
-          UPDATE factory.threads t SET read_n = GREATEST(t.read_n, LEAST(${n}::bigint, COALESCE(
+          UPDATE factory.threads t SET read_at = ${at}, read_n = GREATEST(t.read_n, LEAST(${n}::bigint, COALESCE(
             (SELECT max(m.n) FROM factory.thread_messages m WHERE m.thread = t.thread), 0)))
           WHERE t.thread = ${thread}
           RETURNING t.thread, t.read_n, t.pinned_at IS NOT NULL AS pinned`,

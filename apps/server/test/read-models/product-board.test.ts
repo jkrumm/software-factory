@@ -67,6 +67,17 @@ test('every product answers by its key with one head; a product of work repos al
   expect(JSON.stringify(body)).not.toContain('work-app')
 })
 
+test('a head says when the last agent of its repos stopped working', async () => {
+  const at = new Date(NOW.getTime() - 7_200_000)
+  await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_20', 'lib', 'watching', 1)`
+  await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
+    VALUES ('issue_20_1', 'issue_20', 'issue_20_1', 'shipped', '{}'::jsonb, 'owner', ${at}, 'applied', 1, 'working', 'watching')`
+  const { products } = ProductsModel.parse((await get('/v1/products')).body)
+  const endedAt = (key: string) => products.find((one) => one.key === key)?.lastAgentEndedAt
+  expect(endedAt('pair')).toBe(at.toISOString())
+  expect(endedAt('ghost')).toBeNull()
+})
+
 test('what came out leaves a dependency update out while anything else came out', async () => {
   const came = async (issue: string, title: string) => {
     const at = new Date(NOW.getTime() - 1_800_000)

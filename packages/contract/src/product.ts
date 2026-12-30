@@ -52,6 +52,10 @@ export const ProductHead = z
     /** by the hour, oldest first, the last one running: shipped, agents at work (mean) and queued (mean) */
     hours: z.strictObject({ shipped: series, atWork: series, queued: series }),
     lastShippedAt: at.nullable().describe('the newest ship of the last 31 days'),
+    lastAgentEndedAt: at
+      .nullable()
+      .default(null)
+      .describe('when the last agent on one of its repos stopped, in the last 31 days'),
     /** how long its filed work keeps agents busy at the recent pace; null: no pace to say it by */
     lastsHours: count.nullable(),
     /** matters that wait for the owner */
