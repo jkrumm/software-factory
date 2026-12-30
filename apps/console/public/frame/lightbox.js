@@ -400,8 +400,10 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
     }
   }
 
+  // What the pointer and the focus are on is kept from the start: a pointer that rests sends no second event, so a hover
+  // before the page's first message would be lost for good.
   document.addEventListener('mouseover', (event) => {
-    if (comments === null || !(event.target instanceof Element)) return
+    if (!(event.target instanceof Element)) return
     if (layer?.contains(event.target)) return
     const el = event.target.closest('[data-factory-zoomable]')
     if (el === hovered) return
@@ -413,7 +415,7 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
     schedule()
   })
   document.addEventListener('focusin', (event) => {
-    if (comments === null || !(event.target instanceof Element) || layer?.contains(event.target)) return
+    if (!(event.target instanceof Element) || layer?.contains(event.target)) return
     focused = event.target.closest('[data-factory-zoomable]')
     schedule()
   })

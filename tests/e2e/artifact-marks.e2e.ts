@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { srcHash } from '../../packages/contract/src/image-anchor.ts'
 import type { Frame, Page } from '@playwright/test'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 import { settled } from './settled.ts'
@@ -201,18 +202,13 @@ test('HTML: a new comment marks its passage at once, after the read-back and aft
   await page.reload()
   await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)
 
-  const frameOf = async (): Promise<Frame> => {
-    const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-    if (!frame) throw new Error('no frame')
-    return frame
-  }
   await page.goto(`/artifacts/${id}`)
-  let frame = await frameOf()
+  let frame = await frameOf(page)
   await commentOnEach(page, frame, 'document.body', 'factory', HTML_PASSAGES)
 
   await page.reload()
   await expect(card(page, HTML_PASSAGES.at(0)?.comment ?? '')).toBeVisible()
-  frame = await frameOf()
+  frame = await frameOf(page)
   await expectMarked(frame, 'factory', HTML_PASSAGES)
 
   const iframe = page.locator('iframe[title="Artifact"]')
@@ -328,15 +324,10 @@ test.describe('marks at their places', () => {
     const ids = await mark(apiUrl, id, MARKS)
     await page.goto(`/artifacts/${id}`)
     for (const { comment } of MARKS) await expect(card(page, comment)).toBeVisible()
-    const frameOf = async () => {
-      const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-      if (!frame) throw new Error('no frame')
-      return frame
-    }
     await expect(page.frameLocator('iframe[title="Artifact"]').locator('#factory-number-layer button')).toHaveCount(4)
 
     await expect(async () => {
-      const frame = await frameOf()
+      const frame = await frameOf(page)
       const offset = (await page.locator('iframe[title="Artifact"]').boundingBox())?.y ?? 0
       const cards = await settled(() =>
         page.evaluate<{ text: string; top: number; bottom: number; left: number }[]>(CARDS),
@@ -387,7 +378,7 @@ test.describe('marks at their places', () => {
     await expect(changed).toContainText('A retry goes to the back.')
     await changed.getByText('Say when it runs again.').click()
     await expect
-      .poll(async () => (await (await frameOf()).evaluate<string[]>(PAINTED('factory-active'))).join('|'))
+      .poll(async () => (await (await frameOf(page)).evaluate<string[]>(PAINTED('factory-active'))).join('|'))
       .toContain('A failed row waits')
     await expect(page.getByText('Previous revision')).toHaveCount(0)
   })

@@ -44,7 +44,12 @@ beforeEach(() => {
     join(dir, 'bin/ssh'),
     `while [ $# -gt 0 ]; do case "$1" in -o) shift 2 ;; -n) shift ;; *) break ;; esac; done
 TARGET="$1"; export TARGET; shift
-HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" && exec sh -c "$*"`,
+HOME="${join(dir, 'host')}"; export HOME; cd "$HOME" || exit
+# one session at a time: the parts set up one repository at once, and a part that lost that race left its host before its
+# step ran, a second loss no test here arranges
+until mkdir "${join(dir, 'ssh.lock')}" 2>/dev/null; do sleep 0.05; done
+trap 'rmdir "${join(dir, 'ssh.lock')}"' EXIT
+sh -c "$*"`,
   )
   // the first host fails the step of part 2: it is a host failure, not a red
   executable(
@@ -204,9 +209,9 @@ describe('a step run in parts', () => {
     // which host takes which part depends on the order the parallel asks arrive in, so only the shape is fixed:
     // every part ran, and the one part that ran twice ran on two hosts
     const hostsOf = (shard: string) => runs.filter(([, ran]) => ran === shard).map(([host]) => host)
-    for (const shard of ['1/3', '2/3', '3/3']) expect(hostsOf(shard).length).toBeGreaterThan(0)
+    for (const shard of ['1/3', '2/3', '3/3']) expect(hostsOf(shard).length, run.err).toBeGreaterThan(0)
     const ranAgain = ['1/3', '2/3', '3/3'].filter((shard) => hostsOf(shard).length > 1)
-    expect(ranAgain).toHaveLength(1)
+    expect(ranAgain, run.err).toHaveLength(1)
     expect(new Set(hostsOf(ranAgain[0] ?? '')).size).toBe(2)
     // the run's stderr names what a host failed at: a second lost part is otherwise only a count (issue 11848)
     expect(
