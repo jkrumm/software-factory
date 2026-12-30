@@ -344,7 +344,7 @@ async function serve(booted: Booted): Promise<void> {
   /** Times the server's own routes: the heartbeat's `routeP95Ms` reads the figure. */
   const routes = routeTimer()
   const leadSettings = loadLeadSettings(env, { agentToken: settings.tokens.agent, port: settings.port })
-  const { wakesPerDay, clearAboveTokens, weeklyBudgetUsd, dailyBudgetUsd } = await loadTeamConfig()
+  const { wakesPerDay, clearAboveTokens, clearAboveTokensOf, weeklyBudgetUsd, dailyBudgetUsd } = await loadTeamConfig()
   const loopSettings = loadLoopSettings(env)
   // The one way to ask agw for a judgment: every workflow in `WORKFLOWS` goes through it.
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
@@ -707,6 +707,7 @@ async function serve(booted: Booted): Promise<void> {
       wakes,
       uow,
       clearAboveTokens,
+      clearAboveTokensOf,
       ownerToken: settings.tokens.owner,
       dataDir: factoryDataDir(env, { home: leadSettings.home }),
       packet: shiftPacket(packet),

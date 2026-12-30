@@ -14,12 +14,16 @@ import { fakeTerminals } from '../../../apps/server/test/support/member-terminal
 import { memoryTeamStore } from '../../../apps/server/test/support/team-memory-store.ts'
 
 /**
- * The day allowance (row tm-bm-spread-week), the Basalt Maintainer's first week replayed with the shipped
- * `config/team.json`: $3.62 on Monday, $4.40 on Tuesday, then the rest of the $10 week.
+ * The day allowance (row tm-bm-spread-week), the Basalt Maintainer's first week replayed at the limits it ran under ($10 a
+ * week, $2 a day; the rest from the shipped `config/team.json`): $3.62 on Monday, $4.40 on Tuesday, then the rest.
  */
 
-const config = parseTeamConfig(await Bun.file(new URL('../../../config/team.json', import.meta.url)).text())
 const MEMBER = 'basalt-maintainer'
+const config = {
+  ...parseTeamConfig(await Bun.file(new URL('../../../config/team.json', import.meta.url)).text()),
+  weeklyBudgetUsd: { [MEMBER]: 10 },
+  dailyBudgetUsd: { [MEMBER]: 2 },
+}
 /** Host-local; 2026-12-07 is a Monday. */
 const local = (day: number, hour = 0, minute = 0) => new Date(2026, 11, day, hour, minute)
 

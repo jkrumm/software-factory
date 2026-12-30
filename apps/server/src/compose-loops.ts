@@ -134,7 +134,7 @@ import { readReachedErrands } from './read/errand-repeats.ts'
 import type { QueueReasons } from './read/flow.ts'
 import { countYours } from './read/needs.ts'
 import { readStaleWaits } from './read/stale-waits.ts'
-import { readFiledSince, readLastReadyAt, readLookFacts } from './read/team-wake-facts.ts'
+import { readLastReadyAt, readLookFacts } from './read/team-wake-facts.ts'
 import { readFriction, readFrictionRefusalNewest } from './read/friction.ts'
 import { readJudgments } from './read/judgments.ts'
 import { kpisOfWindow } from './read/kpis.ts'
@@ -650,7 +650,6 @@ export function composeLoops(ctx: LoopContext) {
       checkBudget: ctx.team.checkBudget,
       errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),
       handedBack: (now) => readHandedBack(sql, now),
-      filedSince: (since) => readFiledSince(sql, since),
       lastReadyAt: (now) => readLastReadyAt(sql, now),
       staleWaits: async (now) =>
         (await readStaleWaits(sql, { now, queue: await ctx.team.queueReasons(), redact: false })).entries,

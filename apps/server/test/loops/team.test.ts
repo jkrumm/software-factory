@@ -10,14 +10,12 @@ import {
 import { registerVisit, type VisitMarker, type VisitStore } from '../../src/app/visit.ts'
 import type { AccountReading } from '../../src/domains/capacity/accounts.ts'
 import type { ReachedErrand } from '../../src/domains/improve/errand-repeats.ts'
-import type { FiledIssue } from '../../src/domains/team/queue-manager-wakes.ts'
-import { wakesToday } from '../../src/domains/team/record.ts'
 import { beginShift } from '../../src/domains/team/wakes.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { cureLines, openCures } from '../../src/app/next-cure.ts'
 import { throughputSweepWakes } from '../../src/domains/team/throughput-manager-wakes.ts'
-import { readFiledSince, readLastReadyAt, readLookFacts, readStepAndTestFacts } from '../../src/read/team-wake-facts.ts'
+import { readLastReadyAt, readLookFacts, readStepAndTestFacts } from '../../src/read/team-wake-facts.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { memoryTeamStore } from '../support/team-memory-store.ts'
 
@@ -58,21 +56,11 @@ const errand = (id: string, raisedAt: Date, over: Partial<ReachedErrand> = {}): 
   ...over,
 })
 
-const filedAt = (n: number, at: Date, over: Partial<FiledIssue> = {}): FiledIssue => ({
-  issue: `issue_${n}`,
-  repo: 'app',
-  finder: null,
-  plan: null,
-  at,
-  ...over,
-})
-
 function world() {
   const store = memoryTeamStore()
   const clock = fixedClock(START)
   const facts = {
     errands: [] as ReachedErrand[],
-    filed: [] as FiledIssue[],
     stale: [] as { issue: string; hours: number }[],
     /** null: never; 'now': an Issue is ready */
     lastReady: 'now' as Date | 'now' | null,
@@ -106,7 +94,6 @@ function world() {
     wakesPerDay: 12,
     checkBudget: async () => {},
     errands: async () => facts.errands,
-    filedSince: async (since) => facts.filed.filter((issue) => issue.at > since),
     lastReadyAt: async (now) => (facts.lastReady === 'now' ? now : facts.lastReady),
     staleWaits: async () => facts.stale,
     openMatters: async () => facts.matters,
@@ -132,9 +119,8 @@ function world() {
 describe('no condition, no wake', () => {
   test('a quiet day gives zero wakes and no shift is due', async () => {
     const w = world()
-    // one Errand, two Issues of a repo, notes of others, a shift that ended well, and a dry queue with every account closed
+    // one Errand, notes of others, a shift that ended well, and a dry queue with every account closed
     w.facts.errands = [errand('errand_1', local(7, 1))]
-    w.facts.filed = [filedAt(1, local(7, 2)), filedAt(2, local(7, 2, 5))]
     w.facts.lastReady = local(7, 3)
     w.facts.room = false
     await w.store.append({
@@ -201,149 +187,9 @@ describe('events', () => {
     expect(twin.wakes()).toEqual([])
   })
 
-  test('three Issues of one repo within 30 minutes are one wake; a fourth adds none', async () => {
+  test('no pending wake starts no shift', () => {
     const w = world()
-    w.facts.filed = [1, 2, 3].map((n) => filedAt(n, local(6, 23, 40 + n)))
-    await w.run(5 * MINUTE)
-    w.facts.filed.push(filedAt(4, w.clock.now()))
-    await w.run(HOUR)
-    expect(w.wakes()).toEqual([
-      {
-        wake: 'burst:issue_1,issue_2,issue_3',
-        reason: '3 Issues from one repo within 30 minutes: issue_1, issue_2, issue_3',
-      },
-    ])
-  })
-
-  test("12 night bursts are one shift at 07:00 and leave the owner's day the cap", async () => {
-    const w = world()
-    const begun: Date[] = []
-    /** a pass, and the shift it makes due, closed at once */
-    const pass = async () => {
-      await w.run(MINUTE)
-      const shift = String(begun.length + 1)
-      const next = beginShift(w.store.rows, { member: 'queue-manager', shift, now: w.clock.now(), cap: 12 })
-      if (!next) return null
-      begun.push(next.event.at)
-      await w.store.append(next.event)
-      await w.store.append({
-        key: key('shift', shift, 'logged'),
-        member: 'queue-manager',
-        at: next.event.at,
-        kind: 'shift_logged',
-        payload: { shift, endState: 'nothing', line: 'none cancelled', issues: [] },
-      })
-      return next.wakes
-    }
-    for (let burst = 0; burst < 12; burst += 1) {
-      const at = local(7, 0, 31 * (burst + 1))
-      w.clock.set(at)
-      w.facts.filed = [1, 2, 3].map((n) => filedAt(burst * 3 + n, at))
-      expect(await pass()).toBeNull()
-    }
-    w.facts.filed = []
-    w.clock.set(local(7, 7))
-    expect((await pass())?.map((wake) => wake.kind)).toEqual(Array.from({ length: 12 }, () => 'folded'))
-    expect(begun).toHaveLength(1)
-    expect(wakesToday(w.store.rows, w.clock.now())['queue-manager']).toEqual({ queued: 0, folded: 12, capped: 0 })
-  })
-
-  test('a night wake that is no burst starts a shift and takes the held burst along', async () => {
-    const w = world()
-    w.facts.filed = [1, 2, 3].map((n) => filedAt(n, local(6, 23, 40 + n)))
-    await w.run(MINUTE)
-    const due = () => beginShift(w.store.rows, { member: 'queue-manager', shift: '1', now: w.clock.now(), cap: 12 })
-    expect(due()).toBeNull()
-    await w.store.append({
-      key: key('note', 'n1'),
-      member: 'owner',
-      at: START,
-      kind: 'noted',
-      payload: { text: 'look' },
-    })
-    await w.run(MINUTE)
-    expect(due()?.wakes.map((wake) => wake.key)).toEqual(['burst:issue_1,issue_2,issue_3', key('note', 'n1')])
-  })
-
-  test("a finder's burst is one wake, not a second one for the repo", async () => {
-    const w = world()
-    w.facts.filed = [1, 2, 3].map((n) => filedAt(n, local(6, 23, 40 + n), { finder: 'hygiene:probe' }))
-    await w.run(MINUTE)
-    expect(w.wakes().map((wake) => wake.reason)).toEqual([
-      '3 Issues from the finder hygiene:probe within 30 minutes: issue_1, issue_2, issue_3',
-    ])
-  })
-
-  test("a finder's fan-out to one Issue per repo is no burst", async () => {
-    const w = world()
-    w.facts.filed = [1, 2, 3, 4, 5, 6, 7, 8].map((n) =>
-      filedAt(n, local(6, 23, 40 + n), { finder: 'basalt:basalt-bump', repo: `consumer-${n}` }),
-    )
-    await w.run(MINUTE)
-    expect(w.wakes()).toEqual([])
-  })
-
-  test('the Issues a plan row filed are no burst: nine rows of one plan to one repo queue none', async () => {
-    const w = world()
-    w.facts.filed = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) =>
-      filedAt(n, local(6, 23, 40 + n), { plan: 'free-planning-poker/v9' }),
-    )
-    await w.run(MINUTE)
-    expect(w.wakes()).toEqual([])
-  })
-
-  test('three Issues without a plan from one finder to one repo still queue one wake', async () => {
-    const w = world()
-    w.facts.filed = [1, 2, 3].map((n) => filedAt(n, local(6, 23, 40 + n), { finder: 'hygiene:probe' }))
-    await w.run(MINUTE)
-    expect(w.wakes().map((wake) => wake.wake)).toEqual(['burst:issue_1,issue_2,issue_3'])
-  })
-
-  test('nine plan rows and two Issues without a plan queue no burst', async () => {
-    const w = world()
-    w.facts.filed = [
-      ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => filedAt(n, local(6, 23, 40), { plan: 'free-planning-poker/v9' })),
-      ...[10, 11].map((n) => filedAt(n, local(6, 23, 41))),
-    ]
-    await w.run(MINUTE)
-    expect(w.wakes()).toEqual([])
-  })
-
-  test('re-finds of one Issue do not make a finder or repo burst', async () => {
-    const w = world()
-    w.facts.filed = [1, 1, 1].map((n, i) => filedAt(n, local(6, 23, 40 + i), { finder: 'hygiene:probe' }))
-    await w.run(MINUTE)
-    expect(w.wakes()).toEqual([])
-  })
-
-  test('a finder burst counts and names each Issue once', async () => {
-    const w = world()
-    w.facts.filed = [1, 2, 3, 4, 5, 6, 1, 2, 3].map((n, i) =>
-      filedAt(n, local(6, 23, 40 + i), { finder: 'hygiene:probe' }),
-    )
-    await w.run(MINUTE)
-    expect(w.wakes()).toEqual([
-      {
-        wake: 'burst:issue_1,issue_2,issue_3,issue_4,issue_5,issue_6',
-        reason:
-          '6 Issues from the finder hygiene:probe within 30 minutes: issue_1, issue_2, issue_3, issue_4, issue_5, issue_6',
-      },
-    ])
-  })
-
-  test('an Issue announced by one finder is not counted again by another', async () => {
-    const w = world()
-    w.facts.filed = [
-      ...[1, 2, 3].map((n) => filedAt(n, local(6, 23, 40), { finder: 'first:probe' })),
-      ...[1, 4, 5].map((n) => filedAt(n, local(6, 23, 41), { finder: 'second:probe' })),
-    ]
-    await w.run(MINUTE)
-    expect(w.wakes()).toEqual([
-      {
-        wake: 'burst:issue_1,issue_2,issue_3',
-        reason: '3 Issues from the finder first:probe within 30 minutes: issue_1, issue_2, issue_3',
-      },
-    ])
+    expect(beginShift(w.store.rows, { member: 'queue-manager', shift: '1', now: w.clock.now(), cap: 12 })).toBeNull()
   })
 
   test("the owner's note wakes once; a member's does not", async () => {
@@ -527,17 +373,6 @@ describe('the reads, on the database', () => {
       INSERT INTO factory.queue_intervals (issue_id, project, kind, message, from_at, to_at)
       VALUES (${id}, 'app', ${kind}, 'why', ${from}, ${to})`
   }
-
-  test('filed Issues since an instant, each with its finder', async () => {
-    await issue('issue_1', local(6, 1))
-    await issue('issue_2', local(7, 1))
-    await cluster.sql`
-      INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key)
-      VALUES ('issue_2', 'hygiene', 'app', 'probe', 'probe:x')`
-    expect(await readFiledSince(cluster.sql, local(7, 0))).toEqual([
-      { issue: 'issue_2', repo: 'app', finder: 'hygiene:probe', plan: null, at: local(7, 1) },
-    ])
-  })
 
   test('the step waits, low-aim minutes, red tests and what the daily look reads', async () => {
     const { sql } = cluster

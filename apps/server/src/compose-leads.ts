@@ -50,7 +50,7 @@ import { sessionEvents, type SessionEvents, type StoriesUow } from './app/sessio
 import { threadHooks, type ThreadUow } from './app/thread-hooks.ts'
 import { threadSessions, type ThreadSessionDeps, type ThreadSessions } from './app/thread-sessions.ts'
 import type { Threads } from './app/threads.ts'
-import { type ShiftPacket, teamShifts, type TeamShifts } from './app/team-shifts.ts'
+import { type ShiftPacket, type TeamShiftDeps, teamShifts, type TeamShifts } from './app/team-shifts.ts'
 import type { TeamUses } from './app/team.ts'
 import type { TeamWakes } from './app/team-wakes.ts'
 import type { ArchiveTidy } from './kernel/transcript-archive.ts'
@@ -152,6 +152,7 @@ export function composeLeads(input: {
     wakes: TeamWakes
     uow: TeamUow
     clearAboveTokens: number
+    clearAboveTokensOf: TeamShiftDeps['clearAboveTokensOf']
     ownerToken: string
     /** the factory's data directory: the members' folders are under it */
     dataDir: string
@@ -325,6 +326,7 @@ export function composeLeads(input: {
       terminals: deps.terminals,
       uow: input.team.uow,
       clearAboveTokens: input.team.clearAboveTokens,
+      clearAboveTokensOf: input.team.clearAboveTokensOf,
       role: (name) => deps.roles.role(name),
       home: () => deps.repos.locate(SELF_REPO),
       folder: memberFolder(input.team.dataDir),

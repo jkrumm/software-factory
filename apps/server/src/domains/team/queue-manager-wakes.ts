@@ -1,6 +1,6 @@
 import { localDay } from '../../kernel/clock.ts'
 import type { TeamEvent } from './record.ts'
-import { BURST_PREFIX, failedShiftWakes, RECENT_MS, type WakeCandidate } from './wakes.ts'
+import { failedShiftWakes, RECENT_MS, type WakeCandidate } from './wakes.ts'
 
 /**
  * When the Queue Manager is woken (row tm-wake-qm-conditions), as rules over what is stored: no model and no clock of its
@@ -13,22 +13,8 @@ export const QUEUE_MANAGER = 'queue-manager'
 
 /** An Errand raised again within this long is one the factory did not learn from. */
 export const ERRAND_AGAIN_MS = 48 * 3_600_000
-/** This many Issues of one finder or repo within `BURST_MS` are a burst. */
-const BURST_MIN = 3
-export const BURST_MS = 30 * 60_000
 /** Nothing ready for this long, while an account and the host have room, is the queue running dry. */
 const READY_ZERO_MS = 60 * 60_000
-
-/** One Issue as it was filed. */
-export interface FiledIssue {
-  issue: string
-  repo: string
-  /** `<loop>:<class>` of the finder that filed it; null for an Issue no finder filed */
-  finder: string | null
-  /** the plan folder (`<project>/<plan>`) a plan row filed it into; null for an Issue no plan filed */
-  plan: string | null
-  at: Date
-}
 
 /** An Errand as a raise of its need; `raiseId`: the first Errand it revised (`oneRaisePerRequest`), which keys the wake. */
 interface RaisedErrand {
@@ -60,67 +46,6 @@ function errandWakes(repeats: readonly (readonly RaisedErrand[])[], episodeGapMs
       },
     ]
   })
-}
-
-/** The Issues a burst wake already named: each Issue counts toward one burst. */
-function announced(events: readonly TeamEvent[]): Set<string> {
-  return new Set(
-    events.flatMap((event) =>
-      event.member === QUEUE_MANAGER &&
-      (event.kind === 'wake_queued' || event.kind === 'wake_folded' || event.kind === 'wake_capped') &&
-      event.payload.wake?.startsWith(BURST_PREFIX)
-        ? event.payload.wake.slice(BURST_PREFIX.length).split(',')
-        : [],
-    ),
-  )
-}
-
-/**
- * One finder filing one Issue to each of several repos is a fan-out (a release bump), not a burst: the Issues are distinct
- * by construction. Exempt by distinct target repo, never by finder name alone.
- */
-function isFanOut(issues: readonly FiledIssue[]): boolean {
-  const ids = new Set(issues.map((issue) => issue.issue))
-  const repos = new Set(issues.map((issue) => issue.repo))
-  return repos.size === ids.size
-}
-
-/** Bursts by finder first, then by repo over the Issues no finder's burst took. */
-function burstWakes(events: readonly TeamEvent[], filed: readonly FiledIssue[], now: Date): WakeCandidate[] {
-  const taken = announced(events)
-  // a plan's rows are distinct by construction: they are no burst, and no burst counts them
-  const recent = filed.filter((issue) => issue.plan === null && now.getTime() - issue.at.getTime() <= BURST_MS)
-  const wakes: WakeCandidate[] = []
-  const by = (
-    subjectOf: (issue: FiledIssue) => string | null,
-    words: (subject: string) => string,
-    exempt?: (issues: readonly FiledIssue[]) => boolean,
-  ) => {
-    const groups = Map.groupBy(
-      recent.filter((issue) => !taken.has(issue.issue)),
-      subjectOf,
-    )
-    for (const [subject, issues] of groups) {
-      const ids = [...new Set(issues.map((issue) => issue.issue).filter((id) => !taken.has(id)))]
-      if (subject === null || ids.length < BURST_MIN) continue
-      if (exempt?.(issues)) continue
-      for (const id of ids) taken.add(id)
-      wakes.push({
-        wake: `${BURST_PREFIX}${ids.join(',')}`,
-        reason: `${ids.length} Issues from ${words(subject)} within 30 minutes: ${ids.join(', ')}`,
-      })
-    }
-  }
-  by(
-    (issue) => issue.finder,
-    (finder) => `the finder ${finder}`,
-    isFanOut,
-  )
-  by(
-    (issue) => issue.repo,
-    () => 'one repo',
-  )
-  return wakes
 }
 
 /** The owner's notes: they wake the Queue Manager alone. */
@@ -164,7 +89,6 @@ export function eventWakes(input: {
   repeats: readonly (readonly RaisedErrand[])[]
   /** raises this close together are one time the need came (the friction loop's episode) */
   episodeGapMs: number
-  filed: readonly FiledIssue[]
   now: Date
   /** requests no Issue raised that he handed back and nobody returned or raised again (`read/errand-handed-back.ts`) */
   handedBack?: readonly string[]
@@ -176,7 +100,6 @@ export function eventWakes(input: {
       reason: `the request ${id} was handed back and nobody returned or raised it: do it yourself or file it`,
     })),
     ...errandWakes(input.repeats, input.episodeGapMs),
-    ...burstWakes(input.events, input.filed, input.now),
     ...noteWakes(input.events, input.now),
     ...failedShiftWakes(input.events, QUEUE_MANAGER, input.now),
   ]

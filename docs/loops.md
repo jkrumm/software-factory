@@ -56,8 +56,7 @@ What each loop decides and files (the rules are in the named docblocks):
 - `team` (`app/loops/team.ts`, `domains/team/queue-manager-wakes.ts`, `throughput-manager-wakes.ts`, `read/team-wake-facts.ts`): the wake check of
   the Queue Manager and the Throughput Manager, without a model, composed while `FACTORY_TEAM` names either. The Throughput Manager's wakes are its
   charter's "Wakes on" (`team/throughput-manager.md`), a failed shift every pass and the rest in the sweep. The Queue Manager's, every 45 seconds, the events: a need whose Errands (grouped as the friction loop groups them) were raised
-  twice within 48 hours, one wake per time the need came back; 3 Issues of one finder, else one repo, filed within 30 minutes and not by a plan (one finder's Issues each to a different repo are a fan-out, no burst), each Issue in one burst only (from midnight to 07:00 host time a burst folds and waits:
-  a night of bursts is one shift, `domains/team/wakes.ts`); an
+  twice within 48 hours, one wake per time the need came back; a request handed back to nobody; an
   owner's `team note`; a failed shift of its own (a shift only a failed one had woken wakes nothing more). `team refer` queues its wake itself.
   Every 45 minutes, the sweep: each Issue of `read stale-waits` once a day, and no Issue ready for 60 minutes (`queue_intervals`) while an
   account and the host (leads under the lead aim) have room, once a day. A reason names ids, never a repo or an Issue's words. The open matters: once a day in the pass from 06:30 to 09:00 host time,

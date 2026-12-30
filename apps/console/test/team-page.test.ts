@@ -137,10 +137,11 @@ test('a shift that ended nothing is grey, one that acted is not', () => {
 test('the budget is said only past 80 % of the week', () => {
   const week = (dollars: number | null) =>
     teamRows({ ...read, members: [{ ...maintainer, listDollars: { today: 0, week: dollars } }] }, NOW)[0]?.budget
-  expect(week(8)).toBeNull()
+  expect(week(24)).toBeNull()
   expect(week(null)).toBeNull()
-  expect(week(8.5)).toBe('85 % of budget')
-  expect(teamRows(read, NOW)[1]).toMatchObject({ state: 'Parked', budget: '104 % of budget' })
+  expect(week(25.5)).toBe('85 % of budget')
+  expect(week(31.2)).toBe('104 % of budget')
+  expect(teamRows(read, NOW)[1]).toMatchObject({ state: 'Parked' })
 })
 
 test('a member with no shift says so, in grey', () => {

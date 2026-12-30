@@ -6,10 +6,8 @@ import { groupKeyOf } from '../../domains/errands/match.ts'
 import { EPISODE_GAP_MS, errandGroups, type ReachedErrand } from '../../domains/improve/errand-repeats.ts'
 import type { TeamStore } from '../../domains/team/ports.ts'
 import {
-  BURST_MS,
   ERRAND_AGAIN_MS,
   eventWakes,
-  type FiledIssue,
   isMorningLook,
   mattersWakes,
   QUEUE_MANAGER,
@@ -54,8 +52,6 @@ export interface TeamLoopDeps {
   errands(now: Date): Promise<ReachedErrand[]>
   /** `read/errand-handed-back.ts` */
   handedBack(now: Date): Promise<string[]>
-  /** `read/team-wake-facts.ts` */
-  filedSince(since: Date): Promise<FiledIssue[]>
   lastReadyAt(now: Date): Promise<Date | null>
   /** the entries of `read stale-waits`, with the queue reasons so that holds count */
   staleWaits(now: Date): Promise<{ issue: string; hours: number }[]>
@@ -124,16 +120,12 @@ async function queueManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Res
   )
   // the friction loop's grouping, over the Errands of 48 hours: a group is a need that came back within them
   const repeats = errandGroups(raisedLately, now, groupKeyOf).map((group) => group.errands)
-  const filed = await deps.filedSince(new Date(now.getTime() - BURST_MS))
   const handedBack = await deps.handedBack(now)
   const morning = isMorningLook(now) ? mattersWakes({ now, open: await deps.openMatters(), back: false }) : []
   const swept = sweep ? { stale: await deps.staleWaits(now), lastReadyAt: await deps.lastReadyAt(now) } : null
   return deps.uow.run(async ({ team, capacity }) => {
     const events = await team.events()
-    const candidates = [
-      ...eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, filed, now, handedBack }),
-      ...morning,
-    ]
+    const candidates = [...eventWakes({ events, repeats, episodeGapMs: EPISODE_GAP_MS, now, handedBack }), ...morning]
     if (swept) {
       const accountHasRoom = (await capacity.latestReadings()).some((reading) => hasRoom(reading, now))
       const aim = await capacity.leadAim()
