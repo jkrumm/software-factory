@@ -1,6 +1,8 @@
 title: "The Factory page shows leads and use per machine"
 needs:
   - lh-host-leads
+issue: 13321
+outcome: done
 facts:
   why: |-
     The owner's: the Factory page shows leads and use per machine.
