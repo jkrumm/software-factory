@@ -418,8 +418,8 @@ right. Each name's sentence is its tooltip, and no line of text stands under the
 | Flow | Where work comes from, where it stands against the usual, what went back and which standing agent acts |
 
 **The Overview** (`docs/design/overview.md`), one column at every width: the sentence; what is broken while it is; Yours
-beside Look at (from 1200 px; Yours first below); the one change long at its station; the belt of stations with one mark a change; the week after an absence; the clock and products; Went
-wrong and the writing box. No figure stands twice. At 1280x800 the head, Yours and the belt show without a scroll.
+beside Look at (from 1200 px; Yours first below); the belt of stations with one mark a change; the week after an absence; the clock and products; Went
+wrong and the writing box. No figure stands twice. At 1280x800 the head, Yours, the belt and the clock's first lane show without a scroll.
 
 **Rooms.** At 1800 and 1280x800 a room is one page under the top edge, "Ask about it" beside its figures; at 800x1280 and 390 one
 column. Machines (Limits, `docs/design/machines.md`): the limit's sentence, the hours strip, the cure on one line, one block a

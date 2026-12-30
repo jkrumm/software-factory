@@ -42,7 +42,7 @@ export const talkControls = defineControls({
 const PAGE_WAY_WINDOWS = ['24h', '7d'] as const
 
 /** The windows the Overview's tool row offers; 30 days is in Results. */
-const OVERVIEW_WINDOWS = ['24h', '7d', '14d'] as const
+export const OVERVIEW_WINDOWS = ['24h', '7d', '14d'] as const
 
 /** The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
  * linkable (`/?window=7d`). An empty string is "All". */
@@ -56,8 +56,6 @@ export const overviewFilters = defineControls({
     /** the stretch of hours dragged over the clock, two instants; empty: none (`components/overview/hours.ts`) */
     from: field.string('', { history: 'push' }),
     to: field.string('', { history: 'push' }),
-    /** the first bucket of the band's stretch whose proof is open */
-    stretch: field.string('', { history: 'push' }),
     /** the change to the machine whose panel is open, `act-<n>` or `loop-<n>` */
     change: field.string('', { history: 'push' }),
     /** the undertaking of "The week" whose panel is open; not `plan`, which is the chat's own beside this room */

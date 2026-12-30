@@ -44,6 +44,9 @@ function Squares({ squares, old, roving }: { squares: Square[]; old: boolean; ro
   )
 }
 
+const CAN_START =
+  'relative z-1 inline-flex min-h-6 items-center rounded-sm underline-offset-4 focus-ring hover:underline pointer-coarse:min-h-11'
+
 /** One station: its name and number, a square per agent, and past `SQUARES_MOST` a bar instead. */
 function Cell(props: { station: Station; agents: number; old: boolean; roving: Roving; row: boolean }) {
   const { station, agents, old, roving, row } = props
@@ -63,15 +66,13 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
       data-place={id}
       data-limit={limit || undefined}
       className={cn(
-        'relative flex min-w-0 items-center gap-3 rounded-lg bg-muted px-1.5 py-1 pointer-coarse:min-h-11',
+        'relative flex min-w-0 items-center gap-3 px-2 py-1 pointer-coarse:min-h-11',
         row && '@regular:flex-col @regular:items-stretch @regular:gap-1',
         // Proving stands apart and Not known is narrow: as wide as their words, the others share the rest
         row && (id === 'proving' || id === 'unknown' ? '@regular:flex-initial' : '@regular:flex-1'),
         // Queued holds a mark a change and its causes
         row && queued && '@regular:flex-3',
-        // Proving is no step a change passes on the way: no fill, and in small
-        id === 'proving' && 'bg-transparent',
-        'border-2',
+        'rounded-md border-2',
         limit ? 'border-foreground/60' : 'border-transparent',
       )}
     >
@@ -108,35 +109,19 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
         )}
         {/* a crowded station says what its bar is a share of; Queued's is said by its split */}
         {bar && !queued ? <p className="text-xs text-muted-foreground">of {agents} at work</p> : null}
-        {queued ? <Causes split={split} causes={station.causes} /> : null}
+        {queued && split !== null ? (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            <Link {...workAt('can_start')} className={CAN_START}>
+              {split}
+            </Link>
+          </p>
+        ) : null}
       </div>
     </li>
   )
 }
 
 const ROW_PX = 700
-
-const CAUSE =
-  'relative z-1 inline-flex min-h-6 items-center rounded-sm underline-offset-4 focus-ring hover:underline pointer-coarse:min-h-11'
-
-/** How many can start and why the rest cannot, each a link into Work with its filter. */
-function Causes({ split, causes }: { split: string | null; causes: Station['causes'] }) {
-  if (split === null && causes.length === 0) return null
-  return (
-    <p className="flex flex-wrap gap-x-3 text-xs text-muted-foreground tabular-nums">
-      {split === null ? null : (
-        <Link {...workAt('can_start')} className={CAUSE}>
-          {split}
-        </Link>
-      )}
-      {causes.map((cause) => (
-        <Link key={cause.kind} {...workAt('cannot', undefined, cause.filter)} className={CAUSE}>
-          {cause.count} {cause.words}
-        </Link>
-      ))}
-    </p>
-  )
-}
 
 function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
   const shown = stations.flatMap((station) => {
@@ -160,7 +145,10 @@ function Stations({ stations, old }: { stations: Station[]; old: boolean }) {
       // the box a moving mark is measured in
       className="relative"
     >
-      <ul className={cn('flex min-w-0 flex-col gap-1', row && '@regular:flex-row')}>
+      {/* one well: the stations are cells of it, not boxes of their own */}
+      <ul
+        className={cn('flex min-w-0 flex-col gap-1 rounded-lg bg-muted', row && '@regular:min-h-16 @regular:flex-row')}
+      >
         {stations.map((station) => (
           <Cell key={station.id} station={station} agents={agents} old={old} roving={roving} row={row} />
         ))}

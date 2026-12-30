@@ -1,14 +1,8 @@
-import { EmptyState } from 'basalt-ui/page'
 import type { LimitHourView } from '@software-factory/contract'
-import { ArrowRightIcon } from '@phosphor-icons/react'
-import { Link } from '@tanstack/react-router'
-import { useControl } from 'basalt-ui'
-import { CartesianChart, rect, text } from 'basalt-ui/charts'
+import { CartesianChart, type FocusScope, rect, text } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
-import { Button } from 'basalt-ui/ui/button'
-import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { alpha, BASALT } from 'basalt-ui/tokens'
-import { useMemo } from 'react'
+import { type ReactNode, useMemo } from 'react'
 import type tokens from '@/basalt.tokens'
 import { SERIES } from '@/components/kit/series'
 import { Part } from '@/components/overview/part'
@@ -18,22 +12,16 @@ import {
   type BandBucket,
   type BandState,
   bandOf,
-  correctionWords,
-  effectiveKind,
   heldBack,
-  type HourCell,
   LIMIT_HUES,
-  proofLines,
-  stateWords,
-  stretchAt,
   stretches,
 } from '@/lib/band'
-import { machinesFilters, overviewFilters } from '@/lib/filters'
-import { bucketName, type Clock as ClockModel, hourName } from '@/lib/now'
+import { bucketName, type Clock as ClockModel, type ClockPoint } from '@/lib/now'
 import { type Reading, tickWords } from '@/lib/sealed'
 
-/** The pane's height: a 16 px lane with its name over it. */
-const HEIGHT = 40
+/** The pane's height: a 16 px lane, with its name over it where no column holds the name. */
+const HEIGHT = 30
+const NAMED_HEIGHT = 40
 
 const hueOf = (state: Exclude<BandState, 'none'>): string => `var(--basalt-limit-${LIMIT_HUES[state]})`
 const tintOf = (color: string): string => `color-mix(in srgb, ${color} 30%, transparent)`
@@ -45,11 +33,15 @@ interface BandProps {
   limits: Reading<LimitHourView[]>
   /** the cursor shared with the panes of the clock */
   cursor: string
+  /** the one focus of the clock: an hour is pointed at in every lane */
+  focus: FocusScope<ClockPoint>
   gutter: number
   /** the lane is named in the column left of the plot, else above it */
   beside: boolean
-  /** false: the stretches open nothing */
-  open: boolean
+  /** the lane's name, where it is named beside the plot */
+  name?: ReactNode
+  /** what a click on an hour does in every lane; without it the stretches open nothing */
+  selection?: { selected: ClockPoint | null; onSelect: (point: ClockPoint | null | undefined) => void } | undefined
 }
 
 interface Piece {
@@ -94,23 +86,32 @@ function wordsIn(run: BandBucket[], width: number): string {
   return fits.find((words) => words.length * LETTER_PX + 8 <= width) ?? ''
 }
 
-function Strip({ band, clock, cursor, gutter, beside, open }: Omit<BandProps, 'limits'> & { band: Band }) {
-  const [stretch, setStretch] = useControl(overviewFilters.field.stretch)
+function Strip({
+  band,
+  clock,
+  cursor,
+  focus,
+  gutter,
+  beside,
+  selection,
+  name,
+}: Omit<BandProps, 'limits'> & { band: Band }) {
   const runs = useMemo(() => stretches(band), [band])
-  const selected = open ? (band.buckets.find((bucket) => bucket.key === stretch) ?? null) : null
+  const wordsAt = (key: string) => band.buckets.find((bucket) => bucket.key === key)?.words ?? ''
   return (
-    <div data-testid="overview-band">
+    <div data-testid="overview-band" className="relative">
+      {name}
       <CartesianChart
         label="What limited each hour"
-        height={HEIGHT}
-        data={band.buckets}
+        height={beside ? HEIGHT : NAMED_HEIGHT}
+        data={clock.points}
         x={{
-          value: (bucket) => bucket.from,
-          end: (bucket) => bucket.to,
+          value: (point) => point.from,
+          end: (point) => point.to,
           domain: [clock.start, clock.end],
           format: (x) => {
-            const bucket = band.buckets.find((candidate) => +candidate.from === +x)
-            return bucket ? bucketName(bucket, clock.bucket) : tickWords(new Date(+x), clock.bucket)
+            const point = clock.points.find((candidate) => +candidate.from === +x)
+            return point ? bucketName(point, clock.bucket) : tickWords(new Date(+x), clock.bucket)
           },
           ticks: [],
         }}
@@ -131,7 +132,7 @@ function Strip({ band, clock, cursor, gutter, beside, open }: Omit<BandProps, 'l
             swatch: 'band',
             color: SERIES.blank,
             y: () => 1,
-            format: (_value, bucket) => bucket.words,
+            format: (_value, point) => wordsAt(point.key),
             draw: ({ plot }) => {
               const labels = runs.flatMap((run) => {
                 const [first] = run
@@ -170,18 +171,9 @@ function Strip({ band, clock, cursor, gutter, beside, open }: Omit<BandProps, 'l
         ]}
         naming="legend"
         cursor={cursor}
-        // the lane's words stand in a box beside the pointer: a label on the mark would lie over the word of a stretch
-        {...(open
-          ? {
-              selection: {
-                selected,
-                onSelect: (picked: BandBucket | null | undefined) => {
-                  const run = picked ? runs.find((one) => one.includes(picked)) : undefined
-                  setStretch(run?.[0]?.key ?? '')
-                },
-              },
-            }
-          : {})}
+        focus={focus}
+        tooltip={false}
+        {...(selection ? { selection } : {})}
       />
     </div>
   )
@@ -190,7 +182,7 @@ function Strip({ band, clock, cursor, gutter, beside, open }: Omit<BandProps, 'l
 /** The lane under the bars: what held each bucket back. Absent until the first hour has a verdict. */
 export function BandPane({ limits, ...props }: BandProps) {
   return (
-    <Part name="band" reading={limits} height={HEIGHT}>
+    <Part name="band" reading={limits} height={props.beside ? HEIGHT : NAMED_HEIGHT}>
       {(views, { old }) => {
         const band = bandOf(props.clock.points, views, +props.clock.readAt)
         // an old band loses its colors; its Part says when it was read
@@ -245,78 +237,5 @@ export function HeldLegend({ clock, limits }: { clock: ClockModel; limits: Readi
         )
       }}
     </Part>
-  )
-}
-
-/** The hours of a bucket that are listed. */
-const HOURS_ROOM = 24
-
-function Proof({ bucket }: { bucket: BandBucket }) {
-  return (
-    <ul className="flex flex-col gap-3">
-      {bucket.hours.slice(0, HOURS_ROOM).map((cell) => {
-        const kind = cell.view ? effectiveKind(cell.view) : null
-        const correction = cell.view ? correctionWords(cell.view) : null
-        return (
-          <li key={cell.hour} className="flex flex-col gap-0.5">
-            <p className="font-medium tabular-nums">
-              {hourName(cell.hour)}: {stateWords(cell.state, cell.absent)}
-            </p>
-            {correction ? <p className="text-sm">{correction}</p> : null}
-            {cell.view && kind !== null
-              ? proofLines(cell.view).map((line) => (
-                  <p key={line} className="text-sm text-muted-foreground tabular-nums">
-                    {line}
-                  </p>
-                ))
-              : null}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
-
-/** The way into the limit's room, to the stretch's first judged hour. */
-function RoomLink({ cell }: { cell: HourCell | undefined }) {
-  if (!cell) return null
-  return (
-    <Button
-      size="sm"
-      variant="secondary"
-      className="w-fit"
-      render={<Link to="/limits" {...machinesFilters.field.at.link(cell.hour)} />}
-    >
-      <ArrowRightIcon />
-      Open this hour
-    </Button>
-  )
-}
-
-/** The stored proof of one stretch of the band, beside the clock. */
-export function StretchPanel({ clock, limits }: { clock: ClockModel; limits: Reading<LimitHourView[]> }) {
-  const [stretch] = useControl(overviewFilters.field.stretch)
-  return (
-    <Sheet state={overviewFilters.field.stretch}>
-      <SheetContent title="What limited it">
-        {stretch === '' ? null : (
-          <Part name="stretch" reading={limits} height={200}>
-            {(views) => {
-              const band = bandOf(clock.points, views, +clock.readAt)
-              const buckets = band ? stretchAt(band, stretch) : []
-              if (buckets.length === 0) return <EmptyState tier="line" cause="No hour of this stretch is kept." />
-              return (
-                <div data-testid="stretch-proof" className="flex flex-col gap-3">
-                  {buckets.map((bucket) => (
-                    <Proof key={bucket.key} bucket={bucket} />
-                  ))}
-                  <RoomLink cell={buckets.flatMap((bucket) => bucket.hours).find((cell) => cell.state !== 'none')} />
-                </div>
-              )
-            }}
-          </Part>
-        )}
-      </SheetContent>
-    </Sheet>
   )
 }

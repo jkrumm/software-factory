@@ -168,7 +168,7 @@ export function ChangePoints({
     <div
       ref={setBox}
       data-testid="overview-changes"
-      className={cn('relative w-full', beside ? 'h-6 pointer-coarse:h-11' : 'h-10 pointer-coarse:h-14')}
+      className={cn('relative w-full', beside ? 'h-7 pointer-coarse:h-11' : 'h-10 pointer-coarse:h-14')}
     >
       <span ref={setProbe} aria-hidden className="pointer-events-none invisible absolute w-(--basalt-hit)" />
       <p

@@ -49,7 +49,7 @@ export function nextMorning(now: number): string {
 
 const sameDay = (a: number, b: number): boolean => new Date(a).toDateString() === new Date(b).toDateString()
 
-/** The sentence about the cure under the head; null: the limit has none to speak of. */
+/** The sentence about the cure; null: the limit has none to speak of. */
 export function cureSentence(cure: LimitCure | 'none' | null, now: number): string | null {
   if (cure === null) return null
   if (cure === 'none') return 'No repair is written yet; the throughput agent is on it'

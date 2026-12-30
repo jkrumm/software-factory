@@ -1,21 +1,23 @@
-import { RowList } from 'basalt-ui/cards'
-import { EmptyState, Section, usePhone } from 'basalt-ui/page'
-import { navTarget } from 'basalt-ui/router'
-import { ClockIcon } from '@phosphor-icons/react'
+import { Status, Swatch } from 'basalt-ui/ui/status'
+import { DividedItem, DividedList, EmptyState, Section, usePhone } from 'basalt-ui/page'
 import { Link, linkOptions } from '@tanstack/react-router'
 import type { SettledModel } from '@software-factory/contract'
 import { useFormat } from 'basalt-ui'
+import { BASALT, groupTokens } from 'basalt-ui/tokens'
+import tokens from '@/basalt.tokens'
 import { cn } from 'basalt-ui/core/cn'
 import { Part } from '@/components/overview/part'
 import { drawerLink, pageLink } from '@/components/yours/link'
 import type { Yours } from '@/lib/now'
 import { open, type Reading } from '@/lib/sealed'
 
+const DOT = groupTokens('console', tokens.series.console).s1
+
 const HEAD_LINK =
   'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11'
 
 /**
- * What is his, in the Overview's right column: the read's sentence and at most four matters. A click opens the matter's
+ * What is his, in the Overview's left column: at most four matters, one row each. A click opens the matter's
  * panel over the Overview; on a phone it leads to the page.
  */
 export function YoursBlock({ reading, settled }: { reading: Reading<Yours>; settled: Reading<SettledModel> }) {
@@ -45,30 +47,46 @@ export function YoursBlock({ reading, settled }: { reading: Reading<Yours>; sett
         </span>
       }
     >
-      <Part name="yours" reading={reading} height={288} className="flex flex-col gap-2 text-sm">
-        {({ sentence, lines }, { old }) => (
-          <>
-            {lines.length === 0 ? (
-              <EmptyState tier="line" cause={sentence} />
-            ) : (
-              <RowList
-                size={72}
-                label="Yours"
-                items={lines.map((line) => ({
-                  key: line.id,
-                  label: line.act,
-                  // what he has to do is never cut: two lines, the second may be
-                  labelLines: 2,
-                  detail: line.ends === null ? line.line : `Ends ${f.time(new Date(line.ends))} · ${line.line}`,
-                  // an end within a day is what asks for him now
-                  ...(line.ends === null || old ? {} : { sign: { icon: ClockIcon, label: 'Ends soon', tone: 'warn' } }),
-                  value: line.time === 'no time' ? line.time : `takes ${line.time}`,
-                  href: navTarget(to(line.id)),
-                }))}
-              />
-            )}
-          </>
-        )}
+      <Part name="yours" reading={reading} height={128} className="text-sm">
+        {({ sentence, lines }, { old }) =>
+          lines.length === 0 ? (
+            <EmptyState tier="line" cause={sentence} />
+          ) : (
+            <DividedList label="Yours" padding="none">
+              {lines.map((line) => {
+                // an end within a day is what asks for him now
+                const ends = old ? null : line.ends
+                return (
+                  <DividedItem key={line.id}>
+                    {/* what he has to do is never cut: a second line where it does not fit one */}
+                    <Link
+                      {...to(line.id)}
+                      // j and k step through the rows
+                      data-keynav=""
+                      className="flex min-h-8 items-center gap-3 rounded-sm py-1 focus-ring hover:bg-accent pointer-coarse:min-h-11"
+                    >
+                      <Swatch color={ends ? BASALT.warn : DOT} className="shrink-0" />
+                      <span data-testid="yours-act" className="min-w-0 flex-1 wrap-anywhere">
+                        {line.act}
+                      </span>
+                      {ends ? (
+                        <span className="shrink-0">
+                          <Status tone="warn">{`Ends ${f.time(new Date(ends))}`}</Status>
+                        </span>
+                      ) : null}
+                      {line.product === null ? null : (
+                        <span className="shrink-0 text-muted-foreground">{line.product}</span>
+                      )}
+                      {line.time === null ? null : (
+                        <span className="shrink-0 text-muted-foreground tabular-nums">{line.time}</span>
+                      )}
+                    </Link>
+                  </DividedItem>
+                )
+              })}
+            </DividedList>
+          )
+        }
       </Part>
     </Section>
   )

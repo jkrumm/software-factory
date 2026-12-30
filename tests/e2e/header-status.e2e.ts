@@ -28,6 +28,11 @@ async function expectOneHead(page: Page, { name, to }: Room): Promise<void> {
   const head = page.getByTestId('page-head')
   await expect(head.getByRole('heading', { level: 2 })).toBeVisible({ timeout: 30_000 })
   const topOf = async (target: Locator) => Math.round((await target.boundingBox())?.y ?? -1)
+  // the Overview keeps its window beside its sentence and has no tool row
+  if (to === '/') {
+    await expect.poll(async () => ({ room: name, head: await topOf(head) })).toEqual({ room: name, head: HEAD_TOP })
+    return
+  }
   // the bar draws its own name for a screen reader between the two, so the tool row is the first box that has a height
   const row = head.locator('xpath=following-sibling::div[1]')
   await expect

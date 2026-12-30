@@ -3,7 +3,7 @@ import { CHANGE_WORDS } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { bandOf, heldBack, stretchAt, stretches } from '../src/lib/band.ts'
 import { changeById, changeId, pointsOf, POINTS_MAX, undoOf, VERDICT_WORDS, windowAround } from '../src/lib/changes.ts'
-import { aroundClock, type Clock, pointWords } from '../src/lib/now.ts'
+import { aroundClock, type Clock, hourWords, pointWords } from '../src/lib/now.ts'
 
 const HOUR = 3_600_000
 const START = Date.parse('2026-12-25T00:00:00Z')
@@ -226,12 +226,15 @@ describe('the changes', () => {
         until: p.to,
         usualShipped: null,
         usualAtWork: null,
+        load: [],
       })),
       start: new Date(START),
       end: new Date(START + 48 * HOUR),
       next: [],
       readAt: new Date(START + 48 * HOUR),
       limit: null,
+      machines: [],
+      loadUnread: false,
     }
     const around = aroundClock(clock, iso(20))
     expect([around?.start.toISOString(), around?.end.toISOString()]).toEqual([iso(14), iso(32)])
@@ -253,7 +256,15 @@ describe('the changes', () => {
       until: first.to,
       usualShipped: null,
       usualAtWork: null,
+      load: [1.184, null],
     }
     expect(pointWords(point)).toBe('3 shipped, on average 16 at work and 135 queued')
+    const machines = [
+      { key: 'a', name: 'mini', now: 1 },
+      { key: 'b', name: 'VPS', now: null },
+    ]
+    expect(hourWords(point, machines, 'held back by memory')).toBe(
+      '3 shipped, on average 16 at work and 135 queued, load mini 118\u00a0%, held back by memory',
+    )
   })
 })

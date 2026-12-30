@@ -10,8 +10,8 @@ import type {
   NowModel,
   NowWindow,
 } from '@software-factory/contract'
+import { NOW_SERIES, NowQuery } from '@software-factory/contract'
 import type { ShotAnswer } from './shot-answers.ts'
-import { NowQuery } from '@software-factory/contract'
 import { holdStreamAtWork, holdStreamNow } from './stream-at-work.ts'
 
 // The factory now as `GET /v1/now` answers it on a day with work, on a quiet one and with a limit. The seeded world ships a
@@ -326,6 +326,31 @@ export function nowFixture({
     buckets,
     ...split,
     ...weekParts(at, window, awayDays, shipped),
+    ...(window === '30d' ? {} : { series: seriesFixture(window, at, quiet) }),
+  }
+}
+
+/** Three machines' load over the window, the first one above its limit now and then. */
+function seriesFixture(window: keyof typeof NOW_SERIES, at: number, quiet: boolean): NonNullable<NowModel['series']> {
+  const { stepMinutes, hours } = NOW_SERIES[window]
+  const step = stepMinutes * 60_000
+  const { size, n } = SHAPE[window]
+  const count = Math.floor((size * n) / step)
+  const points = Array.from({ length: count }, (_, i) => ({
+    at: iso(Math.floor(at / step) * step - (count - 1 - i) * step),
+    atWork: quiet ? 0 : (AT_WORK[i % AT_WORK.length] ?? 0),
+    atWorkMost: quiet ? 0 : (AT_WORK[i % AT_WORK.length] ?? 0) + 2,
+    queued: quiet ? 0 : 212,
+    queuedMost: quiet ? 0 : 220,
+  }))
+  const machine = (key: string, name: string, level: number) => {
+    const load = points.map((_, i) => (quiet ? 0 : Math.max(0, level + 0.25 * Math.sin(i / 5 + level * 7))))
+    return { key, name, load, loadMost: load, checks: load, checksMost: load }
+  }
+  return {
+    hours,
+    points,
+    machines: [machine('mini', 'mini', 1.05), machine('vps', 'VPS', 0.7), machine('macbook', 'MacBook', 0.4)],
   }
 }
 

@@ -1,10 +1,9 @@
 import { limitNowWords } from '@software-factory/contract'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
-import { bottleneckFixture, cureFixture, limitReply, serveLimit } from './limit-fixture.ts'
-import { limitFixture, nowFixture, serveNow } from './now-fixture.ts'
+import { bottleneckFixture, cureFixture, serveLimit } from './limit-fixture.ts'
 
-/** The line under the Overview's head and the room behind the limit (plan row overview/ov-limit-room). */
+/** The room behind the limit (plan row overview/ov-limit-room). */
 
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
@@ -109,57 +108,6 @@ test('a limit without a cure says so', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('ci', { cure: 'none', others: [] }))
   await page.goto('/limits')
   await expect(part(page, 'cure')).toContainText('No repair is written yet; the throughput agent is on it.')
-})
-
-test('the four sentences under the head, and Why opens the room', async ({ page }) => {
-  const at = new Date()
-  at.setHours(15, 30, 0, 0)
-  await page.clock.setFixedTime(at)
-  const today = (hours: number, minutes: number) => new Date(new Date(at).setHours(hours, minutes, 0, 0)).toISOString()
-  let cure = limitReply(cureFixture(), at.getTime()).cure
-  await serveNow(page, () => nowFixture({ limit: limitFixture(at.getTime()), now: at.getTime() }))
-  await serveLimit(
-    page,
-    () => bottleneckFixture('merge'),
-    () => limitReply(cure, at.getTime()),
-  )
-  const line = page.getByTestId('overview-cure')
-  for (const [next, words] of [
-    [cureFixture(), 'Its cure is built next'],
-    [cureFixture({ state: 'building', since: today(15, 10) }), 'Its cure is being built since 15:10'],
-    [cureFixture({ state: 'live', since: today(14, 20) }), 'Its cure went live at 14:20, the figure is read tomorrow'],
-    ['none', 'No repair is written yet; the throughput agent is on it'],
-  ] as const) {
-    cure = next
-    await page.goto('/')
-    await expect(line).toContainText(words)
-  }
-  await line.getByRole('link', { name: 'Why' }).click()
-  await expect(page).toHaveURL(/\/limits$/)
-  await expect(title(page)).toContainText('Held back by')
-})
-
-test('Undo takes the place back at once and offers Build it next', async ({ page }) => {
-  let undone = false
-  const calls: string[] = []
-  await serveNow(page, () => nowFixture({ limit: limitFixture() }))
-  await serveLimit(
-    page,
-    () => bottleneckFixture('merge'),
-    () => limitReply(cureFixture(undone ? { state: 'waiting', since: null, auto: false, undone: true } : {})),
-  )
-  await page.route('**/v1/queue/next/*', (route) => {
-    calls.push(route.request().method())
-    undone = true
-    return route.fulfill({ json: { entry: null, stored: true, notice: null } })
-  })
-  await page.goto('/')
-  const line = page.getByTestId('overview-cure')
-  await line.getByRole('button', { name: 'Undo' }).click()
-  await expect(line).toContainText('Its cure is not built next.')
-  await expect(line).toContainText('goes first now')
-  await expect(line.getByRole('button', { name: 'Build it next' })).toBeVisible()
-  expect(calls).toEqual(['DELETE'])
 })
 
 for (const [button, on, after] of [

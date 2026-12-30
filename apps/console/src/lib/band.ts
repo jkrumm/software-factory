@@ -1,13 +1,7 @@
-import {
-  causeInSentence,
-  causeOf,
-  type LimitHourView,
-  type LimitKind,
-  limitName,
-  limitNowWords,
-} from '@software-factory/contract'
+import { causeInSentence, causeOf, type LimitHourView, type LimitKind, limitNowWords } from '@software-factory/contract'
 import type tokens from '../basalt.tokens.ts'
 import { format } from './format.ts'
+import { open, type Reading } from './sealed.ts'
 
 // What held each bucket of the clock back, from the hours of `GET /v1/limits`, as pure functions.
 
@@ -78,7 +72,7 @@ export interface HourCell {
 const stateOfKind = (kind: LimitKind): BandState => (kind === 'unknown' ? 'none' : kind)
 
 /** The verdict that counts: a correction over the rule's. */
-export const effectiveKind = (view: LimitHourView): LimitKind | null => view.corrected?.kind ?? view.kind
+const effectiveKind = (view: LimitHourView): LimitKind | null => view.corrected?.kind ?? view.kind
 
 const judgedAt = (view: LimitHourView): boolean => view.judged || view.corrected !== null
 
@@ -123,11 +117,11 @@ export interface BandBucket {
 
 const rank = (state: BandState): number => BAND_STATES.indexOf(state)
 
-export const stateWords = (state: BandState, absent: Absent | null): string =>
+const stateWords = (state: BandState, absent: Absent | null): string =>
   state === 'none' ? (absent ?? 'unknown') : BAND_LABELS[state].label
 
 /** A correction in words: what was said instead, by whom, why, and what the rule had said. */
-export function correctionWords(view: LimitHourView): string | null {
+function correctionWords(view: LimitHourView): string | null {
   const { corrected, kind } = view
   if (!corrected) return null
   const rule = kind === null ? 'the rule had not judged it' : `the rule said ${limitNowWords(kind)}`
@@ -180,6 +174,24 @@ export function bandOf(
   return { buckets, absentLabel: words.size === 1 && only ? only : 'not known' }
 }
 
+/** What held each bucket back, by its key, as the hover and the announcement say it; empty while nothing is read. */
+export function hoverWords(
+  points: readonly { key: string; from: Date; to: Date }[],
+  limits: Reading<LimitHourView[]>,
+  until: number,
+): ReadonlyMap<string, string> {
+  const views = open(limits)
+  const band = views ? bandOf(points, views, until) : null
+  return new Map(
+    (band?.buckets ?? []).map(({ key, state, words }) => [
+      key,
+      state === 'none' || state === 'idle' || state === 'quiet' || !words.startsWith(BAND_LABELS[state].label)
+        ? words
+        : `held back by ${words}`,
+    ]),
+  )
+}
+
 export interface Held {
   state: Exclude<BandState, 'none'>
   hours: number
@@ -221,23 +233,4 @@ export function stretchAt(band: Band, key: string): BandBucket[] {
   let end = start + 1
   while (band.buckets[end]?.state === first.state && band.buckets[end]?.second === first.second) end += 1
   return band.buckets.slice(start, end)
-}
-
-/** What an hour was judged from, one line per fact. */
-export function proofLines(view: LimitHourView): string[] {
-  const { parts } = view
-  if (!parts) return []
-  const n = (value: number) => format.number(value)
-  const first = Object.entries(parts.kinds)
-    .filter(([, count]) => count.first > 0)
-    .toSorted((a, b) => b[1].first - a[1].first)
-    .slice(0, 3)
-    .map(([kind, count]) => `${limitName(kind)} first for ${n(count.first)}`)
-  return [
-    `${n(parts.waiting)} in line, the median of ${n(parts.sets)} looks`,
-    ...(first.length > 0 ? [first.join(', ')] : []),
-    ...(parts.lanes.length > 0 ? [`lanes full: ${parts.lanes.join(', ')}`] : []),
-    ...(parts.merge ? [`merge window of ${parts.merge.project} taken for ${n(parts.merge.minutes)} min`] : []),
-    ...(parts.ci.minutesAtCap > 0 ? [`CI at ${n(parts.ci.cap)} jobs for ${n(parts.ci.minutesAtCap)} min`] : []),
-  ]
 }
