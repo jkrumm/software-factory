@@ -78,6 +78,34 @@ export function admits(
 /** Over this share of its docker disk a step host takes no step, and it is a health line. */
 export const DISK_FULL_PCT = 92
 
+/**
+ * A step host's load ceiling, per core: over it threads wait for real whatever the busy mean says, so placement sends no
+ * step beside a running one (`decideRemote`), and the machine reads call the host constrained.
+ */
+export const STEP_LOAD_PER_CORE = 2
+
+/** A holder granted this recently has its learned cores not yet in the host's busy mean, which lags about a minute. */
+const GRANT_LAG_MS = 120_000
+
+/**
+ * The cores a host has free now. Without a busy mean: the cores less the 1-minute load, as before (the load counts the
+ * threads waiting for a core too, so it reads busier than the cores are). With one: the cores less their mean busy share,
+ * less the learned cores of each holder granted in the last `GRANT_LAG_MS`, which the mean does not hold yet.
+ */
+export function idleCores(input: {
+  reading: { cores: number; load1: number; cpuBusyMeanPct?: number }
+  holders: readonly { cores: number; grantedAt?: Date | null }[]
+  now: Date
+}): number {
+  const { reading, holders, now } = input
+  if (reading.cpuBusyMeanPct === undefined) return reading.cores - reading.load1
+  const starting = holders.reduce((sum, holder) => {
+    const granted = holder.grantedAt?.getTime()
+    return granted !== undefined && now.getTime() - granted < GRANT_LAG_MS ? sum + holder.cores : sum
+  }, 0)
+  return reading.cores * (1 - reading.cpuBusyMeanPct / 100) - starting
+}
+
 /** The share of a step host's docker disk that is used, percent. */
 export const diskPctOf = (reading: { diskUsedBytes: number; diskSizeBytes: number }): number =>
   (reading.diskUsedBytes / reading.diskSizeBytes) * 100

@@ -411,12 +411,13 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   held to `@playwright/test` by `scripts/e2e-image.test.ts`; two workers) and `needs: [network]`, since Chromium in a
   container with loopback alone reports offline and the Console says so on every page. Console and marks bar are built in
   the step.
+- **A step host's free cores** are its cores less their mean busy share over its last served readings (three or more, under three minutes old, `cpuBusyMeanPct`), not the cores less the load, which counts the threads waiting for a core. A step learned to take more than that waits while another runs there (`cores`), and so does any step while the load is over twice the cores (`STEP_LOAD_PER_CORE`). A host with no mean, as just after a server start, keeps the load rule. A lead whose tests run away passes the mini's line by the same figure (`freeHost`). `factory read machines` and the Machines room call a step host constrained over that same load of twice its cores, and also while a step runs there and less than one core is idle. The Machines room counts its hours against the load line alone. Neither word promises room for a step of a given size.
 - **The MacBook** (`kind: runner-mode`, `adapters/remote/runner-mode.ts`): it is a host that is not always there. Its Machines
   page (`/machines/macbook`) reads and switches the mode over the same ssh (`GET`/`POST /v1/machines/macbook/mode`, each call
   with a 10 s timeout, no `--probe` on the read); a switch is a change of kind order (source `macbook mode`) whose Undo sets the
   mode it was. The probe asks
   `ssh <target> runner-mode status --json --probe` (the contract of dotfiles `docs/macbook.md`, schema 2) and takes the VM's figures
-  (`colima ssh -p steps`) only while `state` is `serving`. Its free cores are the cores less their mean busy share over its last served readings (three or more, under three minutes old, `cpuBusyMeanPct`), not the cores less the load, which counts the threads waiting for a core; a load over twice the cores still refuses the step (`cores`), and a host with no mean keeps the load rule. A host's own word wins over its reading: no new grant while it is not
+  (`colima ssh -p steps`) only while `state` is `serving`. A host's own word wins over its reading: no new grant while it is not
   serving (`away`), and never more steps running there than `slots.offered` (`offered`; running steps go on while it drains). A
   missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories and slot copies in `~/.factory-steps` (the one folder the VM
   mounts) and docker at the socket the status names. That folder is the Mac's, so a file written in it is a file event there: each copy's

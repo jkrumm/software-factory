@@ -317,6 +317,28 @@ describe('the cores a busy MacBook has free', () => {
   })
 })
 
+describe('the cores a loaded VPS has free', () => {
+  // 12 cores at a load of 10: the load leaves 2, the busy share says what is really idle
+  const ask = (cpuBusyMeanPct: number, over: Partial<RemoteReading> = {}) =>
+    decideRemote({
+      reading: reading({ load1: 10, cpuBusyMeanPct, ...over }),
+      now: AT,
+      holders: [{ peakMib: 2000, cores: 2, grantedAt: new Date(AT.getTime() - 600_000) }],
+      step: { peakMib: 2500, cores: 3 },
+      copyExists: true,
+      pressure: AT_REST,
+    })
+
+  test('40 % idle takes a step of 3 cores, 10 % idle does not', () => {
+    expect(ask(60).grant).toBe(true)
+    expect(ask(90)).toMatchObject({ grant: false, kind: 'cores' })
+  })
+
+  test('production under pressure still refuses', () => {
+    expect(ask(60, { memoryPressure: 5 })).toMatchObject({ grant: false, kind: 'pressure' })
+  })
+})
+
 describe('the probe', () => {
   const out = [
     '12',
@@ -470,6 +492,24 @@ describe('the probe starts the step host trim', () => {
     await tick()
     expect(states).toEqual([expect.stringMatching(/^remote probe of .* answers again$/)])
     expect(logs).toHaveLength(1)
+  })
+
+  test('a server host carries the mean of its busy shares from the third reading', async () => {
+    let now = AT.getTime()
+    const counters = 'cpu  0 0 0 0 0 0 0 0 0 0\ncpu  60 0 0 40 0 0 0 0 0 0'
+    const run: RunProcess = async (command) => ({
+      exit: 0,
+      stdout: command.at(-1)?.startsWith('cd "$HOME"') ? 'trim: removed 0' : `${PROBE_OUT}\n${counters}`,
+    })
+    const probe = sshProbe({ target: 'vps', run, now: () => new Date(now) })
+    const means: (number | undefined)[] = []
+    for (let i = 0; i < 3; i++) {
+      now += 31_000
+      probe.latest(null)
+      await Bun.sleep(5)
+      means.push(probe.peek?.()?.reading.cpuBusyMeanPct)
+    }
+    expect(means).toEqual([undefined, undefined, 60])
   })
 
   test('once per interval, after a probe that saw no step container', async () => {

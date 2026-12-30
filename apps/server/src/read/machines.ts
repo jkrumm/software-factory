@@ -4,9 +4,11 @@ import * as z from 'zod'
 import type { RemoteProbeAnswer } from '../domains/capacity/ports.ts'
 import {
   diskFullWhy,
+  idleCores,
   isStepHost,
   MINI,
   SAMPLE_MAX_AGE_MS,
+  STEP_LOAD_PER_CORE,
   type HostLeads,
   type StepHostKind,
   WAITER_TTL_MS,
@@ -146,6 +148,8 @@ function stepHostEntry(input: {
     }
   const { reading } = answer
   const stall = reading.memoryPressure
+  // placement's cores rule for the smallest step: beside a running one, it needs a core that is idle
+  const busyOut = steps.running.length > 0 && idleCores({ reading, holders: [], now }) < 1
   // the MacBook's line is 0 or 100 (its kernel at critical): below that it says nothing of normal against warning
   const pressure: Pressure =
     stall === null
@@ -162,10 +166,14 @@ function stepHostEntry(input: {
     presence: host.kind === 'runner-mode' ? presenceOf(answer.offer) : null,
     ...judged({
       load: reading.load1,
-      ceiling: reading.cores,
+      ceiling: STEP_LOAD_PER_CORE * reading.cores,
       pressure,
       more:
-        [offered === 0 ? `it offers no step slot: ${answer.offer?.why}` : null, diskFullWhy(reading)]
+        [
+          busyOut ? `under 1 of its ${reading.cores} cores is idle` : null,
+          offered === 0 ? `it offers no step slot: ${answer.offer?.why}` : null,
+          diskFullWhy(reading),
+        ]
           .filter((why) => why !== null)
           .join('; ') || null,
     }),
@@ -175,7 +183,7 @@ function stepHostEntry(input: {
       memoryPressure: pressure,
     },
     load: reading.load1,
-    loadCeiling: reading.cores,
+    loadCeiling: STEP_LOAD_PER_CORE * reading.cores,
     swapUsedPct: reading.swapUsedMib === undefined ? null : pct(reading.swapUsedMib, reading.ramMib),
     steps: { ...steps, slots: offered },
   }

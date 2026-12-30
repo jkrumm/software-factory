@@ -158,7 +158,7 @@ test('the hours hold the share of the limit and the minutes at it, for the mini,
   await sample(ago(11), 15)
   await sample(ago(90), 2)
   await sql`INSERT INTO factory.step_host_samples (host, at, answered, offering, load, cores)
-    VALUES ('vps', ${ago(5)}, true, true, 4, 8)`
+    VALUES ('vps', ${ago(5)}, true, true, 8, 8)`
   await sql`INSERT INTO factory.github_budget (at, reset_at, used, limit_total, calls)
     VALUES (${ago(5)}, ${ago(-20)}, 2500, 5000, '{}'::jsonb)`
   const model = await read([host('vps')])

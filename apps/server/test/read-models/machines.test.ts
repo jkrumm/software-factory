@@ -87,7 +87,7 @@ test('the mini comes first and carries CPU and memory together', async () => {
     state: 'available',
     usage: { cpuBusyPct: 18, memoryUsedPct: 25, memoryPressure: 'normal' },
     load: 2,
-    loadCeiling: 8,
+    loadCeiling: 16,
     swapUsedPct: 1,
     steps: { running: [], waiting: [], slots: null },
   })
@@ -107,14 +107,22 @@ test('load over its ceiling or a pressure warning is constrained, with the reaso
   await sql`DELETE FROM factory.host_samples`
   await sample(2)
   const model = await read([
-    host({ answer: answer(ago(0), { load1: 9 }) }),
+    host({ answer: answer(ago(0), { load1: 17 }) }),
     host({ name: 'other', answer: answer(ago(0), { memoryPressure: 6 }) }),
   ])
   expect(model.machines.map((m) => [m.state, m.reason])).toEqual([
     ['constrained', 'memory pressure is warning'],
-    ['constrained', 'load 9 is over its ceiling of 8'],
+    ['constrained', 'load 17 is over its ceiling of 16'],
     ['constrained', 'memory pressure is warning'],
   ])
+})
+
+test('a step host with a step running and no idle core is constrained, however far under its load ceiling', async () => {
+  await slot('a', 'app unit', 'vps', 1)
+  const at = async (cpuBusyMeanPct: number) =>
+    (await read([host({ answer: answer(ago(0), { load1: 10, cpuBusyMeanPct }) })])).machines[1]
+  expect(await at(95)).toMatchObject({ state: 'constrained', reason: 'under 1 of its 8 cores is idle' })
+  expect(await at(60)).toMatchObject({ state: 'available', reason: null })
 })
 
 test('a runner-mode host not seen for 10 minutes is off and names what waits for it', async () => {
