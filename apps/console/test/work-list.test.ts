@@ -155,8 +155,8 @@ describe('the one list of Work', () => {
     const two = {
       ...work,
       agents: [
-        { ...agent, issue: 'issue_901' },
-        { ...agent, issue: 'issue_902' },
+        { ...agent, stuck: false, issue: 'issue_901' },
+        { ...agent, stuck: false, issue: 'issue_902' },
       ],
     }
     const about = ['issue_901', 'issue_902']
