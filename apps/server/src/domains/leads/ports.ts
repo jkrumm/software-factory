@@ -302,7 +302,7 @@ export interface LeadCheckouts {
    * Brings what the lead pushed into the mini's repo and moves the branch and an existing twin to it; while a land or
    * deploy request of the attempt runs neither moves. `sha` null: nothing was pushed.
    */
-  fetch(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
+  fetchBranch(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
   /** fetches, then makes the twin if there is none and installs it where its lockfile changed */
   twin(checkout: LeadCheckout): Promise<Result<{ path: string }>>
   /** removes the clone and the out repo, only once the mini holds every commit of them */

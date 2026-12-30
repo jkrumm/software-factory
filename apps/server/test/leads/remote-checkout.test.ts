@@ -117,10 +117,10 @@ describe('a lead host checkout', () => {
     const amended = sh(clone(7), 'git', 'rev-parse', 'HEAD')
     sh(clone(7), 'git', 'push', '-q')
     requestRuns = true
-    expect((await port.fetch(attempt(7))).ok).toBe(true)
+    expect((await port.fetchBranch(attempt(7))).ok).toBe(true)
     expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(first)
     requestRuns = false
-    expect(await port.fetch(attempt(7))).toEqual({ ok: true, value: { sha: amended } })
+    expect(await port.fetchBranch(attempt(7))).toEqual({ ok: true, value: { sha: amended } })
     expect(sh(repo, 'git', 'rev-parse', 'factory/7-1')).toBe(amended)
     expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(amended)
   })
@@ -154,6 +154,6 @@ describe('a lead host checkout', () => {
     down = true
     expect(await port.open(attempt(9))).toEqual({ ok: false, error: { kind: 'gone', detail: 'the link is down' } })
     down = false
-    expect(await port.fetch({ ...attempt(9), host: 'other' })).toMatchObject({ ok: false, error: { kind: 'refused' } })
+    expect(await port.fetchBranch({ ...attempt(9), host: 'other' })).toMatchObject({ ok: false, error: { kind: 'refused' } })
   })
 })

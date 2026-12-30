@@ -230,7 +230,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     await Bun.write(marker, wanted)
   }
 
-  async function fetch(checkout: LeadCheckout): Promise<{ sha: string | null }> {
+  async function fetchBranch(checkout: LeadCheckout): Promise<{ sha: string | null }> {
     const sha = await pushed(checkout)
     if (sha) await move(checkout, sha)
     return { sha }
@@ -238,7 +238,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
 
   async function twin(checkout: LeadCheckout): Promise<{ path: string }> {
     const path = names(checkout).twin
-    await fetch(checkout)
+    await fetchBranch(checkout)
     const made = await worktrees.restore({ repo: checkout.repo, branch: checkout.branch, path })
     if (!made.ok) throw new Failed(made.error.detail, made.error.kind)
     if (!(await requestRuns(checkout.issue, checkout.attempt))) await install(path)
@@ -251,7 +251,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     if (await requestRuns(checkout.issue, checkout.attempt)) return { kept: 'a land or deploy request of it runs' }
     const there = await onHost(host, [`[ ! -d ${shq(at.work)} ] && [ ! -d ${shq(at.out)} ] || echo there`])
     if (!there) return { removed: true }
-    const { sha } = await fetch(checkout)
+    const { sha } = await fetchBranch(checkout)
     const clone = `git -C ${shq(at.work)}`
     // What the clone holds beyond the hub's branches and the fetched commit, and its uncommitted tracked changes.
     const except = [...(sha ? [shq(sha)] : []), '--remotes=origin', '"$start"'].join(' ')
@@ -289,7 +289,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
 
   return {
     open: (checkout) => guarded(checkout, () => open(checkout)),
-    fetch: (checkout) => guarded(checkout, () => fetch(checkout)),
+    fetchBranch: (checkout) => guarded(checkout, () => fetchBranch(checkout)),
     twin: (checkout) => guarded(checkout, () => twin(checkout)),
     remove: (checkout) => guarded(checkout, () => remove(checkout)),
   }
