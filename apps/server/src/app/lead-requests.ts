@@ -6,7 +6,13 @@
  * the files its `returns` name.
  */
 import type { LeadRequestAnswer, LeadRequestBody, LeadRequestKind, LeadRequestLog } from '@software-factory/contract'
-import { landFlagRefusal, LEAD_REQUEST_KINDS, STEP_REQUEST_FLAGS, VERIFY_TARGET } from '@software-factory/contract'
+import {
+  landFlagRefusal,
+  landProjectsOf,
+  LEAD_REQUEST_KINDS,
+  STEP_REQUEST_FLAGS,
+  VERIFY_TARGET,
+} from '@software-factory/contract'
 import type {
   LeadAttempt,
   LeadCheckout,
@@ -263,6 +269,9 @@ export function leadRequests(deps: LeadRequestDeps): LeadRequests {
       return refused(`it deploys its own project ${lead.repo}, not ${body.project}`)
     const wrong = refusalOf(body)
     if (wrong) return refused(wrong)
+    // a land takes its own project by name, as the deploy does: the mini's record and checks read the repo it names
+    const foreign = body.kind === 'land' ? landProjectsOf(body.flags).find((p) => p !== lead.repo) : undefined
+    if (foreign !== undefined) return refused(`it lands its own project ${lead.repo}, not ${foreign}`)
     if (!deps.agentToken) return refused('the server has no agent token to give the terminal')
     const row = await deps.attempt(lead.issue, lead.attempt)
     if (!row.ok) return unavailable(row.error)

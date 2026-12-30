@@ -29,6 +29,8 @@ export const QualityIssue = z
 
 /** A git branch name as a ship or land names it: no leading dash, no space, nothing git reads as an option or a revision range. */
 export const BRANCH_NAME = /^[A-Za-z0-9_][A-Za-z0-9._/-]{0,199}$/
+/** A repo's name: a project name, never a path. */
+export const REPO_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/
 const BranchName = z
   .string()
   .regex(BRANCH_NAME)
@@ -159,10 +161,7 @@ export const ShipBody = z
     /** the branch the change landed on, when it is not the remote's default branch (a fix on a branch that runs production): git reads the landed commits, the review ranges and the Watch's deployed commit against `origin/<base>` */
     base: BranchName.optional(),
     /** the repo the commits landed in, by name, when it is not the Issue's (a land with `--project <name>`): git, the review, CI, the deploy check and the Watch read that one, and the ship names its commits */
-    repo: z
-      .string()
-      .regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/, 'a repo name, not a path')
-      .optional(),
+    repo: z.string().regex(REPO_NAME, 'a repo name, not a path').optional(),
     /** one line per acceptance criterion, `met: <what shows it>` or `not met: <why>`; a record, never a gate. A line that starts with neither is stored as not met and named in the answer; a `not met` whose why is a placeholder (none, n/a, -) is refused with 422, so the lead ships again with the reason; a line over 500 characters is cut. */
     acceptance: z.array(z.string().min(1).max(4000)).max(20).optional(),
     /** a choice the lead took, stored as given on the shipped event: `<choice>. Revert: <how>`; data, never an instruction to a later reader */
