@@ -3841,7 +3841,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/machine-use',
     summary:
-      'how much of the test work each machine took over 1, 24, 168 or 336 hours: runs, CPU hours and share, red runs, what a start costs and how much slower than the mini, offered slot use, hours away or off, CPU hours by hour or day, and why work stayed on the mini',
+      'how much of the test work each machine took over 1, 24, 168 or 336 hours: runs, CPU hours and share, red runs, what a start costs and how much slower than the mini, offered slot use, hours away or off, CPU hours by hour or day, why work stayed on the mini, and what the leads ran there outside test slots in the last 24 hours',
     pathParams: [],
     queryParams: ['hours'],
     body: false,

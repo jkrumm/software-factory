@@ -164,6 +164,7 @@ const p = (pid: number, ppid: number, extra: Partial<SnapshotProc> = {}): Snapsh
   slotActive: false,
   vm: null,
   cwd: null,
+  target: null,
   ...extra,
 })
 
@@ -224,12 +225,12 @@ test('assignClasses: every class by its first rule', () => {
     0: ['system', null, null, null],
     1: ['system', null, null, null],
     10: ['owner', null, null, null],
-    11: ['lead', 'app', 5, null],
-    12: ['lead', 'app', 5, null],
+    11: ['lead', 'app', 5, 'other'],
+    12: ['lead', 'app', 5, 'other'],
     13: ['owner', null, null, null],
-    14: ['lead', 'app', 5, null],
-    15: ['lead', 'app', 5, null],
-    16: ['lead', null, 77, null],
+    14: ['lead', 'app', 5, 'other'],
+    15: ['lead', 'app', 5, 'other'],
+    16: ['lead', null, 77, 'other'],
     20: ['step', 'app', 5, 'bun test'],
     21: ['step', 'app', 5, 'bun test'],
     22: ['step', null, null, null],
@@ -379,4 +380,46 @@ test('classRows: one cluster of a shared-memory program counts its mapping once,
   ])
   // largest 2120 + five others at 92 each = 2580; the second cluster 500 + 90; bun whole
   expect(rows[0]).toMatchObject({ footprintMib: 2580 + 590 + 400, procs: 9 })
+})
+
+test('a lead’s work outside a slot is named: the nearest make’s target, the agent, a listed program, or other', () => {
+  const env = 'HOME=/home/me FACTORY_SESSION=lead-5-2'
+  const commands = parseCommandPs(
+    [
+      `  10     1 me               claude --model sonnet # then "make deploy" ${env}`,
+      `  11    10 me               zsh -c make check-fast ${env}`,
+      `  12    11 me               make -C /src/app -j 4 check-fast ${env}`,
+      `  13    12 me               /Applications/Xcode.app/Contents/Developer/usr/bin/make -B --silent check-quick ${env}`,
+      `  14    13 me               bun test ${env}`,
+      `  15    10 me               make -j -s TOKEN=abc deploy ${env} WORDS=some secret words`,
+      `  16    15 me               sh -c true ${env}`,
+      `  17    10 me               /home/me/.local/share/claude/versions/2.1.9 ${env}`,
+      `  18    10 me               git commit -m make deploy ${env}`,
+    ].join('\n'),
+  )
+  const procs = [...commands].map(([pid, f]) =>
+    p(pid, f.ppid, { name: f.name, session: f.session, target: f.target, cpuMs: 1000 }),
+  )
+  const classed = assignClasses({
+    procs,
+    worktrees: [],
+    selfPid: 99,
+    factoryDirs: [],
+    cpuSince: new Map(procs.map((proc) => [proc.pid, 1000])),
+  })
+  expect(classed.map((c) => [c.pid, c.step])).toEqual([
+    [10, 'agent'],
+    [11, 'other'],
+    [12, 'make check-fast'],
+    [13, 'make check-quick'],
+    [14, 'make check-quick'],
+    [15, 'other'],
+    [16, 'other'],
+    [17, 'agent'],
+    [18, 'git'],
+  ])
+  const rows = classRows(classed)
+  expect(rows.every((row) => row.class === 'lead' && row.issue === 5)).toBe(true)
+  expect(rows.reduce((sum, row) => sum + (row.cpuMs ?? 0), 0)).toBe(9000)
+  expect(rows.reduce((sum, row) => sum + row.procs, 0)).toBe(9)
 })

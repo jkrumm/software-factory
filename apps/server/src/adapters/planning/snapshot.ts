@@ -17,6 +17,8 @@ export interface CommandFacts {
   slot: string | null
   slotActive: boolean
   vm: string | null
+  /** of a make: the first target on its command line */
+  target: string | null
 }
 
 const PS_LINE = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(\S.*?)\s*$/
@@ -45,10 +47,32 @@ export function exeOf(command: string): string {
   return BUNDLE_EXE.exec(command)?.[1]?.trimEnd() ?? command.split(/\s+/)[0] ?? ''
 }
 
+const MAKE = new Set(['make', 'gmake', 'gnumake'])
+const TARGET = /^[a-z][a-z0-9-]{1,40}$/
+/** options whose value is the next word (also as the last letter of a cluster, `-sC dir`) */
+const MAKE_VALUE_OPTION = /^(?:-[A-Za-z]*[CfIoW]|--(?:directory|file|makefile|include-dir|old-file|what-if))$/
+/** `-j` and `-l` take a number or nothing: the next word is their value only when it is one */
+const MAKE_NUMBER_OPTION = /^-[A-Za-z]*[jl]$/
+
+/**
+ * The first target among the words after `make`. It stops at the first word with `=`: `ps -E` appends the environment
+ * there, and a word of a value could be a secret.
+ */
+function makeTarget(words: readonly string[]): string | null {
+  for (let i = 0; i < words.length; i += 1) {
+    const word = words[i] ?? ''
+    if (word.includes('=')) return null
+    if (MAKE_VALUE_OPTION.test(word)) i += 1
+    else if (MAKE_NUMBER_OPTION.test(word) && /^[\d.]+$/.test(words[i + 1] ?? '')) i += 1
+    else if (TARGET.test(word)) return word
+  }
+  return null
+}
+
 /**
  * The rows of `ps -Eww -Ao pid=,ppid=,user=,command=` (macOS `-E` appends the environment of the user's own processes):
  * per pid the user, the executable and its name, `FACTORY_SESSION`, whether it holds or runs in a test slot (and the
- * slot's name), and the Lima instance it names. A line that does not parse is skipped.
+ * slot's name), the Lima instance it names, and a make's target. A line that does not parse is skipped.
  */
 export function parseCommandPs(output: string): Map<number, CommandFacts> {
   const facts = new Map<number, CommandFacts>()
@@ -58,15 +82,17 @@ export function parseCommandPs(output: string): Map<number, CommandFacts> {
     const command = match[4] ?? ''
     const exe = exeOf(command)
     const holder = SLOT_HOLDER.exec(command)
+    const name = basename(exe) || '?'
     facts.set(Number(match[1]), {
       ppid: Number(match[2]),
       user: match[3] ?? '',
       exe,
-      name: basename(exe) || '?',
+      name,
       session: sessionOf(command),
       slot: holder ? (holder[1]?.trim() ?? '') : null,
       slotActive: SLOT_ACTIVE.test(command),
       vm: limaInstance(command),
+      target: MAKE.has(name) ? makeTarget(command.slice(exe.length).trim().split(/\s+/)) : null,
     })
   }
   return facts
@@ -131,6 +157,7 @@ export function joinSnapshot(input: {
       slotActive: facts?.slotActive ?? false,
       vm: input.vms.get(pid) ?? facts?.vm ?? null,
       cwd: input.cwds.get(pid) ?? null,
+      target: facts?.target ?? null,
     })
   }
   return procs

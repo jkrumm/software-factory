@@ -11,6 +11,10 @@ import { namedChange } from './short-name.ts'
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const TOP_STEPS = 5
+const TOP_LEAD_WORK = 10
+const LEAD_WORK_MS = 24 * HOUR_MS
+
+const LeadRow = z.object({ step: z.string().nullable(), repo: z.string().nullable(), cpu_seconds: z.number() })
 
 const Run = z.object({
   name: z.string(),
@@ -291,6 +295,11 @@ export function machineUseReader() {
         WHERE lf.loop = 'throughput' AND lf.class = 'kept_home_minutes'
         ORDER BY lf.filed_at DESC`
 
+      const leadRows: unknown[] = await tx`
+        SELECT step, repo, coalesce(sum(cpu_ms), 0)::float8 / 1000 AS cpu_seconds FROM factory.host_class_samples
+        WHERE class = 'lead' AND at > ${new Date(now.getTime() - LEAD_WORK_MS)} AND at <= ${now}
+        GROUP BY step, repo`
+
       return {
         at: now.toISOString(),
         hours,
@@ -300,6 +309,10 @@ export function machineUseReader() {
         miniCauses: withRepairs(
           causesOf(runs, input.open),
           repairs.map((raw) => Repair.parse(raw)),
+        ),
+        leadWork: leadWorkOf(
+          leadRows.map((raw) => LeadRow.parse(raw)),
+          input.open,
         ),
       }
     })
@@ -343,6 +356,26 @@ function seriesOf(
       states: Object.fromEntries(names.map((name) => [name, stateOf(t, name)])),
     })),
   }
+}
+
+/** A make target is the repo's word: with `open`, a work repo's rows and those of no known repo are `a work step`. */
+function leadWorkOf(
+  rows: readonly z.infer<typeof LeadRow>[],
+  open: readonly OpenProject[] | null,
+): NonNullable<MachineUseModel['leadWork']> {
+  const sums = new Map<string, number>()
+  for (const row of rows) {
+    const work = open !== null && (row.repo === null || isWorkRepo(row.repo, open))
+    // a sample stored before the leads' work was named
+    const name = work ? 'a work step' : (row.step ?? 'unnamed')
+    sums.set(name, (sums.get(name) ?? 0) + row.cpu_seconds)
+  }
+  const sorted = [...sums].sort(([an, a], [bn, b]) => b - a || an.localeCompare(bn))
+  const rest = sorted.slice(TOP_LEAD_WORK).reduce((sum, [, seconds]) => sum + seconds, 0)
+  return [
+    ...sorted.slice(0, TOP_LEAD_WORK).map(([name, seconds]) => ({ name, cpuHours: cpuHoursOf(seconds) })),
+    ...(sorted.length > TOP_LEAD_WORK ? [{ name: 'the rest', cpuHours: cpuHoursOf(rest) }] : []),
+  ]
 }
 
 /** The warm box runs by project, most runs first. A work repo is named only as one to a caller with `open`. */

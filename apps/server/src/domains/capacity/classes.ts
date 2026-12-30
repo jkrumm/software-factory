@@ -35,6 +35,8 @@ export interface SnapshotProc {
   vm: string | null
   /** the working directory; null when lsof did not say */
   cwd: string | null
+  /** of a make: the first target on its command line; null otherwise */
+  target: string | null
 }
 
 export interface ClassedProc {
@@ -100,6 +102,27 @@ export function stepNames(procs: readonly SnapshotProc[]): Map<number, string | 
   return steps
 }
 
+/** the lead's own program: Claude Code also runs under its bare version number */
+const AGENT = /^(?:claude|opencode(?:\.exe)?|\d+\.\d+\.\d+)$/
+const LEAD_PROGRAMS = new Set(['git', 'gh', 'bun', 'node', 'rg', 'factory', 'agw', 'jq', 'python3'])
+
+/**
+ * What a lead's process outside a test slot is doing, the `step` of its row: `make <target>` of the nearest make above
+ * it or itself, else `agent` for the agent's own program, a listed program's name, or `other`. Never an argument.
+ */
+function leadStep(proc: SnapshotProc, byPid: ReadonlyMap<number, SnapshotProc>): string {
+  const seen = new Set<number>()
+  for (let at: SnapshotProc | undefined = proc; at && !seen.has(at.pid); at = byPid.get(at.ppid)) {
+    seen.add(at.pid)
+    if (at.name === 'make' || at.name === 'gmake' || at.name === 'gnumake') {
+      if (at.target !== null) return `make ${at.target}`
+      break
+    }
+  }
+  if (AGENT.test(proc.name)) return 'agent'
+  return LEAD_PROGRAMS.has(proc.name) ? proc.name : 'other'
+}
+
 const isSystemUser = (user: string | null): boolean => user === 'root' || (user?.startsWith('_') ?? false)
 
 /**
@@ -108,7 +131,8 @@ const isSystemUser = (user: string | null): boolean => user === 'root' || (user?
  * 1. `step`: a `factory slot run` holder, everything under it, and any process with `FACTORY_SLOT_ACTIVE=1`; its repo and
  *    Issue are the lead's it runs under.
  * 2. `lead`: the tree of an attempt's worktree (`worktreeOwners`, the lead cost's rule), or a process whose
- *    `FACTORY_SESSION` names an attempt (a browser reparented to launchd), with everything under it.
+ *    `FACTORY_SESSION` names an attempt (a browser reparented to launchd), with everything under it; its step is
+ *    `leadStep`'s name.
  * 3. `factory`: the launchd job the server runs in, and every job with a process working in the factory's directories.
  * 4. By the launchd job (the ancestor launchd started): a Lima VM, its helpers and anything naming its instance are the
  *    tenant `vm:<instance>`; pid 0 and 1, root and `_` users, and jobs whose program is under `/System`, `/usr`, `/bin`
@@ -213,7 +237,10 @@ export function assignClasses(input: ClassInput): ClassedProc[] {
         step: steps.get(proc.pid) ?? null,
       }
     }
-    if (lead) return { ...base, class: 'lead', repo: lead.repo, tenant: null, issue: lead.issue, step: null }
+    if (lead) {
+      const step = leadStep(proc, byPid)
+      return { ...base, class: 'lead', repo: lead.repo, tenant: null, issue: lead.issue, step }
+    }
     const job = jobOf(proc.pid)
     if (factoryJobs.has(job)) return { ...base, class: 'factory', repo: null, tenant: null, issue: null, step: null }
     return { ...base, ...byJob(proc, byPid.get(job)), repo: null, issue: null, step: null }

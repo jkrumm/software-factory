@@ -1,6 +1,8 @@
 title: "Every hour the agents use outside the test slots has a name"
 repo: software-factory
 prio: 7
+issue: 13072
+outcome: done
 facts:
   why: |-
     From 27 to 29 December leads used 166 processor hours on the mini outside any test slot, nearly as many as the steps (180), and nothing says on what. The minute samples store such a process as class `lead` with an empty `step`.
