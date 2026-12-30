@@ -353,6 +353,9 @@ export function containerArgs(input: { grant: RemoteGrant; root: string; name: r
   ]
 }
 
+/** A value as make's command line takes it: make expands a `$` there, and doubled it arrives as it was. */
+export const makeValue = (value: string): string => value.replaceAll('$', () => '$$')
+
 /**
  * What of the caller's environment and variables reaches the step, on either path: the printing settings, the variables
  * the step names (make's own command-line assignments where the command is make, which beat a Makefile's, else the
@@ -381,8 +384,7 @@ export function stepWords(input: {
     const value = input.env[key]
     return value === undefined || typed.has(key) ? [] : [[key, value]]
   })
-  // make expands a `$` in an assignment's value: doubled, it arrives as it was
-  const assigned = viaMake ? named.map(([key, value]) => `${key}=${value.replaceAll('$', () => '$$')}`) : []
+  const assigned = viaMake ? named.map(([key, value]) => `${key}=${makeValue(value)}`) : []
   return { passed, exported: viaMake ? [] : named, assigned }
 }
 
@@ -703,7 +705,7 @@ const SHELL_SYNTAX = /[;|&<>$`'"\\()\n]/
  * The one `make` call a command is, past an `env A=b` prefix and a plain `sh -c` line (how the test-slot hook wraps a
  * typed command), with the variables set in front of it. Null: it is something else.
  */
-function makeCommandOf(command: readonly string[]): { args: string[]; env: Record<string, string> } | null {
+export function makeCommandOf(command: readonly string[]): { args: string[]; env: Record<string, string> } | null {
   const env: Record<string, string> = {}
   const assign = (words: string[]): string[] => {
     let i = 0

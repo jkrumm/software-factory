@@ -630,7 +630,8 @@ its own (`api/remote-lead.ts`): its Issue, what its Issue owns, its project and 
 work project, test slots and merge windows. No command or check of it reaches a shell on the mini, and its handlers see
 the caller `agent`. It is opened with the lead ("Leads on a lead host").
 
-Its test slots are a line of its attempt's host, never the mini's (`app/lead-slots.ts`): the fit of a step sent to that
+Its test slots are a line of its attempt's host, never the mini's (`app/lead-slots.ts`; a step its container cannot run
+goes to the mini, below): the fit of a step sent to that
 host, counting the steps sent there, the leads' steps together within half of it (`LEAD_SHARE`). The answer reads as a
 grant on the mini, so the CLI runs the command in the container. Its costs are stored on that host and size the step;
 they answer no later call and prove nothing off the mini.
@@ -643,6 +644,15 @@ request per attempt and kind runs at a time and a repeat attaches. Each runs in 
 and exit code in `lead-requests/` under the data directory, so a restart ends none. After a land, red or not, the mini writes
 the branch and the default branch to the hub (`giveBack`); the CLI streams the output, ends with the same code, moves the
 clone there and pushes it to the out repo itself.
+
+Its container has no docker, so `factory slot run` there sends a declared step with a `dockerfile` (`steps.defaults.image`
+too) or `remote: false` to the mini as a third kind of request (`apps/cli/src/lead-step.ts`): a snapshot of the worktree
+with the step's `carry` and `returns`, pushed to `refs/factory/steps/<issue>-<attempt>` of the out repo, plus the step's
+name and the values of its `vars`. The typed command stays behind, and a command that is no `make` call is a step only by
+its `--name`. The mini takes the step and its variables from the default branch's `project.yaml`, puts the snapshot in a
+second twin (`<branch>-steps`, installed from its lockfile) and runs `factory slot run` with `make <step.make>` there, so
+the step is placed and charged as any other. A step waits for no land or deploy, one runs per attempt, and the files
+`returns` names come back as a commit in the hub, which the CLI writes where the worktree did not change meanwhile.
 
 The marks listener (loopback, port 7796) has no identity and no CORS: a page reaches it only through
 a dev server's pass-through of `/marks`, or the Console listener's, and it holds no token (`docs/operations.md` "The marks listener").

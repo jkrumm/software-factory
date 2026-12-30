@@ -346,19 +346,48 @@ export interface LeadCheckouts {
   remove(checkout: LeadCheckout): Promise<Result<LeadCheckoutRemoval>>
 }
 
-/** A land or deploy a lead on another machine asked the mini for, as its folder under the data directory holds it. */
+/**
+ * The second twin of an attempt on a lead host, kept for check steps so a step and a land do not wait for each other: a
+ * detached worktree at the snapshot the lead pushed.
+ */
+export interface LeadStepTwins {
+  /** fetches the pushed snapshot, puts the step twin on it, rid of an earlier run's files, and installs it */
+  stepTwin: (checkout: LeadCheckout, sha: string) => Promise<Result<{ path: string }>>
+  /** the files under `returns` in the step twin, given back through the repo's hub as a commit of them alone */
+  stepReturns: (checkout: LeadCheckout, returns: readonly string[]) => Promise<Result<{ ref: string; sha: string }>>
+}
+
+/** What a step request is built from: the step twins, and the steps of the project in force (the default branch's). */
+export interface LeadSteps extends LeadStepTwins {
+  declared(
+    repo: string,
+  ): Promise<
+    Result<
+      Readonly<
+        Record<
+          string,
+          { make?: string | undefined; vars?: readonly string[] | undefined; returns?: readonly string[] | undefined }
+        >
+      >
+    >
+  >
+}
+
+/** A land, deploy or step a lead on another machine asked the mini for, as its folder under the data directory holds it. */
 export interface LeadRequestRecord {
   id: string
-  kind: 'land' | 'deploy'
+  kind: 'land' | 'deploy' | 'step'
   flags: string[]
-  /** the commit the twin stood at when the land started; null for a deploy */
+  /** the commit the twin stood at when the land started; null for a deploy and a step */
   head: string | null
+  /** what a step request asked for; null for a land and a deploy */
+  step: { name: string; vars: Record<string, string>; tree: string; returns: string[] } | null
   checkout: LeadCheckout
   startedAt: string
-  /** the command ended and, for a land, the branches were written back (or were given up on) */
+  /** the command ended and what it gives back (a land's branches, a step's files) was written, or was given up on */
   settled: boolean
   notice: string | null
-  /** where the hub holds the branch after the land, and its commit; null: the mini gave none back */
+  /** where the hub holds the branch after the land, or the step's files, and the commit; null: nothing was given back */
   written: { ref: string; sha: string } | null
   /** times the branches could not be written back, and when the next try is due */
   tries: number

@@ -14,7 +14,7 @@ import { leadRefs } from './app/lead-refs.ts'
 import { sshLeadCheckouts } from './adapters/remote/lead-checkout.ts'
 import { hcRequestTerminals } from './adapters/hc/request-terminals.ts'
 import { leadRequestFiles } from './adapters/leads/request-files.ts'
-import { leadRequests } from './app/lead-requests.ts'
+import { type LeadRequestDeps, leadRequests } from './app/lead-requests.ts'
 import { basaltUiSkill } from './adapters/basalt/ui.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
@@ -195,6 +195,8 @@ export function composeLeads(input: {
   threadCrowded: NonNullable<ThreadSessionDeps['crowded']>
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
+  /** the project's declared `steps:`, read from the stored project */
+  steps: NonNullable<LeadRequestDeps['steps']>['declared']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
   startWatch: EffectPorts['start_watch']
   /** `FACTORY_GITHUB_TOKEN` and API base: with no token a merged pull request is not asked about */
@@ -230,7 +232,7 @@ export function composeLeads(input: {
     links,
     target,
     // the two need each other: a fetch asks whether a request runs, a request fetches
-    requestRuns: (issue, attempt) => requests.runs(issue, attempt),
+    requestRuns: (issue, attempt, what) => requests.runs(issue, attempt, what),
   })
   const refs = leadRefs({
     hosts: (input.stepHosts ?? []).filter((host) => host.leads).map((host) => host.name),
@@ -245,6 +247,7 @@ export function composeLeads(input: {
   const bin = join(ownBin, 'factory')
   const requests = leadRequests({
     checkouts,
+    steps: { declared: input.steps, stepTwin: checkouts.stepTwin, stepReturns: checkouts.stepReturns },
     terminals: requestTerminals,
     files: leadRequestFiles(join(input.team.dataDir, 'lead-requests')),
     attempt: (issue, attempt) => input.uow.run(async ({ leads }) => ok(await leads.attempt(issue, attempt))),

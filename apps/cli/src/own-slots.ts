@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
 import type { MakeCall } from '@software-factory/contract'
+import { ProjectSteps } from '@software-factory/contract/project'
 import { z } from 'zod'
 
 /** The two keys of `checks:` read here; the schema of the file holds the rest (`factory project check`). */
@@ -16,7 +17,11 @@ const DeclaredSteps = z.object({
   steps: z
     .record(
       z.string(),
-      z.object({ make: z.string().optional(), remote: z.boolean().optional(), vars: z.array(z.string()).default([]) }),
+      z.object({
+        make: z.string().optional(),
+        remote: z.boolean().optional(),
+        vars: z.array(z.string()).default([]),
+      }),
     )
     .nullish(),
 })
@@ -44,6 +49,42 @@ export function declaredRemote(name: string, make: MakeCall | null, root: string
   if (only !== undefined && others.length === 0 && make.vars.every((variable) => vars.includes(variable)))
     return steps[only]?.remote === true
   return named !== undefined && steps[named]?.remote === true
+}
+
+export type MiniStep =
+  | { kind: 'no' }
+  | { kind: 'yes'; step: string; vars: string[]; carry: string[]; returns: string[] }
+  /** `project.yaml` cannot be read, or the call could be one of several steps: `why` */
+  | { kind: 'unread'; why: string }
+
+/**
+ * The declared step a call of a lead on another machine is, where its container cannot run it: one with a `dockerfile`
+ * (no docker there) or `remote: false`. The step the name's last word says, else for a `make` call the one step of its
+ * target. A command that is no `make` call is a step only by name. Variables are not judged here: the server refuses one
+ * the step does not name, which beats running the step where it fails.
+ */
+export function miniStepOf(name: string | undefined, target: string | null, root: string): MiniStep {
+  const path = join(root, 'project.yaml')
+  if (!existsSync(path)) return { kind: 'no' }
+  let steps: z.output<typeof ProjectSteps>['steps']
+  try {
+    // the whole step as the factory reads it: `steps.defaults.image` gives a step its Dockerfile too
+    const file = z.object({ steps: ProjectSteps.nullish() }).parse(parse(readFileSync(path, 'utf8')))
+    steps = file.steps?.steps ?? {}
+  } catch (error) {
+    return { kind: 'unread', why: (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '' }
+  }
+  const label = name?.split(' ').at(-1) ?? ''
+  const runs = (step: string): boolean => target === null || (steps[step]?.make ?? step) === target
+  const named = Object.hasOwn(steps, label) && runs(label) ? [label] : undefined
+  const matching = named ?? (target === null ? [] : Object.keys(steps).filter(runs))
+  const needsMini = matching.filter((key) => steps[key]?.dockerfile !== undefined || steps[key]?.remote === false)
+  const [only, ...others] = needsMini
+  if (only === undefined) return { kind: 'no' }
+  if (others.length)
+    return { kind: 'unread', why: `make ${target} is run by the steps ${needsMini.join(', ')}: name one with --name` }
+  const { vars = [], carry = [], returns = [] } = steps[only] ?? {}
+  return { kind: 'yes', step: only, vars, carry, returns }
 }
 
 export type OwnSlots = { kind: 'no' } | { kind: 'yes' } | { kind: 'unread'; why: string }

@@ -3,6 +3,8 @@ seat: {"role":"lead","moveUp":true}
 needs:
   - lh-land
   - lh-slots
+issue: 13402
+outcome: done
 facts:
   why: |-
     basalt-ui and free-planning-poker, the first two projects, declare browser and end-to-end steps with an image of their own. A lead container has no docker, so without this row such a step fails there and the lead lands unproven or moves to the mini.
