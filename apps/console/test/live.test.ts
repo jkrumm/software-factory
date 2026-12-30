@@ -319,7 +319,7 @@ test('a change on the stream makes the Overview read again; a reading of the acc
   await until(() => now.fetches === before + 1)
 })
 
-test('a late stream and a silent one poll as today and say so; on time again, the reads are read once and slow down', async () => {
+test('a late stream and a silent one poll as today and say so; on time again, nothing is read again and the reads slow down', async () => {
   let beat = (_lagMs: number) => {}
   const transport: Transport = async function* ({ signal }) {
     yield hello
@@ -359,18 +359,148 @@ test('a late stream and a silent one poll as today and say so; on time again, th
   const late = needs.fetches
   beat(0)
   await until(() => streamHealth().since !== null)
-  // the gap read is debounced on the channel's clock
+  // on time again the changes it held come as they are sent: nothing is read again for the gap
   clock.advance(1_000)
-  await until(() => needs.fetches > late)
-  expect(interval(client, 'yours')).toBe(300_000)
   await Bun.sleep(20)
+  expect(needs.fetches).toBe(late)
+  expect(interval(client, 'yours')).toBe(300_000)
 
   clock.advance(SILENT_MS)
   expect(streamHealth().lateness?.silent).toBe(true)
   expect(interval(client, 'yours')).toBe(15_000)
+  const silent = needs.fetches
   beat(0)
   await until(() => streamHealth().since !== null)
+  clock.advance(1_000)
+  await Bun.sleep(20)
+  expect(needs.fetches).toBe(silent)
   expect(interval(client, 'yours')).toBe(300_000)
+})
+
+type Pushed = { kind: 'frame'; event: string; id?: string; data: string }
+
+const beatOf = (lagMs: number): Pushed => ({ kind: 'frame', event: 'beat', data: JSON.stringify({ lagMs }) })
+
+/** A stream the test feeds one frame at a time: `push` sends one, and the connection yields it once it is read. */
+function pushable() {
+  const queue: Pushed[] = []
+  let wake = () => {}
+  return {
+    push(frame: Pushed) {
+      queue.push(frame)
+      wake()
+    },
+    async *frames(signal: AbortSignal): AsyncGenerator<Pushed> {
+      for (;;) {
+        if (queue.length === 0) {
+          await new Promise<void>((resolve) => {
+            wake = resolve
+            signal.addEventListener('abort', () => resolve(), { once: true })
+          })
+        }
+        if (signal.aborted) return
+        const next = queue.shift()
+        if (next) yield next
+      }
+    },
+  }
+}
+
+/** Moves the fake clock a second at a time until `done`: the channel's reconnect backoff waits on it. */
+async function untilClockMoves(clock: ReturnType<typeof fakeClock>, done: () => boolean): Promise<void> {
+  await until(() => {
+    clock.advance(1_000)
+    return done()
+  })
+}
+
+test('a 410 reads everything, also when a late spell ends within 11 s of it; a late spell a minute after it reads nothing', async () => {
+  const cursors: (string | undefined)[] = []
+  const stream = pushable()
+  const transport: Transport = async function* ({ cursor, signal }) {
+    cursors.push(cursor)
+    if (cursor !== undefined) throw { status: 410 }
+    yield hello
+    if (cursors.length === 1) return
+    yield* stream.frames(signal)
+  }
+  const clock = fakeClock()
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const needs = watched(client)
+  const seen = recorded(client, { transport, scheduler: clock.scheduler })
+  await untilClockMoves(clock, () => seen.greeted === 2)
+  await until(() => client.isFetching() === 0)
+  const lost = needs.fetches
+
+  // the late spell ends before the gap read the 410 asks for is due: it is still read
+  stream.push(beatOf(12_000))
+  await until(() => streamHealth().lateness !== null)
+  stream.push(beatOf(0))
+  await until(() => streamHealth().since !== null)
+  clock.advance(1_000)
+  await until(() => needs.fetches > lost)
+  await until(() => client.isFetching() === 0)
+
+  // a minute after the 410 the stream is on time: a late spell reads nothing
+  for (let i = 0; i < 12; i += 1) {
+    stream.push(beatOf(0))
+    await Bun.sleep(10)
+    clock.advance(5_000)
+  }
+  await until(() => client.isFetching() === 0)
+  const later = needs.fetches
+  stream.push(beatOf(12_000))
+  await until(() => streamHealth().lateness !== null)
+  stream.push(beatOf(0))
+  await until(() => streamHealth().since !== null)
+  clock.advance(1_000)
+  await Bun.sleep(20)
+  expect(needs.fetches).toBe(later)
+})
+
+test('a change sent after a late spell reads what it moves and nothing else', async () => {
+  const stream = pushable()
+  const transport: Transport = async function* ({ signal }) {
+    yield hello
+    yield* stream.frames(signal)
+  }
+  const clock = fakeClock()
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const cards = watched(client, 'issue-cards')
+  const errands = watched(client, 'errands')
+  const seen = recorded(client, { transport, scheduler: clock.scheduler })
+  await until(() => seen.greeted === 1 && cards.fetches > 0 && errands.fetches > 0)
+  await until(() => client.isFetching() === 0)
+  const before = { cards: cards.fetches, errands: errands.fetches }
+
+  stream.push(beatOf(12_000))
+  await until(() => streamHealth().lateness !== null)
+  stream.push(beatOf(0))
+  await until(() => streamHealth().since !== null)
+  // the spell ended with nothing to read for the gap
+  clock.advance(1_000)
+  await Bun.sleep(20)
+  expect(cards.fetches).toBe(before.cards)
+  stream.push({
+    kind: 'frame',
+    event: 'errand',
+    id: '8.1',
+    data: JSON.stringify({
+      kind: 'errand',
+      issue: null,
+      ref: null,
+      subject: null,
+      detail: {},
+      at: '2026-12-05T00:00:00.000Z',
+    }),
+  })
+  await Bun.sleep(20)
+  // the binding reads a change once its clock says so
+  clock.advance(1_000)
+  await until(() => errands.fetches > before.errands)
+  expect(cards.fetches).toBe(before.cards)
 })
 
 /** The reads of `root` over two minutes of a change every second. */
