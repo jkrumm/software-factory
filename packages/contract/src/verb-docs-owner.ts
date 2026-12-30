@@ -494,11 +494,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     callers: ['owner', 'orchestrator', 'agent', 'machine', 'signal', 'read', 'member'],
   },
   'plan new': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'plan',
     line: 'write a plan folder or template rows',
     example: "factory plan new software-factory/demo --name 'Demo plan' --outcome 'The demo runs'",
     callers: ['owner', 'orchestrator', 'agent'],
-    index: ['owner', 'orchestrator', 'agent'],
+    index: ['owner', 'orchestrator'],
   },
   'plan put': {
     task: 'plan',
@@ -515,11 +516,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     index: ['owner', 'orchestrator'],
   },
   'plan split': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'plan',
     line: 'turn docs/plan.yaml into a plan folder',
     example: 'factory plan split docs/plan.yaml --by-prefix --verify',
     callers: ['owner', 'orchestrator', 'agent'],
-    index: ['owner', 'orchestrator', 'agent'],
+    index: ['owner', 'orchestrator'],
   },
   'thread list': {
     task: 'read',

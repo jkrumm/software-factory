@@ -1,8 +1,8 @@
 import type { VerbEntry } from './verb-docs.ts'
 
 /**
- * The verbs a lead's session calls, by command (`issue show`). The agent index holds the stop, wait, decide and file verbs of
- * a lead and every verb leads ran 100 times or more from 29 November to 6 December 2026; the rest are in group help.
+ * The verbs a lead's session calls, by command (`issue show`). The agent index holds a lead's stop, wait, decide and file verbs,
+ * bar the five in NOT_LISTED (verb-docs.test.ts), and the verbs leads ran often; the rest are in group help.
  */
 export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'thread take': {
@@ -186,10 +186,10 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     index: ['hermes'],
   },
   'artifact collection-new': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'file',
     line: 'collect artifacts',
     example: 'factory artifact collection-new --title "Evidence" --repo software-factory --add artifact_01a2',
-    index: ['agent'],
   },
   'artifact collection-pin': {
     task: 'steer',
@@ -220,16 +220,16 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     index: ['agent'],
   },
   'artifact retire': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'stop',
     line: 'retire a Report from the artifact list',
     example: 'factory artifact retire artifact_01a2',
-    index: ['agent'],
   },
   'artifact revise': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'file',
     line: 'revise an artifact after feedback',
     example: 'factory artifact revise artifact_01a2 --content @spec.md',
-    index: ['agent'],
   },
   'artifact search': {
     task: 'read',
@@ -376,10 +376,10 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     index: ['agent'],
   },
   'errand request': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'file',
     line: 'request hands without an Issue',
     example: 'factory errand request --need hands --text "Check the device" --where iphone',
-    index: ['agent'],
   },
   'errand return': {
     // not in a lead's 4,000-byte index: the turn-back note names the command
@@ -479,10 +479,10 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     index: ['agent', 'owner', 'orchestrator', 'hermes', 'read'],
   },
   'issue withdraw': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'stop',
     line: "withdraw your signal's unstarted Issue",
     example: 'factory issue withdraw 5128 --from agent:software-factory --reason "Already fixed"',
-    index: ['agent'],
   },
   'read find': {
     task: 'read',
@@ -688,10 +688,11 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     index: ['read', 'hermes'],
   },
   'read flow': {
+    // not in a lead's index: under 1 % of leads use it
     task: 'read',
     line: 'Issue counts by state and project',
     example: 'factory read flow --format plain',
-    index: ['agent', 'read', 'hermes'],
+    index: ['read', 'hermes'],
   },
   'read flow-trend': {
     task: 'read',

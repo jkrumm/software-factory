@@ -48,7 +48,6 @@ test('every verb the brief names is a command of the CLI', async () => {
     'issue ship',
     'issue ask',
     'artifact submit',
-    'artifact revise',
     'artifact show',
     'artifact annotation-reply',
     'errand raise',
