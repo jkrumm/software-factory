@@ -24,6 +24,10 @@ import type { MemberName } from '../kernel/events.ts'
  * below. No token, or an unknown one, is 401 `unauthorized`; a known caller the row does not list is 403 `forbidden`.
  * The first row that matches wins, so a narrower row goes before a wider one.
  *
+ * **A lead on another machine** (`remote_lead`) has no token: the unix socket its call arrives on names its attempt
+ * (`remote-lead.ts`). It is no `CALLERS` member, so no TCP token maps to it: `REMOTE_LEAD` below is its own allow list,
+ * each row naming what of the lead's own the call must be about. Its handlers see the caller `agent`.
+ *
  * **The classes** (the owner is on every row but `public`; the orchestrator is on every row the owner is, bar the `PERSON` rows;
  * `console` is beside them as said above):
  * - collab: the team's verbs. Members and planning sessions share one record, so a member (the `member` caller) writes
@@ -483,6 +487,97 @@ export const POLICY: readonly Rule[] = [
   rule('PUT', '/queue/prio', OWNER),
   rule('PUT', '/queue/quiet', OWNER),
 ]
+
+/** What of the lead's own a call of `remote_lead` must be about; each is a check of `remote-lead.ts`. */
+export type RemoteScope =
+  | 'any'
+  | 'issue'
+  | 'issues'
+  | 'issue-query'
+  | 'decision'
+  | 'artifact-read'
+  | 'artifact'
+  | 'artifact-new'
+  | 'artifact-link'
+  | 'errand'
+  | 'errand-raise'
+  | 'errand-request'
+  | 'errand-done'
+  | 'errand-return'
+  | 'mark'
+  | 'project'
+  | 'chain'
+  | 'signal'
+  | 'merge-window'
+
+export interface RemoteRule {
+  method: Method
+  route: string
+  scope: RemoteScope
+}
+
+const own = (scope: RemoteScope, method: Method, ...routes: string[]): RemoteRule[] =>
+  routes.map((route) => ({ method, route, scope }))
+
+/** Every route a lead on another machine may call; all else is 403 on its socket. The two hook routes are the socket's own. */
+export const REMOTE_LEAD: readonly RemoteRule[] = [
+  ...own('any', 'GET', '/health', '/v1/schema/project'),
+  ...own(
+    'issue',
+    'POST',
+    '/v1/issues/:id/close',
+    '/v1/issues/:id/defer',
+    '/v1/issues/:id/block',
+    '/v1/issues/:id/hand-over',
+    '/v1/issues/:id/ask',
+    '/v1/issues/:id/replan',
+    '/v1/issues/:id/artifacts',
+    '/issues/:id/ship',
+    '/issues/:id/note',
+  ),
+  ...own(
+    'issue',
+    'GET',
+    '/v1/issues/:id',
+    '/v1/issues/:id/lead',
+    '/v1/issues/:id/spans',
+    '/v1/issues/:id/picture',
+    '/issues/:id/quality',
+  ),
+  ...own('issues', 'GET', '/v1/issue-set'),
+  ...own('issue-query', 'GET', '/v1/decisions', '/v1/errands'),
+  ...own('decision', 'GET', '/v1/decisions/:id'),
+  ...own('decision', 'POST', '/v1/decisions/:id/take-default'),
+  ...own('artifact-read', 'GET', '/v1/artifacts/:id', '/v1/artifacts/:id/changes'),
+  ...own(
+    'artifact',
+    'POST',
+    '/v1/artifacts/:id/revisions',
+    '/v1/artifacts/:id/retire',
+    '/v1/artifacts/:id/restore',
+    '/v1/artifacts/:id/annotations/:annotationId/reply',
+  ),
+  ...own('artifact-new', 'POST', '/v1/artifacts'),
+  ...own('artifact-link', 'POST', '/v1/artifacts/:id/links'),
+  ...own('errand', 'GET', '/v1/errands/:id'),
+  ...own('errand-raise', 'POST', '/v1/issues/:id/errands'),
+  ...own('errand-request', 'POST', '/v1/errands/requests'),
+  ...own('errand-done', 'POST', '/v1/errands/:id/done'),
+  ...own('errand-return', 'POST', '/v1/errands/:id/return'),
+  ...own('mark', 'GET', '/v1/marks/:id', '/v1/marks/:id/crops/:which'),
+  ...own('mark', 'POST', '/v1/marks/:id/reply'),
+  ...own('project', 'GET', '/projects/:name', '/v1/projects/:name/plan'),
+  ...own('chain', 'GET', '/v1/chain'),
+  ...own('signal', 'POST', '/signals'),
+  ...own('any', 'PUT', '/slots/:id'),
+  ...own('any', 'DELETE', '/slots/:id'),
+  ...own('any', 'POST', '/slots/:id/cost', '/slots/:id/start', '/slots/green', '/slots/answered'),
+  ...own('merge-window', 'POST', '/merge-windows'),
+]
+
+/** The row a lead on another machine passes this request by, or nothing: it is refused. */
+export const remoteRuleFor = (method: string, route: string): RemoteRule | undefined =>
+  REMOTE_LEAD.find((candidate) => candidate.method === method && candidate.route === bare(route))
 
 /** `/x/` and `/x` are one route (a group's `/` route carries the prefix's trailing slash). */
 const bare = (route: string): string => (route.length > 1 ? route.replace(/\/$/, '') : route)

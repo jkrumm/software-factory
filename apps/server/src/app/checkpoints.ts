@@ -3303,6 +3303,16 @@ export function showErrand(deps: CheckpointDeps, id: ErrandId): Promise<Checkpoi
   })
 }
 
+/** The Issues an Errand is for: the one that raised it, and each that joined it. */
+export function errandIssues(deps: CheckpointDeps, id: ErrandId): Promise<CheckpointResult<IssueId[]>> {
+  return deps.uow.run(async ({ errands }) => {
+    const errand = await errands.errand(id)
+    if (!errand) return err(notFound('Errand', id))
+    const joined = (await errands.joinsOf(id)).map((join) => join.issueId)
+    return ok(errand.issueId ? [errand.issueId, ...joined] : joined)
+  })
+}
+
 export function listPages(deps: CheckpointDeps, limit: number): Promise<CheckpointResult<PageRecord[]>> {
   return deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.pages(limit)))
 }

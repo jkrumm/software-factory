@@ -15,6 +15,22 @@ export interface SocketListener {
   stop(): Promise<void>
 }
 
+/**
+ * The socket of one lead on another machine: beside the hook routes, for that lead's session alone, it hands every other
+ * request to the API as that lead's. The socket's mode is the credential; whoever holds the forwarded file is the lead.
+ */
+export interface LeadSocket {
+  /** the lead's key: the only session whose hook lines and stop checks are taken */
+  session: string
+  api(request: Request): Promise<Response>
+}
+
+/** A unix socket path holds 104 bytes on macOS, the ending NUL included. */
+const MAX_PATH_BYTES = 103
+
+/** A write that waits for a judgment takes longer than Bun's 10 s. */
+const LEAD_IDLE_TIMEOUT_S = 120
+
 /** No hook line is anywhere near this: a body larger than it is refused unread. */
 const MAX_BODY_BYTES = 64 * 1024
 
@@ -36,10 +52,15 @@ async function answers(path: string): Promise<boolean> {
 
 /**
  * The hook socket: a plain `Bun.serve` unix listener, mode 0600, the hook's credential (hooks carry no token). It serves
- * `POST /events` and `POST /sessions/:id/stop-check` and nothing else. A socket file nothing answers on is a leftover and
- * is replaced; one that answers belongs to another running server and is never taken over.
+ * `POST /events` and `POST /sessions/:id/stop-check` and nothing else, or with `lead` also that lead's API calls. A socket
+ * file nothing answers on is a leftover and is replaced; one that answers belongs to another running server and is never
+ * taken over.
  */
-export async function listenOnSocket(path: string, handlers: HookHandlers): Promise<SocketListener> {
+export async function listenOnSocket(path: string, handlers: HookHandlers, lead?: LeadSocket): Promise<SocketListener> {
+  const bytes = Buffer.byteLength(path)
+  if (bytes > MAX_PATH_BYTES) throw new Error(`the socket path is ${bytes} bytes, more than ${MAX_PATH_BYTES}: ${path}`)
+  const otherSession = (session: string): Response | null =>
+    lead && session !== lead.session ? failure(403, 'this socket is another session', 'forbidden') : null
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
   if (existsSync(path)) {
     if (await answers(path)) throw new Error(`another process answers on the hook socket ${path}; not taking it over`)
@@ -51,9 +72,12 @@ export async function listenOnSocket(path: string, handlers: HookHandlers): Prom
   try {
     server = Bun.serve({
       unix: path,
+      ...(lead ? { idleTimeout: LEAD_IDLE_TIMEOUT_S } : {}),
       async fetch(request) {
         const url = new URL(request.url)
-        if (request.method !== 'POST') return failure(404, 'no such route', 'not_found')
+        const stop = /^\/sessions\/([^/]+)\/stop-check$/.exec(url.pathname)
+        const isHook = request.method === 'POST' && (url.pathname === '/events' || stop !== null)
+        if (!isHook) return lead ? lead.api(request) : failure(404, 'no such route', 'not_found')
         const length = Number(request.headers.get('content-length') ?? 0)
         if (length > MAX_BODY_BYTES) return failure(413, 'the body is too large', 'invalid_request')
         let raw: unknown
@@ -68,11 +92,14 @@ export async function listenOnSocket(path: string, handlers: HookHandlers): Prom
             return json(200, { recorded: false, reacted: null })
           const body = HookEventBody.safeParse(raw)
           if (!body.success) return failure(400, 'the body does not match the contract', 'invalid_request')
+          const refusal = otherSession(body.data.session)
+          if (refusal) return refusal
           const result = await handlers.event(body.data)
           return result.ok ? json(200, result.value) : failure(503, result.error.detail, 'unavailable')
         }
-        const stop = /^\/sessions\/([^/]+)\/stop-check$/.exec(url.pathname)
         if (stop?.[1]) {
+          const refusal = otherSession(decodeURIComponent(stop[1]))
+          if (refusal) return refusal
           const body = StopCheckBody.safeParse(raw)
           if (!body.success) return failure(400, 'the body does not match the contract', 'invalid_request')
           const result = await handlers.stopCheck(decodeURIComponent(stop[1]), body.data)

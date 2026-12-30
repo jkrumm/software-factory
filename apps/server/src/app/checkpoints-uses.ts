@@ -22,6 +22,7 @@ import {
   ledger,
   listArtifacts,
   listErrands,
+  errandIssues,
   showErrand,
   listPages,
   raiseErrand,
@@ -122,6 +123,7 @@ export function checkpointUses(deps: CheckpointLoopDeps & PageDeps & Pick<LaterD
     requestErrand: (input: Parameters<typeof requestErrand>[1]) => requestErrand(deps, input),
     errands: (filter: Parameters<typeof listErrands>[1]) => listErrands(deps, filter),
     errand: (id: Parameters<typeof showErrand>[1]) => showErrand(deps, id),
+    errandIssues: (id: Parameters<typeof errandIssues>[1]) => errandIssues(deps, id),
     pages: (limit: number) => listPages(deps, limit),
     pass: () => runCheckpointPass(deps),
     /** the two halves of a pass, for timers of their own: a slow screen call never holds the owner's line */
