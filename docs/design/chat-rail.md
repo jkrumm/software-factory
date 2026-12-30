@@ -5,7 +5,7 @@ His chats in the rail of every page, on `/chats`, and later on a product's page.
 - Surface: the rail below the places (`components/rail.tsx`, `lib/rail-list.ts`), two list blocks, "Chats" (Just talk) and "Products"; 280 px. `/chats` lists every chat. The phone has no rail: its bar is Overview, Yours, the middle act, Chats, Find.
 - Question: what came back, what works, and where do I go.
 - Answer at rest: one title a line, a sign for its state, when at the right end.
-- Rows: under "Just talk" at most five chats of no product and "n earlier"; then each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats; then All chats and Ended agents.
+- Rows: under "Just talk" at most five chats of no product and "n earlier"; then each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats, the products with a listed chat first and the others (a head alone) after them, each alphabetical; then All chats and Ended agents.
 - Listed: asks, stuck, at work, waits, new, pinned, on screen, or written in or opened within 24 hours. A row may appear at any time and leaves only when he changes the page.
 - Reference: none; the plan and its count are in the row's facts.
 - Marks: a broken product is marked once, at its head.

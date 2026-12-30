@@ -102,6 +102,21 @@ describe('the rail list', () => {
     expect(rows(view)).toEqual([])
   })
 
+  test('the products with a listed chat stand before those without, each alphabetical', () => {
+    const view = railList(
+      input({
+        threads: [chat(1, 'iris', { openedAt: ago(1) }), chat(2, 'basalt', { openedAt: ago(1) })],
+        products: [
+          product('argo', { pinned: true }),
+          product('basalt'),
+          product('cargo', { pinned: true }),
+          product('iris'),
+        ],
+      }),
+    )
+    expect(view.products.map((one) => one.head.name)).toEqual(['basalt', 'iris', 'argo', 'cargo'])
+  })
+
   test('broken is red before new is blue', () => {
     const view = railList(
       input({

@@ -2,9 +2,9 @@ import type { ThreadListItemView, ThreadsView } from '@software-factory/contract
 import { newProductKey } from '@software-factory/contract'
 
 /**
- * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five chats over no product, then,
- * alphabetical, each product with an agent at work in the last six hours, an open chat or a pin, under it its listed
- * chats. A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or
+ * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five chats over no product, then
+ * each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats; the
+ * products with a listed chat first, then the others, each alphabetical. A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or
  * opened it within a day. What was listed stays until he changes the page. Order and choice only: the shell turns a row
  * into its link, its words and its acts.
  */
@@ -136,7 +136,8 @@ export function railList({ threads, on, products, current, now, kept }: RailInpu
 
   const shown = [...groups.values()]
     .filter((one) => one.work > 0 || one.open || one.chats.length > 0)
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+    // a product with no listed chat is a head alone: those stand last, so the chats stay high in the rail
+    .toSorted((a, b) => Number(a.chats.length === 0) - Number(b.chats.length === 0) || a.name.localeCompare(b.name))
   return {
     standing,
     talk,
