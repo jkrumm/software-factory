@@ -1,5 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { everyFiledRow } from '../adapters/postgres/filed-rows.ts'
 import {
   type ChainModel,
   type ChainNode,
@@ -411,7 +412,6 @@ const ClosedWaitRow = z.object({
   closed_at: z.date().nullable(),
   outcome: z.string().nullable(),
 })
-const KeyRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
 const IssuePlanRow = z.object({ id: z.string(), repo: z.string(), plan: z.string().nullable() })
 const PlanOfRow = z.object({ project: z.string(), key: z.string(), plan: z.string() })
 const PlanEventRow = z.object({ plan_id: z.string(), kind: z.enum(PLAN_EVENT_KINDS) })
@@ -456,7 +456,7 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
       JOIN factory.issues i ON i.id = e.after_issue AND i.state = 'closed'
       WHERE e.satisfied_at IS NULL AND e.kind IN ('after', 'needs')
       ORDER BY e.held_at NULLS LAST`,
-    sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`,
+    everyFiledRow(sql),
     // an Issue's plan as the planning store reads it: filed into it, or filed from a row of it
     sql`SELECT i.id, i.repo, coalesce(i.plan, f.plan, r.project || '/' || r.plan) AS plan
       FROM factory.issues i
@@ -521,9 +521,10 @@ export async function readReady(sql: SQL, options: ReadyOptions): Promise<ReadyM
         outcome: row.outcome,
       })),
       keys: new Map(
-        parse(KeyRow, keys)
-          .filter((row) => !hidden(row.project) && repoNames.get(row.issue_id) !== REDACTED_REPO)
-          .map((row) => [row.issue_id, row.row_key] as const),
+        [...keys].flatMap(([ref, issue]) => {
+          const [project = '', ...key] = ref.split(':')
+          return hidden(project) || repoNames.get(issue) === REDACTED_REPO ? [] : [[issue, key.join(':')] as const]
+        }),
       ),
       stoppedPlans: new Map<string, 'paused' | 'later'>([
         ...parse(PlanEventRow, planEvents).flatMap((row) =>

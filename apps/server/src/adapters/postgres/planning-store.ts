@@ -2,6 +2,7 @@ import type { SQL } from 'bun'
 import { isDeepStrictEqual } from 'node:util'
 import * as z from 'zod'
 import { GateOption } from '@software-factory/contract'
+import { everyFiledRow } from './filed-rows.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { type Edge, type EdgeEvent, foldEdges } from '../../domains/planning/chain.ts'
 import { PlanFile } from '../../domains/planning/plan.ts'
@@ -105,7 +106,6 @@ const edgeKey = (edge: { issue: string; target: string; kind: string }) =>
 const PrioRow = z.object({ issue_id: z.string(), value: z.number().int() })
 const ReplanRow = z.object({ issue_id: z.string() })
 const ReplanProjectRow = z.object({ project: z.string() })
-const FiledRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
 const IssuePlanRow = z.object({ issue_id: z.string(), plan: z.string() })
 
 const PlanRow = z.object({
@@ -446,13 +446,7 @@ export function postgresPlanningStore(tx: SQL): PlanningStore {
     },
 
     async filedRows() {
-      const rows: unknown[] = await tx`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`
-      return new Map(
-        rows.map((raw) => {
-          const row = FiledRow.parse(raw)
-          return [`${row.project}:${row.row_key}`, idOf(row.issue_id)] as const
-        }),
-      )
+      return new Map([...(await everyFiledRow(tx))].map(([ref, id]) => [ref, idOf(id)] as const))
     },
 
     async recordFiledRow({ project, key, issue, at, plan }) {

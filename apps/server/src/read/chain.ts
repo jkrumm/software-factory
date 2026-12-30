@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { ISSUE_KINDS, namedPaths, PLAN_SHIPPED_OUTCOMES, standingOf, holdKindOf } from '@software-factory/contract'
 import { legacyServed } from '@software-factory/contract/plan-folder'
 import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contract'
+import { everyFiledRow } from '../adapters/postgres/filed-rows.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { type PlanEventKind, planStatus } from '../kernel/plan-status.ts'
 import { reusesKey, storedRef } from '../kernel/row-facts.ts'
@@ -53,7 +54,6 @@ const EdgeRow = z.object({
   held_at: z.date().nullable(),
 })
 const WaitRow = z.object({ id: z.string(), after: z.array(z.string()) })
-const FiledRow = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
 
 /** The parts of a stored plan the chain shows; a plan that does not parse shows no rows. */
 const Plan = z.object({
@@ -203,7 +203,7 @@ export async function readChain(
       ORDER BY issue_id, target, kind, id DESC
     ) p JOIN factory.issues i ON i.id = p.issue_id AND i.state <> 'closed'
     WHERE p.op = 'added' AND p.kind IN ('after', 'needs')` as Promise<{ issue_id: string; target: string }[]>,
-      sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows` as Promise<unknown[]>,
+      everyFiledRow(sql),
       sql`
     SELECT name, COALESCE(project->>'name', name) AS yaml_name, plan FROM factory.planning_projects ORDER BY name` as Promise<
         unknown[]
@@ -218,11 +218,11 @@ export async function readChain(
   const open = parse(IssueRow, openRows)
   const stored = parse(EdgeRow, storedRows)
   const waits = parse(WaitRow, waitRows)
-  const filed = parse(FiledRow, filedRows)
   const projects = parse(PlanProject, projectRows)
 
   const issues = new Map(open.map((row) => [row.id, row]))
-  const filedIssue = new Map(filed.map((row) => [`${row.project}:${row.row_key}`, row.issue_id]))
+  // its own copy: reused keys are deleted from it below
+  const filedIssue = new Map(filedRows)
   // The edges between Issues: the stored ones and the leads' dependency waits.
   // The chain is about waits, so `follows` and `supersedes` are not in it: a screen would show one as a wait that is done.
   // A stored edge reads as closed when it is satisfied, or when it is an
