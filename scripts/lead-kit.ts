@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Puts what a lead needs on every lead host (docs/operations.md "Lead hosts"): the lead image and the running release's
- * kit (`~/factory-leads/kit/<sha>/`: the CLI compiled for the host's platform, the role table, the agent bundle of the
+ * kit (`~/factory-leads/kit/<sha>/`: the CLI compiled for the host's platform, the shims beside it, the role table, the agent bundle of the
  * dotfiles checkout, login.sh). `make deploy` starts it after a healthy switch; its failure never fails a deploy.
  *
  *   bun scripts/lead-kit.ts                    every step host whose entry has `leads`
@@ -14,7 +14,7 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
-import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { chmod, copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -133,6 +133,11 @@ async function buildKit(input: { dir: string; release: string; arm: boolean; dot
   await mkdir(join(input.dir, 'config'), { recursive: true })
   await copyFile(join(input.release, 'config', 'roles.json'), join(input.dir, 'config', 'roles.json'))
   await copyFile(join(HERE, 'deploy', 'leads', 'login.sh'), join(input.dir, 'login.sh'))
+  // the programs a lead host answers through the mini, before anything of the image on its PATH
+  for (const shim of ['agw', 'claude-account']) {
+    await copyFile(join(HERE, 'deploy', 'leads', 'shims', shim), join(input.dir, 'bin', shim))
+    await chmod(join(input.dir, 'bin', shim), 0o755)
+  }
   await run(['bash', join(input.dotfiles, 'scripts', 'lead-bundle.sh'), input.dir, '--factory', input.release], {
     timeoutMs: CALL_MS,
   })

@@ -333,6 +333,8 @@ export interface LeadCheckouts {
    * deploy request of the attempt runs neither moves. `sha` null: nothing was pushed.
    */
   fetchBranch(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
+  /** the twin's path, made of the mini's branch where there is none: nothing is fetched, moved or installed */
+  twinThere(checkout: LeadCheckout): Promise<Result<string>>
   /** fetches, then makes the twin if there is none and installs it where its lockfile changed */
   twin(checkout: LeadCheckout): Promise<Result<{ path: string; head: string }>>
   /**

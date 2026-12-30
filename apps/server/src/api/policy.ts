@@ -190,6 +190,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/slots/green', byThread(LEAD)),
   rule('POST', '/slots/answered', byThread(LEAD)),
   rule('POST', '/merge-windows', byThread(LEAD)),
+  // agw on the mini for a lead on another machine; only its socket passes the route (`api/leads.ts`)
+  rule('POST', '/v1/relay', LEAD),
 
   // -- inside /v1 where a wider row would let a reader in -----------------------------------------------------------
   // Whole texts and contents (a Decision's form, an artifact's revisions, the owner's pages, the Errands): the read token
@@ -530,6 +532,7 @@ const own = (scope: RemoteScope, method: Method, ...routes: string[]): RemoteRul
 /** Every route a lead on another machine may call; all else is 403 on its socket. The two hook routes are the socket's own. */
 export const REMOTE_LEAD: readonly RemoteRule[] = [
   ...own('any', 'GET', '/health', '/v1/schema/project'),
+  ...own('any', 'POST', '/v1/relay'),
   ...own(
     'issue',
     'POST',

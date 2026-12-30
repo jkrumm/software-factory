@@ -1,4 +1,6 @@
 import { dirname, join } from 'node:path'
+import { relayAgwAdapter } from './adapters/agw/relay.ts'
+import { relayAgw } from './app/relay.ts'
 import { githubFixedBefore } from './adapters/github/fixed-before.ts'
 import type { SQL } from 'bun'
 import type { OpenWhen, TickAnswer } from '@software-factory/contract'
@@ -152,6 +154,8 @@ export function composeLeads(input: {
   settings: LeadSettings
   /** the deployed commit: a stored worktree look holds only for it */
   version: string
+  /** the agw a lead on another machine relays to */
+  agwBin: string
   /** the step hosts of the settings: the ones that take leads are the lead hosts */
   stepHosts?: readonly StepHostConfig[]
   /** the server's ssh link per lead host (`kernel/host-link.ts`); unset, no host has one */
@@ -394,6 +398,8 @@ export function composeLeads(input: {
 
   return {
     routes: {
+      relay: (lead, body) =>
+        relayAgw({ uow: deps.uow, checkouts, agw: relayAgwAdapter({ bin: input.agwBin }) }, lead, body),
       close: (issue, body) => closeIssue(deps, issue, body),
       defer: (issue, body) => deferIssue(deps, issue, body),
       block: (issue, body) => blockIssue(deps, issue, body),

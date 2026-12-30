@@ -1,0 +1,8 @@
+#!/bin/sh
+# agw on a lead host: review, web and research run on the mini (factory relay). The mini sees pushed commits only, so a
+# review call pushes HEAD to the attempt's out repo first; a failed push stops here.
+set -e
+if [ "${1-}" = review ]; then
+  git push --quiet origin >&2
+fi
+exec factory relay agw -- "$@"

@@ -91,6 +91,7 @@ describe('the start of a lead on a lead host', () => {
       FACTORY_SPOOL_DIR: '/factory/spool',
       CLAUDE_CONFIG_DIR: `${LEAD_HOME}/account`,
       CLAUDE_ACCOUNT_PICKED: 'work',
+      FACTORY_LEAD_ACCOUNT: 'work',
       GIT_AUTHOR_NAME: 'Owner Name',
       GIT_AUTHOR_EMAIL: 'owner@example.com',
       GIT_COMMITTER_NAME: 'Owner Name',

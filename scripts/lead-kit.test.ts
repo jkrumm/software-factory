@@ -138,7 +138,8 @@ describe('lead-kit', () => {
     expect(kits()).toEqual([A])
     const kit = join(host, 'factory-leads', 'kit', A)
     expect(readFileSync(join(kit, 'bin', 'factory'), 'utf8')).toBe('bun-linux-x64\n')
-    for (const file of ['config/roles.json', 'claude/from', 'login.sh']) expect(existsSync(join(kit, file))).toBe(true)
+    const files = ['config/roles.json', 'claude/from', 'login.sh', 'bin/agw', 'bin/claude-account']
+    for (const file of files) expect(existsSync(join(kit, file))).toBe(true)
 
     // the same release again builds and copies nothing
     const before = calls().filter((c) => !c.startsWith('ssh')).length

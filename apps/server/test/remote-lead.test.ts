@@ -74,6 +74,7 @@ const ALLOWED = [
   'POST /slots/green',
   'POST /slots/answered',
   'POST /merge-windows',
+  'POST /v1/relay',
 ]
 
 /** The slot and merge-window routes are hidden from the OpenAPI document. */

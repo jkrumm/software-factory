@@ -144,6 +144,31 @@ describe('a lead host checkout', () => {
     expect(await port.remove(attempt(7))).toEqual({ ok: true, value: { removed: true } })
   })
 
+  test('twinThere makes the twin an open left out, and moves none that is there', async () => {
+    const port = checkouts()
+    expect((await port.open(attempt(11))).ok).toBe(true)
+    const tree = join(repo, '.claude', 'worktrees', 'factory-11-1')
+    const cut = sh(repo, 'git', 'rev-parse', 'factory/11-1')
+    commit(clone(11), 'work.txt', 'later\n')
+    sh(clone(11), 'git', 'push', '-q')
+    expect(existsSync(tree)).toBe(false)
+    for (const _ of ['made', 'there']) {
+      expect(await port.twinThere(attempt(11))).toEqual({ ok: true, value: tree })
+      // what the lead pushed stays in the out repo, and nothing is installed
+      expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(cut)
+      expect(sh(repo, 'git', 'rev-parse', 'factory/11-1')).toBe(cut)
+      expect(existsSync(join(tree, 'node_modules'))).toBe(false)
+    }
+
+    // a tree removed by hand is made again; a branch that is gone is not cut anew
+    rmSync(tree, { recursive: true })
+    expect((await port.twinThere(attempt(11))).ok).toBe(true)
+    sh(repo, 'git', 'worktree', 'remove', '--force', tree)
+    sh(repo, 'git', 'branch', '-D', 'factory/11-1')
+    expect(await port.twinThere(attempt(11))).toMatchObject({ ok: false, error: { kind: 'gone' } })
+    expect(sh(repo, 'git', 'branch', '--list', 'factory/11-1')).toBe('')
+  })
+
   test('remove keeps a clone with a commit the mini lacks, and removes it after the fetch', async () => {
     const port = checkouts()
     expect((await port.open(attempt(8))).ok).toBe(true)

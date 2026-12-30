@@ -801,7 +801,14 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`.
   minutes.
 - **The kit** `~/factory-leads/kit/<sha>/`, mounted read-only into a lead: `bin/factory` compiled for the host's platform,
   `config/roles.json`, `claude/` (the agent files, made by `scripts/lead-bundle.sh` of the dotfiles checkout, so a skill change
-  reaches leads at the next factory deploy) and `login.sh`.
+  reaches leads at the next factory deploy), `login.sh`, and in `bin/` the shims of `deploy/leads/shims/`.
+- **agw in a lead** runs on the mini: `agw` is a shim that pushes HEAD (for `review`) and calls `factory relay agw`, the one
+  relayed program. The server runs review, web and research and refuses the rest; they run in the attempt's twin, a review
+  with the attempt's account, so it sees pushed commits alone. An argument starting with `@` and `--input` are refused, since agw
+  would read the mini's disk. A prepare marks its job dir with the Issue (`factory-relay.json`), and only that Issue's lead
+  submits, disposes or cancels it. The job dir comes back without its tree; the CLI unpacks it into
+  `$TMPDIR/factory-jobs/<job>` with a detached worktree of the lead's clone and rewrites the mini's paths.
+- **`claude-account account`** in a lead prints `FACTORY_LEAD_ACCOUNT`, which the lead's start sets.
 - **What goes:** kits and lead images beyond the two newest, never one a container still mounts or runs.
 - **The other repos** `~/factory-leads/ref/<repo>`, mounted read-only at the lead's `~/SourceRoot` (the image links the mini's
   home path to the lead's home). Every followed repo directly in the mini's `~/SourceRoot`: one GitHub says is public is a
