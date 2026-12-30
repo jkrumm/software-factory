@@ -75,6 +75,7 @@ import { endWords } from '../domains/threads/keep.ts'
 import { toldLine } from '../domains/threads/told.ts'
 import { type ChatSeat, seatView, shownSeat } from '../domains/threads/model.ts'
 import {
+  isTalk,
   LANDED_ACT,
   stateOf,
   type Thread,
@@ -253,8 +254,8 @@ const page = (
   shown: ReadonlyMap<string, ThreadShownView>,
 ): Response => {
   const actView = (act: ThreadPage['own'][number]) => {
-    // the standing chat shows no plan and no progress: what its agent did stays a line
-    if (thread.standing) return { ...act, state: null, at: act.at.toISOString() }
+    // a talk shows no plan and no progress: what its agent did stays a line
+    if (isTalk(thread)) return { ...act, state: null, at: act.at.toISOString() }
     const plan = cards.get(landedPlan(act) ?? '')
     return { ...act, at: act.at.toISOString(), ...(plan ? { plan } : {}) }
   }
@@ -430,7 +431,7 @@ export const threadRoutes = (
     if (!facts) return {}
     const at = now()
     const stands = standingOf(facts, at)
-    return { ...stands, ...headOf(facts, stands, at) }
+    return isTalk(thread) ? stands : { ...stands, ...headOf(facts, stands, at) }
   }
   // one run a figure and a chat's start a day: the key carries all the series depends on
   const figures = sharedRun(
@@ -441,9 +442,9 @@ export const threadRoutes = (
     },
     { keepMs: FIGURE_FRESH_MS },
   )
-  /** What the chat measures; the standing chat is the talk alone and draws none. */
+  /** What the chat measures; a talk draws none. */
   const figureNow = async ({ thread, rhythm, plans }: ThreadPage): Promise<ThreadView['figure']> => {
-    if (!reads || thread.standing) return null
+    if (!reads || isTalk(thread)) return null
     const key = await figureOfChat(reads.sql, { rhythm: rhythm?.do ?? null, plans: plans.map((plan) => plan.plan) })
     if (key === null) return null
     return figures(JSON.stringify([key, thread.madeAt.toISOString(), now().toISOString().slice(0, 10)]))

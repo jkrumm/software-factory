@@ -1400,7 +1400,7 @@ export const threadListPlain = (data: unknown): string => {
   const lines = threads.map((chat) =>
     [
       chat.thread,
-      chat.standing ? 'no product' : (chat.product ?? 'several products'),
+      chat.products.length === 0 && chat.newProduct === null ? 'no product' : (chat.product ?? 'several products'),
       chat.state,
       chat.total > 0 ? `${chat.built}/${chat.total}` : '-',
       [chat.new ? 'new' : '', chat.pinned ? 'pinned' : '', chat.shown ? 'shown' : ''].filter(Boolean).join(',') || '-',

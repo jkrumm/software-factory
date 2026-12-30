@@ -27,6 +27,7 @@ import { type IssueId, systemIds } from '../src/kernel/ids.ts'
 import { key } from '../src/kernel/keys.ts'
 import { ok } from '../src/kernel/result.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
+import { readChatWork } from '../src/read/chat-work.ts'
 import { ownerTouch } from '../src/read/kpis.ts'
 import { readAgentPauses, readSetByYou } from '../src/read/set-by-you.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
@@ -223,6 +224,18 @@ describe('filing', () => {
     const acts = await db.sql`SELECT act, target FROM factory.thread_acts ORDER BY id`
     expect(acts).toContainEqual({ act: 'thread.product', target: 'iris' })
     expect((await filed('iris', 'an idea')).filed).toBe(false)
+  })
+
+  test('a talk that files leaves its products empty, has no work, and keeps a line of what it did', async () => {
+    const made = await chats.create({ id: 'talk', text: 'do that', product: null, products: [], author: 'owner' })
+    if (!made.ok) throw new Error(made.error.kind)
+    chat = made.value.thread.thread
+    const { issue } = await filed('iris', 'from a talk', { message: made.value.messages[0]?.n ?? 0 })
+    expect(await chatProducts()).toEqual([])
+    expect([...(await db.sql`SELECT act, target FROM factory.thread_acts`)]).toEqual([
+      { act: 'issue.new', target: issue },
+    ])
+    expect((await readChatWork(db.sql, [chat])).get(chat)).toEqual([])
   })
 
   test("the chat's `artifact new` records the document it wrote, which makes it the document's writer", async () => {

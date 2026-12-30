@@ -357,12 +357,9 @@ describe('what a take prints', () => {
     expect((await take()).ask ?? '').toContain(ASK)
   })
 
-  test('the standing chat and a title nobody is known to have given are left alone', async () => {
+  test('a title nobody is known to have given is left alone', async () => {
     await openedBy(TOKENS.agent)
     await db.sql`UPDATE factory.threads SET title_by = NULL`
-    expect((await take()).ask ?? '').not.toContain(ASK)
-    await db.sql`UPDATE factory.threads SET standing = false`
-    await db.sql`UPDATE factory.threads SET title = NULL, standing = true WHERE thread = ${chat}`
     expect((await take()).ask ?? '').not.toContain(ASK)
   })
 })

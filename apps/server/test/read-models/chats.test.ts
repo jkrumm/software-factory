@@ -200,6 +200,16 @@ describe('where a chat stands and its sentence', () => {
     expect((await list('?ended=30')).threads[0]).toMatchObject({ state: 'ended', shown: false })
   })
 
+  test('the first talk stands first until it ends', async () => {
+    const talk = await chat('talk', null, 200)
+    await db.sql`UPDATE factory.threads SET standing = true WHERE thread = ${talk}`
+    const other = await chat('other')
+    const order = async () => (await list('?ended=30')).threads.map((item) => item.thread)
+    expect(await order()).toEqual([talk, other])
+    await db.sql`UPDATE factory.threads SET ended_at = ${ago(5)} WHERE thread = ${talk}`
+    expect(await order()).toEqual([other, talk])
+  })
+
   test('a chat that ended by itself keeps its dot until he has opened it', async () => {
     const thread = await chat('unopened')
     const answer = await say(thread, 'answer', 'All built.')

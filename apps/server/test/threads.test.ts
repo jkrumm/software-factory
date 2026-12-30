@@ -45,6 +45,7 @@ import { composeUow } from '../src/compose-store.ts'
 import type { TerminalInfo } from '../src/domains/leads/ports.ts'
 import { err, ok, portError, type Result } from '../src/kernel/result.ts'
 import { probeText } from '../src/domains/threads/probes.ts'
+import { seatRepos } from '../src/domains/threads/seat.ts'
 import { pointerLine, productSlug, sendBackText } from '../src/domains/threads/thread.ts'
 import { threadToken } from '../src/kernel/thread-token.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
@@ -353,7 +354,7 @@ describe('the model of a chat, over HTTP', () => {
   })
 })
 
-describe('the standing chat', () => {
+describe('talks', () => {
   const standing = async () => {
     await chats.stand()
     const found = ThreadsView.parse(await (await call('owner', '')).json()).threads.find((chat) => chat.standing)
@@ -382,18 +383,31 @@ describe('the standing chat', () => {
     expect(await db.sql`SELECT thread FROM factory.threads`).toEqual([])
   })
 
-  test('cannot be ended, joined, moved or renamed, each with a sentence', async () => {
+  test('a second chat without a product has the seat of a talk, one over several products has not', async () => {
+    const first = await standing()
+    const second = await begun({ id: 's', product: null })
+    const several = await begun({ id: 't', product: null, products: ['iris', 'planning-poker'] })
+    await stored(first.thread, { id: 'u', text: 'the first one' })
+    const desk = await chats.desk()
+    if (!desk.ok) throw new Error(desk.error.kind)
+    const homes = desk.value.chats.map((chat) => [chat.thread, seatRepos(chat, () => [], 'poker').home])
+    expect(homes).toEqual([
+      [first.thread, 'brain'],
+      [second.thread, 'brain'],
+      [several.thread, 'poker'],
+    ])
+  })
+
+  test('the first talk is one of many: it is renamed, pinned, moved, joined and ended as any chat', async () => {
     const { thread } = await standing()
-    const other = await begun({ id: 'b', product: 'iris' })
-    const sentence = async (done: Promise<Response>) => ErrorBody.parse(await (await done).json()).error
-    expect(await sentence(call('owner', `/${thread}/end`, {}))).toBe(
-      'Just talk is the chat that stays: it cannot be ended',
-    )
-    expect(await sentence(call('owner', `/${thread}/join`, { into: other.thread }))).toContain('cannot be joined')
-    expect(await sentence(call('owner', `/${other.thread}/join`, { into: thread }))).toContain('cannot be joined')
-    expect(await sentence(call('owner', `/${thread}/move`, { product: 'iris' }))).toContain('cannot be moved')
-    const renamed = await chats.name(thread, 'Plans', { agent: false })
-    expect(renamed).toMatchObject({ ok: false, error: { detail: expect.stringContaining('cannot be renamed') } })
+    const other = await begun({ id: 'b', product: null })
+    expect((await chats.name(thread, 'Evenings', { agent: true })).ok).toBe(true)
+    expect((await chats.pin(thread, true)).ok).toBe(true)
+    expect((await call('owner', `/${thread}/move`, { product: 'iris' })).status).toBe(200)
+    expect((await call('owner', `/${thread}/move`, { product: null })).status).toBe(200)
+    expect((await call('owner', `/${other.thread}/join`, { into: thread })).status).toBe(200)
+    expect((await call('owner', `/${thread}/end`, {})).status).toBe(200)
+    expect((await read(thread)).endedAt).not.toBeNull()
   })
 
   test('30 quiet days leave it open', async () => {

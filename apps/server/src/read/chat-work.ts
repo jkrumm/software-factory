@@ -135,6 +135,8 @@ async function reviewsOf(sql: SQL, ids: readonly string[]): Promise<Set<string>>
   return new Set(rows.map((row) => row.id))
 }
 
+const TalkRow = z.object({ thread: z.number().int() })
+
 /** `asks`: something of it is a matter of Yours, so a chat never says "Asks you" about what that list leaves out. */
 function groupOf(issue: IssueRow, asks: boolean): WorkGroup {
   if (issue.state === 'closed') return 'done'
@@ -142,9 +144,18 @@ function groupOf(issue: IssueRow, asks: boolean): WorkGroup {
   return issue.state === 'working' || issue.state === 'watching' ? 'atWork' : 'waits'
 }
 
-/** The work of each of these chats; a chat joined into one adds what it filed. A work repo's work is in none. */
-export async function readChatWork(sql: SQL, threads: readonly number[]): Promise<Map<number, WorkEntry[]>> {
-  const out = new Map<number, WorkEntry[]>(threads.map((thread) => [thread, []]))
+/**
+ * The work of each of these chats; a chat joined into one adds what it filed. A work repo's work is in none, and a talk
+ * has none: what he orders there is filed at its product and only a line says so.
+ */
+export async function readChatWork(sql: SQL, asked: readonly number[]): Promise<Map<number, WorkEntry[]>> {
+  const out = new Map<number, WorkEntry[]>(asked.map((thread) => [thread, []]))
+  if (asked.length === 0) return out
+  const talkRows: unknown[] = await sql`
+    SELECT thread FROM factory.threads
+    WHERE thread IN ${sql([...asked])} AND cardinality(products) = 0 AND new_product IS NULL`
+  const talks = new Set(talkRows.map((raw) => TalkRow.parse(raw).thread))
+  const threads = asked.filter((thread) => !talks.has(thread))
   if (threads.length === 0) return out
   const held = sql`held AS (
     SELECT thread, project, plan FROM factory.thread_plans WHERE until IS NULL AND thread IN ${sql([...threads])}

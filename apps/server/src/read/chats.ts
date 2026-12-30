@@ -308,9 +308,12 @@ export function headOf(
 /** Products first, then new products by name, then those over several. */
 const rankOfPlace = (chat: Thread): number => (chat.product === null ? (chat.newProduct === null ? 2 : 1) : 0)
 
+/** The first talk leads the list and the rail until it ends. */
+const isFirst = (chat: Pick<Thread, 'standing'>, ended: boolean): boolean => chat.standing && !ended
+
 /** By product, and inside one the newest made first: a chat never moves. */
 const inPlace = (a: Thread, b: Thread): number =>
-  Number(b.standing) - Number(a.standing) ||
+  Number(isFirst(b, b.endedAt !== null)) - Number(isFirst(a, a.endedAt !== null)) ||
   rankOfPlace(a) - rankOfPlace(b) ||
   (a.product ?? a.newProduct ?? '').localeCompare(b.product ?? b.newProduct ?? '', 'en') ||
   b.thread - a.thread
@@ -326,12 +329,12 @@ const touchedAt = ({ openedAt, hisAt }: ChatFacts): number => Math.max(openedAt?
 /**
  * Which chats the rail shows: what needs him or is new, then what is at work, then the pinned, then what waits, then what
  * he opened or wrote in within 24 hours; at most fifteen, in that order. An ended chat stands only while it holds
- * something new. The standing chat is always one of them.
+ * something new. The first talk is one of them until it ends.
  */
 function railOf(listed: readonly Listed[], now: Date): ReadonlySet<number> {
   const recentFrom = now.getTime() - DAY_MS
   const rankOf = ({ item, facts }: Listed): number | null => {
-    if (item.standing) return -1
+    if (isFirst(item, item.state === 'ended')) return -1
     if (item.new || item.state === 'asks' || item.state === 'stuck') return 0
     if (item.state === 'ended') return null
     if (item.state === 'works') return 1

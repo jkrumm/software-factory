@@ -1,11 +1,5 @@
 import { joinText, type JoinMoved, moveRefusal, UNDO_MS, wentOnWords } from '../domains/threads/moves.ts'
-import {
-  OWN_IDS,
-  standingRefusal,
-  type Thread,
-  type ThreadMessage,
-  type ThreadStore,
-} from '../domains/threads/thread.ts'
+import { OWN_IDS, type Thread, type ThreadMessage, type ThreadStore } from '../domains/threads/thread.ts'
 import { END_IDS } from '../kernel/end-ids.ts'
 import type { Key } from '../kernel/keys.ts'
 import { passedCommentId } from './document-messages.ts'
@@ -111,7 +105,6 @@ export async function joinChats(
   input: { from: Thread; into: Thread; theirs: string; ours: string; at: Date },
 ): Promise<Result<{ thread: number; into: number }, MoveError>> {
   const { from, into, at } = input
-  if (from.standing || into.standing) return refuse(standingRefusal('joined'))
   if (from.thread === into.thread) return refuse('a chat cannot be joined into itself')
   if (into.endedAt !== null) return refuse(`chat ${into.thread} has ended`)
   if (from.endedAt !== null) return refuse(`chat ${from.thread} has ended`)

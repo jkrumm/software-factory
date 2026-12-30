@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import type { Thread } from './thread.ts'
+import { isTalk, type Thread } from './thread.ts'
 
 /**
  * What the agent of a chat starts as (`docs/architecture.md` "Chats"): a full Claude Code session with the chat charter, in
@@ -9,12 +9,12 @@ import type { Thread } from './thread.ts'
 /** The role row (`config/roles.json`), and the session's `FACTORY_ROLE`. */
 const THREAD_ROLE = 'thread'
 
-/** Where the charters lie in the factory's checkout: the one of the standing chat beside the others', and what both say. */
+/** Where the charters lie in the factory's checkout: the one of a talk beside the others', and what both say. */
 const THREAD_CHARTER = join('config', 'thread', 'charter.md')
 const TALK_CHARTER = join('config', 'thread', 'talk.md')
 const WORDS_CHARTER = join('config', 'thread', 'words.md')
 
-/** The repo the standing chat starts in: the owner's notes, whose instructions its session takes. */
+/** The repo a talk starts in: the owner's notes, whose instructions its session takes. */
 const TALK_HOME = 'brain'
 
 /**
@@ -28,15 +28,15 @@ const SETTINGS = { bashOutputMaxChars: 128_000 }
 
 /**
  * The repos a chat is about, the home product's first; its session starts in the first of them. A chat over several products
- * (no home) and a product with no repo start in the factory's own. The standing chat starts in his notes and may read the
- * factory's checkout too.
+ * (no home) and a product with no repo start in the factory's own. A talk starts in his notes and may read the factory's
+ * checkout too.
  */
 export function seatRepos(
-  chat: Pick<Thread, 'product' | 'products' | 'standing'>,
+  chat: Pick<Thread, 'product' | 'products' | 'newProduct'>,
   reposOf: (product: string) => readonly string[],
   self: string,
 ): { home: string; repos: string[] } {
-  if (chat.standing) return { home: TALK_HOME, repos: [TALK_HOME, self] }
+  if (isTalk(chat)) return { home: TALK_HOME, repos: [TALK_HOME, self] }
   const repos = [...new Set(chat.products.flatMap(reposOf))]
   const [first] = chat.product === null ? [] : reposOf(chat.product)
   return { home: first ?? self, repos: repos.length > 0 ? repos : [self] }
@@ -45,7 +45,7 @@ export function seatRepos(
 /** The start of a chat's session: everything of it but the account, the tier and the chat's token. */
 export function threadSeat(input: {
   thread: number
-  standing?: boolean
+  talk?: boolean
   /** every repo of the chat's products (`seatRepos`) */
   repos: readonly string[]
   /** the main checkout of the repo `seatRepos` named home */
@@ -55,7 +55,7 @@ export function threadSeat(input: {
   dataDir: string
 }) {
   const key = `thread-${input.thread}`
-  const own = input.standing ? TALK_CHARTER : THREAD_CHARTER
+  const own = input.talk ? TALK_CHARTER : THREAD_CHARTER
   return {
     /** the files the charter is made of, in this order */
     charterParts: [own, WORDS_CHARTER].map((file) => join(input.factory, file)),
