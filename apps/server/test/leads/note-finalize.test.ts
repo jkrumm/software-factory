@@ -20,7 +20,7 @@ import {
   finalizeClosed,
   startLead as startEffect,
 } from '../../src/domains/work/effects.ts'
-import type { IssueId } from '../../src/kernel/ids.ts'
+import { type IssueId, issueNumber } from '../../src/kernel/ids.ts'
 import type { Key } from '../../src/kernel/keys.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { planningLoopReads } from '../../src/read/planning-loop-reads.ts'
@@ -251,6 +251,24 @@ describe('note_lead', () => {
     await noteLead(w.deps, effect)
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.terminals.typed).toHaveLength(2)
+  })
+
+  test.each([
+    ['odd', 0, undefined],
+    ['even', 1, 200_000],
+  ])('a resumed %s lead keeps its side of the compaction trial', async (_side, before, limit) => {
+    w.seatAccount = 'me'
+    for (let i = 0; i < before; i++) await w.admitted()
+    const { issue, effect } = await withNote()
+    const name = `lead-${issueNumber(issue)}-1`
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at, payload)
+      VALUES (${`${name}:session_started:0`}, ${name}, ${issue}, 1, 'session_started', ${w.clock.now()}, ${w.clock.now()},
+        ${JSON.stringify({ claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' })}::text::jsonb)`
+    w.seatAccount = 'other'
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.revived).toHaveLength(1)
+    expect(w.terminals.revived[0]?.compactWindow).toBe(limit)
   })
 
   test('a lead whose attempt was given another account is started again there, same session, with the note as its first message', async () => {

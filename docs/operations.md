@@ -232,6 +232,11 @@ and no OpenAPI route.
   row (NL33, NL38). A lead's in-session subagents take model and effort from the global agent files
   in dotfiles (`agents/*.md`), and the reviewer's seat comes from `agw review prepare`
   (an OpenCode lead's reviewer takes its model from its own rendered agent file instead).
+- **Compaction trial (in-lead-window, judged by in-lead-window-read).** A Claude Code lead of an even Issue number starts and
+  resumes with `"autoCompactWindow":200000` in its `--settings` (`trialWindow`, `apps/server/src/app/leads-start.ts`). An odd
+  one, OpenCode, chats and team members keep the owner's own setting. `CLAUDE_CODE_AUTO_COMPACT_WINDOW` in a lead's
+  environment would win over it. To end the trial delete `LEAD_WINDOW_TRIAL` and `trialWindow`; a running session keeps its
+  limit until it ends.
 - The CLI waits a restart out (90 s, `FACTORY_RESTART_WAIT_MS`; 10 minutes while a deploy holds its lock). A script that
   must see the outage at once uses `health get`. A refused connection is asked again for every verb: nothing was sent.
   After a closed connection or a timeout the first call may have been applied, so only a read and a write the server
