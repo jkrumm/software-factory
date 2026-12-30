@@ -30,6 +30,7 @@ const ALLOWED = [
   'POST /v1/issues/:id/defer',
   'POST /v1/issues/:id/block',
   'POST /v1/issues/:id/hand-over',
+  'POST /v1/issues/:id/to-mini',
   'POST /v1/issues/:id/ask',
   'POST /v1/issues/:id/replan',
   'POST /v1/issues/:id/artifacts',

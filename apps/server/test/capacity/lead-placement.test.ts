@@ -265,7 +265,7 @@ describe('admission', () => {
     expect(await placedOn(one)).toEqual({ claim: 'vps', assignment: 'vps' })
   })
 
-  test('a walled lead on a host moves only to an account signed in there', async () => {
+  test('a walled lead on a host moves only to an account signed in there, else it has to leave the host', async () => {
     world.accounts.rows = [account('me'), account('other')]
     const one = await world.queued({ repo: 'app' })
     await admit(withHost({ leads: { accounts: ['me'] } }))
@@ -275,7 +275,12 @@ describe('admission', () => {
     await admit(world.deps)
     const move = (accounts: string[]) =>
       moveWalled({ ...world.deps, leadHostAccounts: () => accounts }, { issue: one, attempt: 1 })
-    expect(value(await move(['me']))).toBeNull()
+    expect(value(await move(['me']))).toEqual({ leaveHost: 'vps' })
     expect(value(await move(['me', 'other']))).toEqual({ from: 'me', to: 'other' })
+    // nothing is open anywhere: it waits for the window where it is
+    world.accounts.rows = [closedAccount('me'), closedAccount('other')]
+    world.clock.advance(61_000)
+    await admit(world.deps)
+    expect(value(await move(['me', 'other']))).toBeNull()
   })
 })

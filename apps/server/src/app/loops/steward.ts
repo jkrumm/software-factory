@@ -265,6 +265,21 @@ async function load(deps: StewardDeps, id: IssueId): Out<StallFacts | null> {
   return ok(facts)
 }
 
+/** A walled lead whose host has no open account: its attempt ends, and a new one starts where an account is open. */
+async function leaveHost(deps: StewardDeps, facts: StallFacts, host: string): Out<Acted> {
+  return deps.uow.run<Acted, PortError>(async ({ work }) => {
+    if (!(await unmoved(work, facts))) return ok('nothing')
+    const detail = `the account of its lead on ${host} ran out and no other account there is open`
+    const moved = await recordIn(work, deps, {
+      issueId: facts.issue,
+      key: key('moved_host', facts.issue, facts.attempt),
+      event: { kind: 'moved_host', payload: { attempt: facts.attempt, why: 'account', detail }, actor: 'factory' },
+    })
+    if (!moved.ok) return err(portError('refused', JSON.stringify(moved.error)))
+    return ok(moved.value.result === 'applied' ? 'requeued' : 'nothing')
+  })
+}
+
 /** Ends the stall: the note (if any) is recorded first so the wake's `note_lead` carries it, then `woken`. */
 async function wake(deps: StewardDeps, facts: StallFacts, detail: string, note: string | null): Out<boolean> {
   const done = await deps.uow.run(async ({ work }) => {
@@ -673,6 +688,10 @@ export async function steward(deps: StewardDeps, id: IssueId, pass: StewardPass)
         return
       }
       if (!moved.value) return
+      if ('leaveHost' in moved.value) {
+        acted = await leaveHost(deps, facts, moved.value.leaveHost)
+        break
+      }
       const { from, to } = moved.value
       acted = await act(deps, facts, {
         kind: 'wake',

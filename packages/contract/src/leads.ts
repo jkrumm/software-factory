@@ -123,6 +123,12 @@ export const BlockBody = z
   .meta({ id: 'BlockBody' })
 export type BlockBody = z.infer<typeof BlockBody>
 
+/** `factory lead to-mini`: the lead needs what only the mini has; a new lead there goes on from its work. */
+export const ToMiniBody = z
+  .object({ attempt: z.number().int().min(1), reason: Reason, call: Call })
+  .meta({ id: 'ToMiniBody' })
+export type ToMiniBody = z.infer<typeof ToMiniBody>
+
 export const HandOverBody = z.object({ attempt: z.number().int().min(1) }).meta({ id: 'HandOverBody' })
 export type HandOverBody = z.infer<typeof HandOverBody>
 

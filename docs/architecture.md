@@ -243,6 +243,18 @@ closing take the same calls (`adapters/hc/terminals.ts`, option `hosts`; the mac
 - **Finalize** closes the terminal and removes the container, takes the line down, and removes checkout, out repo and twin after the
   last fetch. An attempt kept for its landing keeps the twin.
 
+#### Going on in a new attempt
+
+`moved_host` (`why`: `to_mini`, `account`, `drain`, `host_lost`) ends an attempt and queues the Issue without counting a restart.
+`factory lead to-mini` records `to_mini` for a lead that needs what only the mini has. The steward records `account` for a lead
+walled on a host with no open account while another place has one. `to_mini`, and the third `host_lost`, pin the Issue to the mini
+(column `pinned`, a placement filter). A wait that holds a question or a time, and a shipped Issue, take no move.
+
+The attempt after a `moved_host`, `lead_gone` or `moved_up` goes on from the newest earlier attempt that left a save ref or commits
+beyond the base (`Worktrees.savedWork`); its brief says from where and why. A save is `refs/factory/saves/<issue>-<attempt>` in the
+mini's repo, one commit of the uncommitted and untracked files on the branch's tip. On the mini the new branch starts at the old tip
+with the save applied uncommitted (three-way, so later commits stay). A lead host gets the tip alone.
+
 #### Which machine a lead starts on
 
 Admission picks the machine a lead starts on: a passing lead host always beats the mini, and with none passing, the mini's own rules decide. The rule is `domains/capacity/placement.ts`; the host is stored on the attempt's assignment and claim, and the lead's attempt row copies it.
@@ -253,9 +265,9 @@ Admission picks the machine a lead starts on: a passing lead host always beats t
   - The lead's seat is on the host's `seats`, where it lists them. `app/capacity-seats.ts` takes the seat from the filed or moved-up row, else from the light rule.
   - An account of the project is signed in there and open.
   - The lane is not `apple`.
-  - The Issue has no handed-over landing, and its last attempt left no work kept (a lead host's unlanded work is kept on the mini too).
+  - The Issue is not pinned to the mini, has no handed-over landing, and its last attempt left no work kept (a lead host's unlanded work is kept on the mini too).
 - **Room:** On a reading at most 60 s old, the host is under `atMost`, has 6 GB available (again for each lead started since the reading), has production not under pressure, and has its disk at most 78 % full with 10 GiB free.
-- **A lead elsewhere:** The mini's boot, load, memory, disk, test-line and lead-aim rules do not judge it, and it counts in none of the mini's aim, pace or disk sums. A woken one takes its claim back without the aim. An account move stays within the accounts signed in on its host and waits if none is open. It never takes the open seat: it starts on the Claude row of the same rung, since no other program has a container.
+- **A lead elsewhere:** The mini's boot, load, memory, disk, test-line and lead-aim rules do not judge it, and it counts in none of the mini's aim, pace or disk sums. A woken one takes its claim back without the aim. An account move stays within the accounts signed in on its host. With none of them open it waits while none is open anywhere the project allows, else the attempt ends with `moved_host` (`account`). It never takes the open seat: it starts on the Claude row of the same rung, since no other program has a container.
 
 ## Quality
 

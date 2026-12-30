@@ -137,6 +137,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'issue name': ['owner', 'orchestrator', 'hermes', 'member', 'thread'],
   'issue replan': ['owner', 'orchestrator', 'agent'],
   'issue spans': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
+  'lead to-mini': ['owner', 'orchestrator', 'agent'],
   'read judgments': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read kpis': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read left': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],

@@ -96,6 +96,8 @@ export function readIssues(tx: SQL): IssueReads {
     },
     async keptOnMini() {
       const rows: unknown[] = await tx`
+        SELECT id FROM factory.issues WHERE pinned = 'mini' AND state <> 'closed'
+        UNION
         SELECT last.issue_id AS id FROM (
           SELECT DISTINCT ON (f.issue_id) f.issue_id, f.worktree_kept
           FROM factory.lead_finalizations f

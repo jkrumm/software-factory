@@ -193,6 +193,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory lead live <id>` | what a lead said and did last |
 | `factory lead screen <id>` | what the terminal of a lead (lead-&lt;n>-&lt;attempt>) or a chat's agent (thread-&lt;n>) shows now |
 | `factory lead story <id>` | what an agent said and did, a lead (lead-&lt;n>-&lt;attempt>) or a chat (thread-&lt;n>) |
+| `factory lead to-mini <id>` | a lead on a lead host asks for the mini: its attempt ends and a new one there goes on from its work |
 
 ## limit
 

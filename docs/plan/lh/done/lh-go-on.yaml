@@ -1,9 +1,11 @@
 title: "An ended remote lead goes on in a new attempt from its saved work, and a lead can ask for the mini"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-remote-caller
   - lh-checkout
   - lh-placement
+issue: 13443
+outcome: done
 facts:
   why: |-
     A new attempt cuts a new branch from the base, so a lead that is lost, drained or needs the mini would start over, and each loss counts toward the two restarts before a stall.

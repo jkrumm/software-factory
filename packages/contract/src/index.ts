@@ -293,6 +293,7 @@ export { CAUSE_MAX_CHARS, CAUSELESS_NOTICE, OPERATION_MAX_CHARS } from './cause.
 export { CUT_RESULT_NOTICE, NO_RESULT_NOTICE, RESULT_MAX, resultSentence } from './result-sentence.ts'
 export {
   BlockBody,
+  ToMiniBody,
   CloseBody,
   DATED_DEFER_CUT_NOTICE,
   DATED_WORK_NOTICE,

@@ -4,7 +4,7 @@ import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
-import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
+import { fileIssue, recordIn, recordIssueEvent } from '../../src/app/issues.ts'
 import { noteClaimStalls, steward, type StewardDeps } from '../../src/app/loops/steward.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { DEFAULT_STEWARD_RULES, LEFT_UNDONE } from '../../src/domains/planning/stall.ts'
@@ -336,4 +336,37 @@ test('a claim that freed a moment ago is no stall, however old the refusals; one
   expect(await stallsAfter(60_000)).toBe(0)
   expect(await stallsAfter(120_000)).toBe(1)
   expect((await w.kinds(id)).at(-1)).toBe('noted')
+})
+
+test('a walled lead whose host has no open account ends its attempt and queues again, with no restart counted', async () => {
+  const w = world()
+  const id = await w.blocked('walled on a host')
+  // the block is woken, so the lead hits the wall
+  await w.uow.run(async ({ work }) => {
+    const [row] = await db.sql`SELECT (wait ->> 'since')::int AS since FROM factory.issues WHERE id = ${id}`
+    return recordIn(work, w.writes, {
+      issueId: id,
+      key: key('test', id, 'woken'),
+      event: { kind: 'woken', payload: { since: row.since as number, detail: 'on' }, actor: 'steward' },
+    })
+  })
+  await recordIssueEvent(
+    { ...w.writes, uow: w.uow },
+    {
+      issueId: id,
+      key: key('test', id, 'walled'),
+      event: { kind: 'stalled', payload: { attempt: 1, cause: 'wall', detail: 'ran out' }, actor: 'factory' },
+    },
+  )
+  const deps = {
+    ...depsOf(w, 'backoff', async () => {}),
+    seats: { seat: async () => ok({ account: 'me' }), move: async () => ok({ leaveHost: 'vps' }) },
+    windows: { wall: async () => ok({ resetAt: new Date(T0.getTime() + 3_600_000) }) },
+  } as unknown as StewardDeps
+  const counted = pass()
+  await steward(deps, id, counted)
+  expect(counted).toMatchObject({ requeued: 1, problems: [] })
+  expect((await w.kinds(id)).at(-1)).toBe('moved_host')
+  const [row] = await db.sql`SELECT state, pinned FROM factory.issues WHERE id = ${id}`
+  expect(row).toEqual({ state: 'queued', pinned: null })
 })

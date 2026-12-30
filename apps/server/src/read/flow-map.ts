@@ -260,6 +260,7 @@ const BACK_WORDS: Record<string, string> = {
   regressed: 'it broke something: ',
   reopened: 'reopened: ',
   lead_gone: 'its agent ended: ',
+  moved_host: 'moved to another machine: ',
   moved_up: 'moved to a stronger agent: ',
 }
 

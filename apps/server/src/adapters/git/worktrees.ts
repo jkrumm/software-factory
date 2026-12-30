@@ -1,7 +1,13 @@
 import { existsSync } from 'node:fs'
 import { appendFile, cp, lstat, mkdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { Worktree, WorktreeRemoval, WorktreeRemovalInput, Worktrees } from '../../domains/leads/ports.ts'
+import type {
+  SavedWork,
+  Worktree,
+  WorktreeRemoval,
+  WorktreeRemovalInput,
+  Worktrees,
+} from '../../domains/leads/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import {
@@ -346,12 +352,59 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     return path
   }
 
-  async function create(input: { repo: string; branch: string }): Promise<Worktree> {
-    const { repo, branch } = input
+  /** The object a ref points at, null when there is none; a git that fails throws. */
+  async function refOf(repo: string, ref: string): Promise<string | null> {
+    const cmd = [git, '-C', repo, 'for-each-ref', '--format=%(objectname)', ref]
+    return (await run(cmd, GIT_TIMEOUT_MS, 'git for-each-ref')) || null
+  }
+
+  async function savedWork(input: Parameters<Worktrees['savedWork']>[0]): Promise<SavedWork | null> {
+    const { repo, issue, attempts } = input
     await run([git, '-C', repo, 'fetch', '-q', 'origin'], FETCH_TIMEOUT_MS, 'git fetch origin')
     const base = await originDefault(repo)
     if (!base) throw new Failed(`no origin default branch in ${repo}`, 'refused')
-    const sha = await run([git, '-C', repo, 'rev-parse', base], GIT_TIMEOUT_MS, 'git rev-parse')
+    const read = (what: string, ...args: string[]) => run([git, '-C', repo, ...args], GIT_TIMEOUT_MS, what)
+    for (const { attempt, branch, baseSha } of attempts.toSorted((a, b) => b.attempt - a.attempt)) {
+      const save = await refOf(repo, `refs/factory/saves/${issue}-${attempt}`)
+      const local = await refOf(repo, `refs/heads/${branch}`)
+      const tip = local ?? (await refOf(repo, `refs/remotes/origin/${branch}`))
+      if (!save && !tip) continue
+      const on = tip ?? (await read('git rev-parse', 'rev-parse', `${save}^`))
+      // Landed work, squashed or rebased too, is on the base already: only what a save holds beyond it is left to do.
+      if ((await refOnBase(gitIn, repo, on, base)) || (await shippedHolds(gitIn, repo, on, base, input.shipped))) {
+        if (!save) continue
+        const trees = await read('git rev-parse', 'rev-parse', `${save}^{tree}`, `${save}^^{tree}`)
+        if (new Set(trees.split('\n')).size === 1) continue
+        const now = await read('git rev-parse', 'rev-parse', base)
+        return { attempt, branch, tip: now, cut: now, save }
+      }
+      const cut = baseSha || (await read('git merge-base', 'merge-base', on, base))
+      return { attempt, branch, tip: on, cut, save }
+    }
+    return null
+  }
+
+  /**
+   * The save's own change on top of the tree, uncommitted: a three-way apply, so commits made since the save stay, and
+   * where the two meet the file keeps conflict markers for the lead.
+   */
+  async function applySave(path: string, save: string): Promise<void> {
+    const at = (what: string, ...args: string[]) => run([git, '-C', path, ...args], ADD_TIMEOUT_MS, what)
+    if ((await at('git status', 'status', '--porcelain')) !== '') return
+    try {
+      await at('git cherry-pick', 'cherry-pick', '-n', save)
+    } catch (error) {
+      if (!(await at('git ls-files', 'ls-files', '--unmerged'))) throw error
+    }
+    await at('git reset', 'reset', '-q')
+  }
+
+  async function create(input: { repo: string; branch: string; from?: SavedWork }): Promise<Worktree> {
+    const { repo, branch, from } = input
+    await run([git, '-C', repo, 'fetch', '-q', 'origin'], FETCH_TIMEOUT_MS, 'git fetch origin')
+    const base = await originDefault(repo)
+    if (!base) throw new Failed(`no origin default branch in ${repo}`, 'refused')
+    const sha = from?.cut ?? (await run([git, '-C', repo, 'rev-parse', base], GIT_TIMEOUT_MS, 'git rev-parse'))
 
     // The branch exists: its worktree is this one's earlier try, or the branch is somebody else's.
     if (await gitIn(repo, 'rev-parse', '-q', '--verify', `refs/heads/${branch}`)) {
@@ -361,14 +414,24 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       const cut = file && existsSync(file) ? (await Bun.file(file).text()).trim() : ''
       if (/^[0-9a-f]{40,64}$/.test(cut)) return { path, base, sha: cut }
       // No marker, but commits say somebody worked here: it is not this code's to delete.
-      if ((await gitIn(repo, 'rev-list', '--count', `refs/heads/${branch}`, '--not', base)) !== '0') {
+      const own = await gitIn(
+        repo,
+        'rev-list',
+        '--count',
+        `refs/heads/${branch}`,
+        '--not',
+        base,
+        ...(from ? [from.tip] : []),
+      )
+      if (own !== '0') {
         throw new Failed(`branch ${branch} has commits and no finished setup: it is left as it is`, 'refused')
       }
       const stuck = await discard(repo, branch)
       if (stuck) throw new Failed(stuck)
     }
     try {
-      const path = await make(repo, branch, base)
+      const path = await make(repo, branch, from?.tip ?? base)
+      if (from?.save) await applySave(path, from.save)
       const file = await marker(path)
       if (!file) throw new Failed(`${path} is no worktree`)
       await Bun.write(file, `${sha}\n`)
@@ -609,6 +672,8 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
   }
   return {
     create: (input) => guarded(() => create(input)),
+    savedWork: (input) => guarded(() => savedWork(input)),
+    applySave: (input) => guarded(() => applySave(input.path, input.save)),
     remove: (input) => guarded(() => remove(input)),
     refresh: (repo) => guarded(() => refresh(repo)),
     tips: (input) => guarded(() => tips(input)),

@@ -146,6 +146,10 @@ export interface Issue {
   watch: number
   /** attempts restarted because their lead was gone */
   restarts: number
+  /** `mini`: every later lead starts on the mini, because a lead asked for it or hosts were lost too often */
+  pinned?: 'mini'
+  /** attempts ended because their host was lost */
+  hostLosses: number
   /** regressions the lead was sent back for */
   regressions: number
   closedAt: Date | null
@@ -157,6 +161,8 @@ export interface Issue {
 
 /** A lead that is gone starts the next attempt this many times; the next time is a stall. */
 export const MAX_RESTARTS = 2
+/** This many moves for a lost host pin the Issue to the mini. */
+export const HOST_LOSSES_PIN = 3
 /** A regression goes back to the lead this many times; the next is a stall. */
 export const MAX_REGRESSIONS = 2
 /** Whether the lead of the current attempt may be moved up: the light rule seated it, or its filed seat asked for the move-up. */

@@ -31,6 +31,7 @@ import {
   type BriefReport,
   DEFAULT_PROGRAM,
   type LeadAttempt,
+  type SavedWork,
   type SeatOrigin,
 } from '../domains/leads/ports.ts'
 import type { EffectOf } from '../domains/work/effects.ts'
@@ -44,6 +45,7 @@ import { err, ok, portError, type PortError, type Result } from '../kernel/resul
 import { START_STEPS, startCommandOf, type StartStep } from '../kernel/start-steps.ts'
 import { measuresRow } from './measured.ts'
 import { recordIn } from './issues.ts'
+import { shippedCommits } from './leads-finalize.ts'
 import { moveUpIfDue } from './move-up.ts'
 import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
 import { hostPorts, openCheckout } from './lead-lines.ts'
@@ -74,6 +76,8 @@ type Look =
       reopened: { at: Date; reason: string | null } | null
       /** the earlier attempt's worktree and branch this one goes on in: a handed-over landing */
       carried: Carried | null
+      /** the earlier attempts whose work this one may go on from, and how the last one ended; null: it starts afresh */
+      goOn: GoOn | null
       origin: SeatOrigin
       movedFrom: {
         attempt: number
@@ -95,6 +99,27 @@ interface Carried {
   path: string
   repoPath: string
   baseSha: string | null
+}
+
+interface GoOn {
+  attempts: { attempt: number; branch: string; baseSha: string | null }[]
+  /** the commits the attempts shipped: what a squash-merged branch is recognised by */
+  shipped: string[]
+  why: string
+}
+
+/** Why the attempt before this one ended, when its end leaves work to go on from: a move, a lost lead or a move-up. */
+function endedFor(history: readonly AppliedRecord[], attempt: number): string | null {
+  const record = history.findLast(
+    (entry) =>
+      (entry.kind === 'moved_host' || entry.kind === 'lead_gone' || entry.kind === 'moved_up') &&
+      (entry.payload as { attempt?: number }).attempt === attempt - 1,
+  )
+  if (!record) return null
+  const { why, detail } = record.payload as { why?: string; detail?: string }
+  if (record.kind === 'moved_up') return `it was moved up: ${why}`
+  if (record.kind === 'lead_gone') return `its lead was gone: ${detail}`
+  return `it moved off its machine (${why}): ${detail}`
 }
 
 /** The newest earlier attempt that had a worktree: a handed-over landing goes on in it. */
@@ -203,7 +228,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   const own = leadBranch(issue, attempt)
   const name = leadKey(issue, attempt)
 
-  const looked = await deps.uow.run<Look, never>(async ({ work, leads, planning }) => {
+  const looked = await deps.uow.run<Look, never>(async ({ work, leads, planning, quality }) => {
     const loaded = await loadIssue(work, issue)
     // An Issue that closed meanwhile, or moved to a later attempt, has no use for this lead.
     if (!loaded || loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt) return ok({ stop: true })
@@ -223,6 +248,16 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
             ended: gone ? String((gone.payload as { detail?: unknown }).detail ?? '') : null,
           }
         : null
+    const ended = endedFor(loaded.history, attempt)
+    let goOn: GoOn | null = null
+    if (ended !== null) {
+      const attempts: GoOn['attempts'] = []
+      for (let earlier = 1; earlier < attempt; earlier++) {
+        const found = await leads.attempt(issue, earlier)
+        if (found) attempts.push({ attempt: earlier, branch: found.branch, baseSha: found.baseSha })
+      }
+      goOn = { attempts, shipped: await shippedCommits(quality, issue, attempt), why: ended }
+    }
     const signals = await leads.signalsOf(issue, MAX_BRIEF_SIGNALS)
     const filedReport = await leads.filedReportOf(issue)
     const found = await leads.originOf(issue)
@@ -284,6 +319,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       origin,
       movedFrom,
       carried,
+      goOn,
       reopened: reopenedBefore(loaded.history, attempt),
     })
   })
@@ -300,6 +336,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     origin,
     movedFrom,
     carried,
+    goOn,
     reopened,
   } = looked.value
   const branch = row.branch
@@ -314,6 +351,20 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     let worktree = row.worktreePath
     let repoPath = row.repoPath
     let account = row.account
+    // Read for the brief too, so a start tried again says the same as its first.
+    let saved: SavedWork | null = null
+    if (goOn) {
+      const located = await deps.repos.locate(current.repo)
+      if (!located.ok) return fail(located.error, START_STEPS.repo)
+      const found = await deps.worktrees.savedWork({
+        repo: located.value,
+        issue: issueNumber(issue),
+        attempts: goOn.attempts,
+        shipped: goOn.shipped,
+      })
+      if (!found.ok) return fail(found.error, START_STEPS.worktree)
+      saved = found.value
+    }
     if (worktree === null || repoPath === null || account === null) {
       const located = await deps.repos.locate(current.repo)
       if (!located.ok) return fail(located.error, START_STEPS.repo)
@@ -327,25 +378,26 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
               issue: issueNumber(issue),
               attempt,
               branch,
-              ...(carried?.baseSha ? { start: carried.baseSha } : {}),
+              // a lead host takes the tip alone: a save is applied on the mini only (lh-saves)
+              ...(carried?.baseSha ? { start: carried.baseSha } : saved ? { start: saved.tip } : {}),
             })
           : carried
-            ? await goOnIn(deps, carried)
-            : await deps.worktrees.create({ repo: located.value, branch })
+            ? await goOnIn(deps, carried, saved?.save ?? null)
+            : await deps.worktrees.create({ repo: located.value, branch, ...(saved ? { from: saved } : {}) })
       if (!made.ok) return fail(made.error, startCommandOf(made.error.detail) ? undefined : START_STEPS.worktree)
       worktree = made.value.path
       repoPath = located.value
       account = seat.value.account
-      const saved = await deps.uow.run(async ({ leads }) => {
+      const written = await deps.uow.run(async ({ leads }) => {
         await leads.saveWorktree(issue, attempt, {
           account: seat.value.account,
           repoPath: located.value,
           worktreePath: made.value.path,
-          baseSha: made.value.sha,
+          baseSha: (!carried && saved?.cut) || made.value.sha,
         })
         return ok(undefined)
       })
-      if (!saved.ok) return err(stepError(START_STEPS.record, saved.error))
+      if (!written.ok) return err(stepError(START_STEPS.record, written.error))
     }
     const role = await seatFor(deps, current, origin, { repo: repoPath, attempt, onHost: row.host !== null })
     if (!role.ok) return fail(role.error, START_STEPS.roles)
@@ -407,6 +459,17 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       filedReport,
       measures,
       ...(previous ? { previous } : {}),
+      ...(goOn && saved
+        ? {
+            goneOn: {
+              attempt: saved.attempt,
+              branch: saved.branch,
+              why: goOn.why,
+              save: saved.save === null ? null : row.host === null ? ('applied' as const) : ('on_mini' as const),
+              saveRef: `refs/factory/saves/${issueNumber(issue)}-${saved.attempt}`,
+            },
+          }
+        : {}),
       light: role.value.rule,
       moveUp: role.value.moveUp === true,
       // a lead-row seat filed with the move-up: its handover goes to the strong row
@@ -724,9 +787,18 @@ async function recordSeatNote(
 }
 
 /** The carried worktree, made again at its path when something removed it meanwhile (a landed branch reads as done). */
-async function goOnIn(deps: LeadDeps, carried: Carried): Promise<Result<{ path: string; sha: string }, PortError>> {
+async function goOnIn(
+  deps: LeadDeps,
+  carried: Carried,
+  save: string | null,
+): Promise<Result<{ path: string; sha: string }, PortError>> {
   const restored = await deps.worktrees.restore({ repo: carried.repoPath, branch: carried.branch, path: carried.path })
-  return restored.ok ? ok({ path: carried.path, sha: carried.baseSha ?? '' }) : restored
+  if (!restored.ok) return restored
+  if (save !== null) {
+    const applied = await deps.worktrees.applySave({ path: carried.path, save })
+    if (!applied.ok) return applied
+  }
+  return ok({ path: carried.path, sha: carried.baseSha ?? '' })
 }
 
 /**

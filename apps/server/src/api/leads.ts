@@ -1,5 +1,6 @@
 import {
   BlockBody,
+  ToMiniBody,
   CloseBody,
   DeferBody,
   ErrorBody,
@@ -36,6 +37,7 @@ export interface LeadRoutes {
   close(issue: IssueId, body: CloseBody): Promise<Written>
   defer(issue: IssueId, body: DeferBody): Promise<Written>
   block(issue: IssueId, body: BlockBody): Promise<Written>
+  toMini(issue: IssueId, body: ToMiniBody): Promise<Written>
   handOver(issue: IssueId, body: HandOverBody): Promise<Result<HandOverAnswer, IssueWriteError | PortError>>
   session(issue: IssueId): Promise<Result<LeadSessionType | null, PortError>>
   live(session: string): Promise<Result<LiveRead, PortError>>
@@ -109,6 +111,7 @@ const unwired: LeadRoutes = {
   defer: async () => err(portError('gone', 'the leads are not wired into this server')),
   block: async () => err(portError('gone', 'the leads are not wired into this server')),
   handOver: async () => err(portError('gone', 'the leads are not wired into this server')),
+  toMini: async () => err(portError('gone', 'the leads are not wired into this server')),
   session: async () => err(portError('gone', 'the leads are not wired into this server')),
   live: async () => err(portError('gone', 'the leads are not wired into this server')),
   screen: async () => err(portError('gone', 'the leads are not wired into this server')),
@@ -250,6 +253,34 @@ export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenPro
         body: BlockBody,
         response: VERB_RESPONSES,
         detail: { operationId: 'issue.block', summary: 'the lead cannot go on and nobody can answer: a stall' },
+      },
+    )
+    .post(
+      '/v1/issues/:id/to-mini',
+      async ({ params, body, status }) => {
+        const issue = issueOf(params.id)
+        if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
+        const out = answer(await routes.toMini(issue, body))
+        switch (out.status) {
+          case 200:
+            return status(200, out.body)
+          case 404:
+            return status(404, out.body)
+          case 409:
+            return status(409, out.body)
+          default:
+            return status(503, out.body)
+        }
+      },
+      {
+        params: z.object({ id: z.string() }),
+        body: ToMiniBody,
+        response: VERB_RESPONSES,
+        detail: {
+          operationId: 'lead.to-mini',
+          summary:
+            'a lead on a lead host asks for the mini: its attempt ends and a new one there goes on from its work',
+        },
       },
     )
     .get(

@@ -19,7 +19,7 @@ interface Closing {
 }
 
 /** The commits every attempt shipped, as quality recorded them: what a squash-merged branch is recognised by. */
-async function shippedCommits(quality: QualityStore, issue: IssueId, attempts: number): Promise<string[]> {
+export async function shippedCommits(quality: QualityStore, issue: IssueId, attempts: number): Promise<string[]> {
   const shipped = new Set<string>()
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const ship = (await quality.lastShip(issue, attempt))?.commits

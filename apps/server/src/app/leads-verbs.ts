@@ -6,11 +6,13 @@ import {
   DEFER_DATED_MAX_DAYS,
   DEFER_MAX_HOURS,
   type DeferBody,
+  type ToMiniBody,
 } from '@software-factory/contract'
 import { type AnyIssueEvent, causeOf, type IssueEvent } from '../domains/work/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
+import type { LeadStore } from '../domains/leads/ports.ts'
 import type { QualityStore } from '../domains/quality/store.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { IssueWriteError, Recorded, WriteDeps } from './issues.ts'
@@ -137,5 +139,30 @@ export function blockIssue(deps: CloseDeps, issueId: IssueId, body: BlockBody): 
     if (!recorded.ok || recorded.value.result !== 'applied') return recorded
     const moved = await moveUpIfDue({ work, quality }, deps, { issueId })
     return moved.ok ? recorded : moved
+  })
+}
+
+type ToMiniDeps = WriteDeps & { uow: UnitOfWork<{ work: WorkStore; leads: Pick<LeadStore, 'attempt'> }> }
+
+/**
+ * A lead on a lead host needs what only the mini has (docker, a browser, a private repo): its attempt ends, the Issue is
+ * pinned to the mini and the next lead goes on from its saved work. A lead on the mini has nowhere to move.
+ */
+export function toMiniIssue(deps: ToMiniDeps, issueId: IssueId, body: ToMiniBody): Promise<Written> {
+  const eventKey = key(issueId, body.attempt, 'to-mini', body.call ?? deps.ids.next('call'))
+  return deps.uow.run(async ({ work, leads }) => {
+    const row = await leads.attempt(issueId, body.attempt)
+    if (row?.host === null && !(await work.eventByKey(eventKey))) {
+      return err({ kind: 'filing_refused', detail: 'its lead already runs on the mini: nothing to move' })
+    }
+    return recordIn(work, deps, {
+      issueId,
+      key: eventKey,
+      event: {
+        kind: 'moved_host',
+        payload: { attempt: body.attempt, why: 'to_mini', detail: body.reason },
+        actor: 'lead',
+      },
+    })
   })
 }

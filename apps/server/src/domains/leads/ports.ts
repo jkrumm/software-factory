@@ -439,6 +439,18 @@ export interface LeadLines {
   close(lead: Pick<RemoteAttempt, 'issueId' | 'attempt' | 'host'>): Promise<Result<void>>
 }
 
+/** An earlier attempt's work the next one goes on from. */
+export interface SavedWork {
+  attempt: number
+  branch: string
+  /** the commit its branch ends at, or the one its save sits on */
+  tip: string
+  /** the commit that attempt's branch was cut from: the new attempt's too, so its ship counts the earlier commits */
+  cut: string
+  /** `refs/factory/saves/<issue>-<attempt>`: its uncommitted and untracked files as one commit on `tip`; null: none */
+  save: string | null
+}
+
 export interface Worktree {
   path: string
   /** `origin/<default>` */
@@ -472,7 +484,21 @@ export interface WorktreeRemovalInput {
  * on the base keeps it. Whatever the outcome, the build output in it (`target/` beside a `Cargo.toml`, `node_modules`) goes.
  */
 export interface Worktrees {
-  create(input: { repo: string; branch: string }): Promise<Result<Worktree>>
+  /** `from`: the branch starts at that work's tip, with its save applied uncommitted, instead of at the base */
+  create(input: { repo: string; branch: string; from?: SavedWork }): Promise<Result<Worktree>>
+  /**
+   * The newest of these attempts that left a save ref or commits beyond the base; null when none did. Commits that landed
+   * (`shipped` vouches for a squash) are not left work: a save on them starts from the base. A read that fails is an error,
+   * never "nothing".
+   */
+  savedWork(input: {
+    repo: string
+    issue: number
+    attempts: readonly { attempt: number; branch: string; baseSha: string | null }[]
+    shipped: readonly string[]
+  }): Promise<Result<SavedWork | null>>
+  /** The save applied uncommitted on a tree that has nothing uncommitted; a dirty one holds its work already. */
+  applySave(input: { path: string; save: string }): Promise<Result<void>>
   remove(input: WorktreeRemovalInput): Promise<Result<WorktreeRemoval>>
   /** Fetches the repo's remote and answers the commit its default branch then stands at, null with none. */
   refresh(repo: string): Promise<Result<string | null>>
@@ -573,10 +599,14 @@ export interface Seats {
   seat(input: { issue: IssueId; attempt: number }): Promise<Result<{ account: string }>>
   /**
    * Gives a walled attempt (its Issue waits as a `wall` stall) to another account that is open and has room, and its claim
-   * with it. Null: it does not wait on a wall, or no other account takes it. The lead's session moves when the caller's wake
+   * with it. Null: it does not wait on a wall, or no other account takes it. `leaveHost`: its lead host has no open account
+   * and another place has one, so the attempt must end (`moved_host`). The lead's session moves when the caller's wake
    * is delivered: its terminal is then started again on `seat`'s account.
    */
-  move(input: { issue: IssueId; attempt: number }): Promise<Result<{ from: string; to: string } | null>>
+  move(input: {
+    issue: IssueId
+    attempt: number
+  }): Promise<Result<{ from: string; to: string } | { leaveHost: string } | null>>
   /**
    * The same move for an attempt whose account is at its own limit (`Windows.spent`), asked before its session is woken or
    * started again. Null: the account is not spent (one closed by the factory's ceiling keeps its leads), or no other takes it.
