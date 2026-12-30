@@ -11,7 +11,7 @@ import {
   SENDERS,
   THREAD_SENDS,
 } from './events.ts'
-import type { Issue, Wait } from './issue.ts'
+import { HOST_LOSSES_PIN, type Issue, type Wait } from './issue.ts'
 import { type Cell, type Ctx, TABLE } from './table.ts'
 
 /** What an applied event did to the Issue, stored with the event so a load replays it without deciding again. */
@@ -61,6 +61,9 @@ function evolve(
   const size = settled?.size ?? issue.size
   const started = kind === 'lead_started' ? PAYLOADS.lead_started.parse(payload) : undefined
   const moved = kind === 'moved_up' && transition.to === 'queued' ? PAYLOADS.moved_up.parse(payload) : undefined
+  const movedHost = kind === 'moved_host' && transition.to === 'queued' ? PAYLOADS.moved_host.parse(payload) : undefined
+  const hostLosses = issue.hostLosses + (movedHost?.why === 'host_lost' ? 1 : 0)
+  const pinned = movedHost?.why === 'to_mini' || hostLosses >= HOST_LOSSES_PIN
   const handed = kind === 'handed_over' && transition.to === 'queued' ? PAYLOADS.handed_over.parse(payload) : undefined
   // A new attempt has not started yet; the started lead's seat is its attempt's.
   const {
@@ -98,6 +101,8 @@ function evolve(
     // an owner's re-seat of a moved-up Issue is the seat the next lead starts on: it ends the named row
     ...(moved?.to ? { movedTo: moved.to } : previousMove && kind !== 'seated' ? { movedTo: previousMove } : {}),
     movedUp: kind === 'moved_up' && transition.to === 'queued' ? issue.movedUp + 1 : issue.movedUp,
+    hostLosses,
+    ...(pinned ? { pinned: 'mini' as const } : {}),
     version,
     state: transition.to,
     wait: transition.wait,
@@ -124,6 +129,7 @@ function opened(id: IssueId, event: IssueEvent<'filed'>, at: Date): Issue {
     attempt: 0,
     watch: 0,
     restarts: 0,
+    hostLosses: 0,
     regressions: 0,
     closedAt: null,
     filedAt: at,

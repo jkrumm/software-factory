@@ -196,6 +196,8 @@ describe('verbIndex', () => {
     'artifact revise',
     'errand request',
     'issue withdraw',
+    // only a lead on a lead host needs it: its brief names it there (lh-brief), so a mini lead's brief stays as it is
+    'lead to-mini',
   ]
 
   test('every agent-callable stop, wait, decide and file verb is in the agent index, but NOT_LISTED', () => {

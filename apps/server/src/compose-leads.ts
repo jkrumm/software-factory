@@ -46,7 +46,7 @@ import { apiErrorMemory, apiErrorPorts } from './app/leads-api-errors.ts'
 import { archiveTidyMemory, worktreeSweepMemory } from './app/leads-sweep.ts'
 import { leadPorts, leadTick } from './app/leads-tick.ts'
 import { handOverLanding } from './app/landing-handover.ts'
-import { blockIssue, closeIssue, deferIssue } from './app/leads-verbs.ts'
+import { blockIssue, closeIssue, deferIssue, toMiniIssue } from './app/leads-verbs.ts'
 import type { EffectPorts } from './domains/work/ports.ts'
 import { typePacer } from './app/type-pace.ts'
 import { defaultLiveDir } from '@software-factory/contract/spool'
@@ -416,6 +416,7 @@ export function composeLeads(input: {
       close: (issue, body) => closeIssue(deps, issue, body),
       defer: (issue, body) => deferIssue(deps, issue, body),
       block: (issue, body) => blockIssue(deps, issue, body),
+      toMini: (issue, body) => toMiniIssue(deps, issue, body),
       handOver: (issue, body) =>
         handOverLanding(
           { ...deps, handsOver: s.landingHandover(deps.clock.now()) },

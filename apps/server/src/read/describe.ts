@@ -66,6 +66,8 @@ export function describeEvent(kind: string, payload: unknown, actor?: string): s
       return seatWords(payload) ? `A lead started on ${seatWords(payload)}.` : 'A lead started.'
     case 'lead_gone':
       return after('The lead ended', field(payload, 'detail'))
+    case 'moved_host':
+      return after('The attempt ended so the work goes on elsewhere', field(payload, 'detail'))
     case 'seated': {
       const seat = seatWords({ seat: payload })
       return seat ? `The lead seat was set to ${seat}.` : 'The lead seat was set.'

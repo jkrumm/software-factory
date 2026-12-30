@@ -29,6 +29,7 @@ import type {
   WorktreeRemoval,
   WorktreeRemovalInput,
   Worktrees,
+  SavedWork,
   CheckTiers,
   MergePolicy,
 } from '../../src/domains/leads/ports.ts'
@@ -235,6 +236,13 @@ class FakeWorktrees implements Worktrees {
   removed: WorktreeRemovalInput[] = []
   createError: PortError | null = null
   removal: WorktreeRemoval = { removed: true }
+  saved: SavedWork | null = null
+  async savedWork() {
+    return ok(this.saved)
+  }
+  async applySave() {
+    return ok(undefined)
+  }
   async create(input: { repo: string; branch: string }) {
     if (this.createError) return err(this.createError)
     this.created.push(input)

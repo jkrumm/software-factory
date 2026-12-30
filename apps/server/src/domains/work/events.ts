@@ -127,6 +127,12 @@ export const PAYLOADS = {
   }),
   /** the attempt's lead was refused at its start, or ended */
   lead_gone: z.object({ attempt, detail: text }),
+  /** the attempt ends so the work can go on elsewhere: a restart is not counted, and the next attempt starts from its saved work */
+  moved_host: z.object({
+    attempt,
+    why: z.enum(['drain', 'host_lost', 'to_mini', 'account']),
+    detail: text,
+  }),
   /** the owner set the seat the next lead starts on, resolved (a role is kept beside what it said); only before a lead works */
   seated: z.object({
     tier: z.enum(TIERS),
@@ -386,6 +392,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   admitted: ['factory'],
   lead_started: ['factory'],
   lead_gone: ['factory'],
+  moved_host: ['factory', 'lead'],
   seated: ['owner', 'orchestrator', 'owner:hermes', 'plan-steward', ...MEMBERS],
   named: ['owner', 'orchestrator', 'owner:hermes', 'factory', 'plan-steward', ...MEMBERS],
   noted: ['owner', 'orchestrator', 'owner:hermes', 'factory', 'steward', 'judge', 'plan-steward', ...MEMBERS],

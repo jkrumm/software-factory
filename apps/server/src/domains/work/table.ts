@@ -796,6 +796,29 @@ const handOver = (ctx: Ctx<'handed_over'>): Cell => {
   }
 }
 
+/** The stalls a move ends: a wait that holds a question or a time keeps it, and a lead gone already has its restart. */
+const MOVABLE_STALLS: ReadonlySet<WaitReason> = new Set(['wall', 'unreported', 'blocked'])
+
+/**
+ * The attempt ends so the work can go on elsewhere (`to_mini`, a drain, a lost host, a walled account): the Issue queues
+ * again without a restart counted, and a handed-over landing keeps its worktree.
+ */
+const moveHost = (ctx: Ctx<'moved_host'>): Cell => {
+  const { issue, event } = ctx
+  const { attempt } = event.payload
+  if (attempt !== issue.attempt) {
+    return ignore(`moved_host is for attempt ${attempt}; the Issue is on attempt ${issue.attempt}`)
+  }
+  if (issue.wait && !MOVABLE_STALLS.has(issue.wait.reason)) {
+    const why = `it waits (${issue.wait.reason}: ${WAITS[issue.wait.reason].ends}), which a move would lose: ${show(issue)} says where it stands`
+    return event.actor === 'lead' ? refuse(why) : ignore(why)
+  }
+  return { to: 'queued', effects: [finalize(issue.id, issue.attempt, undefined, issue.landing !== undefined)] }
+}
+
+const watchedMove = (ctx: Ctx<'moved_host'>): Cell =>
+  ctx.event.actor === 'lead' ? refuse(watchHint(ctx.issue)) : ignore('watching: the attempt shipped')
+
 const reopen = (ctx: Ctx<'reopened'>): Cell => {
   const closedAt = ctx.issue.closedAt
   if (closedAt && ctx.now.getTime() - closedAt.getTime() > REOPEN_WINDOW_MS) {
@@ -831,6 +854,7 @@ export const TABLE: Table = {
     deferred: noLeadYet,
     stalled: said('settling: no lead is working'),
     moved_up: noLeadYet,
+    moved_host: noLeadYet,
     handed_over: noLeadYet,
     woken: said('it is not waiting'),
     shipped: noLeadYet,
@@ -862,6 +886,7 @@ export const TABLE: Table = {
     deferred: noLeadYet,
     stalled: said('queued: no lead is working'),
     moved_up: noLeadYet,
+    moved_host: noLeadYet,
     handed_over: noLeadYet,
     woken: said('it is not waiting'),
     shipped: noLeadYet,
@@ -893,6 +918,7 @@ export const TABLE: Table = {
     deferred: deferredBy(defer),
     stalled: stall,
     moved_up: moveUp,
+    moved_host: moveHost,
     handed_over: handOver,
     woken: said('it is not waiting'),
     shipped: ship,
@@ -925,6 +951,7 @@ export const TABLE: Table = {
     stalled: (ctx) =>
       ctx.event.payload.cause === 'blocked' ? fromTimer(stall)(ctx) : ignore('waiting: no lead turn is running'),
     moved_up: moveUp,
+    moved_host: moveHost,
     handed_over: handOver,
     woken: wake,
     shipped: fromOwnWait(ship),
@@ -956,6 +983,7 @@ export const TABLE: Table = {
     deferred: deferWatching,
     stalled: (ctx) => (ctx.event.actor === 'lead' ? refuse(watchHint(ctx.issue)) : ignore('watching')),
     moved_up: moveUp,
+    moved_host: watchedMove,
     handed_over: said('watching: the attempt shipped'),
     woken: said('it is not waiting'),
     shipped: watchIsOn,
@@ -987,6 +1015,7 @@ export const TABLE: Table = {
     deferred: isClosed,
     stalled: said('it is closed'),
     moved_up: said('it is closed'),
+    moved_host: said('it is closed'),
     handed_over: said('it is closed'),
     woken: said('it is closed'),
     shipped: isClosed,

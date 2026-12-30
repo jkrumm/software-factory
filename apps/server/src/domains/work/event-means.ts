@@ -11,6 +11,8 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   admitted: 'Capacity lets a lead start: the next attempt',
   lead_started:
     "The attempt's lead runs in its terminal, on the seat it records (tier, effort, the role row: `lead`, `light`, or the filed seat's, and the program when it is not Claude Code)",
+  moved_host:
+    'The attempt ends so its work goes on elsewhere (`drain`, `host_lost`, `to_mini`, `account`): the Issue queues again with no restart counted, and `to_mini` or a third lost host pins it to the mini',
   lead_gone:
     "The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else once, an hour after it stalled; after three new starts in all only a note starts another, and one signal is filed for the cause",
   seated:

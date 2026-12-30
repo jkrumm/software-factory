@@ -109,6 +109,8 @@ export function candidates(issue: Issue, now: Date): AnyIssueEvent[] {
     // walk's deep sequences, down to the third regression.
     ...(watch === 0
       ? [
+          // a move ends the attempt, so one candidate is enough: more thin out the walk too
+          e('moved_host', { attempt, why: 'to_mini', detail: 'it needs docker' }, 'lead'),
           e(
             'handed_over',
             issue.landing

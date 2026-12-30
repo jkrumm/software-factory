@@ -8,6 +8,7 @@
 export const NAMED_BY: Readonly<Record<string, 'call' | 'key'>> = {
   'issue.amend': 'call',
   'issue.block': 'call',
+  'lead.to-mini': 'call',
   'issue.cancel': 'call',
   'issue.close': 'call',
   'issue.defer': 'call',

@@ -511,6 +511,11 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory lead get 5128 --format plain',
     index: ['hermes'],
   },
+  'lead to-mini': {
+    task: 'stop',
+    line: 'move to the mini: your work goes on in a new lead there',
+    example: 'factory lead to-mini 5128 --attempt 1 --reason "Needs docker"',
+  },
   'lead live': {
     task: 'read',
     line: 'what a lead said and did last',

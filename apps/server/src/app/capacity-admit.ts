@@ -243,7 +243,7 @@ interface Snapshot {
   owedAccounts: Map<IssueId, string>
   /** the lead host each owed lead is on, by its newest assignment; one on the mini is absent */
   owedHosts: ReadonlyMap<IssueId, string>
-  /** the queued Issues whose last attempt left a kept worktree on the mini */
+  /** the Issues pinned to the mini, and those whose last attempt left a kept worktree on it */
   keptOnMini: ReadonlySet<IssueId>
   /** the Issues with a note still to be delivered to their lead (`wokenLeads`) */
   waking: ReadonlySet<IssueId>
@@ -1736,8 +1736,8 @@ export interface AccountMove {
 export async function moveWalled(
   deps: MoveDeps,
   input: { issue: IssueId; attempt: number },
-): Promise<Result<AccountMove | null, PortError>> {
-  return deps.uow.run(async (stores) => {
+): Promise<Result<AccountMove | { leaveHost: string } | null, PortError>> {
+  return deps.uow.run<AccountMove | { leaveHost: string } | null, never>(async (stores) => {
     await stores.capacity.lock()
     const now = deps.clock.now()
     const snap = await snapshotOf(stores, now)
@@ -1745,8 +1745,28 @@ export async function moveWalled(
     if (row?.state !== 'waiting' || row.waitReason !== 'wall') return ok(null)
     const latest = await stores.capacity.latestAssignment(input.issue)
     if (!latest || latest.attempt !== input.attempt) return ok(null)
-    return ok(await reassignElsewhere(stores, snap, latest, deps.leadHostAccounts))
+    const moved = await reassignElsewhere(stores, snap, latest, deps.leadHostAccounts)
+    if (moved || !latest.host) return ok(moved)
+    return ok(openOffHost(snap, latest) ? { leaveHost: latest.host } : null)
   })
+}
+
+/** Whether an account the project allows is open that the walled one is not: the next attempt can start on it elsewhere. */
+function openOffHost(snap: Snapshot, latest: Assignment): boolean {
+  const project = projectFor(snap, latest.issue)
+  return (
+    pickAccount({
+      readings: snap.readings.filter((r) => r.account !== latest.account),
+      allowed: project?.project.accounts ?? null,
+      ...accountLoad(snap),
+      now: snap.now,
+    }).picked !== null
+  )
+}
+
+const projectFor = (snap: Snapshot, issue: IssueId) => {
+  const name = snap.issues.find((i) => i.id === issue)?.project
+  return snap.projects.find((p) => p.name === name)
 }
 
 /**
@@ -1822,8 +1842,7 @@ async function reassignElsewhere(
   latest: Assignment,
   hostAccounts: MoveDeps['leadHostAccounts'],
 ): Promise<AccountMove | null> {
-  const projectName = snap.issues.find((i) => i.id === latest.issue)?.project
-  const project = snap.projects.find((p) => p.name === projectName)
+  const project = projectFor(snap, latest.issue)
   // a lead on a lead host stays within the accounts signed in there
   const onHost = latest.host && project ? accountsOn(project, hostAccounts?.(latest.host) ?? []) : null
   if (latest.host && !onHost?.length) return null
