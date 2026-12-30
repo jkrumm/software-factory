@@ -99,7 +99,7 @@ Phone and upright tablet: Overview, Yours, the middle act (microphone or new cha
 - **A form:** title, fields under each other with the label above, one line that says what will happen, one main button named by its verb. Focus in the first field, Cmd Enter sends, errors under their field, the draft stays.
 
 ## A chat is a captain
-It plans, orders work, watches it, wakes when it ends and reports. It is drawn so.
+It plans, orders work, watches it, wakes when a step lands, stands still or asks and when all of it ends, and reports. It is drawn so.
 - **Head:** where the chat stands as a sentence ("11 of 17 steps are live, one is stuck"), under it one line of facts; the title stands in the path. State, made from facts: Asks you, Stuck, Working, Waits (for what), Came back, Quiet, Ended.
 - **The talk** holds two voices: his words at the right, the agent's prose without a bubble. What the factory tells the agent is one thin line with a fold. In a turn: his words, the answer, one line of work ("Worked 4 min"), cards.
 - **The side** has Work, Results, Notes, each only when it holds something; with none the talk stands alone, centred, 720 wide. It opens on what matters: open work, then what came out, then what was done.

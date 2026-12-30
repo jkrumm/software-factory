@@ -19,7 +19,7 @@ export const LANGUAGE = {
   artifact:
     "What a lead hands to a person. One model, four kinds: Concept, Spec, Decision, Report. An Issue owns it, or none does (a standalone Report, artifact new); links name the other Issues it concerns; it may belong to one collection (a named set with one lead page, pinned or not). Each revision keeps the session that wrote it, and it may name plans (artifact new --plan); a lead's Report without --issue is linked to its own Issue. On the Console's screens it is a document",
   ask: "The lead's verb that raises a Decision (factory issue ask)",
-  'at work': 'Agents that build, check, review or land right now.',
+  'at work': 'Agents that build, check, review or land right now. In the lists of Issues it also counts what waits.',
   attempt: 'Lead number n of an Issue',
   'avoidable cost':
     "The open improvement that costs the factory most, in minutes of queue wait or MiB over the memory budget; without one, the standing tenants' memory against its budget. What to do: it is the next thing worth fixing; open the improvement's Issue",
