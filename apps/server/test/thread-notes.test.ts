@@ -328,6 +328,14 @@ describe('what a take prints', () => {
     expect((await take()).ask ?? '').not.toContain(ASK)
   })
 
+  test('the ask is printed after the messages a take hands out', async () => {
+    const taken = await take()
+    expect(taken.messages).toHaveLength(1)
+    expect(threadTakeText(taken, 't').split('\n').at(-1)).toContain(ASK)
+    await nameAs(agentOf(chat), 'Upload of files')
+    expect(threadTakeText(await take(), 't')).not.toContain(ASK)
+  })
+
   test('a long title an agent gave is asked about, on the last line of the printed take', async () => {
     await openedBy(TOKENS.agent)
     expect(

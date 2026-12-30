@@ -80,7 +80,7 @@ export function titleRefusal(title: string, agent?: { products: readonly (string
 }
 
 /**
- * The line of a chat's state that asks its agent to name it: it has no title of its own, or one its agent gave that is
+ * The line of a take, printed last, that asks a chat's agent to name it: it has no title of its own, or one its agent gave that is
  * refused today. A title of the owner, or of nobody known, is never asked about, and the standing chat keeps its own.
  */
 export function namingAsk(
