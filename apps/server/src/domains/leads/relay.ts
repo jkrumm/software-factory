@@ -161,6 +161,10 @@ const PROGRAMS: Readonly<Record<string, (argv: readonly string[]) => RelayPlan>>
     refused(`make ${argv.join(' ').slice(0, 80)}: the mini runs verify and verify-* targets alone, with no other word`),
 }
 
+/** The names of the two tables, which each need a probe of a lead host (`config/lead-parity.json`). */
+export const RELAYED_PROGRAMS: readonly string[] = Object.keys(PROGRAMS)
+export const MINI_ONLY_PROGRAMS: readonly string[] = [...MINI_ONLY]
+
 export function planRelay(program: string, argv: readonly string[]): RelayPlan {
   const plan = Object.hasOwn(PROGRAMS, program) ? PROGRAMS[program] : undefined
   if (!plan) return refused(MINI_ONLY.has(program) ? `${program} is not on this host` : `${program} is not relayed`)

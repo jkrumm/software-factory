@@ -2,11 +2,11 @@ import { whenWords } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { lockJam, STEP_HOST_IDLE_MS, STEP_HOST_STATE_FRESH_MS, stepHostLineText } from '../kernel/host-lines.ts'
-import { MINI } from '../kernel/step-hosts.ts'
+import { hostLabel, MINI } from '../kernel/step-hosts.ts'
 
 export interface HostLine {
   id: string
-  kind: 'step-host' | 'capacity-lock'
+  kind: 'step-host' | 'capacity-lock' | 'lead-check'
   text: string
   since: string
 }
@@ -35,6 +35,31 @@ export async function readStepHostLines(sql: SQL, now: Date): Promise<HostLine[]
     return text === null || idleSince === null
       ? []
       : [{ id: `step-host:${host}`, kind: 'step-host', text, since: idleSince.toISOString() }]
+  })
+}
+
+const LeadCheckRow = z.object({
+  host: z.string(),
+  ok: z.boolean(),
+  failed: z.string().nullable(),
+  checked_at: z.date(),
+})
+
+/** One line per lead host whose newest check is red: it takes no new lead until one is green. */
+export async function readLeadCheckLines(sql: SQL): Promise<HostLine[]> {
+  const rows: unknown[] = await sql`
+    SELECT DISTINCT ON (host) host, ok, failed, checked_at FROM factory.lead_checks ORDER BY host, checked_at DESC`
+  return rows.flatMap((raw): HostLine[] => {
+    const row = LeadCheckRow.parse(raw)
+    if (row.ok) return []
+    return [
+      {
+        id: `lead-check:${row.host}`,
+        kind: 'lead-check',
+        since: row.checked_at.toISOString(),
+        text: `Lead host ${hostLabel(row.host)} takes no new lead, its check is red: ${row.failed ?? 'no probe named'}`,
+      },
+    ]
   })
 }
 

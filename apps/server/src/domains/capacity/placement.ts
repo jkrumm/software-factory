@@ -24,6 +24,8 @@ export interface LeadHost {
   name: string
   leads: HostLeads
   linkUp: boolean
+  /** what `check-room` found for the kit and image a start takes there now; null: not checked */
+  check: { ok: boolean; failed: string | null } | null
   /** its probe's newest answer; null: none yet */
   reading: RemoteReading | null
   offer?: RemoteOffer | undefined
@@ -78,6 +80,8 @@ export function placementRefusal(host: LeadHost, candidate: Placing, on: OnHost,
   if (reading === null || now.getTime() - reading.at.getTime() > LEAD_READING_MAX_AGE_MS) {
     return `${name} has no reading from the last ${LEAD_READING_MAX_AGE_MS / 1000} s`
   }
+  if (host.check === null) return `${name}'s newest kit is not checked: factory lead check-room --host ${name}`
+  if (!host.check.ok) return `${name}'s check is red: ${host.check.failed ?? 'no probe named'}`
   const closed = hostRefusal({ reading, holding: 0, pressure: host.pressure, label: name, offer: host.offer })
   if (closed) return closed.why
   if (reading.availableMib < LEAD_ROOM_MIB * (1 + on.unsampled)) return `${name} has not enough free memory`

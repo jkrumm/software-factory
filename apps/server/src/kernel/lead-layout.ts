@@ -82,3 +82,28 @@ export function mirroredTranscript(mirror: string, key: string, path: string): s
   return [mirror, key, ...parts].join('/')
 }
 export const leadStepRef = (key: string): string => `refs/factory/steps/${key}`
+
+/**
+ * The lines that say which kit and image a start on the host takes now, run in the lead folder: `<kitWord> <sha>` and
+ * `<imageWord> <tag>`. The probe of a host asks the same, so a check is matched to what a lead would get.
+ */
+/** Whether the account is signed in on a host, as a shell test run in the lead folder. */
+export const signedInTest = (account: string): string =>
+  `[ -f '${LEAD_HOST_PATHS.account(account)}'/.credentials.json ]`
+
+/** What a lead needs on a host and it has not, in the words of a refused start; null: nothing is missing. */
+export function hostLacks(has: { kit: unknown; image: unknown; signedIn: boolean }, account: string): string | null {
+  if (!has.kit) return 'no complete kit'
+  if (!has.image) return 'no lead image'
+  return has.signedIn ? null : `account ${account} not signed in`
+}
+
+export const newestLines = (kitWord: string, imageWord: string): string[] => [
+  // a folder under its commit's name was moved there whole
+  'for sha in $(ls -1t kit); do',
+  '  case $sha in *[!0-9a-f]*) continue ;; esac',
+  `  if [ \${#sha} -eq 40 ] && [ -x "kit/$sha/bin/factory" ] && [ -f "kit/$sha/claude/link-account" ]; then echo "${kitWord} $sha"; break; fi`,
+  'done',
+  `images=$(docker images --filter label=factory.image=lead --format '{{.Repository}}:{{.Tag}}')`,
+  `echo "$images" | sed -n 's/^factory-lead:/${imageWord} &/p' | head -n 1`,
+]

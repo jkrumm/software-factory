@@ -39,6 +39,7 @@ import { RELEASE_BIN } from './release-bin.ts'
 import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
 import { planTidyVerb } from './plan-tidy.ts'
+import { checkRoomVerb } from './check-room.ts'
 import { relayVerb } from './relay.ts'
 import { queueNextVerb } from './queue-next.ts'
 import { queueLendVerb, queuePlacesVerb } from './queue-places.ts'
@@ -128,6 +129,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'door token new <source> [--rotate]',
     "a fresh token for a source in the door's tokens file, printed once (offline)",
+  ],
+  [
+    'lead check-room --host <name>',
+    'run every probe of config/lead-parity.json in a container started as a lead’s on the host, one line each (exit 1: a red one); the result is stored for the host and kit, and a host whose newest kit is red or unchecked gets no new lead; minutes',
   ],
   ['issue schema', 'the Issue-filing contract: facts keys, example, flags, which path to use (offline)'],
   [
@@ -744,6 +749,7 @@ async function dispatch(argv: string[], io: Io, operations: readonly Operation[]
       const lead = remoteLeadIn(io.env)
       return lead ? await remoteLandVerb(argv.slice(1), { io, lead }) : await landVerb(argv.slice(1), io)
     }
+    if (argv[0] === 'lead' && argv[1] === 'check-room') return await checkRoomVerb(argv.slice(2), io)
     if (argv[0] === 'follow') return await followVerb(argv.slice(1), io)
     if (argv[0] === 'retro') return await retroVerb(argv.slice(1), io)
     if (argv[0] === 'issue' && argv[1] === 'schema') return issueSchemaVerb(argv.slice(2), io)

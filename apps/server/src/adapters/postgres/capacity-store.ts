@@ -305,6 +305,7 @@ const IssueIdRow = z.object({ issue_id: z.string() })
 const ProjectSinceRow = z.object({ project: z.string(), since: z.date() })
 const JudgedRow = z.object({ at: z.date(), disagreed: z.boolean() })
 const HostSlowdownRow = z.object({ host: z.string(), slowdown: z.number() })
+const LeadCheckRow = z.object({ ok: z.boolean(), failed: z.string().nullable() })
 const HostErrorRow = z.object({ host: z.string(), at: z.date(), project: z.string(), error: z.string() })
 
 /** Capacity's tables on one transaction's connection. */
@@ -1019,6 +1020,21 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`
         INSERT INTO factory.step_placements (at, name, host, reason, why)
         VALUES (${p.at}, ${p.name}, ${p.host}, ${p.reason}, ${p.why ?? null})`
+    },
+
+    async recordLeadCheck(c) {
+      await tx`
+        INSERT INTO factory.lead_checks (host, kit, image, ok, failed, probes, checked_at)
+        VALUES (${c.host}, ${c.kit}, ${c.image}, ${c.ok}, ${c.failed}, ${JSON.stringify(c.probes)}::text::jsonb, ${c.checkedAt})
+        ON CONFLICT (host, kit) DO UPDATE
+        SET image = EXCLUDED.image, ok = EXCLUDED.ok, failed = EXCLUDED.failed, probes = EXCLUDED.probes,
+          checked_at = EXCLUDED.checked_at`
+    },
+
+    async leadCheck(host, kit, image) {
+      const [raw] = await tx`
+        SELECT ok, failed FROM factory.lead_checks WHERE host = ${host} AND kit = ${kit} AND image = ${image}`
+      return raw ? LeadCheckRow.parse(raw) : null
     },
 
     async hostStartFaults() {

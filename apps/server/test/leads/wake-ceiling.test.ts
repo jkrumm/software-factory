@@ -27,6 +27,21 @@ beforeEach(async () => {
     project: { state: 'text', sha: 'sha-app', value: { apiVersion: 'factory/v2', name: 'app', leads: 4, lanes: {} } },
   })
   value(await syncProjects(world.deps, { fetch: false }))
+  // a host takes a new lead only on a green check of the kit and image its reading names
+  value(
+    await world.deps.uow.run(async ({ capacity }) => ({
+      ok: true as const,
+      value: await capacity.recordLeadCheck({
+        host: 'vps',
+        kit: 'kit',
+        image: 'image',
+        ok: true,
+        failed: null,
+        probes: [],
+        checkedAt: world.clock.now(),
+      }),
+    })),
+  )
 })
 
 /** The world with one lead host of `atMost` leads, its reading taken at the clock's time. */
@@ -43,6 +58,8 @@ const withHost = (atMost: number): CapacityDeps => {
         answer: {
           reading: {
             at: world.clock.now(),
+            leadKit: 'kit',
+            leadImage: 'image',
             cores: 8,
             load1: 1,
             ramMib: 32 * 1024,

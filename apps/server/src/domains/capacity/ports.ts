@@ -47,6 +47,17 @@ export interface Assignment {
  * The capacity tables, inside one transaction. A database failure throws and aborts the transaction; the unit of work
  * turns it into a `PortError`.
  */
+export interface LeadCheck {
+  host: string
+  kit: string
+  image: string
+  ok: boolean
+  /** the first red probe in one line */
+  failed: string | null
+  probes: readonly { name: string; ok: boolean; said: string }[]
+  checkedAt: Date
+}
+
 export interface CapacityStore {
   /** serializes everything that assigns a claim or an account, to the end of the transaction */
   lock(): Promise<void>
@@ -188,6 +199,11 @@ export interface CapacityStore {
   recordPlacement(placement: PlacementRow): Promise<void>
   /** the runs each step host ended before the step started, since it last started one, oldest first */
   hostStartFaults(): Promise<HostStartFault[]>
+  /** what the newest `check-room` of a host and kit found; the row of an earlier one of that kit is replaced */
+  recordLeadCheck(check: LeadCheck): Promise<void>
+  /** the stored check of exactly this kit and image on the host; null: never checked */
+  leadCheck(host: string, kit: string, image: string): Promise<{ ok: boolean; failed: string | null } | null>
+
   recordHostStartFault(fault: HostStartFault): Promise<void>
   /** a run's command started on the host at `at`: the faults up to then are over */
   clearHostStartFaults(host: string, at: Date): Promise<void>

@@ -325,6 +325,10 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
       leadHosts: await Promise.all(
         answers.map(async ({ answer, ...host }) => ({
           ...host,
+          check:
+            answer?.reading.leadKit && answer.reading.leadImage
+              ? await capacity.leadCheck(host.name, answer.reading.leadKit, answer.reading.leadImage)
+              : null,
           reading: answer?.reading ?? null,
           offer: answer?.offer,
           pressure: pressureThreshold(await capacity.pressureBaseline(now, host.name)),

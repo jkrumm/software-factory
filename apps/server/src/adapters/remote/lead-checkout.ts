@@ -485,6 +485,21 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     await git(checkout.repo, ['update-ref', '-d', at.stepFetched])
   }
 
+  /**
+   * Everything of the attempt on both sides goes, work or not: for a checkout made to check a host, never a lead's.
+   */
+  async function discard(checkout: LeadCheckout): Promise<void> {
+    const { repo, host, branch } = checkout
+    const at = names(checkout)
+    const folders = [at.work, at.out, LEAD_HOST_PATHS.spool(at.key), LEAD_HOST_PATHS.sock(at.key)]
+    await onHost(host, [`rm -rf ${folders.map(shq).join(' ')}`])
+    await dropStepTwin(checkout)
+    if (existsSync(at.twin)) await must(repo, ['worktree', 'remove', '--force', at.twin], TREE_TIMEOUT_MS)
+    await must(repo, ['worktree', 'prune'])
+    if (await rev(repo, `refs/heads/${branch}`)) await must(repo, ['branch', '-q', '-D', branch])
+    for (const ref of [at.cut, at.fetched, at.taken, at.save]) await must(repo, ['update-ref', '-d', ref])
+  }
+
   async function remove(checkout: LeadCheckout): Promise<LeadCheckoutRemoval> {
     const { repo, host, branch } = checkout
     const at = names(checkout)
@@ -665,6 +680,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       }
     },
     open: (checkout) => guarded(checkout, () => open(checkout)),
+    discard: (checkout) => guarded(checkout, () => discard(checkout)),
     fetchBranch: (checkout) => guarded(checkout, () => fetchBranch(checkout)),
     twinThere: (checkout) => guarded(checkout, () => twinThere(checkout)),
     twin: (checkout) => guarded(checkout, () => twin(checkout)),
