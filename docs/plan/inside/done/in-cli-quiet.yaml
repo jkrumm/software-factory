@@ -1,7 +1,9 @@
 title: "A call that asks for JSON and succeeds answers only JSON"
 repo: software-factory
-seat: {role: 'strong', why: "the output rule every later command row builds on"}
+seat: { role: 'strong', why: "the output rule every later command row builds on" }
 prio: 9
+issue: 13115
+outcome: done
 facts:
   why: |-
     Agents run commands in a shell that merges both output streams. A read that waited out a deploy writes "server restarting (deploy), waiting" to stderr and then its JSON to stdout, so the merged answer does not parse. The parser then stops at 'Unexpected identifier "server"', and every notice of a corrected flag does the same.
