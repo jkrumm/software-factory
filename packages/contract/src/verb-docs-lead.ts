@@ -110,7 +110,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'thread probe': {
     task: 'steer',
-    line: 'say one fixed text in a probe chat',
+    line: 'say one fixed text in a probe chat; no --product: a talk',
     example: 'factory thread probe --id try-1 --product argo --case 1',
   },
   'thread probe-stop': {

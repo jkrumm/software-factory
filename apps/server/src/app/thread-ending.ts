@@ -53,8 +53,9 @@ export async function endingStep(
 ): Promise<boolean> {
   await store.lock(thread)
   const chat = await store.thread(thread)
-  // a talk is never asked to close
-  if (chat?.endedAt !== null || isTalk(chat)) return false
+  if (chat?.endedAt !== null) return false
+  // a talk is never asked to close; a probe's is, so one a broken run left open does not stay
+  if (isTalk(chat) && !(await store.probe(thread))) return false
   // a chat nobody has written in waits for him: asking it to close would start its agent
   if (!(await store.spoken(thread))) return false
   const { facts, ask } = await store.endingFacts(thread)
