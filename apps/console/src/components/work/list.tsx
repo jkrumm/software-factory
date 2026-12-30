@@ -7,7 +7,7 @@ import { Section, usePhone } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { useDataTable, useTableViews } from 'basalt-ui/table'
 import { Meter } from 'basalt-ui/ui/meter'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { WorkChain } from '@/components/chain/view'
 import { Skeleton } from '@/components/kit/skeleton'
 import { useHours } from '@/components/overview/hours'
@@ -18,6 +18,7 @@ import { viewTabs } from '@/components/views'
 import { SIGNS } from '@/components/work/marks'
 import type { ChainFilters } from '@/lib/chain'
 import { useRoomSize } from '@/lib/pane'
+import { useWidth } from '@/lib/width'
 import { useScreenReading } from '@/lib/screen-reading'
 import { AT_WORK_STATIONS, NOW_WORDS, STATE_LABELS } from '@software-factory/contract'
 import { drawerLink, pageLink } from '@/components/yours/link'
@@ -40,6 +41,9 @@ import { workRows } from '@/lib/work'
 import { type PartRead, useWhy, useWorkList } from '@/queries/now'
 import { useProductOf } from '@/queries/products'
 import { useChain, useFlow } from '@/queries/work'
+
+/** The list's width from which a row holds its agent beside its title. */
+const SEAT_FROM_PX = 900
 
 /** A link in running text, 44 px for a thumb. */
 const TEXT_LINK =
@@ -263,6 +267,9 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
   const [state] = useControl(workListControls.field.table)
   const size = useRoomSize()
   const rowFor = useRowOf()
+  const [listBox, setListBox] = useState<HTMLDivElement | null>(null)
+  // who is at it leaves the rows of a narrower list, as drawn at 1280: the titles need the room, the panel has it
+  const seats = useWidth(listBox) >= SEAT_FROM_PX
   useNow(30_000)
   const peeked = usePeekedIssue()
   const open = peeked ? `issue_${peeked}` : null
@@ -291,7 +298,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         key: station,
         label: STATION_LABELS[station],
         fold: folded ? 'closed' : 'open',
-        items: items.map((item) => rowFor(item, false)),
+        items: items.map((item) => rowFor(seats ? item : { ...item, seat: '' }, false)),
       },
     ]
   })
@@ -335,7 +342,9 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
             ) : null}
             <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>
               <Part name="work" read={read.agents} hidden={!listShown} {...(wide ? { className: 'col-span-2' } : {})}>
-                {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
+                <div ref={setListBox}>
+                  {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
+                </div>
                 {/* by station, not by head: one that asks him still can start */}
                 {!filtered && !rows.some((item) => item.station === 'can_start') && counts !== null ? (
                   <p className="text-sm text-muted-foreground">Nothing can start now.</p>

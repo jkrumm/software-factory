@@ -153,6 +153,21 @@ test('a change that asks him stands once: a press opens the change, a right clic
   await expect(kept).toHaveCount(1)
 })
 
+test('a row holds its agent only where the list is wide enough for its title too', async ({ page }) => {
+  await page.route('**/v1/at-work', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { agents: { seat: unknown }[] }
+    const [first] = body.agents
+    if (first) first.seat = { tier: 'sonnet', effort: 'medium' }
+    await route.fulfill({ response, json: body })
+  })
+  await open(page, '/work', queueFixture())
+  const seat = page.locator('main').getByText('Sonnet, medium')
+  await expect(seat).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(seat).toHaveCount(0)
+})
+
 test('Build it next moves the row at once, and Undo takes it back', async ({ page, apiUrl }) => {
   const { issues } = await api<{ issues: { id: number; state: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
   const real = issues.find((issue) => issue.state === 'queued')
