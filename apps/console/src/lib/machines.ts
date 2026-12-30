@@ -79,6 +79,8 @@ export interface WorkRow {
   key: string
   label: string
   detail: string
+  /** the line wraps on a phone, where leads, steps and red runs do not fit beside the state */
+  detailLines: 2
   status: { tone: 'good' | 'warn' | 'neutral'; label: string }
   value: string
 }
@@ -121,6 +123,7 @@ export function workRows(
       key: machine.name,
       label: word(machine.name),
       detail: [leadWords(machine.leadSeats), gone ? seen : steps, failed].filter((part) => part !== null).join(' · '),
+      detailLines: 2,
       status: statusOf(machine),
       value: own === undefined ? '–' : `${hoursWords(own.cpuHours)} CPU`,
     }

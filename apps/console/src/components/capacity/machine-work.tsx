@@ -18,7 +18,7 @@ const NO_STEP = 'No step ran in this window. Choose a longer window above.'
 /** Who does the work: one row a machine with its state, steps now, and over the window its CPU hours and red runs. */
 export function WhoWorks({ machines, use, now }: { machines: UseQueryResult<MachinesModel>; use: Use; now: Date }) {
   const items = machines.data ? workRows(machines.data, use.data, (at) => ageWords(now.getTime() - Date.parse(at))) : []
-  // a row's second line never wraps, so a reason stands under the card, whole
+  // a row's second line is short, so a reason stands under the card, whole
   // the MacBook's Away and Off say why themselves
   const reasons = resourceReasons(
     (machines.data?.machines ?? []).filter((m) => m.presence === null || m.state === 'constrained'),
