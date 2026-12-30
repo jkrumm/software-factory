@@ -1,6 +1,8 @@
 title: "A note reaches a working lead within a minute"
 repo: software-factory
 prio: 9
+issue: 13119
+outcome: done
 facts:
   why: |-
     A note to a lead at work is held until its turn ends or five minutes passed. The tries wait longer each time, so it arrives after 480 seconds. By then the lead has often done what the note was meant to stop. Claude Code takes text typed into a running turn at once and reads it at the next step.
