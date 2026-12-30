@@ -14,7 +14,7 @@ import { leadRefs } from './app/lead-refs.ts'
 import { sshLeadCheckouts } from './adapters/remote/lead-checkout.ts'
 import { hcRequestTerminals } from './adapters/hc/request-terminals.ts'
 import { leadRequestFiles } from './adapters/leads/request-files.ts'
-import { leadRequests } from './app/lead-requests.ts'
+import { type LeadRequestDeps, leadRequests } from './app/lead-requests.ts'
 import { basaltUiSkill } from './adapters/basalt/ui.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
@@ -46,7 +46,6 @@ import { archiveTidyMemory, worktreeSweepMemory } from './app/leads-sweep.ts'
 import { leadPorts, leadTick } from './app/leads-tick.ts'
 import { handOverLanding } from './app/landing-handover.ts'
 import { blockIssue, closeIssue, deferIssue } from './app/leads-verbs.ts'
-import type { LeadSteps } from './domains/leads/ports.ts'
 import type { EffectPorts } from './domains/work/ports.ts'
 import { typePacer } from './app/type-pace.ts'
 import { defaultLiveDir } from '@software-factory/contract/spool'
@@ -197,7 +196,7 @@ export function composeLeads(input: {
   /** the project's check tiers (`project.yaml` `checks:`), read from the stored project */
   checks: LeadDeps['checks']
   /** the project's declared `steps:`, read from the stored project */
-  steps: LeadSteps['declared']
+  steps: NonNullable<LeadRequestDeps['steps']>['declared']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
   startWatch: EffectPorts['start_watch']
   /** `FACTORY_GITHUB_TOKEN` and API base: with no token a merged pull request is not asked about */
