@@ -1,6 +1,8 @@
 title: "A plan check says when no step measures the outcome"
 repo: software-factory
-after: [in-plan-800]
+after: [ in-plan-800 ]
+issue: 13245
+outcome: done
 facts:
   why: |-
     Of 89 finished plans with an outcome, 9 have a step that measures it. The others end without anyone knowing whether the outcome came.
