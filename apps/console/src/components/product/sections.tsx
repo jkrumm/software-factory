@@ -27,6 +27,7 @@ import {
   productChats,
   productDocuments,
 } from '@/lib/product'
+import { movingFirst } from '@/lib/product-plans'
 import { listOf } from '@/lib/shipped'
 import { planEnd, planFigures } from '@/lib/talk'
 import { useLibrary } from '@/queries/library'
@@ -161,7 +162,8 @@ export function OpenPlans({ product }: { product: ProductModel }) {
         <EmptyState tier="line" cause="No plan is open." />
       </Section>
     )
-  const shown = every ? plans : plans.slice(0, PLANS_SHOWN)
+  const ordered = movingFirst(plans, roadmap.data?.entries)
+  const shown = every ? ordered : ordered.slice(0, PLANS_SHOWN)
   // the key counts every open plan's steps, not only the rows shown
   const steps = plans.flatMap((plan) => planFigures(roadmap.data, plan.plan).steps ?? [])
   // the built lengths of every open plan share one scale

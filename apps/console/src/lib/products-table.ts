@@ -10,6 +10,7 @@ import {
   type ProjectQueue,
   stoppedOf,
 } from '@software-factory/contract'
+import { movingFirst } from './product-plans.ts'
 import { hoursWords } from './runway.ts'
 
 export const HOURS = 24
@@ -82,7 +83,7 @@ function lastsWords(head: ProductHead, queues: ReadonlyMap<string, ProjectQueue>
 /** The first open plan in the order the product's page draws them; else the first one for later. */
 function planOf(head: ProductHead, roadmap: PlanRoadmapModel | undefined): NextPlan | null {
   const open = roadmap?.entries.filter((entry) => entry.product === head.name && entry.phase !== 'done') ?? []
-  const [first] = open
+  const [first] = movingFirst(open, open)
   if (first) {
     const { plan, name, built, buildTotal, now, end } = first
     return { plan, name, built, total: buildTotal, end: { now, end }, more: open.length - 1 }
