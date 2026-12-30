@@ -137,6 +137,8 @@ const STANDING = 'factory-standing'
 const PUSHED_OVER = 'factory-pushed-over'
 /** How many lands one run may prove together (NL89), the holder of the window among them. */
 const MAX_BATCH = 4
+/** How often a rejected push of plan files is made again. */
+const PLAN_PUSH_RETRIES = 3
 /** How often the holder of the window looks at its batch (`FACTORY_DEPLOY_LOCK_POLL_MS`, the line's own pace). */
 const DEFAULT_BATCH_POLL_MS = 2_000
 /** The longest the holder of the window waits for the lands behind it to stack before it runs alone (`FACTORY_LAND_GATHER_MS`). */
@@ -1208,6 +1210,10 @@ class Lander {
   private readonly proveAfterMs: number
   /** the tree the step hosts proved while a job of its CI waited for a runner */
   private stepProven: string | null = null
+  /** the head this land itself read green (CI, or a push repo's window) and what it sat on, for `keptGreen` */
+  private green: StandingHead | undefined
+  /** the default branch's sha the window's last rebase stood on */
+  private windowBase = ''
   private readonly rebasePollMs: number
   /** the default branch's sha the branch was last rebased onto, and when the wait last looked */
   private seen = ''
@@ -1391,6 +1397,7 @@ class Lander {
         `line: on the green run ${green.run} of ${short(green.head)}: ${short(head)} is that change on ${this.origin} with no edit, so it is not pushed now and the window proves it`,
       )
       this.proven = green.head
+      await this.noteGreen(green.head)
       await this.refreshPullRequestText(found, head)
       // the repo's guard reads CI on the exact head, which has none: of its rules only the red default branch is read early
       if (!(await this.heldForFix())) await this.defaultBranchNotRed()
@@ -1412,6 +1419,7 @@ class Lander {
     const stopped = await this.ci(pr, head)
     if (stopped !== null) return stopped
     this.proven = head
+    await this.noteGreen(head)
     await this.guardBeforeWindow()
     return (await this.awaitApproval(pr)) ?? pr
   }
@@ -1783,6 +1791,31 @@ class Lander {
     const moved = await this.planMove(before.under, base)
     if (!moved) return undefined
     return (await this.planMove(before.tree, tree)) === moved ? before.tree : undefined
+  }
+
+  private async noteGreen(head: string): Promise<void> {
+    const tree = await this.treeOf(head)
+    const base = await this.sh.read(['git', 'merge-base', this.origin, head])
+    const under = base ? await this.treeOf(base) : null
+    if (tree && under) this.green = { base: this.repo.base, head, tree, under }
+  }
+
+  /** Whether only the plan folder moved since this land's own green read, so that read stands for `tree`. */
+  private async keptGreen(tree: string, under: string | undefined): Promise<boolean> {
+    if (!this.green || !(await this.carriedProof(this.green, tree, under))) return false
+    return this.joins()
+  }
+
+  /** Whether the default branch is past HEAD by plan folder files alone, since the window's rebase onto `windowBase`. */
+  private async onlyPlansMoved(): Promise<boolean> {
+    const [from, to] = await Promise.all([this.treeOf(this.windowBase), this.treeOf(this.origin)])
+    return from !== null && to !== null && (await this.planMove(from, to)) !== undefined
+  }
+
+  /** Whether the default branch, fetched now, is no longer in HEAD. */
+  private async baseMoved(): Promise<boolean> {
+    await this.fetch('push')
+    return !(await this.isAncestor(this.origin, 'HEAD'))
   }
 
   /** Why the proof on top of the land ahead is worth nothing any more; undefined while it holds. */
@@ -2977,7 +3010,7 @@ class Lander {
     const pushed = (await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${target}`]))?.split(/\s/)[0]
     // unreadable says nothing: the push of the sha itself succeeded
     if (pushed === undefined) this.out(`push: origin ${target} cannot be read back`)
-    else if (pushed !== head)
+    else if (pushed !== head && !(await this.builtOn(pushed, head)))
       throw new Refused(
         'push',
         `origin ${target} is ${pushed ? short(pushed) : 'gone'} after the push of ${short(head)}: something else moved it`,
@@ -2985,6 +3018,19 @@ class Lander {
       )
     await this.headUnmoved(head, 'during the push')
     return true
+  }
+
+  /**
+   * Whether origin's default branch holds the pushed head and more that may be there: a push of plan files takes no window,
+   * so any land can follow it at once; on top of the window's own push only a push of plan files can.
+   */
+  private async builtOn(remote: string, head: string): Promise<boolean> {
+    if (this.repo.mode !== 'push' || !remote) return false
+    await this.fetch('push')
+    if (!(await this.isAncestor(head, this.origin))) return false
+    if (this.repo.planFiles) return true
+    const [from, to] = await Promise.all([this.treeOf(head), this.treeOf(this.origin)])
+    return from !== null && to !== null && (await this.planMove(from, to)) !== undefined
   }
 
   /** Refuses a HEAD that is no longer the head the checks passed on: a hook or a check committed onto the branch. */
@@ -3378,6 +3424,8 @@ class Lander {
           ...(this.options.allowRed ? { MERGE_GUARD_ARGS: '--allow-red' } : {}),
         },
       })
+      // a push of plan files takes no window, so the default branch can move while the rule runs
+      if (ran.code !== 0 && !beforeWindow) await this.movedUnderWindow()
       if (ran.code !== 0)
         throw await ghRefused(
           this.sh,
@@ -4018,17 +4066,50 @@ class Lander {
   }
 
   /**
+   * A range of plan folder files alone takes no merge window: the plan, public-scan and format checks, then the push of the
+   * checked head, one such push of a repo at a time (the `plans` lock). Another push that wins gets this one rejected:
+   * it rebases, checks and pushes again.
+   */
+  async pushPlans(): Promise<number> {
+    this.out(`lock: holding the plan push lock of ${this.repo.project}: no merge window`)
+    for (let retries = 0; ; retries++) {
+      const { base, head } = await this.rebase('line')
+      if (base === head) {
+        this.out(`nothing to land: HEAD is ${this.origin}`)
+        return 0
+      }
+      await this.review(base)
+      await this.planChecks(head, 'line')
+      try {
+        await this.push(head)
+      } catch (error) {
+        if (!(error instanceof Refused) || error.step !== 'push' || retries >= PLAN_PUSH_RETRIES) throw error
+        if (!(await this.baseMoved())) throw error
+        this.out(`push: ${this.origin} moved: rebasing and pushing again`)
+        continue
+      }
+      rmSync(await this.owedPath(CHECK_OWED), { force: true })
+      this.dropPartial()
+      this.landed(head)
+      await this.report(base, head)
+      return 0
+    }
+  }
+
+  /**
    * The window, once more when the default branch moved past the head while it was held: the rebase onto it and the
    * merge-disjoint check run again (a disjoint move merges on the green run, a shared one waits for CI). A second move in
-   * the same window refuses, so a window is never held without end.
+   * the same window refuses, so a window is never held without end. A move of plan folder files alone is not counted:
+   * their push takes no window, and this land's proof stands through it (`keptGreen`).
    */
   async land(pr: PullRequest | null, line?: Line): Promise<number> {
-    for (let move = 0; ; move++) {
+    for (let moves = 0; ;) {
       try {
         return await this.landOnce(pr, line)
       } catch (error) {
         if (!(error instanceof MovedUnderWindow)) throw error
-        if (move > 0) throw new Refused('guard', `${this.origin} moved under the window`, 'factory land again')
+        if (!(await this.onlyPlansMoved()) && moves++ > 0)
+          throw new Refused('guard', `${this.origin} moved under the window`, 'factory land again')
         this.out(`guard: ${this.origin} moved under the window: the window rebases onto it`)
       }
     }
@@ -4045,6 +4126,7 @@ class Lander {
     this.line = line
     const standing = await this.takeStanding()
     const { base, head } = await this.rebase('window')
+    this.windowBase = base
     if (base === head) {
       if (this.repo.mode === 'push') {
         this.out(`nothing to land: HEAD is ${this.origin}`)
@@ -4082,20 +4164,28 @@ class Lander {
     const taken = standing?.run
     if (taken && taken.green === undefined)
       await this.gatheringNext(line, proofTree, () => this.ownRun(taken, standing, head, proofTree))
-    const proven = line !== undefined && proofTree !== null && (await this.batchProof(line, proofTree, head))
+    const kept = tree !== null && (await this.keptGreen(tree, under))
+    // a batch declared with this land in it is waited for as ever; else its own green read needs nobody behind it
+    const proven =
+      line !== undefined &&
+      proofTree !== null &&
+      (!kept || this.batchOf(line, proofTree) !== undefined) &&
+      (await this.batchProof(line, proofTree, head))
     const signalled = this.stopped()
     if (signalled !== null) return signalled
     // unproven, the run here is of the tree this head has, which the lands behind stand on
     if (carried && !proven && this.repo.mode === 'push') publish()
-    if (this.repo.mode === 'push' && !this.repo.planOnly) await this.gathering(line, tree, () => this.gatePush(proven))
-    else if (this.options.noCi && this.proven !== head) await this.check('--no-ci', 'window')
-    const pushedHere = await this.push(head)
+    if (this.repo.mode === 'push' && !this.repo.planOnly) {
+      await this.gathering(line, tree, () => this.gatePush(proven || kept))
+      await this.noteGreen(head)
+    } else if (this.options.noCi && this.proven !== head) await this.check('--no-ci', 'window')
+    const pushedHere = await this.pushInWindow(head)
     // origin holds the lead's own range again
     if (this.repo.mode === 'pr') rmSync(await this.owedPath(PUSHED_OVER), { force: true })
     // a plan-only range runs no check: pushed, it owes none
     if (this.repo.mode === 'push') rmSync(await this.owedPath(CHECK_OWED), { force: true })
     if (this.repo.mode === 'push' || !pr) {
-      if (proven) this.mergedWithout = this.proofWord
+      if (proven || kept) this.mergedWithout = this.proofWord
       this.dropPartial()
       this.landed(head)
       await this.report(base, head)
@@ -4112,10 +4202,17 @@ class Lander {
       await this.guard(false, this.stepProven ?? undefined)
       without = 'step-hosts'
     } else if (!this.options.noCi && (await this.disjoint(pr, head))) without = 'skipped-disjoint'
+    else if (kept && (await this.shows(pr, head))) {
+      this.out(`ci: proven-tree: only plan files moved ${this.origin}: the green read before stands for ${short(head)}`)
+      if (this.repo.guardTakesTree) await this.guard(false, tree ?? undefined)
+      else await this.guardHere()
+      without = 'proven-tree'
+    }
     if (!this.options.noCi && !without) {
       if (carried) publish()
       const stopped = await this.gathering(line, tree, () => this.ci(pr, head, this.proven === head))
       if (stopped !== null) return stopped
+      await this.noteGreen(head)
       if (await this.provenOnHosts(head)) {
         await this.guard(false, this.stepProven ?? undefined)
         without = 'step-hosts'
@@ -4139,6 +4236,17 @@ class Lander {
     this.landed(head)
     await this.report(base, head)
     return 0
+  }
+
+  /** The window's push; a push repo's rejected by a plan push that took no window goes round again. */
+  private async pushInWindow(head: string): Promise<boolean> {
+    try {
+      return await this.push(head)
+    } catch (error) {
+      if (!(error instanceof Refused) || error.step !== 'push' || this.repo.mode !== 'push') throw error
+      if (!(await this.baseMoved()) || !(await this.onlyPlansMoved())) throw error
+      throw new MovedUnderWindow()
+    }
   }
 
   /** Runs `body`, the wait for the run this land began as the top; the next batch is declared meanwhile. */
@@ -4218,7 +4326,8 @@ async function refusing(io: Io, body: () => Promise<number>, noted?: (error: Ref
  * commits. A branch whose pull request is merged prints that landing and exits 0 only when HEAD has nothing it did not
  * land; with such commits it opens the next pull request (`--pr` naming the merged one is refused). A repo that ships by
  * push: rebase and review before the lock, then lock, rebase, review, push to the default
- * branch. Every refusal names its step and the next command and exits 1 with nothing merged; 75 is a window not free in time. Every step is safe to repeat, so a
+ * branch. A range of plan folder files alone takes no merge window but a lock of its own, from its rebase to its push
+ * (`pushPlans`). Every refusal names its step and the next command and exits 1 with nothing merged; 75 is a window not free in time. Every step is safe to repeat, so a
  * second run resumes. It does not deploy and does not ship.
  */
 export async function landVerb(words: readonly string[], io: Io): Promise<number> {
@@ -4367,6 +4476,11 @@ async function land(options: Options, io: Io): Promise<number> {
       await lander.review(rebased.base)
       await lander.planChecks(rebased.head, 'line')
     }
+    if (repo.planFiles && !options.noCi)
+      return await withLock({ project: repo.project, kind: 'plans' }, io, (held) => {
+        sh.held = held
+        return refusing(io, () => lander.pushPlans())
+      })
     if (await lander.handOver()) return 1
     const first = await lander.fixesRedBase()
     try {

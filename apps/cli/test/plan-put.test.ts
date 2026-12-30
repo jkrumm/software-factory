@@ -197,7 +197,7 @@ exit 0
 `,
     )
     const added = await put('demo-one').done
-    expect(added.err).toContain('land: push: refused')
+    expect(added.err).toContain('land: push: origin/master moved: rebasing and pushing again')
     expect(added.code).toBe(0)
     expect(await onOriginNow('docs/plan/demo/demo-one.yaml')).toContain('title: One')
     expect(await onOriginNow('raced.txt')).toBe('x')
