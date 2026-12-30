@@ -4,6 +4,7 @@ import { Section } from 'basalt-ui/page'
 import { Meter } from 'basalt-ui/ui/meter'
 import { Stations } from '@/components/change/parts'
 import { Fold } from '@/components/kit/fold'
+import { Said } from '@/components/kit/said'
 import { ShipPictures } from '@/components/ship-picture'
 import { type ChangeEntry, STATIONS } from '@/lib/change-entry'
 import { filedFacts, moreSaid, shippedOf, type Wait, waitDrawn } from '@/lib/change-page'
@@ -60,6 +61,13 @@ const FiledLines = ({ lines }: { lines: string[] }) => (
   </ul>
 )
 
+/** The order as filed, cut at three lines like his own words. */
+const Order = ({ lines }: { lines: string[] }) => (
+  <div className="flex min-w-0 flex-col text-sm">
+    <Said words={lines.join('\n')} />
+  </div>
+)
+
 /** The folds of a change beside how it was built: what it was to meet, what happened and the order as filed. */
 export function ChangeFolds({ issue, now, tab }: { issue: Issue; now: number; tab: TabKey | undefined }) {
   const queued = issue.state === 'queued' || issue.state === 'settling'
@@ -95,7 +103,7 @@ export function ChangeFolds({ issue, now, tab }: { issue: Issue; now: number; ta
       </Fold>
       {!queued && order.length > 0 ? (
         <Fold title="The whole order" summary="as it was filed">
-          <FiledLines lines={order} />
+          <Order lines={order} />
         </Fold>
       ) : null}
     </>
@@ -165,7 +173,7 @@ export function ChangeMain({
       {wait ? <Clock wait={wait} /> : null}
       {queued && order.length > 0 ? (
         <Section divided title="The whole order">
-          <FiledLines lines={order} />
+          <Order lines={order} />
         </Section>
       ) : null}
       {queued && acceptance.length > 0 ? (

@@ -1,18 +1,19 @@
 import { expect, test } from 'bun:test'
 import type { ShipSplitModel } from '@software-factory/contract'
-import { actCommand, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
+import { actSentence, insightCard, quotaNote, shareWords, wentOf } from '../src/lib/impact.ts'
 
 test('a share of few changes is the two counts', () => {
   expect(shareWords(2, 29)).toBe('2 of 29')
   expect(shareWords(2, 40)).toBe('5 %')
 })
 
-test('an act is a command whose words stay one shell argument', () => {
-  const card = { id: 7, product: 'App', act: "Read the owner's page" }
-  expect(actCommand(card, [{ product: 'app', name: 'App' }] as never)).toBe(
-    "factory thread new --product app --id insight-7 --text 'Read the owner'\\''s page'",
-  )
-  expect(actCommand(card, undefined)).toBe("factory thread new --id insight-7 --text 'App: Read the owner'\\''s page'")
+test('an act goes to the chat of its product, and names the product where it has no chats', () => {
+  const card = { product: 'App', act: "Read the owner's page" }
+  expect(actSentence(card, [{ product: 'app', name: 'App' }] as never)).toEqual({
+    product: 'app',
+    text: "Read the owner's page",
+  })
+  expect(actSentence(card, undefined)).toEqual({ product: null, text: "App: Read the owner's page" })
 })
 
 test('quota shares say when they are old or not read, and nothing while current or on their way', () => {

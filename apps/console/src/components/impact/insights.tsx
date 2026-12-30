@@ -1,13 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import type { ThreadsView } from '@software-factory/contract'
-import { notify } from 'basalt-ui'
 import { DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
 import { Pairs } from '@/components/fast/twice'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
-import { CopyIcon, EyeSlashIcon } from '@phosphor-icons/react'
+import { ChatCircleIcon, EyeSlashIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
-import { actCommand, type InsightCard, INSIGHTS_SHOWN } from '@/lib/impact'
+import { useActs } from '@/components/acts/context'
+import { actSentence, type InsightCard, INSIGHTS_SHOWN } from '@/lib/impact'
 import { listOf } from '@/lib/shipped'
 
 /** Whether the changes behind an insight are a list of shipped changes of its product. */
@@ -68,11 +68,12 @@ function Card({
   busy: boolean
   dismiss: (id: number) => void
 }) {
-  const copy = (act: string) =>
-    navigator.clipboard.writeText(actCommand({ id: card.id, product: card.product, act }, products)).then(
-      () => notify('success', { message: 'Command copied. Run it to say it in a chat.' }),
-      () => notify('error', { title: 'Not copied', message: 'The browser did not let the clipboard be written.' }),
-    )
+  const { run } = useActs()
+  const ask = (act: string) => {
+    const { product, text } = actSentence({ product: card.product, act }, products)
+    const does = { kind: 'box', thread: null, product, text } as const
+    run({ id: 'ask', label: 'Ask about it', does }, { kind: 'product', slug: product ?? card.product })
+  }
   return (
     <DividedItem>
       <div data-testid="insight" className="grid min-w-0 gap-2">
@@ -81,14 +82,12 @@ function Card({
           {card.figure === null ? null : <span className="font-semibold">{card.figure} </span>}
           <span className="text-sm text-muted-foreground">{card.window}</span>
         </p>
-        {/* an act naming a plan is longer than a button can hold: the sentence wraps, the button copies it */}
-        {card.act === null || old ? null : <p className="text-sm wrap-anywhere">{card.act}</p>}
         <Collapsible>
           <div className="flex flex-wrap items-center gap-1">
             {card.act === null || old ? null : (
-              <Button size="sm" data-act="insight" onClick={() => void copy(card.act ?? '')}>
-                <CopyIcon aria-hidden />
-                Copy command
+              <Button size="sm" data-act="insight" onClick={() => ask(card.act ?? '')}>
+                <ChatCircleIcon aria-hidden />
+                Ask about it
               </Button>
             )}
             <CollapsibleTrigger>Why</CollapsibleTrigger>

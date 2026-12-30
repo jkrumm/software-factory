@@ -91,7 +91,7 @@ describe('the one list of Work', () => {
     expect(readsOf([ok, ok], true).state).toBe('failed')
   })
 
-  test('lists a change that asks him once, under Asks you', () => {
+  test('lists a change that asks him once, in its station', () => {
     const [agent] = work.agents
     if (!agent) throw new Error('the fixture has no agent')
     const matter = { id: 'need_1', about: [agent.issue], act: 'Say yes', product: null, place: '', minutes: null }
@@ -99,7 +99,7 @@ describe('the one list of Work', () => {
     const rows = workItems({ work: calm, queue, matters: [matter as never] }, NOW)
     const number = Number(agent.issue.replace('issue_', ''))
     const [row, ...more] = rows.filter((one) => one.number === number)
-    // it stands under Asks you and still answers the filter of its station
+    // it keeps its station and answers the filter of Asks you too
     expect([row?.asks, row?.heads, more.length]).toEqual([true, [agent.station, 'asks'], 0])
   })
 
@@ -147,10 +147,9 @@ describe('the one list of Work', () => {
     expect(rows.some((row) => row.id === 'matter_need_1')).toBe(false)
   })
 
-  test('opens the matter, not a change, from a matter about a change that is not listed', () => {
+  test('leaves a matter about no listed change to Yours', () => {
     const matter = { id: 'need_1', about: ['issue_999'], act: 'Say yes', product: null, place: '', minutes: null }
-    const rows = workItems({ work, queue, matters: [matter as never] }, NOW)
-    expect(rows.find((row) => row.id === 'matter_need_1')?.number).toBeNull()
+    expect(workItems({ work, queue, matters: [matter as never] }, NOW)).toEqual(items)
   })
 
   test('keeps the filters of the lists that are gone', () => {

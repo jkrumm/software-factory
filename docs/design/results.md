@@ -12,6 +12,8 @@ Plan row `cl-results`; drawing: scene "results" of the clear direction (`clear.m
   stacked bar a day; "Look at" (`look.md`); the rows by day (30, then "Show more"), with "seen by" only where it says more than the filter; beside
   them what is worth an act, what came of his decisions, where it came from, and behind one tap each where the work went
   and what the helpers moved.
+- **Acts:** "Ask about it" on an insight opens a chat box holding its sentence; a row says nothing of the live check,
+  the head counts it.
 - **Filters:** Product, Seen by and the window in the tool row, a search over titles; all in the address. A product, a stretch
   or a search lists every change and leaves the side column and "Look at" away.
 - **Data:** `GET /v1/shipped` (`seenBy=person`, `q`, `order=newest`, `outcome=dropped`), look-at, insights, decision-results,

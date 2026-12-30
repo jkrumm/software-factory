@@ -331,7 +331,7 @@ Each screen answers one question. The question is the design's, and no screen pr
 - **Change** (`/issues/<n>`; plan `docs/design/issue.md`): what it brings first, how it was made folded. The path, the name as the
   answer, one line with its mark and words, and at the right the first act that works ("Open the real page", "Ask about it").
   Main column: an open question as its card, what there is now or why, the picture of a ship large; while queued the wait as
-  one bar to its start, then the whole order and Done when. Side: What you said (cut at three lines, "Show all"), Why, Decided for you (the choice alone; "Do
+  one bar to its start, then the whole order and Done when. Side: What you said (cut at three lines, "All of it"; the whole order the same), Why, Decided for you (the choice alone; "Do
   it differently" says the way back), Left over ("Build it"; what is open, under it why, two lines), its plan or chain
   neighbours, About it. Folds: How it was built (`docs/design/issue-way.md`, its minutes in the fold's line; closed once
   shipped, and inside it what its ended agent said and touched and how it worked), Checked (each ship with picture, review,

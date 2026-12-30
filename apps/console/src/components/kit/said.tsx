@@ -21,7 +21,7 @@ export function Said({ words }: { words: string }) {
       {cut || open ? (
         <Button variant="ghost" size="sm" className="self-start" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <CaretUpIcon aria-hidden="true" /> : <CaretDownIcon aria-hidden="true" />}
-          {open ? 'Less' : 'Show all'}
+          {open ? 'Less' : 'All of it'}
         </Button>
       ) : null}
     </>

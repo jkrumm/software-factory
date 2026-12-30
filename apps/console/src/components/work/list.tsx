@@ -2,13 +2,12 @@ import { Loading } from '@/components/loading'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { RowList, type RowListItem, type RowListGroup } from 'basalt-ui/cards'
-import { Lines } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
-import { EmptyState, Section, usePhone } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { useDataTable, useTableViews } from 'basalt-ui/table'
 import { Meter } from 'basalt-ui/ui/meter'
-import { type ReactNode, useState } from 'react'
+import type { ReactNode } from 'react'
 import { WorkChain } from '@/components/chain/view'
 import { useHours } from '@/components/overview/hours'
 import { ReadAt } from '@/components/overview/part'
@@ -18,15 +17,12 @@ import { viewTabs } from '@/components/views'
 import { SIGNS } from '@/components/work/marks'
 import type { ChainFilters } from '@/lib/chain'
 import { useRoomSize } from '@/lib/pane'
-import { useWidth } from '@/lib/width'
 import { useScreenReading } from '@/lib/screen-reading'
 import { AT_WORK_STATIONS, NOW_WORDS, type ProductModel, STATE_LABELS } from '@software-factory/contract'
 import { productTabs } from '@/components/product/product-tabs'
 import { useViewHead } from '@/components/product/view-head'
 import { PageBox } from '@/components/talk/page-box'
 import { listOf } from '@/lib/shipped'
-import { drawerLink, pageLink } from '@/components/yours/link'
-import { SERIES } from '@/components/kit/series'
 import {
   cannotGroups,
   chainPicks,
@@ -46,9 +42,6 @@ import { type PartRead, useWhy, useWorkList } from '@/queries/now'
 import { useProductOf } from '@/queries/products'
 import { useChain, useFlow } from '@/queries/work'
 
-/** The list's width from which a row holds its agent beside its title. */
-const SEAT_FROM_PX = 900
-
 /** A link in running text, 44 px for a thumb. */
 const TEXT_LINK =
   'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11'
@@ -56,44 +49,31 @@ const TEXT_LINK =
 /** A run of rows longer than this starts folded, so the causes stay on one screen. */
 const RUN_OPEN = 6
 const PLACE_CAUSES: ReadonlySet<string> = new Set(['agents_at_once', 'room'])
-/** The stations of the list, in its order; what cannot start yet stands beside it. */
-const LIST = STATIONS.filter((station) => station !== 'cannot')
+/** The stations of the list, in its order; what cannot start yet stands beside it, and Asks you is a filter only. */
+const LIST = STATIONS.filter((station) => station !== 'cannot' && station !== 'asks')
 
 /** The head a row stands under. */
-const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.asks ? 'asks' : item.station)
+const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.station)
 
-type MatterLink = (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
-
-/** A matter opens over the page; a phone has no room for that and goes to its own page. */
-function useRowOf(placed = true): (item: WorkItem, side: boolean) => RowListItem {
-  const phone = usePhone()
-  return (item, side) => rowOf(item, side, (id) => (phone ? pageLink(id) : drawerLink(id)), placed)
-}
-
-/** `side`: a row of the narrow column, which holds no sentence and no seat. */
-function rowOf(item: WorkItem, side: boolean, matterLink: MatterLink, placed: boolean): RowListItem {
-  const { number, matter, here, usual } = item
+/** `side`: a row of the narrow column, which holds a sentence only where the change asks him. */
+function rowOf(item: WorkItem, side: boolean, placed: boolean): RowListItem {
+  const { number, here, usual } = item
   const stuck = item.stuck === true
   const station = placeOf(item)
   return {
     key: item.id,
     label: item.title,
     ...(placed ? { place: item.product } : {}),
-    ...(item.detail === '' || side ? {} : { detail: item.detail }),
-    ...(item.seat === '' || side ? {} : { seat: item.seat }),
+    ...(item.detail === '' || (side && !item.asks) ? {} : { detail: item.detail }),
     ...(item.value === '' ? {} : { value: item.value }),
     sign: {
       icon: SIGNS[station],
-      label: STATION_LABELS[station],
+      label: item.asks ? `${STATION_LABELS[station]}, ${NOW_WORDS.asksYou.word}` : STATION_LABELS[station],
       ...(stuck ? { tone: 'warn' as const } : item.asks ? { tone: 'info' as const } : {}),
     },
-    ...(number === null ? {} : { change: String(number) }),
-    // a change's row leads to its change, whose panel says what it asks; only a matter of no change leads to itself
-    href: navTarget(
-      number === null
-        ? matterLink(matter as string)
-        : linkOptions({ to: '/issues/$id', params: { id: String(number) } }),
-    ),
+    change: String(number),
+    // the change's panel says what it asks
+    href: navTarget(linkOptions({ to: '/issues/$id', params: { id: String(number) } })),
     ...(here === null || usual === null
       ? {}
       : {
@@ -152,8 +132,7 @@ function Part({
 }
 
 function Cause({ group, open, placed }: { group: CannotGroup; open: string | null; placed: boolean }) {
-  const rowFor = useRowOf(placed)
-  const items = (rows: readonly WorkItem[]) => rows.map((item) => rowFor(item, true))
+  const items = (rows: readonly WorkItem[]) => rows.map((item) => rowOf(item, true, placed))
   const groups: RowListGroup[] = group.runs.map((run) => ({
     key: run.key,
     label: run.label ?? 'Others',
@@ -177,33 +156,6 @@ function Cause({ group, open, placed }: { group: CannotGroup; open: string | nul
         <RowList size={32} label={group.label} items={items(group.runs.flatMap((run) => run.items))} active={open} />
       )}
     </div>
-  )
-}
-
-/** The queue of the last day in steps: a count, never a curve. */
-function QueueSteps({ series }: { series: { at: Date; queued: number }[] }) {
-  if (series.length < 2) return null
-  return (
-    <Lines
-      label="Queued in the last day, each hour's mean"
-      data={series}
-      x={{ value: (point) => point.at }}
-      series={[
-        {
-          mark: 'line',
-          key: 'queued',
-          label: STATE_LABELS.queued,
-          legend: false,
-          color: SERIES.quiet,
-          curve: 'stepAfter',
-          area: 'fade',
-          y: (point) => Math.round(point.queued),
-        },
-      ]}
-      naming="legend"
-      y={{ domain: { floor: 0 } }}
-      height={120}
-    />
   )
 }
 
@@ -232,7 +184,7 @@ function Chain({
   const products = state.request.filters.find((one) => one.id === 'product')?.values ?? []
   const productOf = useProductOf()
   const productsOnly = state.request.q === '' && state.request.filters.every((one) => one.id === 'product')
-  const ids = new Set(items.map((item) => (item.number === null ? item.id : `issue_${item.number}`)))
+  const ids = new Set(items.map((item) => `issue_${item.number}`))
   const filters: ChainFilters = filtered ? { own: chainPicks({ ids, productsOnly, products, productOf }) } : {}
   // a filter picks its changes from the list's reads: until they answer, the drawing has nothing to say
   const failed =
@@ -293,11 +245,6 @@ export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; 
   const why = useWhy()
   const [state] = useControl(workListControls.field.table)
   const size = useRoomSize()
-  // one product's rows say no product
-  const rowFor = useRowOf(!product)
-  const [listBox, setListBox] = useState<HTMLDivElement | null>(null)
-  // who is at it leaves the rows of a narrower list, as drawn at 1280: the titles need the room, the panel has it
-  const seats = useWidth(listBox) >= SEAT_FROM_PX
   useNow(30_000)
   const peeked = usePeekedIssue()
   const open = peeked ? `issue_${peeked}` : null
@@ -324,7 +271,8 @@ export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; 
         key: station,
         label: STATION_LABELS[station],
         fold: folded ? 'closed' : 'open',
-        items: items.map((item) => rowFor(seats ? item : { ...item, seat: '' }, false)),
+        // one product's rows say no product
+        items: items.map((item) => rowOf(item, false, !product)),
       },
     ]
   })
@@ -374,9 +322,7 @@ export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; 
             ) : null}
             <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>
               <Part name="work" read={read.agents} hidden={!listShown} {...(wide ? { className: 'col-span-2' } : {})}>
-                <div ref={setListBox}>
-                  {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
-                </div>
+                {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
                 {/* by station, not by head: one that asks him still can start */}
                 {!filtered && !rows.some((item) => item.station === 'can_start') && counts !== null ? (
                   <EmptyState tier="line" cause="Nothing can start now." />
@@ -412,7 +358,6 @@ export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; 
                     {...(!filtered && before !== undefined ? { summary: `${Math.round(before)} a day ago` } : {})}
                   >
                     <div className="flex min-w-0 flex-col gap-4">
-                      {filtered ? null : <QueueSteps series={read.queuedSeries} />}
                       {causes.length === 0 ? (
                         <EmptyState tier="line" cause="Nothing waits to start." />
                       ) : (

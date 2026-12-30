@@ -14,7 +14,7 @@ The panel ([peek-card.md](peek-card.md)) is this page's top. Drawn in `clear.md`
 - **On a phone** the head says the current station alone.
 - **Your last message** under the box is cut at three lines like What you said.
 - **What was not kept** of an older change (its agent's words are dropped 30 days after it closed) is left out, never said as 0 or "none".
-- **Side.** What you said (cut at three lines, "Show all" for the rest), Why, Decided for you (the choice alone; the way back goes into "Do it differently"), Left over with "Build it" (what is open, under it why, two lines, a press shows the rest), its plan or what is around it, About it (product, kind, size, origin, filed, time taken, agent, cost, chat).
+- **Side.** What you said (cut at three lines, "All of it" for the rest; The whole order is cut the same way), Why, Decided for you (the choice alone; the way back goes into "Do it differently"), Left over with "Build it" (what is open, under it why, two lines, a press shows the rest), its plan or what is around it, About it (product, kind, size, origin, filed, time taken, agent, cost, chat).
 - **Folds.** How it was built ([issue-way.md](issue-way.md)), closed once shipped, with its minutes in its own line; inside, after the drawing, what the ended agent left (documents, Says, Files) and "How the agent worked". Checked or Done when, History (the events, how it came to be, questions, documents, notes), The whole order. An older link's `?tab=` (way, activity, evidence, checkpoints) opens the fold that holds it; `?agent=` opens the attempt it names.
 - **The writing box** of a change no agent works on begins a chat; a running one writes to its agent.
 

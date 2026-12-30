@@ -8,18 +8,18 @@
 
 **Surface.** Two parts that share the search, the filters (Product, Waits for, Agent, Only) and the saved views.
 
-- **The list**: Stuck, Asks you, Building to Proving, Can start in the order the factory takes them, Set aside (folded).
-  A row: sign, title, the agent's sentence, product, seat (not on a list under 900 px), time at its station
-  against the usual. "Shipped N in 24 hours" leads to Results.
-- **Cannot yet**: the queue of the last day in steps under its figure, then by cause, the largest first: a date, another
+- **The list**: Stuck, Building to Proving, Can start in the order the factory takes them, Set aside (folded).
+  A row: sign, title, the agent's sentence, product, time at its station against the usual. The model stands on the
+  change, not on the row. "Shipped N in 24 hours" leads to Results.
+- **Cannot yet**: the queue's figure with what it was a day ago, then by cause, the largest first: a date, another
   change (its rows under the change they wait for), paused by you, a limit ("Why this limit" leads to Limits).
 
 A stuck change stands at the head and still answers the filter of its station. A change the factory put next stands first
 in Can start.
 
-A change that asks you is one row, under Asks you (under Stuck when it is stuck too), with what it asks as its line;
-it opens the change, whose panel says the rest. Only a matter about no listed change has a row of its own, which opens
-the matter.
+A change that asks you stands in its station, marked blue, with what it asks as its line, also where it cannot start yet;
+it opens the change, whose panel says the rest. The filter Asks you (`?station=asks`) keeps those rows. A matter about no
+listed change is on Yours alone.
 
 **Acts.** Every row has the acts of its change (`acts.md`): right click, long press, Shift F10. "Build it next" moves the row
 at once and is taken back in its toast.
