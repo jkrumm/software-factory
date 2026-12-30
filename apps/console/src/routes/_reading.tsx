@@ -205,7 +205,7 @@ function Reading() {
   if (chosen?.startsWith('a:')) {
     return (
       <Page fill>
-        <PageHead title="Documents" />
+        <PageHead title={chosenTitle ?? 'Documents'} {...(chosenTitle === null ? {} : { parent: DOCUMENTS })} />
         <ReadingBack value={back}>
           <div className="flex min-h-0 w-full flex-1 flex-col">
             <Outlet />
