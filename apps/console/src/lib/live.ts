@@ -118,6 +118,8 @@ const DUE: readonly Lane[] = [
   { root: 'now', gap: COUNTS_GAP_MS, moved: altersNow, skip: carriedNow },
   ...Object.entries(PACE_MS).map(([root, gap]) => ({ root, gap, moved: listed(root) })),
   { root: 'threads', gap: THREADS_GAP_MS, moved: threadsMoved },
+  // what stands in line moves with every change a busy factory makes: it rides with the others
+  { root: 'queue', gap: THREADS_GAP_MS, moved: listed('queue') },
   ...(['threads', 'thread'] as const).map((root) => ({
     root,
     gap: CHAT_GAP_MS,
@@ -242,7 +244,12 @@ export function createDueReads(client: QueryClient, lanes: readonly Lane[], cloc
   }
   return {
     changed(change: Parameters<Moved>[0]) {
-      for (const lane of lanes) if (lane.moved(change)) pending.add(lane)
+      for (const lane of lanes) {
+        if (!lane.moved(change)) continue
+        // what the page does not show costs no request: it is only marked, and sets the pace of nothing
+        if (client.getQueryCache().findAll({ ...read(lane.root), type: 'active' }).length > 0) pending.add(lane)
+        else void client.invalidateQueries({ ...read(lane.root), refetchType: 'none' })
+      }
       arm()
     },
     stop() {
