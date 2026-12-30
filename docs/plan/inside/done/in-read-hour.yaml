@@ -1,6 +1,8 @@
 title: "What each machine did in the last hour is one command"
 repo: software-factory
 prio: 7
+issue: 13121
+outcome: done
 facts:
   why: |-
     The supervising session wrote 1,497 SQL queries in the measured days, about 19 an active hour. Steps by machine and CPU were among the seven it typed 49 times each. `read machine-use` answers them, but its shortest span is 24 hours.
