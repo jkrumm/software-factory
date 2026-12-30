@@ -37,7 +37,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
   `apps/cli/src/generated/operations.ts` and `packages/contract/src/generated/verb-callers.ts` come from `bun apps/cli/scripts/generate.ts`.
   A verb's `--help` stays under 2 KB (`apps/cli/test/help.test.ts`): long text is its `help` (shown by `--help --full`) beside at most three `rules` lines (`apps/cli/src/filing.ts`).
 - **Who may call what:** `apps/server/src/api/policy.ts`; a route with no row is 403 for everyone, so its row comes first
-  (`apps/server/test/policy.test.ts`). Only `GET /health` is public. The marks listener (`api/marks.ts`, loopback, no auth, no
+  (`apps/server/test/policy.test.ts`). Only `GET /health` is public. A lead on another machine passes only `REMOTE_LEAD` there, held to its own by `api/remote-lead.ts`. The marks listener (`api/marks.ts`, loopback, no auth, no
   CORS) is its own port and has no rows; the Console listener passes `/marks` to it.
 - **Trust boundary.** The owner's and orchestrator's tokens can start Claude Code with `--dangerously-skip-permissions`, so a
   spawn's repo must be inside `FACTORY_REPO_ROOTS` after `realpath`, or be one of `FACTORY_REPO_ALLOW` (`adapters/git/repos.ts`);

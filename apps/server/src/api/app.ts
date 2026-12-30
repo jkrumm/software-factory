@@ -33,6 +33,7 @@ import { type LoopsApi, loopRoutes } from './loops.ts'
 import { type PlanningApi, planningRoutes } from './planning.ts'
 import { readRoutes } from './read.ts'
 import { queryAsSent } from './query-text.ts'
+import { remoteLeadScope } from './remote-lead.ts'
 import { noteFields, refusalCounter, type RefusalSink } from './refusals.ts'
 import type { RouteTimer } from './route-timer.ts'
 import { type ReadModelDeps, readModelRoutes } from './read-models.ts'
@@ -246,6 +247,7 @@ export function createApp(deps: ApiDeps) {
         return lookup.value
       })
         // inside this step: one more `.use` on the chain is past TypeScript's instantiation depth
+        .use(remoteLeadScope({ checkpoints: deps.checkpoints, marks: deps.marks, openProjects: deps.openProjects }))
         .use(threadActs({ tokens: deps.tokens, threads: deps.threads, operations, log })),
     )
     .onError(({ code, error, set, request }) => {

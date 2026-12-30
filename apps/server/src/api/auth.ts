@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { ErrorBody, whenWords } from '@software-factory/contract'
 import { Elysia } from 'elysia'
-import { parseLeadKey } from '../domains/leads/names.ts'
+import { leadKey, parseLeadKey } from '../domains/leads/names.ts'
 import {
   type CollabActor,
   MEMBER_NAMES,
@@ -14,7 +14,8 @@ import {
 import { leadToken, leadTokenKey, memberToken } from '../kernel/member-token.ts'
 import { threadNumberOf, threadToken } from '../kernel/thread-token.ts'
 import type { Tokens } from '../settings.ts'
-import { type Caller, CALLERS, permits, ruleFor } from './policy.ts'
+import { type Caller, CALLERS, permits, remoteRuleFor, ruleFor } from './policy.ts'
+import { remoteLeadOf } from './remote-lead.ts'
 
 /** A request the policy refuses; `onError` in `app.ts` answers it as an `ErrorBody`. */
 export class Refusal extends Error {
@@ -168,6 +169,16 @@ export const auth = (tokens: Tokens | undefined, paused?: PauseLookup) =>
   new Elysia({ name: 'auth' }).onTransform({ as: 'global' }, async ({ request, route }) => {
     const rule = ruleFor(request.method, route)
     if (!rule) throw refusal(403, `no caller may use ${request.method} ${route}`, 'forbidden')
+    // a lead on another machine: the socket names it, no token is read, and its own list decides
+    const remote = remoteLeadOf(request)
+    if (remote) {
+      if (!remoteRuleFor(request.method, route)) {
+        const why = 'a lead on another machine may not use'
+        throw refusal(403, `${why} ${request.method} ${route}`, 'forbidden')
+      }
+      resolved.set(request, { caller: 'agent', lead: leadKey(remote.issue, remote.attempt) })
+      return
+    }
     if (rule.callers === 'public') return
     const principal = resolvePrincipal(tokens, request.headers.get('authorization'))
     if (!principal) throw refusal(401, 'a bearer token is required: set FACTORY_TOKEN', 'unauthorized')

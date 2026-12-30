@@ -558,6 +558,13 @@ Issue; promote files one only from a signal already held, dismiss files nothing.
 listener passes it to the marks listener's handler, where a Send may file one Issue per batch or store one chat message. The artifact frame (`/frame.html`,
 `/frame/*`) is served under its own CSP (scripts, no network, sandboxed); the page's `script-src` stays `'self'`.
 
+A lead on another machine holds no token. The server opens one unix socket per attempt (`compose-remote-lead.ts`, mode
+0600) to be forwarded to its host; the socket a call arrives on names the attempt and a presented token is dropped. It
+serves the two hook routes for that lead's session and the routes of `REMOTE_LEAD` (`api/policy.ts`), each held to what is
+its own (`api/remote-lead.ts`): its Issue, what its Issue owns, its project and chain, signals for projects that are no
+work project, test slots and merge windows. No command or check of it reaches a shell on the mini, and its handlers see
+the caller `agent`. No lead starts on another machine yet, so nothing opens one (plan `lh`).
+
 The marks listener (loopback, port 7796) has no identity and no CORS: a page reaches it only through
 a dev server's pass-through of `/marks`, or the Console listener's, and it holds no token (`docs/operations.md` "The marks listener").
 
