@@ -1157,9 +1157,9 @@ test('a new name in "For" begins a chat that stands in the rail under it', async
   const rail = page.locator('[data-slot="shell-rail-list"]')
   await expect(rail.locator('[data-slot="shell-rail-list-head"]', { hasText: 'Garden' })).toBeVisible()
   await page.goto('/chats')
-  await expect(
-    page.getByTestId('chat-list').locator('[data-chat]', { hasText: 'A plan for my' }),
-  ).toContainText('Garden')
+  await expect(page.getByTestId('chat-list').locator('[data-chat]', { hasText: 'A plan for my' })).toContainText(
+    'Garden',
+  )
 
   // the name stays in the list, once, for the next chat
   await page.goto('/chats?for=argo')
