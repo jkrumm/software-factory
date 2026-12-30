@@ -389,6 +389,7 @@ checkpoint is for that one only: a late one the factory sent is ignored, and a l
 | `admitted` | Capacity lets a lead start: the next attempt | factory |
 | `lead_started` | The attempt's lead runs in its terminal, on the seat it records (tier, effort, the role row: `lead`, `light`, or the filed seat's, and the program when it is not Claude Code) | factory |
 | `lead_gone` | The attempt's lead was refused at its start (any other failed start is tried again, uncapped) or ended; twice a new attempt, the third time a stall, which the steward requeues at once with a note, else once, an hour after it stalled; after three new starts in all only a note starts another, and one signal is filed for the cause | factory |
+| `moved_host` | The attempt ends so its work goes on elsewhere (`drain`, `host_lost`, `to_mini`, `account`): the Issue queues again with no restart counted, and `to_mini` or a third lost host pins it to the mini | lead, factory |
 | `seated` | The owner set the seat (tier and effort, or a role of the table, resolved now) the next lead starts on; taken while the Issue is `settling` or `queued`, refused once a lead has started, and a seat that asks to move up is refused once the Issue was moved up; it ends the strong row a move-up named | owner, orchestrator, owner:hermes, plan-steward, team:queue-manager, team:basalt-maintainer, team:throughput-manager, `plan:<commit>`, `thread:<n>` |
 | `named` | The short name pages show (`short`) was set or changed (`issue name`, a plan row's `name:`); no lead hears it and no state moves; a closed Issue refuses it | owner, orchestrator, owner:hermes, factory, plan-steward, team:queue-manager, team:basalt-maintainer, team:throughput-manager, `plan:<commit>`, `thread:<n>` |
 | `noted` | An amend or a note is recorded and typed to the lead; while it waits, when the wait ends. A note that asks nothing of a lead at work is typed to no working or watching lead: that every alert, or only some, is up again (`recovered`, `partial`), or a `silent` one, such as the red default branch, whose fix `factory land` names when its merge guard refuses. A lead is never typed its own note | owner, orchestrator, owner:hermes, factory, steward, judge, plan-steward, team:queue-manager, team:basalt-maintainer, team:throughput-manager, `thread:<n>` |
@@ -452,11 +453,11 @@ Generated from `TABLE` (`apps/server/src/domains/work/table.ts`) and the wait ta
 | `settling` | `cancelled`, `closed` | `closed` |
 | `queued` | `admitted` | `working` |
 | `queued` | `cancelled`, `closed` | `closed` |
-| `working` | `lead_gone` | `queued` |
+| `working` | `lead_gone`, `moved_host` | `queued` |
 | `working` | `lead_gone` (lead_gone), `asked` (decision), `submitted` (review), `errand_raised` (errand), `paused` (paused), `deferred` (timer, dependency, external), `stalled` (wall, unreported, blocked) | `waiting` |
 | `working` | `shipped` | `watching` |
 | `working` | `cancelled`, `closed` | `closed` |
-| `waiting` | `woken` (lead_gone) | `queued` |
+| `waiting` | `moved_host` (wall, unreported, blocked), `woken` (lead_gone) | `queued` |
 | `waiting` | `noted` (external), `answered` (decision, review), `verdict_given` (review), `errand_done` (errand), `errand_turned_back` (errand), `woken` (timer, dependency, wall, unreported, blocked, regressed, external, paused) | `working` |
 | `waiting` | `woken` (dependency), `shipped` (timer, dependency, external) | `watching` |
 | `waiting` | `cancelled`, `closed` (timer, dependency, wall, unreported, blocked, regressed, external) | `closed` |
