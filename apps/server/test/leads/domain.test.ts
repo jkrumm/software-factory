@@ -16,6 +16,7 @@ import { MAX_NOTE_CHARS, noteText, senderOf } from '../../src/domains/leads/note
 import { deriveSession, type HookFact } from '../../src/domains/leads/session.ts'
 import { decideStop, reportedSince, type StopFacts } from '../../src/domains/leads/stop.ts'
 import { issueId } from '../../src/kernel/ids.ts'
+import { remoteRuleFor } from '../../src/api/policy.ts'
 
 const T0 = Date.parse('2026-11-07T10:00:00Z')
 let seq = 0
@@ -373,6 +374,34 @@ describe('the brief', () => {
     expect(STANDING_ORDERS.replaceAll('https://example.com', '')).not.toMatch(
       /https?:\/\/|localhost|127\.0\.0\.1|:\d{4}\b/,
     )
+  })
+
+  test('a lead on a lead host is told what differs there, and a mini lead reads nothing of it', () => {
+    const brief = buildBrief({ ...input, host: 'box-1' })
+    const at = brief.indexOf('## Your machine')
+    const section = brief.slice(at, brief.indexOf('\n## ', at + 1))
+    expect(section).toContain('lead host `box-1`')
+    expect(section).toContain('factory lead to-mini issue_7 --attempt 2 --reason')
+    // one section after "This Issue", and nothing else moves: the orders stay the cached prefix
+    expect(at).toBeGreaterThan(brief.indexOf('## As filed'))
+    expect(brief.replace(/## Your machine[\s\S]*?(?=## )/, '')).toBe(buildBrief(input))
+    expect(buildBrief({ ...input, host: null })).toBe(buildBrief(input))
+  })
+
+  test('the reads the machine section calls absent are refused to a lead there', () => {
+    const section = buildBrief({ ...input, host: 'box-1' }).split('## Your machine')[1] ?? ''
+    const absent = {
+      'issue list': '/v1/issues',
+      'signal list': '/v1/signals',
+      'loop list': '/v1/loops',
+      'capacity get': '/capacity',
+      'read capacity-loop': '/v1/capacity-loop',
+      'read throughput': '/v1/throughput',
+    }
+    for (const [verb, route] of Object.entries(absent)) {
+      expect(section).toContain(`\`factory ${verb}\``)
+      expect(remoteRuleFor('GET', route)).toBeUndefined()
+    }
   })
 
   test('only the brief of a row that measures says how to state its figures', () => {

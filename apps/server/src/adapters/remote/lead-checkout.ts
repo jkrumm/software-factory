@@ -249,6 +249,8 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       `  ${clone} config push.default current`,
       `  ${clone} fetch -q origin`,
       `  ${clone} remote set-head origin ${shq(main)}`,
+      // a local default branch a lead's commands can name; a symref, so it follows each fetch
+      `  ${clone} symbolic-ref ${shq(`refs/heads/${main}`)} ${shq(`refs/remotes/origin/${main}`)}`,
       `  ${clone} checkout -q -b ${shq(branch)} ${shq(start)}`,
       // as `applySave` on the mini: the save's own change, uncommitted, with conflict markers where it met later commits
       ...(save

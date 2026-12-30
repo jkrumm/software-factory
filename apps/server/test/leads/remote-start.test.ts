@@ -101,6 +101,7 @@ describe('the start of a lead on a lead host', () => {
     expect(JSON.stringify([terminal.env, env])).not.toMatch(/FACTORY_TOKEN|FACTORY_URL|a-lead-token|an-agent-token/)
     // the brief names the checkout the lead sees
     expect(argv.at(-1)).toContain(`/factory/work/${key}`)
+    expect(argv.at(-1)).toContain('You run in a container on the lead host `vps`')
     expect(argv.at(-1)).not.toContain(base)
     expect(await deps.terminals.hears(terminal.address)).toEqual(ok(undefined))
     expect(forwards.get(key)?.remote).toBe(onHost(`sock/${key}/api.sock`))

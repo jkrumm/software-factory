@@ -99,6 +99,8 @@ describe('a lead host checkout', () => {
     const main = sh(repo, 'git', 'rev-parse', 'origin/main')
     expect(sh(clone(7), 'git', 'rev-parse', 'origin/HEAD')).toBe(main)
     expect(sh(clone(7), 'git', 'branch', '--show-current')).toBe('factory/7-1')
+    // a lead names the default branch without `origin/`
+    expect(sh(clone(7), 'git', 'merge-base', 'main', 'HEAD')).toBe(main)
     // a second open finds what the first made
     expect((await port.open(attempt(7))).ok).toBe(true)
     const cut = sh(repo, 'git', 'rev-parse', 'factory/7-1')
@@ -252,6 +254,13 @@ describe('a lead host checkout', () => {
     // the control: a push into the out repo does run what was planted there
     sh(clone(10), 'git', 'push', '-q')
     expect(existsSync(ran)).toBe(true)
+
+    // the local default branch follows what the lead fetches
+    const moved = sh(repo, 'git', 'commit-tree', '-p', 'origin/main', '-m', 'moved', 'origin/main^{tree}')
+    sh(repo, 'git', 'push', '-q', 'origin', `${moved}:main`)
+    expect((await port.giveBack(attempt(10))).ok).toBe(true)
+    sh(clone(10), 'git', 'fetch', '-q', 'origin')
+    expect(sh(clone(10), 'git', 'rev-parse', 'main')).toBe(moved)
 
     const next = commit(clone(10), 'work.txt', 'after the land\n')
     sh(clone(10), 'git', 'push', '-q')
