@@ -24,6 +24,7 @@ import {
   type PlanHolder,
   type PlanNow,
   holdKindOf,
+  chunkOfKey,
 } from '@software-factory/contract'
 import { Gate } from '@software-factory/contract/plan-folder'
 import { DEFAULT_LEADS } from '@software-factory/contract/project'
@@ -134,12 +135,6 @@ function standingOf(node: PlanGraphNode): Standing {
   return 'waiting'
 }
 
-/** The chunk a key falls in: the second segment of the key, which a plan.md may name. */
-const segmentOf = (key: string): string => {
-  const parts = key.split('-')
-  return parts[1] ?? parts[0] ?? key
-}
-
 const dayOf = (at: Date): string => at.toISOString().slice(0, 10)
 
 const byDate = (a: PlanRoadmapMark, b: PlanRoadmapMark): number =>
@@ -210,7 +205,7 @@ function progressOf(
   facts: PlanRoadmapFacts,
   counted: readonly { node: PlanGraphNode; standing: Standing }[],
   marks: readonly PlanRoadmapMark[],
-): Pick<PlanRoadmapEntry, 'phase' | 'built' | 'buildTotal' | 'steps' | 'atOnce' | 'proofDate' | 'measures'> {
+): Pick<PlanRoadmapEntry, 'phase' | 'paused' | 'built' | 'buildTotal' | 'steps' | 'atOnce' | 'proofDate' | 'measures'> {
   const reads = (node: PlanGraphNode): boolean => node.key !== null && facts.measures.has(node.key)
   const build = counted.filter(({ node }) => !reads(node))
   const built = build.filter((one) => one.standing === 'done').length
@@ -237,7 +232,16 @@ function progressOf(
       kind: stepKindOf(node, standing, facts.queue),
     })),
   )
-  return { phase, built, buildTotal: build.length, steps, atOnce: atOnceOf(facts, build), proofDate, measures }
+  return {
+    phase,
+    paused: facts.status === 'paused',
+    built,
+    buildTotal: build.length,
+    steps,
+    atOnce: atOnceOf(facts, build),
+    proofDate,
+    measures,
+  }
 }
 
 /** What the root of a wait says about who ends it. */
@@ -478,16 +482,12 @@ function entryOf(
   const waitingRows = classes.ready + classes.waiting
 
   // the chunks: a plan.md name for a group of segments, else the segment itself
-  const chunkOf = (key: string): string => {
-    const segment = segmentOf(key)
-    return Object.entries(graph.chunks).find(([, segments]) => segments.includes(segment))?.[0] ?? segment
-  }
   const chunks = new Map<string, { name: string; done: number; total: number }>()
   for (const { node, standing } of [...counted].sort((a, b) =>
     (a.node.key ?? '').localeCompare(b.node.key ?? '', 'en'),
   )) {
     if (node.key === null) continue
-    const name = chunkOf(node.key)
+    const name = chunkOfKey(graph.chunks, node.key)
     const chunk = chunks.get(name) ?? { name, done: 0, total: 0 }
     chunk.total++
     if (standing === 'done') chunk.done++
@@ -756,14 +756,20 @@ interface Finished {
 async function readFinished(
   sql: SQL,
   now: Date,
-  input: { quiet: readonly string[]; issues: readonly { id: string; plan: string }[]; dating: ReadonlySet<string> },
+  input: {
+    quiet: readonly string[]
+    issues: readonly { id: string; plan: string }[]
+    dating: ReadonlySet<string>
+    /** how long ago the last row may have closed; null: ever */
+    days: number | null
+  },
 ): Promise<Finished[]> {
   const quiet = new Set(input.quiet)
   const planOf = new Map(
     input.issues.filter((issue) => quiet.has(issue.plan)).map((issue) => [issue.id, issue.plan] as const),
   )
   if (planOf.size === 0) return []
-  const since = new Date(now.getTime() - PLAN_ROADMAP_DAYS * DAY_MS)
+  const since = input.days === null ? null : new Date(now.getTime() - input.days * DAY_MS)
   const rows = (await sql`
     SELECT e.issue_id, max(e.at) AS at, i.outcome FROM factory.issue_events e
     JOIN factory.issues i ON i.id = e.issue_id AND i.state = 'closed'
@@ -782,7 +788,7 @@ async function readFinished(
     })
   }
   return [...byPlan.values()]
-    .flatMap(({ at, ...one }): Finished[] => (at && at >= since ? [{ ...one, at }] : []))
+    .flatMap(({ at, ...one }): Finished[] => (at && (since === null || at >= since) ? [{ ...one, at }] : []))
     .sort((a, b) => b.at.getTime() - a.at.getTime())
 }
 
@@ -809,6 +815,8 @@ export async function readPlanRoadmap(
     slate: SlateOf
     /** read the graphs of these plans alone: `entries` and `recent` hold no other (a chat's packet asks for its few) */
     only?: ReadonlySet<string>
+    /** `only` holds one plan read by itself (its page): finished or closed however long ago, and no later plan or group of another */
+    alone?: boolean
     /** what the caller reads for its own graphs (`readPlanGraphShared`, redacted), under way or done */
     shared?: PlanGraphShared | Promise<PlanGraphShared>
     /** whether a ship's picture is still kept (`Pictures.has`); absent, no card shows one */
@@ -819,15 +827,18 @@ export async function readPlanRoadmap(
     chainRead?: ChainRead
   },
 ): Promise<PlanRoadmapModel> {
-  const { now, entriesOnly = false } = options
+  const { now, entriesOnly = false, alone = false } = options
   // one unredacted chain serves the standing of the plans and the graphs: it is the costliest part of the reading
   const read = options.shared
     ? undefined
     : (options.chainRead ?? (await requestPart('roadmap.chain', () => readChainRead(sql, options))))
   const found = await requestPart('roadmap.plans', () => readPlans(sql, { ...options, chain: read?.chain }))
-  const slated = await requestPart('roadmap.slate', () => readSlate(sql, found, options.slate))
+  // a plan the owner closed with no open Issue is in play nowhere: asked for by itself, it is put on the slate
+  const asked = alone ? found.read.plans.map((plan) => plan.id).filter((id) => options.only?.has(id) === true) : []
+  const inPlay = { ...found, read: { ...found.read, standing: [...found.read.standing, ...asked] } }
+  const slated = await requestPart('roadmap.slate', () => readSlate(sql, inPlay, options.slate))
   const slate = slated.flatMap((entry) =>
-    entry.status === 'closed' || entry.status === 'later' || options.only?.has(entry.plan) === false
+    (entry.status === 'closed' && !alone) || entry.status === 'later' || options.only?.has(entry.plan) === false
       ? []
       : [{ ...entry, status: entry.status }],
   )
@@ -861,7 +872,10 @@ export async function readPlanRoadmap(
     })),
   })
   const holdsOpen = (plan: string): boolean => planRowsOf.open.has(plan)
-  const holding = slate.filter((entry) => holdsOpen(entry.plan))
+  // a closed plan is finished, whatever row of it is still open: it is never one being built
+  const holding = slate.flatMap((entry) =>
+    entry.status === 'closed' || !holdsOpen(entry.plan) ? [] : [{ ...entry, status: entry.status }],
+  )
   const built = await requestPart('roadmap.graphs', () =>
     readPlanGraphs(
       sql,
@@ -877,7 +891,12 @@ export async function readPlanRoadmap(
   const finished = entriesOnly
     ? []
     : await readFinished(sql, now, {
-        quiet: slate.filter((entry) => entry.status === 'active' && !holdsOpen(entry.plan)).map((entry) => entry.plan),
+        quiet: slate
+          .filter(
+            (entry) => entry.status === 'closed' || ((entry.status === 'active' || alone) && !holdsOpen(entry.plan)),
+          )
+          .map((entry) => entry.plan),
+        days: alone ? null : PLAN_ROADMAP_DAYS,
         issues: planRowsOf.issues,
         dating: planRowsOf.dating,
       })
@@ -1012,8 +1031,14 @@ export async function readPlanRoadmap(
   const model = planRoadmapOf({
     now,
     recent,
-    later: entriesOnly ? [] : await readLaterPlans(sql, { now, products: found.read.products, open }),
-    initiatives,
+    // asked for one plan by itself (`?plan=`), the answer holds that plan alone: its group would read the siblings left
+    // out of `entries` as done
+    later: entriesOnly
+      ? []
+      : (await readLaterPlans(sql, { now, products: found.read.products, open })).filter(
+          (one) => !alone || options.only?.has(one.plan) === true,
+        ),
+    initiatives: alone ? [] : initiatives,
     members,
     outside,
     plans: graphs.map(({ plan, graph }) => {

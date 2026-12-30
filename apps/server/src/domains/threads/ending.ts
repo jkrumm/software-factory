@@ -136,7 +136,8 @@ const NAMED = 6
 /** A Markdown link the Console draws as one; a title's own brackets would end it early. */
 const link = (title: string, to: string): string => `[${cut(title.replaceAll(/[[\]]/g, ''), 80)}](${to})`
 const issueLink = (id: string, title: string): string => link(title, `/issues/${id.replace('issue_', '')}`)
-const planLink = (ref: string, name: string): string => link(name, `/projects/${ref.split('/')[0] ?? ''}/plan`)
+/** A plan's own page in the Console; a ref is `<project>/<folder>`. */
+const planLink = (ref: string, name: string): string => link(name, `/products/${ref.replace('/', '/plans/')}`)
 
 /** The three lines as code writes them: from the plans, the results and what is open. Never an answer's words. */
 export function codeLines(facts: EndingFacts, looks: ReadonlyMap<string, PlanLook>): Lines {

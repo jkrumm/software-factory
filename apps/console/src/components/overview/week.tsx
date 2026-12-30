@@ -8,7 +8,7 @@ import { Part } from '@/components/overview/part'
 import { PlanDetailBody } from '@/components/pulse/plan-detail'
 import { useRoomPhone } from '@/lib/pane'
 import { overviewFilters } from '@/lib/filters'
-import { projectOfPlan } from '@/lib/plan-roadmap'
+import { planPage } from '@/lib/plan-page'
 import type { Reading } from '@/lib/sealed'
 import type { WeekRow, WeekView } from '@/lib/week'
 
@@ -154,14 +154,14 @@ function Panel({ view }: { view: WeekView }) {
   )
 }
 
-/** A plan that finished too long ago for the roadmap: its rows are on its project's Plan tab. */
+/** A plan that finished too long ago for the roadmap: its own page still reads it. */
 function Missing({ plan }: { plan: string }) {
   const ref = plan.slice(plan.indexOf(':') + 1)
   return (
     <p data-testid="week-missing" className="p-4 text-sm text-muted-foreground">
       The roadmap keeps no card of it any more.{' '}
-      <Link to="/projects/$name/plan" params={{ name: projectOfPlan(ref) }} className="underline">
-        The plans of {projectOfPlan(ref)}
+      <Link {...planPage(ref)} className="underline">
+        Open its page
       </Link>
     </p>
   )

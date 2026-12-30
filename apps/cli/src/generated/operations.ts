@@ -4239,13 +4239,21 @@ export const OPERATIONS: readonly Operation[] = [
     summary:
       'the roadmap by plan: each plan with an open row (a legacy plan file named by its product) with its name, what it builds (about, outcome, unknownAbout), its phase, build rows done (built of buildTotal), the measures of its open read rows and its proofDate, its state word, its rows done, in work, waiting and held, its chunks, the rows closed per UTC day of the last 14 days, the days of its critical path, and the gates and dates ahead; beside them the later plans (window, when, after, releasedBy, open rows) and the initiatives with the phase of each of their plans. Work repos are never on it',
     pathParams: [],
-    queryParams: [],
+    queryParams: ['plan'],
     body: false,
     queryFlags: [],
+    queryBounds: [{ name: 'plan', maxLength: 200 }],
     bodyFields: [],
     args: [],
     callers: ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
-    responses: { 200: PlanRoadmapModel, 401: ErrorBody, 403: ErrorBody, 500: ErrorBody, 503: ErrorBody },
+    responses: {
+      200: PlanRoadmapModel,
+      401: ErrorBody,
+      403: ErrorBody,
+      422: ErrorBody,
+      500: ErrorBody,
+      503: ErrorBody,
+    },
   },
   {
     operationId: 'read.plan-words',

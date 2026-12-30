@@ -70,6 +70,8 @@ const ICONS: Record<ActId, Icon> = {
  * The acts as basalt actions, one list for the menu, a panel's foot and Find. `chords`: only the menu prints the keys;
  * the palette would bind them for the whole page.
  */
+export const actIcon = (id: ActId): Icon => ICONS[id]
+
 export const asActions = (acts: readonly Act[], run: (act: Act) => void, chords = false): Action[] =>
   acts.map((act) => ({
     id: act.id,

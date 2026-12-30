@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { type Act, changeActs, chatActs, documentActs, productActs } from '@/lib/acts'
+import { type Act, changeActs, chatActs, documentActs, planActs, productActs } from '@/lib/acts'
+import { planPage } from '@/lib/plan-page'
 import { chatTargetOf, productAt, stoppedOf, switchActs } from '@/lib/product'
+import { usePlanAt } from '@/queries/plan-page'
 import type { ThingRef } from '@/lib/thing'
 import { useArtifact, useIssue } from '@/queries/detail'
 import { queueQuery } from '@/queries/now'
@@ -133,12 +135,43 @@ function useDocumentActs(id: string | null): ThingActs {
   }
 }
 
+function usePlanActs(ref: string | null): ThingActs {
+  const [name = '', folder = ''] = ref?.split('/') ?? []
+  const heads = useProductHeads(ref !== null)
+  const product = heads.data
+    ? productAt(
+        heads.data.products.map((one) => ({ ...one, product: one.name })),
+        name,
+      )
+    : undefined
+  const { ids, reads, found, settled } = usePlanAt(name, folder, product, ref !== null && heads.data !== undefined)
+  if (ref === null) return READING
+  if (heads.isError && !heads.data) return FAILED
+  if (ids.length === 0 || !settled) return reads.some((read) => read.isError && !read.data) ? FAILED : READING
+  const id = found?.plan ?? ids[0] ?? ref
+  const entry = found?.entry ?? undefined
+  const { to, params } = planPage(id)
+  return {
+    name: found?.name ?? folder,
+    failed: false,
+    acts: planActs({
+      plan: id,
+      name: found?.name ?? folder,
+      path: to.replace('$name', params.name).replace('$plan', params.plan),
+      // a plan with every step shipped has nothing to stop
+      hold: entry === undefined ? null : entry.paused ? 'go-on' : entry.built < entry.buildTotal ? 'stop' : null,
+      installed: installed(),
+    }),
+  }
+}
+
 /** The acts of one thing, from the reads its page uses; only its own kind is read. */
 export function useThingActs(ref: ThingRef | null): ThingActs {
   const change = useChangeActs(ref?.kind === 'change' ? ref.number : null)
   const chat = useChatActs(ref?.kind === 'chat' ? ref.thread : null)
   const product = useProductActs(ref?.kind === 'product' ? ref.slug : null)
   const document = useDocumentActs(ref?.kind === 'document' ? ref.id : null)
+  const plan = usePlanActs(ref?.kind === 'plan' ? ref.plan : null)
   if (ref === null) return READING
-  return { change, chat, product, document }[ref.kind]
+  return { change, chat, product, document, plan }[ref.kind]
 }

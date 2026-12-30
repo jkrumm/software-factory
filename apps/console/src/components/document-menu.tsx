@@ -21,7 +21,7 @@ import { AboutDocument } from '@/components/library/live-line'
 import { documentActs } from '@/lib/acts'
 import type { TocItem } from '@/lib/artifact'
 import { issueNumber } from '@/lib/policy'
-import { projectOfPlan } from '@/lib/plan-roadmap'
+import { planPage } from '@/lib/plan-page'
 import { READING_LABEL, READING_SIZES, type ReadingSize, setReadingSize } from '@/lib/reading'
 
 export interface DocumentMenuProps {
@@ -167,10 +167,7 @@ export function DocumentMenu({
             </MenuItem>
           ) : null}
           {plans.map((plan) => (
-            <MenuItem
-              key={plan.plan}
-              onClick={() => void navigate({ to: '/projects/$name/plan', params: { name: projectOfPlan(plan.plan) } })}
-            >
+            <MenuItem key={plan.plan} onClick={() => void navigate(planPage(plan.plan))}>
               Open plan {plan.name}
             </MenuItem>
           ))}

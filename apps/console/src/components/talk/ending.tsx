@@ -1,4 +1,5 @@
 import type { ThreadView } from '@software-factory/contract'
+import { planPage } from '@/lib/plan-page'
 import { Link } from '@tanstack/react-router'
 import { Facts } from 'basalt-ui/page'
 import { LeftCard } from '@/components/library/left-card'
@@ -25,7 +26,12 @@ export function Part({ part }: { part: EndingPart }) {
       </Link>
     )
   return (
-    <Link to="/projects/$name/plan" params={{ name: part.link.id }} className={RESULT}>
+    <Link
+      {...(part.link.id.includes('/')
+        ? planPage(part.link.id)
+        : { to: '/projects/$name/plan', params: { name: part.link.id } })}
+      className={RESULT}
+    >
       {part.text}
     </Link>
   )

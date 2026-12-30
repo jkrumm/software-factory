@@ -61,7 +61,10 @@ test('the line says where the plan stands, and counts on while the page is open'
   await answerWith(page, id, () => ({ plans: [shown] }))
   await page.goto(`/artifacts/${id}`)
   await expect(today(page)).toContainText(/Mail\.\s*52 of 72 built\. Work is under way\./)
-  await expect(today(page).getByRole('link', { name: 'Open plan Mail' })).toHaveAttribute('href', '/projects/argo/plan')
+  await expect(today(page).getByRole('link', { name: 'Open plan Mail' })).toHaveAttribute(
+    'href',
+    '/products/argo/plans/mail',
+  )
   await expect(today(page)).not.toContainText('written for')
 
   shown = plan({ sentence: '53 of 72 built. Work is under way.', built: 53 })

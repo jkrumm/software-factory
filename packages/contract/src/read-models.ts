@@ -3852,6 +3852,9 @@ export const PlanGraphQuery = z.object({
     .regex(/^[^/]+\/[^/]+$/, 'a plan like software-factory/demo'),
 })
 
+/** `GET /v1/plan-roadmap`: without `plan` the whole roadmap, with it that one plan, a finished one however old. */
+export const PlanRoadmapQuery = z.object({ plan: PlanGraphQuery.shape.plan.optional() })
+
 export const PlanGraphNode = z.strictObject({
   /** an Issue's id, or `row:<project>:<key>` for a plan row not yet filed */
   id: z.string(),

@@ -8,6 +8,7 @@ import {
   changeActs,
   type ChatFacts,
   chatActs,
+  planActs,
   type ProductFacts,
   productActs,
 } from '../src/lib/acts.ts'
@@ -180,11 +181,25 @@ test('a link to a change, a chat or a product has a menu; a part of its page or 
     '/chats',
     '/chats/talk',
     '/chats/3/flow',
-    '/products/argo/plans/x',
+    '/products/argo/plans/x/more',
     '/queue',
     '/results/changes/act-3',
     '/artifacts/collections/c',
   ])
     expect(thingAt(path)).toBeNull()
   expect(thingAt('/artifacts/a')).toEqual({ kind: 'document', id: 'a' })
+})
+
+test('a plan stops and goes on by a write the Console listener takes, each with its way back', () => {
+  const facts = { plan: 'argo/sites', name: 'Sites', path: '/products/argo/plans/sites', installed: false }
+  for (const hold of ['stop', 'go-on'] as const) {
+    const [first] = planActs({ ...facts, hold })
+    if (first?.does.kind !== 'write') throw new Error('not a write')
+    for (const write of [first.does.write, first.does.undo]) {
+      if (!write) throw new Error('no way back')
+      const { path } = requestOf(write, 'x')
+      expect(ruleFor(write.method, path)?.callers).toContain('console')
+    }
+  }
+  expect(planActs({ ...facts, hold: null }).map((act) => act.id)).not.toContain('stop-work')
 })

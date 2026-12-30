@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { planPage } from '@/lib/plan-page'
 import type { ReactNode } from 'react'
 import { StatCell } from 'basalt-ui/cards'
 import { MiniBars } from 'basalt-ui/charts'
@@ -33,15 +34,11 @@ import {
 
 const day = (at: number): string => format.date(at, 'day', { timeZone: 'UTC' })
 
-/** The link to the rows of the plan, on the Plan tab of the project that holds its folder. */
-function RowsLink({ plan }: { plan: string }) {
+/** The link to the plan's own page. */
+function PageLink({ plan }: { plan: string }) {
   return (
-    <Link
-      to="/projects/$name/plan"
-      params={{ name: projectOfPlan(plan) }}
-      className={`${LINK} inline-flex min-h-6 items-center text-sm underline`}
-    >
-      Every row of the plan
+    <Link {...planPage(plan)} className={`${LINK} inline-flex min-h-6 items-center text-sm underline`}>
+      Open the plan
     </Link>
   )
 }
@@ -111,7 +108,7 @@ function OpenPlan({ entry, now }: { entry: PlanRoadmapEntry; now: number }) {
         </section>
       ) : null}
       <LeftCard key={entry.plan} of={{ plan: entry.plan }} />
-      <RowsLink plan={entry.plan} />
+      <PageLink plan={entry.plan} />
     </div>
   )
 }
@@ -152,7 +149,7 @@ function DonePlan({ done }: { done: PlanRoadmapDone }) {
       <CardPart title="Figures" lines={card.figures.map(figureLine)} />
       <CardPart title="Not reached" lines={card.notReached.map(notReachedLine)} />
       <CardPart title="Goes on elsewhere" lines={card.elsewhere.map((one) => one.title)} />
-      <RowsLink plan={done.plan} />
+      <PageLink plan={done.plan} />
     </div>
   )
 }
@@ -201,8 +198,7 @@ function GroupOfPlans({ group }: { group: PlanRoadmapInitiative }) {
           {group.plans.map((plan) => (
             <li key={plan.plan} className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
               <Link
-                to="/projects/$name/plan"
-                params={{ name: projectOfPlan(plan.plan) }}
+                {...planPage(plan.plan)}
                 className={`${LINK} inline-flex min-h-6 min-w-0 items-center underline wrap-anywhere`}
               >
                 {plan.name}

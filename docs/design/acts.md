@@ -1,16 +1,16 @@
 # The acts
 
-Who: the owner, at a change, a chat, a product or a document, wherever its name stands. Question: what can I do with it?
+Who: the owner, at a change, a chat, a product, a plan or a document, wherever its name stands. Question: what can I do with it?
 Answer at rest: the menu itself, named by the thing, what it does above the ways to it.
 
-Target: `clear.md` "The acts". Built for change, chat, product and document; another kind joins `lib/acts.ts` with the page that builds it.
+Target: `clear.md` "The acts". Built for change, chat, product, plan and document; another kind joins `lib/acts.ts` with the page that builds it.
 
 ## Where the list stands
 
 | Way in | Where |
 |-|-|
-| Right click, long press, Shift F10 | every link to `/issues/N`, `/chats/N`, `/products/slug`, `/artifacts/id` |
-| "..." | change page, chat head, product head, document head |
+| Right click, long press, Shift F10 | every link to `/issues/N`, `/chats/N`, `/products/slug`, `/products/slug/plans/plan`, `/artifacts/id` |
+| "..." | change page, chat head, product head, plan head, document head |
 | Panel foot | a change in the peek: the first act that works is the button, the rest behind "..." |
 | Find | first group while a thing is in view, then "Open again", "Go to" and "Do" at rest (`palette.md`) |
 | Keys | on a link in focus: A ask, U build it next, S stop, B open beside a chat (change), N new chat (product) |
@@ -26,6 +26,8 @@ Rows carry no "..." of their own.
 - At most seven lines, then More. Open, Copy link, then More: Open in new tab, Copy command.
 - After an act every query is read again, so counts follow.
 - A change also offers "Open beside a chat": the chat that ordered it, else the standing one, with the panel docked beside it.
+
+A plan: Stop the plan or Go on (its pause, with Undo; none once every step shipped), Ask about it, Open and the copies.
 
 ## Not built yet
 

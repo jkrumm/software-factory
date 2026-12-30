@@ -11,7 +11,8 @@ import { ChangeRow, MarkLegend, PlanBar, PlanLine } from '@/components/mark'
 import { pauseIssue, pausePlan, resumePlan } from '@/lib/api'
 import { changeId } from '@/lib/mark'
 import { format } from '@/lib/format'
-import { endWords, projectOfPlan } from '@/lib/plan-roadmap'
+import { endWords } from '@/lib/plan-roadmap'
+import { planPage } from '@/lib/plan-page'
 import { asLandedWords, ifStartedWords, issueWords, planStand, planWords, takesWords } from '@/lib/talk'
 import { readHeld } from '@/queries/threads'
 
@@ -114,10 +115,7 @@ export function PlanCard({
   return (
     <div className="flex min-w-0 flex-col gap-1" data-testid="talk-plan" data-plan={planRef} data-shot="plan-card">
       <Card>
-        <CardLink
-          href={navTarget(linkOptions({ to: '/projects/$name/plan', params: { name: projectOfPlan(planRef) } }))}
-          label={`${plan.name}: open its plan`}
-        />
+        <CardLink href={navTarget(linkOptions(planPage(planRef)))} label={`${plan.name}: open its plan`} />
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex min-w-0 items-start justify-between gap-2">
             <span className="min-w-0 text-md font-semibold tracking-tight wrap-anywhere">{plan.name}</span>

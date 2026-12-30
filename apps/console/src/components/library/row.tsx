@@ -3,7 +3,8 @@ import { Link, linkOptions } from '@tanstack/react-router'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { navTarget } from 'basalt-ui/router'
 import type { ReactNode } from 'react'
-import { markOf, plainSentence, planStateWords, projectOfPlan, titleIn, whenWords } from '@/lib/library'
+import { markOf, plainSentence, planStateWords, titleIn, whenWords } from '@/lib/library'
+import { planPage } from '@/lib/plan-page'
 
 export const ROW_FOCUS =
   'rounded-sm outline-none underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -78,7 +79,7 @@ export function DocumentRows({
 export function PlanName({ group }: { group: LibraryPlan }) {
   if (!group.plan) return null
   return (
-    <Link to="/projects/$name/plan" params={{ name: projectOfPlan(group.plan) }} className={ROW_FOCUS}>
+    <Link {...planPage(group.plan)} className={ROW_FOCUS}>
       {group.name ?? group.plan}
     </Link>
   )

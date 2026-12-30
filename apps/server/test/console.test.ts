@@ -101,6 +101,10 @@ describe('the listener', () => {
     expect(await response.text()).toBe(INDEX)
   })
 
+  test("a legacy plan page is the app's though its address ends like a file", async () => {
+    expect((await call('/products/argo/plans/plan.yaml')).status).toBe(200)
+  })
+
   test('an unknown file with an extension is 404', async () => {
     expect((await call('/assets/missing.js')).status).toBe(404)
     expect((await call('/nope.js')).status).toBe(404)

@@ -178,7 +178,7 @@ export interface ActLine {
   words: string
   name: string
   /** where the line leads: an Issue, a project's plans, or nowhere */
-  link: { to: 'issue'; number: string } | { to: 'plan'; project: string } | { to: 'document'; id: string } | null
+  link: { to: 'issue'; number: string } | { to: 'plan'; plan: string } | { to: 'document'; id: string } | null
   state: string | null
 }
 
@@ -189,8 +189,9 @@ export function actLine({ act, target, title, state }: ThreadActView): ActLine {
     return { words, name: title ?? `#${issue}`, link: { to: 'issue', number: issue }, state }
   if ((act === 'artifact.new' || act === 'artifact.revise') && target.startsWith('artifact_'))
     return { words, name: title ?? target, link: { to: 'document', id: target }, state }
-  const project = act.startsWith('plan.') ? target.split('/')[0] : undefined
-  return { words, name: title ?? target, link: project ? { to: 'plan', project } : null, state }
+  // a landing's target is `<project>/<plan>@<commit>`
+  const plan = act.startsWith('plan.') && target.includes('/') ? (target.split('@')[0] ?? target) : null
+  return { words, name: title ?? target, link: plan ? { to: 'plan', plan } : null, state }
 }
 
 export const actKey = (act: ThreadActView): string => `${act.act}:${act.target}:${act.at}`
@@ -439,9 +440,11 @@ export function endingLines(text: string, answers: readonly string[] = []): Endi
   })
 }
 
-const LINKED = /(\[[^\]]*\]\((?:\/issues\/[^)\s]+|\/artifacts\/[^)\s]+|\/projects\/[^)\s]+\/plan)\))/
-const PARTS = /^\[([^\]]*)\]\(\/(issues|artifacts|projects)\/([^)\s/]+)/
-const KINDS = { issues: 'issue', artifacts: 'artifact', projects: 'plan' } as const
+// `/projects/x/plan` is what an ending stored before a plan had a page of its own
+const LINKED =
+  /(\[[^\]]*\]\((?:\/issues\/[^)\s]+|\/artifacts\/[^)\s]+|\/projects\/[^)\s]+\/plan|\/products\/[^)\s/]+\/plans\/[^)\s]+)\))/
+const PARTS = /^\[([^\]]*)\]\(\/(issues|artifacts|projects|products)\/([^)\s/]+)(?:\/plans\/([^)\s]+))?/
+const KINDS = { issues: 'issue', artifacts: 'artifact', projects: 'plan', products: 'plan' } as const
 
 /** A line's words without Markdown's signs, its links into the Console kept apart. */
 export function endingParts(value: string): EndingPart[] {
@@ -455,7 +458,8 @@ export function endingParts(value: string): EndingPart[] {
     if (piece === '') return []
     const found = index % 2 === 1 ? PARTS.exec(piece) : null
     if (!found) return [{ text: words(piece), link: null }]
-    const [, title = '', path = '', id = ''] = found
+    const [, title = '', path = '', name = '', folder] = found
+    const id = folder === undefined ? name : `${name}/${folder}`
     return [{ text: words(title), link: { to: KINDS[path as keyof typeof KINDS], id } }]
   })
 }

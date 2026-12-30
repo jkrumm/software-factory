@@ -25,6 +25,7 @@ import {
   talkItems,
   underOf,
   endingLines,
+  actLine,
   endingParts,
   toldParts,
 } from '../src/lib/talk.ts'
@@ -417,6 +418,11 @@ describe('the lines of an ending', () => {
       { text: 'Talk', link: { to: 'plan', id: 'argo' } },
       { text: ' built, x', link: null },
     ])
+    expect(endingParts('[Talk](/products/argo/plans/talk)')).toEqual([
+      { text: 'Talk', link: { to: 'plan', id: 'argo/talk' } },
+    ])
+    const landed = { act: 'plan.landed', target: 'argo/talk@abc123', title: null, state: null, at: '', detail: {} }
+    expect(actLine(landed as unknown as Parameters<typeof actLine>[0]).link).toEqual({ to: 'plan', plan: 'argo/talk' })
   })
 })
 

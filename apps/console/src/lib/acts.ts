@@ -408,6 +408,63 @@ export function chatActs(chat: ChatFacts): Act[] {
   ]
 }
 
+export interface PlanActFacts {
+  /** `<project>/<plan>` */
+  plan: string
+  name: string
+  /** its page */
+  path: string
+  /** what a stop or a go on would do; null: a finished or later plan, or one the roadmap does not list */
+  hold: 'stop' | 'go-on' | null
+  installed: boolean
+}
+
+export function planActs({ plan, name, path, hold, installed }: PlanActFacts): Act[] {
+  const write = (verb: 'pause' | 'resume'): Write => ({
+    method: 'POST',
+    route: `/v1/plans/${verb}`,
+    body: { plan, reason: verb === 'pause' ? 'stopped on the page' : 'went on on the page' },
+  })
+  return [
+    ...(hold === 'stop'
+      ? [
+          {
+            id: 'stop-work' as const,
+            label: 'Stop the plan',
+            does: {
+              kind: 'write' as const,
+              write: write('pause'),
+              undo: write('resume'),
+              done: 'Stopped. No new step starts',
+              failed: 'Not stopped',
+            },
+          },
+        ]
+      : []),
+    ...(hold === 'go-on'
+      ? [
+          {
+            id: 'work-again' as const,
+            label: 'Go on',
+            does: {
+              kind: 'write' as const,
+              write: write('resume'),
+              undo: write('pause'),
+              done: 'Its steps may start again',
+              failed: 'Not resumed',
+            },
+          },
+        ]
+      : []),
+    ...theEnd({
+      path,
+      command: `factory read plan-roadmap --plan ${plan} --format plain`,
+      ask: { label: name, value: 'plan', read: 'plan-roadmap', args: ['--plan', plan] },
+      installed,
+    }),
+  ]
+}
+
 export interface ProductFacts {
   /** the slug its page and chats stand under */
   slug: string

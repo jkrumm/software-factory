@@ -23,6 +23,7 @@ import {
   SunIcon,
   WarningIcon,
 } from '@phosphor-icons/react'
+import { planPage } from '@/lib/plan-page'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { linkOptions, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import type { NavTarget } from 'basalt-ui'
@@ -185,7 +186,7 @@ const KIND_FOUND: Record<FindKind, PaletteRow['icon']> = {
   agent: RobotIcon,
 }
 
-/** Where a found thing opens: a chat at its message or notes, a document at the word, a plan in its project. */
+/** Where a found thing opens: a chat at its message or notes, a document at the word, a plan on its page. */
 function foundTo(hit: FindHit, query: string): NavTarget {
   if (hit.kind === 'chat')
     return navTarget(
@@ -197,7 +198,7 @@ function foundTo(hit: FindHit, query: string): NavTarget {
       }),
     )
   if (hit.kind === 'product') return navTarget(linkOptions({ to: '/products/$name', params: { name: hit.ref } }))
-  if (hit.kind === 'plan') return pageOf.project(hit.ref.split('/')[0] ?? hit.ref)
+  if (hit.kind === 'plan') return navTarget(linkOptions(planPage(hit.ref)))
   if (hit.kind === 'document')
     return documentAt(hit.ref, hit.quote ?? (hit.where === 'text' ? wordIn(hit.passage, query) : undefined))
   return navTarget(linkOptions({ to: '/agents/$id', params: { id: hit.ref } }))
@@ -458,7 +459,10 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
           ? { type: 'chat' as const, id: String(thing.thread) }
           : thing.kind === 'document'
             ? { type: 'artifact' as const, id: thing.id }
-            : { type: 'product' as const, id: thing.slug }
+            : thing.kind === 'product'
+              ? { type: 'product' as const, id: thing.slug }
+              : // a plan is none of what Find keeps as opened
+                view
   const again = againRows(recent, visits, inSight)
   const go = goRows({
     ...figures,

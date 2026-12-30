@@ -38,7 +38,7 @@ export const lookEntries = (): LookAtEntry[] => [
     title: 'Desk',
     short: 'Desk',
     line: 'What needs you takes minutes and ends by itself.',
-    address: '/projects/argo/plan',
+    address: '/products/argo/plans/desk',
   }),
   entry({
     id: 'artifact_1',

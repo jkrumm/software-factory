@@ -1,6 +1,8 @@
 title: "A plan shows its end, its order and every step on one page"
 repo: "software-factory"
-after: ["cl-frame","cl-acts","cl-mark","cl-plan-end","cl-ui-graph"]
+after: [ "cl-frame", "cl-acts", "cl-mark", "cl-plan-end", "cl-ui-graph" ]
+issue: 12904
+outcome: done
 facts:
   why: |-
     A plan has no page of its own; its steps, order and decisions stand in four places.

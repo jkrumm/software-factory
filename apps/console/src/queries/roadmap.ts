@@ -9,6 +9,6 @@ export const planRoadmapQuery = liveQuery(
 )
 
 /** One entry per plan with an open row, read at most once a minute: the Roadmap card and the counts line. */
-export function usePlanRoadmap() {
-  return useQuery(planRoadmapQuery)
+export function usePlanRoadmap(enabled = true) {
+  return useQuery({ ...planRoadmapQuery, enabled })
 }

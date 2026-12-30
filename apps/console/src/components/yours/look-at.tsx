@@ -1,4 +1,5 @@
 import { LOOK_AT_FIVE, type LookAtEntry, type LookAtModel } from '@software-factory/contract'
+import { planPage } from '@/lib/plan-page'
 import {
   ArrowSquareOutIcon,
   CheckCircleIcon,
@@ -101,8 +102,6 @@ const forget = (id: string) =>
 /** A modified click keeps the browser's own way: a new tab. */
 const own = (event: MouseEvent): boolean => !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
 
-const PLAN_ADDRESS = /^\/projects\/([^/]+)\/plan$/
-
 /**
  * What a click on an entry opens: the document's page, a plan's card beside the page, a shipped picture large with the real
  * page beside it, or the Issue. Opening marks it looked at.
@@ -139,12 +138,10 @@ function useOpening(readAt: string) {
           {children}
         </Link>
       )
-    const project = PLAN_ADDRESS.exec(entry.address)?.[1]
-    if (project !== undefined)
+    if (entry.kind === 'plan')
       return (
         <Link
-          to="/projects/$name/plan"
-          params={{ name: project }}
+          {...planPage(entry.id)}
           data-keynav=""
           className={className}
           onClick={(event) => onClick(event, () => setPlan(entry))}
@@ -253,15 +250,12 @@ export function useKept(model: LookAtModel = NONE, limit?: number) {
 
 /** A plan the roadmap has no card of (closed by the owner, or of a work project): what the list knows, and its page. */
 function PlanWords({ entry }: { entry: LookAtEntry }) {
-  const project = PLAN_ADDRESS.exec(entry.address)?.[1]
   return (
     <div className="flex min-w-0 flex-col gap-2 p-4 text-sm">
       {entry.line === '' ? null : <p>{entry.line}</p>}
-      {project ? (
-        <Link to="/projects/$name/plan" params={{ name: project }} className={LINK}>
-          Open the project's plan
-        </Link>
-      ) : null}
+      <Link {...planPage(entry.id)} className={LINK}>
+        Open the plan
+      </Link>
     </div>
   )
 }

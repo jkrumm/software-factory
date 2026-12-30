@@ -1,6 +1,7 @@
 import type { PlanGraphModel, PlanGraphNode, PlanRoadmapModel } from '@software-factory/contract'
+import { planPage } from '@/lib/plan-page'
 import { ChatCircleIcon, PencilSimpleIcon } from '@phosphor-icons/react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { ChainView } from 'basalt-ui/cards'
 import { ControlHome } from 'basalt-ui/controls'
@@ -165,6 +166,9 @@ function OnePlan({
         </Button>
       </div>
       <PlanBar plan={plan.plan} name={plan.name} figures={figures} end={planEnd(figures, now)} />
+      <Link {...planPage(plan.plan)} className="self-start text-sm underline-offset-2 hover:underline">
+        Open the plan
+      </Link>
       {/* the count is the roadmap's, so the chip's time and read are too */}
       {planCount(figures) === null ? null : (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">

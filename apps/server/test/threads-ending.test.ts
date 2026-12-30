@@ -294,7 +294,7 @@ describe('a chat that ends by itself', () => {
     await hold(thread, 'talk', 'other')
     looks = [look('talk')]
     const done = value(await chats().end(thread, { agent: false }))
-    expect(done.lines).toContain('Waits: the plan [talk](/projects/argo/plan) goes on')
+    expect(done.lines).toContain('Waits: the plan [talk](/products/argo/plans/talk) goes on')
     expect(await chatRow(thread)).toMatchObject({ end_why: 'Closed by you' })
   })
 
