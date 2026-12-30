@@ -237,11 +237,17 @@ export interface Said {
 }
 
 /**
- * The blocks of a closing text: a line `[#n]` of an open message begins the answer to it, `[#n goes on]` a word on it, and
- * either line of a message that has its answer begins a word on that one. Any other line `[#…]` is text. What stands
- * before the first block belongs to it, and a block named twice gets both parts. An empty block is none.
+ * The blocks of a closing text: a line `[#n]` of an open message begins the answer to it, `[#n goes on]` the same while
+ * no background work runs (with it, a word on it), and either line of a message that has its answer begins a word on that
+ * one. Any other line `[#…]` is text. What stands before the first block belongs to it, and a block named twice gets both
+ * parts. An empty block is none.
  */
-function textBlocks(text: string, open: readonly number[], answered: readonly number[]): Said[] {
+function textBlocks(
+  text: string,
+  open: readonly number[],
+  answered: readonly number[],
+  backgroundTasks: boolean,
+): Said[] {
   const blocks = new Map<string, { kind: Said['kind']; to: number; lines: string[] }>()
   let before: string[] = []
   let current: string[] | null = null
@@ -252,7 +258,7 @@ function textBlocks(text: string, open: readonly number[], answered: readonly nu
       ;(current ?? before).push(line)
       continue
     }
-    const kind = isOpen && !mark.goesOn ? 'answer' : 'news'
+    const kind = isOpen && (!mark.goesOn || !backgroundTasks) ? 'answer' : 'news'
     const key = `${kind}:${mark.n}`
     const block = blocks.get(key) ?? { kind, to: mark.n, lines: before }
     before = []
@@ -299,7 +305,7 @@ export function readClosing(input: {
 }): Closing {
   const { open, answered, backgroundTasks, stopHookActive, canSendBack } = input
   const text = input.text.trim()
-  const said = textBlocks(text, open, answered)
+  const said = textBlocks(text, open, answered, backgroundTasks)
   const owed = open.filter((n) => !input.stopped?.includes(n))
   const oldest = owed[0]
   const turnBack = canSendBack && !backgroundTasks && !stopHookActive

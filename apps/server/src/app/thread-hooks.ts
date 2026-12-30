@@ -21,6 +21,9 @@ import type { UnitOfWork } from './unit-of-work.ts'
 /** The unit of work over the chats, as the composition hands it on. */
 export type ThreadUow = UnitOfWork<{ threads: ThreadStore }>
 
+/** A closing text of only "Asked." says that the question is in the chat: it is read as no words at all. */
+const isAskedOnly = (text: string): boolean => /^Asked\.?$/.test(text.trim())
+
 /**
  * A turn that only a background task's end started, after he stopped and with nothing else owed, says nothing to him: his
  * Stop waits for his next word. What the task brought stays in the agent's session.
@@ -55,7 +58,7 @@ async function close(
   if (saysNothing(open, input.wokenSince, at)) return nothing
   const closing = readClosing({
     ...input,
-    text: closingText,
+    text: isAskedOnly(closingText) ? '' : closingText,
     open: open.map((message) => message.n),
     stopped: open.filter(isStopped).map((message) => message.n),
     answered: await store.answeredAmong(thread, blockNumbers(closingText), at),

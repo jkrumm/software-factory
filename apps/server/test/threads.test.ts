@@ -1468,11 +1468,11 @@ describe("the hooks of a chat's agent", () => {
     expect((await said()).at(-1)).toEqual({ kind: 'news', to: null, text: full })
   })
 
-  test('a word on another message is kept beside the question', async () => {
+  test('a goes-on block on another message answers it beside the question', async () => {
     const [a, b] = await taken('second')
     await asks(a)
     await check(`[#${b} goes on]\nBuild started.`)
-    expect((await said()).at(-1)).toEqual({ kind: 'news', to: b, text: 'Build started.' })
+    expect((await said()).at(-1)).toEqual({ kind: 'answer', to: b, text: 'Build started.' })
   })
 
   test('a woken turn that asked its own question adds no pointer', async () => {
@@ -1481,6 +1481,28 @@ describe("the hooks of a chat's agent", () => {
     const woken = { wokenSince: later(-2_000).toISOString(), wokenAt: later(-1_000).toISOString() }
     await check('See the question above.', woken)
     expect((await said()).map((m) => m.kind)).toEqual(['question'])
+  })
+
+  test('"Asked." after a question stores nothing, with another message open and stopHookActive', async () => {
+    const [a, b] = await taken('second')
+    await asks(a)
+    expect(await check('Asked.', { stopHookActive: true })).toEqual({ sendBack: false, message: null })
+    expect(await said()).toEqual([{ kind: 'question', to: a, text: 'which?' }])
+    expect(b).toBeGreaterThan(a)
+  })
+
+  test('"Asked." after the question stores nothing, also when he wrote since', async () => {
+    const [a] = await taken()
+    await asks(a)
+    await stored(chat, { id: 'since', text: 'and?' })
+    expect(await check('Asked.')).toEqual({ sendBack: false, message: null })
+    expect((await said()).map((m) => m.kind)).toEqual(['question'])
+  })
+
+  test('"Asked." with no question still turns the stop back for an open message, and stores nothing', async () => {
+    const [a] = await taken()
+    expect(await check('Asked.')).toEqual({ sendBack: true, message: sendBackText(a) })
+    expect(await said()).toEqual([])
   })
 
   test('a later turn that a background task started keeps its short news', async () => {
@@ -1580,17 +1602,17 @@ describe("the hooks of a chat's agent", () => {
     expect(await open()).toEqual([])
   })
 
-  test('"goes on" without background work turns nobody back, and two open messages give a word no number', async () => {
+  test('"goes on" without background work answers each message it names and turns nobody back', async () => {
     const [a, b] = await taken('second')
     await check('both take a while', { backgroundTasks: true })
     now = later(5_000)
     expect((await check(`[#${a} goes on]\nhalf\n[#${b} goes on]\nnot yet`)).sendBack).toBe(false)
     expect(await said()).toEqual([
       { kind: 'news', to: null, text: 'both take a while' },
-      { kind: 'news', to: a, text: 'half' },
-      { kind: 'news', to: b, text: 'not yet' },
+      { kind: 'answer', to: a, text: 'half' },
+      { kind: 'answer', to: b, text: 'not yet' },
     ])
-    expect(await open()).toEqual([a, b])
+    expect(await open()).toEqual([])
   })
 
   test('the same words for a message taken since are another stop', async () => {
