@@ -50,7 +50,8 @@ import { artifactChanges } from '../../src/app/checkpoints-changes.ts'
 import { placesPass } from '../../src/app/checkpoints-places.ts'
 import { returnErrand } from '../../src/app/errand-return.ts'
 import { readHandedBack } from '../../src/read/errand-handed-back.ts'
-import { type PageDeps, sendDuePages } from '../../src/app/checkpoints-pages.ts'
+import { sittingPage } from '../../src/domains/checkpoints/page.ts'
+import { lookAtCheckpoints, type PageDeps, sendDuePages } from '../../src/app/checkpoints-pages.ts'
 import { recheckOpen } from '../../src/app/checkpoints-recheck.ts'
 import { lookAtReview, recheckReviews } from '../../src/app/checkpoints-reviews.ts'
 import { closeLeftErrand, resolveErrand, screenErrands, turnBackRunItself } from '../../src/app/checkpoints-errands.ts'
@@ -95,6 +96,8 @@ let screenShown: ErrandScreenRequest['errand'][]
 let screenAnswer: () => Result<ErrandScreenAnswer>
 let sent: string[]
 let sendResult: () => Result<void>
+let cleared: string[]
+let clearResult: () => Result<void>
 
 let errandScreen: Handler<'errandScreen'> = (request, key) => {
   // The port is never called inside a transaction.
@@ -110,6 +113,12 @@ const recorded = (port: AgwPort): AgwPort => ({
   },
 })
 const notifier: Notifier = {
+  clear: (sequence) => {
+    expect(deps.uow.inTransaction()).toBe(false)
+    const result = clearResult()
+    if (result.ok) cleared.push(sequence)
+    return Promise.resolve(result)
+  },
   send: (page) => {
     // The port is never called inside a transaction.
     expect(deps.uow.inTransaction()).toBe(false)
@@ -128,6 +137,8 @@ beforeEach(async () => {
   screenAnswer = () => ok({ verdict: 'pass', reason: 'a person must approve it' })
   sent = []
   sendResult = () => ok(undefined)
+  cleared = []
+  clearResult = () => ok(undefined)
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
     work: postgresWorkStore(tx),
     checkpoints: postgresCheckpointStore(tx),
@@ -3064,6 +3075,93 @@ describe("the owner's line", () => {
     expect(value(await listPages(deps, 10))[0]?.status).toBe('sent')
   })
 
+  /** A Decision whose page ntfy took. */
+  const pagedDecision = async () => {
+    const issueId = await workingIssue()
+    const { decision } = await ask(issueId)
+    value(await tryAnswerOpen(deps))
+    expect(value(await sendDuePages(deps)).sent).toHaveLength(1)
+    return { issueId, id: decision.id }
+  }
+
+  test('a Decision is cleared once when it is answered, never while open or amended', async () => {
+    const { issueId, id } = await pagedDecision()
+    await ask(issueId, { question: 'Which logger, pino or winston, should the server use?', recommendation: 'winston' })
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([])
+
+    value(await answerDecision(deps, { decisionId: id, answer: 'pino' }))
+    value(await sendDuePages(deps))
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([id])
+  })
+
+  test('a failed clear is tried again, in the quiet hours too', async () => {
+    const { id } = await pagedDecision()
+    value(await answerDecision(deps, { decisionId: id, answer: 'pino' }))
+    clock.set(new Date('2026-03-02T02:00:00Z'))
+    clearResult = () => err(portError('gone', 'ntfy answered 503'))
+    expect(value(await sendDuePages(deps)).failed).toEqual([{ key: `clear:${id}`, error: 'gone: ntfy answered 503' }])
+    clearResult = () => ok(undefined)
+    expect(value(await sendDuePages(deps)).failed).toEqual([])
+    expect(cleared).toEqual([id])
+  })
+
+  const CONSENT = { summary: 'Rotate the OAuth consent', need: 'hands', host: 'portal', tried: 'gh api /repos/x: 403' }
+
+  test('a finished Errand is cleared once; the sitting notice never', async () => {
+    const issueId = await workingIssue()
+    const { errand } = value(await raiseErrand(deps, { issueId, attempt: 1, raw: CONSENT }))
+    value(await lookAtCheckpoints(deps))
+    value(
+      await deps.uow.run(async ({ checkpoints }) =>
+        ok(await checkpoints.planPage(sittingPage({ consoleUrl: deps.consoleUrl, minutes: 3, at: clock.now() }), clock.now())),
+      ),
+    )
+    expect(value(await sendDuePages(deps)).sent).toHaveLength(2)
+    expect(cleared).toEqual([])
+    value(await finishErrand(deps, { errandId: errand.id, note: 'approved' }))
+    value(await sendDuePages(deps))
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([errand.id])
+  })
+
+  const reviewedSpec = {
+    kind: 'spec',
+    title: 'The queue spec',
+    content: '# Queue\n\n## Build\n\nIt.\n\n## Decided\n\nIt: why.',
+  }
+  const pagedReview = async () => {
+    const issueId = await workingIssue('example', { checkpoint: 'gate' })
+    const { artifact } = value(await submitArtifact(deps, { issueId, attempt: 1, raw: reviewedSpec }))
+    value(await lookAtCheckpoints(deps))
+    expect(value(await sendDuePages(deps)).sent).toHaveLength(1)
+    return { issueId, id: artifact.id }
+  }
+
+  test('a review is cleared once its newest revision has a verdict', async () => {
+    const { id } = await pagedReview()
+    value(await giveVerdict(deps, { artifactId: id, verdict: 'looks_good', note: null, revision: null }))
+    value(await sendDuePages(deps))
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([id])
+  })
+
+  test('a review with a newer open revision is not cleared', async () => {
+    const { issueId, id } = await pagedReview()
+    value(await giveVerdict(deps, { artifactId: id, verdict: 'changes', note: 'Name the lock.', revision: null }))
+    value(
+      await reviseArtifact(deps, {
+        artifactId: id,
+        attempt: 1,
+        content: `${reviewedSpec.content} The lock.`,
+        note: null,
+      }),
+    )
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([])
+  })
+
   test("a send that arrived is never sent again, and an answered checkpoint's page is never sent", async () => {
     const issueId = await workingIssue()
     const { decision } = await ask(issueId)
@@ -3072,6 +3170,7 @@ describe("the owner's line", () => {
     expect(value(await sendDuePages(deps))).toEqual({ sent: [], failed: [] })
     const [page] = await db.sql`SELECT cancelled_at FROM factory.checkpoint_pages`
     expect(page?.cancelled_at).not.toBeNull()
+    expect(cleared).toEqual([])
   })
 
   test("a button's answer is refused once the Decision was amended, and taken for the form it was written for", async () => {

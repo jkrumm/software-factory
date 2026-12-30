@@ -200,6 +200,8 @@ const PageRow = z.object({
   error: z.string().nullable(),
 })
 
+const ToClearRow = z.object({ checkpoint: z.string() })
+
 const AskRow = z.object({
   key: z.string(),
   kind: z.enum(['decision', 'review', 'gate']),
@@ -1308,7 +1310,10 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
 
     async recordPage(key, run) {
       if (run.ok) {
-        await tx`UPDATE factory.checkpoint_pages SET sent_at = ${run.at}, claimed_until = NULL, error = NULL WHERE key = ${key}`
+        await tx`
+          UPDATE factory.checkpoint_pages
+          SET sent_at = ${run.at}, ntfy_at = ${run.ntfy ? run.at : null}, claimed_until = NULL, error = NULL
+          WHERE key = ${key}`
         return
       }
       await tx`
@@ -1316,6 +1321,39 @@ export function postgresCheckpointStore(tx: SQL): CheckpointStore {
         SET error = ${`${run.error.kind}: ${run.error.detail}`}, claimed_until = NULL,
             not_before = ${run.retryAt}
         WHERE key = ${key} AND sent_at IS NULL`
+    },
+
+    async pagesToClear(limit) {
+      // A review is over with a verdict on its newest revision, a Spec path that settled it, or its Issue closed.
+      const rows: unknown[] = await tx`
+        SELECT p.checkpoint FROM factory.checkpoint_pages p
+        WHERE p.ntfy_at IS NOT NULL AND p.cleared_at IS NULL AND p.checkpoint <> ${SITTING_NOTICE}
+          AND CASE p.kind
+            WHEN 'decision' THEN EXISTS (
+              SELECT 1 FROM factory.decisions d
+              WHERE d.id = p.checkpoint AND (d.answered_at IS NOT NULL OR d.withdrawn_at IS NOT NULL))
+            WHEN 'errand' THEN EXISTS (
+              SELECT 1 FROM factory.errands e WHERE e.id = p.checkpoint AND e.done_at IS NOT NULL)
+            WHEN 'review' THEN EXISTS (
+              SELECT 1 FROM factory.artifacts a
+              CROSS JOIN LATERAL (
+                SELECT n FROM factory.artifact_revisions WHERE artifact_id = a.id ORDER BY n DESC LIMIT 1) r
+              WHERE a.id = p.checkpoint AND (
+                EXISTS (SELECT 1 FROM factory.verdicts v WHERE v.artifact_id = a.id AND v.revision = r.n)
+                OR EXISTS (
+                  SELECT 1 FROM factory.spec_paths s
+                  WHERE s.artifact_id = a.id AND s.revision = r.n AND s.outcome = 'settled')
+                OR EXISTS (SELECT 1 FROM factory.issues i WHERE i.id = a.issue_id AND i.state = 'closed')))
+            ELSE false
+          END
+        GROUP BY p.checkpoint ORDER BY min(p.ntfy_at), p.checkpoint LIMIT ${limit}`
+      return rows.map((raw) => ToClearRow.parse(raw).checkpoint)
+    },
+
+    async markCleared(checkpoint, at) {
+      await tx`
+        UPDATE factory.checkpoint_pages SET cleared_at = ${at}
+        WHERE checkpoint = ${checkpoint} AND ntfy_at IS NOT NULL AND cleared_at IS NULL`
     },
 
     async releaseDeadClaims() {

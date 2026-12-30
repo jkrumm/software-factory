@@ -301,7 +301,7 @@ export interface PageRecord extends Page {
   status: PageStatus
 }
 
-export type PageRun = { at: Date; ok: true } | { at: Date; ok: false; error: PortError; retryAt: Date }
+export type PageRun = { at: Date; ok: true; ntfy: boolean } | { at: Date; ok: false; error: PortError; retryAt: Date }
 
 /**
  * The checkpoints domain's tables, inside one transaction. A database failure throws and aborts the transaction; the
@@ -501,6 +501,12 @@ export interface CheckpointStore {
   }): Promise<(Page & { attempts: number; plannedAt: Date })[]>
   recordPage(key: Key, run: PageRun): Promise<void>
   /**
+   * The checkpoints that are no longer open and have a page the ntfy line took and has not cleared, oldest page first;
+   * the sitting notice never, its next one replaces it.
+   */
+  pagesToClear(limit: number): Promise<string[]>
+  markCleared(checkpoint: string, at: Date): Promise<void>
+  /**
    * Boot only: gives back every claim on a page neither sent nor cancelled, and answers how many; the process lock makes
    * each a dead process's.
    */
@@ -571,6 +577,8 @@ export interface BlobStore {
 /** The owner's line. One call, never inside a transaction. */
 export interface Notifier {
   send(page: Page): Promise<Result<void>>
+  /** marks what was published in this sequence as read and dismisses it; it stays in the history */
+  clear(sequence: string): Promise<Result<void>>
 }
 
 /** The same line for any message, the daily letter among them: every `Line` is a `Notifier`. */

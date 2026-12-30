@@ -1,9 +1,9 @@
 import * as z from 'zod'
 import { type Message, type PageAction, SITTING_NOTICE } from '../../domains/checkpoints/page.ts'
-import type { Line } from '../../domains/checkpoints/ports.ts'
+import type { Line, Notifier } from '../../domains/checkpoints/ports.ts'
 import { loadConsoleSettings } from '../../console-settings.ts'
 import { parseEnv } from '../../kernel/env.ts'
-import { err, ok, portError } from '../../kernel/result.ts'
+import { err, ok, portError, type Result } from '../../kernel/result.ts'
 
 /** Longest one publish may take before it is abandoned: a plain HTTP request, not an agent run. */
 const SEND_TIMEOUT_MS = 10_000
@@ -23,6 +23,8 @@ const Env = z.object({
   /** the Console's base URL, where a checkpoint is answered; unset, it is the Console listener on loopback (FACTORY_CONSOLE_PORT) */
   FACTORY_CONSOLE_URL: z.string().min(1).optional(),
 })
+
+type Clearer = Pick<Notifier, 'clear'>
 
 export interface OwnersLine {
   url: string | null
@@ -95,46 +97,57 @@ function standingHeaders({ kind, checkpoint }: Message): Record<string, string> 
 }
 
 /**
- * Publishes a page to `<url>/<topic>` with a bearer token; the `Click` header is the deep link and `Actions` its buttons. The token never appears
- * in an error. At-least-once: the outbox may send a page again after a crash between the send and its record.
+ * Publishes a page to `<url>/<topic>` with a bearer token; the `Click` header is the deep link and `Actions` its buttons.
+ * `clear` withdraws a sequence with `PUT <url>/<topic>/<sequence>/clear`. The token never appears in an error.
+ * At-least-once: the outbox may send a page again after a crash between the send and its record.
  */
-function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeoutMs = SEND_TIMEOUT_MS): Line {
-  return {
-    async send(page) {
-      try {
-        const response = await fetch(`${line.url}/${line.topic}`, {
-          method: 'POST',
-          body: fitBody(page.body),
-          headers: {
-            Authorization: `Bearer ${line.token}`,
-            Title: headerSafe(page.title),
-            Click: headerSafe(page.link),
-            Tags: page.kind,
-            ...standingHeaders(page),
-            ...(page.actions.length > 0 && { Actions: actionsHeader(page.actions) }),
-          },
-          signal: AbortSignal.timeout(timeoutMs),
-        })
-        await response.body?.cancel()
-        if (response.ok) return ok(undefined)
-        return err(portError(response.status >= 500 ? 'gone' : 'refused', `ntfy answered ${response.status}`))
-      } catch (error) {
-        if (error instanceof Error && error.name === 'TimeoutError') {
-          return err(portError('timeout', `ntfy publish timed out after ${timeoutMs} ms`))
-        }
-        const reason = error instanceof Error ? error.message : String(error)
-        return err(portError('gone', `ntfy publish failed: ${reason.replaceAll(line.token, '[redacted]')}`))
+function ntfyNotifier(line: OwnersLine & { url: string; token: string }, timeoutMs = SEND_TIMEOUT_MS): Line & Clearer {
+  const call = async (
+    what: string,
+    path: string,
+    { headers, ...init }: { method: string; body?: string; headers?: Record<string, string> },
+  ): Promise<Result<void>> => {
+    try {
+      const response = await fetch(`${line.url}/${line.topic}${path}`, {
+        ...init,
+        headers: { Authorization: `Bearer ${line.token}`, ...headers },
+        signal: AbortSignal.timeout(timeoutMs),
+      })
+      await response.body?.cancel()
+      if (response.ok) return ok(undefined)
+      return err(portError(response.status >= 500 ? 'gone' : 'refused', `ntfy answered ${response.status}`))
+    } catch (error) {
+      if (error instanceof Error && error.name === 'TimeoutError') {
+        return err(portError('timeout', `ntfy ${what} timed out after ${timeoutMs} ms`))
       }
-    },
+      const reason = error instanceof Error ? error.message : String(error)
+      return err(portError('gone', `ntfy ${what} failed: ${reason.replaceAll(line.token, '[redacted]')}`))
+    }
+  }
+  return {
+    send: (page) =>
+      call('publish', '', {
+        method: 'POST',
+        body: fitBody(page.body),
+        headers: {
+          Title: headerSafe(page.title),
+          Click: headerSafe(page.link),
+          Tags: page.kind,
+          ...standingHeaders(page),
+          ...(page.actions.length > 0 && { Actions: actionsHeader(page.actions) }),
+        },
+      }),
+    clear: (sequence) => call('clear', `/${encodeURIComponent(sequence)}/clear`, { method: 'PUT' }),
   }
 }
 
 /** Honest about being one: with no URL or token the page waits in the outbox and the error says why. */
-const stubNotifier = (reason: string): Line => ({
-  send: () => Promise.resolve(err(portError('refused', reason))),
-})
+function stubNotifier(reason: string): Line & Clearer {
+  const refuse = () => Promise.resolve(err(portError('refused', reason)))
+  return { send: refuse, clear: refuse }
+}
 
-export function makeNotifier(line: OwnersLine): Line {
+export function makeNotifier(line: OwnersLine): Line & Clearer {
   if (!line.url) return stubNotifier('FACTORY_NTFY_URL is not set')
   if (!line.token) return stubNotifier('NTFY_TOKEN is not set')
   return ntfyNotifier({ ...line, url: line.url, token: line.token })

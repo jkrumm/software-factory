@@ -133,7 +133,7 @@ beforeEach(async () => {
     // no workflow reads a Spec: a call of any fails
     agw: fakeAgw({}),
     recheckAfterMs: 0,
-    notifier: { send: () => Promise.resolve(ok(undefined)) },
+    notifier: { send: () => Promise.resolve(ok(undefined)), clear: () => Promise.resolve(ok(undefined)) },
   }
 })
 

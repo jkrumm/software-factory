@@ -93,6 +93,7 @@ beforeEach(async () => {
     agw: fakeAgw({ errandScreen: async () => ok({ verdict: 'pass', reason: 'a person must do it' }) }),
     recheckAfterMs: 0,
     notifier: {
+      clear: async () => ok(undefined),
       send: async (page) => {
         sent.push(page.checkpoint)
         return ok(undefined)
