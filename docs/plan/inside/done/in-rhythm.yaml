@@ -3,6 +3,8 @@ repo: software-factory
 paths:
   - apps/server/src/domains/threads/rhythm.ts
   - apps/server/src/adapters/postgres/thread-store.ts
+issue: 13062
+outcome: done
 facts:
   why: |-
     Under 60 minutes a look goes into the running session, so every look reads the whole talk again (RHYTHM_FRESH_MIN). Chat 122 looks every 15 minutes until 31 December and pays that each time.
