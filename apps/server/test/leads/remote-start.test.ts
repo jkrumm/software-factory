@@ -1,275 +1,54 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import {
-  chmodSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  symlinkSync,
-  utimesSync,
-  writeFileSync,
-} from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { gitChanges } from '../../src/adapters/git/changes.ts'
-import { gitWorktrees } from '../../src/adapters/git/worktrees.ts'
-import { HcTerminals } from '../../src/adapters/hc/terminals.ts'
-import { claudeCode } from '../../src/adapters/programs/claude-code.ts'
-import { sshLeadCheckouts } from '../../src/adapters/remote/lead-checkout.ts'
-import { leadContainers } from '../../src/adapters/remote/lead-container.ts'
-import { leadLines } from '../../src/adapters/remote/lead-lines.ts'
 import { leadChanges } from '../../src/app/lead-changes.ts'
 import { apiErrorMemory } from '../../src/app/leads-api-errors.ts'
-import { hostsByKey } from '../../src/app/lead-lines.ts'
 import { finalizeLead } from '../../src/app/leads-finalize.ts'
 import { followLeads } from '../../src/app/leads-follow.ts'
 import { leadPorts, leadTick } from '../../src/app/leads-tick.ts'
-import type { LeadDeps } from '../../src/app/leads.ts'
 import { noteLead } from '../../src/app/leads-note.ts'
-import { startLead } from '../../src/app/leads-start.ts'
-import { openRemoteLeadSocket } from '../../src/compose-remote-lead.ts'
 import { leadKey } from '../../src/domains/leads/names.ts'
 import type { StartTerminal } from '../../src/domains/leads/ports.ts'
-import { finalize, noteLead as noteEffect, startLead as startEffect } from '../../src/domains/work/effects.ts'
-import type { HostLink } from '../../src/kernel/host-link.ts'
+import { finalize, noteLead as noteEffect } from '../../src/domains/work/effects.ts'
 import { type IssueId, issueNumber } from '../../src/kernel/ids.ts'
 import { LEAD_HOME } from '../../src/kernel/lead-layout.ts'
-import { err, ok, portError } from '../../src/kernel/result.ts'
-import { type FakeTerminal, readState, statePathOf, withState } from '../../../../tests/scenarios/fakes/hc-state.ts'
-import { startWorld, type World } from './world.ts'
+import { ok } from '../../src/kernel/result.ts'
+import { readState, withState } from '../../../../tests/scenarios/fakes/hc-state.ts'
+import {
+  KIT,
+  OLD_KIT,
+  w,
+  base,
+  host,
+  repo,
+  statePath,
+  forwards,
+  deps,
+  lines,
+  calls,
+  sh,
+  script,
+  onHost,
+  container,
+  serve,
+  placed,
+  start,
+  rowOf,
+  terminalOf,
+  flags,
+  answers,
+  bootRemoteWorld,
+  setDown,
+  stopRemoteWorld,
+  resetRemoteWorld,
+} from './remote-world.ts'
 
-// Leads on a lead host: the use cases against real tables and real git, with a fake hc, ssh and docker around a folder that
-// stands for the host.
+// Leads on a lead host: the start, and what follows it.
 
-const GIT = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' }
-const KIT = 'a'.repeat(40)
-const OLD_KIT = 'b'.repeat(40)
-
-let w: World
-let base: string
-/** the host's home */
-let host: string
-let repo: string
-let statePath: string
-let down = false
-/** what the server's links hold now: a restart starts with none */
-let forwards = new Map<string, { remote: string; local: string }>()
-let deps: LeadDeps
-let lines: ReturnType<typeof leadLines>
-/** what reached the API over a lead's socket, and what was fetched first */
-const calls: string[] = []
-
-function sh(cwd: string, ...cmd: string[]): string {
-  const done = Bun.spawnSync(cmd, { cwd, env: { ...process.env, ...GIT } })
-  if (done.exitCode !== 0) throw new Error(`${cmd.join(' ')} failed: ${done.stderr.toString()}`)
-  return done.stdout.toString().trim()
-}
-
-function script(path: string, text: string): void {
-  mkdirSync(join(path, '..'), { recursive: true })
-  writeFileSync(path, `#!/bin/sh\n${text}\n`)
-  chmodSync(path, 0o755)
-}
-
-const onHost = (path: string) => join(host, 'factory-leads', path)
-/** a container runs on the fake docker while its file is there */
-const container = (key: string) => join(host, 'containers', `factory-lead-${key}`)
-
-const link: HostLink = {
-  state: () => ({ up: !down, since: new Date(0) }),
-  run: async (argv) => {
-    if (down) return err(portError('gone', 'the link is down'))
-    const env = { ...process.env, ...GIT, HOME: host, PATH: `${join(base, 'hostbin')}:${process.env.PATH}` }
-    const done = Bun.spawnSync([...argv], { cwd: host, env })
-    return ok({ exit: done.exitCode ?? -1, stdout: done.stdout.toString(), stderr: done.stderr.toString() })
-  },
-  copy: async (from, to) => {
-    if (down) return err(portError('gone', 'the link is down'))
-    cpSync(from, to, { recursive: true })
-    return ok(undefined)
-  },
-  addForward: async (key, remote, local) => {
-    if (down) return err(portError('gone', 'the link is down'))
-    forwards.set(key, { remote, local })
-    return ok(undefined)
-  },
-  dropForward: async (key) => {
-    forwards.delete(key)
-    return ok(undefined)
-  },
-}
-const links = (name: string) => (name === 'vps' ? link : null)
-const target = (name: string) => (name === 'vps' ? 'lead@vps' : null)
-
-/** The server's side, as one start of it makes it. */
-function serve(): void {
-  forwards = new Map()
-  lines = leadLines({
-    dir: join(base, 's'),
-    links,
-    listen: ({ issueId, attempt, repo: project }, path) =>
-      openRemoteLeadSocket({
-        path,
-        lead: { issue: issueId, attempt, repo: project },
-        app: {
-          handle: (request) => {
-            calls.push(new URL(request.url).pathname)
-            return Response.json({})
-          },
-        },
-        hooks: {
-          event: async () => ok({ recorded: true, reacted: null }),
-          stopCheck: async () => err(portError('gone', 'unused')),
-        },
-        fetchBranch: async () => {
-          if (down) return err(portError('gone', 'the link is down'))
-          calls.push('fetch')
-          return ok(undefined)
-        },
-      }),
-  })
-  deps = {
-    ...w.deps,
-    repos: { locate: async () => ok(repo) },
-    worktrees: gitWorktrees({ wtp: null }),
-    checkouts: sshLeadCheckouts({ links, target, ssh: join(base, 'bin', 'ssh') }),
-    lines,
-    terminals: new HcTerminals({
-      bin: join(base, 'bin', 'hc'),
-      programs: [claudeCode({ bin: '/opt/claude', accountsFile: join(base, 'none.json'), home: base })],
-      leadToken: () => 'a-lead-token',
-      agentToken: 'an-agent-token',
-      apiUrl: 'http://127.0.0.1:1',
-      deliverWaitMs: 50,
-      pollMs: 10,
-      hosts: {
-        placed: () => hostsByKey(w.deps.uow),
-        target,
-        containers: leadContainers({ links, docker: () => null }),
-      },
-    }),
-  }
-}
-
-/** An admitted Issue whose first attempt has the host. */
-async function placed(notes?: string[]): Promise<IssueId> {
-  const issue = await w.admitted(notes)
-  await w.deps.uow.run(async ({ leads }) => {
-    await leads.tried(issue, 1, `factory/${issueNumber(issue)}-1`, w.clock.now())
-    return ok(undefined)
-  })
-  await w.db.sql`UPDATE factory.lead_attempts SET host = 'vps' WHERE issue_id = ${issue}`
-  return issue
-}
-
-const start = (issue: IssueId) => {
-  const effect = startEffect(issue, 1)
-  if (effect.kind !== 'start_lead') throw new Error('not a start')
-  return startLead(deps, { ...effect, issueId: issue })
-}
-const rowOf = async (issue: IssueId) => {
-  const row = await w.deps.uow.run(async ({ leads }) => ok(await leads.attempt(issue, 1)))
-  if (!row.ok || !row.value) throw new Error('no attempt')
-  return row.value
-}
-const terminalOf = (issue: IssueId): FakeTerminal => {
-  const all = Object.values(readState(statePath).terminals)
-  const found = all.filter((t) => t.labels['factory.key'] === leadKey(issue, 1))
-  expect(found).toHaveLength(1)
-  return found[0] as FakeTerminal
-}
-/** the values of a repeated flag */
-const flags = (argv: readonly string[], flag: string) =>
-  argv.flatMap((word, at) => (word === flag ? [argv[at + 1] ?? ''] : []))
-/** whether something answers on a lead's socket */
-const answers = async (key: string): Promise<boolean> =>
-  fetch('http://factory/health', { unix: join(base, 's', `${key}.sock`) }).then(
-    (response) => response.ok,
-    () => false,
-  )
-
-beforeAll(async () => {
-  w = await startWorld()
-  base = realpathSync(mkdtempSync('/tmp/factory-remote-'))
-  host = join(base, 'host')
-  repo = join(base, 'root', 'example')
-  statePath = statePathOf(join(base, 'calls.jsonl'))
-  const fake = resolve(import.meta.dir, '../../../../tests/scenarios/fakes/hc.ts')
-  script(
-    join(base, 'bin', 'hc'),
-    `FACTORY_FAKE_LOG='${join(base, 'calls.jsonl')}' exec '${process.execPath}' '${fake}' "$@"`,
-  )
-  // ssh [-o x]... target command...: runs the command in the host's home
-  script(
-    join(base, 'bin', 'ssh'),
-    `while [ "$1" = -o ]; do shift 2; done\nshift\ncd '${host}' && HOME='${host}' exec sh -c "$*"`,
-  )
-  // docker on the host; the files in containers/ are what runs
-  script(
-    join(base, 'hostbin', 'docker'),
-    [
-      'cd "$HOME/containers" || exit 1',
-      'case "$1 $2" in',
-      '"ps -aq") name=$(echo "$4" | tr -d "^/$" | cut -d= -f2); [ ! -f "$name" ] || echo "$name" ;;',
-      '"ps --filter") cat given ;;',
-      '"rm -f") rm "$3" ;;',
-      '"images --filter") echo factory-lead:one ;;',
-      '"info --format") echo 12 ;;',
-      '*) echo "unscripted: $*" >&2; exit 1 ;;',
-      'esac',
-    ].join('\n'),
-  )
-  const origin = join(base, 'origin.git')
-  sh(base, 'git', 'init', '-q', '--bare', '-b', 'main', origin)
-  sh(base, 'git', 'clone', '-q', origin, repo)
-  sh(repo, 'git', 'config', 'user.name', 'Owner Name')
-  sh(repo, 'git', 'config', 'user.email', 'owner@example.com')
-  writeFileSync(join(repo, '.gitignore'), '.claude/\n')
-  sh(repo, 'git', 'add', '-A')
-  sh(repo, 'git', 'commit', '-qm', 'one')
-  sh(repo, 'git', 'push', '-q', 'origin', 'HEAD:main')
-  sh(repo, 'git', 'remote', 'set-head', 'origin', 'main')
-})
-afterAll(async () => {
-  await lines.stop()
-  await w.db.stop()
-  rmSync(base, { recursive: true, force: true })
-})
-
-beforeEach(async () => {
-  await lines?.stop()
-  await w.reset()
-  w.seatAccount = 'work'
-  down = false
-  calls.length = 0
-  rmSync(host, { recursive: true, force: true })
-  rmSync(statePath, { force: true })
-  for (const branch of sh(repo, 'git', 'for-each-ref', '--format=%(refname)', 'refs/factory', 'refs/heads/factory')
-    .split('\n')
-    .filter(Boolean)) {
-    rmSync(join(repo, '.claude', 'worktrees'), { recursive: true, force: true })
-    sh(repo, 'git', 'worktree', 'prune')
-    sh(repo, 'git', 'update-ref', '-d', branch)
-  }
-  for (const [at, kit] of [OLD_KIT, KIT].entries()) {
-    script(onHost(`kit/${kit}/bin/factory`), 'exit 0')
-    writeFileSync(
-      (mkdirSync(onHost(`kit/${kit}/claude`), { recursive: true }), onHost(`kit/${kit}/claude/link-account`)),
-      'touch "$1/linked"\n',
-    )
-    utimesSync(onHost(`kit/${kit}`), at + 1, at + 1)
-  }
-  // one that is still being copied, and the newest of all
-  mkdirSync(onHost(`kit/.partial-${'c'.repeat(40)}/bin`), { recursive: true })
-  mkdirSync(onHost('accounts/work'), { recursive: true })
-  writeFileSync(onHost('accounts/work/.credentials.json'), '{}')
-  mkdirSync(join(host, 'containers'))
-  writeFileSync(join(host, 'containers', 'given'), 'given factory-lead-1-1 0,1,2,3\ngiven factory-lead-2-1 4,5,6,7\n')
-  serve()
-})
+beforeAll(bootRemoteWorld)
+afterAll(stopRemoteWorld)
+beforeEach(resetRemoteWorld)
 
 describe('the start of a lead on a lead host', () => {
   test('runs a capped container through the host machine, with its own line and no token', async () => {
@@ -459,7 +238,7 @@ describe('a lead that runs on a lead host', () => {
     serve()
     const keys = issues.map((issue) => `${issueNumber(issue)}-1`)
     // the link is not up yet: the sockets stand all the same
-    down = true
+    setDown(true)
     let open: boolean[] = []
     const tick = () =>
       leadTick({
@@ -474,7 +253,7 @@ describe('a lead that runs on a lead host', () => {
     await tick()
     expect(open).toEqual([true, true, false])
     expect(forwards.size).toBe(0)
-    down = false
+    setDown(false)
     await tick()
     expect([...forwards.keys()]).toEqual(keys.slice(0, 2))
     for (const [key, { local }] of forwards) expect(local).toBe(join(base, 's', `${key}.sock`))
@@ -489,7 +268,7 @@ describe('a lead that runs on a lead host', () => {
     await post('/v1/issues/1/hand-over')
     await post('/issues/1/friction')
     expect(calls).toEqual(['fetch', '/issues/1/ship', 'fetch', '/v1/issues/1/hand-over', '/issues/1/friction'])
-    down = true
+    setDown(true)
     expect((await post('/issues/1/ship')).status).toBe(503)
     expect(calls).toHaveLength(5)
   })
@@ -508,9 +287,9 @@ describe('a lead that runs on a lead host', () => {
       expect(await deps.terminals.find(leadKey(issue, 1))).toMatchObject({ ok: false })
       expect(await rowOf(issue)).toMatchObject({ goneAt: null })
     }
-    down = true
+    setDown(true)
     await unknown()
-    down = false
+    setDown(false)
     const connected = (state: 'connected' | 'unreachable') =>
       withState(statePath, (hc) => {
         for (const machine of hc.machines ?? []) machine.state = state
@@ -581,9 +360,9 @@ describe('a lead that runs on a lead host', () => {
       const effect = finalize(issue, 1, undefined, keep)
       if (effect.kind !== 'finalize') throw new Error('not a finalize')
       const run = () => finalizeLead(deps, { ...effect, issueId: issue })
-      down = true
+      setDown(true)
       expect((await run()).ok).toBe(false)
-      down = false
+      setDown(false)
       expect(await run()).toEqual(ok(undefined))
       // the server ended before it noted a step: each one is run again, on a host that has nothing left of it
       await w.db.sql`

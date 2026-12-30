@@ -6,6 +6,7 @@ import {
   DEFAULT_PROGRAM,
   type LeadProgram,
   type MemberSession,
+  type QuiesceProcess,
   type StartTerminal,
   type TerminalInfo,
   type Terminals,
@@ -312,6 +313,18 @@ export class HcTerminals implements Terminals {
     }
   }
 
+  async contained(key: string): Promise<Result<QuiesceProcess[]>> {
+    try {
+      const host = (await this.placed()).get(key)
+      const lead = parseLeadKey(key)
+      if (host === undefined || !lead) return err(portError('gone', `${key} runs on no lead host`))
+      const at = { host, issue: issueNumber(lead.issue), attempt: lead.attempt, session: key }
+      return await this.hosts().containers.processes(at)
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
   async findMany(keys: readonly string[]): Promise<Result<Map<string, TerminalInfo[]>>> {
     const budget = this.budget()
     try {
@@ -360,10 +373,13 @@ export class HcTerminals implements Terminals {
     try {
       // The finished terminal stays: it is the record of what the session ran on, and the wake removes it.
       const host = (await this.placed()).get(key)
+      // The container first: it goes over the link, whether or not the host's core answers, and the program ends with it.
+      const removed = host === undefined ? ok(undefined) : await this.removeContainer(host, key)
+      if (!removed.ok) return removed
       for (const terminal of await this.findAll(key, budget, host)) {
         if (terminal.state === 'live') await this.kill(terminal.address, budget)
       }
-      return host === undefined ? ok(undefined) : await this.removeContainer(host, key)
+      return ok(undefined)
     } catch (error) {
       return err(asPortError(error))
     }
@@ -601,14 +617,18 @@ export class HcTerminals implements Terminals {
     const budget = this.budget()
     try {
       const host = (await this.placed()).get(key)
-      if (host !== undefined) await this.reach(host, budget)
+      if (host !== undefined) {
+        const removed = await this.removeContainer(host, key)
+        if (!removed.ok) return removed
+        await this.reach(host, budget)
+      }
       for (const terminal of await this.findAll(key, budget, host)) {
         if (terminal.state === 'live') await this.kill(terminal.address, budget)
         await this.rpc('terminal.rm', { terminal: terminal.address }, Empty, budget).catch((error: unknown) => {
           if (!(error instanceof HcError && error.refusal?.kind === 'not_found')) throw error
         })
       }
-      return host === undefined ? ok(undefined) : await this.removeContainer(host, key)
+      return ok(undefined)
     } catch (error) {
       return err(asPortError(error))
     }

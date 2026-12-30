@@ -5,6 +5,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { QuiesceProcess } from '../../domains/leads/ports.ts'
 import type { HostLinks } from '../../kernel/host-link.ts'
 import {
   LEAD_ACCOUNT_ENV,
@@ -43,6 +44,17 @@ const PICK_FRESH_MS = 120_000
 
 /** The word in front of the program in the container's command: what follows it is the program's own arguments. */
 const PROGRAM_MARK = 'factory-lead'
+
+/** `docker run --init` puts this over the program: it is the container, not work of the lead's. */
+const INIT_PROCESS = 'docker-init'
+
+/** `docker top <name> -eo pid,ppid,comm`: every process of the container is the session's. */
+function readProcesses(stdout: string, session: string): QuiesceProcess[] {
+  return stdout.split('\n').flatMap((line) => {
+    const [, pid, ppid, comm] = /^\s*(\d+)\s+(\d+)\s+(.+?)\s*$/.exec(line) ?? []
+    return comm && comm !== INIT_PROCESS ? [{ pid: Number(pid), ppid: Number(ppid), comm, session }] : []
+  })
+}
 
 /** The container's program and its arguments; null: the terminal runs no lead container. */
 export function programOfContainer(argv: readonly string[]): string[] | null {
@@ -125,6 +137,8 @@ export interface LeadContainers {
   up(host: string): boolean
   /** Removes a container left under the attempt's key and gathers what a new one needs. */
   prepare(input: LeadContainerStart): Promise<Result<PreparedContainer>>
+  /** What runs in the lead's container, each process tagged with `session`. */
+  processes(input: { host: string; issue: number; attempt: number; session: string }): Promise<Result<QuiesceProcess[]>>
   /** none left is what was asked for */
   remove(input: { host: string; issue: number; attempt: number }): Promise<Result<void>>
 }
@@ -383,6 +397,12 @@ export function leadContainers(options: {
           ...program,
         ],
       })
+    },
+
+    async processes(input) {
+      const name = containerName(layoutKey(input.issue, input.attempt))
+      const listed = await onHost(input.host, [`docker top ${name} -eo pid,ppid,comm`])
+      return listed.ok ? ok(readProcesses(listed.value, input.session)) : listed
     },
 
     async remove(input) {

@@ -1,9 +1,10 @@
 import { leadKey, parseLeadKey } from '../domains/leads/names.ts'
-import { DEFAULT_PROGRAM } from '../domains/leads/ports.ts'
+import { DEFAULT_PROGRAM, type LeadAttempt } from '../domains/leads/ports.ts'
 import { runsAChild } from '../domains/leads/quiesce.ts'
 import { deriveSession } from '../domains/leads/session.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordHook } from './leads-hooks.ts'
+import { processesOf } from './leads-quiesce.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 
 /** A turn open and silent this long, with nothing running in its tree, on an account whose window is closed is held at the wall, not working. */
@@ -24,11 +25,15 @@ export const HELD_AFTER_MS = 2 * 60_000
 export async function holdWalledLeads(deps: LeadDeps): Promise<number> {
   const now = deps.clock.now()
   const candidates = await deps.uow.run(async ({ work, leads }) => {
-    const found: { name: string; account: string; turns: number; helpers: readonly string[] | undefined }[] = []
+    const found: {
+      row: LeadAttempt
+      name: string
+      account: string
+      turns: number
+      helpers: readonly string[] | undefined
+    }[] = []
     for (const row of await leads.followed()) {
       if (!row.terminal || !row.account) continue
-      // the process table is the mini's: it shows no tool of a lead on a lead host
-      if (row.host !== null) continue
       const traits = deps.programTraits?.(row.program ?? DEFAULT_PROGRAM)
       if (traits && !traits.events.includes('limit_stop')) continue
       const loaded = await loadIssue(work, row.issueId)
@@ -38,13 +43,13 @@ export async function holdWalledLeads(deps: LeadDeps): Promise<number> {
       if (view.state !== 'working' || view.walled || !view.turnStartedAt) continue
       const quietFrom = Math.max(view.lastEventAt?.getTime() ?? 0, view.turnStartedAt.getTime())
       if (now.getTime() - quietFrom < HELD_AFTER_MS) continue
-      found.push({ name, account: row.account, turns: view.turns, helpers: traits?.helpers })
+      found.push({ row, name, account: row.account, turns: view.turns, helpers: traits?.helpers })
     }
     return ok(found)
   })
   if (!candidates.ok || candidates.value.length === 0) return 0
   let held = 0
-  for (const { name, account, turns, helpers } of candidates.value) {
+  for (const { row, name, account, turns, helpers } of candidates.value) {
     // Capacity is asked outside any transaction. No `since`: the newest reading decides, so a lead is never held on a window that is open.
     const window = await deps.windows.wall(account)
     if (!window.ok || !window.value.resetAt || window.value.resetAt <= now) continue
@@ -53,7 +58,9 @@ export async function holdWalledLeads(deps: LeadDeps): Promise<number> {
     const spent = await deps.windows.spent(account)
     if (!spent.ok || !spent.value) continue
     // Fresh, and last before the record: a table that cannot be read says nothing of what runs, so nothing is held on a guess.
-    const processes = await deps.processTable?.().catch(() => null)
+    const processes = await processesOf(deps, row, name, async () => (await deps.processTable?.()) ?? null).catch(
+      () => null,
+    )
     if (!processes || runsAChild(processes, name, helpers)) continue
     const recorded = await recordHook(deps, {
       key: `${name}:limit_stop:${turns}:held`,

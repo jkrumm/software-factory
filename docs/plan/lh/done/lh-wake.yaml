@@ -1,4 +1,6 @@
 title: "A remote lead sleeps, wakes and survives a restart of the server or its host"
+issue: 13421
+outcome: done
 seat: {"role":"lead","moveUp":true}
 needs:
   - lh-start
