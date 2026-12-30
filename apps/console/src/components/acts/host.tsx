@@ -47,6 +47,9 @@ function asBodyPress(event: Event): ThingPress {
   }) as unknown as ThingPress
 }
 
+const inRailMenu = (target: EventTarget | null): boolean =>
+  target instanceof Element && target.closest('[data-slot="shell-rail"] [data-context-trigger]') !== null
+
 /** Opening and copying stand under a rule, apart from what changes the thing. */
 const isWay = (act: Act) => act.id === 'open' || act.id === 'copy-link'
 
@@ -132,8 +135,10 @@ export function ActsHost({ children }: { children: ReactNode }) {
     }))
     // only a press on a thing is ours: any other keeps the browser's menu. It is taken on the way down, before a list's
     // or a table's own row menu, which would otherwise answer with nothing but the ways to the thing
+    // a rail row is the exception: its own menu already holds the thing's acts (`components/rail.tsx`)
     const onThing = (handle: (press: ThingPress, event: Event) => void) => (event: Event) => {
-      if (thingOfElement(event.target)) handle(asBodyPress(event), event)
+      if (!thingOfElement(event.target) || inRailMenu(event.target)) return
+      handle(asBodyPress(event), event)
     }
     const unbind = bindContextTrigger(document.body, {
       ...handlers,
