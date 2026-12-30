@@ -12,7 +12,7 @@ import * as z from 'zod'
 import { GITHUB_SAMPLE_EVERY_MS } from '../kernel/github-cadence.ts'
 import type { WaitKind } from '../domains/capacity/slots.ts'
 import { MACOS_CAP_JOBS } from '../kernel/hosted-ci.ts'
-import { MINI } from '../kernel/step-hosts.ts'
+import { MINI, STEP_LOAD_PER_CORE } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { readGithubBudget, sameWindows } from './github-budget.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
@@ -243,8 +243,8 @@ export async function readPlaces(
           count(*) FILTER (WHERE load >= load_ceiling) AS at_limit
         FROM factory.host_samples WHERE at >= ${from} AND at <= ${now} GROUP BY 1, 2
         UNION ALL
-        SELECT host, date_trunc('hour', at, 'UTC'), avg(load / nullif(cores, 0))::float8,
-          count(*) FILTER (WHERE load >= cores)
+        SELECT host, date_trunc('hour', at, 'UTC'), avg(load / nullif(cores * ${STEP_LOAD_PER_CORE}::int, 0))::float8,
+          count(*) FILTER (WHERE load >= cores * ${STEP_LOAD_PER_CORE}::int)
         FROM factory.step_host_samples WHERE at >= ${from} AND at <= ${now} GROUP BY 1, 2`
       const spans: unknown[] = await tx`
         SELECT (span ->> 0)::timestamptz AS s, (span ->> 1)::timestamptz AS e, coalesce(span ->> 2 = 'macos', false) AS macos

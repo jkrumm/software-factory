@@ -4,8 +4,8 @@
  * line, and the aim by a few leads, while such a host is free.
  */
 import type { PressureThreshold } from '../../kernel/remote-pressure.ts'
-import { admits, diskFullWhy, isStepHost, type RemoteOffer } from '../../kernel/step-hosts.ts'
-import { hostRefusal, idleCores, type RemoteReading } from './remote.ts'
+import { admits, diskFullWhy, idleCores, isStepHost, type RemoteOffer } from '../../kernel/step-hosts.ts'
+import { hostRefusal, type RemoteReading } from './remote.ts'
 
 /** The window the share is read over. */
 export const AWAY_WINDOW_MS = 7 * 24 * 60 * 60_000

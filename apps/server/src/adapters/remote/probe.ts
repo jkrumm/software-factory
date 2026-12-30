@@ -33,7 +33,7 @@ const PROBE_EVERY_MS = 30_000
 const PROBE_TIMEOUT_MS = 15_000
 /** A container younger than this may belong to a holder whose first renewal has not come yet. */
 const REAP_AFTER_MS = 120_000
-/** A MacBook's mean busy share: over its last this many served readings, under this old, and from this many on. */
+/** A step host's mean busy share: over its last this many served readings, under this old, and from this many on. */
 const BUSY_SAMPLES = 4
 const BUSY_MEAN_MIN = 3
 const BUSY_SAMPLE_MAX_AGE_MS = 180_000
@@ -230,7 +230,7 @@ export function sshProbe(input: {
   let failed = false
   // the slot ids of the last slot call, which a read's own ask (`look`) reaps by while they are as new as a probe
   let held: { ids: readonly string[]; at: number } | null = null
-  // the busy shares of a runner-mode host's last served readings, for the mean the placement reads (`cpuBusyMeanPct`)
+  // the busy shares of the host's last served readings, for the mean the placement reads (`cpuBusyMeanPct`)
   let busyShares: { at: number; pct: number }[] = []
   const busyMeanOf = (at: number, pct: number | undefined): number | undefined => {
     const kept = busyShares.filter((share) => at - share.at < BUSY_SAMPLE_MAX_AGE_MS)
@@ -302,6 +302,11 @@ export function sshProbe(input: {
     const last = done.stdout.trim().split('\n').at(-1)
     return `(exit ${done.exit ?? 'timeout'})${last ? `: ${last.slice(0, 300)}` : ''}`
   }
+  /** The reading with the mean of the host's last busy shares beside it, once enough of them are kept. */
+  const withMean = (parsed: RemoteProbeAnswer): RemoteProbeAnswer => {
+    const mean = busyMeanOf(parsed.reading.at.getTime(), parsed.reading.cpuBusyPct)
+    return mean === undefined ? parsed : { ...parsed, reading: { ...parsed.reading, cpuBusyMeanPct: mean } }
+  }
   /** The newest reading of the host, or null with the failure logged (a server's once an outage). */
   const read = async (): Promise<RemoteProbeAnswer | null> => {
     if (kind === 'server') {
@@ -311,7 +316,7 @@ export function sshProbe(input: {
       if (parsed === null) {
         if (!failed) input.log?.(`remote probe of ${label} failed ${ended(result)}`)
       } else if (failed) input.state?.(`remote probe of ${label} answers again`)
-      return parsed
+      return parsed === null ? null : withMean(parsed)
     }
     // an offline MacBook is the expected case: its status failure is a warning, not an error record
     const said = await run([...ssh, viaSh(STATUS_COMMAND)], PROBE_TIMEOUT_MS, helperEnv(), { expectedFailure: true })
@@ -339,10 +344,8 @@ export function sshProbe(input: {
       input.log?.(`steps VM probe of ${label} failed ${ended(result)}`)
       return null
     }
-    const mean = busyMeanOf(parsed.reading.at.getTime(), parsed.reading.cpuBusyPct)
     return {
-      ...parsed,
-      reading: { ...parsed.reading, ...(mean === undefined ? {} : { cpuBusyMeanPct: mean }) },
+      ...withMean(parsed),
       offer,
       docker: status.vm.docker,
     }

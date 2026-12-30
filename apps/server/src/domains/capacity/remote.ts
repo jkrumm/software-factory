@@ -11,9 +11,11 @@ import {
   DEFAULT_SLOWDOWN,
   DISK_FULL_PCT,
   hostLabel,
+  idleCores,
   LEGACY_HOST,
   REMOTE_READING_MAX_AGE_MS,
   type RemoteOffer,
+  STEP_LOAD_PER_CORE,
   STEP_ROOT,
   type StepHostKind,
 } from '../../kernel/step-hosts.ts'
@@ -39,8 +41,8 @@ export interface RemoteReading {
   /** the share of all cores busy over one second, percent; absent: not read */
   cpuBusyPct?: number
   /**
-   * The mean of a MacBook's last served busy shares (at least three, under three minutes old): what its cores were busy
-   * with over time. Absent: not enough readings, or a host that gives none (the VPS).
+   * The mean of the host's last served busy shares (at least three, under three minutes old): what its cores were busy
+   * with over time. Absent: not enough readings.
    */
   cpuBusyMeanPct?: number
   /** swap in use, MiB; absent: not read */
@@ -355,7 +357,11 @@ export function decideRemote(input: {
       why: `${label} has ${gib(Math.max(0, room - held))} free for a step after its headroom and ${input.holders.length} running, the step needs ${gib(step.peakMib)}`,
     }
   // a busy mean says the cores are busy; a load over twice the cores says threads wait for real, whatever the mean
-  if (input.holders.length > 0 && reading.cpuBusyMeanPct !== undefined && reading.load1 > 2 * reading.cores)
+  if (
+    input.holders.length > 0 &&
+    reading.cpuBusyMeanPct !== undefined &&
+    reading.load1 > STEP_LOAD_PER_CORE * reading.cores
+  )
     return {
       grant: false,
       kind: 'cores',
@@ -521,24 +527,6 @@ export const copyDirOf = (project: string, slot: number, root: string = STEP_ROO
 
 /** The project's bare repository on a host, which every slot's worktree shares. */
 export const bareRepoOf = (project: string, root: string = STEP_ROOT): string => `${root}/${project}.git`
-
-/** A holder granted this recently has its learned cores not yet in the host's busy mean, which lags about a minute. */
-const GRANT_LAG_MS = 120_000
-
-/**
- * The cores a host has free now. Without a busy mean: the cores less the 1-minute load, as before (the load counts the
- * threads waiting for a core too, so it reads busier than the cores are). With one: the cores less their mean busy share,
- * less the learned cores of each holder granted in the last `GRANT_LAG_MS`, which the mean does not hold yet.
- */
-export function idleCores(input: { reading: RemoteReading; holders: readonly RemoteHolder[]; now: Date }): number {
-  const { reading, holders, now } = input
-  if (reading.cpuBusyMeanPct === undefined) return reading.cores - reading.load1
-  const starting = holders.reduce((sum, holder) => {
-    const granted = holder.grantedAt?.getTime()
-    return granted !== undefined && now.getTime() - granted < GRANT_LAG_MS ? sum + holder.cores : sum
-  }, 0)
-  return reading.cores * (1 - reading.cpuBusyMeanPct / 100) - starting
-}
 
 /**
  * The cores a step may count on: the idle ones at the grant (`idleCores`), at least 1. The step reads them as
