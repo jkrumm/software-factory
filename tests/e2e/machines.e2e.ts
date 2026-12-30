@@ -42,6 +42,19 @@ test('GitHub becomes a column over 80 %', async ({ page }) => {
   await expect(page.getByTestId('place-github-reads')).toContainText('90 %')
 })
 
+test("GitHub's jobs with no count of this hour are a column of their hours alone", async ({ page }) => {
+  const model = placesFixture()
+  await servePlaces(page, {
+    ...model,
+    places: model.places.map((p) => (p.key === 'github-jobs' ? { ...p, peak: 40 } : p)),
+  })
+  await page.goto('/limits')
+  const jobs = page.getByTestId('place-github-jobs')
+  await expect(jobs).toContainText('Last 24 hours')
+  await expect(jobs.getByText('not counted')).toBeHidden()
+  await expect(jobs.getByText('Not counted', { exact: true })).toHaveCount(0)
+})
+
 test('idle machines have room and no lists', async ({ page }) => {
   const model = placesFixture()
   await servePlaces(page, {

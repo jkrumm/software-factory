@@ -46,7 +46,7 @@ export function Machines({
                 </Block>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">The mark on a meter and the dashed line are the limit.</p>
+            <p className="text-xs text-muted-foreground">Mark and dashed line: the limit.</p>
           </div>
         )}
       </Part>
@@ -82,7 +82,7 @@ function WhoUses({ mini }: { mini: NonNullable<BottleneckModel['mini']> }) {
       <p className="font-medium">Who uses it</p>
       <Meter
         sentence={`Cores of the mini by kind of work: ${words}`}
-        format={(value) => `${value} cores`}
+        format={(value) => `${Math.round(value * 10) / 10} cores`}
         max={mini.total}
         parts={parts.map((part, i) => ({
           label: part.name,
@@ -113,6 +113,8 @@ function Block({
   const { load } = block
   // full for another reason than load: the reason stands where the figure stands
   const why = block.state === 'full' && load.share !== null && load.share < 1 ? block.reason : null
+  // GitHub's column with no count of this hour is its 24 hours alone: the line above says how full it was
+  const counted = !small || load.share !== null
   const note = [block.memory, why === null ? block.reason : null].filter((words) => words !== null).join(' · ')
   const rest: ReactNode = (
     <>
@@ -135,9 +137,9 @@ function Block({
             {block.name}
           </Link>
         </Heading>
-        <PlaceStatus block={block} />
+        {counted ? <PlaceStatus block={block} /> : null}
       </div>
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className={cn('min-w-0 flex-col gap-1', counted ? 'flex' : 'hidden')}>
         <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
           <span className={cn('font-semibold', small || why !== null ? 'text-lg' : 'text-display')}>
             {why === null ? load.words : capital(why)}
