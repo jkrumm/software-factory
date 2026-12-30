@@ -1,4 +1,4 @@
-import { joinByThing } from '../kernel/matter-groups.ts'
+import { joinByThing, wasWith } from '../kernel/matter-groups.ts'
 import { plainAct } from '@software-factory/contract'
 import { deepLink, errandPage, endsByMorning, sittingPage } from '../domains/checkpoints/page.ts'
 import { atMacbook } from '../kernel/at-macbook.ts'
@@ -65,10 +65,11 @@ export async function standingForOpen(stores: CheckpointStores, closed: readonly
   for (const open of await stores.errands.openErrands(500)) {
     if (await stores.checkpoints.pagedAmong([open.id])) continue
     for (const id of await earlierOf(stores, open)) held.add(id)
+    const member = { ...open, since: open.raisedAt.toISOString() }
     for (const one of done) {
-      if (one.doneAt === null || one.doneAt < open.raisedAt) continue
-      const pair = [one, open].map((errand) => ({ ...errand, since: errand.raisedAt.toISOString() }))
-      if (joinByThing(pair).length === 1) held.add(one.id)
+      if (one.doneAt === null) continue
+      const closed = { ...one, since: one.raisedAt.toISOString(), doneAt: one.doneAt.toISOString() }
+      if (wasWith(closed, [member])) held.add(one.id)
     }
   }
   return held
