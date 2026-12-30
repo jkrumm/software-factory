@@ -78,6 +78,8 @@ import {
   queueOrderNotice,
   queueOrderPlain,
   signalListPlain,
+  wordListPlain,
+  wordShowPlain,
   testFailuresPlain,
 } from './plain-lists.ts'
 
@@ -390,6 +392,11 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'queue.order': { plain: queueOrderPlain, notice: queueOrderNotice },
   'errand.list': { plain: errandListPlain, narrow: '--issue or --open' },
   'signal.list': { plain: signalListPlain, narrow: '--state' },
+  'word.list': { plain: wordListPlain, narrow: '--limit' },
+  'word.show': {
+    help: 'A write names a memo by `FACTORY_MEMO` and its sentences by `--sentences 3` or `--sentences 3-5` (default: the whole memo). A range whose next sentence takes it back or changes it is widened by that sentence. A line that starts with `>` is quoted material, never his words.',
+    plain: wordShowPlain,
+  },
   'lead.live': { plain: leadLivePlain },
   'read.now': { plain: nowPlain },
   'read.test-failures': { plain: testFailuresPlain },

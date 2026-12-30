@@ -13,18 +13,25 @@ export const Filer = z
     source: z.string().optional(),
     /** the owner's message a chat's agent says this follows (`FACTORY_MESSAGE`) */
     message: z.number().int().positive().optional(),
+    /** the owner's spoken memo a write of Hermes names (`FACTORY_MEMO`) */
+    memo: z.string().optional(),
+    /** which of its sentences, `3` or `3-5` (`--sentences`) */
+    sentences: z.string().optional(),
   })
   .meta({ id: 'Filer' })
 export type Filer = z.infer<typeof Filer>
 
-/** The request header a write says its caller in: `session`, `folder` and `message`, form-encoded so any folder name fits a header. */
+/** The request header a write says its caller in: `session`, `folder`, `message`, `memo` and `sentences`, form-encoded so any folder name fits a header. */
 export const FILER_HEADER = 'x-factory-filer'
 
 const SESSION_ID = /^[A-Za-z0-9._-]{1,128}$/
 /** a base name: no separator and no control character */
 const FOLDER_NAME = /^[^/\\\p{Cc}]{1,128}$/u
 
-type Caller = Pick<Filer, 'session' | 'folder' | 'message'>
+const MEMO_ID = /^[\w-]{1,64}$/
+export const SENTENCE_RANGE = /^[0-9]{1,4}(?:-[0-9]{1,4})?$/
+
+type Caller = Pick<Filer, 'session' | 'folder' | 'message' | 'memo' | 'sentences'>
 
 const MESSAGE_NUMBER = /^[1-9][0-9]{0,14}$/
 
@@ -33,18 +40,22 @@ function callerParts(
   session: string | null | undefined,
   folder: string | null | undefined,
   message: string | null | undefined,
+  memo: string | null | undefined,
+  sentences: string | null | undefined,
 ): Caller | undefined {
   const caller: Caller = {
     ...(session && SESSION_ID.test(session) ? { session } : {}),
     ...(folder && FOLDER_NAME.test(folder) ? { folder } : {}),
     ...(message && MESSAGE_NUMBER.test(message) ? { message: Number(message) } : {}),
+    ...(memo && MEMO_ID.test(memo) ? { memo } : {}),
+    ...(sentences && SENTENCE_RANGE.test(sentences) ? { sentences } : {}),
   }
   return Object.keys(caller).length > 0 ? caller : undefined
 }
 
 /** The header's value; undefined when there is nothing to say, and then no header is sent. */
 export function filerHeader(caller: Caller): string | undefined {
-  const parts = callerParts(caller.session, caller.folder, caller.message?.toString())
+  const parts = callerParts(caller.session, caller.folder, caller.message?.toString(), caller.memo, caller.sentences)
   if (!parts) return undefined
   const { message: number, ...words } = parts
   return new URLSearchParams({ ...words, ...(number === undefined ? {} : { message: String(number) }) }).toString()
@@ -54,5 +65,11 @@ export function filerHeader(caller: Caller): string | undefined {
 export function filerOfHeader(value: string | null): Caller | undefined {
   if (!value || value.length > 2_000) return undefined
   const fields = new URLSearchParams(value)
-  return callerParts(fields.get('session'), fields.get('folder'), fields.get('message'))
+  return callerParts(
+    fields.get('session'),
+    fields.get('folder'),
+    fields.get('message'),
+    fields.get('memo'),
+    fields.get('sentences'),
+  )
 }

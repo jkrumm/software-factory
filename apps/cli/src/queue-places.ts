@@ -77,6 +77,7 @@ const parse = (verb: string, usageLine: string, argv: readonly string[]) => {
         why: { type: 'string' },
         clear: { type: 'boolean' },
         format: { type: 'string' },
+        sentences: { type: 'string' },
       },
       allowPositionals: true,
       strict: true,
@@ -96,7 +97,8 @@ const formatOf = (given: string): Format => {
 
 export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<number> {
   const { values, positionals } = parseQueuePlacesArgs(argv)
-  const { project, until, why, clear, format = 'plain' } = values
+  const { project, until, why, clear, sentences, format = 'plain' } = values
+  const meant: Record<string, string> = sentences === undefined ? {} : { sentences }
   const [given, ...more] = positionals
   const as = formatOf(format)
   if (more.length > 0) throw usage('queue places takes one number', PLACES_USAGE)
@@ -107,8 +109,8 @@ export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<
   if (!clear && (given === undefined || !Number.isInteger(places) || places < 1))
     throw usage('queue places: give the number of places, 1 or more', PLACES_USAGE)
   const call = clear
-    ? answer(CLEAR, [project], {}, io)
-    : answer(SET, [project], { body: JSON.stringify({ places, until: until ?? null, why: why ?? null }) }, io)
+    ? answer(CLEAR, [project], meant, io)
+    : answer(SET, [project], { ...meant, body: JSON.stringify({ places, until: until ?? null, why: why ?? null }) }, io)
   const reply = QueuePlacesReply.parse(
     await call.catch((error: unknown) => {
       throw onHisWord(error, ['queue', 'places', ...argv])
@@ -126,13 +128,14 @@ export async function queuePlacesVerb(argv: readonly string[], io: Io): Promise<
 
 export async function queueLendVerb(argv: readonly string[], io: Io): Promise<number> {
   const { values, positionals } = parseQueueLendArgs(argv)
-  const { project, until, why, clear, format = 'plain' } = values
+  const { project, until, why, clear, sentences, format = 'plain' } = values
+  const meant: Record<string, string> = sentences === undefined ? {} : { sentences }
   const [given, ...more] = positionals
   const as = formatOf(format)
   if (until !== undefined || clear) throw usage('queue lend takes on or off, --project and --why', LEND_USAGE)
   if (more.length > 0 || (given !== 'on' && given !== 'off')) throw usage('queue lend: on or off', LEND_USAGE)
   const body = JSON.stringify({ on: given === 'on', project: project ?? null, why: why ?? null })
-  const reply = QueueLendReply.parse(await answer(LEND, [], { body }, io))
+  const reply = QueueLendReply.parse(await answer(LEND, [], { ...meant, body }, io))
   io.out(render(as, reply, `lending is ${reply.on ? 'on' : 'off'} for ${reply.project ?? 'every project'}`))
   return EXIT.ok
 }

@@ -2,6 +2,8 @@ import {
   type ArtifactDetail,
   type EndedModel,
   type ErrandList,
+  type WordList,
+  type WordMemoView,
   type LeadLive,
   NOW_WORDS,
   type NowModel,
@@ -116,6 +118,32 @@ export function errandListPlain(data: unknown, flags: Invocation['flags']): stri
       ].join('\t'),
     )
     .join('\n')
+}
+
+/** `word list --format plain`: when, the route, what it wrote on, then his words or that there are none. */
+export function wordListPlain(data: unknown): string {
+  const { writes } = data as Of<typeof WordList>
+  if (writes.length === 0) return 'no writes by Hermes'
+  return writes
+    .map(({ at, route, target, word }) =>
+      [
+        whenWords(at),
+        route,
+        target || '-',
+        word ? `memo ${word.memo} ${word.sentences}: ${oneLine(word.text)}` : 'no word of his',
+      ].join('\t'),
+    )
+    .join('\n')
+}
+
+/** `word show --format plain`: the memo's sentences as `--sentences` counts them, quoted material and corrections marked. */
+export function wordShowPlain(data: unknown): string {
+  const { memo, at, device, notCounted, sentences } = data as Of<typeof WordMemoView>
+  const head = `memo ${memo}, ${whenWords(at)}, ${device}${notCounted ? `, no word of his: it ${notCounted}` : ''}`
+  const lines = sentences.map(
+    (s) => `${s.n}\t${s.quoted ? '> quoted, not his words: ' : s.correction ? '(correction) ' : ''}${s.text}`,
+  )
+  return [head, ...lines].join('\n')
 }
 
 /** `signal list --format plain`: id, source, state, the Issue it became, the title last. */
