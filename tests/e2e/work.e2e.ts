@@ -173,7 +173,8 @@ test('a row holds its agent only where the list is wide enough for its title too
   await page.route('**/v1/at-work', (route) => route.fulfill({ json: { ...work, agents } }))
   await page.reload()
   await expect(row(list(page)).first()).toBeVisible()
-  const seat = page.locator('main').getByText('Sonnet, medium')
+  // a row holds its words twice, one of them hidden by its own width
+  const seat = page.locator('main').getByText('Sonnet, medium').filter({ visible: true })
   await expect(seat.first()).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
   await expect(seat).toHaveCount(0)
