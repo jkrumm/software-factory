@@ -75,9 +75,15 @@ steps:
   # the two parts of CI's `static` job that are not a test run: the static checks (check-static, docs-check in it) and the
   # guide, whose own install needs the network
   static: { make: check-static, remote: true }
-  # check-fast's static checks, on a step host or at home (scripts/static-steps.sh). arm64 alone: a slower host would cost the lead
-  # more wall time than the run at home
-  static-steps: { make: check-static-steps, remote: true, platforms: [linux/arm64] }
+  # check-fast's static checks, on a step host or at home (scripts/static-steps.sh). An arm64 host first; the amd64 one
+  # (`sparePlatforms`) only while the mini makes the run wait: a slower host would cost the lead more wall time than the run at home
+  static-steps:
+    {
+      make: check-static-steps,
+      remote: true,
+      platforms: [linux/arm64, linux/amd64],
+      sparePlatforms: [linux/amd64],
+    }
   guide: { make: guide-check, remote: true, needs: [network] }
   test: { make: test, remote: false } # the slot `make test-scenarios` and `make e2e` take by themselves: at home, until a caller names a step above
 hygiene: # the README's shape and result numbers (scripts/readme-check.ts)
