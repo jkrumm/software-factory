@@ -34,16 +34,6 @@ describe('planShards', () => {
   })
 })
 
-describe('planShards head', () => {
-  test('the first shard starts with its head, so it takes the lighter files', () => {
-    const weights = { 'a.ts': 10, 'b.ts': 10, 'c.ts': 10, 'd.ts': 10 }
-    expect(planShards({ files: Object.keys(weights), weights, total: 2, head: 20 })).toEqual([
-      ['c.ts'],
-      ['a.ts', 'b.ts', 'd.ts'],
-    ])
-  })
-})
-
 describe('staleWeights', () => {
   test('names a weight without a file, and not a file without a weight', () => {
     expect(staleWeights({ files: ['a.ts', 'b.ts'], weights: { 'a.ts': 1, 'gone.ts': 2 } })).toEqual(['gone.ts'])
@@ -76,16 +66,14 @@ describe('the e2e suite', () => {
 
 describe('the committed weights', () => {
   for (const [name, suite] of Object.entries<Suite>(SUITES)) {
-    test(`${name}: name no missing file, every file in exactly one of its ${suite.shards} shards, and the shards within 20% of each other`, async () => {
+    test(`${name}: name no missing file, every file in exactly one of its ${suite.shards} shards, and the shards within 15% of each other`, async () => {
       const files = await suiteFiles({ root: ROOT, suite })
       const weights = await readWeights({ root: ROOT, suite })
       expect(staleWeights({ files, weights })).toEqual([])
-      const plan = planShards({ files, weights, total: suite.shards, head: suite.head })
+      const plan = planShards({ files, weights, total: suite.shards })
       expect(plan.flat().sort()).toEqual(files)
-      const loads = plan.map(
-        (shard, i) => (i === 0 ? (suite.head ?? 0) : 0) + shard.reduce((sum, file) => sum + (weights[file] ?? 0), 0),
-      )
-      expect(Math.max(...loads) / Math.min(...loads)).toBeLessThan(1.2)
+      const loads = plan.map((shard) => shard.reduce((sum, file) => sum + (weights[file] ?? 0), 0))
+      expect(Math.max(...loads) / Math.min(...loads)).toBeLessThan(1.15)
     })
   }
 })

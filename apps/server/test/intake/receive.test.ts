@@ -1495,8 +1495,8 @@ describe("what an alert's Issue starts with", () => {
       shippedAt: null,
     }))
     const url = 'https://github.com/jkrumm/software-factory/actions/runs/46263012777/job/141346690760'
-    const steps = ['Run make test-unit UNIT_SHARD=2/2', 'Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752']
-    const job = { check: 'unit', job: 'unit (2/2)', sha: 'a'.repeat(40), branch: 'master', url, steps }
+    const steps = ['Run make test-unit UNIT_SHARD=2/3', 'Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752']
+    const job = { check: 'unit', job: 'unit (2/3)', sha: 'a'.repeat(40), branch: 'master', url, steps }
     const received = logAlert({ ...job, log, reproduce: 'gh run view 1 --job 2 --log-failed' })
     const events = Array.from({ length: 10 }, () => ({ at: clock.now(), status: 'down' as const }))
     const evidence = { firings: { events, day: 10, week: 10 }, before }

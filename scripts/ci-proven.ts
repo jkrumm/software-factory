@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
 /**
- * The default branch's CI run, on a push: does it need the nine-job gate, or does a green run already stand for this
+ * The default branch's CI run, on a push: does it need the whole gate, or does a green run already stand for this
  * tree? `.github/workflows/ci.yml`'s job `proven` runs this; the matrix runs when it names no run.
  *
  * A merged pull request's head was proven by its own run, and `factory land` merges only a head that contains master.
  * So when the pushed commit has exactly the tree of that head, the head's green `pull_request` run is the gate for it,
  * and the run stays a `success` of `ci.yml` for every reader (`redRun`, `ciStateOf`, `pollChecks`) with one
- * job of a few seconds instead of nine. It stands only when
+ * job of a few seconds instead of thirteen. It stands only when
  *   - the commit has exactly one merged pull request (no pull request: a direct push),
  *   - the commit's tree equals the tree of that pull request's head (never "close enough"),
  *   - the head contains the commit's first parent (the head was proven on top of what master was),

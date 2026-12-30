@@ -239,9 +239,9 @@ describe('factory land on the step hosts', () => {
 
   test('a gate with a step that is not declared remote is no gate', () => {
     const steps = { unit: { remote: true }, mac: { remote: false } }
-    expect(gateOf({ steps, checks: { offMini: ['unit', { step: 'unit', jobs: ['unit (2/2)'] }] } })).toEqual([
+    expect(gateOf({ steps, checks: { offMini: ['unit', { step: 'unit', jobs: ['unit (1/3)'] }] } })).toEqual([
       { step: 'unit', make: 'unit', vars: [], jobs: [] },
-      { step: 'unit', make: 'unit', vars: [], jobs: ['unit (2/2)'] },
+      { step: 'unit', make: 'unit', vars: [], jobs: ['unit (1/3)'] },
     ])
     expect(gateOf({ steps, checks: { offMini: ['unit', 'mac'] } })).toBeUndefined()
     expect(gateOf({ steps, checks: {} })).toBeUndefined()
