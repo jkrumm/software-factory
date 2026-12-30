@@ -3,7 +3,9 @@ name: "The stream's lateness check is cheap"
 kind: chore
 repo: software-factory
 prio: 10
-paths: [apps/server/src/read/stream.ts]
+paths: [ apps/server/src/read/stream.ts ]
+issue: 13056
+outcome: done
 facts:
   why: |-
     Every open page asks each 5 s how late the change stream is. The statement reads all 303,000 rows of factory.changes: 622 calls of 48 ms in 15 minutes, 4 % of the database's time, and the table grows by 68,000 rows a week.

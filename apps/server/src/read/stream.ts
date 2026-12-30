@@ -102,11 +102,17 @@ const horizon = (sql: SQL) => sql`COALESCE(
    ORDER BY x LIMIT 1),
   pg_snapshot_xmax(pg_current_snapshot()))`
 
-/** How long the oldest change held back behind the horizon has waited; 0 while none waits. */
+/**
+ * How long the oldest change held back behind the horizon has waited; 0 while none waits. Two statements: the horizon is
+ * read first and bound as a value, since a subquery in the comparison makes Postgres scan the whole table while a value
+ * uses `changes_by_txid`. So the two may see two snapshots: a beat may count a change that has just been released, and a
+ * page calls the stream late only from 10 s on.
+ */
 export async function streamLag(sql: SQL): Promise<number> {
+  const horizons: { horizon: string }[] = await sql`SELECT ${horizon(sql)}::text AS horizon`
   const rows: { lag_ms: number | null }[] = await sql`
     SELECT (extract(epoch FROM clock_timestamp() - min(at)) * 1000)::float8 AS lag_ms FROM factory.changes
-    WHERE txid >= ${horizon(sql)}`
+    WHERE txid >= ${horizons[0]?.horizon ?? '0'}::xid8`
   return Math.max(0, Math.round(rows[0]?.lag_ms ?? 0))
 }
 
