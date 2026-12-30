@@ -1,0 +1,24 @@
+title: "Two watched leads ship real Issues from the VPS"
+kind: "chore"
+seat: {"role":"lead","moveUp":true}
+needs:
+  - lh-start
+  - lh-slots
+  - lh-placement
+  - lh-land
+  - lh-review
+  - lh-lead-image
+  - lh-vps-room
+facts:
+  why: |-
+    The mini is out of processor time while the VPS has memory and hours free. Two leads there prove the whole way after nine rows instead of twenty-six, and what they trip over orders the rest.
+  what: |-
+    The setting FACTORY_STEP_HOSTS in the mini's ~/.config/factory/env (read at apps/server/src/app/planning-settings.ts:134-158, fixed at boot), `make deploy`, scripts/lead-kit.ts, `factory read machines`, docs/operations.md.
+  change: |-
+    1. Put image and kit on the host (`bun scripts/lead-kit.ts --host vps`) and check by hand in a lead container: git, bun, claude, factory answer; the account iu is signed in (`claude auth status`; since 24 December 2026, by the owner). Only if the sign-in has expired raise an Errand for him. The host is under 70 % disk, else say so in the ship and stop. 2. Give the VPS entry `leads: {atMost: 2, projects: [software-factory], accounts: [iu], silenceMinutes: 20, seats: ["light"]}` and deploy. 3. Name to the Queue Manager four queued light Issues of software-factory that need no browser, no gh and no `make verify` of their own, and put them first with `factory queue next`. Give each lead a note with what differs there: a container, no browser, no docker, no gh; land and review answer from the mini; what needs the mini is said in the ship. 4. Watch them until four have shipped: start, first check, land, close. 5. Write down each thing that failed, with its minutes, and file it on the row that owns it. 6. Measure mini cores for ssh, tunnel and hc of the two, memory and cores in the slice, and the slowest production request in that time. Any kill number of plan.md met: atMost 0 and a signal with the figures. The leads stay on at 2 when all is well.
+  acceptance: |-
+    A Report names four Issues shipped by leads on the VPS, minutes from start to close beside the median of the same seat on the mini, every fault with its row, and the kill numbers, each inside its limit. `factory read machines --format plain` shows the VPS with a lead ceiling of 2.
+  decided: |-
+    The owner's, 30 December 2026: "I want 50 running leads" and "do them immediatly". This plan's: two leads run before saves, silence and the drill are live. A lost machine then costs these two leads their unpushed work, which the plan's outcome forbids for more than two; so atMost stays 2 until lh-switch-on.
+  not: |-
+    More than two leads, other projects, the drill (lh-switch-on). No GitHub or factory token on the host.

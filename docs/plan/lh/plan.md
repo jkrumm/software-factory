@@ -7,6 +7,8 @@ outcome: "Leads and tests run on any machine that joins the mini, Linux or macOS
 decided:
   - date: 2026-12-30
     words: "Yes, start with the VPS"
+  - date: 2026-12-30
+    words: "I want 50 running leads and most CI offloaded to VPS and MacBook"
 ---
 
 The mini stays the coordinator: server, database, Console, review ledger, merge line, landing, deploys and every credential.
@@ -17,7 +19,7 @@ A lead finds the same there as on the mini: the same image and kit on every mach
 socket, the other public repos readable, and a check that must pass before a machine gets its first lead (lh-parity). What still needs
 the mini (docker, a browser, a private repo) moves there with its work saved.
 
-Stage 1 puts leads on the VPS (up to lh-widen, read by lh-read-48h). Stage 2 makes one host list for leads and steps, joined by one command; it starts
+Stage 1 puts leads on the VPS (up to lh-widen, read by lh-read-48h). It starts with two watched leads (lh-first-two) as soon as start, slots, placement, land and review are in; saves, silence and the drill come before there are more than two. Stage 2 makes one host list for leads and steps, joined by one command; it starts
 only once lh-read-48h has closed.
 
 A machine is replaceable: its recipe is deploy/leads/ in this repo (a cloud-init file, a room script, the lead image) plus the agent
