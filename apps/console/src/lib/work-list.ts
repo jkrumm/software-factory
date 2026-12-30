@@ -190,22 +190,8 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
   // what he put first stands first at once, before the factory's next look orders it
   const inLine = [...line.filter((entry) => entry.next), ...line.filter((entry) => !entry.next)]
   const agents = (work?.agents ?? []).toSorted((a, b) => (b.hereMinutes ?? -1) - (a.hereMinutes ?? -1))
-  const asked = matters.map(matterItem)
-  // a change that asks him stands once, where it asks
-  const asking = new Set(asked.flatMap((row) => (row.number === null ? [] : [row.number])))
-  const once = (rows: readonly WorkItem[]) => rows.filter((row) => row.number === null || !asking.has(row.number))
-  // a stuck one that asks keeps its place at the head, under its own name, with what it asks as its line
-  const head = agents
-    .filter((agent) => agent.stuck)
-    .map(agentItem)
-    .flatMap((change) => {
-      const asks = asked.filter((row) => row.number === change.number)
-      return asks.length === 0
-        ? [change]
-        : asks.map((row): WorkItem => ({ ...row, stuck: true, title: change.title, detail: row.title }))
-    })
-  const atHead = new Set(head.map((row) => row.id))
   const open: WorkItem[] = [
+    ...agents.filter((agent) => agent.stuck).map(agentItem),
     ...agents.filter((agent) => !agent.stuck).map(agentItem),
     ...(work?.proving ?? []).map((change): WorkItem => ({
       ...base,
@@ -234,10 +220,25 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       after: null,
     })),
   ]
+  // a change that asks him is its own row, marked: under Asks you, or still under Stuck, with what it asks as its line
+  const marked = open.map((row): WorkItem => {
+    const mine = matters.filter((matter) => matter.about.some((ref) => numberOf(ref) === row.number))
+    const [first] = mine
+    if (!first) return row
+    const asks = { ...row, matter: first.id, detail: mine.map((matter) => matter.act).join(' · ') }
+    if (row.stuck) return asks
+    const value = first.minutes === null ? row.value : `takes ${first.minutes} min`
+    return { ...asks, station: 'asks', cause: '', after: null, value }
+  })
+  // a matter about no listed change stands for itself
+  const listed = new Set(open.map((row) => row.number))
+  const alone = matters.filter((matter) => !matter.about.some((ref) => listed.has(numberOf(ref)))).map(matterItem)
+  const asked = [...marked.filter((row) => row.station === 'asks'), ...alone]
+  const inMatterOrder = matters.flatMap((matter) => asked.filter((row) => row.matter === matter.id))
   return [
-    ...head,
-    ...asked.filter((row) => !atHead.has(row.id)),
-    ...once(open),
+    ...marked.filter((row) => row.stuck),
+    ...inMatterOrder,
+    ...marked.filter((row) => !row.stuck && row.station !== 'asks'),
     ...closed.map((row): WorkItem => ({
       ...base,
       id: row.id,

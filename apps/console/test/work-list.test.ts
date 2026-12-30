@@ -132,7 +132,7 @@ describe('the one list of Work', () => {
     const rows = workItems({ work: stuck, queue, matters: [matter as never], closed: [] }, NOW)
     const number = Number(agent.issue.replace('issue_', ''))
     expect(rows.filter((row) => row.number === number).map((row) => [row.id, row.stuck, row.detail])).toEqual([
-      ['matter_need_1', true, 'Say yes'],
+      [agent.issue, true, 'Say yes'],
     ])
     expect(workSentence(rows, BOTH)).toBe(`${agent.short} is stuck, the rest moves`)
   })
@@ -146,6 +146,26 @@ describe('the one list of Work', () => {
     const both = { ...work, agents: [short, long] }
     const rows = workItems({ work: both, queue, matters: [matter as never], closed: [] }, NOW)
     expect(rows.filter((row) => row.stuck).map((row) => row.number)).toEqual([901, 902])
+  })
+
+  test('marks every change a matter is about', () => {
+    const [agent] = work.agents
+    if (!agent) throw new Error('the fixture has no agent')
+    const two = {
+      ...work,
+      agents: [
+        { ...agent, issue: 'issue_901' },
+        { ...agent, issue: 'issue_902' },
+      ],
+    }
+    const about = ['issue_901', 'issue_902']
+    const matter = { id: 'need_1', about, act: 'Say yes', product: null, place: '', minutes: null }
+    const rows = workItems({ work: two, queue, matters: [matter as never], closed: [] }, NOW)
+    expect(rows.filter((row) => row.station === 'asks').map((row) => [row.number, row.detail])).toEqual([
+      [901, 'Say yes'],
+      [902, 'Say yes'],
+    ])
+    expect(rows.some((row) => row.id === 'matter_need_1')).toBe(false)
   })
 
   test('keeps the filters of the lists that are gone', () => {
