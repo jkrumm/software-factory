@@ -58,7 +58,7 @@ test("an alert Issue's brief carries the alert's title and facts as data, and it
   expect(brief).toContain('````\nsource: kuma')
 
   for (const form of [
-    '  issue show 5128 --format plain',
+    '  issue show 5128 5101 --format plain',
     '  issue ship 5128 --call ship-1 --met',
     '  artifact submit 5128 --kind spec',
     '  errand raise 5128 --need hands',
