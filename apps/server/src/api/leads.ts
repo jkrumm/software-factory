@@ -16,6 +16,7 @@ import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { ChangesRead } from '../app/lead-changes.ts'
+import type { LeadRequests } from '../app/lead-requests.ts'
 import type { LiveRead, ScreenRead } from '../app/lead-live.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import { err, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -36,6 +37,8 @@ export interface LeadRoutes {
   live(session: string): Promise<Result<LiveRead, PortError>>
   screen(session: string): Promise<Result<ScreenRead, PortError>>
   changes(session: string): Promise<Result<ChangesRead, PortError>>
+  /** the land and deploy requests of leads on other machines (`lead-requests.ts`) */
+  requests?: LeadRequests
 }
 
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })

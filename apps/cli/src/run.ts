@@ -14,7 +14,8 @@ import {
 } from '@software-factory/contract'
 import pkg from '../package.json' with { type: 'json' }
 import { bodyJsonSchema } from './body-schema.ts'
-import { deployLockVerb } from './deploy-lock.ts'
+import { deployLockVerb, lockArgs } from './deploy-lock.ts'
+import { remoteDeployVerb, remoteLandVerb, remoteLeadIn } from './lead-remote.ts'
 import { landVerb } from './land.ts'
 import { markDoctorVerb } from './mark-doctor.ts'
 import { threadDoctorVerb } from './thread-doctor.ts'
@@ -724,9 +725,16 @@ async function dispatch(argv: string[], io: Io, operations: readonly Operation[]
     }
     // `slot run` passes everything after `--` to its command, so it reads its own arguments.
     if (argv[0] === 'slot') return await slotVerb(argv.slice(1), io)
-    if (argv[0] === 'deploy-lock') return await deployLockVerb(argv.slice(1), io)
+    if (argv[0] === 'deploy-lock') {
+      const lead = remoteLeadIn(io.env)
+      if (!lead) return await deployLockVerb(argv.slice(1), io)
+      return await remoteDeployVerb(lockArgs(argv.slice(1), 'deploy'), { io, lead })
+    }
     if (argv[0] === 'merge-lock') return await deployLockVerb(argv.slice(1), io, 'merge')
-    if (argv[0] === 'land') return await landVerb(argv.slice(1), io)
+    if (argv[0] === 'land') {
+      const lead = remoteLeadIn(io.env)
+      return lead ? await remoteLandVerb(argv.slice(1), { io, lead }) : await landVerb(argv.slice(1), io)
+    }
     if (argv[0] === 'follow') return await followVerb(argv.slice(1), io)
     if (argv[0] === 'retro') return await retroVerb(argv.slice(1), io)
     if (argv[0] === 'issue' && argv[1] === 'schema') return issueSchemaVerb(argv.slice(2), io)

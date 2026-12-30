@@ -177,6 +177,9 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/issues/:id/note', byConsole(byThread(SHARED))),
   rule('GET', '/issues/:id/quality', SHARED),
   rule('GET', '/v1/issues/:id/lead', SHARED),
+  // a lead on another machine asks the mini to land or deploy over its socket (`REMOTE_LEAD`); the handler refuses a token
+  rule('POST', '/v1/issues/:id/requests', ['owner']),
+  rule('GET', '/v1/issues/:id/requests/:kind', ['owner']),
   // the callers of `GET /v1/issues/:id`, which the wildcard below names; the handler redacts as that read does
   rule('GET', '/v1/issue-set', READ),
   rule('POST', '/signals', byThread(FILE)),
@@ -544,6 +547,8 @@ export const REMOTE_LEAD: readonly RemoteRule[] = [
     '/v1/issues/:id/picture',
     '/issues/:id/quality',
   ),
+  ...own('issue', 'POST', '/v1/issues/:id/requests'),
+  ...own('issue', 'GET', '/v1/issues/:id/requests/:kind'),
   ...own('issues', 'GET', '/v1/issue-set'),
   ...own('issue-query', 'GET', '/v1/decisions', '/v1/errands'),
   ...own('decision', 'GET', '/v1/decisions/:id'),

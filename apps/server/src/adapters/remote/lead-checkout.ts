@@ -13,6 +13,7 @@ import type { HostLinks } from '../../kernel/host-link.ts'
 import { LEAD_HOST_PATHS, LEAD_HOST_ROOT, leadKey } from '../../kernel/lead-layout.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
+import { serialized } from '../../kernel/serialized.ts'
 import { scrub } from '../../kernel/scrub.ts'
 import { gitWorktrees, INSTALL_MARKERS, installCommandOf, originDefaultOf } from '../git/worktrees.ts'
 import { CannotExecute, EXIT_TIMEOUT, GitTimeout, gitIn, runProcess } from '../process.ts'
@@ -49,24 +50,10 @@ export interface LeadCheckoutsOptions {
   ssh?: string
 }
 
-/** One call at a time per key: two pushes of one hub, or a fetch beside a remove, would take each other's refs. */
-function serialized() {
-  const tails = new Map<string, Promise<unknown>>()
-  return <T>(key: string, step: () => Promise<T>): Promise<T> => {
-    const next = (tails.get(key) ?? Promise.resolve()).then(step, step)
-    const tail = next.then(
-      () => undefined,
-      () => undefined,
-    )
-    tails.set(key, tail)
-    void tail.then(() => tails.get(key) === tail && tails.delete(key))
-    return next
-  }
-}
-
 export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
   const requestRuns = options.requestRuns ?? (async () => false)
   const worktrees = gitWorktrees({ wtp: null })
+  // two pushes of one hub, or a fetch beside a remove, would take each other's refs
   const attempts = serialized()
   const hubs = serialized()
   const sshCommand = `${shq(options.ssh ?? SSH)} ${SSH_OPTIONS}`
@@ -275,13 +262,13 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     return sha
   }
 
-  async function twin(checkout: LeadCheckout): Promise<{ path: string }> {
+  async function twin(checkout: LeadCheckout): Promise<{ path: string; head: string }> {
     const path = names(checkout).twin
     await fetchBranch(checkout)
     const made = await worktrees.restore({ repo: checkout.repo, branch: checkout.branch, path })
     if (!made.ok) throw new Failed(made.error.detail, made.error.kind)
     if (!(await requestRuns(checkout.issue, checkout.attempt))) await install(path)
-    return { path }
+    return { path, head: await must(checkout.repo, ['rev-parse', `refs/heads/${checkout.branch}`]) }
   }
 
   /**

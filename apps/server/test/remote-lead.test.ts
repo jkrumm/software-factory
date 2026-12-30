@@ -40,6 +40,8 @@ const ALLOWED = [
   'GET /v1/issues/:id/spans',
   'GET /v1/issues/:id/picture',
   'GET /issues/:id/quality',
+  'POST /v1/issues/:id/requests',
+  'GET /v1/issues/:id/requests/:kind',
   'GET /v1/issue-set',
   'GET /v1/decisions',
   'GET /v1/errands',
@@ -76,6 +78,8 @@ const ALLOWED = [
 
 /** The slot and merge-window routes are hidden from the OpenAPI document. */
 const HIDDEN = [
+  'POST /v1/issues/:id/requests',
+  'GET /v1/issues/:id/requests/:kind',
   'PUT /slots/:id',
   'DELETE /slots/:id',
   'POST /slots/:id/cost',

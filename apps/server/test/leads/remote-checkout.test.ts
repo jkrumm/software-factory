@@ -108,7 +108,13 @@ describe('a lead host checkout', () => {
     sh(clone(7), 'git', 'push', '-q', 'origin', 'factory/7-1')
     expect(sh(hostPath('hub/proj.git'), 'git', 'for-each-ref')).toBe(hubRefs)
     const twin = await port.twin(attempt(7))
-    expect(twin).toEqual({ ok: true, value: { path: join(repo, '.claude', 'worktrees', 'factory-7-1') } })
+    expect(twin).toEqual({
+      ok: true,
+      value: {
+        path: join(repo, '.claude', 'worktrees', 'factory-7-1'),
+        head: sh(repo, 'git', 'rev-parse', 'factory/7-1'),
+      },
+    })
     const tree = join(repo, '.claude', 'worktrees', 'factory-7-1')
     expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(first)
     expect(existsSync(join(tree, 'node_modules', 'dep'))).toBe(true)

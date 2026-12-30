@@ -27,6 +27,7 @@ import { atWorkReader, readAtWorkRoutes } from './read-at-work.ts'
 import { findRoutes } from './find.ts'
 import { readFlowMapRoutes } from './read-flow-map.ts'
 import { readSpanRoutes } from './read-spans.ts'
+import { leadRequestRoutes } from './lead-requests.ts'
 import { type LeadRoutes, leadRoutes } from './leads.ts'
 import { sessionEventRoutes } from './session-events.ts'
 import { type LoopsApi, loopRoutes } from './loops.ts'
@@ -332,7 +333,11 @@ export function createApp(deps: ApiDeps) {
       ),
     )
     // one step for both, as above: the chain is at TypeScript's instantiation depth
-    .use(leadRoutes(deps.leads, deps.openProjects).use(sessionEventRoutes(deps.story, deps.draining)))
+    .use(
+      leadRoutes(deps.leads, deps.openProjects)
+        .use(leadRequestRoutes(deps.leads?.requests))
+        .use(sessionEventRoutes(deps.story, deps.draining)),
+    )
     .use(issueRoutes(deps.issues))
     .use(collectionRoutes(deps.issues))
     .use(readOpenForYouRoutes(deps.readModels))
