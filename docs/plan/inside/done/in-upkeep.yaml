@@ -1,5 +1,7 @@
 title: "The factory reviews its own traces and errors like its other products"
 kind: docs
+issue: 13066
+outcome: done
 facts:
   why: |-
     The loop telemetry-review reads a product when docs/plan/upkeep/plan.md is on its default branch (apps/server/src/domains/improve/telemetry-review.ts line 11). argo, email-gateway and free-planning-poker have one; software-factory has none, so its own week of slow reads and errors is never reviewed. For argo the review found slow reads and failed calls that no alert had caught.
