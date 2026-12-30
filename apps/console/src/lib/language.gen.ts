@@ -330,7 +330,7 @@ export const LANGUAGE = {
     "The owner's run of visit marks (his touches of the Console) with no gap of 30 minutes. The visit mark starts the desk pass when he returns after two hours away",
   wait: 'A pause with a named exit',
   'wait cause':
-    "Why something waits, as data: a kind from a closed list, the things it waits for by short name, until when, and who ends it (you or machine). The kinds are another change, a date, your word, a stopped product, a later plan, agents at once, room, a test and a person elsewhere. The queue, read now, an Issue, at work, a chat's work and a waiting plan row all say it as waitCause, derived in read/wait-cause.ts (a plan row with no Issue yet: domains/planning/plan.ts and app/planning-row-states.ts); admission's own sentence shows in read queue --format plain --full",
+    "Why something waits, as data: a kind from a closed list, the things it waits for by short name, until when, and who ends it (you or machine). The kinds are the words of the causes below (waits for a change, a date or you, paused by you for a pause or a later plan, a stopped line, agents at once, its test place is taken, on a reviewer) and room. The queue, read now, an Issue, at work, a chat's work and a waiting plan row all say it as waitCause, derived in read/wait-cause.ts (a plan row with no Issue yet: domains/planning/plan.ts and app/planning-row-states.ts); admission's own sentence shows in read queue --format plain --full",
   waiting: "State: a lead started and the Issue waits on a named wait; shown as at work with the wait's reason",
   walled: 'Session state: its account hit a limit',
   watch: 'The window after a ship (its length is the project.yaml key deploy.hold, a name kept)',
