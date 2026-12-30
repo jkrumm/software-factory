@@ -3,7 +3,9 @@ name: "An untouched page updates itself"
 kind: feature
 repo: software-factory
 prio: 8
-after: [in-page-drafts]
+after: [ in-page-drafts ]
+issue: 13177
+outcome: done
 facts:
   why: |-
     A new version is loaded when he navigates or the tab is hidden. A visible tab nobody touches never does: on 29 December one ran the morning's build for over 15 hours, and three fixes of that day never reached it.
