@@ -3,6 +3,7 @@
 
 UPDATE factory.insights SET product = CASE product
   WHEN 'Factory' THEN 'software-factory'
+  WHEN 'Agent stack' THEN 'agent-stack'
   WHEN 'Iris' THEN 'iris'
   WHEN 'Planning Poker' THEN 'free-planning-poker'
   WHEN 'Native Lab' THEN 'basalt-native-lab'
@@ -12,4 +13,4 @@ UPDATE factory.insights SET product = CASE product
   WHEN 'Weatherorb' THEN 'weatherorb'
   WHEN 'Brain' THEN 'brain'
 END
-WHERE product IN ('Factory', 'Iris', 'Planning Poker', 'Native Lab', 'Shutterflow', 'Home', 'WalkingPad', 'Weatherorb', 'Brain');
+WHERE product IN ('Factory', 'Agent stack', 'Iris', 'Planning Poker', 'Native Lab', 'Shutterflow', 'Home', 'WalkingPad', 'Weatherorb', 'Brain');
