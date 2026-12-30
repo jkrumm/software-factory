@@ -21,6 +21,7 @@ import { ConsolePalette } from '@/components/palette'
 import { PeekHost } from '@/components/peek/host'
 import { useListKeys } from '@/components/shortcuts'
 import { useProductRail } from '@/components/rail'
+import { useNewDocuments } from '@/queries/library'
 import { RailStart } from '@/components/talk/chat-rail'
 import { YoursDrawer } from '@/components/yours/drawer'
 import { useThreads } from '@/queries/threads'
@@ -74,6 +75,12 @@ const overviewBadge = ({ tone, words, blind }: FrameSignal, agents: number | nul
 const limitsBadge = ({ act, limitsUnread }: FrameSignal) => {
   if (act !== null) return { dot: true, tone: 'warn', label: act } as const
   return limitsUnread === null ? null : ({ dot: true, label: limitsUnread } as const)
+}
+
+/** The Documents row: how many he never opened; a dot while nobody could read them. */
+const documentsBadge = (fresh: number | 'unread' | null) => {
+  if (fresh === 'unread') return { dot: true, label: 'not read' } as const
+  return fresh === null || fresh === 0 ? null : ({ text: `${fresh} new`, tone: 'new' } as const)
 }
 
 const startBlock = (onFind: () => void): RailBlock => ({
@@ -219,6 +226,8 @@ function Frame() {
   const agents = useQuery(atWorkQuery).data?.agents.length ?? null
   const overview = bar ? phoneBadge(card) : overviewBadge(card, agents)
   const limits = limitsBadge(card)
+  // the phone's bar has no Documents row
+  const documents = documentsBadge(useNewDocuments(!bar))
   // a room beside a chat is the chat's page: it offers no second way there
   const room = path.startsWith('/chats/') ? null : (pageAt(path)?.room ?? null)
   const openBeside = useBesideAChat(room)
@@ -239,6 +248,7 @@ function Frame() {
             : {}),
           ...(overview ? { overview } : {}),
           ...(!bar && limits ? { limits } : {}),
+          ...(!bar && documents ? { documents } : {}),
         }}
         // a phone has no rail to draw them in
         blocks={bar ? [] : [startBlock(openPalette), products]}

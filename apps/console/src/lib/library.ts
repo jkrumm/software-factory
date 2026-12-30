@@ -36,6 +36,12 @@ export function markOf(document: LibraryDocument, sent: number, planSteps: numbe
   return null
 }
 
+/** Documents he never opened, each once: the rail's "N new". The same mark the Documents page puts on a row. */
+export const newDocuments = ({ current, asks }: Pick<LibraryModel, 'current' | 'asks'>): number =>
+  new Set(
+    [...current.flatMap((plan) => plan.documents), ...asks].filter((one) => one.mark === 'new').map((one) => one.id),
+  ).size
+
 /** "52 of 72 shipped", with the plan's state where it says more than the figure. */
 export function planStateWords(plan: Pick<LibraryPlan, 'state' | 'built' | 'total'>): string {
   const figure = plan.total > 0 ? planCount(plan) : null

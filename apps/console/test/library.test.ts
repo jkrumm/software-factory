@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { plainDays, plainSentence, titleIn } from '../src/lib/library.ts'
+import { newDocuments, plainDays, plainSentence, titleIn } from '../src/lib/library.ts'
 
 describe('the Library page words', () => {
   test('a record line shows no sentence', () => {
@@ -18,6 +18,17 @@ describe('the Library page words', () => {
     expect(plainSentence('The loop ran from 2026-12-23 to 2026-12-24.')).toBe('The loop ran from 23 Dec to 24 Dec.')
     expect(plainSentence('Six minutes to read, longer if you play.')).toBe('Six minutes to read, longer if you play.')
     expect(plainDays('build 1234567 of 2026-13-01')).toBe('build 1234567 of 2026-13-01')
+  })
+
+  test('the new documents are counted once, what changed or was read is not', () => {
+    const one = (id: string, mark: 'new' | 'changed' | null) => ({ id, mark }) as never
+    const plan = (...documents: never[]) => ({ documents }) as never
+    expect(
+      newDocuments({
+        current: [plan(one('a', 'new'), one('b', 'changed')), plan(one('c', null))],
+        asks: [one('a', 'new'), one('d', 'new')],
+      }),
+    ).toBe(2)
   })
 
   test('a title under its plan drops the plan', () => {

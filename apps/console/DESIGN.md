@@ -76,7 +76,7 @@ frame: they are the Figures page's and the Subscriptions page's.
   "Factory" (on the open rail), then New chat (`n`) and Find (`Mod+K`), then the six places
   (`docs/design/clear.md` "The frame"): Overview (the agents at work with their lamp, or "2 broken" in red while something
   nobody can use now is broken), Yours (its count and the minutes), Work, Results, Limits (a grey dot while what holds it back or the accounts could not be read, amber only when an act of
-  the owner helps) and Documents. Under them **Products** (`components/rail.tsx`, what it lists in `lib/rail-list.ts`):
+  the owner helps) and Documents ("N new": documents he never opened; a dot while they could not be read). Under them **Products** (`components/rail.tsx`, what it lists in `lib/rail-list.ts`):
   "Just talk" first, then each product with an agent at work, an open chat or a pin, alphabetical, with the red lamp
   (broken) or else the blue one (new for him) and the green count of its agents; under it its chats that are new, at work
   or pinned, at most 15 in the whole rail and the rest a number that opens; "All chats" last; "All N" leads to every
