@@ -27,6 +27,7 @@ import {
   loadTrip,
 } from '../domains/capacity/host.ts'
 import type {
+  CapacityStore,
   HostReader,
   MergeWindowRow,
   PlacementReason,
@@ -39,6 +40,7 @@ import {
   bareRepoOf,
   copyDirOf,
   platformOn,
+  type RemoteHolder,
   tooSmallWhy,
   decideRemote,
   heldMibOf,
@@ -91,6 +93,7 @@ import {
   DEFAULT_STEP_CORES,
   releaseSlot,
   SLOT_LEASE_MS,
+  isLeadRow,
   liveAwayHolders,
   rowAlive,
   type SlotRow,
@@ -152,7 +155,7 @@ function declaredFor(
 }
 
 /** A `make <target>` call of a declared step goes by that step's name from here on, whatever its label (`declaredMakeStep`). */
-function namedByMake<T extends { name: string; cwd?: string | undefined; make?: MakeCall | undefined }>(
+export function namedByMake<T extends { name: string; cwd?: string | undefined; make?: MakeCall | undefined }>(
   projects: readonly { repo: string; name: string; project: ProjectFile }[],
   input: T,
 ): T {
@@ -162,7 +165,7 @@ function namedByMake<T extends { name: string; cwd?: string | undefined; make?: 
   return step === undefined ? input : { ...input, name: step }
 }
 
-async function projectsOf(deps: PlanningDeps) {
+export async function projectsOf(deps: PlanningDeps) {
   const found = await deps.uow.run(async ({ planning }) => ok(await planning.projects()))
   return found.ok ? found.value : []
 }
@@ -236,7 +239,7 @@ export async function recordStepAnswer(deps: PlanningDeps, run: number): Promise
 const PRIOR_WINDOW_MS = 14 * 86_400_000
 
 /** The run limit of a grant: the caller's own, else the `slots.run` of the project that owns the caller's directory, else the default. */
-function runLimitMs(
+export function runLimitMs(
   projects: readonly { repo: string; project: Pick<ProjectFile, 'slots'> }[],
   input: { cwd?: string | undefined; limitMs?: number | undefined },
 ): number {
@@ -277,10 +280,10 @@ export interface SlotDeps extends PlanningDeps {
 export type StepHostDep = Pick<StepHostConfig, 'target' | 'projects'> &
   Partial<Pick<StepHostConfig, 'name' | 'platforms' | 'slowdown' | 'docker' | 'kind'>> & { probe: RemoteHostProbe }
 
-const hostsOf = (remote: SlotDeps['remote']): readonly StepHostDep[] =>
+export const hostsOf = (remote: SlotDeps['remote']): readonly StepHostDep[] =>
   remote == null ? [] : Array.isArray(remote) ? remote : [remote as StepHostDep]
 
-const nameOf = (host: StepHostDep): string => host.name ?? LEGACY_HOST
+export const nameOf = (host: StepHostDep): string => host.name ?? LEGACY_HOST
 
 const rootOf = (host: StepHostDep): string => stepRootOf(host.kind ?? 'server')
 
@@ -304,7 +307,7 @@ export type SlotGrant = SlotView & { remote: RemoteGrant | null; split?: number 
 // Per host, keyed on its entry (one object for the server's life).
 
 /** The slot ids that held a slot on the host at the last call: the probe removes a step container of any other. */
-const liveOn = new WeakMap<object, Set<string>>()
+export const liveOn = new WeakMap<object, Set<string>>()
 
 /** The newest probe reading stored as a baseline sample. */
 const sampledAt = new WeakMap<object, number>()
@@ -386,6 +389,113 @@ const refusedAway = new Map<string, { reason: PlacementReason; why: string; want
 const REFUSAL_KEPT_MS = 3_600_000
 
 const away = (row: SlotRow): boolean => isStepHost(row.host)
+
+/** The size of each step this pass asks about, each read once (`Size`). */
+export function stepSizer(input: {
+  deps: SlotDeps
+  capacity: CapacityStore
+  projects: Awaited<ReturnType<typeof projectsOf>>
+  hosts: readonly StepHostDep[]
+  now: Date
+}) {
+  const { deps, capacity, projects, hosts, now } = input
+  const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
+  const sized = new Map<string, Size>()
+  const reads = readsOf(deps.uow)
+  const runsOf = async (step: string): Promise<StepRun[]> => {
+    const hit = reads.runs.get(step)
+    if (hit && fresh(hit.at, now)) return hit.runs
+    const runs = await capacity.recentRuns(step, LEARNED_RUNS, ceiling)
+    reads.runs.set(step, { at: now.getTime(), runs })
+    return runs
+  }
+  const peaksOf = async (repo: string, project: string) => {
+    const hit = reads.peaks.get(repo)
+    if (hit && fresh(hit.at, now)) return hit.peaks
+    const since = new Date(now.getTime() - PRIOR_WINDOW_MS)
+    const peaks = await capacity.projectPeaks(repo, project, since, LEARNED_RUNS, ceiling)
+    reads.peaks.set(repo, { at: now.getTime(), peaks })
+    return peaks
+  }
+  const projectSteps = new Map<string, Map<string, number | null>>()
+  const sizeOf = async (name: string, cwd: string | null | undefined) => {
+    // the owner the cost ledger stores the run under (`recordStepCost`), so the key read is the key written
+    const owner = stepOwnerIn(projects, name, cwd)
+    const declared = declaredFor(projects, name, cwd)
+    const key = stepNameOf(name, cwd, owner?.name, declared)
+    const loose = looseStepName(name, cwd, owner?.name, declared)
+    const cacheKey = `${owner?.repo ?? ''}\n${key}\n${loose}`
+    const cached = sized.get(cacheKey)
+    if (cached) return cached
+    const runs = await runsOf(key)
+    const peaks = measuringPeaks(runs)
+    const learnedMib = learnedPeakMib(peaks)
+    const maxMib = Math.max(0, ...peaks.map((peak) => peak ?? 0))
+    const weekRuns = runs.filter((run) => run.at.getTime() >= now.getTime() - PREFER_WINDOW_MS)
+    const measured = {
+      maxMib,
+      week: {
+        miniRunMs: learnedRunMs(weekRuns.filter((run) => run.host === MINI)),
+        away: new Map(
+          hosts.map((host) => {
+            const there = weekRuns.filter((run) => run.host === nameOf(host))
+            return [nameOf(host), { runs: there.length, runMs: learnedRunMs(there) }]
+          }),
+        ),
+      },
+      cores: learnedCores(runs) ?? DEFAULT_STEP_CORES,
+      runMs: learnedRunMs(runs.filter((run) => run.host === MINI)),
+      awayRunMs: new Map(
+        hosts.map((host) => [nameOf(host), learnedRunMs(runs.filter((run) => run.host === nameOf(host)))]),
+      ),
+    }
+    let result: Size
+    if (learnedMib !== null) result = { key, loose, mib: learnedMib, from: 'learned', ...measured }
+    else {
+      let steps = owner ? projectSteps.get(owner.repo) : undefined
+      if (owner && !steps) {
+        const peaks = await peaksOf(owner.repo, owner.name)
+        steps = new Map([...peaks].map(([step, list]) => [step, learnedPeakMib(measuringPeaks(list))]))
+        projectSteps.set(owner.repo, steps)
+      }
+      const prior = stepPrior(key, steps ?? new Map())
+      result = { key, loose, mib: prior.mib, from: prior.from, ...measured }
+    }
+    sized.set(cacheKey, result)
+    return result
+  }
+  return sizeOf
+}
+
+/**
+ * What the fit counts for each step that runs on a host: its learned peak and cores, and what it holds already. A step
+ * container and a warm box are read from the host; a remote lead's step runs inside its lead's container, so what its
+ * command reports is what it holds.
+ */
+export async function hostHolders(
+  rows: readonly SlotRow[],
+  probed: Parameters<typeof heldMibOf>[1],
+  sizeOf: ReturnType<typeof stepSizer>,
+): Promise<RemoteHolder[]> {
+  const sizes = await Promise.all(rows.map((row) => sizeOf(row.name, row.cwd)))
+  const heldNow = heldMibOf(rows, probed)
+  return rows.map((row, i) => {
+    const reported = isLeadRow(row) && row.rssMib !== null ? row.rssMib : undefined
+    const heldMib = heldNow.get(row.id) ?? reported
+    const { mib = 0, cores = 0 } = sizes[i] ?? {}
+    return { peakMib: mib, cores, grantedAt: row.grantedAt, ...(heldMib === undefined ? {} : { heldMib }) }
+  })
+}
+
+/** The line a host's production pressure is held against, its baseline read at most as often as `BASELINE_REREAD_MS`. */
+export async function pressureLine(capacity: CapacityStore, host: StepHostDep, now: Date) {
+  let baseline = baselines.get(host) ?? null
+  if (baseline === null || now.getTime() - baseline.at >= BASELINE_REREAD_MS) {
+    baseline = { at: now.getTime(), value: await capacity.pressureBaseline(now, nameOf(host)) }
+    baselines.set(host, baseline)
+  }
+  return pressureThreshold(baseline.value)
+}
 
 /**
  * One call of `factory slot run`: a request for a slot and the renewal of the one it has. The first call makes the
@@ -556,71 +666,8 @@ export async function touchSlot(
       )
       return ok({ ...grantView(newWaiter(input, now), runMs), why: quiet, remote: null })
     }
-    const ceiling = deps.swapoutCeilingMb ?? DEFAULT_SWAPOUT_CEILING_MB
-    const sized = new Map<string, Size>()
     const reads = readsOf(deps.uow)
-    const runsOf = async (step: string): Promise<StepRun[]> => {
-      const hit = reads.runs.get(step)
-      if (hit && fresh(hit.at, now)) return hit.runs
-      const runs = await capacity.recentRuns(step, LEARNED_RUNS, ceiling)
-      reads.runs.set(step, { at: now.getTime(), runs })
-      return runs
-    }
-    const peaksOf = async (repo: string, project: string) => {
-      const hit = reads.peaks.get(repo)
-      if (hit && fresh(hit.at, now)) return hit.peaks
-      const since = new Date(now.getTime() - PRIOR_WINDOW_MS)
-      const peaks = await capacity.projectPeaks(repo, project, since, LEARNED_RUNS, ceiling)
-      reads.peaks.set(repo, { at: now.getTime(), peaks })
-      return peaks
-    }
-    const projectSteps = new Map<string, Map<string, number | null>>()
-    const sizeOf = async (name: string, cwd: string | null | undefined) => {
-      // the owner the cost ledger stores the run under (`recordStepCost`), so the key read is the key written
-      const owner = stepOwnerIn(projects, name, cwd)
-      const declared = declaredFor(projects, name, cwd)
-      const key = stepNameOf(name, cwd, owner?.name, declared)
-      const loose = looseStepName(name, cwd, owner?.name, declared)
-      const cacheKey = `${owner?.repo ?? ''}\n${key}\n${loose}`
-      const cached = sized.get(cacheKey)
-      if (cached) return cached
-      const runs = await runsOf(key)
-      const peaks = measuringPeaks(runs)
-      const learnedMib = learnedPeakMib(peaks)
-      const maxMib = Math.max(0, ...peaks.map((peak) => peak ?? 0))
-      const weekRuns = runs.filter((run) => run.at.getTime() >= now.getTime() - PREFER_WINDOW_MS)
-      const measured = {
-        maxMib,
-        week: {
-          miniRunMs: learnedRunMs(weekRuns.filter((run) => run.host === MINI)),
-          away: new Map(
-            hosts.map((host) => {
-              const there = weekRuns.filter((run) => run.host === nameOf(host))
-              return [nameOf(host), { runs: there.length, runMs: learnedRunMs(there) }]
-            }),
-          ),
-        },
-        cores: learnedCores(runs) ?? DEFAULT_STEP_CORES,
-        runMs: learnedRunMs(runs.filter((run) => run.host === MINI)),
-        awayRunMs: new Map(
-          hosts.map((host) => [nameOf(host), learnedRunMs(runs.filter((run) => run.host === nameOf(host)))]),
-        ),
-      }
-      let result: Size
-      if (learnedMib !== null) result = { key, loose, mib: learnedMib, from: 'learned', ...measured }
-      else {
-        let steps = owner ? projectSteps.get(owner.repo) : undefined
-        if (owner && !steps) {
-          const peaks = await peaksOf(owner.repo, owner.name)
-          steps = new Map([...peaks].map(([step, list]) => [step, learnedPeakMib(measuringPeaks(list))]))
-          projectSteps.set(owner.repo, steps)
-        }
-        const prior = stepPrior(key, steps ?? new Map())
-        result = { key, loose, mib: prior.mib, from: prior.from, ...measured }
-      }
-      sized.set(cacheKey, result)
-      return result
-    }
+    const sizeOf = stepSizer({ deps, capacity, projects, hosts, now })
     const mine = await sizeOf(input.name, input.cwd)
     const learnedShort = async (): Promise<boolean> => {
       const hit = reads.short.get(mine.key)
@@ -782,16 +829,8 @@ export async function touchSlot(
     const allBenched = eligible && options.length === 0 && benchedOn > 0
     for (const [id, refusal] of refusedAway) if (now.getTime() - refusal.at > REFUSAL_KEPT_MS) refusedAway.delete(id)
     await recordSamples()
-    const lines = new Map<string, PressureBaseline | null>()
-    for (const host of hosts) {
-      const name = nameOf(host)
-      let baseline = baselines.get(host) ?? null
-      if (baseline === null || now.getTime() - baseline.at >= BASELINE_REREAD_MS) {
-        baseline = { at: now.getTime(), value: await capacity.pressureBaseline(now, name) }
-        baselines.set(host, baseline)
-      }
-      lines.set(name, baseline.value)
-    }
+    const lines = new Map<string, Awaited<ReturnType<typeof pressureLine>>>()
+    for (const host of hosts) lines.set(nameOf(host), await pressureLine(capacity, host, now))
     // A caller pinned to a step host (with a step that can run there) stays out of the mini's line, as a waiter of it.
     const pinned = options.find((option) => option.name === input.pin)
     const keep = all.filter((row) => away(row) && alive(row) && row.id !== input.id)
@@ -896,29 +935,27 @@ export async function touchSlot(
     const heldWhy = async (name: string): Promise<string | undefined> => {
       if (input.holding === true || input.pin === name) return undefined
       faults ??= await capacity.hostStartFaults()
-      return heldHostWhy(faults, { host: name, holding: holdersOn(name).length, now })
+      // the hold is about containers sent there, so a remote lead's step is none of them
+      return heldHostWhy(faults, { host: name, holding: holdersOn(name).filter((row) => !isLeadRow(row)).length, now })
     }
     const lookAt = async (option: Option) => {
       const { host, name } = option
       const holding = holdersOn(name)
-      const sizes = await Promise.all(holding.map((row) => sizeOf(row.name, row.cwd)))
+      // a remote lead's step uses no copy of the project here, so its number stays free
       const projectSlots = new Set(
         holding.flatMap((row) =>
-          ownerIn(projects, row.cwd ?? undefined)?.name === project && row.slot !== null ? [row.slot] : [],
+          !isLeadRow(row) && ownerIn(projects, row.cwd ?? undefined)?.name === project && row.slot !== null
+            ? [row.slot]
+            : [],
         ),
       )
       const slot = freeRemoteSlot(projectSlots)
       const dir = copyDirOf(project, slot, rootOf(host))
       const probed = probes.get(name) ?? null
-      const heldNow = heldMibOf(holding, probed)
-      const holds = holding.map((row, i) => {
-        const heldMib = heldNow.get(row.id)
-        const { mib = 0, cores = 0 } = sizes[i] ?? {}
-        return { peakMib: mib, cores, grantedAt: row.grantedAt, ...(heldMib === undefined ? {} : { heldMib }) }
-      })
+      const holds = await hostHolders(holding, probed, sizeOf)
       const room = decideRemote({
         host: name,
-        pressure: pressureThreshold(lines.get(name) ?? null),
+        pressure: lines.get(name) ?? pressureThreshold(null),
         reading: probed?.reading ?? null,
         now,
         holders: holds,
@@ -1222,7 +1259,7 @@ const medianOf = (values: readonly (number | null)[]): number | null => {
 }
 
 /** A first call's row: a waiter that asked now. */
-const newWaiter = (input: { id: string; name: string; cwd?: string | undefined }, now: Date): SlotRow => ({
+export const newWaiter = (input: { id: string; name: string; cwd?: string | undefined }, now: Date): SlotRow => ({
   id: input.id,
   name: input.name,
   requestedAt: now,
@@ -1243,7 +1280,7 @@ const newWaiter = (input: { id: string; name: string; cwd?: string | undefined }
 })
 
 /** The view of a row the caller holds or waits in on a step host. */
-const grantView = (row: SlotRow, runMs: number): SlotView => ({
+export const grantView = (row: SlotRow, runMs: number): SlotView => ({
   id: row.id,
   name: row.name,
   granted: row.slot !== null,
@@ -1516,7 +1553,8 @@ export async function recordStepCost(
     const at = deps.clock.now()
     await capacity.recordStepCost({ ...cost, name, at, repo, cwd: cwd ?? null })
     // a quick run asks for no slot, so its placement row is written with its cost
-    if (cost.quick === true)
+    // a remote lead's quick run took the lane of its own container
+    if (cost.quick === true && cost.leadContainer !== true)
       await capacity.recordPlacement({
         at,
         name,
@@ -1603,6 +1641,8 @@ export async function giveSlotBack(deps: PlanningDeps, id: string): Promise<Resu
     const left = rows.find((row) => row.id === id)
     if (left?.slot === null && Object.keys(left.waitSplit).length > 0)
       await capacity.recordSlotWait({
+        // a remote lead's wait was for its host's line, never the mini's
+        ...(isLeadRow(left) && left.host ? { host: left.host } : {}),
         at: deps.clock.now(),
         name: left.name,
         repo: stepOwnerIn(projects, left.name, left.cwd)?.repo ?? null,

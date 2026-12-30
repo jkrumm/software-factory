@@ -122,6 +122,8 @@ export interface CapacityStore {
   /** opens again, and returns, each entry the start of an attempt ended that has since ended in `moved_up` */
   reopenMovedUp(): Promise<NextEntry[]>
 
+  /** the step host the attempt's lead runs on; null: the mini, or no such attempt */
+  leadHost(issue: IssueId, attempt: number): Promise<string | null>
   slots(): Promise<SlotRow[]>
   /** replaces the slots with `rows` and keeps the ledger of holds: a holder no longer in them is closed at `at`, at the latest at its lease's end */
   saveSlots(rows: readonly SlotRow[], at: Date): Promise<void>
@@ -300,6 +302,8 @@ export interface StepCostRow {
   call?: string | undefined
   /** a `--quick` run (no slot, no grant) */
   quick?: boolean | undefined
+  /** a remote lead reported it from its container, which is not trusted */
+  leadContainer?: boolean | undefined
   at: Date
   name: string
   repo: string | null

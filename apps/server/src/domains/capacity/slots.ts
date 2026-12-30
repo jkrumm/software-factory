@@ -14,6 +14,22 @@ export const rowAlive = (row: SlotRow, now: Date): boolean =>
 export const liveAwayHolders = (rows: readonly SlotRow[], now: Date): SlotRow[] =>
   rows.filter((row) => isStepHost(row.host) && row.slot !== null && rowAlive(row, now))
 
+/**
+ * The share of a lead host's memory and cores that the steps of its leads may use together: the slice their containers run
+ * in holds half the machine (`docs/plan/lh/plan.md`).
+ */
+export const LEAD_SHARE = 0.5
+
+const LEAD_ROW = 'lead:'
+
+/**
+ * The row id of a slot call of a lead on another machine: its attempt is in it, so it neither renews nor gives back
+ * another caller's row, and its steps are told apart from the steps sent to the same host.
+ */
+export const leadRowId = (issue: number, attempt: number, id: string): string => `${LEAD_ROW}${issue}-${attempt}:${id}`
+
+export const isLeadRow = (row: { id: string }): boolean => row.id.startsWith(LEAD_ROW)
+
 export interface SlotRow {
   id: string
   name: string

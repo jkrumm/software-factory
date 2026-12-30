@@ -307,6 +307,8 @@ const HostErrorRow = z.object({ host: z.string(), at: z.date(), project: z.strin
 /** Capacity's tables on one transaction's connection. */
 const RunSizeRow = RunRow.pick({ cpu_seconds: true, peak_rss_mib: true })
 
+const LeadHostRow = z.object({ host: z.string().nullable() })
+
 export function postgresCapacityStore(tx: SQL): CapacityStore {
   return {
     async lock() {
@@ -655,6 +657,12 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`DELETE FROM factory.capacity_queue_states WHERE project = ${project} AND project <> ${WHOLE_QUEUE}`
     },
 
+    async leadHost(issue, attempt) {
+      const [row] = await tx`
+        SELECT host FROM factory.lead_attempts WHERE issue_id = ${issue} AND attempt = ${attempt}`
+      return row === undefined ? null : LeadHostRow.parse(row).host
+    },
+
     slots: () => storedSlots(tx),
 
     async saveSlots(rows, at) {
@@ -732,12 +740,14 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       const [row] = await tx`
         INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code,
            vcs_ref_head_revision, dirty, cwd, host, tree, disagreed, disagreement,
-           placement_fault, disagreed_with, phases, branch, command_key, red_trusted, call_id, test_results, stopped)
+           placement_fault, disagreed_with, phases, branch, command_key, red_trusted, call_id, test_results, stopped,
+           lead_container)
         VALUES (${c.at}, ${c.name}, ${c.repo}, ${c.peakRssMib}, ${c.cpuSeconds}, ${c.durationMs}, ${c.waitMs}, ${c.exitCode},
            ${c.commit ?? null}, ${c.dirty ?? null}, ${c.cwd}, ${c.host ?? null}, ${c.tree ?? null}, ${c.disagreed ?? null},
            ${c.disagreement === undefined ? null : JSON.stringify(c.disagreement)}::text::jsonb, ${c.placementFault ?? null},
            ${c.disagreedWith ?? null}, ${c.phases === undefined ? null : JSON.stringify(c.phases)}::text::jsonb, ${c.branch ?? null},
-           ${c.commandKey ?? null}, ${c.redTrusted ?? null}, ${c.call ?? null}, ${tests.length}, ${c.stopped ?? null})
+           ${c.commandKey ?? null}, ${c.redTrusted ?? null}, ${c.call ?? null}, ${tests.length}, ${c.stopped ?? null},
+           ${c.leadContainer ?? null})
         RETURNING id`
       if (tests.length === 0) return
       const { id } = z.object({ id: z.coerce.number() }).parse(row)
@@ -896,7 +906,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
           CASE WHEN disagreed THEN jsonb_path_query_array(disagreement, '$.tests[*].name') END AS tests,
           CASE WHEN disagreed THEN branch END AS branch
         FROM factory.step_costs
-        WHERE name = ${name} AND at >= ${since} AND (disagreed OR (host <> ${MINI} AND exit_code = 0))`
+        WHERE name = ${name} AND at >= ${since}
+          AND (disagreed OR (host <> ${MINI} AND exit_code = 0 AND lead_container IS NOT TRUE))`
       return rows.map((raw: unknown) => {
         const r = LedgerEventRow.parse(raw)
         return {

@@ -21,6 +21,13 @@ import {
   STEP_ROOT,
   stepRootOf,
 } from './kernel/step-hosts.ts'
+import {
+  giveLeadSlotBack,
+  LEAD_GREEN,
+  recordLeadStepCost,
+  recordLeadStepStart,
+  touchLeadSlot,
+} from './app/lead-slots.ts'
 import type { StepHostReading } from './read/machines.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
@@ -435,12 +442,14 @@ export function composePlanning(input: {
         const name = await projectName(request.project)
         return name.ok ? setQueueState(writes, { ...request, project: name.value }) : name
       },
-      touchSlot: (request) => touchSlot(slots, request),
-      giveSlotBack: (id) => giveSlotBack(writes, id),
-      greenStep: (input) => greenStep(writes, input),
-      recordStepAnswer: (run) => recordStepAnswer(writes, run),
-      recordStepStart: (run) => recordStepStart(writes, run),
-      recordStepCost: ({ diskFullOn, ...cost }) => {
+      touchSlot: (request, lead) => (lead ? touchLeadSlot(slots, request, lead) : touchSlot(slots, request)),
+      giveSlotBack: (id, lead) => (lead ? giveLeadSlotBack(writes, id, lead) : giveSlotBack(writes, id)),
+      greenStep: async (request, lead) => (lead ? ok(LEAD_GREEN) : greenStep(writes, request)),
+      recordStepAnswer: async (run, lead) => (lead ? ok(false) : recordStepAnswer(writes, run)),
+      recordStepStart: (run, lead) => (lead ? recordLeadStepStart(writes, run, lead) : recordStepStart(writes, run)),
+      recordStepCost: ({ diskFullOn, ...cost }, lead) => {
+        // a remote lead's run says nothing about a step host's disk and files no signal
+        if (lead) return recordLeadStepCost(writes, cost, lead)
         // a step found that host's disk full: its retention runs now, not at the next hour
         slots.remote.find((entry) => entry.name === diskFullOn)?.probe.trim?.()
         return recordStepCost(

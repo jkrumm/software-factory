@@ -111,6 +111,13 @@ describe('factory over FACTORY_API_SOCKET', () => {
     expect(await resolved()).toBe(false)
   })
 
+  test('slot run --off-mini runs over the socket, where the grant reads as one on the mini', async () => {
+    serve()
+    const ran = await overSocket('slot', 'run', '--off-mini', '--name', 'x', '--', 'echo', 'here')
+    expect(ran).toMatchObject({ code: 0 })
+    expect(ran.out).toContain('here')
+  })
+
   test('the socket wins over FACTORY_URL, and a token in the environment is not sent', async () => {
     serve()
     const env = { FACTORY_API_SOCKET: socket, FACTORY_URL: 'http://127.0.0.1:1', FACTORY_TOKEN: 'owner-t' }
