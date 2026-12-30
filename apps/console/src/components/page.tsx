@@ -39,16 +39,18 @@ function withMore(sentence: ReactNode, more: ReactNode): ReactNode {
   )
 }
 
-/** True under a page's head: only the `Answer` there is remembered, so a panel's or a sheet's never takes its place. */
-const PageHeadContext = createContext(false)
+/** The page's name, under its head only: the `Answer` there is remembered, so a panel's or a sheet's never takes its place. */
+const PageHeadContext = createContext<string | null>(null)
 
-/** A head on its way: the sentence it said last and when, or the height of both lines. */
-function Waiting({ page }: { page: string | null }) {
+/** A head on its way: the sentence it said last and when; a page never read says its name, a panel holds both lines. */
+function Waiting({ page, name }: { page: string | null; name: string | null }) {
   const now = useNow(30_000)
   const last = page === null ? undefined : lastAnswer(page)
   return (
     <div aria-busy="true" aria-label="Loading the answer" data-testid="answer-waiting">
-      {last === undefined ? (
+      {last === undefined && name !== null ? (
+        <PageSummary size="page" sentence={<span className="wrap-anywhere">{name}</span>} facts={[]} />
+      ) : last === undefined ? (
         <PageSummary size="page" phase="loading" facts={[]} />
       ) : (
         <PageSummary
@@ -65,7 +67,7 @@ function Waiting({ page }: { page: string | null }) {
  * What a page, a panel or a document says first: the answer as one sentence, one line of facts under it and its acts at the
  * right end. The words are made by code from the read of the page (`lib/answers.ts` for the pages with no words of their own).
  * While `loading` a page's head says what it said last, greyed with its time (lib/last-answer.ts); one never
- * read before holds the height of both lines. `kept: false`: words that are no answer, never remembered.
+ * read before says the page's name. `kept: false`: words that are no answer, never remembered.
  */
 export function Answer({
   sentence,
@@ -92,12 +94,13 @@ export function Answer({
   kept?: boolean
 }) {
   const path = useLocation({ select: (location) => location.pathname })
-  const page = use(PageHeadContext) ? path : null
+  const name = use(PageHeadContext)
+  const page = name === null ? null : path
   const words = kept && !loading && !old && typeof sentence === 'string' ? sentence : null
   useEffect(() => {
     if (page !== null && words !== null) keepAnswer(page, { sentence: words, at: screenReadAt() })
   }, [page, words])
-  if (loading) return <Waiting page={page} />
+  if (loading) return <Waiting page={page} name={name} />
   return (
     <PageSummary
       size="page"
@@ -183,7 +186,7 @@ export function PageHead<K extends string>({
           // 4 px over a tool row puts the first section at 192; without one the 16 px put it at 144
           className={cn('box-content min-h-14 min-w-0', tools ? 'pb-1' : 'pb-4')}
         >
-          <PageHeadContext value>{children}</PageHeadContext>
+          <PageHeadContext value={title}>{children}</PageHeadContext>
           <HeldHourWords />
           <OfflineWords />
         </div>

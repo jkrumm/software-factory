@@ -196,6 +196,8 @@ test('the head is the Overview’s sentence, word for word', async ({ page }) =>
   await serveFlow(page)
   const head = page.getByTestId('overview-sentence').getByRole('heading', { level: 2 })
   await page.goto('/')
+  // until the read lands the head says the page's name
+  await expect(head).not.toHaveText('Overview')
   const words = await head.innerText()
   await page.goto('/work/flow')
   await expect(head).toHaveText(words)

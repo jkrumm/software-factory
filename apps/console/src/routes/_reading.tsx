@@ -235,7 +235,7 @@ function Reading() {
             <Answer
               loading={data.loading && !failed && !note}
               sentence={data.rows.length === 0 && failed ? 'Documents' : readingAnswer(forYou)}
-              kept={!failed}
+              kept={!failed && !data.loading}
             />
           ) : null}
         </PageHead>
