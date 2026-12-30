@@ -4,10 +4,13 @@ import { Link } from '@tanstack/react-router'
 import { Stepper } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList, Section } from 'basalt-ui/page'
-import { Button } from 'basalt-ui/ui/button'
+import { Button, Pressable } from 'basalt-ui/ui/button'
+import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
+import { type ReactNode, useState } from 'react'
 import { useActs } from '@/components/acts/context'
 import { useThingActs } from '@/components/acts/use-thing-acts'
 import { STATIONS } from '@/lib/change-entry'
+import { splitDecided, splitLeft } from '@/lib/change-page'
 import { issueNumber } from '@/lib/chain'
 import type { ChainLink } from '@/lib/issue-page'
 
@@ -30,52 +33,97 @@ export function Stations({ at }: { at: number }) {
   )
 }
 
-/** Lines with one quiet act at the end of each. */
-function ActLines({
-  lines,
+/** The six stations as words with their mark, for the line under a running change's title. */
+export function StationLine({ at, here }: { at: number; here: string | null }) {
+  return (
+    <ul aria-label="Stations" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {STATIONS.map((label, index) => {
+        const state: ChangeState = index < at ? 'shipped' : index === at ? 'working' : 'blocked'
+        return (
+          <li key={label} aria-current={index === at ? 'step' : undefined} className="inline-flex items-center gap-1.5">
+            <span aria-hidden className={changeMarkVariants({ state })} />
+            <span className={cn(index === at && 'font-semibold text-foreground')}>{label}</span>
+            {index === at && here !== null ? <span>{`for ${here}`}</span> : null}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** One line with its quiet act at the end. */
+function ActLine({
+  children,
   label,
   icon: Icon,
   onAct,
 }: {
-  lines: readonly string[]
+  children: ReactNode
   label: string | null
   icon: typeof HammerIcon
-  onAct: (line: string) => void
+  onAct: () => void
 }) {
   return (
-    <DividedList padding="compact">
-      {lines.map((line) => (
-        <DividedItem key={line}>
-          <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-sm">
-            <span className="min-w-0 flex-1 basis-48 wrap-anywhere">{line}</span>
-            {label === null ? null : (
-              <Button variant="ghost" size="sm" onClick={() => onAct(line)}>
-                <Icon aria-hidden="true" />
-                {label}
-              </Button>
-            )}
-          </span>
-        </DividedItem>
-      ))}
-    </DividedList>
+    <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1 text-sm">
+      <span className="min-w-0 flex-1 basis-48 wrap-anywhere">{children}</span>
+      {label === null ? null : (
+        <Button variant="ghost" size="sm" onClick={onAct}>
+          <Icon aria-hidden="true" />
+          {label}
+        </Button>
+      )}
+    </span>
   )
 }
 
-/** What the factory took for him on the ship, each with its way to say otherwise. */
+/** What the factory took for him on the ship, each with its way to say otherwise: the way back is said there only. */
 export function Decided({ issue, lines }: { issue: ReadIssueDetail; lines: string[] }) {
   const { run } = useActs()
   const thing = { kind: 'change', number: issue.id } as const
   const { acts } = useThingActs(thing)
-  const differently = acts?.find((act) => act.id === 'differently')
+  // the change's own act exists once it is closed; before that (proving, partly shipped) the lines are said the same way
+  const act = acts?.find((one) => one.id === 'differently')
+  const say = (choice: string, revert: string | null) => {
+    const back = revert === null ? '' : `; to revert: ${revert}`
+    const text = `Do it differently (${issue.ref}: ${choice}${back}): `
+    const does = { kind: 'box', thread: issue.orderedBy?.thread ?? null, product: null, text } as const
+    run({ ...(act ?? { id: 'differently', label: 'Do it differently' }), does }, thing)
+  }
   return (
     <Section divided title="Decided for you">
-      <ActLines
-        lines={lines}
-        label={differently ? differently.label : null}
-        icon={ArrowCounterClockwiseIcon}
-        onAct={() => differently && run(differently, thing)}
-      />
+      <DividedList padding="compact">
+        {lines.map((line) => {
+          const { choice, revert } = splitDecided(line)
+          return (
+            <DividedItem key={line}>
+              <ActLine
+                label={act?.label ?? 'Do it differently'}
+                icon={ArrowCounterClockwiseIcon}
+                onAct={() => say(choice, revert)}
+              >
+                {choice}
+              </ActLine>
+            </DividedItem>
+          )
+        })}
+      </DividedList>
     </Section>
+  )
+}
+
+/** What is open and, under it, why: two lines, the rest behind the row. */
+function LeftLine({ line }: { line: string }) {
+  const [open, setOpen] = useState(false)
+  const { what, why } = splitLeft(line)
+  return (
+    <Pressable size="row" className="w-full text-left" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="flex min-w-0 flex-col">
+        <span className={cn('wrap-anywhere', !open && (why === null ? 'line-clamp-2' : 'line-clamp-1'))}>{what}</span>
+        {why === null ? null : (
+          <span className={cn('wrap-anywhere text-muted-foreground', !open && 'line-clamp-1')}>{why}</span>
+        )}
+      </span>
+    </Pressable>
   )
 }
 
@@ -83,23 +131,31 @@ export function Decided({ issue, lines }: { issue: ReadIssueDetail; lines: strin
 export function LeftOver({ issue, lines }: { issue: ReadIssueDetail; lines: string[] }) {
   const { run } = useActs()
   const thing = { kind: 'change', number: issue.id } as const
+  const build = (line: string) =>
+    run(
+      {
+        id: 'order-again',
+        label: 'Build it',
+        does: {
+          kind: 'box',
+          thread: issue.orderedBy?.thread ?? null,
+          product: null,
+          text: `Build: ${splitLeft(line).what}`,
+        },
+      },
+      thing,
+    )
   return (
     <Section divided title="Left over">
-      <ActLines
-        lines={lines}
-        label="Build it"
-        icon={HammerIcon}
-        onAct={(line) =>
-          run(
-            {
-              id: 'order-again',
-              label: 'Build it',
-              does: { kind: 'box', thread: issue.orderedBy?.thread ?? null, product: null, text: `Build: ${line}` },
-            },
-            thing,
-          )
-        }
-      />
+      <DividedList padding="compact">
+        {lines.map((line) => (
+          <DividedItem key={line}>
+            <ActLine label="Build it" icon={HammerIcon} onAct={() => build(line)}>
+              <LeftLine line={line} />
+            </ActLine>
+          </DividedItem>
+        ))}
+      </DividedList>
     </Section>
   )
 }

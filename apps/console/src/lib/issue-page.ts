@@ -69,9 +69,18 @@ export function workedWords(input: {
   active: string | null
   turns: number
   cost: string | null
+  /** a closed change: nothing more is counted, so what is missing is left out */
+  over?: boolean
 }): string[] {
   if (input.attempts === 0) return ['no attempt yet']
   const plural = (n: number, word: string) => `${format.number(n)} ${word}${n === 1 ? '' : 's'}`
+  if (input.over)
+    return [
+      plural(input.attempts, 'attempt'),
+      ...(input.active === null ? [] : [`${input.active} active`]),
+      ...(input.turns === 0 ? [] : [plural(input.turns, 'turn')]),
+      ...(input.cost === null ? [] : [input.cost]),
+    ]
   // an attempt that has only just begun: one phrase, not a row of "not yet"
   if (input.active === null && input.turns === 0 && input.cost === null)
     return [plural(input.attempts, 'attempt'), 'figures not counted yet']

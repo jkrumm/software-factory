@@ -44,6 +44,7 @@ waiver basalt/router-search apps/console/src/components/talk/chat-rail.tsx -- `n
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/routes/_reading.artifacts.$id.tsx -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
+waiver basalt/router-search apps/console/src/routes/agents.$id.tsx -- `agent` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/routes/products.$name_.setup.tsx -- the one key of this route, no basalt-ui gap
 waiver basalt/router-search apps/console/src/routes/projects.$name.setup.tsx -- the one key of the target route, no basalt-ui gap
 waiver basalt/tw-off-law apps/console/src/components/chain/schedule.tsx -- the dot where a dated item meets the axis, amber once due: a mark with no word of its own for a Status to carry; no basalt-ui gap

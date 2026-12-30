@@ -6,16 +6,18 @@
 
 ## Parts
 
-The panel ([peek-card.md](peek-card.md)) is this page's top. Drawn in `clear.md`, scenes #change-queued and #change-done.
+The panel ([peek-card.md](peek-card.md)) is this page's top. Drawn in `clear.md`, scenes #change-queued, #change-running, #agent, #agent-screen and #change-done.
 
-- **Head.** The path (Products, the product), the name, one line: the mark and its words, "tried ..." once shipped, how long it has been on him, Regressed, Owner gate. At the right the first of "Open the real page", "Write to its agent" and "Ask about it" that works, then the rest; all acts behind "...".
-- **Main column.** An open question or held document; what there is now or why; the station words while it runs, with the agent's last sentence; the picture of a ship, large. Queued: the wait as one bar from what it builds on (or its filing) to its start, "The whole order", "Done when".
-- **Side.** What you said, Why, Decided for you with "Do it differently", Left over with "Build it", its plan or what is around it, About it (product, kind, size, origin, filed, time taken, agent, cost, chat).
-- **Folds.** How it was built ([issue-way.md](issue-way.md), then the agents' figures), Checked or Done when, History (the events, how it came to be, questions, documents, notes), The whole order. A shipped change opens with How it was built open. An older link's `?tab=` (way, activity, evidence, checkpoints) opens the fold that holds it.
-- **The writing box** stands at the foot of a change no agent works on.
+- **Head.** The path (Products, the product), the name, one line: the mark and its words, "tried ..." once shipped, how long it has been on him, Regressed, Owner gate. At the right the first of "Open the real page" and "Ask about it" that works, then the rest; all acts behind "...".
+- **Running** (an attempt is not over). The head's line is the six stations as words, each with its mark, the current one bold with its time; at the right "Stop" (or "Go on") and "Ask about it". Main column: an open question, the picture, "How it was built" open, then "Its agent" with Says, Files or Screen; "Write to its agent" stands at the foot. Says opens with the newest 12 lines, "N earlier" shows the rest, the last row says what it does now. The side holds what a finished change keeps in its folds (Checked, Done when, History, The whole order) and "How the agent worked".
+- **Main column** otherwise. An open question or held document; what there is now or why; the picture of a ship, large. Queued: the wait as one bar from what it builds on (or its filing) to its start, "The whole order", "Done when".
+- **What was not kept** of an older change (its agent's words are dropped 30 days after it closed) is left out, never said as 0 or "none".
+- **Side.** What you said (cut at three lines, "Show all" for the rest), Why, Decided for you (the choice alone; the way back goes into "Do it differently"), Left over with "Build it" (what is open, under it why, two lines, a press shows the rest), its plan or what is around it, About it (product, kind, size, origin, filed, time taken, agent, cost, chat).
+- **Folds.** How it was built ([issue-way.md](issue-way.md)), closed once shipped, with its minutes in its own line; inside, after the drawing, what the ended agent left (documents, Says, Files) and "How the agent worked". Checked or Done when, History (the events, how it came to be, questions, documents, notes), The whole order. An older link's `?tab=` (way, activity, evidence, checkpoints) opens the fold that holds it; `?agent=` opens the attempt it names.
+- **The writing box** of a change no agent works on begins a chat; a running one writes to its agent.
 
 ## Not shown
 
-Tabs, the milestones list (the head says where it stands, History what happened), the seat on chain rows, the attempts' state sentences, an agent's last sentence on a finished change. The plan's other rows: "Its plan" leads to the plan and shows the chain neighbours.
+Tabs, the milestones list (the head says where it stands, History what happened), the seat on chain rows, the attempts' state sentences. The plan's other rows: "Its plan" leads to the plan and shows the chain neighbours.
 
 ## Shot rounds

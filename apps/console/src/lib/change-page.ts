@@ -120,4 +120,20 @@ export function moreSaid(
   return `${lead}${lowerFirst(waitTimeWords(issue.waitCause.time))}.`
 }
 
+/** A decided line split at its last "Revert:", as `read decided` splits it: the choice is shown, the way back is said with it. */
+export function splitDecided(line: string): { choice: string; revert: string | null } {
+  const at = line.lastIndexOf('Revert:')
+  const choice = at > 0 ? line.slice(0, at).trim() : ''
+  return choice === '' ? { choice: line, revert: null } : { choice, revert: line.slice(at + 'Revert:'.length).trim() }
+}
+
+/** A line left over as `what|why`: what is open, and its reason where one was stated. */
+export function splitLeft(line: string): { what: string; why: string | null } {
+  const at = line.indexOf('|')
+  if (at < 0) return { what: line, why: null }
+  const what = line.slice(0, at).trim()
+  const why = line.slice(at + 1).trim()
+  return what === '' ? { what: why, why: null } : { what, why: why === '' ? null : why }
+}
+
 export const shippedOf = (issue: Pick<ReadIssueDetail, 'shipping'>) => newestShip(issue)

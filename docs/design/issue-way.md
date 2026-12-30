@@ -6,7 +6,7 @@
 
 ## Parts
 
-One head, one `IntervalTrack` on one clock (a lane per kind that occurs, ringed where for nothing, a sum at each lane's end), at most three cards for the ringed stretches, one line for what no source covers. At 390 the track is one stacked bar and the lanes are a list. The panel beside a list keeps the head and the track.
+The fold's line carries the figures; inside, one `IntervalTrack` in a short box on one clock (a lane per kind that occurs, ringed where for nothing, a sum at each lane's end), at most three cards for the ringed stretches, one line for what no source covers. At 390 the track is one stacked bar and the lanes are a list. The panel beside a list keeps its own head and the track.
 
 ## Shot rounds
 

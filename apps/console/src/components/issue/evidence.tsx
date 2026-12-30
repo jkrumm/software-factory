@@ -52,7 +52,10 @@ function Internals({ ship }: { ship: Ship }) {
       <div className="flex flex-col gap-2 text-sm">
         <p>
           <span className="inline-block text-muted-foreground">
-            Attempt {ship.attempt} · {ship.commits.length} {ship.commits.length === 1 ? 'commit' : 'commits'}
+            Attempt {ship.attempt}
+            {ship.commits.length > 0
+              ? ` · ${ship.commits.length} ${ship.commits.length === 1 ? 'commit' : 'commits'}`
+              : ''}
           </span>
           {ship.commits.length > 0 ? (
             <span className="pl-2 font-mono text-xs tabular-nums">

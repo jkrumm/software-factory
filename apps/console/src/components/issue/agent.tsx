@@ -94,7 +94,9 @@ function Figures({ issue }: { issue: Issue }) {
         title="Turns"
         hint="turns"
         subtitle={subtitle}
-        value={countWords(insights.turns)}
+        // a closed change with no turn counted kept none: a dash, never a 0
+        value={issue.state === 'closed' && insights.turns === 0 ? null : countWords(insights.turns)}
+        valueNote="No turns were kept."
         footer={[
           { label: 'Tool calls', value: calls(insights.toolCalls), note: TOOL_CALLS_NOT_COUNTED },
           { label: 'Subagents', value: tokensOk ? countWords(insights.subagents) : null, note: SUBAGENTS_NOT_COUNTED },
@@ -140,6 +142,7 @@ const tokensOf = (insights: Issue['sessions'][number]['insights'], value: number
   tokensCounted(insights) ? countWords(value) : null
 
 function Attempts({ issue, now }: { issue: Issue; now: number }) {
+  const over = issue.state === 'closed'
   if (issue.sessions.length === 0) return <EmptyState tier="line" cause="No attempt has started yet." />
   const dash = (value: string | null) => value ?? <span title={TOKENS_NOT_COUNTED}>–</span>
   const models = issue.sessions.some((session) => session.model)
@@ -186,7 +189,7 @@ function Attempts({ issue, now }: { issue: Issue; now: number }) {
               </span>
             </TableCell>
             <TableCell numeric className="hidden @regular:table-cell">
-              {session.turn}
+              {over && session.turn === 0 ? '–' : session.turn}
             </TableCell>
             <TableCell numeric>
               {session.insights.workingMs > 0 ? (
@@ -269,7 +272,11 @@ function Seat({ issue, now }: { issue: Issue; now: number }) {
 export function AgentWork({ issue, now }: { issue: Issue; now: number }) {
   const { insights, sessions } = issue
   const cost = dollars(insights.cost)
+  // on a closed change a figure nobody kept is left out, never "no turns yet" or 0
+  const over = issue.state === 'closed'
+  const counted = insights.turns > 0 || insights.workingMs > 0
   const words = workedWords({
+    over,
     attempts: sessions.length,
     active: insights.workingMs > 0 ? durationWords(insights.workingMs) : null,
     turns: insights.turns,
@@ -284,9 +291,11 @@ export function AgentWork({ issue, now }: { issue: Issue; now: number }) {
     >
       <div className="flex flex-col gap-8">
         {/* the cards count their columns from this column, not the page: four only where each title fits */}
-        <div className="@container">
-          <Figures issue={issue} />
-        </div>
+        {over && !counted ? null : (
+          <div className="@container">
+            <Figures issue={issue} />
+          </div>
+        )}
         <Section divided title="Attempts" info={infoOf('attempt')}>
           <Attempts issue={issue} now={now} />
         </Section>

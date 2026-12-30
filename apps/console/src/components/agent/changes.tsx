@@ -2,10 +2,9 @@ import { Loading } from '@/components/loading'
 import type { LeadChanges } from '@software-factory/contract'
 import { ArrowClockwiseIcon, CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
 import { DiffView } from 'basalt-ui/diff'
-import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, DividedItem, DividedList } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { Num } from 'basalt-ui/ui/num'
-import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { useState } from 'react'
 import { clockTime } from '@/lib/agent'
 import { ApiError } from '@/lib/api'
@@ -22,35 +21,15 @@ const WITHHELD: Record<NonNullable<ChangedFile['withheld']>, string> = {
 type Read = ReturnType<typeof useLeadChanges>
 
 /** What the lead's tree holds beside the default branch, read when he opens it and on "Again". */
-export function ChangesSoFar({ session }: { session: string }) {
+export function LeadFiles({ session }: { session: string }) {
   const read = useLeadChanges(session, true)
   return (
-    <Section divided title="Changes so far" end={<ReadAgain read={read} />}>
+    <section aria-label="Changes so far" className="flex flex-col gap-2">
+      <div className="flex justify-end text-sm text-muted-foreground">
+        <ReadAgain read={read} />
+      </div>
       <Files read={read} />
-    </Section>
-  )
-}
-
-/** The same over the page, where it is too narrow to stand beside the story. */
-export function ChangesSheet({
-  session,
-  open,
-  onOpenChange,
-}: {
-  session: string
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  const read = useLeadChanges(session, open)
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent title="Changes so far">
-        <div className="flex justify-end text-sm text-muted-foreground">
-          <ReadAgain read={read} />
-        </div>
-        <Files read={read} />
-      </SheetContent>
-    </Sheet>
+    </section>
   )
 }
 

@@ -385,6 +385,7 @@ test('the fold says the work in one line, a dash for an uncounted cost', () => {
     'cost not counted',
   ])
   expect(workedWords({ attempts: 0, active: '0 ms', turns: 0, cost: null })).toEqual(['no attempt yet'])
+  expect(workedWords({ attempts: 1, active: null, turns: 0, cost: null, over: true })).toEqual(['1 attempt'])
 })
 
 test('the sizes read as their letters', () => {

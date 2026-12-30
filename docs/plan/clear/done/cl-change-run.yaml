@@ -1,6 +1,8 @@
 title: "A running change shows its way, what its agent says and takes a word"
 repo: "software-factory"
-after: ["cl-change-page"]
+after: [ "cl-change-page" ]
+issue: 13227
+outcome: done
 facts:
   why: |-
     A running change and its agent are two pages; the same work has other colours on a running and a finished change.

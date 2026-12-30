@@ -8,7 +8,6 @@ const KIND_FILL: Record<Segment['kind'], string> = {
   checking: 'kind-checking',
   reviewing: 'kind-reviewing',
   landing: 'kind-landing',
-  waiting: 'hatch-wait',
 }
 
 const markOf = (phase: Phase, waiting: boolean): string => {

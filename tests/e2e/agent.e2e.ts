@@ -5,8 +5,8 @@ import { expect, suiteNow, test } from './fixtures.ts'
 import type { SeededHistory } from './seed-history.ts'
 
 /**
- * The page of one agent against the real server: the lead of the history's working Issue, whose live file this test
- * appends to as its hooks would. Waiting, silent and ended are the server's own answers, changed on the way to the page:
+ * A change's agent against the real server: the lead of the history's working Issue, whose live file this test
+ * appends to as its hooks would. Its address leads to its change. Waiting, silent and ended are the server's own answers, changed on the way to the page:
  * the world is shared with later files, which read that Issue as working.
  */
 const working = () => (JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory).working.replace('issue_', '')
@@ -39,6 +39,8 @@ const edits = (file: string) => {
 
 const now = (page: Page) => page.getByRole('region', { name: 'Now', exact: true })
 const story = (page: Page) => page.getByRole('list', { name: 'Sentences and steps' })
+const view = (page: Page, name: 'Says' | 'Files' | 'Screen') =>
+  page.getByRole('group', { name: 'What of its agent' }).getByRole('button', { name })
 
 test('a sentence appears without a reload, a stretch opens, and the reader keeps their place', async ({ page }) => {
   await hear(says('The row is read.'), ...edits('src/first.ts'), ...edits('src/second.ts'), says('Both files changed.'))
@@ -65,7 +67,7 @@ test('a sentence appears without a reload, a stretch opens, and the reader keeps
 
 test('he writes, stops it and lets it go on without a reload', async ({ page }) => {
   await page.goto(`/agents/${session()}`)
-  const box = page.getByRole('textbox', { name: 'Write to this agent' })
+  const box = page.getByRole('textbox', { name: 'Write to its agent' })
   const message = page.getByRole('status', { name: 'Your message' })
   await box.fill('Mind the export time zone.')
   await box.press('Enter')
@@ -81,15 +83,15 @@ test('he writes, stops it and lets it go on without a reload', async ({ page }) 
 
 test('the changes of its tree are read when asked for', async ({ page }) => {
   await page.goto(`/agents/${session()}`)
-  await page.getByRole('button', { name: 'Changes' }).click()
+  await view(page, 'Files').click()
   const changes = page.getByRole('region', { name: 'Changes so far' })
   await expect(changes.getByRole('button', { name: 'Again' })).toBeVisible()
   await expect(changes.locator('[data-skeleton]')).toHaveCount(0)
 })
 
-test('the terminal is one click deeper, with its time and Again', async ({ page }) => {
+test('the screen is one click away, with its time and Again', async ({ page }) => {
   await page.goto(`/agents/${session()}`)
-  await page.getByRole('button', { name: 'Show the terminal' }).click()
+  await view(page, 'Screen').click()
   await expect(page.getByText(/^As it stood at \d{1,2}:\d\d$/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Again' })).toBeVisible()
 })
@@ -195,7 +197,9 @@ test('a silent agent says when it was last heard', async ({ page }) => {
   await expect(now(page)).toContainText(/Last heard at \d{1,2}:\d\d/)
 })
 
-test('an ended agent: the closing sentence first, then what it left, then the story in order', async ({ page }) => {
+test('an ended agent: its closing sentence, its files and the story in order, under How it was built', async ({
+  page,
+}) => {
   await hear(says('Shipped and live; that closes it.'))
   // the server reads the file at most once a second: wait for the line before the agent is shown as ended
   await page.goto(`/agents/${session()}`)
@@ -203,13 +207,14 @@ test('an ended agent: the closing sentence first, then what it left, then the st
   await change(page, /\/v1\/issues\/\d+$/, (body) => ({ ...body, state: 'closed' }))
   await page.goto(`/agents/${session()}`)
   await expect(page.locator('[data-closing]')).toHaveText('Shipped and live; that closes it.')
-  await expect(page.getByRole('region', { name: 'What it did' })).toBeVisible()
+  await expect(view(page, 'Files')).toBeVisible()
+  await expect(view(page, 'Screen')).toHaveCount(0)
   await expect(now(page)).toHaveCount(0)
   await expect(story(page).locator('[data-line="sentence"]').last()).toContainText('Shipped and live')
 })
 
-test('the Issue at work links to its agent', async ({ page }) => {
-  await page.goto(`/issues/${working()}`)
-  await page.getByRole('link', { name: 'Watch its agent' }).click()
-  await expect(page).toHaveURL(new RegExp(`/agents/${session()}$`))
+test("an agent's address is its change's page", async ({ page }) => {
+  await page.goto(`/agents/${session()}`)
+  await expect(page).toHaveURL(new RegExp(`/issues/${working()}\\?agent=${session()}$`))
+  await expect(page.getByRole('textbox', { name: 'Write to its agent' })).toBeVisible()
 })
