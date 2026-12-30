@@ -542,3 +542,50 @@ describe('inside a plan the step most others wait for starts first', () => {
     for (let i = 0; i < 5; i++) expect(ordered(open.toReversed(), behind)).toEqual(first)
   })
 })
+
+describe('between equal Issues the repo whose merge line is free goes first', () => {
+  const two = [issue(1, { project: 'a' }), issue(2, { project: 'b' })]
+  const rows = (lineWaiting: [string, number][] | undefined, extra: Partial<Parameters<typeof orderQueue>[0]> = {}) =>
+    orderQueue({ open: two, edges: [], prio: new Map(), lineWaiting: lineWaiting && new Map(lineWaiting), ...extra })
+  const sorted = (...args: Parameters<typeof rows>) => rows(...args).map((row) => issueNumber(row.issue.id))
+
+  test('two landings waiting put the repo behind, and its row says how many', () => {
+    expect(sorted([['a', 2]])).toEqual([2, 1])
+    expect(rows([['a', 3]]).map((row) => row.lineWaiting)).toEqual([undefined, 3])
+  })
+
+  test('one waiting, an unread line or two crowded repos leave the number to decide', () => {
+    expect(sorted([['a', 1]])).toEqual([1, 2])
+    expect(sorted(undefined)).toEqual([1, 2])
+    expect(
+      sorted([
+        ['a', 5],
+        ['b', 2],
+      ]),
+    ).toEqual([1, 2])
+    expect(
+      rows([
+        ['a', 5],
+        ['b', 2],
+      ]).map((row) => row.lineWaiting),
+    ).toEqual([undefined, undefined])
+  })
+
+  test('plan rank, prio and project prio stand before the line', () => {
+    const line: [string, number][] = [['a', 4]]
+    expect(sorted(line, { prio: new Map([[id(1), 1]]) })).toEqual([1, 2])
+    expect(sorted(line, { projectPrio: new Map([['a', 1]]) })).toEqual([1, 2])
+    const plans = [issue(1, { project: 'a', plan: 'a/one' }), two[1] as OpenIssue]
+    expect(sorted(line, { open: plans, planRank: new Map([['a/one', 1]]) })).toEqual([1, 2])
+  })
+
+  test('a fix, a landing and queue next keep their places', () => {
+    const line: [string, number][] = [['a', 4]]
+    // two rows of one rank, so only the line could tell them apart
+    for (const kept of [{ kind: 'incident' }, { landing: true }]) {
+      const open = [issue(1, { project: 'a', ...kept }), issue(2, { project: 'b', ...kept })]
+      expect(sorted(line, { open })).toEqual([1, 2])
+    }
+    expect(sorted(line, { next: [id(1)] })).toEqual([1, 2])
+  })
+})

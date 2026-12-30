@@ -60,7 +60,7 @@ import {
 import { placesInForce } from '../kernel/places.ts'
 import { planWaits, SAMPLE_EVERY_MS, SAMPLES_KEEP_MS, sampleRows, type SeenWait } from '../domains/capacity/waits.ts'
 import { type Edge, holds, type PendingEdge } from '../domains/planning/chain.ts'
-import type { CapacityFacts } from '../domains/improve/ports.ts'
+import type { CapacityFacts, MergeLines } from '../domains/improve/ports.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import type { QueueLooks } from './queue-look.ts'
@@ -106,6 +106,8 @@ export interface CapacityDeps extends PlanningDeps {
   limits: CapacityLimits
   /** where the pass keeps the queue it last found, for `GET /v1/queue`; absent: it is not kept */
   looks?: QueueLooks
+  /** the merge lines as they stand, for the queue order; absent: the order looks at none */
+  mergeLines?: MergeLines
 }
 
 /** What the host said this pass; a reading that could not be taken is null and admission goes on without it. */
@@ -133,6 +135,8 @@ export interface HostInputs {
   tests?: TestLine | null
   /** per repo the share of step CPU that ran off the mini, and the step hosts now; absent: no lead runs away */
   away?: RunsAway
+  /** per project name: the landings waiting in its merge line; absent: not looked at, or unread */
+  lineWaiting?: ReadonlyMap<string, number>
   notes: string[]
 }
 
@@ -178,6 +182,8 @@ export interface QueueEntry {
   /** the owner's priority of its project, and whether the project priorities moved this Issue's place, ahead or behind */
   projectPrio: number
   byProjectPrio: boolean
+  /** the landings waiting in its repo's merge line, when they put it later in the order */
+  lineWaiting?: number
   /** null: nothing keeps it out; it is admitted when it is its turn */
   reason: QueueReason | null
   /**
@@ -301,9 +307,12 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
       `the worktree sizes and the lead aim's signals could not be read (${facts.error.detail}): no new lead until they are`,
     )
   const doctors = await readDoctors(deps.doctor, facts.ok ? facts.value.projects : [])
+  const lines = await deps.mergeLines?.lines()
+  if (lines && !lines.ok) notes.push(`merge lines unread (${lines.error.detail}): the queue order looks at none`)
   const disk = deps.host.disk ? await deps.host.disk() : null
   if (disk && !disk.ok) notes.push(`disk reading failed (${disk.error.detail}): new leads are admitted without it`)
   return {
+    ...(lines?.ok ? { lineWaiting: new Map(lines.value.map((line) => [line.project, line.inLine])) } : {}),
     disk: disk?.ok ? disk.value : null,
     worktrees: new Map(
       facts.ok
@@ -736,6 +745,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
     paused: new Set([...snap.states.switches].flatMap(([name, set]) => (set.paused ? [name] : []))),
     next: snap.next.map((entry) => entry.issue),
     behind: snap.behind,
+    lineWaiting: host.lineWaiting,
   })
   const claims = [...snap.claims]
   const taken = new Set(claims.map((s) => s.issue))
@@ -915,6 +925,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       prio: row.prio,
       projectPrio: row.projectPrio,
       byProjectPrio: row.byProjectPrio,
+      ...(row.lineWaiting === undefined ? {} : { lineWaiting: row.lineWaiting }),
       landing: issue.landing ?? false,
       size: issue.size ?? null,
       plan: issue.plan ?? null,

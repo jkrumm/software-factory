@@ -50,7 +50,7 @@ import type { QueuePlacesApi } from './api/queue-places.ts'
 import { clearPlaces, setLending, setPlaces } from './app/queue-places.ts'
 import { getQueueStates, setProjectPrio, setQueueState, setQuietWindow, switchesFor } from './app/capacity-queue.ts'
 import { type QuietDeps, watchQuiet } from './app/capacity-quiet.ts'
-import { hostMergeLine } from './adapters/selfwatch/merge-line.ts'
+import { hostMergeLine, keptLines } from './adapters/selfwatch/merge-line.ts'
 import {
   giveSlotBack,
   greenStep,
@@ -93,6 +93,8 @@ import { err, ok, type PortError, type Result } from './kernel/result.ts'
 
 /** The remote is asked for new commits this often; every other pass reads the default branch as last fetched. */
 const FETCH_EVERY_MS = 10 * 60_000
+/** how long one read of the merge lines serves the admission looks and the reads of the queue */
+const LINES_KEPT_MS = 10_000
 
 export interface PlanningComposition {
   planning: PlanningApi
@@ -175,9 +177,11 @@ export function composePlanning(input: {
     loadKeepMs: 1_000,
   })
   const looks = queueLooks()
+  const mergeLine = hostMergeLine({ dir: settings.deployLockDir, lsofBin: settings.lsofBin, psBin: settings.psBin })
   const capacity = {
     ...writes,
     looks,
+    mergeLines: keptLines(mergeLine, writes.clock, LINES_KEPT_MS),
     limits,
     host,
     ...(doctor ? { doctor } : {}),
@@ -217,7 +221,7 @@ export function composePlanning(input: {
     cores: settings.cores,
     loadCeiling: limits.loadCeiling,
     host,
-    mergeWindows: hostMergeLine({ dir: settings.deployLockDir, lsofBin: settings.lsofBin, psBin: settings.psBin }),
+    mergeWindows: mergeLine,
     boxProjects: settings.stepBoxProjects,
     remote: settings.stepHosts.map((entry) => ({
       ...entry,

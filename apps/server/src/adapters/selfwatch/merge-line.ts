@@ -277,3 +277,22 @@ export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: st
     },
   }
 }
+
+/**
+ * `lines` kept for `keepMs`: a read of them starts a `ps`, and the admission looks and the reads of the queue come seconds
+ * apart. A failed read is not kept.
+ */
+export function keptLines(source: MergeLines, clock: { now(): Date }, keepMs: number): MergeLines {
+  let kept: { at: number; lines: ReturnType<MergeLines['lines']> } | null = null
+  return {
+    lines: async () => {
+      const at = clock.now().getTime()
+      if (kept && at - kept.at < keepMs) return kept.lines
+      const lines = source.lines()
+      kept = { at, lines }
+      const read = await lines
+      if (!read.ok) kept = null
+      return read
+    },
+  }
+}

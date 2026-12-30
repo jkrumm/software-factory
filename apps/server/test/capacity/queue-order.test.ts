@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { admissionPass } from '../../src/app/capacity-admit.ts'
+import { admissionPass, type CapacityDeps, queueView } from '../../src/app/capacity-admit.ts'
+import type { MergeLines } from '../../src/domains/improve/ports.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
 import { setQueueState } from '../../src/app/capacity-queue.ts'
 import { queueNext } from '../../src/app/queue-next.ts'
 import type { Edge } from '../../src/domains/planning/chain.ts'
@@ -281,5 +283,31 @@ describe('the queue order within a priority', () => {
     const little = await sized('small')
     const queue = await orderOf()
     expect(queue.slice(0, 4)).toEqual([little, a, b, big])
+  })
+})
+
+describe('the merge line in the queue view', () => {
+  const lines = (read: MergeLines['lines']): CapacityDeps => ({ ...world.deps, mergeLines: { lines: read } })
+  const view = async (deps: CapacityDeps) => value(await queueView(deps))
+
+  test('a crowded repo goes later and the entry says so; an unread line keeps the order and is noted', async () => {
+    world.source.add('other', {
+      project: { state: 'text', sha: 'sha-o', value: { apiVersion: 'factory/v2', name: 'other', leads: 1, lanes: {} } },
+    })
+    value(await syncProjects(world.deps, { fetch: false }))
+    const first = await sized('small')
+    const second = await world.file({ repo: 'other' })
+    await world.send(second, 'settled', 'settled', { size: 'small' })
+
+    const crowded = await view(
+      lines(async () => ok([{ project: 'solo', holder: null, inLine: 2, oldestAt: world.clock.now() }])),
+    )
+    expect(crowded.queue.map((e) => [e.issue, e.lineWaiting])).toEqual([
+      [second, undefined],
+      [first as IssueId, 2],
+    ])
+    const unread = await view(lines(async () => err(portError('timeout', 'ps did not answer'))))
+    expect(unread.queue.map((e) => e.issue)).toEqual([first, second] as IssueId[])
+    expect(unread.notes.join(' ')).toContain('merge lines unread (ps did not answer)')
   })
 })

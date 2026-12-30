@@ -85,7 +85,10 @@ export function queueOrderPlain(data: unknown): string {
         numbered(entry.issue),
         entry.project ?? entry.repo,
         entry.kind,
-        entry.reason ? oneLine(entry.reason.message) : 'nothing holds it',
+        [
+          entry.reason ? oneLine(entry.reason.message) : 'nothing holds it',
+          ...(entry.lineWaiting ? [`later because ${entry.lineWaiting} landings wait in its merge line`] : []),
+        ].join('; '),
       ].join('\t'),
     )
     .join('\n')
