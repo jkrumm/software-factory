@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod'
+import { NO_GITHUB_ORIGIN } from '../../domains/improve/ports.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { GitTimeout, gitIn, type ProcessResult, type Run } from '../process.ts'
 import { githubGet, GithubHttpError, type GithubReadFailure } from './checks.ts'
@@ -92,7 +93,7 @@ export function githubReader(options: GithubReaderOptions) {
       return err(portError(kind, `the origin of ${repo} could not be read: ${String(error)}`))
     }
     const remote = done.exitCode === 0 ? parseRemote(done.stdout.trim()) : undefined
-    if (!remote) return err(portError('refused', `${repo} has no github.com origin`))
+    if (!remote) return err(portError('refused', `${repo} ${NO_GITHUB_ORIGIN}`))
     return ok(`${remote.owner}/${remote.name}`)
   }
 

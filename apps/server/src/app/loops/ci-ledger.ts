@@ -1,4 +1,10 @@
-import type { CiJobs, CiLedgerAttempt, CiLedgerRun, CiLedgerRuns } from '../../domains/improve/ports.ts'
+import {
+  type CiJobs,
+  type CiLedgerAttempt,
+  type CiLedgerRun,
+  type CiLedgerRuns,
+  NO_GITHUB_ORIGIN,
+} from '../../domains/improve/ports.ts'
 import type { LoopStore } from './stores.ts'
 import { CI_LEDGER_KEEP_DAYS } from '../../kernel/ci-retention.ts'
 import type { Clock } from '../../kernel/clock.ts'
@@ -43,6 +49,7 @@ const ciLedgerSummary = (pass: CiLedgerPass): string =>
     `ci ledger ${pass.runs} run(s) of ${pass.repos} repo(s), jobs of ${pass.jobs}`,
     ...(pass.held ? ['stopped, under 15 % of the GitHub budget is left'] : []),
     ...pass.notes,
+    ...(pass.noOrigin ? [`no GitHub origin: ${pass.noOrigin.join(', ')}`] : []),
   ].join('; ')
 
 export interface CiLedgerPass {
@@ -57,6 +64,8 @@ export interface CiLedgerPass {
   notes: string[]
   /** the notes that are a refused read: said as warnings, the rest as errors */
   refused?: string[]
+  /** repos with no github.com origin: named in the summary, no note and no problem */
+  noOrigin?: string[]
 }
 
 /**
@@ -128,8 +137,9 @@ async function readEarlierAttempts(
 /**
  * One pass of the CI ledger: the finished runs of every followed repo, written to `factory.ci_runs` (a stored attempt is
  * written again only when it changed, so a pass over the same runs writes nothing), and the earlier attempts of the runs that were rerun. A repo that cannot be read is a note, never a failed pass:
- * the next pass reads it again from the same place. A refusal (a repo outside the roots, with no GitHub origin, or one the
- * token does not see: 403, 404) will not change by itself, so it is a note once and the repo is left alone for a day.
+ * the next pass reads it again from the same place. A refusal (a repo outside the roots, or one the token does not see:
+ * 403, 404) will not change by itself, so it is a note once and the repo is left alone for a day; a repo with no GitHub
+ * origin is left alone too and only named in the summary.
  * GitHub is called outside any transaction.
  */
 export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerPass, PortError>> {
@@ -152,12 +162,16 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     throwIfStopping()
     const read = await unlessStopped(deps.ledger(repo, since))
     if (!read.ok) {
+      const refused = read.error.kind === 'refused'
+      if (refused) deps.refused.set(repo, now.getTime() + REFUSED_RETRY_MS)
+      // nothing to warn of: such a repo has no CI on GitHub
+      if (refused && read.error.detail.endsWith(NO_GITHUB_ORIGIN)) {
+        ;(pass.noOrigin ??= []).push(repo)
+        continue
+      }
       const note = `ci ledger ${repo}: ${read.error.detail}`
       pass.notes.push(note)
-      if (read.error.kind === 'refused') {
-        ;(pass.refused ??= []).push(note)
-        deps.refused.set(repo, now.getTime() + REFUSED_RETRY_MS)
-      }
+      if (refused) (pass.refused ??= []).push(note)
       continue
     }
     deps.refused.delete(repo)

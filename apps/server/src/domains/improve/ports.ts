@@ -198,6 +198,9 @@ export interface CiLedgerRun {
   conclusion: string
 }
 
+/** How `githubReader` ends its refusal of a repo whose origin is not github.com, for a caller that tells it apart. */
+export const NO_GITHUB_ORIGIN = 'has no github.com origin'
+
 /** The finished workflow runs of a repo created since a date, whatever their conclusion (called outside any transaction). */
 export type CiLedgerRuns = (repo: string, since: Date) => Promise<Result<CiLedgerRun[], PortError>>
 

@@ -1,7 +1,7 @@
 import type { LoopName, LoopView } from '@software-factory/contract'
 import type { HungPass } from '../../domains/improve/selfwatch-model.ts'
 import type { Clock } from '../../kernel/clock.ts'
-import { PassStopped, withPassStop } from '../../kernel/pass-stop.ts'
+import { PassStopped, stopping, withPassStop } from '../../kernel/pass-stop.ts'
 import { countedMs, passTime, type PassTime, withPassTime } from '../../kernel/pass-time.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import { errorAttrs, localLine, logEvent, markActive, reportLine, tracePass } from '../../kernel/telemetry.ts'
@@ -149,7 +149,8 @@ export interface LoopWiring {
 
 /**
  * A loop whose pass answers a record: the pass runs, a failed one is the loop's failure, the problems the record names are
- * said once (`null`: nothing to say this time, the last saying stands), and the summary is the line the runner keeps.
+ * said once (`null`: nothing to say this time, the last saying stands; a pass that ends after the server's stop says
+ * none), and the summary is the line the runner keeps.
  */
 export function passLoop<P>(
   wiring: LoopWiring,
@@ -166,7 +167,8 @@ export function passLoop<P>(
     const pass = await spec.pass(asked ?? false)
     if (!pass.ok) return pass
     if (spec.active?.(pass.value)) markActive()
-    const problems = spec.problems?.(pass.value)
+    // the stop itself ends calls of a pass: the next boot runs it again and says a problem that stands
+    const problems = stopping() ? null : spec.problems?.(pass.value)
     if (problems) wiring.said(spec.loop.name, problems)
     return ok(spec.summary(pass.value))
   })

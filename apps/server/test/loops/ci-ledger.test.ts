@@ -3,7 +3,7 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { githubCiAttempt, githubCiJobs, githubCiLedger } from '../../src/adapters/selfwatch/github.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
-import { ciLedgerPass } from '../../src/app/loops/ci-ledger.ts'
+import { ciLedgerLoop, ciLedgerPass } from '../../src/app/loops/ci-ledger.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
 import type { CiJobs, CiLedgerAttempt, CiLedgerRuns } from '../../src/domains/improve/ports.ts'
 import type { LoopStore } from '../../src/app/loops/stores.ts'
@@ -304,6 +304,36 @@ describe('ciLedgerPass', () => {
     ])
     expect(asked.filter((repo) => repo === 'gone')).toHaveLength(2)
     expect(asked.filter((repo) => repo === 'slow')).toHaveLength(3)
+  })
+
+  test('a repo without a GitHub origin is no note: the pass names it and leaves it alone for a day', async () => {
+    let asked = 0
+    const ledger = githubCiLedger({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      locate: async (repo) => ok(`/work/${repo}`),
+      run: async () => {
+        asked++
+        return { exitCode: 1, stdout: '' }
+      },
+    })
+    const deps = {
+      uow,
+      clock,
+      ledger,
+      attempt: noAttempt,
+      jobs: noJobs,
+      projects: async () => ['scratch'],
+      always: [],
+      refused: new Map<string, number>(),
+    }
+    const said: unknown[] = []
+    const looped = ciLedgerLoop({ intervalMs: 0, said: (_loop, problems) => said.push(...problems) }, deps)
+    const first = await looped.run()
+    expect(first.ok && first.value.endsWith('; no GitHub origin: scratch')).toBe(true)
+    await looped.run()
+    expect(said).toEqual([])
+    expect(asked).toBe(1)
   })
 })
 
