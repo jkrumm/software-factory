@@ -20,6 +20,7 @@ import {
   refuseNoOpDefault,
   scrub,
 } from '../../src/domains/checkpoints/decision.ts'
+import { nextMorning } from '../../src/kernel/clock.ts'
 import {
   checkErrandScreen,
   readErrand,
@@ -38,7 +39,6 @@ import {
   decisionPageKey,
   deepLink,
   errandPage,
-  nextMorning,
   sittingPage,
   isQuiet,
   issueHead,

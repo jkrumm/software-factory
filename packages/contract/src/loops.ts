@@ -405,6 +405,7 @@ export const LOOP_NAMES = [
   'product-live',
   'worth',
   'threads',
+  'chat-posts',
 ] as const
 export type LoopName = (typeof LOOP_NAMES)[number]
 

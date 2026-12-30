@@ -34,3 +34,4 @@ Every loop, its default interval and the agw workflows its code asks. Generated 
 | `product-live` | 1 h | none |
 | `worth` | 24 h | none |
 | `threads` | 2 s | none |
+| `chat-posts` | 10 s | none |

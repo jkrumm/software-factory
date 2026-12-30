@@ -6,7 +6,7 @@ import { err, ok, portError, type PortError, type Result } from '../../kernel/re
 import { reportLine } from '../../kernel/telemetry.ts'
 
 /** Longest one plain call may take: an HTTP request, not an agent run. */
-const CALL_TIMEOUT_MS = 10_000
+export const CALL_TIMEOUT_MS = 10_000
 /** The ask's name on the card: the sender, as the owner reads it. */
 const FROM = 'factory'
 
@@ -84,7 +84,7 @@ async function fetchPicture(
 }
 
 /** The HTTP caller of one Iris line: a bearer call with a timeout; the token never appears in its errors. */
-function irisCalls(line: IrisLine, timeoutMs: number) {
+export function irisCalls(line: IrisLine, timeoutMs: number) {
   const call = async (
     method: string,
     path: string,

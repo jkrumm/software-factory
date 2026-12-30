@@ -205,7 +205,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory loop list` | every loop: its interval, what it ran, when it last ended ok, and the kicks the loop guard dropped |
-| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, worth, threads); a pass already running is waited for, not started again |
+| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, host, reaper, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, worth, threads, chat-posts); a pass already running is waited for, not started again |
 
 ## mark
 
