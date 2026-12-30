@@ -7,6 +7,7 @@ import {
   ReadOverview,
   ReadSessionCard,
   ReadSessionCards,
+  STREAM_ASKS,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
@@ -210,6 +211,8 @@ export const readRoutes = (
             const events = await read.stream({
               since: query.since ?? request.headers.get('last-event-id') ?? undefined,
               issue,
+              // an ask with no key in the query below does not compile here
+              asks: STREAM_ASKS.filter((ask) => query[ask] === '1'),
               ...(query['at-work'] && atWork
                 ? { atWork: atWorkFeed({ read: () => atWork('at-work|poll'), heard: noteChange }) }
                 : {}),
@@ -227,6 +230,7 @@ export const readRoutes = (
           query: z.object({
             since: z.string().optional(),
             issue: z.string().meta(ISSUE_ID_META).optional(),
+            beat: z.literal('1').optional(),
             'at-work': z.literal('1').optional(),
             now: z.literal('1').optional(),
           }),

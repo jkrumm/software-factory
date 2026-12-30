@@ -1,5 +1,5 @@
-import type { AtWorkPush, ChangeKind, NowPush, ReadChange } from '@software-factory/contract'
-import { CHANGE_KINDS, READ_API_VERSION } from '@software-factory/contract'
+import type { AtWorkPush, ChangeKind, NowPush, ReadChange, StreamAsk } from '@software-factory/contract'
+import { CHANGE_KINDS, KIND_ASKED_BY, READ_API_VERSION } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { AtWorkFeed } from './at-work-push.ts'
 import type { NowFeed } from './now-push.ts'
@@ -170,8 +170,23 @@ export type StreamEvent =
   | { type: 'hello'; cursor: string }
   | { type: 'change'; change: ReadChange }
   | { type: 'beat'; lagMs: number }
+  | { type: 'keepalive' }
   | { type: 'at-work'; push: AtWorkPush }
   | { type: 'now'; push: NowPush }
+
+/** Which ask a frame needs; a change goes by its kind (`KIND_ASKED_BY`). */
+const FRAME_ASKED_BY: Record<Exclude<StreamEvent['type'], 'change'>, StreamAsk | 'always'> = {
+  hello: 'always',
+  keepalive: 'always',
+  beat: 'beat',
+  'at-work': 'at-work',
+  now: 'now',
+}
+
+function mayHear(event: StreamEvent, asks: ReadonlySet<StreamAsk>): boolean {
+  const ask = event.type === 'change' ? KIND_ASKED_BY[event.change.kind] : FRAME_ASKED_BY[event.type]
+  return ask === 'always' || asks.has(ask)
+}
 
 /** A frame as SSE text. A change's `data:` carries no cursor of its own: the `id:` line is the cursor. */
 export function encodeFrame(event: StreamEvent): string {
@@ -180,6 +195,9 @@ export function encodeFrame(event: StreamEvent): string {
     case 'now':
       // no `id:`: it moves no cursor, a reconnect gets the whole answer again
       return `event: ${event.type}\ndata: ${JSON.stringify(event.push)}\n\n`
+    case 'keepalive':
+      // a comment: no client reads it as a frame
+      return ': keepalive\n\n'
     case 'beat':
       // no `id:`: a beat moves no cursor
       return `event: beat\ndata: ${JSON.stringify({ lagMs: event.lagMs })}\n\n`
@@ -207,26 +225,36 @@ export const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
 const BEAT_MS = 5_000
 const BATCH = 200
 
+export interface FollowInput {
+  cursor: Cursor
+  issue?: string | null
+  pollMs: number
+  signal: AbortSignal
+  beatMs?: number
+  batch?: number
+  /** what the client asked for; none, it hears only what every client has always read */
+  asks?: readonly StreamAsk[]
+  /** the agents at work, sent as they move */
+  atWork?: AtWorkFeed | undefined
+  /** the counts, sent as they move */
+  now?: NowFeed | undefined
+}
+
 /**
  * The stream from `cursor` until `signal` aborts: `hello` with the cursor it starts from, then every change after it, polled
- * every `pollMs`, and a beat at once and every `beatMs` with how late the stream is. A reader that fell behind drains
- * without sleeping.
+ * every `pollMs`, and at once and every `beatMs` a sign of life: a beat with how late the stream is, else a keepalive. Only
+ * what the client asked for goes out (`mayHear`); a change held back moves no cursor of the client's. A reader that fell
+ * behind drains without sleeping.
  */
-export async function* follow(
-  sql: SQL,
-  input: {
-    cursor: Cursor
-    issue?: string | null
-    pollMs: number
-    signal: AbortSignal
-    beatMs?: number
-    batch?: number
-    /** the agents at work, sent as they move */
-    atWork?: AtWorkFeed | undefined
-    /** the counts, sent as they move */
-    now?: NowFeed | undefined
-  },
-): AsyncGenerator<StreamEvent> {
+export async function* follow(sql: SQL, input: FollowInput): AsyncGenerator<StreamEvent> {
+  const asks = new Set(input.asks)
+  // a client that asks for anything was built after the beat
+  if (asks.size > 0) asks.add('beat')
+  // filtered last, so the feeds still see every change
+  for await (const event of allFrames(sql, input, asks.has('beat'))) if (mayHear(event, asks)) yield event
+}
+
+async function* allFrames(sql: SQL, input: FollowInput, beat: boolean): AsyncGenerator<StreamEvent> {
   const { signal, pollMs, issue, atWork, now: counts } = input
   const beatMs = input.beatMs ?? BEAT_MS
   const batch = input.batch ?? BATCH
@@ -235,7 +263,7 @@ export async function* follow(
   let lastBeatAt = -Infinity
   while (!signal.aborted) {
     if (Date.now() - lastBeatAt >= beatMs) {
-      yield { type: 'beat', lagMs: await streamLag(sql) }
+      yield beat ? { type: 'beat', lagMs: await streamLag(sql) } : { type: 'keepalive' }
       lastBeatAt = Date.now()
     }
     const { changes, next } = await changesAfter(sql, { cursor, issue, limit: batch })

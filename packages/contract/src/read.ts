@@ -588,6 +588,28 @@ export const CHANGE_KINDS = [
 ] as const
 export type ChangeKind = (typeof CHANGE_KINDS)[number]
 
+/** What a client of `GET /v1/stream` may ask for, each as `<ask>=1`. */
+export const STREAM_ASKS = ['beat', 'at-work', 'now'] as const
+export type StreamAsk = (typeof STREAM_ASKS)[number]
+
+/**
+ * Which ask a change of each kind needs. A page built before a frame or a kind existed cannot read it and reads everything
+ * again, so what is new goes only to a client that asks: the four later kinds came with the beat.
+ */
+export const KIND_ASKED_BY: Record<ChangeKind, StreamAsk | 'always'> = {
+  issue: 'always',
+  session: 'always',
+  decision: 'always',
+  artifact: 'always',
+  errand: 'always',
+  signal: 'always',
+  thread: 'always',
+  queue: 'beat',
+  plan: 'beat',
+  place: 'beat',
+  agent: 'beat',
+}
+
 /** The `data:` of one frame of `GET /v1/stream`: kinds, ids and states, never an Issue's text. */
 export const ReadChange = z
   .object({

@@ -113,7 +113,7 @@ test('an Issue filed through the real route shows on the cards, the detail and t
 
 /** The cursor "now": the id of the hello frame of a stream with no `since`. */
 async function headCursor(): Promise<string> {
-  const head = frames(await get('/v1/stream'))
+  const head = frames(await get('/v1/stream?beat=1'))
   const hello = await head.until((frame) => frame.event === 'hello')
   await head.close()
   return hello.id ?? ''
@@ -121,7 +121,7 @@ async function headCursor(): Promise<string> {
 
 /** The change frames after `since`, read through the stream up to the frame with id `until`; `issue` keeps one Issue. */
 async function changesSince(since: string, until: string, issue?: number): Promise<Frame[]> {
-  const stream = frames(await get(`/v1/stream?since=${since}${issue === undefined ? '' : `&issue=${issue}`}`))
+  const stream = frames(await get(`/v1/stream?beat=1&since=${since}${issue === undefined ? '' : `&issue=${issue}`}`))
   await stream.until((frame) => frame.id === until)
   await stream.close()
   return stream.seen.filter(isChange)
@@ -129,7 +129,7 @@ async function changesSince(since: string, until: string, issue?: number): Promi
 
 test('the stream resumes from a cursor with nothing lost and nothing doubled', async () => {
   // hello: the cursor "now"; then file work and follow it
-  const first = frames(await get('/v1/stream'))
+  const first = frames(await get('/v1/stream?beat=1'))
   const hello = await first.until((frame) => frame.event === 'hello')
   const start = hello.id
   expect(start).toMatch(/^\d+\.\d+$/)
@@ -157,7 +157,7 @@ test('the stream resumes from a cursor with nothing lost and nothing doubled', a
   const all = await changesSince(start ?? '', lastCursor)
   expect(all.length).toBeGreaterThan(3)
 
-  const second = frames(await get('/v1/stream', 'owner', { 'last-event-id': lastSeen ?? '' }))
+  const second = frames(await get('/v1/stream?beat=1', 'owner', { 'last-event-id': lastSeen ?? '' }))
   await second.until((frame) => frame.id === lastCursor)
   await second.close()
 

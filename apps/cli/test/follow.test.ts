@@ -117,9 +117,9 @@ describe('follow', () => {
       data: { ref: 'issue_7', kind: 'issue' },
     })
     expect(requests.map((r) => r.path)).toEqual([
-      '/v1/stream?issue=issue_7',
+      '/v1/stream?beat=1&issue=issue_7',
       '/v1/issues/issue_7',
-      '/v1/stream?issue=issue_7&since=5.1',
+      '/v1/stream?beat=1&issue=issue_7&since=5.1',
     ])
     expect(requests[0]?.authorization).toBe('Bearer owner-t')
   })
@@ -134,7 +134,7 @@ describe('follow', () => {
       FAST,
     )
     expect(requests[0]).toEqual({
-      path: '/v1/stream?issue=issue_7&since=9.0',
+      path: '/v1/stream?beat=1&issue=issue_7&since=9.0',
       authorization: 'Bearer read-t',
       lastEventId: '9.0',
     })
@@ -245,7 +245,7 @@ describe('follow', () => {
       id: null,
       data: { kind: 'issue', ref: 'issue_7', detail: { to: 'closed', outcome: 'done' } },
     })
-    expect(requests.map((r) => r.path)).toEqual(['/v1/stream?issue=issue_7', '/v1/issues/issue_7'])
+    expect(requests.map((r) => r.path)).toEqual(['/v1/stream?beat=1&issue=issue_7', '/v1/issues/issue_7'])
   })
 
   test('plain says the close of a closed Issue in one line, with its outcome', async () => {
@@ -273,7 +273,7 @@ describe('follow', () => {
     issueDetail = openFixture
     await follow({ ...input, issue: 'issue_7', untilClosed: true }, io, new AbortController().signal, FAST)
     expect(out).toHaveLength(2)
-    expect(requests.map((r) => r.path)).toEqual(['/v1/stream?issue=issue_7', '/v1/issues/issue_7'])
+    expect(requests.map((r) => r.path)).toEqual(['/v1/stream?beat=1&issue=issue_7', '/v1/issues/issue_7'])
   })
   test('a read of the Issue the server cannot answer is waited for: the stream resumes and reads again', async () => {
     const { out, io } = setup()
@@ -288,9 +288,9 @@ describe('follow', () => {
     await follow({ ...input, issue: 'issue_7', untilClosed: true }, io, new AbortController().signal, FAST)
     expect(out).toHaveLength(3)
     expect(requests.map((r) => r.path)).toEqual([
-      '/v1/stream?issue=issue_7',
+      '/v1/stream?beat=1&issue=issue_7',
       '/v1/issues/issue_7',
-      '/v1/stream?issue=issue_7&since=6.1',
+      '/v1/stream?beat=1&issue=issue_7&since=6.1',
       '/v1/issues/issue_7',
     ])
   })

@@ -10,6 +10,7 @@ import {
   type ReadSessionCard,
   type ReadUptime,
   workCountsOf,
+  type StreamAsk,
 } from '@software-factory/contract'
 import { readAccounts } from './accounts.ts'
 import { readAsks } from './asks.ts'
@@ -70,6 +71,7 @@ export interface ReadApi {
     since?: string
     issue?: string
     signal: AbortSignal
+    asks?: readonly StreamAsk[]
     atWork?: AtWorkFeed
     now?: NowFeed
   }): Promise<AsyncGenerator<StreamEvent>>
@@ -211,9 +213,9 @@ export function createReader(deps: ReadDeps): ReadApi {
 
     accounts: () => readAccounts(sql, clock.now()),
 
-    async stream({ since, issue, signal, atWork, now }) {
+    async stream({ since, issue, signal, asks = [], atWork, now }) {
       const cursor = await resolveCursor(sql, since)
-      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal, atWork, now })
+      return follow(sql, { cursor, issue: issue ?? null, pollMs: deps.streamPollMs, signal, asks, atWork, now })
     },
   }
 }
