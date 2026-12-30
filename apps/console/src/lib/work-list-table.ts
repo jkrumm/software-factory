@@ -2,7 +2,7 @@ import type { LinkHref } from 'basalt-ui'
 import { defineControls, field, navTarget } from 'basalt-ui/router'
 import { col, tableCodec } from 'basalt-ui/table'
 import { agentHref } from './rooms.ts'
-import { CAUSES, CAUSE_LABELS, STATION_LABELS, STATIONS, type WorkItem } from './work-list.ts'
+import { CAUSES, CAUSE_LABELS, STATION_LABELS, type WorkItem } from './work-list.ts'
 import { shortFilterParams } from './work-url.ts'
 
 /**
@@ -38,9 +38,10 @@ export const workListColumns = [
     filter: 'multi',
     priority: 3,
   }),
-  c.status('station', {
+  // a row that asks him answers two: its station and Asks you
+  c.tags('heads', {
+    id: 'station',
     header: 'Only',
-    options: STATIONS.filter((station) => station !== 'stuck'),
     labels: STATION_LABELS,
     filter: 'multi',
     priority: 2,

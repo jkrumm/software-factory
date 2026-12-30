@@ -122,7 +122,9 @@ describe('the one list of Work', () => {
     const calm = { ...work, agents: [{ ...agent, stuck: false }] }
     const rows = workItems({ work: calm, queue, matters: [matter as never], closed: [] }, NOW)
     const number = Number(agent.issue.replace('issue_', ''))
-    expect(rows.filter((row) => row.number === number).map((row) => row.station)).toEqual(['asks'])
+    const [row, ...more] = rows.filter((one) => one.number === number)
+    // it stands under Asks you and still answers the filter of its station
+    expect([row?.asks, row?.heads, more.length]).toEqual([true, [agent.station, 'asks'], 0])
   })
 
   test('keeps a stuck change that asks him under Stuck', () => {
@@ -162,11 +164,17 @@ describe('the one list of Work', () => {
     const about = ['issue_901', 'issue_902']
     const matter = { id: 'need_1', about, act: 'Say yes', product: null, place: '', minutes: null }
     const rows = workItems({ work: two, queue, matters: [matter as never], closed: [] }, NOW)
-    expect(rows.filter((row) => row.station === 'asks').map((row) => [row.number, row.detail])).toEqual([
+    expect(rows.filter((row) => row.asks).map((row) => [row.number, row.detail])).toEqual([
       [901, 'Say yes'],
       [902, 'Say yes'],
     ])
     expect(rows.some((row) => row.id === 'matter_need_1')).toBe(false)
+  })
+
+  test('opens the matter, not a change, from a matter about a change that is not listed', () => {
+    const matter = { id: 'need_1', about: ['issue_999'], act: 'Say yes', product: null, place: '', minutes: null }
+    const rows = workItems({ work, queue, matters: [matter as never], closed: [] }, NOW)
+    expect(rows.find((row) => row.id === 'matter_need_1')?.number).toBeNull()
   })
 
   test('keeps the filters of the lists that are gone', () => {

@@ -52,7 +52,7 @@ const PLACE_CAUSES: ReadonlySet<string> = new Set(['agents_at_once', 'room'])
 const LIST = STATIONS.filter((station) => station !== 'cannot')
 
 /** The head a row stands under. */
-const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.station)
+const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.asks ? 'asks' : item.station)
 
 type MatterLink = (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
 
@@ -77,7 +77,7 @@ function rowOf(item: WorkItem, side: boolean, matterLink: MatterLink): RowListIt
     sign: {
       icon: SIGNS[station],
       label: STATION_LABELS[station],
-      ...(stuck ? { tone: 'warn' as const } : item.station === 'asks' ? { tone: 'info' as const } : {}),
+      ...(stuck ? { tone: 'warn' as const } : item.asks ? { tone: 'info' as const } : {}),
     },
     ...(number === null ? {} : { change: String(number) }),
     // a change's row leads to its change, whose panel says what it asks; only a matter of no change leads to itself

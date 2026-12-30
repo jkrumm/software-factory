@@ -74,6 +74,10 @@ export interface WorkItem {
   /** where it stands; a stuck one is listed first, apart, and still answers the filter of its station */
   station: Station
   stuck?: true
+  /** waits for him: listed under Asks you, and still answers the filter of its station */
+  asks?: true
+  /** what the "Only" filter reads: its station, and Asks you when it asks */
+  heads: readonly Station[]
   /** '' for what is not in line */
   cause: Cause | ''
   detail: string
@@ -114,9 +118,14 @@ export interface ClosedRow {
 const seatWords = (seat: LeadSeat | null): string => (seat ? `${capital(seat.tier)}, ${seat.effort}` : '')
 const minutes = (from: string, now: number): string => ageShort(Math.max(0, now - Date.parse(from)))
 
+/** A row before it knows which filters it answers. */
+type Row = Omit<WorkItem, 'heads'>
+
+const headsOf = ({ station, asks }: Row): Station[] => (asks && station !== 'asks' ? [station, 'asks'] : [station])
+
 const base = { number: null, seat: '', cause: '' as const, detail: '', value: '', here: null, usual: null }
 
-const agentItem = (agent: AtWorkAgent): WorkItem => ({
+const agentItem = (agent: AtWorkAgent): Row => ({
   ...base,
   id: agent.issue,
   number: numberOf(agent.issue),
@@ -133,13 +142,13 @@ const agentItem = (agent: AtWorkAgent): WorkItem => ({
   after: null,
 })
 
-const matterItem = (matter: Matter): WorkItem => ({
+const matterItem = (matter: Matter): Row => ({
   ...base,
   id: `matter_${matter.id}`,
-  number: matter.about[0] === undefined ? null : numberOf(matter.about[0]),
   title: matter.act,
   product: matter.product ?? OTHER_WORK,
   station: 'asks',
+  asks: true,
   detail: matter.place,
   value: matter.minutes === null ? '' : `takes ${matter.minutes} min`,
   matter: matter.id,
@@ -156,7 +165,7 @@ function afterOf(entry: QueueListEntry, now: number): WorkItem['after'] {
   return { key: `${kind}|${day}`, label: capital(day) }
 }
 
-function queueItem(entry: QueueListEntry, line: readonly QueueListEntry[], now: number): WorkItem {
+function queueItem(entry: QueueListEntry, line: readonly QueueListEntry[], now: number): Row {
   const { canStart, waitCause } = entry
   return {
     ...base,
@@ -190,10 +199,10 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
   // what he put first stands first at once, before the factory's next look orders it
   const inLine = [...line.filter((entry) => entry.next), ...line.filter((entry) => !entry.next)]
   const agents = (work?.agents ?? []).toSorted((a, b) => (b.hereMinutes ?? -1) - (a.hereMinutes ?? -1))
-  const open: WorkItem[] = [
+  const open: Row[] = [
     ...agents.filter((agent) => agent.stuck).map(agentItem),
     ...agents.filter((agent) => !agent.stuck).map(agentItem),
-    ...(work?.proving ?? []).map((change): WorkItem => ({
+    ...(work?.proving ?? []).map((change): Row => ({
       ...base,
       id: change.issue,
       number: numberOf(change.issue),
@@ -207,7 +216,7 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
     })),
     ...inLine.map((entry) => queueItem(entry, line, now)),
     ...entries.filter((entry) => !entry.canStart).map((entry) => queueItem(entry, line, now)),
-    ...(work?.aside ?? []).map((change): WorkItem => ({
+    ...(work?.aside ?? []).map((change): Row => ({
       ...base,
       id: change.issue,
       number: numberOf(change.issue),
@@ -221,25 +230,23 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
     })),
   ]
   // a change that asks him is its own row, marked: under Asks you, or still under Stuck, with what it asks as its line
-  const marked = open.map((row): WorkItem => {
+  const marked = open.map((row): Row => {
     const mine = matters.filter((matter) => matter.about.some((ref) => numberOf(ref) === row.number))
     const [first] = mine
     if (!first) return row
-    const asks = { ...row, matter: first.id, detail: mine.map((matter) => matter.act).join(' · ') }
-    if (row.stuck) return asks
-    const value = first.minutes === null ? row.value : `takes ${first.minutes} min`
-    return { ...asks, station: 'asks', cause: '', after: null, value }
+    const value = row.stuck || first.minutes === null ? row.value : `takes ${first.minutes} min`
+    return { ...row, asks: true, matter: first.id, detail: mine.map((matter) => matter.act).join(' · '), value }
   })
   // a matter about no listed change stands for itself
   const listed = new Set(open.map((row) => row.number))
   const alone = matters.filter((matter) => !matter.about.some((ref) => listed.has(numberOf(ref)))).map(matterItem)
-  const asked = [...marked.filter((row) => row.station === 'asks'), ...alone]
+  const asked = [...marked.filter((row) => row.asks && !row.stuck), ...alone]
   const inMatterOrder = matters.flatMap((matter) => asked.filter((row) => row.matter === matter.id))
-  return [
+  const rows: Row[] = [
     ...marked.filter((row) => row.stuck),
     ...inMatterOrder,
-    ...marked.filter((row) => !row.stuck && row.station !== 'asks'),
-    ...closed.map((row): WorkItem => ({
+    ...marked.filter((row) => !row.stuck && !row.asks),
+    ...closed.map((row): Row => ({
       ...base,
       id: row.id,
       number: row.number,
@@ -252,6 +259,7 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       after: null,
     })),
   ]
+  return rows.map((row) => ({ ...row, heads: headsOf(row) }))
 }
 
 export interface CannotGroup {
@@ -265,7 +273,7 @@ export interface CannotGroup {
 /** What cannot start yet by cause, the largest cause first, each cause by what its rows wait for. */
 export function cannotGroups(items: readonly WorkItem[]): CannotGroup[] {
   const byCause = Map.groupBy(
-    items.filter((item) => item.station === 'cannot'),
+    items.filter((item) => item.station === 'cannot' && !item.asks),
     (item) => item.cause as Cause,
   )
   return [...byCause]
