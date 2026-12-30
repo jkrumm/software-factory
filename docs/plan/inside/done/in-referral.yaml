@@ -1,6 +1,8 @@
 title: "A question to a parked member is kept, and one to planning names the chat to look at"
 repo: software-factory
 prio: 6
+issue: 13122
+outcome: done
 facts:
   why: |-
     A referral to a member parked by its budget is refused a wake: the answer says `woke: null`, and nothing starts the member for it when the park ends. Three referrals to planning since 26 December were answered by nobody; the asker is not told which chat holds the plan it asks about.

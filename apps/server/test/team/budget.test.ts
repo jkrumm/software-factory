@@ -167,7 +167,7 @@ describe('the weekly budget', () => {
     expect(pausedBy(pauseState(w.store.rows, local(14)), MEMBER)?.by).toBe('owner')
   })
 
-  test('a referral to a member over its budget parks it and wakes no one', async () => {
+  test('a referral to a member over its budget parks it, and the first shift after the park has the wake', async () => {
     const w = await fresh()
     await spent(41)
     const uses = teamUses({
@@ -185,9 +185,36 @@ describe('the weekly budget', () => {
       by: '2026-12-31',
       evidence: undefined,
     })
-    expect(referred).toMatchObject({ ok: true, value: { woke: null } })
+    expect(referred).toMatchObject({ ok: true, value: { woke: MEMBER, wakesAt: local(14).toISOString() } })
     expect(w.written()).toEqual(['budget_warned', 'budget_parked'])
-    expect(w.store.rows.filter((row) => row.kind === 'wake_queued')).toEqual([])
+    expect(await w.wakes.next(MEMBER)).toMatchObject({ ok: true, value: null })
+    w.clock.set(local(14, 8))
+    const referral = referred.ok ? referred.value.referral : ''
+    expect(await w.wakes.next(MEMBER)).toMatchObject({ ok: true, value: [{ key: referral }] })
+  })
+
+  test('a referral to a member a person paused, parked or not, wakes no one and names no time', async () => {
+    const w = await fresh()
+    await spent(41)
+    const uses = teamUses({
+      uow: w.uow,
+      clock: w.clock,
+      ids: sequentialIds(),
+      wakesPerDay: 12,
+      checkBudget: (member) => w.wakes.checkBudget(member),
+    })
+    await uses.pause({ member: 'owner', target: MEMBER, reason: 'noisy', by: 'owner' })
+    const referred = await uses.refer({
+      from: 'planner',
+      to: MEMBER,
+      about: 'issue_1',
+      ask: 'note',
+      by: '2026-12-31',
+      evidence: undefined,
+    })
+    expect(referred).toMatchObject({ ok: true, value: { woke: null } })
+    expect(referred.ok && 'wakesAt' in referred.value).toBe(false)
+    expect(w.store.rows.filter((row) => row.kind.startsWith('wake_'))).toEqual([])
   })
 
   test('a running shift past the budget is closed by the next pass', async () => {

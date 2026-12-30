@@ -126,6 +126,7 @@ import { composePlanning } from './compose-planning.ts'
 import { teamUses } from './app/team.ts'
 import { teamWakes } from './app/team-wakes.ts'
 import { readTeamSpend } from './read/team-spend.ts'
+import { readPlanHolder } from './read/plan-holder.ts'
 import { prGatePort } from './app/planning-gates.ts'
 import { prReview } from './adapters/reviews/pr.ts'
 import { loadTeamConfig } from './adapters/team/config.ts'
@@ -368,6 +369,14 @@ async function serve(booted: Booted): Promise<void> {
     ids: systemIds,
     wakesPerDay,
     checkBudget: (member) => wakes.checkBudget(member),
+    planHolder: async (about) => {
+      try {
+        return ok(await readPlanHolder(sql, about))
+      } catch (error) {
+        return err(portError('unreadable', String(error)))
+      }
+    },
+    log: (message) => reportLine('warn', message, 'team.plan_holder_unread'),
     contextTokens: async (transcript) => {
       const read = await tails.contextTokens(transcript)
       return read.ok ? read.value : null

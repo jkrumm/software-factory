@@ -133,8 +133,8 @@ export interface EnqueueInput {
   /** the owner pressed a key in the member's tab within `OWNER_TYPING_MS` */
   ownerTyping: boolean
   /**
-   * the writer sends this wake only once (the drift run's, whose hash is stored with it): a budget park keeps it for the
-   * first shift after the park instead of refusing it; a pause still refuses
+   * the writer sends this wake only once (a referral's; the drift run's, whose hash is stored with it): a budget park keeps
+   * it for the first shift after the park instead of refusing it; a pause still refuses
    */
   keptWhileParked?: boolean
 }

@@ -54,6 +54,10 @@ export const TeamReferAnswer = z
     by: z.string(),
     /** the receiver whose wake queue took it (no one else's does); null: it is paused, or planning, and nothing was queued */
     woke: z.string().nullable(),
+    /** the end of the receiver's budget park, when the kept wake starts its shift; absent when it is awake or paused */
+    wakesAt: z.iso.datetime().optional(),
+    /** a referral to planning about a plan, or an Issue of one, that a chat holds */
+    holder: z.object({ chat: z.number().int(), plan: z.string() }).optional(),
   })
   .meta({ id: 'TeamReferAnswer' })
 
