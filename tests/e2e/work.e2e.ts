@@ -133,7 +133,11 @@ test('a change that asks him stands once: a press opens the change, a right clic
     if (first) first.about = [`issue_${real.id}`]
     await route.fulfill({ response, json: body })
   })
-  await open(page, '/work', queueFixture())
+  const model = queueFixture()
+  const entry = model.entries?.find((one) => one.canStart)
+  if (!entry) throw new Error('the fixture has no change that can start')
+  entry.issue = `issue_${real.id}`
+  await open(page, '/work', model)
   const rows = row(page.locator('main')).filter({ has: page.locator(`a[href$="/issues/${real.id}"]`) })
   await expect(rows).toHaveCount(1)
   const title = rows.locator('[data-slot="row-list-target"]')
