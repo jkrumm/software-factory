@@ -53,9 +53,6 @@ export const ROOMS = [
 
 export type Room = (typeof ROOMS)[number]
 
-/** The room Work is beside a chat. */
-export const QUEUE_ROOM = ROOMS.find((room) => room.id === 'queue') as Extract<Room, { id: 'queue' }>
-
 /**
  * Where a square of the belt and a row of the list lead: the agent's own page, and for a change no lead has started the
  * panel of its Issue (a plain click on an Issue link opens the peek, `components/peek/host.tsx`).
