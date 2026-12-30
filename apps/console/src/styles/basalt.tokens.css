@@ -1,5 +1,5 @@
 /* @generated basalt-ui — do not edit; regenerate with the command on the next line */
-/* basalt-ui 3.79.0 — `basalt-ui tokens:css --extra <file>` */
+/* basalt-ui 3.84.0 — `basalt-ui tokens:css --extra <file>` */
 :root,
 :root[data-theme='light'] {
   --basalt-console-s1: #2a78d6;
@@ -161,4 +161,5 @@
   --basalt-font-sans: 'Nunito Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --basalt-font-head: 'Nunito Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --basalt-font-mono: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --basalt-font-head-word-space: 0em;
 }

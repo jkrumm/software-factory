@@ -11,7 +11,8 @@ Documents `/documents`, then the products with their chats (`components/rail.tsx
 the section bar holds five places and no More: Overview, Yours, New chat (on an iPhone whose Iris records for a chat, the
 microphone), Chats and Find. The header holds the page's path (`lib/path.ts`) and the live status
 (`components/header/status.tsx`). No top line, no pace and no build fact is in the frame (the commit is on `GET /health`,
-the start time on `GET /v1/host`); host figures are on the Figures page, account figures on the Subscriptions page.
+the start time on `GET /v1/host`). The live status draws the three accounts and the three machines and opens their panel
+(`docs/design/status.md`); the longer figures are on the Figures and Subscriptions pages.
 
 **Places and views** (`lib/views.ts`, drawn by `components/views.tsx`): each view of a place is an address and a tab. A page that moves
 gets one row in `lib/old-addresses.ts` and no route file: the root route (`routes/__root.tsx`) asks that table first, and
@@ -184,10 +185,10 @@ worker is in; after 20 s without it the screen says "This Console is older than 
 Any other failure says the status.
 
 The frame shows no build fact; an update that is on its way in is silent. A build that has not taken for two minutes (`UPDATE_STUCK_MS`, a draft or a focused field held the reload) is the
-words `New version` in the header's status and `Update now` in its menu, which forgets the worker and its caches and loads
+words `New version` in the header's status and `Update now` in its panel, which forgets the worker and its caches and loads
 the page from the network (`updateNow`). The status also says how old the screen is (`lib/live-status.ts`): a read is stale
 when its data is older than its poll interval and 15 s (`staleReads`, `src/lib/freshness.ts`; the interval is the
-observer's `refetchInterval`), and a room adds the time its server stamped (`lib/screen-reading.ts`). Its menu has
+observer's `refetchInterval`), and a room adds the time its server stamped (`lib/screen-reading.ts`). Its panel has
 `Read again` (every query of the screen) and `Reload the Console`. `tests/e2e/update.e2e.ts` swaps the build under an open
 page (`tests/e2e/build-swap.ts`) and sees the new build id without a reload by hand.
 

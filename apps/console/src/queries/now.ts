@@ -70,7 +70,7 @@ import { flowListView } from '@/lib/flow-room'
 import { format } from '@/lib/format'
 import { type TeamRow, teamRows } from '@/lib/team-page'
 import { cardSignal, nowReadings, poolWords, railSignal, yoursOf } from '@/lib/now'
-import { overviewLoads, placesView } from '@/lib/places'
+import { placesView } from '@/lib/places'
 import { macbookView, miniChecks, MODE_WORDS, placeView, readsView } from '@/lib/place-page'
 import { plansByProduct } from '@/lib/now-products'
 import { shippedSearch } from '@/lib/shipped'
@@ -123,11 +123,10 @@ const flowMapQuery = liveQuery(
   streamFed,
 )
 
-/** Loads move by the second: the stream says so once a minute; without it, every 5 seconds while the page is on screen. */
-const everyFiveSeconds = fed(5_000)
-const placesQuery = liveQuery(
+/** Loads move by the second: the stream says so once a minute; without it, every 15 seconds while the page is on screen. */
+export const placesQuery = liveQuery(
   queryOptions({ queryKey: ['places'], queryFn: ({ signal }) => fetchPlaces(signal) }),
-  everyFiveSeconds,
+  streamFed,
 )
 
 const faultsQuery = liveQuery(
@@ -450,15 +449,6 @@ export function useProductFaults(repos: readonly string[]) {
 /** The cards of the faults that hit one project. */
 export function useProjectFaults(project: string) {
   return useProductFaults([project])
-}
-
-/** The meters of the Overview: the same figures as the Machines room, from the same read. */
-export function useLoadReadings() {
-  const now = useNow(CLOCK_MS)
-  return readingOf(shotState(useQuery(placesQuery)), now, (model) => ({
-    at: model.at,
-    value: overviewLoads(model, now),
-  }))
 }
 
 // the host's history and the MacBook (an ssh call) change slowly and cost more to read

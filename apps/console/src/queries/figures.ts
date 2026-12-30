@@ -67,7 +67,7 @@ export function useFriction(days: number) {
 }
 
 /** Each account's newest reading: the weekly figure first, the 5-hour window where the account has one. */
-const accountsQuery = liveQuery(
+export const accountsQuery = liveQuery(
   queryOptions({ queryKey: ['accounts'], queryFn: ({ signal }) => fetchAccounts(signal) }),
   fed(POLL_MS),
 )

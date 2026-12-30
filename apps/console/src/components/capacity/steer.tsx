@@ -32,26 +32,37 @@ export function useSteer(account: AccountRow) {
   }
 }
 
+/** A row's one steer: Fill first, or Back to normal over a mode the owner set by hand. */
+export function useRowSteer(account: AccountRow) {
+  const steer = useSteer(account)
+  const hand = account.mode.source === 'override' && account.mode.kind !== 'normal'
+  return {
+    busy: steer.busy,
+    error: steer.error,
+    hand,
+    label: hand ? 'Back to normal' : INTENT_LABELS['fill-first'],
+    act: () => (hand ? steer.clear() : steer.set('fill-first')),
+  }
+}
+
 /**
  * Fill first on an account's row, with its default expiry. A mode the owner set by hand reads "Back to normal" instead and
  * is cleared by it; Pause, the other expiries and Hold for a model are in the detail.
  */
 export function RowSteer({ account }: { account: AccountRow }) {
-  const steer = useSteer(account)
-  const active = account.mode.source === 'override' && account.mode.kind !== 'normal'
-  const label = active ? 'Back to normal' : INTENT_LABELS['fill-first']
+  const steer = useRowSteer(account)
+  const { hand, label } = steer
   return (
     <div className="flex flex-col items-end gap-1">
       <Button
         type="button"
         size="sm"
-        variant={active ? 'ghost' : 'secondary'}
+        variant={hand ? 'ghost' : 'secondary'}
         disabled={steer.busy}
         aria-label={`${label} ${account.id}`}
         onClick={(event) => {
           event.stopPropagation()
-          if (active) steer.clear()
-          else steer.set('fill-first')
+          steer.act()
         }}
       >
         {label}

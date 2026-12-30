@@ -207,7 +207,7 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `basalt-ui/ui/one-time-code` (`OneTimeCode`): a short code the user receives and types: a sign-in or verification code, a PIN
 - `basalt-ui/ui/password-input` (`PasswordInput`): a password to sign in with or to set
 - `basalt-ui/ui/photo` (`Photo`): a picture comes from a URL that may be missing or fail: a cover, a poster, a course card, a journal entry
-- `basalt-ui/ui/popover` (`Popover`): a panel of any content hangs off one trigger and is not a decision (a filter pill, a rich hover card, a small form)
+- `basalt-ui/ui/popover` (`Popover`): a panel of any content hangs off one trigger, is not a decision and the reader travels into it (a filter pill, a rich hover panel, a small form)
 - `basalt-ui/ui/progress` (`Progress`, `Ring`): a task has a measure (an upload, an import) or is running with an unknown end (`value={null}`)
 - `basalt-ui/ui/quick-picks` (`QuickPicks`): a field has a few common values worth one click: dates, durations, amounts
 - `basalt-ui/ui/radio-group` (`Radio`): one value of a few (up to about five) that the user should see all at once

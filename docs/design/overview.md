@@ -17,10 +17,10 @@ work and what is next. The names and the look of all rooms are in `apps/console/
   as one; amber only where he is needed.
 - Head and tool row: the shared ones (`apps/console/DESIGN.md` "Head", "Tool row"). What needs him today stands in the facts with its act at the head's right end; "Back to now" is an act there too.
 - Rooms behind it, each a view of its place (`lib/views.ts`): Bottleneck (`docs/design/bottleneck.md`), Machines (`machines.md`) and Subscriptions of Limits, Work (`docs/design/work.md`) and Flow (`docs/design/flow.md`) of Work, How fast (`docs/design/fast.md`) and What came out (`results.md`) of Results. The Overview has no tabs: its figures lead to them.
-- Rows: a bucket of time (Clock); a machine or GitHub (Loads); one act of his (Yours).
-- Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`); load against its limit.
+- Rows: a bucket of time (Clock); one act of his (Yours).
+- Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`).
 - Products: who shipped on which hour, one row each, under the clock; what is at work and queued for each.
-- Reference: the limit of each meter, a tick on its track; for that change how long a change usually stays at that station; for every figure the clock under it.
+- Reference: for that change how long a change usually stays at that station; for every figure the clock under it.
 
 Top to bottom, at every width:
 
@@ -32,12 +32,11 @@ Top to bottom, at every width:
 | Yours and Look at | side by side from 1200 px (two and three fifths), else Yours first |
 | The long change | the one change longest past its station's figure, its meter only when loud, and "3 more"; "Nothing is long at its station." otherwise |
 | Belt | the stations, then what the factory does about the limit (while there is something) |
-| Meters | the mini, the MacBook, the VPS and GitHub's reads of the hour |
 | The week | after three days away, and while the clock shows 7 days |
 | Clock and products | on one time axis: factory changes, shipped, held back by, at work and queued; one row a product under them |
 | Went wrong and Ask | what was broken in the last day, then the writing box |
 
-No figure stands twice: the belt is the one place for queued, at work, proving and shipped, the meters have no caption, and Yours has its count in its head. Look at is filled (`docs/design/look.md`), and Yours is too
+No figure stands twice: the belt is the one place for queued, at work, proving and shipped, and Yours has its count in its head. Look at is filled (`docs/design/look.md`), and Yours is too
 (`docs/design/yours.md` "On the Overview").
 
 **Long at its station** (`lib/at-work.ts` `stuckOf`, its words in `lib/stay.ts`). The line above the belt shows the one
@@ -164,7 +163,7 @@ sentence and Yours come first and the belt before the clock; no element ends pas
 A drag over the clock (Shift and the arrows, then Enter; by touch a tap) keeps `?from=&to=` in the address, on whole
 buckets. The question is then "what went on in these hours". The head, the three counts, the product rows and the column
 beside them are of the stretch: `GET /v1/now?from=&to=` counts what shipped in it and takes queued and at work as their means,
-said with "about"; the belt and the meters, known only of now, are not drawn; a column (`components/overview/stretch.tsx`) lists what shipped, what broke and what was changed
+said with "about"; the belt, known only of now, is not drawn; a column (`components/overview/stretch.tsx`) lists what shipped, what broke and what was changed
 on the machine, in place of what is of now. The clock stays the window's. Esc, a click beside the
 stretch, "Back to now" and Back end it. It is the Overview's alone: a place pressed in the rail opens on now, and Back from there
 brings the stretch again.

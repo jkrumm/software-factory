@@ -13,7 +13,6 @@ import {
   serveNow,
   unknownLimitFixture,
 } from './now-fixture.ts'
-import { servePlaces } from './places-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
 import { ship } from './ship.ts'
@@ -227,15 +226,6 @@ test('an hour opens its results, stays marked while he reads there, and Esc lets
     .getByRole('link', { name: /^Limits/ })
     .click()
   await expect(page.getByTestId('held-hour')).toHaveCount(0)
-})
-
-test('the meters say the load against its limit, and since when a machine is away', async ({ page }) => {
-  await servePlaces(page)
-  await page.goto('/')
-  const line = page.getByTestId('overview-loads')
-  await expect(line).toContainText(/mini.*92 %/)
-  await expect(line).toContainText(/away since .*\d{1,2}:\d\d/)
-  await expect(line).toContainText('GitHub')
 })
 
 test('the head, what is his and the belt stand on the first screen of a small desk', async ({ page }) => {

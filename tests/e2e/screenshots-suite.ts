@@ -291,7 +291,7 @@ export function screenshotSuite(variantName: VariantName) {
       const status = page.getByTestId('live-status')
       await expect(status).toHaveAccessibleName(/^Polling/)
       await status.click()
-      const read = page.getByRole('menuitem', { name: 'Read again' })
+      const read = page.getByRole('button', { name: 'Read again' })
       await expect(read).toBeVisible()
       await shot('header-connection')
       await page.keyboard.press('Escape')

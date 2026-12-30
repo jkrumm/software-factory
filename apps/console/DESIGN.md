@@ -66,11 +66,11 @@ With basalt-ui 3's design loop, the one procedure for the owner's UIs: the `/bas
 The frame is basalt-ui 3's `AppShell` (`components/shell.tsx`), designed in the basalt-design order. **Question:** is the
 factory flowing, does anything wait on me, and where do I go. **Surface:** every screen, desk, tablet and phone.
 **Form:** a way (rail or section bar) that shows the places and the products, a header with the page's path and, at its right end, how live the screen is,
-filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filters`, `Menu`; window classes at 840 and
+filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filters`, `Popover`; window classes at 840 and
 1200 px. **States and copy:** no top line, no pace, no build age, server version or uptime (the commit stays on `GET /health`, the start time on
 `GET /v1/host`); the Yours count is absent until it is known and while it is zero; the status at the top right is always
-drawn (the owner, 28 December 2026: he could not see how live the data is). No figure of the host or the accounts is in the
-frame: they are the Figures page's and the Subscriptions page's.
+drawn (the owner, 28 December 2026: he could not see how live the data is). The status is the three accounts, the three
+machines and the dot (`docs/design/status.md`); choosing which signs show is not offered.
 
 - **Rail** (from 840 px, 240 wide; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
   "Factory" (on the open rail), then New chat (`n`) and Find (`Mod+K`), then the six places
@@ -419,8 +419,7 @@ right. Each name's sentence is its tooltip, and no line of text stands under the
 | Flow | Where work comes from, where it stands against the usual, what went back and which standing agent acts |
 
 **The Overview** (`docs/design/overview.md`), one column at every width: the sentence; what is broken while it is; Yours
-beside Look at (from 1200 px; Yours first below); the one change long at its station; the belt of stations with one mark a change; a small meter each for the mini, the
-MacBook, the VPS and GitHub's reads; the week after an absence; the clock and products; Went
+beside Look at (from 1200 px; Yours first below); the one change long at its station; the belt of stations with one mark a change; the week after an absence; the clock and products; Went
 wrong and the writing box. No figure stands twice. At 1280x800 the head, Yours and the belt show without a scroll.
 
 **Rooms.** At 1800 and 1280x800 a room is one page under the top edge, "Ask about it" beside its figures; at 800x1280 and 390 one

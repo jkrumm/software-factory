@@ -7,7 +7,7 @@ import {
   type ChartPlot,
   type ChartRange,
   link,
-  type Series,
+  type SlotSeries,
   text,
   useChartFocus,
   useFocusScope,
@@ -109,9 +109,9 @@ const usualOf = (key: PaneKey): ((point: ClockPoint) => number | null) | null =>
   key === 'shipped' ? (point) => point.usualShipped : key === 'atWork' ? (point) => point.usualAtWork : null
 
 /** What shipped is a count and stands as bars; a mean over an hour is a straight line through the hours' middles. */
-function seriesOf(key: PaneKey, hasUsual: boolean): Series<ClockPoint>[] {
+function seriesOf(key: PaneKey, hasUsual: boolean): SlotSeries<ClockPoint>[] {
   const usual = usualOf(key)
-  const own: Series<ClockPoint> =
+  const own: SlotSeries<ClockPoint> =
     key === 'shipped'
       ? {
           mark: 'bar',

@@ -19,7 +19,7 @@ The rows stay data. `tooltip.change: 'start' | 'previous'` gives every series ro
 
 ## A time axis of slots
 
-`x.end` makes each datum a slot from `value` to `end`: a bar fills it, so a part hour is as wide as it is long, a `range` takes whole slots and `selection` the pressed one. `tooltip={{ at: 'marks' }}` writes each series' value on its mark instead of the box. Slot bars write no `values` labels or `unit` blocks; a line or a band is steps, one level per slot (`colorBy`, `extremes` and zone areas need `curve: 'linear'`). A series takes `now` (a dot at the right end; name the unit in `x.title`), a line `behind` (the usual value, under the bars), a bar `foot` (6 px; a presence lane is one bar series on `[0, 1]`).
+`x.end` makes each datum a slot from `value` to `end`: a bar fills it, so a part hour is as wide as it is long, a `range` takes whole slots and `selection` the one pressed. `tooltip={{ at: 'marks' }}` writes each value on its mark, not in the box. Slot bars write no `values` labels or `unit` blocks; a band is steps and a line names its `curve`: `'linear'` for a mean (needed by `colorBy`, `extremes`, zone areas), `'stepAfter'` for a count. A series takes `now` (an end dot; unit in `x.title`), a line `behind` (the usual value, under the bars), a bar `foot` (6 px; a presence lane is a bar series on `[0, 1]`).
 
 ## Waterfall
 

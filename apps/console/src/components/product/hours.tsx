@@ -1,6 +1,6 @@
 import { NOW_WORDS, type ProductModel, STATE_LABELS } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
-import { CartesianChart, ChartCard, type Series, useChartFocus, useFocusScope } from 'basalt-ui/charts'
+import { CartesianChart, ChartCard, type SlotSeries, useChartFocus, useFocusScope } from 'basalt-ui/charts'
 import { EmptyState, Section } from 'basalt-ui/page'
 import { useMemo } from 'react'
 import { useHeldHour } from '@/components/held-hour'
@@ -22,7 +22,7 @@ const LANES = [
 const CURSOR = 'product-hours'
 const GUTTER = 32
 
-const seriesOf = ({ key, label }: (typeof LANES)[number]): Series<Point> =>
+const seriesOf = ({ key, label }: (typeof LANES)[number]): SlotSeries<Point> =>
   key === 'shipped'
     ? { mark: 'bar', key, label, legend: false, color: SERIES.bar, y: (point) => point.shipped }
     : {
