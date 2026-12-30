@@ -59,9 +59,9 @@ const RECT_OF = (name: string) => `(() => {
   return { top: r.top, bottom: r.bottom, left: r.left, width: r.width, height: r.height, viewport: innerHeight }
 })()`
 
-/** Where the second painted passage of a highlight is: a point on it, and its edges, in the viewport of its page or frame. */
-const SPOT = (name: string) => `(() => {
-  const range = [...CSS.highlights.get(${JSON.stringify(name)})][1]
+/** Where the n-th painted passage of a highlight is: a point on it, and its edges, in the viewport of its page or frame. */
+const SPOT = (name: string, n: number) => `(() => {
+  const range = [...CSS.highlights.get(${JSON.stringify(name)})][${n}]
   const r = range.getBoundingClientRect()
   // a point on the first line: where the passage wraps, the middle of its box can fall between two lines
   const line = range.getClientRects()[0] ?? r
@@ -76,7 +76,11 @@ interface Spot {
   viewport: number
 }
 
-/** The spot once a smooth scroll has stopped with it in view: a click made while it moves lands beside the passage. x and y are where a click goes. */
+/**
+ * The spot once a smooth scroll has stopped with it in view: a click made while it moves lands beside the passage. x and y
+ * are where a click goes. It is also waited for after a card's click, before the test scrolls on its own: a scroll made while
+ * the card's smooth one still runs can be taken back by it (or, going nowhere, leave it running), and the view rests off.
+ */
 async function stillInView(measure: () => Promise<Spot>, centered = false): Promise<Spot> {
   let last = await measure()
   let since = Date.now()
@@ -173,12 +177,14 @@ test('Markdown: a comment on the second and on the third occurrence stays on eac
     .toBe(true)
   await card(page, 'About the second one.').getByRole('button').first().click()
   await expect.poll(() => page.evaluate(UNDER('annotation-active'))).toEqual(['Second'])
+  // in view is all that can be asked here: the card scrolls the same area, so the passage can rest above or below the middle
+  await stillInView(() => page.evaluate<Spot>(SPOT('annotation-active', 0)))
 
   // a click on the third passage opens the third comment, not the first one with the same words
   await page.evaluate(
     `[...CSS.highlights.get('annotation')][1].startContainer.parentElement.scrollIntoView({ block: 'center' })`,
   )
-  const at = await stillInView(() => page.evaluate<Spot>(SPOT('annotation')))
+  const at = await stillInView(() => page.evaluate<Spot>(SPOT('annotation', 1)))
   await page.mouse.click(at.x, at.y)
   const form = page.getByRole('complementary', { name: 'Comments' }).getByRole('form', { name: 'Edit comment' })
   await expect(form.getByRole('textbox', { name: 'Comment' })).toHaveValue('About the third one.')
@@ -220,18 +226,20 @@ test('HTML: a comment on the second and on the third occurrence stays on each af
     .toBe(true)
   await card(page, 'About the second one.').getByRole('button').first().click()
   await expect.poll(() => frame.evaluate(UNDER('factory-active'))).toEqual(['Second'])
+  // the frame's scrollIntoView can scroll the Console page too (a narrow layout), so the frame's own box is measured with the passage
+  const iframe = page.locator('iframe[title="Artifact"]')
+  const inFrame = (name: string, n: number) => async () => {
+    const [spot, box] = await Promise.all([frame.evaluate<Spot>(SPOT(name, n)), iframe.boundingBox()])
+    if (!box) throw new Error('no frame box')
+    return { ...spot, x: box.x + spot.x, y: box.y + spot.y }
+  }
+  await stillInView(inFrame('factory-active', 0), true)
 
   // a click on the third passage in the frame opens the third comment
   await frame.evaluate(
     "[...CSS.highlights.get('factory')][1].startContainer.parentElement.scrollIntoView({ block: 'center' })",
   )
-  // the frame's scrollIntoView can scroll the Console page too (a narrow layout), so the frame's own box is measured with the passage
-  const iframe = page.locator('iframe[title="Artifact"]')
-  const at = await stillInView(async () => {
-    const [spot, box] = await Promise.all([frame.evaluate<Spot>(SPOT('factory')), iframe.boundingBox()])
-    if (!box) throw new Error('no frame box')
-    return { ...spot, x: box.x + spot.x, y: box.y + spot.y }
-  }, true)
+  const at = await stillInView(inFrame('factory', 1), true)
   // the frame answers a hover over a painted passage with a pointer cursor: it has the passage under the mouse, so the click is its own
   // (it reads the point on each mouse move, so a move made before the frame was ready is made again)
   await expect(async () => {
