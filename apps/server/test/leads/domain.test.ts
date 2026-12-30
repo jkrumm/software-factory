@@ -12,7 +12,7 @@ import {
 import { retroText } from '../../src/domains/improve/retro.ts'
 import type { HistoryRecord } from '../../src/domains/leads/history.ts'
 import { leadBranch, leadKey, parseLeadKey } from '../../src/domains/leads/names.ts'
-import { MAX_NOTE_CHARS, noteText } from '../../src/domains/leads/note.ts'
+import { MAX_NOTE_CHARS, noteText, senderOf } from '../../src/domains/leads/note.ts'
 import { deriveSession, type HookFact } from '../../src/domains/leads/session.ts'
 import { decideStop, reportedSince, type StopFacts } from '../../src/domains/leads/stop.ts'
 import { issueId } from '../../src/kernel/ids.ts'
@@ -233,6 +233,29 @@ describe('the note a lead is typed', () => {
     )
     expect(text).not.toContain('\n')
     expect(text.startsWith('-')).toBe(false)
+  })
+
+  test("senderOf tells the owner's own words from a steer and from data", () => {
+    const sender = (actor: string | undefined, payload: object = {}) =>
+      senderOf({ ...(actor ? { actor } : {}), payload: { text: 'x', ...payload } })
+    const session = { filer: { session: 'abc', folder: 'repo' } }
+    // from the Console or a plain terminal: no session named
+    expect(sender('owner')).toBe('his')
+    expect(sender('owner', { filer: { folder: 'repo' } })).toBe('his')
+    expect(sender('owner:hermes', session)).toBe('his')
+    expect(sender('owner', session)).toBe('steer')
+    expect(sender('owner', { via: 'orchestrator' })).toBe('steer')
+    expect(sender('orchestrator')).toBe('steer')
+    // a member, a chat's agent, another lead (recorded as the factory's), and no actor
+    for (const actor of ['member:ann', 'thread:3', 'factory', undefined]) expect(sender(actor, session)).toBe('data')
+  })
+
+  test('a steer is not called a note from the owner, typed or in the brief, and says to follow it', () => {
+    const steer = 'a steer from the session that supervises this work, for the owner; follow it like a note of his'
+    const typed = noteText(issueId(12), [
+      { kind: 'noted', payload: { text: 'fix the rule' }, actor: 'orchestrator', at, version: 5 },
+    ])
+    expect(typed).toBe(`Factory, Issue 12: ${steer}: "fix the rule"`)
   })
 
   test("a note whose actor is the owner is the owner's word; every other actor, or none, stays data", () => {
@@ -495,7 +518,7 @@ describe('the brief', () => {
       movedUp: { attempt: 1, why: 'two stalls', lastWords: null },
       previous: { attempt: 1, branch: 'factory/7-1', worktree: '/w/factory-7-1', why: 'kept', ended: null },
       notes: [
-        { at: new Date(T0), text: 'fix the rule', fromOwner: true },
+        { at: new Date(T0), text: 'fix the rule', sender: 'his' },
         { at: new Date(T0), text: 'the steward says so' },
       ],
     })
@@ -513,7 +536,7 @@ describe('the brief', () => {
       '## Your seat',
       '## Moved up from the light seat',
       '## The previous attempt',
-      '## Notes from the owner, recorded before you started',
+      '## Notes that bind you, recorded before you started',
       '## Notes recorded before you started',
     ])
     expect(headings(buildBrief(input))).toEqual([
@@ -644,18 +667,26 @@ describe('the brief', () => {
     const brief = buildBrief({
       ...input,
       notes: [
-        { at: new Date(T0), text: 'fix the rule', fromOwner: true },
+        { at: new Date(T0), text: 'fix the rule', sender: 'his' },
         { at: new Date(T0), text: 'the steward says so' },
       ],
       notesMore: 0,
     })
-    const owner = brief.indexOf('## Notes from the owner, recorded before you started')
+    const owner = brief.indexOf('## Notes that bind you, recorded before you started')
     const data = brief.indexOf('## Notes recorded before you started')
     expect(owner).toBeGreaterThan(-1)
     expect(data).toBeGreaterThan(owner)
     expect(brief.slice(owner, data)).toContain('fix the rule')
     expect(brief.slice(owner, data)).not.toContain('the steward says so')
     expect(brief.slice(data)).toContain('the steward says so')
+  })
+
+  test('the brief names a steer as a steer, never a note from the owner', () => {
+    const brief = buildBrief({ ...input, notes: [{ at: new Date(T0), text: 'fix the rule', sender: 'steer' }] })
+    expect(brief).toContain(
+      ': a steer from the session that supervises this work, for the owner; follow it like a note of his: "fix the rule"',
+    )
+    expect(brief.slice(STANDING_ORDERS.length)).not.toContain('a note from the owner')
   })
 
   test('the signals an Issue was filed from are data in a fence, clipped', () => {

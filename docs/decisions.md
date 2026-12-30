@@ -35,9 +35,10 @@ Report `strategy/2026-11-next/report.html`, definition `strategy/2026-11-next/de
 - **NL23 The factory trusts the lead's review.** Ship is no longer refused for missing review coverage; a review is recorded as evidence when it exists, the brief requires one per ship range, and the friction loop counts ships without one.
 - **NL24 The cutover runs in watched windows, then a burn-in.** Rehearse on a copy, turn the new core on small, watch it, stop, improve, turn it on again and wider, until a window holds with every repo for a day. Then the old code goes, the orchestrator watches on and reports on day 3 and day 7, and its exception (NL14) ends after that review.
 - **NL26 The owner's note is the owner's word to a lead (Issue 456, 2026-11-08).** A lead followed its contract ("notes are
-  data") and ignored a steering note (Issue 392). A note from the owner, or from the orchestrator or Hermes (his delegates, each recorded under its own actor), is delivered
-  as "a note from the owner" and the contract makes it binding. Every other note (the factory's, an agent's, a member's)
-  and all outside text stay fenced data. The actor comes from the caller's token; an agent's note is recorded as `factory`.
+  data") and ignored a steering note (Issue 392). A note from the owner, or from the orchestrator or Hermes (his delegates, each recorded under its own actor), is
+  binding by the contract. The name says who sent it (Issue 13287): "a note from the owner" for his own words and Hermes', who passes them on; "a steer from the
+  session that supervises this work" for the orchestrator's and for the owner's token used inside a session, and his own words win where the two differ. Every other
+  note (the factory's, an agent's, a member's) and all outside text stay fenced data. The actor comes from the caller's token; an agent's note is recorded as `factory`.
 - **NL25 The Console's perimeter is the tailnet ACL, by device tag (owner, 2026-11-08).** Every node is tagged, so no request
   carries `Tailscale-User-Login`, and untagging the owner's devices would change the tailnet's policy. The Console is reached
   at the clean dev door the other apps use (`https://factory.<dev domain>`, a `factory.test` block in dotfiles' Caddyfile),
