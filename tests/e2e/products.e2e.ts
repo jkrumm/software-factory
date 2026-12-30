@@ -258,8 +258,8 @@ test.describe('a long sentence on a phone', () => {
       const box = button.getBoundingClientRect()
       return { textTop: last?.top ?? 0, textBottom: last?.bottom ?? 0, middle: box.top + box.height / 2 }
     })
-    expect(said.middle).toBeGreaterThan(said.textTop)
-    expect(said.middle).toBeLessThan(said.textBottom)
+    // in the middle of the words' line, not on their baseline like a typed ellipsis
+    expect(Math.abs(said.middle - (said.textTop + said.textBottom) / 2)).toBeLessThanOrEqual(3)
     const box = page.getByRole('textbox', { name: 'New chat' })
     expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
     await expect(page.getByTestId('page-box').getByLabel(/^For:/)).toBeVisible()
