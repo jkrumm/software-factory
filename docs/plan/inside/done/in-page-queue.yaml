@@ -3,6 +3,8 @@ name: "The queue is read once a minute"
 kind: bug
 repo: software-factory
 prio: 12
+issue: 13105
+outcome: done
 facts:
   why: |-
     `queue` is the one read of the Overview with no pace, so every change reads it at once. In 150 idle seconds it was 46 of 60 requests, 139 KB of JSON each. The Overview needs it only for the marks of queued changes on the belt.
