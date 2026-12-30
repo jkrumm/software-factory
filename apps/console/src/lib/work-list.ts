@@ -190,9 +190,11 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
   // what he put first stands first at once, before the factory's next look orders it
   const inLine = [...line.filter((entry) => entry.next), ...line.filter((entry) => !entry.next)]
   const agents = (work?.agents ?? []).toSorted((a, b) => (b.hereMinutes ?? -1) - (a.hereMinutes ?? -1))
-  return [
+  const asked = matters.map(matterItem)
+  // a change that asks him stands once, where it asks
+  const asking = new Set(asked.flatMap((row) => (row.number === null ? [] : [row.number])))
+  const open: WorkItem[] = [
     ...agents.filter((agent) => agent.stuck).map(agentItem),
-    ...matters.map(matterItem),
     ...agents.filter((agent) => !agent.stuck).map(agentItem),
     ...(work?.proving ?? []).map((change): WorkItem => ({
       ...base,
@@ -220,6 +222,13 @@ export function workItems({ work, queue, matters, closed }: WorkReads, clock: nu
       matter: null,
       after: null,
     })),
+  ]
+  const stuck = agents.filter((agent) => agent.stuck).length
+  const once = (rows: readonly WorkItem[]) => rows.filter((row) => row.number === null || !asking.has(row.number))
+  return [
+    ...once(open.slice(0, stuck)),
+    ...asked,
+    ...once(open.slice(stuck)),
     ...closed.map((row): WorkItem => ({
       ...base,
       id: row.id,

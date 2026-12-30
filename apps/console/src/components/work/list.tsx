@@ -1,4 +1,4 @@
-import { Link, linkOptions } from '@tanstack/react-router'
+import { Link, linkOptions, useNavigate } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
 import { RowList, type RowListItem, type RowListGroup } from 'basalt-ui/cards'
 import { Lines } from 'basalt-ui/charts'
@@ -54,16 +54,22 @@ const LIST = STATIONS.filter((station) => station !== 'cannot')
 /** The head a row stands under. */
 const placeOf = (item: WorkItem): Station => (item.stuck ? 'stuck' : item.station)
 
-type MatterLink = (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
+interface Matters {
+  link: (id: string) => ReturnType<typeof pageLink> | ReturnType<typeof drawerLink>
+  open: (id: string) => void
+}
 
 /** A matter opens over the page; a phone has no room for that and goes to its own page. */
 function useRowOf(): (item: WorkItem, side: boolean) => RowListItem {
   const phone = usePhone()
-  return (item, side) => rowOf(item, side, (id) => (phone ? pageLink(id) : drawerLink(id)))
+  const navigate = useNavigate()
+  const link = (id: string) => (phone ? pageLink(id) : drawerLink(id))
+  const matters: Matters = { link, open: (id) => void navigate(link(id) as never) }
+  return (item, side) => rowOf(item, side, matters)
 }
 
 /** `side`: a row of the narrow column, which holds no sentence and no seat. */
-function rowOf(item: WorkItem, side: boolean, matterLink: MatterLink): RowListItem {
+function rowOf(item: WorkItem, side: boolean, matters: Matters): RowListItem {
   const { number, matter, here, usual } = item
   const stuck = item.stuck === true
   const station = placeOf(item)

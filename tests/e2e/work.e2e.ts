@@ -119,6 +119,32 @@ for (const [where, part, canStart] of [
   })
 }
 
+test('a change that asks him stands once: a press opens its matter, a right click gives the change its acts', async ({
+  page,
+  apiUrl,
+}) => {
+  const { issues } = await api<{ issues: { id: number; state: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+  const real = issues.find((issue) => issue.state === 'queued')
+  if (!real) throw new Error('the seed has no queued change')
+  await page.route('**/v1/yours', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as { matters: { about: string[] }[] }
+    const [first] = body.matters
+    if (first) first.about = [`issue_${real.id}`]
+    await route.fulfill({ response, json: body })
+  })
+  await open(page, '/work', queueFixture())
+  const rows = row(page.locator('main')).filter({ has: page.locator(`a[href$="/issues/${real.id}"]`) })
+  await expect(rows).toHaveCount(1)
+  const title = rows.locator('[data-slot="row-list-target"]')
+  await title.click({ button: 'right' })
+  await expect(item(page, 'Drop it').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await title.click()
+  await expect(page).toHaveURL(/[?&]yours=/)
+  await expect(page.locator('[data-slot="peek"]')).toBeVisible()
+})
+
 test('Build it next moves the row at once, and Undo takes it back', async ({ page, apiUrl }) => {
   const { issues } = await api<{ issues: { id: number; state: string }[] }>(apiUrl, '/v1/issues?state=all&limit=500')
   const real = issues.find((issue) => issue.state === 'queued')
