@@ -396,7 +396,7 @@ test('the needs popover: what is his, the intake as a count, then what he set hi
   expect(m.details.needs.link).toBe(`${base}/yours?item=e`)
   expect(m.details.needs.rows).toEqual([
     { text: 'errand · dotfiles', right: '30h', link: `${base}/yours?item=e` },
-    { text: 'intake', right: '1', tone: 'dim', link: `${base}/needs-you` },
+    { text: 'intake', right: '1', tone: 'dim', link: `${base}/yours` },
     { text: 'set by you · argo', note: 'drain', right: '2h', tone: 'dim', link: `${base}/yours` },
     { text: 'set by you · iris', note: 'paused', right: '2h', tone: 'dim', link: `${base}/issues/7` },
   ])

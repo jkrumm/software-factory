@@ -469,13 +469,14 @@ export const readModelRoutes = (
   }, polled)
   const yoursRun = sharedRun(async (_key: string) => {
     if (!deps) return null
+    const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
     const needs = await readNeeds(deps.sql, now(), {
       longWaitMs: deps.longWaitMs,
       seatTable: deps.seatTable,
       epoch: deps.epoch,
-      productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+      productsFile,
     })
-    return YoursModel.parse(await readYours(deps.sql, needs, deps.blobs))
+    return YoursModel.parse(await readYours(deps.sql, needs, deps.blobs, productsFile))
   }, polled)
   const settledRun = sharedRun(async (key: string) => {
     if (!deps) return null
@@ -762,7 +763,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.yours',
           summary:
-            'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; the quarantined signals that wait stand beside the list as rows, outside its count',
+            'what is his as matters (open Errands about one thing are one; chat questions and quarantined signals among them), grouped by where he does it, with minutes, what ends first and the one sentence that counts them',
         },
       },
     )

@@ -181,15 +181,3 @@ export function artifactPreview(format: ArtifactFormat, content: string): string
   const text = format === 'html' ? htmlTldr(content) : markdownTldr(content)
   return text ? cutAtWord(text) : null
 }
-
-/** A quarantined signal's text without markdown fences, inline code ticks, heading, quote and list markers or emphasis. */
-export function plainExcerpt(text: string): string {
-  return text
-    .replace(/^[ \t]*(```|~~~).*$/gm, '')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^[ \t]*(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/`+/g, '')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}

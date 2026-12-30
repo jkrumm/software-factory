@@ -43,7 +43,7 @@ describe('stale reads', () => {
     expect(staleReads([{ ...read, updatedAt: NOW, refreshing: false }], NOW)).toEqual([])
   })
 
-  test('the open cards Needs you reads are named as that screen, whichever of its two reads is older', () => {
+  test('the open cards Yours reads are named as that screen, whichever of its two reads is older', () => {
     const named = (needsAge: number, cardsAge: number) =>
       staleReads(
         [
@@ -52,11 +52,11 @@ describe('stale reads', () => {
         ],
         NOW,
       )
-    expect(named(120_000, 121_000)).toEqual([{ label: 'Needs you', ageMs: 121_000 }])
-    expect(named(121_000, 120_000)).toEqual([{ label: 'Needs you', ageMs: 121_000 }])
+    expect(named(120_000, 121_000)).toEqual([{ label: 'Yours', ageMs: 121_000 }])
+    expect(named(121_000, 120_000)).toEqual([{ label: 'Yours', ageMs: 121_000 }])
   })
 
-  test('the kept marks Needs you reads are named as that screen, a project marks tab as Marks', () => {
+  test('the kept marks Yours reads are named as that screen, a project marks tab as Marks', () => {
     const read = (key: readonly unknown[], ageMs: number) => ({
       key,
       updatedAt: NOW - ageMs,
@@ -64,10 +64,10 @@ describe('stale reads', () => {
       refreshing: false,
     })
     expect(staleReads([read(['needs'], 120_000), read(['marks', '', 'deferred'], 121_000)], NOW)).toEqual([
-      { label: 'Needs you', ageMs: 121_000 },
+      { label: 'Yours', ageMs: 121_000 },
     ])
     expect(staleReads([read(['marks', '', 'deferred'], 120_000), read(['needs'], 121_000)], NOW)).toEqual([
-      { label: 'Needs you', ageMs: 121_000 },
+      { label: 'Yours', ageMs: 121_000 },
     ])
     expect(staleReads([read(['marks', 'software-factory', 'all'], 120_000)], NOW)).toEqual([
       { label: 'Marks', ageMs: 120_000 },

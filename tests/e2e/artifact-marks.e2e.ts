@@ -196,7 +196,7 @@ test('HTML: a new comment marks its passage at once, after the read-back and aft
 }) => {
   const id = await file(apiUrl, 'Queue notes, HTML', HTML.replace('</main>', `<p>${unique()}</p></main>`), 'html')
   // the frame is a navigation of its own: once the service worker controls the page, it must not answer it with the app shell
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await page.evaluate('navigator.serviceWorker.ready.then(() => true)')
   await page.reload()
   await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)

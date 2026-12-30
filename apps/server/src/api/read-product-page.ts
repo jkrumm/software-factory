@@ -96,7 +96,7 @@ function boardReader(deps: ReadModelDeps, threads: Threads | undefined) {
       readLibrary(sql, { now, shelf, productsFile: file }),
     ])
     const [yours, live, way, listed] = await Promise.all([
-      readYours(sql, needs, deps.blobs),
+      readYours(sql, needs, deps.blobs, file),
       readProductsLive(sql, file),
       readWay(sql, { now, window: '7d', productsFile }),
       chats(),

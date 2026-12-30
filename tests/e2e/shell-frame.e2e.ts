@@ -1,8 +1,7 @@
 import type { Page } from '@playwright/test'
-import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { yoursCount } from './seed.ts'
-import { badge, expectLive, nav, pickFilter } from './shell-support.ts'
+import { badge, expectLive, nav } from './shell-support.ts'
 
 /**
  * The frame at the four sizes the Console is judged at: the rail or the section bar with its places, the header's needs
@@ -64,7 +63,7 @@ for (const size of SIZES) {
     test(
       phone ? 'the section bar holds five places and no More' : 'the rail lists the six places',
       async ({ page }) => {
-        await page.goto('/needs-you')
+        await page.goto('/yours')
         await expect(nav(page)).toBeVisible()
         if (phone) {
           const bar = await nav(page).boundingBox()
@@ -131,33 +130,4 @@ test('the addresses of before keep opening what they opened', async ({ page }) =
   await expect(page).toHaveURL(/\/work\?/)
   expect(new URL(page.url()).searchParams.get('project')).toBe('argo')
   await expect(page.locator('main [data-activatable][tabindex]').first()).toContainText('argo')
-})
-
-/** One open Decision as a row, on any Issue the world has. */
-async function plantDecision(): Promise<void> {
-  const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
-  await sql`INSERT INTO factory.decisions
-    (id, key, issue_id, repo, attempt, question, recommendation, checked, options, no_answer, asked_at)
-    SELECT 'decision_frame', 'e2e-frame', id, 'argo', 1, 'Which date format should argo use?', 'ISO', 'Read the export.',
-      '[{"label":"ISO","reversible":true,"cost":"none"},{"label":"local","reversible":true,"cost":"none"}]'::jsonb,
-      '{"consequence":"The lead takes ISO.","default":"ISO","waitMinutes":600}'::jsonb, now()
-    FROM factory.issues WHERE title = 'Pick a database' LIMIT 1 ON CONFLICT DO NOTHING`
-  await sql`INSERT INTO factory.decision_steps (decision_id, step, outcome, at) VALUES ('decision_frame', 'owner', 'open', now())
-    ON CONFLICT DO NOTHING`
-  await sql.end()
-}
-
-test('Needs you: the page bar narrows to one kind, and a kind with nothing waiting links back', async ({ page }) => {
-  // a spec that ran before in this shard may have answered or put off every Decision of the seed
-  await plantDecision()
-  // a row written here goes round the API, so a kept answer from before it would still be served: name the change, as
-  // a page that heard of it on the stream does
-  const read = await page.request.get('/v1/needs', { headers: { 'x-factory-since': String(Date.now()) } })
-  expect(await read.text()).toContain('decision_frame')
-  await page.goto('/needs-you')
-  await pickFilter(page, 'Kind', /^Decisions/)
-  await expect(page).toHaveURL(/kind=decision/)
-  const group = (name: string) => page.getByRole('main').getByRole('region', { name, exact: true })
-  await expect(group('Decisions')).toHaveCount(1)
-  for (const name of ['Reviews', 'Errands', 'Quarantined signals']) await expect(group(name)).toHaveCount(0)
 })

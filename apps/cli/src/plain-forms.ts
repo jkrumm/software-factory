@@ -1287,7 +1287,7 @@ export function yoursPlain(data: unknown): string {
   const yours = data as YoursModel
   const { head, matters } = yours
   const groups = YOURS_GROUPS.map((group) => `${group} ${matters.filter((m) => m.group === group).length}`)
-  const lines = [head.sentence, `groups\t${groups.join(', ')}\tquarantined ${yours.quarantined.length}`]
+  const lines = [head.sentence, `groups\t${groups.join(', ')}`]
   if (yours.blindSince) lines.push(`blind\tno check since ${whenWords(yours.blindSince)}`)
   if (head.next) lines.push(`next\t${head.next.id}\t${whenWords(head.next.endsAt)}\t${cut(head.next.act, 90)}`)
   for (const matter of matters) {
@@ -1313,8 +1313,6 @@ export function yoursPlain(data: unknown): string {
       ].join('\t'),
     )
   }
-  for (const signal of yours.quarantined)
-    lines.push(['quarantined', signal.id, signal.source, cut(signal.title, 90)].join('\t'))
   lines.push('more:\tplace, why, steps, checks and holds of each matter: --format json')
   return lines.join('\n')
 }

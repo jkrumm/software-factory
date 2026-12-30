@@ -29,7 +29,7 @@ const needs = async () => {
 
 const idOf = (out: { json: Record<string, unknown> | null }) => (out.json as { artifact: { id: string } }).artifact.id
 
-test('a Report with the flag is on Needs you with its default time until he opens it; one without is not', async () => {
+test('a Report with the flag is on Yours with its default time until he opens it; one without is not', async () => {
   const quiet = await file('For information')
   expect(quiet.json?.next).toBeUndefined()
   expect((await needs()).counts).toMatchObject({ comment: 0, yours: 0 })

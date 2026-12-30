@@ -337,7 +337,7 @@ test('the strip leads with the first Decision that is with him, and nothing wait
     kind: 'decision',
     id: 'a2',
     what: 'Warn or fail?',
-    action: 'Answer on Needs you',
+    action: 'Answer on Yours',
     since: '2026-11-08T10:00:00.000Z',
   })
   expect(waits({ asks, atOwner, state: 'closed' })).toBeNull()

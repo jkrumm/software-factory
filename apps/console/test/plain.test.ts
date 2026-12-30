@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { aboutLine, artifactPreview, plainExcerpt, plainLine, signalParts, sourceLabel } from '../src/lib/plain.ts'
+import { aboutLine, artifactPreview, plainLine, signalParts, sourceLabel } from '../src/lib/plain.ts'
 
 describe('signalParts', () => {
   test('splits ISO times out and drops env names, issue ids and the machine command', () => {
@@ -84,15 +84,6 @@ describe('artifactPreview', () => {
     const long = artifactPreview('markdown', `# T\n\n${'word '.repeat(200)}`)
     expect(long?.endsWith('…')).toBe(true)
     expect(long?.length).toBeLessThanOrEqual(401)
-  })
-})
-
-describe('plainExcerpt', () => {
-  test('removes fences and markdown syntax but keeps the content', () => {
-    const text =
-      '## Error\n\nIt said:\n\n```ts\nthrow new Error("x")\n```\n\n\n\n- see **this** and [the docs](http://x) `now`'
-    expect(plainExcerpt(text)).toBe('Error\n\nIt said:\n\nthrow new Error("x")\n\nsee this and the docs now')
-    expect(plainExcerpt(text)).not.toContain('```')
   })
 })
 

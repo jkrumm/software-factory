@@ -55,7 +55,6 @@ test('nothing open', async () => {
     unknown: 0,
     next: null,
     sentence: 'Nothing is yours',
-    here: { count: 0, sentence: 'Nothing more here' },
   })
   expect(yours.matters).toEqual([])
   expect(yours.blindSince).toBeNull()
@@ -104,7 +103,7 @@ test('a joined matter is where its command has to be run', async () => {
   expect((await read()).matters).toMatchObject([{ group: 'macbook', place: 'On the MacBook' }])
 })
 
-test('a step in a web portal names it, and a phone counts what waits at the MacBook', async () => {
+test('a step in a web portal names it, and the count is one on every screen', async () => {
   await errand('errand_1', 'Create a token', { need: 'hands' })
   await errand('errand_2', 'Restart it', { need: 'hands', command: 'make printer' })
   await sql`UPDATE factory.errands SET host = 'portal', card = '{"steps":["On GitHub create a token"],"from":{}}'::jsonb WHERE id = 'errand_1'`
@@ -112,7 +111,7 @@ test('a step in a web portal names it, and a phone counts what waits at the MacB
 
   const yours = await read()
   expect(yours.matters.find((m) => m.id === 'errand_1')?.place).toBe('In GitHub')
-  expect(yours.head.here.sentence).toBe('One thing, one without a time, and one more at the MacBook')
+  expect(yours.head.count).toBe(2)
 })
 
 test('no minutes is counted as unknown, and an end in 20 minutes comes first', async () => {
@@ -131,7 +130,7 @@ test('no minutes is counted as unknown, and an end in 20 minutes comes first', a
     sentence: 'Two things, about 3 minutes, one without a time',
     next: { id: 'errand_2', endsAt: at(20).toISOString() },
   })
-  expect(yoursPlain(yours)).toContain('groups\there 2, macbook 0, hands 0\tquarantined 0')
+  expect(yoursPlain(yours)).toContain('groups\there 2, macbook 0, hands 0')
 })
 
 test('a desk pass of an hour ago leaves a matter with a check unchecked since then', async () => {
@@ -243,15 +242,36 @@ test('a matter he put off leaves the count and stands in `later` with its time',
   await sql`DELETE FROM factory.matters_later`
 })
 
-test('quarantined signals are rows with title, source and id, outside the count of his list', async () => {
+test('a held signal is a matter of his list and counts', async () => {
   await sql`INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, fingerprint, title, text, received_at, state)
     VALUES ('signal_1', 'github', 'request', 'github', 'outside', 'app', 'f1', 'Public report', 'words', ${at(-5)}, 'held')`
   try {
     const yours = await read()
-    expect(yours.quarantined).toEqual([{ id: 'signal_1', title: 'Public report', source: 'GitHub' }])
-    expect(yours.head.count).toBe(0)
-    expect(yoursPlain(yours)).toContain('quarantined\tsignal_1\tGitHub\tPublic report')
+    expect(yours.matters).toMatchObject([
+      { id: 'signal_1', ids: ['signal_1'], kind: 'held_signal', text: 'Public report', minutes: 1 },
+    ])
+    expect(yours.head.count).toBe(1)
   } finally {
     await sql`DELETE FROM factory.intake_signals`
+  }
+})
+
+test('a question a chat asks is a matter until he answers it', async () => {
+  const [made] = (await sql`INSERT INTO factory.threads (made_id, title, made_at) VALUES ('a', 'The queue', ${at(-60)})
+    RETURNING thread`) as { thread: number }[]
+  const thread = made?.thread ?? 0
+  try {
+    const [asked] = (await sql`INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      VALUES ('m1', ${thread}, 'thread', 'question', '## Which one?', ${at(-10)}) RETURNING n`) as { n: string }[]
+    const yours = await read()
+    expect(yours.matters).toMatchObject([
+      { id: `chat_${thread}_${asked?.n}`, kind: 'chat', thread, act: 'Which one?', text: 'The queue' },
+    ])
+    await sql`INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      VALUES ('m2', ${thread}, 'owner', 'message', 'The first.', ${at(-1)})`
+    expect((await read()).head.count).toBe(0)
+  } finally {
+    await sql`DELETE FROM factory.thread_messages`
+    await sql`DELETE FROM factory.threads`
   }
 })

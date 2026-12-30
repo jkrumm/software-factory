@@ -274,9 +274,9 @@ const HOST_CLASSES: readonly HostClass[] = [
   {
     name: 'a verdict pointer for a Report',
     names:
-      /\bverdict\b.*\bpointer\b|\bpointer\b.*\bverdict\b|\bneeds you\b.*\b(?:not|n't|never)\b.*\b(?:show|appear|list)|\b(?:does not|doesn't|did not|didn't)\s+(?:show|appear)\b.*\bneeds you\b/,
+      /\bverdict\b.*\bpointer\b|\bpointer\b.*\bverdict\b|\b(?:needs you|yours)\b.*\b(?:not|n't|never)\b.*\b(?:show|appear|list)|\b(?:does not|doesn't|did not|didn't)\s+(?:show|appear)\b.*\b(?:needs you|yours)\b/,
     route:
-      'a Report shows in Needs you when it was filed with `--comments-within <hours>` (`artifact submit` and `artifact new`): file it so, and ship. One that was and does not show is a defect of the factory, not a person\'s hands: `factory signal file --from agent:<your repo> --repo software-factory --title "..." --text "the Report id, what Needs you shows"`',
+      'a Report shows in Yours when it was filed with `--comments-within <hours>` (`artifact submit` and `artifact new`): file it so, and ship. One that was and does not show is a defect of the factory, not a person\'s hands: `factory signal file --from agent:<your repo> --repo software-factory --title "..." --text "the Report id, what Yours shows"`',
   },
   VAULT_SECRET,
 ]

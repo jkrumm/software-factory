@@ -1648,7 +1648,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/artifacts',
     summary:
-      'a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one; --comments-within <hours> puts it on Needs you until he opens it)',
+      'a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one; --comments-within <hours> puts it on Yours until he opens it)',
     pathParams: [],
     queryParams: [],
     body: true,
@@ -3227,7 +3227,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'POST',
     path: '/v1/issues/{id}/artifacts',
     summary:
-      "the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits; --comments-within <hours> puts it on Needs you until he opens it); a Report no Issue owns is `artifact new`",
+      "the lead (or the owner, for his own Issue) hands over a Concept (the Issue waits for the verdict), a Spec (the lead's plan: it does not wait, and `next` says so; only an owner gate's, or a Replan that changes a gate's plan row, waits for the owner's verdict) or a Report (it never waits; --comments-within <hours> puts it on Yours until he opens it); a Report no Issue owns is `artifact new`",
     pathParams: ['id'],
     queryParams: [],
     body: true,
@@ -6288,7 +6288,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/yours',
     summary:
-      'what is his as matters (open Errands about one thing are one), grouped by where he does it, with minutes, what ends first and the one sentence that counts them; the quarantined signals that wait stand beside the list as rows, outside its count',
+      'what is his as matters (open Errands about one thing are one; chat questions and quarantined signals among them), grouped by where he does it, with minutes, what ends first and the one sentence that counts them',
     pathParams: [],
     queryParams: [],
     body: false,

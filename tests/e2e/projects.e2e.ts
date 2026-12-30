@@ -316,7 +316,7 @@ test('a project the factory never read says so', async ({ page }) => {
 })
 
 test('the palette opens the project page too', async ({ page }) => {
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await settle(page)
   await page.keyboard.press('ControlOrMeta+K')
   const dialog = page.getByRole('dialog')

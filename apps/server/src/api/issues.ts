@@ -430,7 +430,7 @@ export const issueRoutes = (wired: IssueApi | undefined) => {
         detail: {
           operationId: 'artifact.new',
           summary:
-            'a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one; --comments-within <hours> puts it on Needs you until he opens it)',
+            'a Report no Issue owns, shown to the owner for comments and linked to the Issues it concerns (it never waits and pages no one; --comments-within <hours> puts it on Yours until he opens it)',
         },
       },
     )

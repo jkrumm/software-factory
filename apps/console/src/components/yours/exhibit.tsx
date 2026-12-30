@@ -6,7 +6,7 @@ import { cn } from 'basalt-ui/core/cn'
 import { CardGrid } from 'basalt-ui/page'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from 'basalt-ui/ui/table'
-import { Labelled } from './headings'
+import { Labelled } from './labelled'
 
 /**
  * A Mermaid figure drawn by Pele, the renderer `apps/console/scripts/diagram.ts` uses for an artifact; its variables follow the

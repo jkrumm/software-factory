@@ -8,9 +8,9 @@ import { normalizeCommand } from './match.ts'
  *
  * - `secret`: the work account's 1Password, a biometric, the mini's sudo password. Only he has it, only on his MacBook: a MacBook dialog.
  * - `hands`: a device, hardware, a portal, a visual check. A MacBook dialog when it carries a command, else Needs you.
- * - `approval`: only his yes, and the command runs on the mini. Needs you shows the command and an Approve button; the
+ * - `approval`: only his yes, and the command runs on the mini. Yours shows the command and an Approve button; the
  *   server runs it (`runApproved`). Never a MacBook dialog. A line that `splitsMiniLine` is never one.
- * - `place`: must run on the MacBook, no secret. Needs you shows the command to copy; the desk pass does not push it as a
+ * - `place`: must run on the MacBook, no secret. Yours shows the command to copy; the desk pass does not push it as a
  *   dialog (his button "Push what waits to my MacBook" still does).
  */
 export { type Need, NEEDS }
@@ -170,7 +170,7 @@ export function miniShellLine(command: string): string {
 /**
  * The one `place` command the factory runs itself: the MacBook's dotfiles brought level with the public repo, optionally
  * followed by `make herdr-app-setup` (the MacBook's own sync verb runs the make targets its pulled range touched, so the
- * line says the same thing). Anything else, a flag or another word included, stays on Needs you.
+ * line says the same thing). Anything else, a flag or another word included, stays on Yours.
  */
 const SYNC_COMMAND =
   /^git -C (?:~|\$HOME)\/SourceRoot\/dotfiles pull --ff-only(?:\s*(?:&&|;)\s*make (?:-C (?:~|\$HOME)\/SourceRoot\/dotfiles )?herdr-app-setup)?$/

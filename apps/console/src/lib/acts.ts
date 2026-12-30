@@ -87,6 +87,9 @@ export type ActId =
   | 'copy-link'
   | 'open-tab'
   | 'copy-command'
+  | 'later-tomorrow'
+  | 'later-monday'
+  | 'later-macbook'
 
 export interface Act {
   id: ActId
@@ -560,4 +563,41 @@ function pinAct(key: string, pinned: boolean): Act {
       failed: pinned ? 'Not unpinned' : 'Not pinned',
     },
   }
+}
+
+export interface MatterFacts {
+  /** the matter's id, as `?item=` holds it */
+  id: string
+  title: string
+  /** what puts it off, by its label; empty where it cannot be: a held signal and a chat's question */
+  later: readonly {
+    id: 'later-tomorrow' | 'later-monday' | 'later-macbook'
+    label: string
+    body: Record<string, unknown>
+  }[]
+  installed: boolean
+}
+
+export function matterActs(matter: MatterFacts): Act[] {
+  const route = '/v1/matters/:id/later'
+  const params = { id: matter.id }
+  return [
+    ...matter.later.map(({ id, label, body }): Act => ({
+      id,
+      label,
+      does: {
+        kind: 'write',
+        write: { method: 'POST', route, params, body },
+        undo: { method: 'POST', route, params, body: { now: true } },
+        done: 'Stored: it comes back',
+        failed: 'Not put off',
+      },
+    })),
+    ...theEnd({
+      path: `/yours?item=${encodeURIComponent(matter.id)}`,
+      command: 'factory read yours',
+      ask: { label: matter.title, value: matter.title, read: 'read yours', args: [] },
+      installed: matter.installed,
+    }),
+  ]
 }

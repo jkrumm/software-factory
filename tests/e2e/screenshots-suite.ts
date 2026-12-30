@@ -9,7 +9,6 @@ import { api } from './seed.ts'
 const OUT = join(import.meta.dir, 'out', 'screenshots')
 
 const SCREENS = [
-  { name: 'needs-you', path: '/needs-you' },
   { name: 'yours', path: '/yours' },
   { name: 'overview', path: '/' },
   { name: 'at-work', path: '/work/at-work' },
@@ -152,18 +151,17 @@ export function screenshotSuite(variantName: VariantName) {
           await page.setViewportSize({ width, height })
         }
       }
-      // Needs you with one item open (the deep link of a page)
+      // Yours with one matter open (the deep link of a page)
       const { items } = await api<{ items: { id: string; kind: string }[] }>(apiUrl, '/v1/needs')
       // a Decision while one waits: a world whose files answered theirs has none left, and any item opens the same way
       const opened = items.find((item) => item.kind === 'decision') ?? items[0]
       if (!opened) throw new Error('nothing waits on the owner')
       page = await freshPage(context, page)
-      await page.goto(`/needs-you?item=${opened.id}`)
-      await expect(page.getByTestId('need-detail')).toBeVisible()
+      await page.goto(`/yours?item=${opened.id}`)
+      await expect(page.getByTestId('matter')).toBeVisible()
       await networkQuiet(page)
-      await shot('needs-you-open')
-      if (variant.viewport.width < 840)
-        await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+      await shot('yours-open')
+      await page.getByRole('button', { name: 'Close panel' }).click()
       await page.keyboard.press('ControlOrMeta+K')
       await expect(page.getByRole('dialog')).toBeVisible()
       await shot('palette')
@@ -247,7 +245,7 @@ export function screenshotSuite(variantName: VariantName) {
       }
     })
 
-    test('the peek: an Issue over the Overview and the Chain, an artifact over Needs you, the panel on each tab', async ({
+    test('the peek: an Issue over the Overview and the Chain, an artifact over Yours, the panel on each tab', async ({
       page,
     }) => {
       const shotFull = (name: string) =>
@@ -272,7 +270,7 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-overview-issue-activity')
       await open(`/work?as=chain&peek=issues/${middle}&peekTab=checkpoints`)
       await shotFull('peek-chain-issue')
-      await open(`/needs-you?peek=artifacts/${shotSpec}`)
+      await open(`/yours?peek=artifacts/${shotSpec}`)
       await shotFull('peek-needs-artifact')
     })
 
@@ -303,7 +301,7 @@ export function screenshotSuite(variantName: VariantName) {
       await page.unrouteAll({ behavior: 'ignoreErrors' })
 
       // the filters: two pills in the bar from the regular container up, one button below it
-      await page.goto('/needs-you')
+      await page.goto('/results')
       await networkQuiet(page)
       const folded = page.getByRole('button', { name: /^Filters?\b/ })
       const pill = page.locator('[data-slot="page-bar-controls"] button').first()

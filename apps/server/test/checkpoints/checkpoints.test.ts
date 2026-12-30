@@ -2976,7 +2976,7 @@ describe('errands', () => {
       ['Mint a door token and set the door route for kuma', 'factory door token new'],
       ['Install exiftool and magick on the mini', 'Makefile target'],
       ['Create the field X on item Y', 'secrets-run put'],
-      ['Point the owner at the verdict: the Report does not show in Needs you', '--repo software-factory'],
+      ['Point the owner at the verdict: the Report does not show in Yours', '--repo software-factory'],
     ] as const) {
       const refused = errorOf(
         await raiseErrand(deps, {
@@ -3252,7 +3252,7 @@ describe('a Concept or Spec the owner has not answered for a day', () => {
     expect(after).toMatchObject({ state: 'working' })
   })
 
-  test('an owner gate in Needs you says that no default is taken', async () => {
+  test('an owner gate in Yours says that no default is taken', async () => {
     const issueId = await workingIssue('example', { checkpoint: 'gate' })
     value(await submitArtifact(deps, { issueId, attempt: 1, raw: { ...SPEC, kind: 'concept' } }))
     const needs = await readNeeds(db.sql, clock.now())

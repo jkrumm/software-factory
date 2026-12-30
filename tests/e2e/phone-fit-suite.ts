@@ -141,7 +141,6 @@ const PATHS = [
   '/results/fast?open=targets&days=30d',
   '/results/fast?open=changes',
   '/results/fast?open=wasted',
-  '/needs-you',
   '/yours',
   '/',
   '/results/fast?open=runway',
@@ -219,7 +218,7 @@ export function phoneFitSuite(name: keyof typeof VIEWPORTS) {
       expect(await overhang(page)).toEqual([])
     })
 
-    test('an open Needs you card of every kind stays inside the viewport, even with a word that cannot break', async ({
+    test('an open matter of every kind stays inside the viewport, even with a word that cannot break', async ({
       page,
       apiUrl,
     }) => {
@@ -231,18 +230,21 @@ export function phoneFitSuite(name: keyof typeof VIEWPORTS) {
         title: `Broken link ${word}`,
         text: `It said ${word} and nothing else.`,
       })
-      const { items } = await api<{ items: { id: string; title: string }[] }>(apiUrl, '/v1/needs')
+      const { matters: items } = await api<{ matters: { id: string; text?: string; act: string }[] }>(
+        apiUrl,
+        '/v1/yours',
+      )
       expect(items.length).toBeGreaterThan(0)
       for (const item of items) {
-        await page.goto(`/needs-you?item=${item.id}`)
-        await expect(page.getByTestId('need-detail')).toBeVisible()
+        await page.goto(`/yours?item=${item.id}`)
+        await expect(page.getByTestId('matter')).toBeVisible()
         await networkQuiet(page)
         expect(await overhang(page), item.id).toEqual([])
-        // on the phone the card is in a sheet, outside `main`
-        if (viewport.width === PHONE) expect(await overhang(page, '[role="dialog"]'), item.id).toEqual([])
+        // the panel stands outside `main`
+        expect(await overhang(page, '[data-slot="peek"]'), item.id).toEqual([])
       }
-      // leave the Needs-you counts as the other files expect them
-      const long = items.find((item) => item.title.startsWith('Broken link'))
+      // leave the counts of Yours as the other files expect them
+      const long = items.find((item) => item.text?.startsWith('Broken link'))
       if (long) await api(apiUrl, `/signals/${encodeURIComponent(long.id)}/dismiss`, { reason: 'Test signal' })
     })
   })

@@ -1,4 +1,4 @@
-import { CHANGE_WORDS, NEED_KINDS, SHIPPED_FILTERS } from '@software-factory/contract'
+import { CHANGE_WORDS, SHIPPED_FILTERS } from '@software-factory/contract'
 import { PAGE_WINDOWS, RESULT_WINDOWS } from './shipped.ts'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
@@ -41,7 +41,7 @@ export const talkControls = defineControls({
 const PAGE_WAY_WINDOWS = ['24h', '7d'] as const
 
 /** The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
- * linkable (`/needs-you?kind=review`). An empty string is "All". */
+ * linkable (`/?window=7d`). An empty string is "All". */
 /** The Overview's window, and the bucket of the clock that is kept open (its start, `2026-12-26T09:00Z`; empty: none). */
 export const overviewFilters = defineControls({
   id: 'overview',
@@ -116,18 +116,6 @@ export const overviewSearch = overviewFilters.extend(
     origin: z.unknown().optional(),
   }),
 )
-
-export const needsFilters = defineControls({
-  id: 'needs',
-  scope: 'page',
-  fields: {
-    kind: field.enum(['', ...NEED_KINDS], ''),
-    project: field.string(''),
-    item: field.string('', { history: 'push' }),
-    /** `desk`: Back at desk, the open Errands grouped by what the hands must do; empty: what is yours */
-    mode: field.enum(['', 'desk'], '', { history: 'push' }),
-  },
-})
 
 /** Yours has no filter: its one field is the open matter, the deep link `/yours?item=<id>`, one step of history. */
 export const yoursControls = defineControls({

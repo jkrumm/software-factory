@@ -300,7 +300,7 @@ test('Yours shows at most four matters, counts as the header does, and opens one
 }) => {
   const { matters, head } = await api<{
     matters: { id: string; act: string }[]
-    head: { count: number; sentence: string }
+    head: { count: number }
   }>(apiUrl, '/v1/yours')
   if (matters.length === 0) throw new Error('nothing is his in the seeded world')
   await page.goto('/')
@@ -312,13 +312,13 @@ test('Yours shows at most four matters, counts as the header does, and opens one
     await expect(page.getByTestId('overview-his').getByRole('link', { name: `${head.count - 4} more` })).toBeVisible()
   await expect(badge(page)).toHaveText(String(head.count))
   await list.getByRole('listitem').first().getByRole('link').click()
-  const drawer = page.getByRole('complementary', { name: 'Yours' })
-  await expect(drawer.getByTestId('matter')).toBeVisible()
+  const panel = page.locator('[data-slot="peek"]').filter({ has: page.locator('[data-yours-panel]') })
+  await expect(panel.getByTestId('matter')).toBeVisible()
   await expect(page).toHaveURL((url) => url.pathname === '/' && url.searchParams.has('yours'))
-  await drawer.getByRole('link', { name: 'Back to Yours' }).click()
-  await expect(drawer.getByTestId('yours-sentence')).toHaveText(head.sentence)
+  await panel.getByRole('button', { name: 'Close panel' }).click()
+  await expect(panel).toHaveCount(0)
   await page.getByTestId('overview-his').getByRole('link', { name: 'Do them now' }).click()
-  await expect(drawer.getByTestId('matter')).toBeVisible()
+  await expect(panel.getByTestId('matter')).toBeVisible()
 })
 
 for (const width of [390, 1800])

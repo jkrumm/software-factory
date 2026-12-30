@@ -347,7 +347,7 @@ export function readDecisionForm(raw: unknown): Result<DecisionForm, MissingFiel
   let chosen: string | null = null
   if ((decisionClass === 'people' || decisionClass === 'security') && (fallback !== null || waitMinutes !== null)) {
     problem(
-      'noAnswer.default (a Decision of class people or security takes no default: it waits for his answer and stands on Needs you and in the first line of the daily letter)',
+      'noAnswer.default (a Decision of class people or security takes no default: it waits for his answer and stands on Yours and in the first line of the daily letter)',
     )
   } else if (fallback !== null) {
     const option = find(fallback)

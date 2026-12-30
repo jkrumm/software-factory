@@ -15,6 +15,7 @@ interface Lead {
  * opens. An address whose successor needs a read (`/projects/<name>`) keeps its route file.
  */
 const MOVED: Readonly<Record<string, string>> = {
+  '/needs-you': '/yours',
   '/queue': '/work/queued',
   '/at-work': '/work/at-work',
   '/flow': '/work/flow',

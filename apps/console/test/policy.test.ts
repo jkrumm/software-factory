@@ -171,4 +171,9 @@ describe('a hook of a chat’s agent', () => {
     expect(threadsMoved(hook)).toBe(false)
     expect(threadsMoved(word)).toBe(true)
   })
+
+  test('Yours reads again for a word of a chat, whose open question is a matter', () => {
+    expect(affected(word)(['yours'])).toBe(true)
+    expect(affected(hook)(['yours'])).toBe(false)
+  })
 })

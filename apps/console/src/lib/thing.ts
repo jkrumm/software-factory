@@ -6,6 +6,7 @@ export type ThingRef =
   | { kind: 'document'; id: string }
   /** a plan by its id, or by the address of its page (`name/folder`) */
   | { kind: 'plan'; plan: string }
+  | { kind: 'matter'; id: string }
 
 // a change here is an Issue; `/results/changes/` holds the machine's own changes, which have no acts
 const CHANGE = /^\/issues\/(\d+)$/
@@ -14,6 +15,12 @@ const PRODUCT = /^\/products\/([^/]+)$/
 // `/artifacts/collections/` holds two segments, so it is none
 const DOCUMENT = /^\/artifacts\/([^/]+)$/
 const PLAN = /^\/products\/([^/]+)\/plans\/([^/]+)$/
+
+/** The matter a link opens: `?item=` on Yours, `?yours=` over another page. */
+function matterOf(url: URL): ThingRef | null {
+  const id = url.searchParams.get(url.pathname === '/yours' ? 'item' : 'yours')
+  return id ? { kind: 'matter', id } : null
+}
 
 /** The change, chat, product or document whose own page this path is; a part of its page, a list or another kind is none. */
 export function thingAt(pathname: string): ThingRef | null {
@@ -36,5 +43,5 @@ export function thingOfElement(target: EventTarget | null): ThingRef | null {
   if (!(target instanceof Element)) return null
   const link = target.closest('a[href]')
   if (!(link instanceof HTMLAnchorElement) || link.origin !== window.location.origin) return null
-  return thingAt(link.pathname)
+  return matterOf(new URL(link.href)) ?? thingAt(link.pathname)
 }

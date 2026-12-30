@@ -5,7 +5,7 @@ The page plan of the Console's Reading place (basalt-design's order). Reasoned d
 ## Question
 
 The owner, opening it at the desk or on the phone: **what is there to read, and what changed since I looked?** He leaves with a
-document open, or with every bold row read. Nothing here waits for an answer: that is Needs you.
+document open, or with every bold row read. Nothing here waits for an answer: that is Yours.
 
 The hero is the table of For you: unread rows are bold with a dot, and the count beside the filter's word is the length of the list.
 
@@ -76,7 +76,7 @@ screen note). For you empty: "Nothing is addressed to you. A Report a lead hands
 
 - For you holds what is addressed to the owner (`forOwner` of the contract): a Report no Issue owns that asks for comments or has one of his, or a
   collection with one among its pages. Agent output holds the rest, a lead's evidence included. A Spec or Concept that waits for his verdict is in
-  Needs you.
+  Yours.
 - A row is unread while the server says something changed since the owner looked (a new item, a revision, a reply): the dot,
   the bold title. Older items he never opened are unread too: the table shows what he has not read, whatever its age.
 - "Show all" brings back the Specs and Decisions of closed Issues and the older copy of a title; lead evidence is in Agent

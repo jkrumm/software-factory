@@ -13,7 +13,7 @@ test('a full load that loses a script loads once more by itself', async ({ page 
     if (request.resourceType() === 'document') documents++
   })
   await page.route(CHUNK, (route) => (documents < 2 ? route.abort('aborted') : route.fallback()))
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await expect(page.locator('nav').first()).toBeVisible()
   expect(documents).toBe(2)
 })
@@ -25,7 +25,7 @@ test('a script lost again is said on the page, and its button loads the Console'
   page.on('request', (request) => {
     if (request.resourceType() === 'document') documents++
   })
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await expect(page.getByRole('alert')).toContainText('did not load completely')
   // the first load and the one the page made by itself: it does not go on reloading
   expect(documents).toBe(2)

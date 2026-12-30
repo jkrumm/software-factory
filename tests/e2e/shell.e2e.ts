@@ -24,7 +24,7 @@ test('the root is the Overview, the badge is the API count and no id leaks onto 
 })
 
 test('the six places open from the rail, and from G then O, Y, C, R, H and L', async ({ page }) => {
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   for (const { label, path } of PLACES) {
     await nav(page)
       .getByRole('link', { name: new RegExp(`^${label}`) })
@@ -61,7 +61,7 @@ test.describe('with nothing waiting on the owner', () => {
 test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape and gives focus back', async ({
   page,
 }) => {
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   const trigger = page.getByRole('button', { name: 'Find', exact: true })
   await trigger.focus()
   const dialog = page.getByRole('dialog')
@@ -98,7 +98,7 @@ test('a new thing that waits on the owner moves the badge without a reload, and 
   page,
   apiUrl,
 }) => {
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   const before = await yoursCount(apiUrl)
   await expect(badge(page)).toHaveText(String(before))
   await expectLive(page)
@@ -116,7 +116,7 @@ test.describe('without the event stream', () => {
 
   test('the chip says Polling and the count still follows within the polling interval', async ({ page, apiUrl }) => {
     await page.route('**/v1/stream*', (route) => route.abort())
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     const before = await yoursCount(apiUrl)
     await expect(chip(page)).toHaveText(/Polling/)
     await expect(badge(page)).toHaveText(String(before))
@@ -131,7 +131,7 @@ test('offline after one load: the shell comes from the service worker and the he
   page,
   context,
 }) => {
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await expectLive(page)
   await page.evaluate('navigator.serviceWorker.ready.then(() => true)')
   // the snapshot is written to storage a moment after the data arrives

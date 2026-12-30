@@ -31,7 +31,7 @@ const workerOf = (page: Page): Promise<string> =>
 
 async function openUnderClock(page: Page, url: string): Promise<string> {
   await page.clock.install()
-  await page.goto(`${url}/needs-you`)
+  await page.goto(`${url}/yours`)
   await expect(nav(page)).toBeVisible()
   await page.waitForFunction('navigator.serviceWorker.controller !== null')
   const id = await buildOf(page)
@@ -156,20 +156,20 @@ test.describe('old data', () => {
     // the screen's own read lands first and every other one after it, so it is the oldest whatever else the shell reads.
     // One handler for all of them: the shell's reads wait until the clock has moved, then land fresh, and the screen's
     // read is the one that fails, so it alone is stale. No second route is installed over a held one.
-    const first = page.waitForResponse('**/v1/needs')
+    const first = page.waitForResponse('**/v1/yours')
     let failScreen = false
     let release!: () => void
     const released = new Promise<void>((resolve) => (release = resolve))
     const held: Promise<void>[] = []
     await page.route('**/v1/**', (route) => {
-      if (new URL(route.request().url()).pathname === '/v1/needs') return failScreen ? route.abort() : route.fallback()
+      if (new URL(route.request().url()).pathname === '/v1/yours') return failScreen ? route.abort() : route.fallback()
       const continued = first.then(() => released).then(() => route.fallback())
       held.push(continued)
       return continued
     })
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await expect(nav(page)).toBeVisible()
-    await expect(page.locator('article').first()).toBeVisible()
+    await expect(page.getByTestId('yours-list').getByRole('link').first()).toBeVisible()
     // the stream is held with the shell's reads, so the screen polls
     await expect(chip(page)).toHaveText(/^(Live|Polling) \d/)
     failScreen = true
@@ -178,7 +178,7 @@ test.describe('old data', () => {
     await Promise.all(held)
     await expect(chip(page)).toHaveText(/^Old, \d+ min$/)
     await page.getByTestId('live-status').click()
-    await expect(page.getByTestId('live-detail')).toContainText('Needs you')
+    await expect(page.getByTestId('live-detail')).toContainText('Yours')
     await expect(page.getByTestId('build-age')).toHaveCount(0)
   })
 })

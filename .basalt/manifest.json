@@ -68,12 +68,8 @@
       "address": "/work?as=chain",
       "from": "work"
     },
-    "needs-you": {
-      "address": "/needs-you"
-    },
-    "needs-you-desk": {
-      "address": "/needs-you?mode=desk",
-      "from": "needs-you"
+    "yours": {
+      "address": "/yours"
     },
     "reading": {
       "address": "/reading"

@@ -65,7 +65,7 @@ export const commentsAnswer = (artifact: {
   if (!artifact.commentsBy) return null
   // the list is cut at 50 by default: narrow it so the Report stays on it
   const narrowed = artifact.issueId ? `--issue ${artifact.issueId}` : '--kind report --limit 500'
-  return `On Needs you until the owner opens it; it holds nothing. Take its defaults only once he has opened it (\`factory artifact list ${narrowed} --format json\`: ${artifact.id} has \`changedSinceSeen.seenAt\`) or after ${artifact.commentsBy.toISOString()}.`
+  return `On Yours until the owner opens it; it holds nothing. Take its defaults only once he has opened it (\`factory artifact list ${narrowed} --format json\`: ${artifact.id} has \`changedSinceSeen.seenAt\`) or after ${artifact.commentsBy.toISOString()}.`
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

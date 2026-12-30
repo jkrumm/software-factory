@@ -115,7 +115,7 @@ test('every room has the same head and tool row while a new version waits', asyn
 
 test('Read again reads the screen anew and the time moves', async ({ page }) => {
   await page.clock.install()
-  await page.goto('/needs-you')
+  await page.goto('/yours')
   await expect(chip(page)).toHaveText(/^Live \d\d:\d\d$/)
   const before = await chip(page).innerText()
   await page.getByTestId('live-status').click()
@@ -127,7 +127,7 @@ test('Read again reads the screen anew and the time moves', async ({ page }) => 
   const asked: string[] = []
   page.on('request', (request) => asked.push(new URL(request.url()).pathname))
   await again.click()
-  await expect.poll(() => asked).toContain('/v1/needs')
+  await expect.poll(() => asked).toContain('/v1/yours')
   await page.clock.resume()
   await expect(chip(page)).not.toHaveText(before)
   await expect(page.getByRole('menuitem', { name: 'Read again' })).toHaveCount(0)
@@ -137,15 +137,15 @@ test.describe('a read that fails', () => {
   test.use({ serviceWorkers: 'block' })
 
   test('Read again says so and keeps the page', async ({ page }) => {
-    await page.goto('/needs-you')
-    await expect(page.locator('article').first()).toBeVisible()
-    await page.route('**/v1/needs', (route) => route.fulfill({ status: 500, json: {} }))
+    await page.goto('/yours')
+    await expect(page.getByTestId('yours-list').getByRole('link').first()).toBeVisible()
+    await page.route('**/v1/yours', (route) => route.fulfill({ status: 500, json: {} }))
     await page.getByTestId('live-status').click()
     await page.getByRole('menuitem', { name: 'Read again' }).click()
     await expect(page.getByText(/failed\. Still showing old data/).first()).toBeVisible({
       timeout: 30_000,
     })
-    await expect(page.locator('article').first()).toBeVisible()
+    await expect(page.getByTestId('yours-list').getByRole('link').first()).toBeVisible()
   })
 })
 

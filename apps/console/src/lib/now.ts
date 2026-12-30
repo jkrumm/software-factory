@@ -563,7 +563,7 @@ export function yoursOf({ head, matters }: Pick<YoursModel, 'head' | 'matters'>,
     lines: lines.map((matter) => ({
       id: matter.id,
       act: matter.act,
-      line: matterLine(matter),
+      line: matter.product === null ? matterLine(matter) : `${matter.product}. ${matterLine(matter)}`,
       time: matter.minutes === null ? 'no time' : `${matter.minutes} min`,
       ends: endsSoon(matter, now) ? matter.endsAt : null,
     })),

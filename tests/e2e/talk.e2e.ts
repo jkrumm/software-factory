@@ -158,10 +158,10 @@ test('a number picks and Enter sends when no field is focused', async ({ page })
   await expect.poll(() => his(thread)).toEqual([{ text: 'Not now', answers: question }])
 })
 
-test('under the Yours drawer the number keys send nothing in the chat', async ({ page }) => {
+test('under the Yours panel the number keys send nothing in the chat', async ({ page }) => {
   const { thread } = await asking('Drawer')
-  await page.goto(`/chats/${thread}?yours=all`)
-  await expect(page.locator('[data-yours-drawer]')).toBeVisible()
+  await page.goto(`/chats/${thread}?yours=errand_gone`)
+  await expect(page.locator('[data-yours-panel]')).toBeVisible()
   await expect(card(page)).toHaveCount(0)
   await page.locator('body').press('1')
   await page.locator('body').press('Enter')

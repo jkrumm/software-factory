@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { type Act, changeActs, chatActs, documentActs, planActs, productActs } from '@/lib/acts'
+import { useNow } from 'basalt-ui'
+import { type Act, changeActs, chatActs, documentActs, matterActs, planActs, productActs } from '@/lib/acts'
+import { laterTimes } from '@/lib/yours'
+import { useYours } from '@/queries/yours'
 import { planPage } from '@/lib/plan-page'
 import { chatTargetOf, productAt, stoppedOf, switchActs } from '@/lib/product'
 import { usePlanAt } from '@/queries/plan-page'
@@ -165,6 +168,34 @@ function usePlanActs(ref: string | null): ThingActs {
   }
 }
 
+function useMatterActs(id: string | null): ThingActs {
+  const yours = useYours()
+  const now = useNow(60_000)
+  if (id === null) return READING
+  const matter = yours.data?.matters.find((one) => one.ids.includes(id))
+  if (!matter) return yours.isError || yours.data ? FAILED : READING
+  const laterAble = matter.kind !== 'held_signal' && matter.kind !== 'chat'
+  const times = laterAble ? laterTimes(new Date(now)) : []
+  const byLabel = new Map(times.map((one) => [one.label, one.until] as const))
+  const until = (label: 'Tomorrow' | 'Monday') => ({ until: (byLabel.get(label) as Date).toISOString() })
+  return {
+    name: matter.act,
+    failed: false,
+    acts: matterActs({
+      id: matter.id,
+      title: matter.act,
+      later: laterAble
+        ? [
+            { id: 'later-tomorrow', label: 'Not now: tomorrow', body: until('Tomorrow') },
+            { id: 'later-monday', label: 'Not now: Monday', body: until('Monday') },
+            { id: 'later-macbook', label: 'At the MacBook', body: { sign: 'macbook' } },
+          ]
+        : [],
+      installed: installed(),
+    }),
+  }
+}
+
 /** The acts of one thing, from the reads its page uses; only its own kind is read. */
 export function useThingActs(ref: ThingRef | null): ThingActs {
   const change = useChangeActs(ref?.kind === 'change' ? ref.number : null)
@@ -172,6 +203,7 @@ export function useThingActs(ref: ThingRef | null): ThingActs {
   const product = useProductActs(ref?.kind === 'product' ? ref.slug : null)
   const document = useDocumentActs(ref?.kind === 'document' ? ref.id : null)
   const plan = usePlanActs(ref?.kind === 'plan' ? ref.plan : null)
+  const matter = useMatterActs(ref?.kind === 'matter' ? ref.id : null)
   if (ref === null) return READING
-  return { change, chat, product, document, plan }[ref.kind]
+  return { change, chat, product, document, plan, matter }[ref.kind]
 }

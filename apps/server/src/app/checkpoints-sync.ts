@@ -22,7 +22,7 @@ export interface SyncPass {
  * A `place` Errand whose command is exactly the dotfiles sync (`isSyncCommand`) is run through the MacBook's
  * `dotfiles-sync` verb instead of waiting for the owner to copy it. One call serves every such Errand, since the verb takes
  * no argument and all of them ask for the same thing. Exit 0 is the owner's done (`finishErrand`: the Errand's check
- * decides, the lead hears it). Any other answer changes nothing: the Errand stays on Needs you with its command, and the
+ * decides, the lead hears it). Any other answer changes nothing: the Errand stays on Yours with its command, and the
  * pass names why (a refused tree is the MacBook's, an unreachable MacBook or an old gate is no failure of the command).
  *
  * Never inside a transaction, never throws, and does nothing, with no call, when no such Errand is open.

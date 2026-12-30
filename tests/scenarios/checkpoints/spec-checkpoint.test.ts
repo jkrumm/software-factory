@@ -98,7 +98,7 @@ test("an Issue filed with checkpoint spec is held to no Spec; a lead's own Spec 
   expect(submitted.next).toContain('Recorded as your plan')
   expect(await stateOf(issue)).toBe('working')
 
-  // nothing reaches the owner: no page, nothing in Needs you, and no default to take a day later
+  // nothing reaches the owner: no page, nothing in Yours, and no default to take a day later
   const first = await pass()
   expect(first.specs).toEqual([])
   expect(first.pages.sent.filter((page) => page.includes('page:review'))).toEqual([])

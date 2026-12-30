@@ -1,6 +1,6 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { infoOf } from '@/components/kit/info-hint'
-import { needsFilters } from '@/lib/filters'
+import { drawerLink } from '@/components/yours/link'
 import { Link, linkOptions } from '@tanstack/react-router'
 import { RowList } from 'basalt-ui/cards'
 import { navTarget } from 'basalt-ui/router'
@@ -74,8 +74,8 @@ function AskBlock({ ask, now, asked }: { ask: Ask; now: number; asked: boolean }
       ) : null}
       {ask.checked ? <Labelled label="Checked">{ask.checked}</Labelled> : null}
       {ask.status === 'open' && !asked ? (
-        <Link to="/needs-you" {...needsFilters.field.item.link(ask.id)} className={LINK_CLASS}>
-          Answer it on Needs you
+        <Link {...drawerLink(ask.id)} className={LINK_CLASS}>
+          Answer it here
         </Link>
       ) : null}
     </DividedItem>

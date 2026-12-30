@@ -65,7 +65,7 @@ import { useNeeds } from '@/queries/needs'
 import { useGoFigures } from '@/queries/now'
 import { useYours } from '@/queries/yours'
 import { readRecent, type RecentEntry, type RecentType } from '@/lib/recent'
-import { libraryFilters, needsFilters } from '@/lib/filters'
+import { libraryFilters, yoursControls } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { plainDays } from '@/lib/library'
 import { createTypedQuery } from '@/lib/typed-query'
@@ -433,7 +433,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
     if (id === 'context-answer' && viewFacts.needItem) {
       const item = viewFacts.needItem
-      return () => void navigate({ to: '/needs-you', ...needsFilters.field.item.link(item) })
+      return () => void navigate({ to: '/yours', ...yoursControls.field.item.link(item) })
     }
     if (id === 'context-chain') {
       const project = view?.type === 'project' ? view.name : viewFacts.repo

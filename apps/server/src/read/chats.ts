@@ -186,8 +186,8 @@ function stateOfChat(facts: ChatFacts): { state: ChatState; since: Date } {
   if (workAsk) return { state: 'asks', since: workAsk.at }
   const plan = planOf(facts.plans)
   const planSince = plan?.now?.since ? new Date(plan.now.since) : (plan?.since ?? quietSince)
-  if (counts.asks > 0) return { state: 'asks', since: quietSince }
-  if (planAsks(plan)) return { state: 'asks', since: planSince }
+  // what asks him is a matter of Yours, counted with its work: a plan that names him and has none there asks nothing
+  if (counts.asks > 0) return { state: 'asks', since: planAsks(plan) ? planSince : quietSince }
   if (held) return { state: 'stuck', since: held.at }
   if (atWork(facts)) return { state: 'works', since: facts.openSince ?? facts.session?.since ?? quietSince }
   if (counts.atWork > 0) return { state: 'works', since: quietSince }
@@ -548,6 +548,15 @@ export const shownMessage = (
     AND NOT starts_with(m.id, ${END_IDS}::text)
     AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
 
+/** The newest question of the chat `t` with no message of the owner after it: what "Asks you" and Yours both read. */
+export const openQuestion = (sql: SQL) => sql`
+  SELECT m.n, m.text, m.stored_at FROM factory.thread_messages m
+  WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
+    SELECT 1 FROM factory.thread_messages r
+    WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment')
+      AND (r.answers_n IS NULL OR r.answers_n = m.n))
+  ORDER BY m.n DESC LIMIT 1`
+
 /** The facts of the chats given. `planStates` is asked only when one of them holds a plan. */
 export async function readChatFacts(
   sql: SQL,
@@ -585,14 +594,7 @@ export async function readChatFacts(
           WHERE m.thread = t.thread AND m.author = 'owner' ORDER BY m.n DESC LIMIT 1) AS his_at
       FROM factory.threads t
       LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
-      LEFT JOIN LATERAL (
-        SELECT m.text, m.stored_at FROM factory.thread_messages m
-        WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
-          SELECT 1 FROM factory.thread_messages r
-          WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment')
-            AND (r.answers_n IS NULL OR r.answers_n = m.n))
-        ORDER BY m.n DESC LIMIT 1
-      ) q ON true
+      LEFT JOIN LATERAL (${openQuestion(sql)}) q ON true
       LEFT JOIN LATERAL (
         SELECT m.held_why, m.stored_at FROM factory.thread_messages m
         WHERE m.thread = t.thread AND m.held_why IS NOT NULL AND m.answered_at IS NULL

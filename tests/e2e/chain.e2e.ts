@@ -274,7 +274,7 @@ test('Needs you to Work: the graph chunk is fetched before the click, its data o
       if (request.url().includes('/v1/chain')) asked.push(request.url())
     }
     page.on('request', onRead)
-    await page.goto('/needs-you')
+    await page.goto('/yours')
     await shellReady(page)
     // the idle preload has run: the graph's code came without anybody asking for the screen
     await page.waitForFunction(() => performance.getEntriesByType('resource').some((e) => e.name.includes('/graph-')))
