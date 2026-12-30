@@ -114,6 +114,26 @@ test('the second page stands under the first', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
 })
 
+test('a long list opens with thirty rows, then shows the rest', async ({ page }) => {
+  await serveShipped(page, {
+    model: (search) => {
+      const all = shippedFixture(search)
+      const one = all.lines[0]
+      if (!one) return all
+      return {
+        ...all,
+        lines: Array.from({ length: 40 }, (_, at) => ({ ...one, issue: `issue_${9500 + at}`, title: `Row ${at}` })),
+      }
+    },
+  })
+  await page.goto('/results')
+  const rows = page.getByRole('main').getByRole('link', { name: /^Row \d/ })
+  await expect(rows).toHaveCount(30)
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(rows).toHaveCount(40)
+  await expect(page.getByRole('button', { name: 'Show more' })).toHaveCount(0)
+})
+
 test("a product's count on the Overview opens its list", async ({ page }) => {
   await serveNow(page)
   await serveShipped(page)
