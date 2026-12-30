@@ -423,7 +423,7 @@ export async function readCapacityLoop(
       now,
       from: w.from,
       projects: await admittedNames(tx, options.stepProjects ?? []),
-      box: options.boxProjects ?? [],
+      box: await admittedNames(tx, options.boxProjects ?? []),
     })
     return {
       ...(stepHosts.length === 0 ? {} : { stepHosts }),

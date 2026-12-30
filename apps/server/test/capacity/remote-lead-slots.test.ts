@@ -185,6 +185,32 @@ describe("a remote lead's steps run in its container, charged to its host", () =
     expect(answer.relay).toBeUndefined()
   })
 
+  test('an install is sent off when the project has a warm box, named or by `*`', async () => {
+    for (const boxProjects of [['p'], ['*']]) {
+      const answer = value(
+        await touchLeadSlot(
+          { ...twoHosts(100, 30_000), boxProjects },
+          { id: 'a', name: 'p unit', cwd: '/factory/work/1-1', relay: true, installs: true },
+          LEAD,
+        ),
+      )
+      expect(answer.relay).toBe(true)
+    }
+  })
+
+  test('a work project is given no warm box by `*`', async () => {
+    await world.db
+      .sql`UPDATE factory.planning_projects SET project = ${JSON.stringify({ ...PROJECT, work: true })}::text::jsonb`
+    const answer = value(
+      await touchLeadSlot(
+        { ...twoHosts(100, 30_000), boxProjects: ['*'] },
+        { id: 'a', name: 'p unit', cwd: '/factory/work/1-1', relay: true, installs: true },
+        LEAD,
+      ),
+    )
+    expect(answer.relay).toBeUndefined()
+  })
+
   test('a step benched on the other host is not sent off', async () => {
     await world.db.sql`
       INSERT INTO factory.step_costs (at, name, repo, peak_rss_mib, cpu_seconds, duration_ms, wait_ms, exit_code, disagreed, disagreed_with)

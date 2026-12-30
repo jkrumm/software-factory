@@ -23,6 +23,7 @@ import {
   grantView,
   hostHolders,
   hostsOf,
+  inBox,
   liveOn,
   nameOf,
   namedByMake,
@@ -95,7 +96,7 @@ async function hostsWithRoom(input: {
   const step = await sizeOf(request.name, request.cwd)
   const owner = ownerIn(projects, request.cwd)
   const faults = await capacity.hostStartFaults()
-  const ledger = await stepLedger(capacity, deps, { key: step.key, project: owner?.name }, now)
+  const ledger = await stepLedger(capacity, deps, { key: step.key, owner }, now)
   const found: { name: string; spare: boolean }[] = []
   for (const host of input.hosts) {
     const name = nameOf(host)
@@ -105,7 +106,7 @@ async function hostsWithRoom(input: {
       key: step.key,
       typed: step.loose,
       host,
-      box: deps.boxProjects?.includes(owner?.name ?? '') === true,
+      box: inBox(deps.boxProjects, owner),
       // what the mini's placement will read off the same call: an install or a host tool may keep it off a host
       input: { remote: true, installs: request.installs, hostTool: request.hostTool, repoBun: request.repoBun },
     })

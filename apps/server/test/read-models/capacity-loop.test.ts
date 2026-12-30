@@ -531,6 +531,13 @@ describe('GET /v1/capacity-loop figures', () => {
       )
       expect(model.stepStandings?.find((s) => s.step === 'p stay')?.why).toContain('remote: false')
       expect(model.stepStandings?.find((s) => s.step === 'p shy')?.why).toContain('3 times within a week')
+      // a warm box, named or by `*`, keeps no run that wrote files: the hold those runs gave goes
+      for (const boxProjects of [['p'], ['*']]) {
+        const boxed = CapacityLoopModel.parse(
+          await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants, stepProjects: ['p'], boxProjects }),
+        )
+        expect(boxed.stepStandings?.find((s) => s.step === 'p built')?.why).not.toContain('wrote files')
+      }
       // no admitted project: no list
       const none = CapacityLoopModel.parse(await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants }))
       expect(none.stepStandings).toBeUndefined()

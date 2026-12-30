@@ -431,7 +431,7 @@ export const RemoteGrant = z
      * container. Granted only to a call that says `native`.
      */
     native: z.boolean().optional(),
-    /** the project is on FACTORY_STEP_BOX_PROJECTS: the step runs in the worktree's warm box, else the old way */
+    /** the project is admitted to a warm box by FACTORY_STEP_BOX_PROJECTS (named, or by `*`): the step runs in the worktree's warm box, else the old way */
     box: z.boolean().optional(),
     /**
      * The project did not declare the step remote (and the call is not pinned to the host): a host returns an exit code and no

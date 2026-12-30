@@ -310,12 +310,12 @@ function splitOf(
 export async function stepLedger(
   capacity: CapacityStore,
   deps: Pick<SlotDeps, 'boxProjects'>,
-  step: { key: string; project: string | undefined },
+  step: { key: string; owner: { name: string; source: string; project: ProjectFile } | undefined },
   now: Date,
 ): Promise<LedgerEvent[]> {
   return ledgerFor(
     await capacity.ledgerEvents(step.key, new Date(now.getTime() - BENCH_LOOKBACK_MS)),
-    deps.boxProjects?.includes(step.project ?? '') === true,
+    inBox(deps.boxProjects, step.owner),
   )
 }
 
@@ -803,8 +803,8 @@ export async function touchSlot(
     const stays: { name: string; why: string }[] = []
     // what the step has shown on every host, read once and only for a step its project did not declare remote
     let shown: LedgerEvent[] | undefined
-    const ledgerOf = async (key: string = mine.key, project = owner?.name): Promise<LedgerEvent[]> => {
-      const read = () => stepLedger(capacity, deps, { key, project }, now)
+    const ledgerOf = async (key: string = mine.key): Promise<LedgerEvent[]> => {
+      const read = () => stepLedger(capacity, deps, { key, owner }, now)
       return key === mine.key ? (shown ??= await read()) : read()
     }
     // the hosts that would take the step if it were not benched on them
@@ -818,7 +818,7 @@ export async function touchSlot(
         stays.push({ name, why: `${hostLabel(name)} is drained` })
         continue
       }
-      const box = deps.boxProjects?.includes(owner?.name ?? '') === true
+      const box = inBox(deps.boxProjects, owner)
       const stated = declaredRemoteStep({ owner, key: mine.key, typed: mine.loose, host, input, box })
       if (stated === null) continue
       if (typeof stated === 'string') {
@@ -1236,7 +1236,7 @@ export async function touchSlot(
       remote: {
         ...(trusted ? { redCounts: true } : {}),
         ...taker.step,
-        ...(deps.boxProjects?.includes(project) && !taker.step.native ? { box: true } : {}),
+        ...(inBox(deps.boxProjects, owner) && !taker.step.native ? { box: true } : {}),
         repo: bareRepoOf(project, taker.step.root ?? rootOf(taker.host)),
         dir: taker.dir,
         ...(taker.probed?.docker && !taker.step.native ? { docker: taker.probed.docker } : {}),
@@ -1371,6 +1371,15 @@ type RemoteStepSpec = Pick<
   | 'learned'
   | 'native'
 >
+
+/**
+ * Whether a project's steps off the mini run in its warm box: its name is on `FACTORY_STEP_BOX_PROJECTS`, or the list takes
+ * `*` and it is an own project (`admits`, as a step host's list is read).
+ */
+export const inBox = (
+  listed: readonly string[] | undefined,
+  owner: { name: string; source: string; project: ProjectFile } | undefined,
+): boolean => owner !== undefined && admits(listed ?? [], owner)
 
 /**
  * The caller's step as one host may run it: the target, its image and what it carries; null when the caller cannot go

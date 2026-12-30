@@ -541,7 +541,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   by the reaper and by the retention. By hand: `docker ps --filter label=factory.box`.
 - **Steps in a box** (`apps/cli/src/box/step.ts`): a grant for a project on [settings](settings.md)
   `FACTORY_STEP_BOX_PROJECTS` says `box: true`, and the step then runs in the worktree's box instead of a container of its
-  own; unset, the path above. A project newly admitted to a step host runs in boxes only once the list names it. Only the files that differ from the box's tree travel (a push only where the caller's HEAD or
+  own; unset, the path above. A project newly admitted to a step host runs in boxes only once the list names it or takes `*`. Only the files that differ from the box's tree travel (a push only where the caller's HEAD or
   origin's default moved). Before the command the run empties the JUnit directory and `/tmp`, removes the files of earlier
   runs (`git clean`, bar `node_modules`) and puts HEAD on a snapshot commit, as a fresh checkout does. A box that cannot be
   had or refuses the run sends the step the old way in the same grant, said once on stderr (an install instead goes to the
@@ -551,7 +551,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **What a box run writes comes back** (`returnChanged`, `apps/cli/src/returns.ts`): every file the command changed or
   made, git-ignored ones aside (those only as `returns` names them), is written where the worktree still holds what the
   box started from; else the worktree's version stays and the path is named on stderr. Removals apply only after exit 0;
-  a link out of the tree is not copied; over 500 MiB fails the step. So a project on `FACTORY_STEP_BOX_PROJECTS` has no
+  a link out of the tree is not copied; over 500 MiB fails the step. So a project in `FACTORY_STEP_BOX_PROJECTS` (named, or taken by `*`) has no
   hold for written files (bar ones with uncommitted work, below), and an install runs in the box: its `node_modules` stay there (said on stderr; the next run
   installs the lockfile again) and the mini's are left as they are. A red run that brought files back changed the
   worktree a run on the mini judges, so it is confirmed there only and records no disagreement. A `carry` path the
