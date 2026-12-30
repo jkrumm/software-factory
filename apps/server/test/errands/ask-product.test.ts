@@ -51,7 +51,7 @@ test('a request with --plan and no Issue is found by --product, one without eith
   expect(unknown.notice).toBe('no project is named "nowhere" and no plan is "nowhere/x": the ask is taken all the same')
 
   const all = await needs()
-  expect(needsOfProduct(all, 'app').items.map((item) => item.id)).toEqual([planned.errand.id])
+  expect(needsOfProduct(all, 'app', []).items.map((item) => item.id)).toEqual([planned.errand.id])
   expect(all.items.find((item) => item.id === bare.errand.id)).toMatchObject({ product: null, plan: null })
   expect(all.items.find((item) => item.id === unknown.errand.id)).toMatchObject({ plan: 'nowhere/x' })
 })

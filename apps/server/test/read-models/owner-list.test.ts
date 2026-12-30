@@ -4,7 +4,14 @@ import type { ChainModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import type { SQL } from 'bun'
-import { countYours, needsModel, needsOfProduct, readNeeds, REDACTED_TITLE } from '../../src/read/needs.ts'
+import {
+  countYours,
+  matterProducts,
+  needsModel,
+  needsOfProduct,
+  readNeeds,
+  REDACTED_TITLE,
+} from '../../src/read/needs.ts'
 import { needsPlain } from '../../../cli/src/plain-forms.ts'
 
 /** The owner's list: what is his is counted, intake is counted apart, what he set himself is never counted. */
@@ -50,7 +57,7 @@ afterAll(() => db.stop())
 
 test('a quarantined signal is intake, a 30-hour-old Errand is counted, and what he set is shown and not counted', async () => {
   const needs = NeedsModel.parse(needsModel(await readNeeds(sql, NOW), { redact: false }))
-  expect(needs.counts).toMatchObject({ yours: 1, intake: 1, errand: 1, held_signal: 1 })
+  expect(needs.counts).toMatchObject({ yours: 2, intake: 1, errand: 1, held_signal: 1 })
   expect(needs.items.find((item) => item.id === 'errand_1')?.stale).toBe(true)
   // what to do is the server's: the Errand names a portal, the signal its promote verb, the pause and the switch their lift
   expect(needs.items.find((item) => item.id === 'errand_1')?.doThis).toMatchObject({
@@ -75,7 +82,7 @@ test('a quarantined signal is intake, a 30-hour-old Errand is counted, and what 
     until: null,
   })
   // the overview counts with the same queries
-  expect(await countYours(sql)).toBe(needs.counts.yours)
+  expect(await countYours(sql, NOW)).toBe(needs.counts.yours)
 })
 
 /** A chain of the edges alone: what waits behind what is all the owner's list asks of it. */
@@ -198,7 +205,7 @@ test('each item says its product and plan: the plan of its Issue, what the asker
   expect(about('errand_93')).toEqual([null, null])
   expect(about('errand_94')).toEqual(['mail', 'app/inbox'])
 
-  const mail = needsOfProduct(model, 'mail')
+  const mail = needsOfProduct(model, 'mail', matterProducts(await readNeeds(sql, NOW), { redact: false }))
   expect(mail.items.map((item) => item.id).toSorted()).toEqual(['errand_90', 'errand_91', 'errand_92', 'errand_94'])
   expect(mail.counts).toMatchObject({ errand: 4, yours: 4, intake: 0 })
   expect(needsPlain(model)).toContain('\tno product\t')

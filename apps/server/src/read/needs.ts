@@ -17,7 +17,10 @@ import {
   YOURS_KINDS,
   whenWords,
 } from '@software-factory/contract'
+import { postgresLaterStore } from '../adapters/postgres/later-store.ts'
+import { joinByThing, type Joinable, type Rest, restingIds } from '../kernel/matter-groups.ts'
 import { readChain } from './chain.ts'
+import { readChatAsks } from './yours-chats.ts'
 import { doThisOf, gateCommand, REDACTED_DO_THIS } from './do-this.ts'
 import { missingOf } from '../kernel/errand-card.ts'
 import { type CommentAsk, readCommentAsks } from './comment-asks.ts'
@@ -77,11 +80,49 @@ type ScopedDefaulted = Omit<NeedDefaulted, 'redacted'> & { work: boolean }
 
 type Unseated = Omit<ScopedNeed, 'seat' | 'holds' | 'doThis' | 'plan' | 'product' | 'productWork'>
 
+/** One matter of Yours as a count needs it; `work` hides its product from the read token. */
+export interface CountedMatter {
+  product: string | null
+  work: boolean
+}
+
+type Countable = Joinable & { product: string | null; productWork: boolean }
+
+/**
+ * The one matter rule of every count: the owner's items grouped as `read yours` groups them, without what rests, then
+ * each held signal and each chat that asks.
+ */
+function countedMatters(
+  yours: readonly Countable[],
+  signals: readonly { product: string | null; productWork: boolean }[],
+  chats: readonly { product: string | null }[],
+  rests: readonly Rest[],
+): { matters: CountedMatter[]; resting: Set<string> } {
+  const resting = restingIds(yours, rests)
+  const groups = joinByThing(yours)
+  const matters = [
+    ...groups
+      .filter((members) => !resting.has(members[0]?.id ?? ''))
+      .map((members) => ({
+        product: members.find((one) => one.product !== null)?.product ?? null,
+        work: members.some((one) => one.productWork),
+      })),
+    ...signals.map((signal) => ({ product: signal.product, work: signal.productWork })),
+    // a chat is the owner's alone: the read token matches none of them to a product
+    ...chats.map((chat) => ({ product: chat.product, work: true })),
+  ]
+  return { matters, resting }
+}
+
 export interface ScopedNeeds {
   at: Date
   load: OwnerLoad
   items: ScopedNeed[]
   defaulted: ScopedDefaulted[]
+  /** the matters `read yours` counts (`counts.yours`): what he put off is in none */
+  matters: CountedMatter[]
+  /** the ids of the items he put off (`matter later`) */
+  resting: ReadonlySet<string>
   setByYou: ScopedSetting[]
   planning: Planning | null
   /** opened windows of later plans; absent without a roadmap */
@@ -100,7 +141,7 @@ const askSummary = (by: Date, now: Date): string => {
     : `Asks for your comments. Its defaults may have been taken since ${time}; your comment still counts.`
 }
 
-function countsOf(items: readonly NeedItem[]): NeedsModel['counts'] {
+function countsOf(items: readonly NeedItem[], yours: number): NeedsModel['counts'] {
   const count = (kind: NeedKind) => items.filter((item) => item.kind === kind).length
   const sum = (kinds: readonly NeedKind[]) => kinds.reduce((total, kind) => total + count(kind), 0)
   return {
@@ -111,15 +152,19 @@ function countsOf(items: readonly NeedItem[]): NeedsModel['counts'] {
     errand: count('errand'),
     held_signal: count('held_signal'),
     long_wait: count('long_wait'),
-    yours: sum(YOURS_KINDS),
+    yours,
     intake: sum(INTAKE_KINDS),
   }
 }
 
+/** The product of each counted matter as the caller may read it, for `needsOfProduct`. */
+export const matterProducts = (needs: ScopedNeeds, options: { redact: boolean }): (string | null)[] =>
+  needs.matters.map((matter) => (options.redact && matter.work ? null : matter.product))
+
 /** One product's items and their counts; `next`, the defaults taken and what he set stay the whole list's. */
-export function needsOfProduct(model: NeedsModel, product: string): NeedsModel {
+export function needsOfProduct(model: NeedsModel, product: string, matters: readonly (string | null)[]): NeedsModel {
   const items = model.items.filter((item) => item.product === product)
-  return { ...model, items, counts: countsOf(items) }
+  return { ...model, items, counts: countsOf(items, matters.filter((one) => one === product).length) }
 }
 
 /** The needs as the contract has them; for the read token every work-repo item loses its title and summary. */
@@ -163,7 +208,7 @@ export function needsModel(needs: ScopedNeeds, options: { redact: boolean }): Ne
     at: needs.at.toISOString(),
     load: needs.load,
     items,
-    counts: countsOf(items),
+    counts: countsOf(items, needs.matters.length),
     setByYou,
     next: nextOf({
       items,
@@ -444,10 +489,54 @@ async function readYoursRows(sql: SQL): Promise<{
   return { decisions, reviews, asks: await readCommentAsks(sql), gates, errands }
 }
 
-/** How many things wait on the owner (`counts.yours`). */
-export async function countYours(sql: SQL): Promise<number> {
-  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql)
-  return decisions.length + reviews.length + asks.length + gates.length + errands.length
+const YoursIdRow = z.object({ id: z.coerce.string() })
+const YoursReviewRow = z.object({ artifact_id: z.string() })
+const YoursErrandRow = z.object({
+  id: z.string(),
+  need: z.string().nullable(),
+  thing: z.string().nullable(),
+  command: z.string().nullable(),
+  raised_at: z.date(),
+})
+
+/** A signal the screen held that stands as no Errand. */
+async function readHeldSignals(sql: SQL): Promise<unknown[]> {
+  return sql`
+    SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
+      CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN coalesce(alert->>'monitor', alert->>'subject') END AS unrouted_monitor
+    FROM factory.intake_signals WHERE state = 'held'
+      -- one he was told of stands as its Errand, not twice
+      AND NOT EXISTS (SELECT 1 FROM factory.intake_monitor_notices n WHERE n.signal_id = intake_signals.id)
+    ORDER BY received_at DESC, id DESC`
+}
+
+/** How many matters wait on the owner: the count of `read yours` (`head.count`), without what its matters say. */
+export async function countYours(sql: SQL, now: Date): Promise<number> {
+  const [{ decisions, reviews, asks, gates, errands }, signals, chats, rests] = await Promise.all([
+    readYoursRows(sql),
+    readHeldSignals(sql),
+    readChatAsks(sql, undefined),
+    postgresLaterStore(sql).open(now),
+  ])
+  // a count names no product
+  const unnamed = { product: null, productWork: false }
+  const bare = (id: string): Countable => ({ ...unnamed, id, command: null, since: '' })
+  const items: Countable[] = [
+    ...decisions.map((raw) => bare(YoursIdRow.parse(raw).id)),
+    ...reviews.map((raw) => bare(YoursReviewRow.parse(raw).artifact_id)),
+    ...asks.map((ask) => bare(ask.artifact)),
+    ...gates.map((raw) => bare(gateIdOf(Number(YoursIdRow.parse(raw).id)))),
+    ...errands.map((raw) => {
+      const row = YoursErrandRow.parse(raw)
+      return { ...unnamed, ...row, since: row.raised_at.toISOString() }
+    }),
+  ]
+  return countedMatters(
+    items,
+    signals.map(() => unnamed),
+    chats,
+    rests,
+  ).matters.length
 }
 
 /**
@@ -477,23 +566,20 @@ export async function readNeeds(
 ): Promise<ScopedNeeds> {
   // A timer that is still running is information, not a request: Flow shows the waiting Issue. It reaches the owner only once
   // its time has passed and the Issue is still not awake.
-  const [open, timedWaits, { decisions, reviews, asks, gates, errands }, defaultedRows, signals] = await Promise.all([
-    loadOpenProjects(sql),
-    readLongWaits(sql, options.longWaitMs ?? DEFAULT_LONG_WAIT_MS),
-    readYoursRows(sql),
-    sql`
+  const [open, timedWaits, { decisions, reviews, asks, gates, errands }, defaultedRows, signals, chats, rests] =
+    await Promise.all([
+      loadOpenProjects(sql),
+      readLongWaits(sql, options.longWaitMs ?? DEFAULT_LONG_WAIT_MS),
+      readYoursRows(sql),
+      sql`
       SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.outcome AS answer, g.defaulted_at AS at
       FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
       WHERE g.kind = 'owner' AND g.answered_by = 'factory'
       ORDER BY g.defaulted_at DESC, g.id DESC` as Promise<unknown[]>,
-    sql`
-      SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
-        CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN coalesce(alert->>'monitor', alert->>'subject') END AS unrouted_monitor
-      FROM factory.intake_signals WHERE state = 'held'
-        -- one he was told of stands as its Errand, not twice
-        AND NOT EXISTS (SELECT 1 FROM factory.intake_monitor_notices n WHERE n.signal_id = intake_signals.id)
-      ORDER BY received_at DESC, id DESC` as Promise<unknown[]>,
-  ])
+      readHeldSignals(sql),
+      readChatAsks(sql, options.productsFile ?? options.roadmap?.productsFile),
+      postgresLaterStore(sql).open(now),
+    ])
   const longWaits = timedWaits.filter((wait) => Date.parse(wait.until) <= now.getTime())
 
   const base = (since: Date) => ({
@@ -800,8 +886,16 @@ export async function readNeeds(
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
   // stable: within a kind and an equal weight, the SQL's order stands (newest first; owner gates oldest first, never by weight)
+  const counted = countedMatters(
+    items.filter((item) => (YOURS_KINDS as readonly string[]).includes(item.kind)),
+    items.filter((item) => item.kind === 'held_signal'),
+    chats,
+    rests,
+  )
   return {
     at: now,
+    matters: counted.matters,
+    resting: counted.resting,
     defaulted: defaultedRows.map((raw): ScopedDefaulted => {
       const row = DefaultedRow.parse(raw)
       return {

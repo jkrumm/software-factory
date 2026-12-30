@@ -36,7 +36,7 @@ const at = z.string().describe('an ISO timestamp')
 
 export const NEED_KINDS = ['decision', 'review', 'comment', 'gate', 'errand', 'held_signal', 'long_wait'] as const
 export type NeedKind = (typeof NEED_KINDS)[number]
-/** The kinds that are the owner's to act on: `counts.yours`. */
+/** The kinds that are the owner's to act on; `counts.yours` counts their matters, not their items. */
 export const YOURS_KINDS = ['decision', 'review', 'comment', 'gate', 'errand'] as const satisfies readonly NeedKind[]
 /** The kinds that wait in intake, shown apart and counted apart: `counts.intake`. */
 export const INTAKE_KINDS = ['held_signal', 'long_wait'] as const satisfies readonly NeedKind[]

@@ -53,6 +53,15 @@ export function restsOn<R extends Rest>(members: readonly Joinable[], rows: read
   )
 }
 
+/** The ids of the items whose matter rests: every item of a group a row holds. */
+export function restingIds(items: readonly Joinable[], rows: readonly Rest[]): Set<string> {
+  return new Set(
+    joinByThing(items)
+      .filter((members) => restsOn(members, rows).length > 0)
+      .flatMap((members) => members.map((one) => one.id)),
+  )
+}
+
 export const latestRest = <R extends Rest>(rows: readonly R[]): R | undefined =>
   rows.toSorted((a, b) => b.at.getTime() - a.at.getTime())[0]
 
