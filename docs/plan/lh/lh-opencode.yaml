@@ -2,6 +2,7 @@ title: "OpenCode leads run on a lead host like Claude Code ones"
 seat: {"role":"lead","moveUp":true}
 needs:
   - lh-switch-on
+  - lh-read-48h
   - lh-oc-launcher
 facts:
   why: |-

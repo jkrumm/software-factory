@@ -4,8 +4,9 @@ title: Leads and tests run on any machine that joins the mini
 name: Lead hosts
 about: [software-factory, dotfiles, vps]
 outcome: "Leads and tests run on any machine that joins the mini, Linux or macOS, the mini spreads the work, and a machine that leaves loses at most the turn it was in."
-later:
-  when: the owner has settled the plan, Rex or Herdr Core included
+decided:
+  - date: 2026-12-30
+    words: "Yes, start with the VPS"
 ---
 
 The mini stays the coordinator: server, database, Console, review ledger, merge line, landing, deploys and every credential.
@@ -16,7 +17,8 @@ A lead finds the same there as on the mini: the same image and kit on every mach
 socket, the other public repos readable, and a check that must pass before a machine gets its first lead (lh-parity). What still needs
 the mini (docker, a browser, a private repo) moves there with its work saved.
 
-Stage 1 puts leads on the VPS (up to lh-widen, read by lh-read-48h). Stage 2 makes one host list for leads and steps, joined by one command.
+Stage 1 puts leads on the VPS (up to lh-widen, read by lh-read-48h). Stage 2 makes one host list for leads and steps, joined by one command; it starts
+only once lh-read-48h has closed.
 
 A machine is replaceable: its recipe is deploy/leads/ in this repo (a cloud-init file, a room script, the lead image) plus the agent
 bundle from dotfiles, sent and checked by the mini. The only thing made by hand on a machine is its Claude sign-in; every other secret

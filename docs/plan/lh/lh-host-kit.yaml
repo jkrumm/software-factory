@@ -1,6 +1,7 @@
 title: "One script turns any blank Linux machine into a room for lead containers"
 needs:
   - lh-switch-on
+  - lh-read-48h
 facts:
   why: |-
     The room for lead containers exists only as the VPS's own script; a machine that joins needs the same walls and caps by its own size, and must be cheap to throw away and make again.

@@ -2,6 +2,7 @@ title: "oc-lead runs where there is no door token, over a gateway address it is 
 repo: "dotfiles"
 needs:
   - lh-agent-bundle
+  - lh-read-48h
 facts:
   why: |-
     An OpenCode lead on another machine must use the same launcher, agents and skills as on the mini, but the launcher reads a token file that exists only there.

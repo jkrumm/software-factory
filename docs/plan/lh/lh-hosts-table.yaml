@@ -2,6 +2,7 @@ title: "Hosts are records in the database, read on every pass"
 seat: {"role":"lead","moveUp":true}
 needs:
   - lh-switch-on
+  - lh-read-48h
 facts:
   why: |-
     A machine can only join without a server restart if the host list is read while the server runs.
