@@ -79,6 +79,8 @@ function makeRepo(files: Record<string, string>, date?: string): { name: string;
   mkdirSync(work, { recursive: true })
   git(origin, ['init', '-q', '--bare', '-b', 'master'])
   git(work, ['init', '-q', '-b', 'master'])
+  // a fixture adds a worktree: git's auto maintenance would prune its record mid-add (see stale.test.ts)
+  git(work, ['config', 'maintenance.auto', 'false'])
   git(work, ['remote', 'add', 'origin', origin])
   commit(work, files, 'init', date)
   git(work, ['push', '-q', 'origin', 'master'])

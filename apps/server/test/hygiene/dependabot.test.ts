@@ -303,6 +303,8 @@ describe('a home project asks GitHub for each member repo', () => {
     const dir = join(base, 'repos', `home-${++counter}`)
     mkdirSync(join(dir, 'repos'), { recursive: true })
     git(dir, ['init', '-q', '-b', 'master'])
+    // a fixture adds a worktree: git's auto maintenance would prune its record mid-add (see stale.test.ts)
+    git(dir, ['config', 'maintenance.auto', 'false'])
     writeFileSync(join(dir, '.gitignore'), 'repos/\n')
     git(dir, ['add', '-A'])
     git(dir, ['commit', '-q', '-m', 'init'])
