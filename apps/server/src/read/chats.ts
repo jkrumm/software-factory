@@ -287,19 +287,20 @@ export function headOf(
   stands: { state: ChatState; sentence: string },
   now: Date,
   zone?: string,
-): { head: string; headFacts: string } {
+): { head: string; headFacts: string; headWrong?: string } {
   const progress = progressOf(facts)
   const { asks } = facts.workCounts
   const stuck = facts.workStuck
-  const tail =
+  const wrong =
     stuck > 0
-      ? `, ${stuck === 1 ? 'one is' : `${stuck} are`} stuck`
+      ? `${stuck === 1 ? 'one is' : `${stuck} are`} stuck`
       : asks > 0
-        ? `, ${asks === 1 ? 'one waits' : `${asks} wait`} for you`
-        : ''
+        ? `${asks === 1 ? 'one waits' : `${asks} wait`} for you`
+        : null
   const answering = stands.state === 'works' && atWork(facts) && facts.hisAt
   return {
-    head: progress === null ? HEAD_WORDS[stands.state] : `${progress}${tail}`,
+    head: progress ?? HEAD_WORDS[stands.state],
+    ...(progress === null || wrong === null ? {} : { headWrong: wrong }),
     headFacts: answering ? `Working on your words of ${whenWords(answering, now, zone)}.` : stands.sentence,
   }
 }

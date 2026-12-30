@@ -1,15 +1,29 @@
 import type { ThreadView } from '@software-factory/contract'
-import { StopIcon } from '@phosphor-icons/react'
+import { ClockIcon, StopIcon } from '@phosphor-icons/react'
 import { useNow } from 'basalt-ui'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { Status } from 'basalt-ui/ui/status'
-import type { ReactNode } from 'react'
-import { agentWords, stoppable } from '@/lib/talk'
+import { format } from '@/lib/format'
+import { agentWords, everyWords, stoppable } from '@/lib/talk'
 
 type Open = Pick<ThreadView['messages'][number], 'takenAt' | 'heldWhy' | 'state'> & { n?: number }
+type Rhythm = NonNullable<ThreadView['rhythm']>
 
-/** The line over the box: after Send there is never an empty place. Stop stands beside it while there is work to end. */
+const day = (at: Date): string => format.date(at, 'long', { year: undefined })
+
+const untilWords = (until: string): string => day(new Date(`${until}T12:00:00`))
+
+function nextWords(next: string, atNow: number): string {
+  const at = new Date(next)
+  const time = format.time(at, { hour: '2-digit', minute: '2-digit' })
+  return format.date(at) === format.date(new Date(atNow)) ? time : `${day(at)}, ${time}`
+}
+
+/**
+ * The one line over the box: what the agent is at, else what the chat waits for, and its rhythm beside it. After Send
+ * there is never an empty place. Each has its way to end at the line's end.
+ */
 export function AgentLine({
   agent,
   open,
@@ -17,40 +31,69 @@ export function AgentLine({
   unreachable,
   stopping = false,
   onStop,
-  idle = null,
-  beside = false,
+  waiting = null,
+  rhythm = null,
+  ending = false,
+  onStopRhythm,
 }: {
   agent: ThreadView['agent']
   open: Open | null
   heardAt: string | null
   unreachable: boolean
   stopping?: boolean
-  /** absent where the line only tells: it then has no Stop */
-  onStop?: () => void
-  /** what stands where the agent is at nothing */
-  idle?: ReactNode
-  /** the second copy, beside the talk: it is not announced again */
-  beside?: boolean
+  onStop: () => void
+  /** what the chat waits for, where the agent is at nothing */
+  waiting?: string | null
+  /** the chat's clock */
+  rhythm?: Rhythm | null
+  ending?: boolean
+  onStopRhythm: () => void
 }) {
   const now = useNow(1_000)
   const words = unreachable
     ? 'The factory does not answer. What you write is kept and sent.'
     : agentWords({ agent, open, heardAt, now })
-  const stop = onStop !== undefined && !unreachable && stoppable(agent, open)
+  const stop = !unreachable && stoppable(agent, open)
   const live = !unreachable && agent?.state === 'working' && open?.state !== 'stopped'
+  const said = words ?? waiting
   return (
     // a band only while there is a turn or a message to end: the drawing's working line
     <div
-      className={cn('flex min-h-5 items-center gap-2 rounded-lg', stop && 'min-h-9 bg-muted px-3 py-1')}
-      data-shot={beside || (words === null && !stop) ? undefined : 'agent-line'}
+      className={cn(
+        '@container flex min-h-5 min-w-0 items-center gap-2 rounded-lg',
+        stop && 'min-h-9 bg-muted px-3 py-1',
+      )}
+      data-shot={said === null && !stop && !rhythm ? undefined : 'agent-line'}
     >
+      {words === null && (waiting !== null || rhythm) ? (
+        <ClockIcon className="shrink-0 text-muted-foreground" aria-hidden="true" />
+      ) : null}
       <p
-        className="line-clamp-3 min-w-0 flex-1 text-sm text-muted-foreground"
-        aria-live={beside ? 'off' : 'polite'}
-        data-testid={beside ? 'plan-line' : 'talk-line'}
+        className={cn(
+          'min-w-0 text-sm text-muted-foreground tabular-nums',
+          rhythm ? 'truncate' : 'line-clamp-3 flex-1',
+        )}
+        aria-live="polite"
+        data-testid="talk-line"
       >
-        {live && words !== null ? <Status tone="good">{words}</Status> : (words ?? idle)}
+        {live && said !== null ? <Status tone="good">{said}</Status> : said}
       </p>
+      {rhythm ? (
+        <span className="flex min-w-0 flex-1 items-center gap-2" data-testid="talk-rhythm" data-shot="talk-rhythm">
+          <span className={cn('min-w-0 flex-1 truncate text-sm text-muted-foreground', stop && '@max-regular:sr-only')}>
+            Looks {everyWords(rhythm.every)}
+            <span className="@max-regular:sr-only">
+              {' '}
+              until {untilWords(rhythm.until)}
+              {rhythm.next ? `, next ${nextWords(rhythm.next, now)}` : ''}
+            </span>
+          </span>
+          <Button variant="ghost" size="sm" className="shrink-0" disabled={ending} onClick={onStopRhythm}>
+            <StopIcon />
+            <span className="@max-regular:sr-only">Stop looking</span>
+          </Button>
+        </span>
+      ) : null}
       {stop ? (
         <Button variant="ghost" size="sm" className="shrink-0" disabled={stopping} onClick={onStop}>
           <StopIcon />

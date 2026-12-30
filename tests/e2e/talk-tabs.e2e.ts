@@ -131,7 +131,7 @@ test('twelve empty looks are one line', async ({ page }) => {
       VALUES (${thread}, ${`thread-${thread}`}, 'tab', now(), now(), 'asked')`
   })
   await page.goto(`/chats/${thread}`)
-  await expect(page.getByTestId('talk-looks')).toHaveText('12 looks, nothing new')
+  await expect(page.getByTestId('talk-looks')).toHaveText(/^12 regular looks, last \d{2}:\d{2}$/)
   await expect(page.getByTestId('talk-message')).toHaveCount(0)
   await expect(page.getByTestId('talk-fresh')).toHaveCount(0)
 })
@@ -169,5 +169,5 @@ test('empty looks that fill a whole page leave what was said before them in reac
   })
   await page.goto(`/chats/${thread}`)
   await expect(page.getByTestId('talk-message').filter({ hasText: 'Said before the looks.' })).toBeVisible()
-  await expect(page.getByTestId('talk-looks')).toHaveText('30 looks, nothing new')
+  await expect(page.getByTestId('talk-looks')).toHaveText(/^30 regular looks, last \d{2}:\d{2}$/)
 })

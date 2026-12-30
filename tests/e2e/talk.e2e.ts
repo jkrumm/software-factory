@@ -94,8 +94,9 @@ test('a new chat is received, read and answered under the message', async ({ pag
   await expect(said(page, 'Is the filter bar live?')).not.toContainText('Reading since')
 
   await answer(row, 'Yes, since this morning.')
-  await expect(said(page, 'Is the filter bar live?')).toContainText('Answered')
   await expect(said(page, 'Is the filter bar live?')).toContainText('Yes, since this morning.')
+  await expect(said(page, 'Is the filter bar live?')).not.toContainText('Answered')
+  await expect(said(page, 'Is the filter bar live?')).not.toContainText('Received')
   await expect(page.getByTestId('talk-line')).not.toContainText('Working for')
 })
 
@@ -776,7 +777,7 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
   await expect(page.getByTestId('talk-plan-built')).toHaveText('0 of 12 shipped')
   await expect(page.getByTestId('talk-head')).toContainText('steps are live')
   await expect(page.getByTestId('plan-legend')).toContainText('2 at work')
-  await expect(page.locator('[data-slot=composer-waiting]')).toContainText('Waits for 2 agents')
+  await expect(page.getByTestId('talk-line')).toContainText('2 agents at work')
   await withSql((sql) => storeStepIssues(sql, 'argo', ['phone-3', 'phone-4', 'phone-5'], 'closed'))
   await expect(page.getByTestId('talk-plan-built')).toHaveText('3 of 12 shipped', { timeout: 30_000 })
 
@@ -787,8 +788,12 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
   expect(await statusEvents(plan)).toEqual([{ kind: 'paused', actor: 'owner' }])
   await card.getByRole('button', { name: 'Go on' }).click()
   await expect(card.getByRole('button', { name: 'Stop the plan' })).toBeVisible()
-  // beside the side that shows its steps the plan is one line
+  // beside the side that shows its steps the plan stands inside the turn's line
   await page.setViewportSize({ width: 1280, height: 800 })
+  await page
+    .getByTestId('talk-turn')
+    .getByRole('button', { name: /ordered/ })
+    .click()
   const line = page.getByTestId('talk-plan-line')
   await expect(line).toContainText('3 of 12')
   await expect(line.getByRole('button', { name: 'Stop the plan' })).toBeVisible()
@@ -865,6 +870,9 @@ test('a plan landed from Just talk stays a line: the talk shows no plan and no p
     })
   })
   await page.goto('/chats/talk')
+  await said(page, 'Do that, please.')
+    .getByRole('button', { name: /3 steps ordered/ })
+    .click()
   await expect(said(page, 'Do that, please.')).toContainText('Landed the plan')
   await expect(page.getByTestId('talk-plan')).toHaveCount(0)
 })
@@ -978,6 +986,13 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   await page.goto(`/chats/${thread}`)
   const running = page.getByTestId('talk-issue').filter({ hasText: 'Step card-901' })
   const queued = page.getByTestId('talk-issue').filter({ hasText: 'Show the sender' })
+  // beside the side each order is one line of its own, which opens it
+  const lines = page.getByRole('button', { name: /1 change ordered/ })
+  await expect(lines).toHaveCount(2)
+  const openLines = async () => {
+    for (const line of await lines.all()) if ((await line.getAttribute('data-open')) === null) await line.click()
+  }
+  await openLines()
   await expect(running).toContainText('At work')
   await expect(queued).toContainText('Queued')
   // on a phone a long title is cut to the one line of its card
@@ -990,6 +1005,7 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
     expect((await title.boundingBox())?.height).toBeLessThan(30)
   }).toPass()
   await page.setViewportSize({ width: 1280, height: 800 })
+  await openLines()
   await expect(queued.getByRole('button')).toHaveCount(0)
   await expect(running.getByRole('button', { name: 'Stop' })).toBeVisible()
   await running.getByRole('button', { name: 'Stop' }).click()
@@ -1073,12 +1089,12 @@ test('the agent’s sentences stand under his message while it works, and fold a
 
   await hearChat(thread, Date.now(), says('Two checks run at once.'))
   await answer({ n: asked, thread, author: 'owner' }, 'Two checks run at once.')
-  const worked = page.getByTestId('talk-worked')
-  await expect(worked.getByRole('button', { name: /^Worked for / })).toBeAttached()
+  const worked = page.getByTestId('talk-turn')
+  await expect(worked.getByRole('button', { name: /^Worked / })).toBeAttached()
   // the rail shows a chat's sentence too: count in the conversation
   await expect(scroller.getByText('Two checks run at once.')).toHaveCount(1)
   await expect(scroller.getByText('Looking at the queue.')).toHaveCount(0)
-  const trigger = worked.getByRole('button', { name: /^Worked for / })
+  const trigger = worked.getByRole('button', { name: /^Worked / })
   await trigger.click()
   await expect(worked.getByText('Looking at the queue.')).toBeVisible()
   await expect(trigger).toBeInViewport()
@@ -1321,6 +1337,10 @@ test.describe('the results of a chat', () => {
   test('a result stands beside the talk, fills the window on one click and Escape goes back', async ({ page }) => {
     const { thread } = await seed(8101)
     await page.goto(`/chats/${thread}`)
+    await page
+      .getByRole('button', { name: /ordered/ })
+      .first()
+      .click()
     await page.getByRole('button', { name: 'Look at it' }).first().click()
     await expect(page).toHaveURL(/tab=result/)
     const result = page.getByTestId('talk-result')

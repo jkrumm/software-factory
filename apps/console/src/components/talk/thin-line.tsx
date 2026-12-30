@@ -3,6 +3,7 @@ import { Prose } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { useState, type ReactNode } from 'react'
 import { Part } from '@/components/talk/ending'
+import { format } from '@/lib/format'
 import { freshReason, type ThinLine, toldParts } from '@/lib/talk'
 import { useTold } from '@/queries/threads'
 
@@ -81,7 +82,7 @@ export function Thin({ thread, line }: { thread: number; line: ThinLine }) {
     <div data-testid={line.kind === 'looks' ? 'talk-looks' : 'talk-tidied'}>
       <Ruled>
         {line.kind === 'looks'
-          ? `${line.count} ${line.count === 1 ? 'look' : 'looks'}, nothing new`
+          ? `${line.count} regular ${line.count === 1 ? 'look' : 'looks'}, last ${format.time(line.last, { hour: '2-digit', minute: '2-digit' })}`
           : 'Tidied its memory'}
       </Ruled>
     </div>

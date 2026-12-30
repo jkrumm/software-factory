@@ -364,9 +364,10 @@ describe('the line of what it ordered', () => {
         now: null,
       },
     ]
-    expect(of({ plans, workStuck: 1, workCounts: { ...NONE, waits: 1 } }).head).toBe(
-      '11 of 17 steps are live, one is stuck',
-    )
+    expect(of({ plans, workStuck: 1, workCounts: { ...NONE, waits: 1 } })).toMatchObject({
+      head: '11 of 17 steps are live',
+      headWrong: 'one is stuck',
+    })
     expect(of({ openSince: ago(5), session: { background: false, since: ago(5) } })).toEqual({
       head: 'Working',
       headFacts: 'Working on your words of 11:40.',

@@ -60,6 +60,8 @@ async function open(page: Page): Promise<void> {
   await page.goto(`/chats/${thread}`)
   await page.getByRole('button', { name: 'Put a room beside' }).click()
   await page.getByRole('menuitem', { name: ROOMS[0].name, exact: true }).click()
+  // the filed change stands inside the line of the chat's order, its row with it
+  await page.getByRole('button', { name: /1 change ordered/ }).click()
 }
 
 // the chat ends with the test (an open one more in the rail moves another suite's chat into its quiet ones), and the

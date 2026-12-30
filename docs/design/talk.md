@@ -6,10 +6,11 @@
 
 ## Surface
 
-One column of the reading width: title in the page bar with the way back to the list; the head (where the chat stands as a
-sentence, one line of facts under it with its products, the menu at its right end), the talk (`Conversation`), one line
-over the box that says what the agent is at or what it waits for, the box (`Composer`; what it waits for is the box's own waiting line, only where the line over it says nothing). "Stop answering" stands at that
-line, "Stop looking" at a rhythm's. `/chats` lists every chat by where it stands (`docs/design/chat-rail.md`, "All chats"); `/chats?new=true` asks "What
+One column of the reading width: title in the page bar with the way back to the list; the head, one line of 56 px (where
+the chat stands as a sentence, what is wrong beside it, its products, the menu), the talk (`Conversation`), one line over
+the box, and the box (`Composer`). That line says what the agent is at, else the agents the chat waits for ("14 agents at
+work, longest 35 min"), else the chat's own sentence, and the chat's rhythm beside it. "Stop answering" and "Stop
+looking" stand at its end. On a phone the head drops the products, and the rhythm's words give way while an answer runs. `/chats` lists every chat by where it stands (`docs/design/chat-rail.md`, "All chats"); `/chats?new=true` asks "What
 should happen?" over the box that begins a chat.
 
 **The box** is one part everywhere. At rest it is one line: "+", "For", the model with its effort, Send; it grows while he
@@ -55,14 +56,20 @@ one line. The document's own page says "In the chat <title>". The drawing is sce
 ## Cards
 
 - Question: what did this turn set going, is it running, and how do I stop it? Only what waits for him is a raised card.
-- A turn reads: his words, the answer, one line of work ("Worked for 4 min"), then what it set going.
-- A landed plan is one line of 40 px (name, marks, "5 of 14", "Stop the plan" or "Go on"; more steps than one row holds wrap, and the line grows) while the side shows Work; a click opens the plan's order.
-  Without a side (phone, folded talk tab, a room beside) it is a card: name, "Stop the plan" or "Go on", outcome, bar,
+- A turn reads: his words, the answer, then one line of 20 px: "Worked 4 min, 2 helpers · 3 changes ordered · 08:51". A
+  press opens the steps and the orders. His words carry a state only while it is not answered ("Received", "You stopped
+  this"); "News" and "Answered" are not said. Where there is nothing to open, the line is the time alone.
+- Cards stand outside that line only where they wait for him or the side does not show the work: a plan held for his
+  start, a running plan where no side shows Work, a result with a picture, and everything on a phone.
+- A landed plan inside the line is one row of 40 px (name, marks, "5 of 14", "Stop the plan" or "Go on"; more steps than one row holds wrap, and the line grows); a click opens the plan's order.
+  Where no side shows Work (phone, folded talk tab, a room beside) it is a card: name, "Stop the plan" or "Go on", outcome, bar,
   key of the open steps, when it landed, its steps and dollars. A later landing of the same plan is one line under it.
 - A plan held before a step began waits for his start and is a card everywhere: its end if started now, hours and agents
   at once, size, what was not looked at, "Start n steps", "Change it in words" (the plan as a chip on the box).
 - An Issue the chat filed is one flat line: title, state, Stop. Stop of an Issue pauses it; he goes on by saying so.
-- Every other act stays a line under the message it follows; the agent's own acts stand under "Its own idea" at their time.
+- Every other act is a line inside its turn's line; an act of the agent's own idea has a line of its own, "Its own idea".
+  The words of the acts are `ACT_WORDS` in `packages/contract`; a server test names a write a chat may make without one.
+- A run of looks that found nothing is one line, "23 regular looks, last 10:08"; a look with news ends the run.
 - No Approve: a plan runs unless it is held. A card shows what the record says after a click; the click answers in a toast.
 - A chat that measures something shows one 120 px chart of that figure after the newest of the talk: a bar a full day,
   the last against the mean of the week before the chat began (`figure` of the chat's read, `read/thread-figure.ts`).
@@ -111,7 +118,7 @@ the talk the message names its result and shows the picture small with its numbe
 
 - Before the first words: "Starting an agent", "Reading your message", "Working for 40 s", "Waits for its helpers", and after a
   minute without a sign "Working, last heard 14:36".
-- While it works its last three sentences stand under his message; after the answer they fold into "Worked for 4 min".
+- While it works its last three sentences stand under his message; after the answer they fold into the turn's line.
 - While a turn or a message can be ended, the line is a band with Stop, with a lit dot while a turn runs. A stopped
   message reads "You stopped this" with Go on; while its helpers still run the line reads "Stopped. Its helpers finish.",
   else it is empty.
