@@ -42,13 +42,17 @@ async function chatHits(threads: Threads | undefined, q: string): Promise<FindHi
   }))
 }
 
-/** The hits grouped by kind: the kind that holds the very thing named, then the kinds with a title hit, then `FIND_KINDS`' order. */
+/**
+ * The hits grouped by kind: the kind that holds the very thing named, then the kinds with a title hit, then `FIND_KINDS`'
+ * order. A chat's ref is its stored id, which nobody is shown: a number never names a chat.
+ */
 export function inOrder(hits: readonly FindHit[], query: string): FindHit[] {
   const asked = query.trim().toLowerCase()
   const ref = asked.replace(/^(?:issue_|#)/, '')
   const rank = (kind: FindKind): number => {
     const own = hits.filter((hit) => hit.kind === kind)
-    if (own.some((hit) => hit.title.toLowerCase() === asked || hit.ref.toLowerCase() === ref)) return 2
+    if (own.some((hit) => hit.title.toLowerCase() === asked || (kind !== 'chat' && hit.ref.toLowerCase() === ref)))
+      return 2
     return own.some((hit) => hit.where === 'title') ? 1 : 0
   }
   return FIND_KINDS.toSorted((a, b) => rank(b) - rank(a)).flatMap((kind) => hits.filter((hit) => hit.kind === kind))

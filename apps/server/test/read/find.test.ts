@@ -1,3 +1,4 @@
+import type { FindHit } from '@software-factory/contract'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { inOrder } from '../../src/api/find.ts'
@@ -60,6 +61,22 @@ test('a product is found by its name, with what is open in it', async () => {
 
 test('the kind that holds the very thing named comes first', async () => {
   expect(inOrder(await find('talk'), 'talk')[0]?.kind).toBe('plan')
+})
+
+test('a change named by its number comes before a chat stored under the same number', async () => {
+  const chat: FindHit = {
+    kind: 'chat',
+    ref: '2',
+    title: 'Zoo talk',
+    state: 'ended',
+    at: T.toISOString(),
+    product: null,
+    where: 'text',
+    passage: 'Line 2',
+    message: 1,
+    quote: null,
+  }
+  expect(inOrder([chat, ...(await find('#2'))], '#2').map((hit) => hit.kind)).toEqual(['change', 'chat'])
 })
 
 test('his comment finds its document, with the words to open it at; a change set aside has no agent at work', async () => {
