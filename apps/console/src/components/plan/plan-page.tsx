@@ -223,7 +223,12 @@ function Body({ found, graph }: { found: Found; graph: PlanGraphModel }) {
         <div className="flex min-w-0 flex-col gap-2" data-testid="plan-cells">
           <PlanMarks name={found.name} steps={steps} />
           {entry ? <MarkLegend steps={entry.steps} /> : null}
-          {compact && hangs ? <p className="text-sm">{hangs}</p> : null}
+          {compact && hangs ? <p className="text-sm">{hangs.words}</p> : null}
+          {compact && hangs && hangs.rest.length > 0 ? (
+            <Fold title={`${hangs.rest.length} more it waits for`} quiet>
+              <RowList size={32} label="Also waited for" items={hangs.rest.map((label) => ({ key: label, label }))} />
+            </Fold>
+          ) : null}
         </div>
       ) : null}
       <div className={wide ? 'grid min-w-0 grid-cols-3 items-start gap-10' : 'flex min-w-0 flex-col gap-8'}>

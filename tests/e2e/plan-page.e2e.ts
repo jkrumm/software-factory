@@ -48,6 +48,7 @@ test.describe('the page of a plan', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/products/argo/plans/${PLAN.folder}`)
     await expect(page.getByTestId('plan-cells')).toBeVisible()
+    await expect(page.getByText(/^The end waits for /)).toBeVisible()
     await expect(page.getByRole('button', { name: 'Order' })).toBeVisible()
     await page.getByRole('button', { name: 'Plan actions' }).click()
     await expect(page.getByRole('menuitem', { name: 'Ask about it' })).toBeVisible()

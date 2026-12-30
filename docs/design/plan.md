@@ -9,7 +9,7 @@
 ## Surface
 
 Wide (1800, 1280): head, the plan's bar over the full width, then 8 to 4: left the order (under 25 open steps a drawing, from 25 the chapters) and the groups, right its chat, documents, shipped each day, about it, what was decided. What it left stands open on a finished plan and is one line on an open one. A finished plan leads with its targets.
-Narrow (800, 390), one column: head, bar, what the end hangs on in one line, the groups, the order in a fold.
+Narrow (800, 390), one column: head, bar, what the end hangs on in one line (how many steps and the first by name, the others in a fold), the groups, the order in a fold.
 
 ## Data
 
