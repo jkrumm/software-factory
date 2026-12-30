@@ -1,0 +1,26 @@
+title: "A test proven flaky gets one Issue and a place on a short list"
+kind: feature
+after: [in-ci-reds]
+facts:
+  why: |-
+    55 red software-factory runs in the 7 days to 30 December went green on a rerun of the same commit, each after a lead had waited and looked. The Throughput Manager wakes on a test red on 5 branches (RED_BRANCHES), but its facts come from slot runs only, so a test that fails in CI alone never wakes it.
+  what: |-
+    apps/server/src/read/team-wake-facts.ts (readStepAndTestFacts), domains/team/throughput-manager-wakes.ts (testWakes, ThroughputFacts), read/packet-throughput-manager.ts, app/loops/ci-ledger.ts, a new domains/improve/ci-aside.ts and adapters/git/ci-aside.ts, a migration, compose-loops.ts; tests/loops team.test.ts and the ledger's; docs/throughput-loop.md, docs/decisions.md.
+  change: |-
+    1. redTests also counts ci_failed_tests of the last 24 hours. A test in both sources is one: same repo and same last part of the name; its branches are counted once.
+    2. New fact rerunGreen: tests failed in an attempt whose later attempt of the same run_id ended success, last 24 hours, only runs whose whole attempt chain is read. A second wake with the same subject key and the same 72 hours apart (TEST_APART_MS): "one test failed and passed on the same commit". One test wakes once, whichever reason is first.
+    3. The packet's section lists both kinds with file, test, runs, branches and the open Issue of in-ci-reds. It says: file one Issue per test with the test's name in the title, none where an Issue is named.
+    4. ci-aside.ts, pure: from rerunGreen of software-factory's Playwright tests (file under tests/e2e) it builds entries {file, name, run, since, until}; until is 48 hours after the green rerun. A test gets one entry in 7 days. Red on many branches alone never makes an entry. Entries are stored in factory.ci_aside (unique per file, name and since).
+    5. After the ledger pass, outside any transaction, adapters/git/ci-aside.ts writes {"entries": [...]} as aside.json into one commit without a parent and force-pushes it to refs/factory/ci-aside of software-factory, only when the unexpired entries differ from the last pushed. That ref is no branch: no workflow starts and no hygiene probe sees it. A timeout of 30 s; a failure is a note of the pass and is tried at the next.
+    6. A decisions.md entry with the rule and why.
+  acceptance: |-
+    team.test.ts: a CI test red on 5 branches wakes; the same test in slot and CI rows wakes once; red then green on one run_id wakes; red on 6 branches with no green rerun wakes and makes no aside entry; no second wake within 72 hours.
+    ci-aside tests: until is exactly 48 hours on; no second entry within 7 days; a bun test gets none; nothing is pushed when nothing changed; a failed push leaves the pass green.
+    Live: git ls-remote origin refs/factory/ci-aside answers (today: nothing), and every listed test has an attempt pair in ci_runs.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    One filer: the Throughput Manager, which already wakes on red tests. The server files nothing here.
+    Red on several branches is no proof of flakiness: products was red on 6 branches and only one of 10 reds went green on a rerun. Such a test keeps blocking.
+    The list has no effect until in-ci-aside-gate.
+  not: |-
+    Work repos: their test names never leave the server. Other repos' lists. Marking tests as skipped in code.

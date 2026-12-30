@@ -1,0 +1,23 @@
+title: "No unit test file takes longer than 80 seconds"
+kind: chore
+after: [in-ci-files]
+facts:
+  why: |-
+    After the two slowest are split, five files stay over 80 seconds in scripts/unit-shard-weights.json: apps/cli/test/slot-placement.test.ts 184, land-push-rules.test.ts 111, slot-hosts.test.ts 104, apps/server/test/marks/crop.test.ts 90 and apps/cli/test/land-resolved.test.ts 84. With three unit shards one file of 184 seconds beside others decides the job.
+  what: |-
+    Those five files, support files beside them where two parts share helpers, scripts/unit-shard-weights.json.
+  change: |-
+    1. Read the weights at the time you start: take every file over 80, in case one shrank or a new one came.
+    2. Split each at its describe blocks, or between two tests where it has one block, into the fewest parts that weigh under 80. Name them <old>-<what the part tests>.test.ts; the first part keeps the old name.
+    3. Helpers used by two parts go unchanged into <old>-support.ts, or into an existing support file of that folder if they are there already (land-support.ts).
+    4. Each part keeps the "// heavy:" and "// scans:" lines and the setDefaultTimeout. Search the repo for the old file name (rg -F) and correct each list that names it exactly.
+    5. No test changes its title or body. Set the weights by timing each part once, scaled to the old sum.
+  acceptance: |-
+    Same test titles before and after, same count (in the pull request). bun scripts/shard.ts --check green.
+    The largest weight in unit-shard-weights.json: 184 after in-ci-files, target 80 or less.
+    Each part passes alone: bun test <part> --bail.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The memo asked for two files only; its own limit of 80 seconds needs these five too.
+  not: |-
+    Files at or under 80 seconds. Changing what a test does. Browser and scenario files.

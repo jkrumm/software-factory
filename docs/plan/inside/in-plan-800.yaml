@@ -1,0 +1,27 @@
+title: "A plan's check warns of a step that will grow too large"
+repo: software-factory
+prio: 4
+facts:
+  why: |-
+    22 % of the changes that came from plans had 800 changed lines or more. They took more than twice as long from start to ship (220 minutes in the median), and 60 % of them met a red CI. A step is cheapest to split while it is written.
+    The sign was tested on 589 closed steps. In this repo, over the newer half, a `change` text of 1,200 characters or six numbered steps marked 87 of 195 steps; 68 of those 87 passed 800 lines, and they were 68 of all 102 large ones. In other repos the sign does not hold: 2 of 42.
+  what: |-
+    packages/contract/src/plan-file.ts (factsAdvice 285, planAdvice 303), apps/cli/src/plan-folder-check.ts (checkFolder 214, its warnings), apps/cli/src/plan.ts (211), docs/plan.md. Tests: apps/server/test/filing-advice.test.ts and the folder check's test in apps/cli/test.
+    planAdvice reads the old docs/plan.yaml alone. The rows of a plan folder, where nearly all steps stand, go through checkFolder and get no such advice today.
+    Read at e19efd4f4f.
+  change: |-
+    1. New constants LARGE_CHANGE_CHARS = 1200, LARGE_CHANGE_STEPS = 6 and LARGE_SIGN_REPOS = ['software-factory'], with a comment that names the test above and its date.
+    2. One exported pure function largeSign(facts, repo) in plan-file.ts. checkFolder adds its line as a warning on each open row (repo: row.repo, else its `project`), placed at facts.change; planAdvice(plan, project) adds it for the old file. For a repo in LARGE_SIGN_REPOS it gives one line when `change` holds 1,200 characters or more, or six lines or more that begin with a number and a dot: `likely over 800 changed lines (<n> characters, <m> steps in change; 8 of 10 such steps were): split it if a part can ship alone`.
+    3. A `change` that is a list counts its items as steps.
+    4. It is advice like the others there: exit code and the server's warnings stay. `plan put` runs checkFolder too: it may print the line and lands all the same. The other advice of factsAdvice stays off the folder rows.
+    5. docs/plan.md: one sentence with the sign.
+  acceptance: |-
+    - New tests, on a row file of a plan folder and on the old file: 1,200 characters warn, 1,199 do not; six numbered steps warn, five do not; another repo never; a plan with the warning still checks with exit 0. Red today.
+    - Over the steps closed in the four weeks after it is live, under 15 % of this repo's plan steps pass 800 changed lines (added and removed, generated files and lockfiles left out). Else delete the warning.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A warning, never a refusal: one marked step in five stays small.
+    - The number of files named was tested and dropped: over ten files it was right in 46 of 100.
+  not: |-
+    Splitting a step by itself. A limit in review or land. The advice at 3,000 characters.

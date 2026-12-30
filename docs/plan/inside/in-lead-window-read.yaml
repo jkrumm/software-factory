@@ -1,0 +1,28 @@
+title: "The smaller memory of agents is kept for all or taken back"
+repo: software-factory
+lane: spine
+needs:
+  - { row: in-lead-window, days: 7 }
+measures: "Tokens per shipped Issue on even against odd numbers over seven days: at least 8 % fewer, and red first checks, red CI and first-watch failures not clearly higher"
+prio: 7
+facts:
+  why: |-
+    in-lead-window gives leads of even Issue numbers a limit of 200,000 tokens. This step reads the two sides and ends the trial.
+  what: |-
+    apps/server/src/adapters/programs/claude-code.ts, apps/server/src/app/leads-start.ts, docs/operations.md, docs/decisions.md; read only: factory.step_costs, factory.ci_runs, factory.quality_watches, factory.lead_hook_events and the usage of the sessions.
+    Read at e19efd4f4f.
+  change: |-
+    1. Take every Issue whose first lead started after in-lead-window went live, that is closed done, whose lead ran on Claude Code and was not moved between seats. Split by even and odd number.
+    2. For each side: count; median, mean and geometric mean of the tokens per Issue (cache reads, writes, fresh input, output, summed over its sessions as apps/server/src/read/issue-costs.ts does); share with a compaction (lead_hook_events, session_started with source compact); share whose first check-fast was red; share with a red CI run; share whose first watch failed; median hours from start to ship. The same for software-factory alone.
+    3. Rule. Fewer than 200 Issues on a side: defer this Issue by three days, once, then judge what is there. A red share is clearly higher when the difference is over 3 points and over twice sqrt(2 x p x (1 - p) / n), p the share of both sides together, n the smaller side. Tokens at least 8 % fewer in the geometric mean and no red share clearly higher: give every lead 200,000 (drop the even test, rename the constant LEAD_COMPACT_WINDOW). Anything else: delete the constant and compactWindow's use, so all leads are on 400,000 again.
+    4. Write the table and the choice as the next NL entry of docs/decisions.md, and state the figures with `--measured`.
+  acceptance: |-
+    - docs/decisions.md holds the table with both sides and the counts, and the code matches the rule's outcome. Before: no comparison exists.
+    - No even or odd test is left in leads-start.ts.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Seven days and the geometric mean: with some 130 Issues a side a few huge ones move the plain mean by more than 8 %, and a red share moves 5 points by chance.
+    - The rule is fixed before the figures are seen. 1.09 million tokens per Issue was the mean of the week before; the target for a kept limit is under 0.97 million.
+  not: |-
+    Another limit than 200,000 or a second trial. The owner's setting.

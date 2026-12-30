@@ -1,0 +1,25 @@
+title: "Static checks may use the second server while the mini is full"
+repo: software-factory
+needs: ['#12972']
+prio: 9
+facts:
+  why: |-
+    In a day 233 placements of the static checks found no room because the step names arm64 alone, so they queued on the mini. Issue 12972 gave the browser files a second platform that is used only while the mini makes the run wait. The static checks still lack it.
+  what: |-
+    project.yaml (steps.static-steps, 78), scripts/static-steps.sh, Makefile (comment above check-fast), docs/operations.md 309, docs/project.md 305, AGENTS.md "Validate and ship". Tests: scripts/test/static-steps.test.ts.
+    A trap: static-steps.sh asks first with `--off-mini`, and that flag passes over `sparePlatforms` (apps/server/src/app/capacity-slots.ts, `worth: ... offMini !== undefined`). With the new platform alone every check would go to the slow server even with a free mini.
+    Read at e19efd4f4f.
+  change: |-
+    1. project.yaml: static-steps gets `platforms: [linux/arm64, linux/amd64], sparePlatforms: [linux/amd64]`. The comment above it says: the arm64 hosts first, the amd64 one only while the mini makes the run wait.
+    2. static-steps.sh: outside CI and with `factory` present it makes one call, `exec factory slot run --name "software-factory static-steps" -- make --no-print-directory check-static-steps`: no --off-mini, no zero waits, no second call. The command is a bare `make`, as a step host lacks the mini's path. Placement then takes a free arm64 host, else the mini's free slot, else the line, in which either server may still take it. The last line, for CI and a machine without the CLI, stays.
+    3. Rewrite the script's head comment, and the sentences in the Makefile, the two docs and AGENTS.md that say "at once, else in a mini slot".
+  acceptance: |-
+    - static-steps.test.ts expects exactly one call, without --off-mini and with a bare make; its exit code is the script's; CI and a missing CLI run make directly. Red today: two calls.
+    - Before the merge, one run pinned to the amd64 host is green: put its time in the pull request. Over 4 minutes there, drop step 1, keep step 2 and say so.
+    - Three days after it is live: placements of static-steps with "builds for linux/arm64 only" are 0 (233 a day), and its median from asking to the end is not longer than in the three days before.
+    - make check, since the Makefile and project.yaml change.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Four minutes there as the limit: the run takes about 20 seconds on the mini, so past it the wait at home is the better choice.
+  not: |-
+    e2e-files: done by Issue 12972. The rule for a second platform itself. CI's static job.

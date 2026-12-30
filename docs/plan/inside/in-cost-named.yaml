@@ -1,0 +1,27 @@
+title: "Every hour the agents use outside the test slots has a name"
+repo: software-factory
+prio: 7
+facts:
+  why: |-
+    From 27 to 29 December leads used 166 processor hours on the mini outside any test slot, nearly as many as the steps (180), and nothing says on what. The minute samples store such a process as class `lead` with an empty `step`.
+  what: |-
+    apps/server/src/adapters/planning/snapshot.ts (CommandFacts, parseCommandPs, joinSnapshot), apps/server/src/domains/capacity/classes.ts (SnapshotProc, assignClasses), apps/server/src/read/machine-use.ts and packages/contract/src/read-models.ts (MachineUseModel 1847), docs/loops.md 51. Tests: apps/server/test/capacity/classes.test.ts, apps/server/test/host.test.ts, tests/scenarios/loops/host.test.ts.
+    factory.host_class_samples has the column `step` already, so no migration.
+    Read at e19efd4f4f.
+  change: |-
+    1. parseCommandPs adds `target: string | null`: for a program named make, gmake or gnumake the first word after it that matches /^[a-z][a-z0-9-]{1,40}$/, passing over options (-x, --long, and the value of -C, -f and -j). It stops with null at the first word with "=": `ps -E` appends the environment there, and a word of a value could be a secret. SnapshotProc carries it.
+    2. assignClasses, class `lead` only: `step` becomes, first that holds, `make <target>` of the nearest make above the process or of itself; `agent` for the lead's own program (claude, opencode or a bare version number as name); the program's name when it is one of git, gh, bun, node, rg, factory, agw, jq, python3; else `other`. Never an argument, a path or a value of the environment. The class `step` keeps its names.
+    3. classRows sums per step already; the sums per class, repo and Issue stay what they are.
+    4. machine-use's answer gets `leadWork`, optional in the contract: the ten largest names with processor hours, and the rest as one line, over the last 24 hours whatever the window (two weeks of samples would outlast the read's five seconds). For a caller with `open` set, the rows of a work repo or of no repo are summed as `a work step`, as causesOf does: a target's name is their word. `factory read machine-use` prints it. Run `bun apps/cli/scripts/generate.ts`.
+    5. docs/loops.md: what `step` holds for a lead.
+  acceptance: |-
+    - New tests in classes.test.ts: a tree claude, zsh, make check-fast, make check-quick, bun gives the last three "make check-quick" or "make check-fast" by the nearest make and claude "agent"; a make with only options and an environment whose value holds a lowercase word gives "other"; the read token sees no target of a work repo; a prompt that quotes "make deploy" names nothing. Red today: null.
+    - The sum over all rows of a minute is the same as before for class, repo and Issue (test).
+    - A day after it is live: `select step, sum(cpu_ms)/3.6e6 from factory.host_class_samples where class = 'lead' and at > now() - interval '1 day' group by 1` has under 20 % in `other` and none empty (all 166 hours today).
+    - Rows a day in host_class_samples stay under three times today's.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Named by the minute samples and not by cost rows of `factory slot run`: a cost row would teach placement and the throughput figures a run that asked for no slot, and would miss git, builds and the agent itself.
+  not: |-
+    Making any of these cheaper: a row of its own once the names stand. A slot for the quick checks. The MacBook and the VPS.

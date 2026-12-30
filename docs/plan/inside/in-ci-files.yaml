@@ -1,0 +1,23 @@
+title: "The two slowest test files run in parts beside each other"
+kind: chore
+facts:
+  why: |-
+    One file runs in one worker, so the longest file is the floor of its shard. In scripts/unit-shard-weights.json apps/cli/test/land-ahead.test.ts is 270 seconds and plan-put.test.ts 234, of 3,426 in 2 shards. unit (2/2) also carries the Herdr Core contract test, although it is the longer job.
+  what: |-
+    apps/cli/test/land-ahead.test.ts, plan-put.test.ts, two new support files beside them, scripts/unit-shard-weights.json, .github/workflows/ci.yml, docs/operations.md (the terminal port's contract, the job list).
+  change: |-
+    1. Move the helpers at the top of land-ahead.test.ts (lead(), ledger() and the rest used by more than one describe) to land-ahead-support.ts, unchanged. Split the tests by today's describe blocks into land-ahead.test.ts (on top of the land ahead), land-ahead-batch.test.ts, land-ahead-next.test.ts (the next batch) and land-ahead-red.test.ts (the land that fixes a red default branch).
+    2. The same for plan-put: plan-put-support.ts, plan-put.test.ts (one plan) and plan-put-folder.test.ts (--folder). If a part still weighs over 80 seconds, cut it once more between two tests.
+    3. Each part keeps the "// heavy:" and "// scans:" lines and the setDefaultTimeout of its origin. landing.paths matches apps/cli/test/land*; add the plan-put parts only if plan-put.test.ts is named somewhere by its exact name.
+    4. No test changes its title or body. Each part makes its own temporary folders, as today.
+    5. Weights: time every part once in a slot, scaled so that the parts of a file sum to its old weight; the old total of the suite stays.
+    6. ci.yml: hc: 'true' moves from unit (2/2) to the scenarios job with the smallest sum in tests/scenarios/shard-weights.json. operations.md names that job.
+  acceptance: |-
+    The list of test titles of the two old files equals the list of the new ones: same count, none twice (put the count in the pull request).
+    bun scripts/shard.ts --check is green. No part has a weight over 80 (270 and 234 today).
+    scripts/test/shard.test.ts green; the contract step runs once in the pull request's own CI run, in the scenarios job.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    Files, not a setting: bun runs the tests of one file one after another, and these tests change the folder and the environment.
+  not: |-
+    The other files over 80 seconds (in-ci-files-rest). Making a test faster. More shards. land.ts and the plan-put code.

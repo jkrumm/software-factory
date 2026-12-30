@@ -1,0 +1,26 @@
+title: "An agent's list of commands holds only those it uses"
+repo: software-factory
+lane: spine
+prio: 8
+facts:
+  why: |-
+    Every brief carries a list of 38 commands, 3,998 of the 4,000 bytes it may take. Eight of them are used by under 1 % of the leads and no standing order names them. They leave no room for the flags a ship needs, which 45 % of shipping leads look up first.
+  what: |-
+    packages/contract/src/verb-docs-lead.ts and verb-docs-owner.ts, the field `index` of an entry. Tests: apps/cli/test/index.test.ts, apps/cli/test/verb-docs.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. Take 'agent' out of `index` of these entries in verb-docs-lead.ts: artifact collection-new, artifact retire, artifact revise, errand request, issue withdraw, read flow. Where 'agent' was the only entry, delete the `index` line, as `artifact collection-pin` has none. `read flow` keeps ['read', 'hermes'].
+    2. The same in verb-docs-owner.ts for plan new and plan split: `index` stays ['owner', 'orchestrator'].
+    3. Give each of the eight a comment line above `task`: "not in a lead's index: under 1 % of leads use it", as `errand return` has one.
+    4. verb-docs.test.ts:192 wants every stop, wait, decide and file verb of an agent in the index: it gets a named list NOT_LISTED of 'errand request' and 'issue withdraw', left out of `owed`, with the reason. Their tasks stay.
+    5. Run `bun apps/cli/scripts/generate.ts` and commit what it changes.
+  acceptance: |-
+    - New test in apps/cli/test/index.test.ts: the index of the caller `agent` names none of the eight, and is at most 3,500 bytes. Red today: 3,998.
+    - The same test: each of the eight is still in `factory --help` for an agent and its policy row still admits `agent`.
+    - Seven days after it is live: refused calls of leads with the kind "unknown command" are not more than in the seven days before.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Only the list gets shorter. A lead that needs one of the eight finds it in `factory --help`.
+  not: |-
+    Rights, policy rows, names or help of a command. The index of the owner, a chat or Hermes. The flags of the ship line: in-lead-ship.

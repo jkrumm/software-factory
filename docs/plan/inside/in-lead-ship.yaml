@@ -1,0 +1,32 @@
+title: "An agent ships at the first try, without opening the help"
+repo: software-factory
+lane: spine
+after: [in-lead-index]
+prio: 8
+facts:
+  why: |-
+    249 of 550 shipping leads opened `issue ship --help` before they shipped (16 of 17 on Opus, half on Sonnet): the line in their list leaves out six flags the brief asks for. 12 ships were refused with "look: Invalid URL" and no example, because leads give the path of a page.
+  what: |-
+    - packages/contract/src/verb-docs-lead.ts ('issue ship', 467), packages/contract/src/quality.ts (look, 181).
+    - apps/server/src/app/quality-ship.ts (ShipDeps, the ship use case, statesOtherShown), its composition in apps/server/src/main.ts.
+    - apps/server/src/domains/leads/brief.ts (STANDING_ORDERS line 1, SHOWN_AT_SHIP 278).
+    - Tests: apps/server/test/leads/brief-verbs.test.ts (62 pins "`--help` is for a refusal", another test the example's `--not-met`), leads/domain.test.ts, the ship route's test, apps/cli/test/index.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. 'issue ship': the example becomes `factory issue ship 5128 --call ship-1 --met "Check passed" --result "Mail opens at once" --tried live --seen-by him`. `flags` keeps what it has and gains, in front: `--look <address>, --picture <file>, --live "<where>", --tried live|tested, --seen-by others|him|library|agents|nobody`.
+    2. quality.ts: `look` is a string of at most 2,000 characters that is either an http(s) address or begins with one `/` (never `//`). Refusal text: `give the page's path (/mail) or its whole address (https://example.com/mail)`. Its describe says the same.
+    3. ShipDeps gets `consoleUrl`, from checkpointSettings.line.consoleUrl. In the use case, before anything compares or stores it, a look that begins with `/` becomes new URL(look, consoleUrl).href when the change is software-factory's (input.repo, else the Issue's repo). For any other repo the ship is refused before a write, as an Invalid URL is today, with `give the whole address: only software-factory's pages may be named by their path`. Stored is a whole address as today, so no reader changes.
+    4. brief.ts: SHOWN_AT_SHIP becomes one section "## What the ship says": every ship takes `--result` (the text, the Good and the Bad line as they are); a change the owner can see also takes `--picture`, `--look` with the page's whole address (in software-factory its path, `/mail`, is enough), `--tried`, `--live`; `--seen-by` with its five words. No longer than the two sections today.
+    5. STANDING_ORDERS line 1 ends after "A refused call names its fix." Drop the clause on `--help`.
+    6. Run `bun apps/cli/scripts/generate.ts`.
+    7. Replay before landing: add two cases to a copy of dotfiles evals/habits/cases.jsonl outside the repos (one change on the page /mail, one with nothing to see), build with evals/habits/score.ts, arms origin/master and this branch, on Sonnet medium and Opus medium, three times each, run with the Workflow tool in your session. Put the counts into the pull request. If the new text opens the help more often than the old, keep the old text of step 5 and ship the rest.
+  acceptance: |-
+    - New test: the index line of 'issue ship' names each flag SHOWN_AT_SHIP names. Red today: six missing. The index stays under 4,000 bytes.
+    - New test: ship with look "/mail" stores the Console's address plus /mail; the same call twice is a replay without shownKept; "mail" and "//x" answer 422 with the example; "/mail" from another repo's Issue is refused and stores nothing. Red today.
+    - Three days after it is live: of the leads that shipped, under 15 % called `issue ship --help` first (45 % today, counted in their transcripts); no "Invalid URL".
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The server completes the path for its own Console only: another product's page under the Console's address would be a wrong link.
+  not: |-
+    What a ship stores or who may ship. Telling a lead the address for its own look: in-lead-address. A paid model call or `claude -p` for the replay.

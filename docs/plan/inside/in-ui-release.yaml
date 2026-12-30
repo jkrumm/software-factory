@@ -1,0 +1,28 @@
+title: "A basalt-ui release takes the full run that is already green"
+kind: feature
+repo: "basalt-ui"
+facts:
+  why: |-
+    A release needs a green full CI run on the exact newest commit. master moves while that run goes, so the next release starts another. 22 to 29 December: 8, 11, 20, 0, 30, 16, 9 and 50 full runs a day; the 50 of the 29th cost 4,195 job minutes of the pool all public repos share, for 12 releases.
+  what: |-
+    basalt-ui: scripts/release-proof.ts and its test (new); scripts/release.sh (ci_green, await_full_ci, the window check, the dry verdict); scripts/ci-proven.ts (isStamp) and its test; .github/workflows/ci.yml (sparse checkout of job proven, the comment on full runs); scripts/release.test.ts; docs/validation.md, docs/release.md.
+  change: |-
+    1. One rule in release-proof.ts, a pure function plus a small command. A head is proven at time T when:
+    a) a full run (schedule or workflow_dispatch, titled with its commit) on the head or a first-parent ancestor of it ended success at most 60 minutes before T;
+    b) no full run and no push run on master, for a commit after that one up to the head, ended in failure;
+    c) the head's own push run ended success (a skipped matrix counts: ci-proven stands on its proof). Not finished: wait for it, do not dispatch.
+    A list that cannot be read, or an ancestor that cannot be judged: only a green full run on the exact head counts, as today.
+    It prints the full run's id and commit, or the reason.
+    2. release.sh asks it in all four places instead of comparing the head. T is now, with a margin so that a proof does not run out half way: outside and at the window check it may be 45 minutes old, at the last check (ci_green) 60. await_full_ci dispatches only when it finds no full run to stand on and none is running on an ancestor less than 60 minutes old; one that is running is waited for.
+    3. ci-proven.ts isStamp: replace fullRunGreen(before) by the same rule for the release commit's parent, T being the release commit's time, and 75 minutes there (the release run lies between). Without this the push of a release commit runs the whole push suite again.
+    4. Add release-proof.ts to the sparse checkout of job proven: a missing file there means a full matrix on every push.
+    5. The release notes' step and the log name the full run it stood on. Docs: "exact head" becomes the rule above.
+  acceptance: |-
+    release-proof.test.ts: green on the head; green on an ancestor 59 minutes old; 61 minutes old refused; 50 minutes old refused at the window check and taken at the last one; a red push run between refused; a red later full run refused; head's push run unfinished waits; list unreadable falls back to the exact head.
+    ci-proven.test.ts: a release commit over a parent proven by an ancestor is a stamp; over an unproven one it is not. release.test.ts green with the new answers; the dry verdict names the run.
+    make check green. 7 days later: dispatched full runs a day, 50 on 29 December with 12 releases, target at most 1.5 for each release; no release followed by a red full run on the same head.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026. Decided by this plan: yes. This changes an earlier choice, the exact head (Issue 11638).
+    A published version cannot be taken back: a break in the last 60 minutes of commits that only the wide matrix sees could ship. Those commits still passed their own push run, the nightly still runs, and the cure is the next patch release.
+  not: |-
+    What a full run contains. When the release window is open. The rule for merges.

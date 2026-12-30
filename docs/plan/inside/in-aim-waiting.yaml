@@ -1,0 +1,29 @@
+title: "An agent that only waits for GitHub no longer takes a place"
+repo: software-factory
+needs: ['#12811']
+gates:
+  - { date: 2027-01-02T12:00:00Z }
+prio: 5
+facts:
+  why: |-
+    On 29 December leads that had ended their turn and waited for GitHub's checks or the merge line held 83 of 360 lead hours, 23 %. They use no processor, but each counts in the number of leads the host aims at, so others waited to start.
+  what: |-
+    apps/server/src/adapters/postgres/capacity-store.ts and domains/capacity/ports.ts (claims), app/capacity-admit.ts (Snapshot 190, leadAim at 800, wakeHold 1371), app/capacity-aim.ts (72), app/loops/team.ts (137), docs/decisions.md, docs/architecture.md. Tests: apps/server/test/capacity.
+    All four places count `claims().length`. buildingClaims (1246, NL93) is the pattern: a lead in its watch frees its repo's place while memory, load, disk and account still count it.
+    Read at e19efd4f4f.
+  change: |-
+    1. New read restingLeads(now): Set<IssueId>, one SQL: a claim whose Issue is `working`, whose newest lead_hook_events row of its last attempt (by issue_id and attempt, order at, seq) is `turn_ended` and over 60 seconds old, and with no capacity_slots row whose cwd is that attempt's worktree or below it.
+    2. Snapshot gets `resting`. In inputsFor, leadAim.running is claims less those resting. In wakeHold, gate.running the same.
+    3. capacity-aim.ts: `running` for leadAimStep and leadsRunning is the same count. team.ts: hostHasRoom too. One shared function countsForAim(claims, resting) in domains/capacity/claims.ts, so the four cannot differ.
+    4. Everything else keeps every claim: diskFit.running, youngDiskMib, leadsOnAccounts, the repo's places and lanes, started and pace, memory, load, boot, the test line.
+    5. A lead whose land ends begins a turn and counts again from its hook on. The count may then stand over the aim: no lead is stopped or held for that, only new ones wait.
+    6. docs/decisions.md: a new NL entry after NL93 and NL102 with the figures and the way back.
+  acceptance: |-
+    - New tests: aim 6 with 6 claims, one ended its turn two minutes ago with no slot: a new Issue is admitted. Red today. The same lead with a waiting or held slot, an open turn, or a turn ended 30 seconds ago: refused. Memory over its ceiling: refused in every case. The repo's own `leads: N` still counts it.
+    - Before the merge write down, over the last three days: hours a day named `ramp` in `factory read limits`, swap jumps a day, and lead hours in `ci` and `merge_line`. Three days after it is live: ramp under 2 of 22 hours (6 on 29 December), swap jumps not above the value before by more than one a day. More: revert.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - It waits until change 233 (Issue 12811, one jump holds the aim for 10 minutes) is judged, since both are read by swap jumps. If its verdict is open on 2 January, defer until it stands.
+  not: |-
+    The memory gate and the pace of starts and wakes: a waiting lead still holds its memory. The places of a repo (NL93). Ending or parking a session.

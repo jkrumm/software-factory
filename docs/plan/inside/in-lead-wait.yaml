@@ -1,0 +1,27 @@
+title: "A review waits by itself instead of asking again and again"
+repo: dotfiles
+prio: 8
+facts:
+  why: |-
+    5 % of all tokens of leads go to 1,686 requests that only ask whether the reviewer is done, in 568 of 638 leads. The review skill starts the reviewer in one script and tells the session to wait with `Poll`, and each wait reads the whole context again. The median wait is 74 seconds.
+  what: |-
+    skills/review/SKILL.md, Flow steps 1 to 3. evals/review/README.md only if it names the steps. Read at eec578e9.
+    The Agent call answers once the reviewer has started and gives `outputFile`, its transcript. A script may run 600 seconds; time inside it costs no request.
+  change: |-
+    1. The skill says to run step 1's script with the REPL's `timeout: 600000`: `sleep` counts as the script's own time, and without it the script is stopped after 30 seconds (tried on 30 December). In it, after `rep`: when p.status is ready, loop inside the script: `await sleep(5000)`, then run the jq line of step 3 into ${p.jobDir}/reply.json, until the transcript's last assistant line has the stop reason end_turn and JSON.parse of that text, cut from its first `{` to its last `}`, gives an object, or 480 seconds have passed since the script began.
+    2. With a reply in hand the same script runs the submit line of step 3 with `--attempt 1` and returns the submit's answer beside today's fields. A failing submit is returned with its error text, never thrown away: use .nothrow().
+    3. Without a reply after 480 seconds it returns `waiting: true`. p and rep stay as variables. Step 2, `ready`: with `waiting: true` end the turn until the reviewer's completion notification arrives, then run step 3; without it step 3 is done already.
+    4. A reviewer that ended with no JSON object (its transcript's last assistant line has a stop reason end_turn and holds none, unchanged for 30 seconds: the line of its last thought carries end_turn too and is written before the line with the reply) ends the loop with `noReply: true`: that is a refused reply, so run the agent once more as step 3 says.
+    5. Step 3 keeps its script for `waiting`, for the second attempt and for OpenCode, whose words stay.
+    6. Run this skill once on this very change, and give the number of requests between prepare and the outcome in the pull request.
+  acceptance: |-
+    - A review of this change with its reviewer under 8 minutes is one script and at most one `Poll` between prepare and the outcome.
+    - `needs-human`, `held` and `skipped` read as before: no loop starts without `ready`.
+    - evals/habits/score.ts build with the cases that name skills/review/SKILL.md, old text against new, run with the Workflow tool in your session: no case is answered worse.
+    - Three days after it is live: empty wait requests of leads during a review are under 300 a week, 1,686 today.
+    - make check passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - 480 seconds leaves room under the script's 600-second end for the submit.
+  not: |-
+    agw, the reviewer agent, the number of rounds. A second reviewer while the first one runs. Waits for CI or a land.

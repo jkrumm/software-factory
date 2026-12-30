@@ -1,0 +1,23 @@
+title: "CI walks the screens twice, not eight times"
+kind: chore
+facts:
+  why: |-
+    Eight files tests/e2e/screenshots-*.e2e.ts walk every screen, one per size and theme, 53 to 67 seconds each, 481 of the suite's seconds in tests/e2e/shard-weights.json, on every pull request. They share one walk; what differs is width and theme. apps/server/test/work/model.test.ts plays 20,000 random histories each time.
+  what: |-
+    tests/e2e/playwright.config.ts, Makefile (e2e, a new e2e-walks), scripts/shard.ts (the e2e suite's file match) and tests/e2e/shard-weights.json, scripts/test/shard.test.ts, scripts/test/e2e-files-words.test.ts, apps/server/test/work/model.test.ts, .github/workflows/nightly-wide.yml (new, after e2e-clock.yml), docs/operations.md, docs/ci-patterns.md.
+  change: |-
+    1. The two walks that stay on every pull request: screenshots-phone-dark and screenshots-desktop-light. The other six move, unchanged, to tests/e2e/wide/screenshots-*.e2e.ts, with their imports corrected.
+    2. Without E2E_WIDE=1 the Playwright config ignores tests/e2e/wide (in both projects: a project's own testIgnore replaces the one at the top) and shard.ts does not list it; their weights go. make e2e-walks runs the whole folder with E2E_WIDE=1 and one worker. A lead may name one of them: E2E_FILES="wide/screenshots-tablet-dark" must work, so the Makefile keeps a leading wide/ (today notdir drops it) and sets E2E_WIDE=1 in the recipe of e2e-files when one is named (a step host runs that target, not e2e).
+    3. model.test.ts: SEQUENCES is WORK_MODEL_SEQUENCES or 2,000. Title and limits follow the number. The checks that every state and wait is reached stay. The seeds are fixed (1 to N), so the same run ten times proves nothing: play ten ranges of 2,000 seeds (1 to 2,000, 2,001 to 4,000 and so on) by hand. If one range misses a state or a wait, take the smallest of 5,000 and 10,000 whose ranges all pass, and write the number in the pull request.
+    4. nightly-wide.yml: cron '53 3 * * *' and workflow_dispatch, on master: job walks (make e2e-walks), job model (WORK_MODEL_SEQUENCES=20000 bun test on that file), and the report job of e2e-clock.yml, needing both, with its own title. permissions, timeouts and the artifact as there.
+    5. operations.md names the two walks and the nightly; ci-patterns.md gets one table row, "not measured yet".
+  acceptance: |-
+    shard.test.ts: no planned shard holds a file of wide/, every other e2e file is in one shard. make e2e E2E_FILES="wide/screenshots-<one>" runs it.
+    A dispatched nightly-wide run is green before the merge (gh workflow run needs the file on master: run make e2e-walks once locally instead and dispatch right after the merge).
+    Sum of the walks in shard-weights.json: 481 seconds today, about 109 after. Median job minutes of the e2e jobs over 20 green pull request runs before and after go into the table row; target at least 5 minutes less a run.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    A screen that breaks only at another width is found the next morning, not on the branch. phone-fit still checks the widths on every pull request.
+    The memo's third part, the drill's 5-second waits, is dropped: scripts/test/gameday-drill.test.ts already replaces sleep.
+  not: |-
+    phone-fit files. The walk's own code. Which screens it visits. The number of shards (in-ci-shards).

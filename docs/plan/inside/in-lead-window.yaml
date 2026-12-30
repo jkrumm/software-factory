@@ -1,0 +1,27 @@
+title: "Half of the agents tidy their memory at 200,000 tokens, as a trial"
+repo: software-factory
+lane: spine
+prio: 7
+facts:
+  why: |-
+    A lead carries up to 400,000 tokens before Claude Code compacts, the owner's own setting. Only 50 of 638 leads ever compacted, and every request reads the whole context again. Replayed on real leads, a limit of 200,000 reads 12 to 15 % fewer tokens. Nobody knows yet whether work gets worse.
+  what: |-
+    apps/server/src/domains/leads/ports.ts (start, 94 and 195), apps/server/src/adapters/programs/claude-code.ts (leadSettings 104, argv 171), apps/server/src/app/leads-start.ts (terminals.start, 379), docs/operations.md. Tests: apps/server/test/leads/program.test.ts, start.test.ts.
+    Claude Code's settings reference: `autoCompactWindow` may stand in any settings file, and `--settings` goes above user, project and local files for one session. The environment variable CLAUDE_CODE_AUTO_COMPACT_WINDOW wins over both.
+    Read at e19efd4f4f.
+  change: |-
+    1. StartTerminal gets `compactWindow?: number`. hc/terminals.ts passes the input on to start and resume already.
+    2. LeadProgram's start and resume inputs get the field too. leadSettings(liveDir, compactWindow) adds `autoCompactWindow` when a number is given, else the JSON is today's. argv calls it with input.compactWindow for a session that is no member. OpenCode leaves the field alone.
+    3. leads-start.ts: a constant LEAD_WINDOW_TRIAL = 200_000 with the comment "even Issue numbers, judged by in-lead-window-read"; pass it when issueNumber(issue) is even and the program is Claude Code. A resumed lead passes the same start call, so it keeps its side.
+    4. docs/operations.md, one paragraph: what runs, which side is which, how to end it (delete the constant).
+    5. After the deploy: check on one new even lead that its command line holds autoCompactWindow and that its environment has no CLAUDE_CODE_AUTO_COMPACT_WINDOW. Is it set, take it out of the environment the server gives a lead.
+  acceptance: |-
+    - New tests: an even Issue's argv holds "autoCompactWindow":200000 at start and at resume, an odd one's argv is byte for byte today's, a team member and a chat are untouched. Red today.
+    - Live: one even lead shows it, as step 5 says.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - By even and odd numbers, so both sides meet the same days, repos and seats.
+    - Revert: delete the constant; a running session keeps its limit until it ends.
+  not: |-
+    The owner's own setting, chats, team members, helpers, OpenCode. The verdict: in-lead-window-read, seven days after this is live. A warning to the lead that it will be compacted: the hook's line after a compaction exists.

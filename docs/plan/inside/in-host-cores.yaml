@@ -1,0 +1,28 @@
+title: "The MacBook takes a step while its processors are really free"
+repo: software-factory
+prio: 14
+facts:
+  why: |-
+    Over the last 24 hours the MacBook refused a step 272 times with "no idle cores". That rule takes the load average for busy cores, but the load counts waiting threads too: at a load of 10 to 11 its steps used 4.6 to 4.7 of 10 cores. The step then waits on the mini.
+  what: |-
+    apps/server/src/domains/capacity/remote.ts (RemoteReading 24, RemoteHolder 194, decideRemote 264 with the cores rule at 329, grantedCores), apps/server/src/adapters/remote/probe.ts (sshProbe), apps/server/src/app/capacity-slots.ts (holders 921, grantedCores 1149), docs/architecture.md "Steps off the mini". Tests: apps/server/test/capacity/remote.test.ts and the probe's test.
+    A probe comes every 30 seconds at most and reads `cpuBusyPct` over one second already. Only the MacBook gives an `offer`.
+    Read at e19efd4f4f.
+  change: |-
+    1. probe.ts, only for kind 'runner-mode': keep the cpuBusyPct of the last four served readings that are under three minutes old. With three or more, the reading carries `cpuBusyMeanPct`, their mean. Not serving empties the list.
+    2. RemoteReading gets `cpuBusyMeanPct?: number`; RemoteHolder gets `grantedAt?: Date | null`, filled in capacity-slots.ts from the slot's row.
+    3. New pure function idleCores({ reading, holders, now }) in remote.ts. Without cpuBusyMeanPct: cores less load1, as today. With it: cores x (1 - mean / 100), less the learned cores of each holder granted in the last 120 seconds, which the mean does not hold yet.
+    4. decideRemote uses it for the rule 'cores'. With cpuBusyMeanPct, and as today only with a holder there, it also refuses, as kind 'cores', while load1 is over twice the cores: "<host> has a load of <n> on <cores> cores".
+    5. grantedCores takes the same three values and stays at least 1, so a step gets the cores it was let in for.
+    6. The refusal's words stay, so the stored reasons can be compared.
+  acceptance: |-
+    - New tests: 10 cores, load 10.5, mean 47 %, one holder of 10 minutes, a step of 3 cores: granted. Red today. The same with two holders granted a minute ago of 2 cores each: refused. Load 21: refused. No mean: today's answer. The VPS, which gives no mean: today's answer.
+    - Three days after it is live: placements with "no idle cores" for the MacBook are under 100 a day (272 today): `select count(*) from factory.step_placements where regexp_replace(why, 'VPS has no idle cores', '', 'g') like '%has no idle cores%' and at > now() - interval '1 day'`.
+    - In the same days the median run of e2e-files and static-steps on the MacBook is at most 10 % longer than in the week before.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Twice the cores as the backstop: at that load threads wait for real.
+    - Revert: drop cpuBusyMeanPct in the probe, and the load rule is back.
+  not: |-
+    The VPS: production runs there and keeps the load rule. How many steps the MacBook offers, its memory and disk rules. The mini's own load gate.

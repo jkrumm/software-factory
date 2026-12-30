@@ -1,0 +1,31 @@
+title: "The fast check tests only what changed since it was last green"
+repo: software-factory
+after: [in-e2e-one, in-ci-shards]
+prio: 8
+facts:
+  why: |-
+    932 of 1,395 fast checks of leads ran after an earlier green one in the same worktree, and each tested everything since the branch began. In 105 replayed runs 63 % of the processor time went to tests the new edits cannot reach. The fast checks take 47 processor hours a day.
+  what: |-
+    scripts/unit-changed.sh, Makefile (check-fast, check-fast-steps, test-unit-changed, CHECK_FAST_STEP_WORDS), project.yaml (vars of check-fast and unit-changed), new scripts/unit-since.sh, apps/cli/src/remote-step.ts (pushSnapshot 1266, the removals at 454 and 1483), apps/cli/src/box/step.ts (501), docs/operations.md "Check tiers". Tests: scripts/test/unit-changed.test.ts, check-fast-words.test.ts and unit-changed-words.test.ts (both pin the slot's command and `vars`), remote-step's test.
+    Read at e19efd4f4f.
+  change: |-
+    1. Trial first, in an empty git repository of its own with two source files and a test each: commit A, change one file, make a commit object of the tree with `git commit-tree <tree> -p A`, change the other file, then run `bun test --changed=<ref>` with (a) that object's id. Write the table into the pull request:
+       | result | next step |
+       |-|-|
+       | (a) runs only the second test | go on with step 2 |
+       | anything else | stop: close this Issue as dropped with the table |
+    2. After check-fast ends green outside CI, store what was tested, in two recipe lines of their own around the slot line, which stays as it is: `unit-since.sh take` takes the tree with a copied index (as worktreeTree does), makes the commit object with the merge base as parent and puts it in refs/worktree/factory-tested; `unit-since.sh keep` sets refs/worktree/factory-green to it. make reaches the second line only after a green slot. Neither line names $(MAKE): `make -n`, which the words tests run in the lead's own worktree, would execute it and store a green that never ran. Both refs belong to one worktree.
+    3. `UNIT_SINCE ?= $(shell bash scripts/unit-since.sh read)`: that object when its first parent is today's merge base, else empty. So a rebase, a new base or no green run means the whole branch, as today. CHECK_FAST_ALL or CI: always empty. `make check-fast UNIT_SINCE=` turns it off by hand, and the two words tests set it empty in their environment, or they go red in a worktree with a green run.
+    4. UNIT_SINCE goes as a word of the slot's command, only when not empty, and into `vars`. unit-changed.sh takes it as the base of all its reads (own, scans, heavy, --changed) when `git cat-file -e "$since^{commit}"` holds, else the merge base. It prints which one it took.
+    5. pushSnapshot also pushes refs/worktree/factory-green, when it exists, as refs/steps/<id>-green, removed where refs/steps/<id> is.
+    6. `make test-unit-changed` reads UNIT_SINCE the same way and stores nothing.
+  acceptance: |-
+    - New tests in unit-changed.test.ts and of unit-since.sh in a scratch repository: green, then an edit of one file runs only its tests; a red run stores nothing; after a rebase the whole branch runs; an unknown object falls back to the merge base. Red today.
+    - CI's command is unchanged (check-fast-words.test.ts).
+    - Seven days after it is live: processor hours of "software-factory check-fast" and "unit-changed" are under 35 a day (47 today), and red unit jobs in CI after a green fast check are no more than in the week before.
+    - make check, since the Makefile changes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - CI runs every test, so a test missed here is found before the merge.
+  not: |-
+    The static and quick checks. Other repos. Answers kept per tree by `factory slot run`.

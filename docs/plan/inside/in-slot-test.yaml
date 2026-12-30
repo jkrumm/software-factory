@@ -1,0 +1,30 @@
+title: "Whole test suites an agent starts may leave the mini too"
+repo: software-factory
+after: [in-e2e-one, in-ci-aside-gate]
+gates:
+  - { date: 2027-01-02T12:00:00Z }
+prio: 5
+facts:
+  why: |-
+    `make test-scenarios` and a bare `make e2e` take the slot `test`, which may only run on the mini. The same suites under their own names go to the step hosts already. In the last 24 hours the slot `test` took 10.1 processor hours of the mini in 88 runs, with 294 minutes of waiting.
+  what: |-
+    Makefile (SLOT 178, test-scenarios 226, e2e 244, e2e-files 249, shot 271, words 277), project.yaml (steps.test), docs/operations.md "Check tiers", docs/project.md if it names the slot. Tests: scripts/test/e2e-files-words.test.ts, scripts/test/unit-changed-words.test.ts:67 (pins `test: { make: test, remote: false }`), new scripts/test/scenarios-words.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. test-scenarios: outside CI, outside a held slot (FACTORY_SLOT_ACTIVE unset) and with `factory` on the PATH it runs `factory slot run --name "software-factory scenarios" -- make --no-print-directory test-scenarios` with SHARD and UNIT_BAIL as quoted words when set; else the script itself with no slot of its own. The condition is the one `e2e` has. A step host has no `factory`, so it runs the script.
+    2. e2e without E2E_FILES: under the same condition `factory slot run --name "software-factory e2e" -- make --no-print-directory e2e` with E2E_SHARD when set. With E2E_FILES it stays the step e2e-files.
+    3. e2e-files: take $(SLOT) off the Playwright line; the run is always inside a slot, in CI or on a step host by then.
+    4. shot and words write pictures and files into the tree, so they stay home: their slot is $(call slot,shot), and project.yaml's `test: { make: test, remote: false }` becomes `shot: { make: shot, remote: false }`. Delete SLOT and its comment.
+    5. project.yaml: scenarios.vars gets UNIT_BAIL.
+    6. The test at unit-changed-words.test.ts:67 expects the `shot` line instead.
+    7. docs/operations.md: the sentence that both "take the slot `test` and stay on the mini" says what they do now.
+  acceptance: |-
+    - New tests with the stub factory: `make test-scenarios SHARD=1/3` and `make e2e` call one `slot run` with the names scenarios and e2e; with FACTORY_SLOT_ACTIVE=1 or CI=1 none. Red today.
+    - `git grep "slot,test)"` finds nothing.
+    - Take the seven-day value of the processor hours of "software-factory test" on the mini before the merge, after Issue 12667 was judged. Three days after it is live that name has no run, and scenarios, e2e and shot on the mini together are under half of that value.
+    - make check, since the Makefile changes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - It waits for 2 January: change 209 (Issue 12667) is judged on the same figure, and two changes at once tell nothing. If that verdict is still open then, defer this until it stands.
+  not: |-
+    CI. Which hosts may run a suite: their steps say so. The unit tests' slot. Other repos' slots named `test`.

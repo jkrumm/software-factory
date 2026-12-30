@@ -1,0 +1,28 @@
+title: "A lead whose CI is red reads who else has the same red test"
+kind: feature
+after: [in-ci-reds]
+facts:
+  why: |-
+    Of 85 red software-factory runs in the day to 27 December, 46 failed only on tests that were red on other branches (docs/ci-patterns.md). factory land prints the end of the log and stops there, so four leads once repaired the same test. In 24 hours to 30 December 14 merge windows were held by a CI wait that ended red, 128 minutes together.
+  what: |-
+    apps/cli/src/land.ts (failedCheck, failedRun, jobLog, ciWait, the red window), a small new apps/cli/src/land-ci-reds.ts; packages/contract/src/ci-reds.ts (request shape); apps/server/src/api/policy.ts, the route beside POST /merge-windows in api/capacity.ts, api/thread-gate.ts and the thread-acts list beside it, the store of in-ci-reds; tests apps/cli/test/land-ci.test.ts, land-support.ts, apps/server/test/policy.test.ts.
+  change: |-
+    1. Where land already holds the log of the failed job, run failedTests(log) over the whole log before it is cut for printing.
+    2. POST /ci-failed-tests {repo, runId, runAttempt, job, branch, tests}: same callers and same thread handling as POST /merge-windows, a policy row first. The server writes the rows of ci_failed_tests with that branch and at = now, ON CONFLICT DO NOTHING, and leaves tests_read_at alone, so the ledger still reads the other jobs. The run may be unknown to the ledger yet: the table has no foreign key to ci_runs.
+    3. Then ask read test-failures per test, at most three, for the repo, 24 hours and test = the last part of its name (at most 200 characters; without test the answer is cut at 20 tests), take the entry with the same file and name, and print one line each after the log's end:
+    "ci: <test> is also red on 4 other branches since 21:40, issue_123 has it"
+    "ci: <test> is red on 2 other branches since 21:40, no Issue has it"
+    "ci: <test> is red on no other branch in 24 hours"
+    "ci: other branches could not be asked: <reason>"
+    The hour is the lead's own zone. The own branch never counts: where the entry's on holds it, take one off branches. The first two add "and went green on a rerun N times" when greenOnRerun is over 0.
+    4. Post and read have 3 seconds each and one try. A failure prints the last line and changes nothing: refusal, exit code and fix line stay as they are.
+  acceptance: |-
+    land-ci.test.ts: each of the four lines; server down gives the fourth line and the same exit code and refusal as today; own branch alone gives the third; a second land sees the first one's post before the ledger holds either run; a log with no test prints none of them; the red inside the window prints the same.
+    policy.test.ts names the callers of the new route; a post sent twice stores once.
+    Live: the next red land of a test that is red elsewhere names the branches. Today none does.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    Information only: the lead decides. land never reruns a job and never goes past a red one by itself.
+    The posting is what makes a name visible at once; the 15-minute ledger stays the complete record.
+  not: |-
+    Work in repos whose land has no log at hand. A new verb. Changing what blocks a merge.

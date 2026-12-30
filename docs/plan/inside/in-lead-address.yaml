@@ -1,0 +1,27 @@
+title: "An agent knows the Console's address from its first line"
+repo: software-factory
+lane: spine
+after: [in-lead-ship]
+prio: 6
+facts:
+  why: |-
+    113 leads made 329 calls to find where the Console answers: they read settings, listed ports and tried addresses. The server has the address as a setting.
+  what: |-
+    apps/server/src/domains/leads/brief.ts (BriefInput, buildBrief 292), apps/server/src/app/leads-start.ts (buildBrief call, 342), the leads' deps in apps/server/src/main.ts, apps/server/test/leads/domain.test.ts and start.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. LeadDeps (app/leads.ts) gets `consoleUrl?: string`; main.ts fills it from checkpointSettings.line.consoleUrl (FACTORY_CONSOLE_URL), the value a chat's page gets too (row in-packet). No new setting.
+    2. BriefInput gets `consoleUrl?: string | null`; leads-start.ts passes it only when the Issue's repo is software-factory.
+    3. buildBrief adds one line to the section "This Issue" when it is set: "The live Console: <address>. Before your deploy look at your change with `make e2e` or `make shot`; after it, here."
+    4. Replay before landing, as in-lead-ship step 7 does: two cases (find the page before the deploy, check it after), old brief against new, three times each. Land only when the new one searches for the address less often and still looks at the live page after the deploy; the counts go into the pull request.
+    5. The address is never in STANDING_ORDERS, a doc, a fixture or a test: tests use https://example.com.
+  acceptance: |-
+    - New test: a brief for software-factory with consoleUrl holds the line once; without it, or for another repo, the brief is byte for byte today's. Red today.
+    - STANDING_ORDERS holds no address (test).
+    - Three days after it is live: calls of leads that search for the address (ports listed, settings read for it) are under 20 a week, 329 today.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Only software-factory's leads: others have no use for it.
+  not: |-
+    Addresses of other products. The chat's page: in-packet. The ship's `--look`: in-lead-ship.

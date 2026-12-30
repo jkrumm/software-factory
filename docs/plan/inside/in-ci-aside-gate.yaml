@@ -1,0 +1,25 @@
+title: "A listed flaky browser test gets one more try in CI"
+kind: feature
+after: [in-ci-aside, in-ci-walks]
+facts:
+  why: |-
+    A flaky browser test stops a whole pull request and, in the merge window, every land behind it. Of 69 red software-factory runs of a week that stayed red, 54 failed in e2e. One failed run costs a full new run (8.6 minutes at the median on 29 December); the test alone takes under two.
+  what: |-
+    scripts/ci-aside.ts and scripts/test/ci-aside.test.ts (new); tests/e2e/playwright.config.ts; Makefile (e2e-files); .github/workflows/ci.yml (e2e jobs); docs/ci-patterns.md (the trap "A retry hides a flaky test"), docs/operations.md.
+  change: |-
+    1. playwright.config.ts: with E2E_JSON set, add ['json', {outputFile: E2E_JSON}] to today's reporters. Do not set FACTORY_JUNIT_DIR in CI: it stops the run at the first failure.
+    2. ci.yml: the matrix job checks out with fetch-depth 2; e2e jobs set E2E_JSON to a file in $RUNNER_TEMP, other jobs leave it empty.
+    3. Makefile e2e-files: when Playwright ends red and E2E_JSON is not empty, run bun scripts/ci-aside.ts; its exit code is the target's. Without E2E_JSON nothing changes.
+    4. ci-aside.ts exits 1 at once, with one line why, unless all of this holds: the JSON file parses; its top-level errors is empty; at least one test is unexpected; git fetch --depth=1 origin refs/factory/ci-aside works and aside.json parses; every unexpected test has an entry with the same file (the declaring file or the .e2e.ts that ran it; the JSON names files from tests/e2e, the list from the repo root) and name (the titles joined by " › ", as failedTests joins them), whose until is after now; and neither of those files is in git diff --name-only HEAD^1 HEAD.
+    5. Then it runs the .e2e.ts files of the failed tests once more, whole: the same Playwright command with those files and one worker, E2E_JSON empty. Not --last-failed: seven files are serial, there the tests after a failed one never ran, and --last-failed would leave them out and end green. Green: exit 0 and per test "::warning::flaky, green on a second try: <test> (listed until <time>)". Red: exit 1.
+    6. ci-patterns.md: "Retry a lost machine, never a red test" gains "except a test on the list of the last 48 hours, once; docs/operations.md says how it gets there".
+  acceptance: |-
+    ci-aside.test.ts with a stub git and a stub Playwright: listed and green on the second try exits 0; red on the second try 1; one listed and one unlisted 1 with no second try; expired, list missing, list unparsable, JSON missing, a global error, a changed test file: each 1 with no second try. A file and name written by failedTests from a real log match the same test in a real JSON file.
+    Proof before merging: in a scratch folder a serial file whose second test fails the first time only passes through the script, and its third test ran in the second try.
+    A week after: red pull request runs that went green on a rerun of the same commit, 55 in the 7 days to 30 December, target under 25; and no test listed twice without an open Issue.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    A second green try is asked, not a pass on trust: a change that truly breaks a listed test is still red.
+    Any doubt blocks, as today. Only e2e: bun suites stay as they are.
+  not: |-
+    retries in the Playwright config. Runs on step hosts and local runs. scenarios and unit jobs. basalt-ui.

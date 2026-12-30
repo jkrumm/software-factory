@@ -1,0 +1,32 @@
+title: "How often does a green change break after only a rebase?"
+kind: chore
+measures: "Share of second CI runs, after a rebase with no new work, that were red by a real clash; software-factory and basalt-ui, 14 days"
+after: [in-ci-reds]
+facts:
+  why: |-
+    814 lands had no new work after their first green run and still waited for another one: 404 green and 48 red in software-factory, 296 and 19 in basalt-ui. Leaving that run out is only safe if the reds were flaky tests, not two changes that break each other. The memo could not explain up to 25 of about 527 (5 %); its bar is 1 %. An earlier plan left basalt-ui out for 26 reds in 364.
+  what: |-
+    Reads only: factory.ci_runs, factory.ci_failed_tests, factory.merge_windows, git history, gh for single logs. One entry in docs/decisions.md. No code.
+  change: |-
+    1. Cases: per pull request the first green head A and a later head B whose own work is the same (git range-diff of A and B against their bases shows no changed patch), with a finished run on B. Last 14 days, software-factory and basalt-ui apart.
+    2. For each red B name the failed tests (ci_failed_tests; for older runs the job log, one at a time) and put it in the first class that fits:
+    flaky: a later attempt of the same run was green. shared: the same test was red on another branch or on master within 24 hours either way. machine: no test failed, a runner or an install did. clash: the rest.
+    3. Open every clash by hand: read what the rebase brought in (git diff of the two bases) and the failing test. Real only when a file brought in explains the failure; else it is "unexplained" and counts as real.
+    4. For each real clash note the class of files on either side: SHARED_FILES of scripts/merge-guard.ts, packages/contract, tests/e2e helpers, a file both changed, none of them. Also count how many cases have no such class: those are the lands a rule would free.
+    5. Write one entry in docs/decisions.md per repo: cases, reds per class, real clashes in percent, the file classes, the freed lands and minutes, and the line of the table below that applies.
+
+    | Result, per repo | Next step |
+    |-|-|
+    | fewer than 200 cases, or over 10 % of the reds without a readable log | no rule: this Issue waits 14 days and measures again before it closes; still too few then: say so |
+    | real clashes under 1 % | a rule is worth building: name the lands and minutes it frees |
+    | 1 % or more, but under 1 % once a file class is left out | worth building with that class kept out: name it |
+    | 1 % or more in any cut | no rule, with the figure |
+    The entry ends with what a rule must also hold: scripts/deploy.sh ships the newest master without asking CI, so nothing may go live before master's own run is green, and an unproven change must not hold the deploy lock.
+  acceptance: |-
+    The entry exists with every figure and the queries that gave them; the classes sum to all reds; each real clash is named by pull request and test.
+    Someone who runs the queries again gets the same counts.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The memo wanted the rule at once. The replay comes first: a deploy goes out before master's own run ends, so a wrong rule reaches production.
+  not: |-
+    Building the rule: this plan decides on it after the figures. Any change to factory land or to a guard. Running a suite again. Other repos.

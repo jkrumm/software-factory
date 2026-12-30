@@ -5,6 +5,7 @@ about:
   - software-factory
   - dotfiles
   - vps
+  - basalt-ui
 outcome: Every page and chat answers at once, an agent gets what it needs in one call, and the factory names its own slow spots before he meets them.
 title: The factory from the inside
 decided:
@@ -20,6 +21,10 @@ chunks:
   Reads: [figures, filed, lag, kinds, limit, spans, yours]
   Reaction: [kick, side, prune]
   Watching itself: [alert, route, upkeep, quiet, browser]
+  CI and the merge line: [ci, first, ui]
+  Agents at work: [lead, aim, note, agent, errand, referral, folded]
+  Machines: [slot, arm, host, e2e, since, cost, merge, plan]
+  Commands: [cli, read, bar]
   Chat as captain: [packet, held, news, rhythm, charter, offer]
 ---
 

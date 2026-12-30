@@ -1,0 +1,29 @@
+title: "An agent repeats one failed browser test, not the whole file"
+repo: software-factory
+after: [in-ci-walks]
+prio: 15
+facts:
+  why: |-
+    41 % of 1,435 browser runs of leads were red since 27 December and took 46 of 135 processor hours. After a red run 141 of 257 next red runs failed on the same test: a lead can only name files, so it pays for the whole file to see one test again.
+  what: |-
+    Makefile (e2e 244, e2e-files 249), tests/e2e/playwright.config.ts, new tests/e2e/again-reporter.ts, project.yaml (steps.e2e-files vars), docs/operations.md "Check tiers", AGENTS.md "Validate and ship". Tests: scripts/test/e2e-files-words.test.ts, new scripts/test/again-reporter.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. New variable E2E_TEST, the words of one test's title. Both make calls in the target `e2e` pass it on when set: `$(if $(E2E_TEST),E2E_TEST='$(subst ','\'',$(E2E_TEST))')`. Unset, the calls stay as they are. E2E_TEST without E2E_FILES ends with exit 2 and one line that names both.
+    2. project.yaml, steps.e2e-files: vars gets E2E_TEST, so a step host receives it.
+    3. playwright.config.ts: with process.env.E2E_TEST set, `grep` is a RegExp of that text with every special character escaped. make puts a variable of its command line into the environment, so no `-g` and no shell quoting is needed. A text no test has ends red by Playwright's own "No tests found".
+    4. again-reporter.ts, a Playwright reporter: it keeps the first test that ends failed or timed out, and at the end prints one line: `==> this test again: make e2e E2E_FILES="<its path under tests/e2e/ without .e2e.ts>" E2E_TEST="<title>"`. The title is the test's own, cut before the first $, quote, backtick, backslash or #; when fewer than 8 characters are left the line names the file alone. Green runs print nothing.
+    5. Add the reporter to both reporter lists of the config.
+    6. docs/operations.md and AGENTS.md: one sentence, "after a red run repeat the one test with the line it prints, then run the file once".
+  acceptance: |-
+    - New test in e2e-files-words.test.ts: E2E_FILES=work with E2E_TEST="the owner's list" reaches the step e2e-files as one argument. Red today.
+    - New test of the reporter with fake results: the line for a plain title, for one with an apostrophe and one with a dollar sign; none on green.
+    - Live in a worktree: one file with E2E_TEST runs one test, on the mini and on a step host.
+    - Seven days after it is live: red runs of e2e-files take under 25 of 135 processor hours over the same length (46 today): factory.step_costs by name and exit_code.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The words match any part of a title, so a cut title still finds its test.
+    - The last run before a land stays the whole file.
+  not: |-
+    CI, its shards and retries. The step's hosts and platforms (Issue 12972). The slot name `test`: in-slot-test.

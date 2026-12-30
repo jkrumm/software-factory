@@ -1,0 +1,25 @@
+title: "CI answers sooner with six browser jobs and three unit jobs"
+kind: chore
+after: [in-ci-walks, in-ci-files, in-ci-files-rest]
+facts:
+  why: |-
+    A green pull request run of ci.yml took 8.6 minutes at the median on 29 December (240 green runs), and the slowest job decides it. static runs half the unit tests beside its checks. But all public repos share 40 runners, and on the morning of 29 December they were all taken. So this comes after the suites shrank.
+  what: |-
+    .github/workflows/ci.yml, scripts/shard.ts (SUITES), scripts/test/shard.test.ts, project.yaml (checks.offMini and its comments), Makefile (the unit shard comments and test-unit-changed-run), scripts/ci-proven.ts (comments) and scripts/test/ci-proven.test.ts, apps/cli/test/land-steps.test.ts and off-mini-gate.test.ts (every job is named by checks.offMini), docs/operations.md, docs/ci-patterns.md, docs/plan/lh/lh-lead-image.yaml if it is still open and names a job.
+  change: |-
+    1. First measure: job minutes, runner wait and duration of the last 20 green pull request runs of ci.yml from factory.ci_runs (job_minutes, runner_wait_seconds, finished_at - started_at). Write the medians down. If the median runner wait is already over 60 seconds, add no job: close with that figure in the ship note.
+    2. static runs make check-fast CHECK_FAST_ALL=1 UNIT_SHARD=none guide-check. UNIT_SHARD=none is new and leaves the unit tests out (without it CHECK_FAST_ALL=1 runs all of them); the default for leads stays.
+    3. The matrix: unit (1/3), unit (2/3), unit (3/3), scenarios as today (with hc where in-ci-files put it), e2e (1/6) to (6/6) with 2 workers. What the e2e jobs carry by then stays: E2E_JSON and fetch-depth 2 of in-ci-aside-gate. SUITES.unit has shards 3 and no head; SUITES.e2e shards 6.
+    4. Every place that names a job changes in the same commit: project.yaml checks.offMini, the tests above, the docs. rg -n "unit \(2/2\)|UNIT_SHARD=1/2|e2e \([1-4]/4\)" must find nothing but docs/decisions.md, closed plans and the measured rows of ci-patterns.md, which keep their old names.
+    5. A plan-folder change still runs static alone. It then runs no unit test: run the tests that read the repo's own docs/plan files (scripts/test/retired-words.test.ts does; open the others that name docs/plan, most use a fixture) in a step of static that runs for every change, so a broken plan file is still red.
+    6. The table row in ci-patterns.md: the figures of step 1, "not measured yet", and the way back.
+  acceptance: |-
+    shard.test.ts: three unit and six e2e shards name each file once; the heaviest planned shard is within 15 % of the lightest.
+    ci-proven.test.ts: a green run needs all 13 jobs (static, 3 unit, 3 scenarios, 6 e2e); a plan-only change names static alone.
+    A branch with a broken docs/plan row is red in static (try it, then drop the commit).
+    After 20 green runs: median duration 8.6 minutes on 29 December, target under 6.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    Three more jobs, no larger ones. The way back is a revert when, over the first 20 runs, the median runner wait rises by more than 60 seconds or the job minutes by more than 10 %.
+  not: |-
+    A larger GitHub plan. Own runners. scenarios. basalt-ui's jobs.
