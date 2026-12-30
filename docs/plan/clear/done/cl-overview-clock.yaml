@@ -1,7 +1,9 @@
 title: "The Overview's clock and products stand on one time axis"
 repo: "software-factory"
 prio: 50
-after: ["cl-overview","cl-ui-lanes","cl-fields-work"]
+after: [ "cl-overview", "cl-ui-lanes", "cl-fields-work" ]
+issue: 13048
+outcome: done
 facts:
   why: |-
     The clock's 24 hours fill a third of their card, and products stand elsewhere. The owner on 29 December 2026: "the console diagram and charting goes into a good direction already but still imrpveoemtns possible of course I like the effective overview of all data to be achieved".
