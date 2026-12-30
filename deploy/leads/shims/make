@@ -1,0 +1,15 @@
+#!/bin/sh
+# `make verify` and `verify-*` of a lead on a lead host run on the mini, in the attempt's twin: they read what only it
+# reaches. Every other make, and one outside the lead's work, is the host's own.
+# Test seams (tests only): LEAD_MAKE_BIN, LEAD_WORK_DIR.
+work=${LEAD_WORK_DIR:-/factory/work}
+for arg in "$@"; do
+  case "$arg" in
+    verify | verify-*)
+      case "$(pwd -P)/" in
+        "$work"/*) exec factory relay make -- "$@" ;;
+      esac
+      ;;
+  esac
+done
+exec "${LEAD_MAKE_BIN:-/usr/bin/make}" "$@"

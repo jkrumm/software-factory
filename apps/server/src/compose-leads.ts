@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { relayAgwAdapter } from './adapters/agw/relay.ts'
-import { relayAgw } from './app/relay.ts'
+import { relayProgram } from './app/relay.ts'
+import { relayProgramsAdapter } from './adapters/remote/relay-programs.ts'
 import { githubFixedBefore } from './adapters/github/fixed-before.ts'
 import type { SQL } from 'bun'
 import type { OpenWhen, TickAnswer } from '@software-factory/contract'
@@ -402,7 +403,16 @@ export function composeLeads(input: {
   return {
     routes: {
       relay: (lead, body) =>
-        relayAgw({ uow: deps.uow, checkouts, agw: relayAgwAdapter({ bin: input.agwBin }) }, lead, body),
+        relayProgram(
+          {
+            uow: deps.uow,
+            checkouts,
+            agw: relayAgwAdapter({ bin: input.agwBin }),
+            programs: relayProgramsAdapter({ gh: 'gh', rollhook: 'rollhook' }),
+          },
+          lead,
+          body,
+        ),
       close: (issue, body) => closeIssue(deps, issue, body),
       defer: (issue, body) => deferIssue(deps, issue, body),
       block: (issue, body) => blockIssue(deps, issue, body),

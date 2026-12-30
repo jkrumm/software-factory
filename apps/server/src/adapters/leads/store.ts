@@ -227,6 +227,14 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       return row ? attemptOf(row) : null
     },
 
+    async relayMissed(issue, attempt, program) {
+      await tx`
+        UPDATE factory.lead_attempts
+        SET relay_missed = jsonb_set(
+          relay_missed, ARRAY[${program}::text], to_jsonb(COALESCE((relay_missed ->> ${program}::text)::int, 0) + 1))
+        WHERE issue_id = ${issue} AND attempt = ${attempt}`
+    },
+
     async tried(issue, attempt, branch, at) {
       const [row] = await tx`
         INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, host)

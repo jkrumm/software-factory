@@ -1,0 +1,3 @@
+#!/bin/sh
+# The mini runs rollhook for a lead on a lead host, by its allow list (`factory relay`).
+exec factory relay rollhook -- "$@"

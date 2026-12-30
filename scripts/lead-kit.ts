@@ -134,7 +134,19 @@ async function buildKit(input: { dir: string; release: string; arm: boolean; dot
   await copyFile(join(input.release, 'config', 'roles.json'), join(input.dir, 'config', 'roles.json'))
   await copyFile(join(HERE, 'deploy', 'leads', 'login.sh'), join(input.dir, 'login.sh'))
   // the programs a lead host answers through the mini, before anything of the image on its PATH
-  for (const shim of ['agw', 'claude-account']) {
+  for (const shim of [
+    'agw',
+    'claude-account',
+    'gh',
+    'rollhook',
+    'make',
+    'docker',
+    'ssh',
+    'secrets-run',
+    'playwright-cli',
+    'shared-chrome',
+    'launchctl',
+  ]) {
     await copyFile(join(HERE, 'deploy', 'leads', 'shims', shim), join(input.dir, 'bin', shim))
     await chmod(join(input.dir, 'bin', shim), 0o755)
   }

@@ -4,10 +4,11 @@ import * as z from 'zod'
  * `factory relay <program> -- <argv>`: a lead on another machine runs a program of the mini through its socket
  * (`docs/plan/lh`). The server holds the allow list and picks the working directory and the account.
  */
-export const RELAY_PROGRAMS = ['agw'] as const
+/** The programs with an allow list on the mini. Any other name is taken too, so its refusal is counted. */
+export const RELAY_PROGRAMS = ['agw', 'gh', 'rollhook', 'make'] as const
 
 export const RelayBody = z.object({
-  program: z.enum(RELAY_PROGRAMS),
+  program: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/),
   argv: z.array(z.string().max(200_000)).max(100),
   stdin: z.string().max(4_000_000).optional(),
 })
@@ -26,6 +27,17 @@ export const RelayJob = z.object({
   files: z.array(z.object({ path: z.string(), base64: z.string() })),
 })
 export type RelayJob = z.infer<typeof RelayJob>
+
+/**
+ * A line of a streamed answer (`application/x-ndjson`: gh and rollhook): a piece of stdout or stderr, base64, or last the
+ * exit code. Without that last line the program's end is unknown.
+ */
+export const RelayEvent = z.union([
+  z.strictObject({ out: z.string() }),
+  z.strictObject({ err: z.string() }),
+  z.strictObject({ exit: z.number().int() }),
+])
+export type RelayEvent = z.infer<typeof RelayEvent>
 
 export const RelayAnswer = z.object({
   /** the program's exit code, and what it wrote */

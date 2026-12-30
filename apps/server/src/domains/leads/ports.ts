@@ -373,10 +373,10 @@ export interface LeadSteps extends LeadStepTwins {
   >
 }
 
-/** A land, deploy or step a lead on another machine asked the mini for, as its folder under the data directory holds it. */
+/** A land, deploy, verify or step a lead on another machine asked the mini for, as its folder under the data directory holds it. */
 export interface LeadRequestRecord {
   id: string
-  kind: 'land' | 'deploy' | 'step'
+  kind: 'land' | 'deploy' | 'step' | 'verify'
   flags: string[]
   /** the commit the twin stood at when the land started; null for a deploy and a step */
   head: string | null
@@ -863,6 +863,8 @@ export interface LeadStore {
   originOf(issue: IssueId): Promise<SeatOrigin>
 
   attempt(issue: IssueId, attempt: number): Promise<LeadAttempt | null>
+  /** one more call of `program` the relay refused a lead on another machine: what such leads miss, by program */
+  relayMissed(issue: IssueId, attempt: number, program: string): Promise<void>
   /** the attempt's row, made on the first try; every later try counts */
   tried(issue: IssueId, attempt: number, branch: string, at: Date): Promise<LeadAttempt>
   saveWorktree(

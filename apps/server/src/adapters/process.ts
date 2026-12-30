@@ -1,5 +1,6 @@
 import { accessSync, constants } from 'node:fs'
 import { resolve } from 'node:path'
+import type { RelayEvent } from '@software-factory/contract'
 import { type Judged, tracePort } from '../kernel/telemetry.ts'
 import { withoutSecrets } from './secret-env.ts'
 
@@ -230,6 +231,77 @@ const spawnProcess = async (
     groups.delete(proc.pid)
     options.signal?.removeEventListener('abort', onAbort)
   }
+}
+
+/** `timeout`'s own exit code */
+const STREAM_TIMED_OUT_EXIT = 124
+
+/**
+ * Starts a command and hands on what it writes as it writes it: one `RelayEvent` line per chunk and last its exit code.
+ * Past `timeoutMs`, and when the reader goes away, it and its process group are killed. Throws `CannotExecute`.
+ */
+export function streamProcess(
+  cmd: readonly string[],
+  timeoutMs: number,
+  options: { env: Record<string, string>; cwd: string; input?: string },
+): ReadableStream<Uint8Array> {
+  checkStartable(cmd[0] ?? '', options.cwd)
+  let proc: Bun.Subprocess<Bun.SpawnOptions.Writable, 'pipe', 'pipe'>
+  try {
+    proc = Bun.spawn([...cmd], {
+      stdin: options.input === undefined ? 'ignore' : Buffer.from(options.input),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: options.env,
+      cwd: options.cwd,
+      detached: true,
+    }) as typeof proc
+  } catch (cause) {
+    throw new CannotExecute(cmd[0] ?? '', cause)
+  }
+  groups.add(proc.pid)
+  let late = false
+  let gone = false
+  const timer = setTimeout(() => {
+    late = true
+    killGroup(proc.pid)
+  }, timeoutMs)
+  const over = () => {
+    clearTimeout(timer)
+    groups.delete(proc.pid)
+  }
+  const encoder = new TextEncoder()
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (event: RelayEvent) => {
+        if (!gone) controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+      }
+      const pump = async (from: ReadableStream<Uint8Array>, key: 'out' | 'err') => {
+        for await (const chunk of from) {
+          const data = Buffer.from(chunk).toString('base64')
+          send(key === 'out' ? { out: data } : { err: data })
+        }
+      }
+      void Promise.all([pump(proc.stdout, 'out'), pump(proc.stderr, 'err'), proc.exited]).then(
+        ([, , code]) => {
+          over()
+          if (late) send({ err: Buffer.from('factory relay: it did not end in time\n').toString('base64') })
+          send({ exit: late ? STREAM_TIMED_OUT_EXIT : code })
+          if (!gone) controller.close()
+        },
+        (error: unknown) => {
+          over()
+          killGroup(proc.pid)
+          if (!gone) controller.error(error)
+        },
+      )
+    },
+    cancel() {
+      gone = true
+      over()
+      killGroup(proc.pid)
+    },
+  })
 }
 
 const GIT_TIMEOUT_MS = 30_000

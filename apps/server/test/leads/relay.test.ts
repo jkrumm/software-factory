@@ -14,7 +14,7 @@ import { RelayAnswer } from '@software-factory/contract'
 import { relayAgwAdapter } from '../../src/adapters/agw/relay.ts'
 import { leadRoutes, type LeadRoutes } from '../../src/api/leads.ts'
 import { asRemoteLead } from '../../src/api/remote-lead.ts'
-import { type RelayDeps, relayAgw } from '../../src/app/relay.ts'
+import { type RelayDeps, relayProgram } from '../../src/app/relay.ts'
 import type { LeadAttempt } from '../../src/domains/leads/ports.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
 import { ok } from '../../src/kernel/result.ts'
@@ -66,7 +66,8 @@ const row = (issue: IssueId) =>
 
 const deps: RelayDeps = {
   uow: {
-    run: (work) => work({ leads: { attempt: async (issue: IssueId) => row(issue) } as never }),
+    run: (work) =>
+      work({ leads: { attempt: async (issue: IssueId) => row(issue), relayMissed: async () => {} } as never }),
     inTransaction: () => false,
   },
   checkouts: {
@@ -77,9 +78,10 @@ const deps: RelayDeps = {
     },
   },
   agw: relayAgwAdapter({ bin }),
+  programs: {} as never,
 }
 
-const routes = leadRoutes({ relay: (lead, body) => relayAgw(deps, lead, body) } as LeadRoutes)
+const routes = leadRoutes({ relay: (lead, body) => relayProgram(deps, lead, body) } as LeadRoutes)
 
 /** The relay as the socket of Issue `issue`'s lead gets it. */
 async function relay(argv: string[], options: { issue?: number; stdin?: string } = {}) {
