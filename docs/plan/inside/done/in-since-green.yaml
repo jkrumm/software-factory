@@ -1,7 +1,9 @@
 title: "The fast check tests only what changed since it was last green"
 repo: software-factory
-after: [in-ci-shards, in-slot-test, in-arm-second]
+after: [ in-ci-shards, in-slot-test, in-arm-second ]
 prio: 8
+issue: 13382
+outcome: done
 facts:
   why: |-
     932 of 1,395 fast checks of leads ran after an earlier green one in the same worktree, and each tested everything since the branch began. In 105 replayed runs 63 % of the processor time went to tests the new edits cannot reach. The fast checks take 47 processor hours a day.
