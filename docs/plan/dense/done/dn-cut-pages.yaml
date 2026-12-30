@@ -1,7 +1,9 @@
 title: "The pages lose what stands elsewhere or helps nobody"
 name: "Pages cut"
 repo: "software-factory"
-after: ["cl-change-run"]
+after: [ "cl-change-run" ]
+issue: 13359
+outcome: done
 facts:
   why: |-
     The owner: "Many view are a bit loaded with things eventually not really necessary". These parts repeat a neighbour or were never pressed.
