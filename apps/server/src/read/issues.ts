@@ -19,6 +19,7 @@ import {
 } from '@software-factory/contract'
 import { basename } from 'node:path'
 import type { SQL } from 'bun'
+import * as z from 'zod'
 import type { IssueId } from '../kernel/ids.ts'
 import { DESK_EVERY_MS } from '../kernel/run.ts'
 import { currentSheet, type SheetRecord } from '../kernel/sheet.ts'
@@ -37,7 +38,7 @@ import { holdsOf } from './now.ts'
 import { DEFAULT_PRODUCTS_FILE } from './products.ts'
 import { namedBy, queuedCause, readWaitNames, startedCause } from './wait-cause.ts'
 import { aboutOf, firstSentence, plainText, whyOf } from './plain.ts'
-import { namedChange } from './short-name.ts'
+import { namedChange, storedPlanName } from './short-name.ts'
 import {
   deriveLeads,
   emptyInsights,
@@ -634,6 +635,20 @@ interface DetailInput {
   redact?: boolean
 }
 
+const PlanName = z.object({ id: z.string(), name: z.string().nullable(), title: z.string().nullable() })
+
+/** Each stored plan's name by its id. */
+async function planNamesOf(sql: SQL, ids: readonly string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map()
+  const found: unknown[] = await sql`SELECT id, name, title FROM factory.plans WHERE id IN ${sql(ids)}`
+  return new Map(
+    found.map((raw) => {
+      const row = PlanName.parse(raw)
+      return [row.id, storedPlanName(row.id, row)]
+    }),
+  )
+}
+
 /** `GET /v1/issues/:id`: the card with its timeline, evidence, asks and sessions; undefined for no such Issue. */
 export async function issueDetail(
   deps: SessionDeps,
@@ -672,6 +687,10 @@ export async function issueDetails(
   ])
   const gates = await gatesOfIssues(sql, ids)
   const orderedBy = await orderedByOfIssues(sql, rows)
+  const planNames = await planNamesOf(
+    sql,
+    rows.flatMap((row) => (row.plan === null ? [] : [row.plan])),
+  )
   const errands = await errandsOfIssues(sql, ids, deps.clock.now())
   const edges = await edgesOfIssues(sql, ids)
   const atOwner = await atOwnerOfIssues(sql, ids)
@@ -697,6 +716,7 @@ export async function issueDetails(
         why: whyOf(facts),
         filer: filer.success ? filer.data : null,
         plan: row.plan,
+        ...(planNames.has(row.plan ?? '') ? { planName: planNames.get(row.plan ?? '') } : {}),
         orderedBy: orderedBy.get(row.id) ?? null,
         ranOn: ranOn && {
           tier: ranOn.tier,

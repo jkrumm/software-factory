@@ -35,7 +35,7 @@ function Around({ issue }: { issue: Issue }) {
       <div className="flex flex-col gap-4 text-sm">
         {issue.plan ? (
           <Link {...planPage(issue.plan)} className={TAP_LINK}>
-            {issue.plan.split('/').at(-1)}
+            {issue.planName ?? issue.plan.split('/').at(-1)}
           </Link>
         ) : null}
         {chain.isError && !chain.data ? <p className="text-muted-foreground">The Chain did not load.</p> : null}

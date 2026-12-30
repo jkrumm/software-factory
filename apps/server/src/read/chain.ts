@@ -13,6 +13,7 @@ import { readFiledTexts } from './filed-text.ts'
 import { readLater } from './plan-later.ts'
 import { readFolderRows, servedRows } from './plan-rows.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
+import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
 import type { QueueReasons } from './flow.ts'
 import { type SeatTable, readLeadSeats } from './seats.ts'
 import { namedChange } from './short-name.ts'
@@ -31,6 +32,7 @@ const IssueRow = z.object({
   not_before: z.string().nullish(),
   /** how a closed Issue closed; only the closed-blocker read selects it */
   outcome: z.string().nullish(),
+  ended: z.string().nullish(),
 })
 
 /** What counts as shipped for a row that needs it (`after_needs: shipped`). */
@@ -323,7 +325,7 @@ export async function readChain(
     missing.length === 0
       ? []
       : await sql`
-          SELECT i.id, i.repo, i.state, i.wait_reason, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, COALESCE(f.payload->>'title', i.id) AS title, i.name,
+          SELECT i.id, i.repo, i.state, i.wait_reason, ${sql.unsafe(PLAN_OUTCOME_SQL)} AS outcome, i.outcome AS ended, COALESCE(f.payload->>'title', i.id) AS title, i.name,
             COALESCE((SELECT k.payload->>'kind' FROM factory.issue_events k WHERE k.issue_id = i.id AND k.kind = 'settled' AND k.result = 'applied' ORDER BY k.version DESC LIMIT 1), f.payload->>'kind') AS kind, COALESCE(s.at, f.at) AS since
           FROM factory.issues i
           LEFT JOIN factory.issue_events f ON f.issue_id = i.id AND f.kind = 'filed' AND f.version = 1
@@ -360,6 +362,11 @@ export async function readChain(
   // the edges and gates by node once: a filter per node over every edge was the chain's dominant part
   const outgoing = Map.groupBy(unique, (edge) => edge.from)
   const gatesOfIssue = Map.groupBy(gateRows, (gate) => gate.issue_id)
+  const waiting = open.filter((row) => row.state === 'waiting')
+  const asking = await askingOf(
+    sql,
+    waiting.map((row) => row.id),
+  )
   const seats = await readLeadSeats(sql, [...issues.keys()], options.seatTable)
   const usedClosed = new Set(unique.flatMap((edge) => [edge.from, edge.to]))
   const issueNodes = [...issues.values()]
@@ -383,6 +390,10 @@ export async function readChain(
         issueKind: kindOf(row.kind),
         since: row.since?.toISOString() ?? null,
         waitReason: row.wait_reason,
+        ...(row.ended ? { ended: row.ended } : {}),
+        ...(row.state === 'waiting'
+          ? { onOwner: waitsOnOwner({ state: row.state, waitReason: row.wait_reason, asking: asking.has(row.id) }) }
+          : {}),
         // a queued Issue's date while it is ahead: past it, nothing about it is dated
         notBefore:
           row.state === 'queued' && row.not_before && Date.parse(row.not_before) > now.getTime()
