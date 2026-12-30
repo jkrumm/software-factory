@@ -62,7 +62,7 @@ again spends nothing either. Where linewatch does not answer, the clock decides.
   the program the session ran on. Stop is the core's `terminal.kill` for every program. A Claude Code lead's `--settings` turns auto memory off, sets the
   default output style and lists the skills leads do not call by name only; a team member keeps all three.
 - **Hooks** (`factory hook`): the spool and the socket; the server replays the spool with idempotent keys. Session state is derived, never stored.
-- **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. Only a turn begun after a call that may have
+- **Notes** (`app/leads-note.ts`): typed once, the delivery key claimed first. A lead mid-turn is tried again after 30 s and then typed into its running turn (`FACTORY_FORCE_NOTE_MS`); an idle lead the core reads otherwise waits 5 min for the screen's word (`FACTORY_IDLE_SCREEN_MS`). Only a turn begun after a call that may have
   reached the lead (`sent_at`) proves an unconfirmed one: a 'busy' answer keeps the claim (the force wait counts from it) and sends nothing. A note from the owner binds the lead; the factory's, the steward's and the Judge's are data.
 - **Quiescing** (`domains/leads/quiesce.ts`): a lead quiet in a wait is ended and marked dormant; worktree, branch and session id stay. Never quiesced:
   a stall, a turn in progress or with background work, a process under it (other than its program's own `helpers`, OpenCode's server), a slot in its worktree. A program with no `limit_stop` event is never held at the wall. The wake resumes the session (`HcTerminals.revive`, Claude Code's `--resume`).

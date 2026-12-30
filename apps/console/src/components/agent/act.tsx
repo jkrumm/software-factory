@@ -109,7 +109,7 @@ export function LeadBox({
         placeholder={
           onHold(issue)
             ? 'Write to this agent. It reads it when you let it go on.'
-            : 'Write to this agent. It reads it when its turn ends.'
+            : 'Write to this agent. It reads it within a minute.'
         }
         onDraftChange={controls.type}
         onSend={async ({ text }) => {

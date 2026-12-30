@@ -12,6 +12,9 @@ import { type LeadDeps, loadIssue } from './leads.ts'
 
 type NoteEffect = EffectOf<'note_lead'> & { issueId: IssueId }
 
+/** The wait before a mid-turn lead is tried again while its note may not yet be forced in. */
+const FORCE_RETRY_MS = 30_000
+
 /** What starting a lead's session again needs (a dormant lead, or one whose terminal fell back to a shell), read in the same look as the delivery. */
 export interface Dormant {
   session: string | null
@@ -64,7 +67,7 @@ type Look =
  * `note_lead`: the Issue's events from `from` to `version` typed into the lead's terminal, once. The effect's key is the
  * delivery's key, claimed before the typing, so a replay finds it: typed already is done, a turn begun since `sentAt` (the
  * last call that may have reached the lead) is delivered, and a claim with no `sentAt` or no turn since is typed again. A lead mid-turn is asked again until its turn ends (the outbox
- * waits between tries), and typed into its working turn after `forceNoteAfterMs`. Before the typing the lead takes its
+ * waits between tries, 30 s before the force is due), and typed into its working turn after `forceNoteAfterMs`. Before the typing the lead takes its
  * repo's claim back (`claims.resume`), which is where a lead whose wait ended gets its place. A lead whose terminal is gone is the
  * lead gone, and the next attempt's brief carries the notes. The lead's guard is held from the first look to the last
  * record, so no other pass ends the lead or starts it in between.
@@ -282,9 +285,9 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
 
   const now = deps.clock.now().getTime()
   const force = now - delivery.claimedAt.getTime() >= deps.forceNoteAfterMs
-  // The hooks know the turn is over; the core's status can say otherwise for good (issue 1190), so after the same wait the
+  // The hooks know the turn is over; the core's status can say otherwise for good (issue 1190), so after a longer wait the
   // screen decides: an empty input box takes the note whatever the status reads.
-  const idle = idleSince !== null && now - idleSince.getTime() >= deps.forceNoteAfterMs
+  const idle = idleSince !== null && now - idleSince.getTime() >= deps.idleScreenMs
   await deps.typePace?.()
   const sent = await markSent(deps, deliveryKey, deps.clock.now())
   if (!sent.ok) return sent
@@ -295,7 +298,10 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   if (nothingTyped) await markSent(deps, deliveryKey, delivery.sentAt)
   if (!typed.ok) return typed
   if (typed.value === 'busy') {
-    return err(portError('refused', 'the lead is mid-turn; it hears the note when its turn ends'))
+    const busy = portError('refused', 'the lead is mid-turn; the note is not typed in yet')
+    // Ask again when the force is due, not after the growing waits. Once it is due, a refusal is a dialog or an unread
+    // status, and those keep the growing waits.
+    return err(force ? busy : { ...busy, retryAfterMs: FORCE_RETRY_MS })
   }
   const at = deps.clock.now()
   const marked = await deps.uow.run(async ({ leads }) => {

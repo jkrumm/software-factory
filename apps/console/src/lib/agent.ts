@@ -141,7 +141,7 @@ export function latestMessage(
       ? 'goes in when you let it go on'
       : issue.state === 'waiting'
         ? 'goes in when it wakes'
-        : 'goes in when its turn ends'
+        : 'goes in within a minute'
   return { text: note.text, state }
 }
 

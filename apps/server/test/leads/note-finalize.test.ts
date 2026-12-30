@@ -85,7 +85,10 @@ describe('note_lead', () => {
     const first = await noteLead(w.deps, effect)
     expect(first).toEqual({
       ok: false,
-      error: portError('refused', 'the lead is mid-turn; it hears the note when its turn ends'),
+      error: {
+        ...portError('refused', 'the lead is mid-turn; the note is not typed in yet'),
+        retryAfterMs: 30_000,
+      },
     })
     expect((await noteLead(w.deps, effect)).ok).toBe(false)
     expect(w.terminals.typed.map((t) => t.force)).toEqual([false, false])
@@ -97,7 +100,59 @@ describe('note_lead', () => {
     expect(w.terminals.typed).toHaveLength(3)
   })
 
-  test('a lead whose hooks say its turn ended is typed with idle once it has been quiet for the force time', async () => {
+  const coreReads = (status: 'working' | 'blocked') => {
+    const terminal = w.terminals.terminals.get('lead-1-1')?.[0]
+    if (!terminal) throw new Error('no lead terminal')
+    terminal.status = status
+  }
+  const typedAt = async (key: string) => {
+    const [row] = await w.db.sql`SELECT typed_at, forced FROM factory.lead_deliveries WHERE key = ${key}`
+    return row
+  }
+  const retryOf = async (effect: Parameters<typeof noteLead>[1]) => {
+    const result = await noteLead(w.deps, effect)
+    if (result.ok) throw new Error('the note was typed')
+    return result.error.retryAfterMs
+  }
+
+  test('a note to a working lead is refused once, then typed by force at second 30', async () => {
+    const { effect } = await withNote()
+    coreReads('working')
+    expect(await retryOf(effect)).toBe(30_000)
+    w.clock.advance(30_000)
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed.map((t) => t.force)).toEqual([false, true])
+    expect((await typedAt(effect.key))?.forced).toBe(true)
+  })
+
+  test('a lead at a dialog gets nothing typed, and after the second try the growing waits are back', async () => {
+    const { effect } = await withNote()
+    coreReads('blocked')
+    expect(await retryOf(effect)).toBe(30_000)
+    w.clock.advance(30_000)
+    expect(await retryOf(effect)).toBeUndefined()
+    expect((await typedAt(effect.key))?.typed_at).toBeNull()
+  })
+
+  test('an idle lead whose core says busy waits five minutes for the screen rule', async () => {
+    const { issue, effect } = await withNote()
+    let n = 0
+    for (const kind of ['session_started', 'turn_started', 'turn_ended']) {
+      w.clock.advance(1_000)
+      await w.db.sql`
+        INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, at, received_at)
+        VALUES (${`lead-1-1:${kind}:${n++}`}, 'lead-1-1', ${issue}, 1, ${kind}, ${w.clock.now()}, ${w.clock.now()})`
+    }
+    coreReads('blocked')
+    await noteLead(w.deps, effect)
+    w.clock.advance(5 * 60_000 - 1)
+    await noteLead(w.deps, effect)
+    w.clock.advance(1)
+    await noteLead(w.deps, effect)
+    expect(w.terminals.typed.map((t) => t.idle)).toEqual([false, false, true])
+  })
+
+  test('a lead whose hooks say its turn ended is typed with idle once it has been quiet for the screen wait', async () => {
     const { issue, effect } = await withNote()
     const hookEvent = (kind: string, n: number) =>
       w.db.sql`
@@ -117,7 +172,7 @@ describe('note_lead', () => {
     expect((await noteLead(w.deps, effect)).ok).toBe(false)
     expect(w.terminals.typed.map((t) => t.idle)).toEqual([false, false])
 
-    // quiet for the force time by the hooks: the adapter may believe the screen over the core's status
+    // quiet for the screen wait by the hooks: the adapter may believe the screen over the core's status
     w.clock.advance(5 * 60_000)
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.terminals.typed.map((t) => t.idle)).toEqual([false, false, true])

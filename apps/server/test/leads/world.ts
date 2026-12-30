@@ -491,7 +491,8 @@ export async function startWorld(): Promise<World> {
     claims: world.claims,
     windows,
     transcripts: world.transcripts,
-    forceNoteAfterMs: 5 * 60_000,
+    forceNoteAfterMs: 30_000,
+    idleScreenMs: 5 * 60_000,
     graceMs: 0,
   }
   world.event = async (issue, name, event) => {
