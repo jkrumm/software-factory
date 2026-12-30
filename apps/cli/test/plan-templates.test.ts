@@ -48,7 +48,10 @@ async function made(template: string, vars: string[]) {
   const check = await cli(['plan', 'check', '--format', 'json'], repo)
   expect(check.err).toBe('')
   expect(check.code).toBe(0)
-  expect(JSON.parse(check.out)).toMatchObject({ errors: [], warnings: [] })
+  const checked = JSON.parse(check.out) as { errors: unknown[]; warnings: string[] }
+  expect(checked.errors).toEqual([])
+  // a template has no step that reads its outcome back: that one advice line is all it gets
+  expect(checked.warnings).toEqual([expect.stringContaining('no step measures the outcome')])
   const folder = join(repo, 'docs', 'plan', 'demo')
   const names = (await readdir(folder)).filter((name) => name.endsWith('.yaml'))
   const rows = new Map<string, PlanRowFile>()
