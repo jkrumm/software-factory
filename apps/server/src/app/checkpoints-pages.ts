@@ -13,6 +13,7 @@ import type { PlanningDeps } from './planning-deps.ts'
 import { type CheckpointDeps, type CheckpointError } from './checkpoints.ts'
 import { fileDecisionChanges } from './checkpoints-change.ts'
 import { awayEndedAt, awayRecord, runSignedErrands } from './checkpoints-away.ts'
+import { standingForOpen } from './errand-pages.ts'
 import { assignNeeds, screenErrands, type ErrandScreened } from './checkpoints-errands.ts'
 import { routeSpecs, type SpecRouted } from './checkpoints-specs.ts'
 import { restingIds } from './matters-later.ts'
@@ -35,8 +36,9 @@ export interface PageDeps extends CheckpointDeps {
 /** Most pages one pass sends. */
 const SEND_BATCH = 5
 
-/** Most checkpoints one pass clears. */
+/** Most checkpoints one pass clears, out of at most this many that are no longer open. */
 const CLEAR_BATCH = 20
+const CLEAR_LOOKED = 500
 
 /** The line that took a page. */
 type Took = 'ntfy' | 'iris'
@@ -57,7 +59,11 @@ async function sendOne(deps: PageDeps, page: Page & { plannedAt: Date }): Promis
  * answered. The calls run with no transaction open; a failed one is tried again next pass.
  */
 async function clearSettledPages(deps: PageDeps): Promise<Result<PagesSent['failed'], CheckpointError | PortError>> {
-  const due = await deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.pagesToClear(CLEAR_BATCH)))
+  const due = await deps.uow.run(async (stores) => {
+    const settled = await stores.checkpoints.pagesToClear(CLEAR_LOOKED)
+    const held = await standingForOpen(stores, settled)
+    return ok(settled.filter((checkpoint) => !held.has(checkpoint)).slice(0, CLEAR_BATCH))
+  })
   if (!due.ok) return due
   const clears = await Promise.all(
     due.value.map(async (checkpoint) => ({ checkpoint, result: await deps.notifier.clear(checkpoint) })),

@@ -48,6 +48,7 @@ import {
 } from '../../src/app/checkpoints.ts'
 import { artifactChanges } from '../../src/app/checkpoints-changes.ts'
 import { placesPass } from '../../src/app/checkpoints-places.ts'
+import { joinErrands } from '../../src/app/errand-join.ts'
 import { returnErrand } from '../../src/app/errand-return.ts'
 import { readHandedBack } from '../../src/read/errand-handed-back.ts'
 import { sittingPage } from '../../src/domains/checkpoints/page.ts'
@@ -3129,6 +3130,45 @@ describe("the owner's line", () => {
     value(await sendDuePages(deps))
     value(await sendDuePages(deps))
     expect(cleared).toEqual([errand.id])
+  })
+
+  /** A paged Errand of an Issue of a building plan. */
+  const pagedErrand = async () => {
+    const issueId = await workingIssue()
+    const { errand } = value(await raiseErrand(deps, { issueId, attempt: 1, raw: CONSENT }))
+    value(await lookAtCheckpoints(deps))
+    expect(value(await sendDuePages(deps)).sent).toHaveLength(1)
+    return { issueId, id: errand.id }
+  }
+
+  test('an Errand joined into an open one that sent no page keeps its page until that one is done', async () => {
+    const { id } = await pagedErrand()
+    const other = await workingIssue()
+    const raw = { ...CONSENT, summary: 'Renew the signing certificate', tried: 'no certificate on the mini' }
+    const into = value(await raiseErrand(deps, { issueId: other, attempt: 1, raw })).errand.id
+    value(await joinErrands(deps, { errandId: id, into, by: 'owner' }))
+    value(await lookAtCheckpoints(deps))
+    expect(value(await sendDuePages(deps)).sent).toEqual([])
+    expect(cleared).toEqual([])
+
+    value(await finishErrand(deps, { errandId: into, note: 'done' }))
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([id])
+  })
+
+  test('an Errand returned to him keeps the first page until the returned one is done', async () => {
+    const { issueId, id } = await pagedErrand()
+    value(await turnBackErrand(deps, { errandId: id, note: 'do it yourself', by: 'owner' }))
+    const returned = value(
+      await returnErrand(deps, { errandId: id, returner: { kind: 'lead', issueId }, tried: 'ran it: 403' }),
+    )
+    value(await sendDuePages(deps))
+    expect(cleared).toEqual([])
+
+    value(await finishErrand(deps, { errandId: returned.errand.id, note: 'done' }))
+    value(await sendDuePages(deps))
+    value(await sendDuePages(deps))
+    expect([...cleared].sort()).toEqual([id].sort())
   })
 
   const reviewedSpec = {

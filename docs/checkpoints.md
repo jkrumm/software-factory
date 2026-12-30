@@ -51,7 +51,7 @@ else. The reasoning is in `docs/guide/where-you-come-in.md`. The waits are in `d
   waits for it, an incident does, or it expires before the next 07:00. It says the act, the minutes and what stops, never
   the command. A matter that is returned or joined, or is one with an open Errand already paged, sends no second page.
 - **On the line** (`adapters/ntfy/ntfy.ts`): a Decision's and an Errand's page go at ntfy priority 4, a review's and the sitting notice at 3, a letter at none; `X-Sequence-ID` is the checkpoint, so a repeat replaces the earlier one. A page Iris takes is unaffected.
-- **Cleared once settled** (`app/checkpoints-pages.ts`): each pass, quiet hours and away included, sends `PUT .../clear` for the sequence of every checkpoint no longer open whose page ntfy took (an amended open Decision stays, as does the sitting notice); the message stays in ntfy's history.
+- **Cleared once settled** (`app/checkpoints-pages.ts`): each pass, quiet hours and away included, sends `PUT .../clear` for the sequence of every checkpoint no longer open whose page ntfy took (an amended open Decision stays, as does the sitting notice and the page of an Errand whose matter an open Errand with no page of its own took over); the message stays in ntfy's history.
 - A done is checked: a command's report or a delegate's done leaves an Errand open while its check still says needed; the owner's own done (no
   `--run`) closes it and notes the disagreement. A check that is a bare reachability probe (`isReachabilityProbe`) is read the other way: passing
   closes. A command that fails twice ends (`retireFailed`, `MAX_RUN_TRIES`).
