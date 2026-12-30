@@ -27,8 +27,6 @@ export interface Rhythm {
 const RHYTHM_EVERY_MIN = 10
 const RHYTHM_EVERY_MAX = 7 * 24 * 60
 const RHYTHM_DAYS_MAX = 30
-/** From this interval on each look starts a fresh agent from the notes. */
-export const RHYTHM_FRESH_MIN = 60
 /** A look found later than this after its time was missed: the server was down, and no look is made up. */
 const LATE_MS = 5 * 60_000
 const MINUTE_MS = 60_000

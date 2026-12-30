@@ -1680,7 +1680,7 @@ describe('the clock', () => {
     expect(await sessions(thread)).toMatchObject([{ end_why: 'fresh' }, { end_why: null }])
   })
 
-  test('at an hour or more each look starts a fresh agent; under an hour it does not', async () => {
+  test('each look starts a fresh agent, under an hour too', async () => {
     const thread = await quietChat()
     value(await every(thread))
     await hour()
@@ -1691,7 +1691,27 @@ describe('the clock', () => {
     pass(30 * 60_000)
     await wakesOf().tick()
     await beat()
-    expect(await sessions(thread)).toHaveLength(2)
+    expect(await sessions(thread)).toMatchObject([{ end_why: 'fresh' }, { end_why: 'fresh' }, { end_why: null }])
+  })
+
+  test('a look within 30 minutes of a message of his goes to the running agent, the next one to a fresh agent', async () => {
+    const thread = await quietChat()
+    value(await every(thread, { every: '30m' }))
+    pass(20 * 60_000)
+    value(await chats().send(thread, { id: `m${++sent}`, text: 'his words', author: 'owner' }))
+    await answer(thread)
+    const before = (await sessions(thread)).length
+    const look = async (minutes: number) => {
+      pass(minutes * 60_000)
+      expect(value(await wakesOf().tick())).toEqual([thread])
+      await beat()
+      return sessions(thread)
+    }
+    expect(await look(10)).toHaveLength(before)
+    await answer(thread)
+    const after = await look(30)
+    expect(after).toHaveLength(before + 1)
+    expect(after.at(-2)).toMatchObject({ end_why: 'fresh' })
   })
 })
 

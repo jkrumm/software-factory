@@ -33,7 +33,6 @@ import { ENDED_BY_AGENT, FOUND_IN } from '../../domains/threads/thread.ts'
 import { FILING_ACTS } from '../../kernel/filing-acts.ts'
 import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.ts'
 import { PROBE_IDS } from '../../domains/threads/probes.ts'
-import { RHYTHM_FRESH_MIN } from '../../domains/threads/rhythm.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
 import { keptMessage, shownMessage } from '../../read/chats.ts'
@@ -1231,7 +1230,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
         LEFT JOIN LATERAL (
           SELECT jsonb_agg(jsonb_build_object('n', m.n, 'typedAt', m.typed_at, 'takenAt', m.taken_at, 'goneOnAt', m.gone_on_at, 'lookAt',
-            CASE WHEN starts_with(m.id, ${RHYTHM_IDS}::text) AND r.every_min >= ${RHYTHM_FRESH_MIN} THEN m.stored_at END) ORDER BY m.n) AS open
+            CASE WHEN starts_with(m.id, ${RHYTHM_IDS}::text) AND r.thread IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM factory.thread_messages w WHERE w.thread = m.thread AND w.author = 'owner'
+                AND w.stored_at BETWEEN m.stored_at - interval '30 minutes' AND m.stored_at)
+            THEN m.stored_at END) ORDER BY m.n) AS open
           FROM factory.thread_messages m
           LEFT JOIN factory.thread_rhythms r ON r.thread = m.thread
           WHERE m.thread = t.thread AND m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL
