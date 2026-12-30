@@ -1,6 +1,8 @@
 title: "The server knows when he last opened a chat"
 name: "Last opened"
 repo: "software-factory"
+issue: 13294
+outcome: done
 facts:
   why: |-
     A chat leaves the sidebar once he has read it. To keep it 24 hours, the list needs two times it does not send.

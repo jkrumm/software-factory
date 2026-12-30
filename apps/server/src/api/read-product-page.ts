@@ -203,7 +203,7 @@ export const productPageRoutes = (deps: ReadModelDeps | undefined, threads: Thre
         detail: {
           operationId: 'read.product-heads',
           summary:
-            "every product's head: for the table of products and the rail, its key and name, how it stands in one sentence, counts in the words of read now, 24 hourly values of shipped, at work and queued, what is his, faults, chats, new documents, hygiene findings, open plans and the next one; at is when it was read. Work repos are never on it",
+            "every product's head: for the table of products and the rail, its key and name, how it stands in one sentence, counts in the words of read now, 24 hourly values of shipped, at work and queued, what is his, faults, chats, new documents, hygiene findings, open plans and the next one, when its last agent ended; at is when it was read. Work repos are never on it",
         },
       },
     )

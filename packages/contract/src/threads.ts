@@ -507,6 +507,10 @@ export const ThreadListItemView = z
     pinned: z.boolean(),
     /** why it ended; `endedAt` says when */
     endWhy: z.string().nullable(),
+    /** when the owner last read it; null: never since this is stored */
+    openedAt: Iso.nullable(),
+    /** his newest message */
+    hisAt: Iso.nullable(),
     /** whether it stands in the rail */
     shown: z.boolean(),
     /** which model answers, now and next */
