@@ -68,6 +68,58 @@ describe('note_lead', () => {
     expect(w.terminals.typed[0]?.text).toContain('mind the migration')
   })
 
+  /** One more note on the Issue; the effects it planned. */
+  const note = async (issue: IssueId, name: string, payload: Record<string, unknown>, actor = 'factory') =>
+    (await w.event(issue, name, {
+      kind: 'noted',
+      payload: { text: name, ...payload },
+      actor: actor as 'factory',
+    })) as { effects: Effect[]; event: { version: number } }
+
+  test('a silent note and an alert reading up again plan no typing for a working lead, and stay on the Issue', async () => {
+    const { issue } = await withNote()
+    for (const [name, payload] of [
+      ['red', { silent: true }],
+      ['up', { recovered: true }],
+    ] as const) {
+      expect((await note(issue, name, payload)).effects).toEqual([])
+    }
+    const kept = await w.db
+      .sql`SELECT 1 FROM factory.issue_events WHERE issue_id = ${issue} AND kind = 'noted' AND payload->>'text' IN ('red', 'up')`
+    expect(kept).toHaveLength(2)
+  })
+
+  test("a lead's own note is typed to nobody, by its key or its Claude session", async () => {
+    const { issue } = await withNote()
+    await w.db.sql`
+      INSERT INTO factory.lead_hook_events (key, session, issue_id, attempt, kind, payload, at, received_at)
+      VALUES ('own:s', ${`lead-${issueNumber(issue)}-1`}, ${issue}, 1, 'session_started',
+        ${JSON.stringify({ claudeSessionId: 'c-1', transcriptPath: '/x/c-1.jsonl' })}::text::jsonb, now(), now())`
+    for (const [name, session] of [
+      ['by-key', `lead-${issueNumber(issue)}-1`],
+      ['by-claude', 'c-1'],
+    ] as const) {
+      const [effect] = (await note(issue, name, { filer: { session } })).effects
+      if (!effect) throw new Error('no effect planned')
+      expect((await noteLead(w.deps, asEffect(effect, 'note_lead', issue))).ok).toBe(true)
+    }
+    expect(w.terminals.typed).toHaveLength(0)
+  })
+
+  test("of its own note and the owner's in one range only the owner's is typed", async () => {
+    const { issue } = await withNote()
+    const mine = await note(issue, 'mine', { filer: { session: `lead-${issueNumber(issue)}-1` } })
+    const his = await note(issue, 'his', {}, 'owner')
+    const [effect] = his.effects
+    if (!effect) throw new Error('no effect planned')
+    const both = asEffect(effect, 'note_lead', issue)
+    const range = { ...both, payload: { ...both.payload, from: mine.event.version } }
+    expect((await noteLead(w.deps, range)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(1)
+    expect(w.terminals.typed[0]?.text).toContain('his')
+    expect(w.terminals.typed[0]?.text).not.toContain('mine')
+  })
+
   test('a quiet window holds the note: nothing typed until it ends', async () => {
     const { effect } = await withNote()
     w.claims.quiet = async () => true

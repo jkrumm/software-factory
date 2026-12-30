@@ -78,6 +78,7 @@ import {
   type AcceptedReview,
   HandOverAnswer,
   ReadIssueCard,
+  ReadIssueDetail,
   whenWords,
 } from '@software-factory/contract'
 import {
@@ -3426,13 +3427,15 @@ class Lander {
       })
       // a push of plan files takes no window, so the default branch can move while the rule runs
       if (ran.code !== 0 && !beforeWindow) await this.movedUnderWindow()
-      if (ran.code !== 0)
+      if (ran.code !== 0) {
+        const fix = await this.fixOfRedBase()
         throw await ghRefused(
           this.sh,
           'guard',
-          'make merge-guard refused (its reasons are above)',
-          'fix what it names, then factory land again',
+          `make merge-guard refused (its reasons are above)${fix?.said ?? ''}`,
+          fix?.next ?? 'fix what it names, then factory land again',
         )
+      }
       this.out(`guard: make merge-guard is clear${beforeWindow ? ' (before the window)' : ''}`)
       return
     }
@@ -3460,12 +3463,52 @@ class Lander {
   private async defaultBranchNotRed(): Promise<void> {
     if (this.options.allowRed) return
     const red = await this.redOnBase()
-    if (red)
-      throw new Refused(
-        'guard',
-        `${this.repo.base}'s ${red.words} (${red.url})`,
-        `fix ${this.repo.base} first; only the change that fixes it lands with factory land --allow-red`,
-      )
+    if (red) {
+      const fix = await this.redFix()
+      throw new Refused('guard', `${this.repo.base}'s ${red.words} (${red.url})${fix.said}`, fix.next)
+    }
+  }
+
+  /**
+   * What a refusal by the repo's own guard adds when the default branch is red: null when it is not, or when `--allow-red`
+   * makes this the fix. A read of its CI that fails is said and adds nothing: the guard's refusal stands.
+   */
+  private async fixOfRedBase(): Promise<{ said: string; next: string } | null> {
+    if (this.options.allowRed) return null
+    try {
+      return (await this.redOnBase()) ? await this.redFix() : null
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error
+      this.out(`guard: ${error.why}`)
+      return null
+    }
+  }
+
+  /**
+   * Who fixes the red default branch: the Issue the server noted this branch's lead of (`redBranchFix`). Only a lead with an
+   * open pull request when the branch turned red was noted, so none is never "nobody is on it".
+   */
+  private async redFix(): Promise<{ said: string; next: string }> {
+    const { issue, project, base } = this.repo
+    let unread = ''
+    if (issue) {
+      const ran = await this.sh.run(['factory', 'issue', 'show', issue, '--format', 'json'])
+      const parsed = ReadIssueDetail.pick({ redBranchFix: true }).safeParse(json<unknown>(ran.out))
+      const fix = parsed.success ? parsed.data.redBranchFix : null
+      if (fix) {
+        const attempt = sessionAttempt(this.sh.io.env, issue) ?? attemptOfBranch(this.repo.branch) ?? '<n>'
+        return {
+          said: `; the fix: ${fix}`,
+          next: `factory issue defer issue_${issue} --attempt ${attempt} --after ${fix}, to wait for the fix; then factory land again`,
+        }
+      }
+      if (ran.code !== 0 || !parsed.success)
+        unread = `; factory issue show ${issue} could not be read for the fix: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`
+    }
+    return {
+      said: unread,
+      next: `factory issue list --repo ${project}, to find the fix of ${base}; only the change that fixes it lands with factory land --allow-red`,
+    }
   }
 
   /**

@@ -1,8 +1,10 @@
 title: "A lead is not interrupted by notes that ask nothing of it"
 repo: software-factory
 lane: spine
-after: [in-note-now]
+after: [ in-note-now ]
 prio: 7
+issue: 13136
+outcome: done
 facts:
   why: |-
     Three kinds of notes are typed into a working lead and change nothing: its own note, "the default branch is red", and "up again" of an alert. Of 30 that were read, none changed what the lead did; each costs it a turn. The red branch matters only at the merge, and there the guard refuses without naming who fixes it.

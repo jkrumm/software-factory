@@ -32,7 +32,8 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
 
   /**
    * The Issues of the project whose lead works or watches on a branch with an open pull request, each noted once: the
-   * key is the red Issue and the noted one, so a replay finds the note. The pull requests were read before, outside
+   * key is the red Issue and the noted one, so a replay finds the note. The note is typed to no lead: `factory land`
+   * names the fix when its merge guard refuses. The pull requests were read before, outside
    * any transaction.
    */
   async function noteRedBranch(red: RedBranch): Out<number> {
@@ -58,7 +59,7 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
         const noted = await recordIn(s.work, deps, {
           issueId: issue.id,
           key: keyOf('noted', 'red-branch', red.issue, issue.id),
-          event: { kind: 'noted', payload: { text }, actor: 'factory' },
+          event: { kind: 'noted', payload: { text, silent: true }, actor: 'factory' },
         })
         if (!noted.ok) return noted
         if (noted.value.result === 'applied') told++

@@ -149,6 +149,20 @@ describe('as the owner', () => {
     expect(none.body.issues).toEqual([])
   })
 
+  test('an Issue names the open fix of the red branch its lead was noted of', async () => {
+    const noteOf = (id: string, fix: string, version: number) => db.sql`
+      INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${id}, 'issue_1', ${`noted:red-branch:${fix}:issue_1`}, 'noted', ${{ text: 'red', silent: true }}, 'factory',
+        ${NOW}, 'applied', ${version}, 'working')`
+    expect((await json('/v1/issues/1')).body.redBranchFix).toBeNull()
+    await noteOf('event_red', 'issue_2', 2)
+    expect((await json('/v1/issues/1')).body.redBranchFix).toBe('issue_2')
+    await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', wait_reason = NULL WHERE id = 'issue_2'`
+    expect((await json('/v1/issues/1')).body.redBranchFix).toBeNull()
+    await db.sql`UPDATE factory.issues SET state = 'waiting', outcome = NULL, wait_reason = 'decision' WHERE id = 'issue_2'`
+    await db.sql`DELETE FROM factory.issue_events WHERE id = 'event_red'`
+  })
+
   test('/v1/issues/{id} accepts issue_1 and 1 and has timeline, asks and sessions', async () => {
     const a = await json('/v1/issues/issue_2')
     const b = await json('/v1/issues/2')

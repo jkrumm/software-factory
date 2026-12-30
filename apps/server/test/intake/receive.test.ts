@@ -546,6 +546,9 @@ describe('a red default branch', () => {
     const [note, ...rest] = await notes(withPull)
     expect(rest).toEqual([])
     expect(note?.actor).toBe('factory')
+    const [stored] =
+      await db.sql`SELECT payload->>'silent' AS silent, key FROM factory.issue_events WHERE issue_id = ${withPull} AND kind = 'noted'`
+    expect(stored).toEqual({ silent: 'true', key: `noted:red-branch:${fix}:${withPull}` })
     expect(note?.text).toContain('"ci"')
     expect(note?.text).toContain('https://example.com/run/1')
     expect(note?.text).toContain('merge-guard')
@@ -814,11 +817,11 @@ describe('a stateful source: one episode per subject', () => {
     expect(await issues()).toEqual([{ id: 'issue_1', repo: 'vps', state: 'closed', outcome: 'healed' }])
   })
 
-  test('a recovery on an Issue in work reaches the lead', async () => {
+  test('a recovery on an Issue in work is typed to no lead: it asks for no act', async () => {
     done(await intake.receive(down('kuma', 'api', 'e1')))
     await start(...started)
     done(await intake.receive(up('kuma', 'api', 'e2')))
-    expect(await typed()).toBe(1)
+    expect(await typed()).toBe(0)
   })
 
   for (const [state, events] of [
