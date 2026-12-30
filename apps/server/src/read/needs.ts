@@ -475,26 +475,26 @@ export async function readNeeds(
     roadmap?: Omit<Parameters<typeof readRoadmap>[1], 'now' | 'queue' | 'chain'>
   } = {},
 ): Promise<ScopedNeeds> {
-  const open = await loadOpenProjects(sql)
   // A timer that is still running is information, not a request: Flow shows the waiting Issue. It reaches the owner only once
   // its time has passed and the Issue is still not awake.
-  const longWaits = (await readLongWaits(sql, options.longWaitMs ?? DEFAULT_LONG_WAIT_MS)).filter(
-    (wait) => Date.parse(wait.until) <= now.getTime(),
-  )
-
-  const { decisions, reviews, asks, gates, errands } = await readYoursRows(sql)
-  const defaultedRows: unknown[] = await sql`
-    SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.outcome AS answer, g.defaulted_at AS at
-    FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
-    WHERE g.kind = 'owner' AND g.answered_by = 'factory'
-    ORDER BY g.defaulted_at DESC, g.id DESC`
-  const signals: unknown[] = await sql`
-    SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
-      CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN coalesce(alert->>'monitor', alert->>'subject') END AS unrouted_monitor
-    FROM factory.intake_signals WHERE state = 'held'
-      -- one he was told of stands as its Errand, not twice
-      AND NOT EXISTS (SELECT 1 FROM factory.intake_monitor_notices n WHERE n.signal_id = intake_signals.id)
-    ORDER BY received_at DESC, id DESC`
+  const [open, timedWaits, { decisions, reviews, asks, gates, errands }, defaultedRows, signals] = await Promise.all([
+    loadOpenProjects(sql),
+    readLongWaits(sql, options.longWaitMs ?? DEFAULT_LONG_WAIT_MS),
+    readYoursRows(sql),
+    sql`
+      SELECT g.id, g.issue_id, i.repo, g.ref AS question, g.outcome AS answer, g.defaulted_at AS at
+      FROM factory.planning_gates g JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+      WHERE g.kind = 'owner' AND g.answered_by = 'factory'
+      ORDER BY g.defaulted_at DESC, g.id DESC` as Promise<unknown[]>,
+    sql`
+      SELECT id, repo, title, text, received_at, issue_id, screen_note, origin, source, link,
+        CASE WHEN alert->'facts'->>'unrouted' = 'true' THEN coalesce(alert->>'monitor', alert->>'subject') END AS unrouted_monitor
+      FROM factory.intake_signals WHERE state = 'held'
+        -- one he was told of stands as its Errand, not twice
+        AND NOT EXISTS (SELECT 1 FROM factory.intake_monitor_notices n WHERE n.signal_id = intake_signals.id)
+      ORDER BY received_at DESC, id DESC` as Promise<unknown[]>,
+  ])
+  const longWaits = timedWaits.filter((wait) => Date.parse(wait.until) <= now.getTime())
 
   const base = (since: Date) => ({
     since: since.toISOString(),
@@ -742,12 +742,14 @@ export async function readNeeds(
       work: isWorkRepo(wait.repo, open),
     })),
   ]
-  const seats = await readLeadSeats(
-    sql,
-    unseated.flatMap((item) => (item.issue ? [item.issue] : [])),
-    options.seatTable,
-  )
-  const chain = options.chain ?? (await readChain(sql, now, { queue: options.queue ?? undefined }))
+  const [seats, chain] = await Promise.all([
+    readLeadSeats(
+      sql,
+      unseated.flatMap((item) => (item.issue ? [item.issue] : [])),
+      options.seatTable,
+    ),
+    options.chain ?? readChain(sql, now, { queue: options.queue ?? undefined }),
+  ])
   const holds = holdsOf(chain)
   const defaultAnswers = new Map(
     decisions.map((raw) => {
@@ -757,12 +759,22 @@ export async function readNeeds(
   )
   const productsFile = options.productsFile ?? options.roadmap?.productsFile
   const attributed = await attribute(sql, unseated, named, productsFile, open)
-  const covers = await readCovers(
-    sql,
-    attributed.flatMap((item) => (item.kind === 'decision' && !item.productWork ? [item.id] : [])),
-    productsFile,
-    open,
-  )
+  const [covers, settings, words, roadmap, load, planningAsks] = await Promise.all([
+    readCovers(
+      sql,
+      attributed.flatMap((item) => (item.kind === 'decision' && !item.productWork ? [item.id] : [])),
+      productsFile,
+      open,
+    ),
+    readSetByYou(sql, open, now, options.timed),
+    readStandingWords(sql, productsFile, open),
+    options.roadmap
+      ? readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable, chain })
+      : null,
+    readOwnerLoad(sql, now, options.epoch ?? null),
+    readPlanningAsks(sql),
+  ])
+  const setByYou = [...settings, ...words]
   const items = attributed.map((item): ScopedNeed => ({
     ...item,
     covers: covers.get(item.id),
@@ -788,13 +800,6 @@ export async function readNeeds(
   }))
   const weight = (item: ScopedNeed): number => item.holds.issues.length + item.holds.rows
   // stable: within a kind and an equal weight, the SQL's order stands (newest first; owner gates oldest first, never by weight)
-  const setByYou = [
-    ...(await readSetByYou(sql, open, now, options.timed)),
-    ...(await readStandingWords(sql, productsFile, open)),
-  ]
-  const roadmap = options.roadmap
-    ? await readRoadmap(sql, { ...options.roadmap, now, queue: options.queue, seatTable: options.seatTable, chain })
-    : null
   return {
     at: now,
     defaulted: defaultedRows.map((raw): ScopedDefaulted => {
@@ -809,9 +814,9 @@ export async function readNeeds(
         work: isWorkRepo(row.repo, open),
       }
     }),
-    load: await readOwnerLoad(sql, now, options.epoch ?? null),
+    load,
     setByYou,
-    planningAsks: await readPlanningAsks(sql),
+    planningAsks,
     planning: roadmap ? planningOf(roadmap) : null,
     windows: roadmap ? windowsOf(roadmap) : [],
     items: items.sort(

@@ -1,4 +1,4 @@
-import type { StoredRowFile } from '@software-factory/contract/plan-folder'
+import { type ServedRow, servedFolderRows, type StoredRowFile } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import { whileUnchanged } from '../adapters/postgres/unchanged.ts'
 import * as z from 'zod'
@@ -34,6 +34,31 @@ async function readRows(sql: SQL, project?: string): Promise<Map<string, StoredR
 }
 
 const everyRow = whileUnchanged('factory.plan_rows', (sql) => readRows(sql))
+
+const servedOf = new WeakMap<readonly StoredRowFile[], Map<string, readonly ServedRow[]>>()
+
+/**
+ * `servedFolderRows` once per stored array: one answer of a page asks for the same project's rows five times over. The
+ * array is the one `readFolderRows` keeps until a row is written, so its answer goes with it. No caller changes it.
+ */
+export function servedRows(
+  rows: readonly StoredRowFile[] | undefined,
+  legacyKeys: ReadonlySet<string | undefined>,
+): readonly ServedRow[] {
+  if (rows === undefined) return []
+  let byKeys = servedOf.get(rows)
+  if (!byKeys) {
+    byKeys = new Map()
+    servedOf.set(rows, byKeys)
+  }
+  const signature = [...legacyKeys].sort().join('\n')
+  let served = byKeys.get(signature)
+  if (!served) {
+    served = servedFolderRows(rows, legacyKeys as ReadonlySet<string>)
+    byKeys.set(signature, served)
+  }
+  return served
+}
 
 /** What resolves a row file to the Issue it was filed as. */
 export interface RowSources {

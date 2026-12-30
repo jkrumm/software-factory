@@ -10,7 +10,7 @@ import {
 } from '@software-factory/contract'
 import { PlanChunks, type PlanRowFile, rowEdges, rowGates } from '@software-factory/contract/plan-folder'
 import { SPEC_APPROVED_SQL } from '../kernel/spec-approval.ts'
-import { readChain } from './chain.ts'
+import { readChain, type RedactedChain } from './chain.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { readFolderRows } from './plan-rows.ts'
 import { readReady, type ReadyOptions } from './ready.ts'
@@ -119,7 +119,7 @@ export interface PlanGraphShared {
 }
 
 /** The unredacted chain with what it says of the plan folders' rows. */
-export type ChainRead = Pick<PlanGraphShared, 'chain' | 'served' | 'resolve'>
+export type ChainRead = Pick<PlanGraphShared, 'chain' | 'served' | 'resolve'> & { redactedFor: RedactedChain }
 
 export async function readChainRead(
   sql: SQL,
@@ -127,6 +127,7 @@ export async function readChainRead(
 ): Promise<ChainRead> {
   let served: ReadonlySet<string> = new Set()
   let resolve: PlanGraphShared['resolve'] = () => null
+  let redactedFor: RedactedChain | undefined
   const chain = await readChain(sql, options.now, {
     seatTable: options.seatTable,
     queue: options.queue ?? undefined,
@@ -134,8 +135,12 @@ export async function readChainRead(
       served = plans.folderRows
       resolve = plans.resolve
     },
+    onRedactable: (redacted) => {
+      redactedFor = redacted
+    },
   })
-  return { chain, served, resolve }
+  if (!redactedFor) throw new Error('the chain read gave no redacted form')
+  return { chain, served, resolve, redactedFor }
 }
 
 export async function readPlanGraphShared(
@@ -153,6 +158,8 @@ export async function readPlanGraphShared(
     readFolderRows(sql),
     readReady(sql, {
       ...options,
+      // a caller's chain was read with these queue reasons; one read here carries none, so the ready read takes its own
+      redactedChain: read?.redactedFor,
       explain: false,
       onRoot: (node, { class: cls, why, ref, since, gate }) => roots.set(node, { class: cls, why, ref, since, gate }),
     }),

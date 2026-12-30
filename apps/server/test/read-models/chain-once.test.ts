@@ -5,8 +5,12 @@ import { createApp } from '../../src/api/app.ts'
 import type { QueueReasons } from '../../src/read/flow.ts'
 import { readIdleFacts } from '../../src/read/health-idle.ts'
 import { IDLE_DEAD_MS } from '../../src/read/health.ts'
+import { readChain } from '../../src/read/chain.ts'
 import { needsModel, readNeeds } from '../../src/read/needs.ts'
+import { readChainRead } from '../../src/read/plan-graph.ts'
 import { readPulseModel } from '../../src/read/pulse-headline.ts'
+import { readReady } from '../../src/read/ready.ts'
+import { loadOpenProjects } from '../../src/read/work.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const NOW = new Date('2026-12-06T12:00:00Z')
@@ -98,6 +102,18 @@ test('a redacted pulse adds the redacted chain and names nothing of a work repo'
   expect(JSON.stringify(model)).not.toMatch(/acme|secret/)
   const { horizon } = await pulse(db.sql, false)
   expect(model.horizon).toEqual(horizon)
+})
+
+test('a redacted read takes the chain already read and names nothing of a work repo', async () => {
+  const { sql, chains } = counting()
+  const { redactedFor } = await readChainRead(sql, { now: NOW })
+  const options = { now: NOW, redact: true, explain: true, groups: { order: [], of: () => 'Other' }, productsFile: {} }
+  const taken = await readReady(sql, { ...options, redactedChain: redactedFor })
+  expect(chains()).toBe(1)
+  expect(taken).toEqual(await readReady(db.sql, options))
+  const chain = redactedFor(await loadOpenProjects(db.sql))
+  expect(chain).toEqual(await readChain(db.sql, NOW, { redact: true }))
+  expect(JSON.stringify([taken, chain])).not.toMatch(/acme|secret/)
 })
 
 test('the kpis answer is kept per days', async () => {

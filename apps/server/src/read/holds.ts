@@ -8,7 +8,8 @@ export interface Held {
 }
 
 const ROW_PREFIX = 'row:'
-const byId = (a: string, b: string): number => a.localeCompare(b, 'en', { numeric: true })
+/** One collator: `localeCompare` with options makes one per call. */
+const byId = new Intl.Collator('en', { numeric: true }).compare
 
 /** A chain node id as a plan or a brief names it: an Issue's id, a row's `project:key`. */
 export const nodeName = (id: string): string => (id.startsWith(ROW_PREFIX) ? id.slice(ROW_PREFIX.length) : id)
