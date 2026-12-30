@@ -7,19 +7,28 @@
  * each other by relative paths, which hold on the host and in the container alike.
  */
 import { existsSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { parseSpool, spoolFileName } from '@software-factory/contract/spool'
 import type {
   LeadCheckout,
   LeadCheckoutRemoval,
   LeadCheckouts,
   LeadRefs,
+  LeadSaves,
   LeadStepTwins,
   RepoVisibility,
   Worktree,
 } from '../../domains/leads/ports.ts'
 import type { HostLinks } from '../../kernel/host-link.ts'
-import { LEAD_HOST_PATHS, LEAD_HOST_ROOT, LEAD_REF_NOTE, leadKey, leadStepRef } from '../../kernel/lead-layout.ts'
+import {
+  LEAD_HOST_PATHS,
+  LEAD_HOST_ROOT,
+  LEAD_REF_NOTE,
+  leadKey,
+  leadSaveRef,
+  leadStepRef,
+} from '../../kernel/lead-layout.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { serialized } from '../../kernel/serialized.ts'
@@ -72,7 +81,20 @@ const refNote = (name: string, visibility: Exclude<RepoVisibility, 'public'>): s
     ' needs it moves there: factory lead to-mini <issue> --attempt <n> --reason <why>',
   ].join('')
 
-export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts & LeadRefs & LeadStepTwins {
+/** A project folder of Claude Code: one path part, never a dot name. */
+const PROJECT_FOLDER = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/
+
+/** Removes whatever is no regular file or folder: the host's files are a lead's to write, a link among them too. */
+async function onlyFiles(dir: string): Promise<void> {
+  for (const name of await readdir(dir)) {
+    const path = join(dir, name)
+    const info = await lstat(path)
+    if (info.isDirectory()) await onlyFiles(path)
+    else if (!info.isFile()) await rm(path, { force: true })
+  }
+}
+
+export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts & LeadRefs & LeadStepTwins & LeadSaves {
   const requestRuns = options.requestRuns ?? (async () => false)
   const worktrees = gitWorktrees({ wtp: null })
   // two pushes of one hub, or a fetch beside a remove, would take each other's refs
@@ -133,6 +155,9 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       out: LEAD_HOST_PATHS.out(key),
       work: LEAD_HOST_PATHS.work(key),
       start: `refs/factory/starts/${key}`,
+      /** in the hub: the earlier attempt's save a new clone applies */
+      startSave: `refs/factory/start-saves/${key}`,
+      save: leadSaveRef(key),
       /** in the mini repo: the commit the branch was cut from, kept past a removal for a later open */
       cut: `refs/factory/cuts/${key}`,
       /** what the mini last fetched of the attempt's branch */
@@ -169,7 +194,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     { host, repo }: { host: string; repo: string },
     main: string,
     tip: string,
-    ref?: string,
+    ...also: string[]
   ): Promise<void> {
     const at = { hub: LEAD_HOST_PATHS.hub(repoNameOf(repo)) }
     await hubs(`${host}:${at.hub}`, async () => {
@@ -178,14 +203,14 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
         `[ -d ${shq(at.hub)} ] || git init -q --bare ${shq(at.hub)}`,
         `git -C ${shq(at.hub)} config gc.auto 0`,
       ])
-      const refs = [`+${tip}:refs/heads/${main}`, ...(ref === undefined ? [] : [ref])]
+      const refs = [`+${tip}:refs/heads/${main}`, ...also]
       await must(repo, ['push', '-q', '--no-verify', remote(host, at.hub), ...refs], TRANSFER_TIMEOUT_MS)
       await onHost(host, [`git -C ${shq(at.hub)} symbolic-ref HEAD ${shq(`refs/heads/${main}`)}`])
     })
   }
 
-  async function open(checkout: LeadCheckout & { start?: string }): Promise<Worktree> {
-    const { host, repo, branch } = checkout
+  async function open(checkout: LeadCheckout & { start?: string; save?: string }): Promise<Worktree> {
+    const { host, repo, branch, save } = checkout
     const at = names(checkout)
     const { base, main, tip } = await fetchedDefault(repo)
     const head = await rev(repo, `refs/heads/${branch}`)
@@ -195,7 +220,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     if (!recorded) await must(repo, ['update-ref', at.cut, cut])
     const start = head ?? cut
 
-    await fillHub(checkout, main, tip, `+${start}:${at.start}`)
+    await fillHub(checkout, main, tip, `+${start}:${at.start}`, ...(save ? [`+${save}:${at.startSave}`] : []))
 
     // Each is built beside its place and moved there whole. One that is there is never written to again: a lead has had it,
     // and a link it left in place of a file would lead the write anywhere on the host.
@@ -225,6 +250,16 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       `  ${clone} fetch -q origin`,
       `  ${clone} remote set-head origin ${shq(main)}`,
       `  ${clone} checkout -q -b ${shq(branch)} ${shq(start)}`,
+      // as `applySave` on the mini: the save's own change, uncommitted, with conflict markers where it met later commits
+      ...(save
+        ? [
+            `  ${clone} fetch -q origin ${shq(at.startSave)}`,
+            `  if ! ${clone} diff --quiet 'FETCH_HEAD^' FETCH_HEAD; then`,
+            `    ${clone} cherry-pick -n FETCH_HEAD || [ -n "$(${clone} ls-files --unmerged)" ]`,
+            `    ${clone} reset -q`,
+            `  fi`,
+          ]
+        : []),
       `  mv ${shq(workNew)} ${shq(at.work)}`,
       `fi`,
     ])
@@ -292,6 +327,45 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     const sha = await pushed(checkout)
     if (sha) await move(checkout, sha)
     return sha
+  }
+
+  /** The save ref of the out repo, fetched into the mini's repo; null: the lead saved nothing. */
+  async function takeSave(checkout: LeadCheckout): Promise<string | null> {
+    const at = names(checkout)
+    // a removed checkout has no out repo, and what it saved was fetched first
+    if (!(await onHost(checkout.host, [`[ ! -d ${shq(at.out)} ] || echo there`]))) return null
+    const url = remote(checkout.host, at.out)
+    if (!(await must(checkout.repo, ['ls-remote', url, at.save], TRANSFER_TIMEOUT_MS))) return null
+    await must(checkout.repo, ['fetch', '-q', '--no-tags', url, `+${at.save}:${at.save}`], TRANSFER_TIMEOUT_MS)
+    return rev(checkout.repo, at.save)
+  }
+
+  async function copyTranscripts(checkout: LeadCheckout, projects: readonly string[], into: string): Promise<void> {
+    const link = options.links(checkout.host)
+    if (!link) throw new Failed(`there is no link to lead host ${checkout.host}`)
+    for (const project of projects) {
+      if (!PROJECT_FOLDER.test(project)) continue
+      const from = `${LEAD_HOST_PATHS.projects}/${project}`
+      if (!(await onHost(checkout.host, [`[ ! -d ${shq(from)} ] || echo there`]))) continue
+      // Beside its place and swapped in whole: nothing is unpacked over what an earlier copy left.
+      const incoming = join(into, `.incoming-${project}`)
+      await rm(incoming, { recursive: true, force: true })
+      await mkdir(incoming, { recursive: true, mode: 0o700 })
+      const copied = await link.copy(`${LEAD_HOST_ROOT}/${from}`, incoming, 'from_host', TRANSFER_TIMEOUT_MS)
+      if (!copied.ok) throw new Failed(copied.error.detail, copied.error.kind)
+      await onlyFiles(incoming)
+      await rm(join(into, project), { recursive: true, force: true })
+      await rename(incoming, join(into, project))
+    }
+  }
+
+  async function forget({ repo, issue, attempts: count }: { repo: string; issue: number; attempts: number }) {
+    for (let attempt = 1; attempt <= count; attempt++) {
+      const key = leadKey(issue, attempt)
+      // deleting a ref that is not there is no failure
+      await must(repo, ['update-ref', '-d', leadSaveRef(key)])
+      await must(repo, ['update-ref', '-d', `refs/factory/lead-steps/${key}`])
+    }
   }
 
   async function twin(checkout: LeadCheckout): Promise<{ path: string; head: string }> {
@@ -403,6 +477,8 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       return { removed: true }
     }
     const sha = await take(checkout)
+    const saved = await takeSave(checkout)
+    const fetched = [sha, saved].filter(Boolean).join(' ')
     // The lead can write the config of its clone and its out repo, and git runs commands a config names: their refs, index
     // and files are read through git directories made here, on the host, outside the container. Every ref of both counts, a
     // stash too, against what only the mini wrote (the hub) or holds (the fetched commit): the clone's own remote refs are
@@ -410,7 +486,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     const left = await onHost(host, [
       `scratch=$(mktemp -d "$PWD/look.XXXXXX")`,
       `trap 'rm -rf "$scratch"' EXIT`,
-      `held="$(git -C ${shq(at.hub)} for-each-ref --format='%(objectname)')"${sha ? ` ; held="$held ${sha}"` : ''}`,
+      `held="$(git -C ${shq(at.hub)} for-each-ref --format='%(objectname)')"${fetched ? ` ; held="$held ${fetched}"` : ''}`,
       // look <git dir> <name>: a git directory of ours over that one's objects and refs
       `look() {`,
       `  git init -q --bare "$scratch/$2"`,
@@ -442,6 +518,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       `rm -rf ${shq(at.work)} ${shq(at.out)}`,
       `if [ -d ${shq(at.hub)} ]; then`,
       `  git -C ${shq(at.hub)} update-ref -d ${shq(at.start)}`,
+      `  git -C ${shq(at.hub)} update-ref -d ${shq(at.startSave)}`,
       `  git -C ${shq(at.hub)} update-ref -d ${shq(at.back)}`,
       `  git -C ${shq(at.hub)} update-ref -d ${shq(at.returned)}`,
       `fi`,
@@ -578,5 +655,23 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     remove: (checkout) => guarded(checkout, () => stepGuarded(checkout, () => remove(checkout))),
     stepTwin: (checkout, sha) => guarded(checkout, () => stepTwin(checkout, sha), '-step'),
     stepReturns: (checkout, returns) => guarded(checkout, () => stepReturns(checkout, returns), '-step'),
+    upSince: (host) => {
+      const state = options.links(host)?.state()
+      return state?.up ? state.since : null
+    },
+    spooled: (checkout, session) =>
+      guarded(checkout, async () => {
+        const file = `${LEAD_HOST_PATHS.spool(leadKey(checkout.issue, checkout.attempt))}/${spoolFileName(session)}`
+        return parseSpool(await onHost(checkout.host, [`[ ! -f ${shq(file)} ] || cat ${shq(file)}`]))
+      }),
+    fetchSave: (checkout) => guarded(checkout, async () => ({ sha: await takeSave(checkout) })),
+    copyTranscripts: (checkout, projects, into) => guarded(checkout, () => copyTranscripts(checkout, projects, into)),
+    forget: async (input) => {
+      try {
+        return ok(await forget(input))
+      } catch (error) {
+        return failure(error)
+      }
+    },
   }
 }

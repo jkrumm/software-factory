@@ -4,7 +4,10 @@
 export {}
 
 // `factory hook` runs inside every hook of a session, so it gets the lean path: nothing but the hook module is loaded.
-if (process.argv[2] === 'hook') {
+if (process.argv[2] === 'hook' && process.argv[3] === 'save') {
+  const { saveHookMain } = await import('../src/hook-save.ts')
+  process.exitCode = await saveHookMain(process.env)
+} else if (process.argv[2] === 'hook') {
   const { hookMain } = await import('../src/hook.ts')
   process.exitCode = await hookMain(process.argv.slice(3), process.env)
 } else {

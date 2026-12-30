@@ -4,6 +4,8 @@ import { join } from 'node:path'
 
 const EVENTS = ['Interrupt', 'SessionEnd', 'SessionStart', 'Stop', 'StopFailure', 'UserPromptSubmit']
 
+const TURN_ENDS = ['Interrupt', 'Stop', 'StopFailure']
+
 interface Hook {
   type: string
   command: string
@@ -23,7 +25,8 @@ test('hooks.json covers exactly the six factory events', () => {
 
 test('every command is a factory hook guarded by FACTORY_SESSION', () => {
   for (const [event, entries] of Object.entries(hooks)) {
-    expect(entries.length).toBe(1)
+    // a turn end has a second entry, the save, with a limit of its own
+    expect(entries.length, event).toBe(TURN_ENDS.includes(event) ? 2 : 1)
     for (const entry of entries) {
       for (const hook of entry.hooks) {
         expect(hook.type).toBe('command')

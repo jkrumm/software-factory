@@ -380,8 +380,8 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
               issue: issueNumber(issue),
               attempt,
               branch,
-              // a lead host takes the tip alone: a save is applied on the mini only (lh-saves)
               ...(carried?.baseSha ? { start: carried.baseSha } : saved ? { start: saved.tip } : {}),
+              ...(saved?.save ? { save: saved.save } : {}),
             })
           : carried
             ? await goOnIn(deps, carried, saved?.save ?? null)
@@ -468,7 +468,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
               attempt: saved.attempt,
               branch: saved.branch,
               why: goOn.why,
-              save: saved.save === null ? null : row.host === null ? ('applied' as const) : ('on_mini' as const),
+              save: saved.save === null ? null : ('applied' as const),
               saveRef: `refs/factory/saves/${issueNumber(issue)}-${saved.attempt}`,
             },
           }

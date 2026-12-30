@@ -7,6 +7,7 @@ import type { EffectOf } from '../domains/work/effects.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { err, ok, type PortError, portError, type Result } from '../kernel/result.ts'
+import { collectLead } from './lead-saves.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 import { hostPorts } from './lead-lines.ts'
 
@@ -41,6 +42,17 @@ async function cleanClosed(
   if (!located.ok) return located.error.kind === 'refused' ? ok(undefined) : located
   const cleaned = await deps.branches.clean({ repo: located.value, issue: issueNumber(issue), ...closing })
   return cleaned.ok ? ok(undefined) : cleaned
+}
+
+/** The save and step refs of a closed Issue's attempts, out of the mini's repo. */
+async function forgetSaves(
+  deps: LeadDeps,
+  input: { issue: IssueId; attempts: number; repo: string },
+): Promise<Result<void, PortError>> {
+  if (!deps.saves) return ok(undefined)
+  const located = await deps.repos.locate(input.repo)
+  if (!located.ok) return located.error.kind === 'refused' ? ok(undefined) : located
+  return deps.saves.forget({ repo: located.value, issue: issueNumber(input.issue), attempts: input.attempts })
 }
 
 /**
@@ -135,7 +147,8 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
   const { finalization, repo, row, facts, closing, shipped } = read.value
   if (finalization?.doneAt) {
     if (!effect.payload.closed || closing === null || repo === null) return ok(undefined)
-    return cleanClosed(deps, issue, repo, closing)
+    const forgotten = await forgetSaves(deps, { issue, attempts: attempt, repo })
+    return forgotten.ok ? cleanClosed(deps, issue, repo, closing) : forgotten
   }
   const done = (step: FinalizeStep) => finalization?.steps[step] !== undefined
 
@@ -189,6 +202,13 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
     }
     const marked = await mark('terminals')
     if (!marked.ok) return marked
+  }
+
+  // Before the archive and the removal: the last turn's transcript and save may still be on the host alone.
+  if (!done('transcripts') && repo !== null && row?.host != null) {
+    const collected = await collectLead(deps, { issueId: issue, attempt, host: row.host, repo, branch: row.branch })
+    // a host or a repo that is no longer configured has nothing to give
+    if (!collected.ok && collected.error.kind !== 'refused') return collected
   }
 
   if (!done('transcripts')) {
@@ -259,6 +279,12 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
       const marked = await mark('worktree', { kept: notes.join('; ') || null, path })
       if (!marked.ok) return marked
     }
+  }
+
+  // A closed Issue is gone on from no more; an open one's next attempt starts from the saves.
+  if (closing !== null && repo !== null) {
+    const forgotten = await forgetSaves(deps, { issue, attempts: attempt, repo })
+    if (!forgotten.ok) return forgotten
   }
 
   const at = deps.clock.now()

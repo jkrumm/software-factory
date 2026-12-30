@@ -17,6 +17,7 @@ import type {
   Worktrees,
   LeadCheckouts,
   LeadLines,
+  LeadSaves,
   LeadBranches,
   LiveFiles,
   QuiescePorts,
@@ -45,6 +46,10 @@ export type LeadsUow = UnitOfWork<DeferStores & { leads: LeadStore; quality: Qua
 
 /** Everything the leads' use cases need; `main.ts` composes it, the scenarios and tests bring fakes of the ports. */
 export interface LeadDeps {
+  /** what remote leads leave at their turn ends; unset, nothing is collected */
+  saves?: LeadSaves
+  /** where the mini keeps their transcripts (`<data dir>/remote-transcripts`) */
+  transcriptMirror?: string
   /** takes a hook line of a team member's session (`team-hooks.ts`); absent: it is dropped */
   memberHook?: (member: MemberName, line: SpoolLine) => Promise<Result<HookEventAnswer, PortError>>
   /** the hooks of a chat's agent (`thread-hooks.ts`); unset, its lines are dropped */

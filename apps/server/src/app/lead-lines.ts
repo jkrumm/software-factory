@@ -35,7 +35,7 @@ export const hostPorts = (
 /** The attempt's checkout on its host, made where it is missing. */
 export async function openCheckout(
   deps: Pick<LeadDeps, 'checkouts' | 'lines'>,
-  checkout: LeadCheckout & { start?: string },
+  checkout: LeadCheckout & { start?: string; save?: string },
 ): Promise<Result<Worktree>> {
   const ports = hostPorts(deps)
   return ports.ok ? ports.value.checkouts.open(checkout) : ports

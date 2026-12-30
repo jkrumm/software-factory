@@ -1,3 +1,5 @@
+import { leadCollector } from './app/lead-saves.ts'
+import { REMOTE_TRANSCRIPTS_DIR } from './kernel/lead-layout.ts'
 import { dirname, join } from 'node:path'
 import { relayAgwAdapter } from './adapters/agw/relay.ts'
 import { relayProgram } from './app/relay.ts'
@@ -222,11 +224,17 @@ export function composeLeads(input: {
       'leads: FACTORY_AGENT_TOKEN is not set; a lead starts with its own token, but a shell of it that drops that one resolves none',
       'leads.token_missing',
     )
+  const transcriptMirror = join(input.team.dataDir, REMOTE_TRANSCRIPTS_DIR)
   const tails = fileTranscriptTails({
     archiveDir: s.archiveDir,
-    projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
+    projectsDirs: async () => [
+      ...(await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
+      transcriptMirror,
+    ],
   })
   const links = input.hostLinks ?? (() => null)
+  const savesFailed = (error: unknown) =>
+    reportLine('error', `leads: collecting a remote lead's saves failed: ${String(error)}`, 'leads.saves')
   const leadHost = (name: string) => input.stepHosts?.find((host) => host.name === name && host.leads) ?? null
   const target = (name: string) => leadHost(name)?.target ?? null
   const repos = rootedRepos(s.repoRoots, s.repoAllow)
@@ -263,7 +271,12 @@ export function composeLeads(input: {
     now: () => input.clock.now(),
   })
   const hooks: HookHandlers = {
-    event: (body) => recordHook(deps, body),
+    event: async (body) => {
+      const recorded = await recordHook(deps, body)
+      // beside the answer: the hook waits 300 ms, and a fetch and a copy take longer
+      if (recorded.ok && body.kind === 'saved') void collector.saved(body.session).catch(savesFailed)
+      return recorded
+    },
     stopCheck: (session, body) => stopCheck(deps, session, body),
   }
   const lines = leadLines({
@@ -324,8 +337,13 @@ export function composeLeads(input: {
       archiveDir: s.archiveDir,
       retentionDays: s.archiveRetentionDays,
       maxBytes: s.archiveMaxGib * 1024 ** 3,
-      projectsDirs: async () => (await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
+      projectsDirs: async () => [
+        ...(await Promise.all(programs.map((program) => program.transcriptDirs()))).flat(),
+        transcriptMirror,
+      ],
     }),
+    saves: checkouts,
+    transcriptMirror,
     programTraits: (id) => programs.find((program) => program.id === id),
     programBrief: (id, input) => programs.find((program) => program.id === id)?.brief?.(input) ?? null,
     forceNoteAfterMs: s.forceNoteAfterMs,
@@ -368,6 +386,7 @@ export function composeLeads(input: {
     },
   })
   const memory = apiErrorMemory()
+  const collector = leadCollector(() => deps)
   const sweep = worktreeSweepMemory(input.version)
   const tidy = archiveTidyMemory(input.clock.now())
   let spoolReplayed = false
@@ -385,6 +404,8 @@ export function composeLeads(input: {
       (error: unknown) =>
         reportLine('error', `leads: settling the requests failed: ${String(error)}`, 'leads.requests'),
     )
+    // and what remote leads saved while their host was away
+    void collector.sweep().catch(savesFailed)
     // beside the pass too: a push of a large repo takes minutes
     void refs().then(
       (problems) => {

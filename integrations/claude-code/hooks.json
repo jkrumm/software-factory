@@ -31,6 +31,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$FACTORY_SESSION\" ] && [ -n \"$FACTORY_LEAD_ACCOUNT\" ] && command -v factory >/dev/null || exit 0; factory hook save; exit 0",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "StopFailure": [
@@ -42,6 +51,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$FACTORY_SESSION\" ] && [ -n \"$FACTORY_LEAD_ACCOUNT\" ] && command -v factory >/dev/null || exit 0; factory hook save; exit 0",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "Interrupt": [
@@ -51,6 +69,15 @@
             "type": "command",
             "command": "[ -n \"$FACTORY_SESSION\" ] && command -v factory >/dev/null && factory hook interrupt; exit 0",
             "timeout": 5
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"$FACTORY_SESSION\" ] && [ -n \"$FACTORY_LEAD_ACCOUNT\" ] && command -v factory >/dev/null || exit 0; factory hook save; exit 0",
+            "timeout": 60
           }
         ]
       }

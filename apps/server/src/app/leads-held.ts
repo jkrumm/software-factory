@@ -97,7 +97,8 @@ export async function endSilentTurns(deps: LeadDeps): Promise<number> {
   const candidates = await deps.uow.run(async ({ work, leads }) => {
     const found: { name: string; transcript: string; turns: number }[] = []
     for (const row of await leads.followed()) {
-      if (!row.terminal) continue
+      // a remote lead's transcript here is the copy of its last turn end: its age says nothing of the open turn
+      if (!row.terminal || row.host !== null) continue
       const loaded = await loadIssue(work, row.issueId)
       if (loaded?.issue.state !== 'working' || loaded.issue.attempt !== row.attempt) continue
       const name = leadKey(row.issueId, row.attempt)
