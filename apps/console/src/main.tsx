@@ -39,6 +39,8 @@ createLive(queryClient, {
   },
   // a drop is a restart only if the server does not answer either: the probe's network error marks it, an answer clears it
   dropped: () => void fetchMachine().catch(() => undefined),
+  // a frame this bundle cannot read: the server is newer, so the new bundle is asked for (at most every 30 s)
+  unread: checkForUpdate,
 }).start()
 
 const root = document.getElementById('root')

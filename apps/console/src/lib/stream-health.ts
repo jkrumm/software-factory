@@ -1,4 +1,5 @@
 import type { Channel, ChannelState, Delivered, Scheduler } from 'basalt-ui'
+import { atMost } from './at-most.ts'
 
 // Whether the change stream can be trusted: open, heard from in the last seconds, and not late by its own word. While it
 // is, no read polls; while it is not, the reads poll and the status says so.
@@ -9,6 +10,10 @@ const LATE_MS = 10_000
 export const SILENT_MS = 11_000
 /** What `GET /v1/stream` names a beat. */
 const BEAT = 'beat'
+/** The connection's greeting: a signal of the connection, never a change. */
+export const GREETING = 'hello'
+/** An unreadable frame reaches the binding at most this often: each one would read every pushed query. */
+const UNREADABLE_READ_MS = 60_000
 
 export interface Lateness {
   ms: number
@@ -72,6 +77,8 @@ export interface Carried {
   take?: Readonly<Record<string, (data: unknown) => void>>
   /** the stream lost its place (a 410 or no cursor): what moved in between is not told again */
   lost?: () => void
+  /** a frame this bundle cannot read (the greeting aside): the server may be newer than the page */
+  unread?: () => void
 }
 
 const lagOf = (data: unknown): number => {
@@ -136,8 +143,17 @@ export function watched<F>(channel: Channel<F>, clock: Scheduler, carried: Carri
         disarm()
         settle(null)
       })
+      let unreadable: Delivered<F> | undefined
+      const readUnreadable = atMost(
+        () => {
+          if (unreadable) on(unreadable)
+        },
+        UNREADABLE_READ_MS,
+        clock,
+      )
       const off = channel.subscribe((delivered) => {
         heard(delivered)
+        if (delivered.kind === 'frame' && !delivered.ok && delivered.event !== GREETING) carried.unread?.()
         if (delivered.kind === 'frame' && delivered.event === BEAT) return
         const take = delivered.kind === 'frame' ? carried.take?.[delivered.event] : undefined
         if (take && delivered.kind === 'frame') {
@@ -145,11 +161,18 @@ export function watched<F>(channel: Channel<F>, clock: Scheduler, carried: Carri
           return
         }
         if (delivered.kind === 'reset') carried.lost?.()
+        if (delivered.kind === 'frame' && !delivered.ok && delivered.event !== GREETING) {
+          unreadable = delivered
+          readUnreadable.call()
+          return
+        }
         on(delivered)
       })
       return () => {
         off()
         offStatus()
+        readUnreadable.stop()
+        unreadable = undefined
         disarm()
         lateness = null
         publish(UNHEARD)

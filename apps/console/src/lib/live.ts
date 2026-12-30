@@ -29,7 +29,7 @@ import {
   THREADS_GAP_MS,
   unlessMissing,
 } from './policy.ts'
-import { noteChangeAt, watched } from './stream-health.ts'
+import { GREETING, noteChangeAt, watched } from './stream-health.ts'
 
 // The freshness of what the stream feeds; a query takes one, and its root needs its row in `policy.ts`.
 
@@ -69,7 +69,6 @@ export const streamInvalidated = { class: 'pushed', fallback: () => false, safet
 /** A read the stream feeds at its own pace: no change refetches it at once, a gap does, and it polls at this interval. */
 export const debounced = fed(ROADMAP_DEBOUNCE_MS)
 
-const GREETING = 'hello'
 /** The server's beat: the channel replaces a connection silent for three of them. */
 const BEAT_MS = 5_000
 
@@ -87,6 +86,8 @@ export interface LiveHooks {
   greeted: () => void
   /** An open stream ended: the server may be restarting. */
   dropped: () => void
+  /** A frame this bundle cannot read: the server is newer, so the new bundle is asked for. */
+  unread: () => void
 }
 
 type Moved = (change: Parameters<typeof altersNow>[0]) => boolean
@@ -303,6 +304,7 @@ export function createLive(
       now: (data) => void takeNow(data as NowPush | undefined),
     },
     lost: () => (lost = true),
+    unread: hooks.unread,
   }) as Channel<z.infer<typeof Change>>
   const binding = bindInvalidation(client, changes, {
     roots: STREAM_ROOTS,

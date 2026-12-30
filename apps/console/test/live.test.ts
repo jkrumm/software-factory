@@ -48,8 +48,16 @@ function watched(client: QueryClient, root = 'needs') {
 }
 
 function recorded(client: QueryClient, options: Parameters<typeof createLive>[2]) {
-  const seen = { greeted: 0, dropped: 0 }
-  const live = createLive(client, { greeted: () => (seen.greeted += 1), dropped: () => (seen.dropped += 1) }, options)
+  const seen = { greeted: 0, dropped: 0, unread: 0 }
+  const live = createLive(
+    client,
+    {
+      greeted: () => (seen.greeted += 1),
+      dropped: () => (seen.dropped += 1),
+      unread: () => (seen.unread += 1),
+    },
+    options,
+  )
   cleanups.push(live.start())
   return seen
 }
@@ -512,4 +520,70 @@ test('one read cancelled leaves the rest of its batch to be answered', async () 
   expect(await (await reads[1])?.json()).toBe(2)
   two.abort()
   expect(aborted).toBe(true)
+})
+
+/** A frame the page cannot read: its data is no change. */
+const UNREADABLE = JSON.stringify({ nope: true })
+
+/** A stream whose frames the test sends one at a time on the fake clock; the 'needs' query counts its reads. */
+function unreadableStream() {
+  const clock = fakeClock()
+  let send: (data?: string) => void = () => {}
+  const transport: Transport = async function* ({ signal }) {
+    yield hello
+    for (let n = 1; ; n += 1) {
+      const data = await new Promise<string | undefined>((resolve) => {
+        send = (next) => resolve(next)
+        signal.addEventListener('abort', () => resolve(undefined))
+      })
+      if (data === undefined) return
+      yield { kind: 'frame', event: 'issue', id: `10.${n}`, data }
+    }
+  }
+  const client = createQueryClient()
+  cleanups.push(() => client.clear())
+  const needs = watched(client)
+  const seen = recorded(client, { transport, scheduler: clock.scheduler })
+  return { clock, client, needs, seen, send: (data: string) => send(data) }
+}
+
+test('an unreadable frame reads at once, and the last one inside a minute is read at its end', async () => {
+  const { clock, client, needs, seen, send } = unreadableStream()
+  await until(() => seen.greeted === 1 && needs.fetches > 0)
+  await until(() => client.isFetching() === 0)
+  const before = needs.fetches
+
+  send(UNREADABLE)
+  await Bun.sleep(1)
+  clock.advance(250)
+  await until(() => needs.fetches === before + 1)
+
+  clock.advance(9_750)
+  send(UNREADABLE)
+  await Bun.sleep(1)
+  clock.advance(49_999)
+  await Bun.sleep(20)
+  expect(needs.fetches).toBe(before + 1)
+
+  clock.advance(1 + 250)
+  await until(() => needs.fetches === before + 2)
+  expect(seen.unread).toBe(2)
+})
+
+test('an unreadable frame every 5 s for three minutes reads the list at most 4 times, and asks for the new bundle each time', async () => {
+  const { clock, client, needs, seen, send } = unreadableStream()
+  await until(() => seen.greeted === 1 && needs.fetches > 0)
+  await until(() => client.isFetching() === 0)
+  // the greeting is no change: it calls nothing
+  expect(seen.unread).toBe(0)
+  const before = needs.fetches
+
+  for (let i = 0; i < 36; i += 1) {
+    send(UNREADABLE)
+    await Bun.sleep(1)
+    clock.advance(5_000)
+    await until(() => client.isFetching() === 0)
+  }
+  expect(seen.unread).toBe(36)
+  expect(needs.fetches - before).toBeLessThanOrEqual(4)
 })
