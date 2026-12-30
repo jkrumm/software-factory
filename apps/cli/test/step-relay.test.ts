@@ -85,7 +85,17 @@ async function run(command: string[], name?: string, env: Record<string, string>
   const said: string[] = []
   const notes: string[] = []
   const io = {
-    env: { ...process.env, ...env, FACTORY_API_SOCKET: join(base, 'a.sock'), FACTORY_SESSION: 'lead-7-1' },
+    // the snapshot is a commit, and a test host has no git identity of its own
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'lead',
+      GIT_AUTHOR_EMAIL: 'lead@example.com',
+      GIT_COMMITTER_NAME: 'lead',
+      GIT_COMMITTER_EMAIL: 'lead@example.com',
+      ...env,
+      FACTORY_API_SOCKET: join(base, 'a.sock'),
+      FACTORY_SESSION: 'lead-7-1',
+    },
     out: (text: string) => void said.push(text),
     err: (text: string) => void notes.push(text),
     stdin: async () => '',
