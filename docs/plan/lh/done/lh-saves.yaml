@@ -1,8 +1,10 @@
 title: "Every turn end of a remote lead leaves its work and transcript on the mini"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-start
   - lh-go-on
+issue: 13476
+outcome: done
 facts:
   why: |-
     A machine that leaves must lose at most the turn it was in, and the server reads transcripts and hook lines only from the mini's own disk.
