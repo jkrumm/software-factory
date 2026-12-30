@@ -1,4 +1,4 @@
-import { reportLine, requestPart } from './telemetry.ts'
+import { noteAnswer, ofThisRequest, outsideRequest, reportLine, requestPart } from './telemetry.ts'
 import { ReadAbandoned, type Turns } from './turns.ts'
 
 /** Bumped by `noteWrite`: an answer computed before the latest counted write is never served or kept. */
@@ -76,7 +76,7 @@ export function sharedRun<K extends string, T>(
   }
   const start = (key: K, generation: number): Run => {
     const stop = new AbortController()
-    const work = () => read(key, stop.signal)
+    const work = ofThisRequest(() => read(key, stop.signal))
     const run: Promise<T> = (line ? line.take(work, stop.signal) : work())
       .then((value) => {
         if (keepMs > 0 && keeps(key) && generation === generationOf()) keep(key, value, generation)
@@ -112,10 +112,10 @@ export function sharedRun<K extends string, T>(
     const answer = kept.get(key)
     if (answer?.generation === generation) {
       const age = now() - answer.at
-      if (age < keepMs) return Promise.resolve(answer.value)
       if (age < staleMs) {
-        if (running.get(key)?.generation !== generation)
-          join(key, start(key, generation), undefined).catch((error: unknown) =>
+        noteAnswer('kept')
+        if (age >= keepMs && running.get(key)?.generation !== generation)
+          outsideRequest(() => join(key, start(key, generation), undefined)).catch((error: unknown) =>
             reportLine(
               'warn',
               `background refresh failed, the kept answer is served: ${String(error)}`,
@@ -125,6 +125,7 @@ export function sharedRun<K extends string, T>(
         return Promise.resolve(answer.value)
       }
     }
+    noteAnswer('computed')
     const shared = running.get(key)
     const joins = shared !== undefined && (line !== undefined || shared.generation === generation)
     if (!joins) return join(key, start(key, generation), caller)

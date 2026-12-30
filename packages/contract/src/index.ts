@@ -58,6 +58,7 @@ export * from './insights.ts'
 export * from './threads.ts'
 export * from './question.ts'
 export * from './ordered-by.ts'
+export * from './request-client.ts'
 export * from './find.ts'
 export { VERB_CALLERS } from './generated/verb-callers.ts'
 export {

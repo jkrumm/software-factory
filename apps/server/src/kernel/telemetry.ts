@@ -83,6 +83,11 @@ const ATTRIBUTE_NAMES: ReadonlySet<string> = new Set([
   'http.response.status_code',
   'factory.caller',
   'factory.lead',
+  'factory.client',
+  'factory.page',
+  'factory.bundle',
+  'factory.thread',
+  'factory.answer',
   'source',
   'site',
   'spool.ms',
@@ -158,22 +163,49 @@ interface Part {
   endMs: number
 }
 
-const requestParts = new AsyncLocalStorage<Part[]>()
+/** How the shared reads of one request were answered: `computed` once any of them was. */
+export type Answer = 'kept' | 'computed'
+
+/** What one request collects while it runs. */
+export interface RequestNotes {
+  parts: Part[]
+  answer?: Answer
+}
+
+const requests = new AsyncLocalStorage<RequestNotes>()
 
 /** A request this slow keeps the spans of its parts, and only the parts that took this long. */
 const SLOW_REQUEST_MS = 200
 const PART_MIN_MS = 10
 
-/** Begins collecting the parts of the request in hand; `recordRequest` is given what it returns. */
-export function beginRequestParts(): Part[] {
-  const parts: Part[] = []
-  requestParts.enterWith(parts)
-  return parts
+/** Begins collecting what the request in hand does; `recordRequest` is given what it returns. */
+export function beginRequestParts(): RequestNotes {
+  const notes: RequestNotes = { parts: [] }
+  requests.enterWith(notes)
+  return notes
+}
+
+/** A shared read says how it answered the request in hand. */
+export function noteAnswer(answer: Answer): void {
+  const notes = requests.getStore()
+  if (notes && notes.answer !== 'computed') notes.answer = answer
+}
+
+/** Runs work no request waits for: it notes nothing on the one in hand, nor does anything it calls. */
+export const outsideRequest = <T>(run: () => T): T => requests.exit(run)
+
+/**
+ * `run`, bound to the request in hand (or to none): work that waits its turn in a line is started by whoever frees the
+ * place, and would note on that one's request.
+ */
+export function ofThisRequest<T>(run: () => T): () => T {
+  const notes = requests.getStore()
+  return () => (notes ? requests.run(notes, run) : requests.exit(run))
 }
 
 /** Times one part of a request's work: where a slow request's trace says its time went. Outside a request, `run` alone. */
 export async function requestPart<T>(name: string, run: () => Promise<T>): Promise<T> {
-  const parts = requestParts.getStore()
+  const parts = requests.getStore()?.parts
   if (!sink || !parts) return run()
   const times = startTimes()
   try {
@@ -503,11 +535,15 @@ export function recordRequest(request: {
   caller?: string | null
   /** the terminal key of the lead that made it (`lead-<issue>-<attempt>`), from its own token */
   lead?: string | null
+  /** who the request says asked, each value from the contract's list (`request-client.ts`) */
+  asked?: { client?: string | undefined; page?: string | undefined; bundle?: string | undefined }
+  /** the chat of a `/v1/threads/<n>` path */
+  thread?: number | undefined
   /** what `beginRequestParts` collected */
-  parts?: readonly Part[] | undefined
+  notes?: RequestNotes | undefined
 }): void {
   if (!sink) return
-  const { method, route, status, startMs, errorType, caller, lead, parts } = request
+  const { method, route, status, startMs, errorType, caller, lead, asked, thread, notes } = request
   const endMs = Date.now()
   const failed = status >= 500
   const span = emit(
@@ -526,11 +562,16 @@ export function recordRequest(request: {
         'error.type': failed ? (errorType ?? String(status)) : null,
         'factory.caller': caller,
         'factory.lead': lead,
+        'factory.client': asked?.client,
+        'factory.page': asked?.page,
+        'factory.bundle': asked?.bundle,
+        'factory.thread': thread,
+        'factory.answer': notes?.answer,
       }),
     },
     null,
   )
   if (endMs - startMs < SLOW_REQUEST_MS) return
-  for (const part of parts ?? [])
+  for (const part of notes?.parts ?? [])
     if (part.endMs - part.startMs >= PART_MIN_MS) emit({ ...part, failed: false, status: 'unset', attrs: {} }, span)
 }
