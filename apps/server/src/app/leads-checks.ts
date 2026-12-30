@@ -1,4 +1,4 @@
-import type { Checks } from '../domains/leads/ports.ts'
+import type { Checks, LeadSteps } from '../domains/leads/ports.ts'
 import { projectOf } from '../domains/planning/sync.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import { ok } from '../kernel/result.ts'
@@ -42,4 +42,9 @@ export function storedChecks(
         return ok({ ...(merger ? { merger } : {}), rules, ...(members.length > 0 ? { members } : {}) })
       }),
   }
+}
+
+/** The steps a request of a lead on another machine may name: those of the project in force, the default branch's. */
+export function storedSteps(uow: UnitOfWork<{ planning: PlanningStore }>): LeadSteps['declared'] {
+  return (repo) => uow.run(async ({ planning }) => ok(projectOf(await planning.projects(), repo)?.project.steps ?? {}))
 }

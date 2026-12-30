@@ -703,7 +703,7 @@ const SHELL_SYNTAX = /[;|&<>$`'"\\()\n]/
  * The one `make` call a command is, past an `env A=b` prefix and a plain `sh -c` line (how the test-slot hook wraps a
  * typed command), with the variables set in front of it. Null: it is something else.
  */
-function makeCommandOf(command: readonly string[]): { args: string[]; env: Record<string, string> } | null {
+export function makeCommandOf(command: readonly string[]): { args: string[]; env: Record<string, string> } | null {
   const env: Record<string, string> = {}
   const assign = (words: string[]): string[] => {
     let i = 0

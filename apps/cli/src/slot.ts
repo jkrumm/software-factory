@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, statSync, truncateSync } from 'node:fs'
+import { existsSync, statSync, truncateSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { constants, tmpdir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
@@ -46,6 +46,9 @@ import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { keptByWords } from './command-home.ts'
 import { declaredRemote, ownSlotsCheck } from './own-slots.ts'
+import { callerCwd } from './caller-cwd.ts'
+import { remoteLeadIn } from './lead-remote.ts'
+import { remoteStepVerb } from './lead-step.ts'
 import { answeredByRun, commandKeyOf } from './green.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
@@ -218,15 +221,6 @@ const installsDependencies = (command: readonly string[]): boolean => {
 
 /** The host a run ran on, as its start and end lines name it: the grant's host, or this machine when no server granted one. */
 const hostName = (host: string | null): string => (host === null ? 'this machine' : hostLabel(host))
-
-/** The directory the caller runs in, symlinks resolved: the form the server matches a step or a merge window to a lead's worktree by. */
-export function callerCwd(): string | undefined {
-  try {
-    return realpathSync(process.cwd())
-  } catch {
-    return undefined
-  }
-}
 
 /** The exit code a child's end stands for: its own, or 128 plus the signal that killed it, as a shell reports it. */
 export function exitCodeOf(proc: { exitCode: number | null; signalCode: NodeJS.Signals | number | null }): number {
@@ -679,6 +673,17 @@ async function slotRun(
     return EX_TEMPFAIL
   }
   if (offMini && io.env.FACTORY_SLOT_ACTIVE === '1') return notOffMini('this process already holds a slot on the mini')
+  // A lead on another machine has no docker: a declared step that needs one runs on the mini, inside an outer slot too.
+  const away = remoteLeadIn(io.env)
+  if (away && !offMini) {
+    const ran = await remoteStepVerb(
+      { command: input.command, name: input.name, again: input.again, confirm: input.confirm },
+      away,
+      io,
+      callerCwd(),
+    )
+    if (ran !== null) return ran
+  }
   // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') {
     if (!input.quick) await sayHeld(input.name ?? unnamedStep(program, args), input.command, io)

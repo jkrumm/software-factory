@@ -503,7 +503,8 @@ function expandSteps(
   return { steps: Object.fromEntries(expanded), defaults: stated }
 }
 
-const Steps = z
+/** `steps:` as a file writes it, read as the factory stores it: defaults and new words written into each step. */
+export const ProjectSteps = z
   .object({
     defaults: StepDefaults.optional().meta(about('what every step takes where it sets none itself; not a step', STEPS)),
   })
@@ -1410,7 +1411,7 @@ const projectObject = () =>
       slots: Slots.default({}).meta(
         about("the repo's test-slot limits", 'test slots (apps/server/src/app/capacity-slots.ts)'),
       ),
-      steps: Steps.default({ steps: {} }).meta(
+      steps: ProjectSteps.default({ steps: {} }).meta(
         about(
           "the repo's named steps (`unit`, `layout`): the Makefile target, what each needs and where the factory may run it. A step not named has no declared need, so the factory learns it like one that says nothing about `remote`; where the file has `steps.defaults` it takes them, else it takes the `mac` and `browser` needs of the other steps, and with either stays on the mini",
           STEPS,

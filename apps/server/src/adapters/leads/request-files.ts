@@ -8,11 +8,20 @@ import * as z from 'zod'
 import type { LeadRequestFiles, LeadRequestRecord } from '../../domains/leads/ports.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 
+const Step = z.object({
+  name: z.string(),
+  vars: z.record(z.string(), z.string()),
+  tree: z.string(),
+  returns: z.array(z.string()),
+})
+
 const Stored = z.object({
   id: z.string(),
-  kind: z.enum(['land', 'deploy']),
+  kind: z.enum(['land', 'deploy', 'step']),
   flags: z.array(z.string()),
   head: z.string().nullable(),
+  // a record a server before the step requests wrote holds none
+  step: Step.nullable().default(null),
   checkout: z.object({
     host: z.string(),
     repo: z.string(),

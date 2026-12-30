@@ -1,6 +1,7 @@
 /**
  * `factory land` and `deploy-lock` of a lead on another machine: its host holds no GitHub credential and runs no deploy,
- * so both ask the mini over the lead's socket, stream what the mini's command writes and end with its exit code.
+ * so both ask the mini over the lead's socket, stream what the mini's command writes and end with its exit code. A check
+ * step that needs docker goes the same way (`lead-step.ts`).
  */
 import { closeSync, openSync, writeSync } from 'node:fs'
 import { sendPatient, type Call } from '@software-factory/client'
@@ -14,7 +15,7 @@ import {
 import { endpointOf } from './endpoint.ts'
 import { FactoryError, usage } from './exit.ts'
 import type { Io } from './operation.ts'
-import { callerCwd } from './slot.ts'
+import { callerCwd } from './caller-cwd.ts'
 
 export interface RemoteLeadSession {
   issue: number
@@ -32,7 +33,7 @@ const PATIENCE_MS = 600_000
 const POLL_MS = 1_000
 
 /** Where the output goes: the caller's stdout, and `--log` byte for byte with `rc=N` as its last line. */
-function sink(io: Io, path: string | undefined) {
+export function sink(io: Io, path: string | undefined) {
   let fd: number | undefined
   if (path !== undefined) {
     try {
@@ -96,7 +97,7 @@ async function ask(call: Omit<Call, 'base' | 'unix'>, io: Io): Promise<unknown> 
 }
 
 /** Posts the request and streams the mini's output to the end: its exit code, and what it was started as. */
-async function request(
+export async function request(
   body: LeadRequestBody,
   to: RemoteCall,
   out: Sink,
@@ -127,13 +128,13 @@ async function request(
   }
 }
 
-interface Git {
+export interface Git {
   code: number
   out: string
   err: string
 }
 
-async function git(to: RemoteCall, ...args: string[]): Promise<Git> {
+export async function git(to: RemoteCall, ...args: string[]): Promise<Git> {
   const child = Bun.spawn(['git', ...args], {
     cwd: to.cwd ?? callerCwd(),
     env: to.io.env,
@@ -144,7 +145,7 @@ async function git(to: RemoteCall, ...args: string[]): Promise<Git> {
   return { code: await child.exited, out: out.trim(), err: err.trim() }
 }
 
-async function must(to: RemoteCall, ...args: string[]): Promise<string> {
+export async function must(to: RemoteCall, ...args: string[]): Promise<string> {
   const ran = await git(to, ...args)
   if (ran.code !== 0) throw new FactoryError('general', `git ${args.join(' ')} failed: ${ran.err || ran.out}`)
   return ran.out

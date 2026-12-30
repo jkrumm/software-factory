@@ -4,7 +4,7 @@ import { basename, join, resolve } from 'node:path'
 import { z } from 'zod'
 import type { Io } from './operation.ts'
 import { lockPid, reason } from './pid-lock.ts'
-import { callerCwd } from './slot.ts'
+import { callerCwd } from './caller-cwd.ts'
 
 /**
  * What a `deploy-lock` holder tells the calls that wait for it. `<project>.holder` names the holder (pid, command,

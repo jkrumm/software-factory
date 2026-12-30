@@ -7,17 +7,19 @@
  * each other by relative paths, which hold on the host and in the container alike.
  */
 import { existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {
   LeadCheckout,
   LeadCheckoutRemoval,
   LeadCheckouts,
   LeadRefs,
+  LeadStepTwins,
   RepoVisibility,
   Worktree,
 } from '../../domains/leads/ports.ts'
 import type { HostLinks } from '../../kernel/host-link.ts'
-import { LEAD_HOST_PATHS, LEAD_HOST_ROOT, LEAD_REF_NOTE, leadKey } from '../../kernel/lead-layout.ts'
+import { LEAD_HOST_PATHS, LEAD_HOST_ROOT, LEAD_REF_NOTE, leadKey, leadStepRef } from '../../kernel/lead-layout.ts'
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { serialized } from '../../kernel/serialized.ts'
@@ -38,6 +40,8 @@ const SSH_OPTIONS = '-o BatchMode=yes -o ConnectTimeout=10'
 /** In the twin's git directory: the lockfiles it was last installed from. */
 const INSTALLED = 'factory-installed'
 const SHA = /^[0-9a-f]{40,64}$/
+/** What one step may give back, as `factory slot run` bounds it on a step host. */
+const MAX_RETURN_BYTES = 500 * 1024 * 1024
 
 class Failed extends Error {
   constructor(
@@ -52,8 +56,11 @@ export interface LeadCheckoutsOptions {
   links: HostLinks
   /** the ssh target of a host by its name; null: no such host takes leads */
   target: (host: string) => string | null
-  /** whether a land or deploy request of the attempt runs: its twin then stays where it is */
-  requestRuns?: (issue: number, attempt: number) => Promise<boolean>
+  /**
+   * Whether a request of the attempt runs. `branch`: a land or a deploy, whose twin then stays where it is; `any`: a
+   * step too, which keeps the checkout from being removed.
+   */
+  requestRuns?: (issue: number, attempt: number, what: 'branch' | 'any') => Promise<boolean>
   ssh?: string
 }
 
@@ -65,7 +72,7 @@ const refNote = (name: string, visibility: Exclude<RepoVisibility, 'public'>): s
     ' needs it moves there: factory lead to-mini <issue> --attempt <n> --reason <why>',
   ].join('')
 
-export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts & LeadRefs {
+export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts & LeadRefs & LeadStepTwins {
   const requestRuns = options.requestRuns ?? (async () => false)
   const worktrees = gitWorktrees({ wtp: null })
   // two pushes of one hub, or a fetch beside a remove, would take each other's refs
@@ -73,17 +80,17 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
   const hubs = serialized()
   const sshCommand = `${shq(options.ssh ?? SSH)} ${SSH_OPTIONS}`
 
-  async function git(repo: string, args: string[], timeoutMs = GIT_TIMEOUT_MS) {
+  async function git(repo: string, args: string[], timeoutMs = GIT_TIMEOUT_MS, env: Record<string, string> = {}) {
     const done = await gitIn(repo, args, {
       timeoutMs,
       group: true,
-      env: { GIT_SSH_COMMAND: sshCommand, GIT_SSH_VARIANT: 'ssh' },
+      env: { GIT_SSH_COMMAND: sshCommand, GIT_SSH_VARIANT: 'ssh', ...env },
     })
     return { exit: done.exitCode, out: done.stdout.trim(), stderr: done.stderr ?? '' }
   }
 
-  async function must(repo: string, args: string[], timeoutMs?: number): Promise<string> {
-    const done = await git(repo, args, timeoutMs)
+  async function must(repo: string, args: string[], timeoutMs?: number, env?: Record<string, string>): Promise<string> {
+    const done = await git(repo, args, timeoutMs, env)
     if (done.exit !== 0) {
       const cause = scrub(done.stderr).trim().split('\n').at(-1)
       throw new Failed(`git ${args[0]} in ${repo} failed (exit ${done.exit})${cause ? `: ${cause.slice(0, 300)}` : ''}`)
@@ -134,7 +141,13 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       taken: `refs/factory/taken/${key}`,
       /** in the hub: the branch as the mini gives it back to the lead */
       back: `refs/factory/back/${key}`,
+      /** in the out repo: the lead's snapshot for a step; in the mini repo: what was last fetched of it */
+      step: leadStepRef(key),
+      stepFetched: `refs/factory/lead-steps/${key}`,
+      /** in the hub: the files of the attempt's last step, as a commit of them alone */
+      returned: `refs/factory/step-returns/${key}`,
       twin: `${checkout.repo}/.claude/worktrees/${checkout.branch.replaceAll('/', '-')}`,
+      stepTwin: `${checkout.repo}/.claude/worktrees/${checkout.branch.replaceAll('/', '-')}-steps`,
     }
   }
 
@@ -236,7 +249,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
   async function move(checkout: LeadCheckout, sha: string): Promise<void> {
     const { repo, branch } = checkout
     const { twin, taken } = names(checkout)
-    if (await requestRuns(checkout.issue, checkout.attempt)) return
+    if (await requestRuns(checkout.issue, checkout.attempt, 'branch')) return
     // nothing pushed since the last move: what the mini did with the branch since, a land's rebase, stands
     if ((await rev(repo, taken)) === sha) return
     if (existsSync(join(twin, '.git'))) {
@@ -268,7 +281,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
   async function fetchBranch(checkout: LeadCheckout): Promise<{ sha: string | null }> {
     const sha = await take(checkout)
     const { twin } = names(checkout)
-    if (sha && existsSync(join(twin, '.git')) && !(await requestRuns(checkout.issue, checkout.attempt))) {
+    if (sha && existsSync(join(twin, '.git')) && !(await requestRuns(checkout.issue, checkout.attempt, 'branch'))) {
       await install(twin)
     }
     return { sha }
@@ -287,7 +300,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     if (await onHost(checkout.host, [`[ ! -d ${shq(out)} ] || echo there`])) await fetchBranch(checkout)
     const made = await worktrees.restore({ repo: checkout.repo, branch: checkout.branch, path })
     if (!made.ok) throw new Failed(made.error.detail, made.error.kind)
-    if (!(await requestRuns(checkout.issue, checkout.attempt))) await install(path)
+    if (!(await requestRuns(checkout.issue, checkout.attempt, 'branch'))) await install(path)
     return { path, head: await must(checkout.repo, ['rev-parse', `refs/heads/${checkout.branch}`]) }
   }
 
@@ -318,12 +331,77 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     return { ref: back, sha }
   }
 
+  async function stepTwin(checkout: LeadCheckout, sha: string): Promise<{ path: string }> {
+    const { repo, host } = checkout
+    const at = names(checkout)
+    const spec = `+${at.step}:${at.stepFetched}`
+    await must(repo, ['fetch', '-q', '--no-tags', remote(host, at.out), spec], TRANSFER_TIMEOUT_MS)
+    if ((await rev(repo, at.stepFetched)) !== sha)
+      throw new Failed(`${at.step} of the out repo is not ${sha}`, 'refused')
+    const path = at.stepTwin
+    if (existsSync(join(path, '.git'))) {
+      await must(path, ['checkout', '-q', '-f', '--detach', sha], TREE_TIMEOUT_MS)
+      // what an earlier step left, ignored files too: only the installed dependencies stay
+      await must(path, ['clean', '-q', '-f', '-d', '-x', '-e', 'node_modules'], TREE_TIMEOUT_MS)
+    } else {
+      // twice forced: a registration whose folder is gone is taken over
+      await must(repo, ['worktree', 'add', '-q', '-f', '-f', '--detach', path, sha], TREE_TIMEOUT_MS)
+    }
+    await install(path)
+    return { path }
+  }
+
+  async function stepReturns(
+    checkout: LeadCheckout,
+    returns: readonly string[],
+  ): Promise<{ ref: string; sha: string }> {
+    const { host, repo } = checkout
+    const { returned, stepTwin: path, hub } = names(checkout)
+    const index = join(await must(path, ['rev-parse', '--absolute-git-dir']), 'factory-returns-index')
+    await rm(index, { force: true })
+    const env = {
+      GIT_INDEX_FILE: index,
+      GIT_AUTHOR_NAME: 'factory',
+      GIT_AUTHOR_EMAIL: 'factory@localhost',
+      GIT_COMMITTER_NAME: 'factory',
+      GIT_COMMITTER_EMAIL: 'factory@localhost',
+    }
+    const there = returns.filter((name) => existsSync(join(path, name)))
+    if (there.length) {
+      const args = ['add', '-f', '--', ...there, ':(exclude,glob)**/node_modules/**']
+      await must(path, args, TREE_TIMEOUT_MS, env)
+    }
+    const tree = await must(path, ['write-tree'], TREE_TIMEOUT_MS, env)
+    const listed = await must(path, ['ls-tree', '-r', '--format=%(objectsize)', tree])
+    const bytes = listed.split('\n').reduce((sum, size) => sum + (Number(size) || 0), 0)
+    if (bytes > MAX_RETURN_BYTES) {
+      throw new Failed(`the step's returns are ${Math.round(bytes / 1024 / 1024)} MiB, over 500`, 'refused')
+    }
+    const sha = await must(path, ['commit-tree', tree, '-m', 'factory step returns'], GIT_TIMEOUT_MS, env)
+    await hubs(`${host}:${hub}`, async () => {
+      await must(repo, ['push', '-q', '--no-verify', remote(host, hub), `+${sha}:${returned}`], TRANSFER_TIMEOUT_MS)
+    })
+    return { ref: returned, sha }
+  }
+
+  /** The step twin holds nothing that is not in a snapshot or already given back. */
+  async function dropStepTwin(checkout: LeadCheckout): Promise<void> {
+    const at = names(checkout)
+    if (existsSync(at.stepTwin)) {
+      await git(checkout.repo, ['worktree', 'remove', '--force', '--force', at.stepTwin], TREE_TIMEOUT_MS)
+    }
+    await git(checkout.repo, ['update-ref', '-d', at.stepFetched])
+  }
+
   async function remove(checkout: LeadCheckout): Promise<LeadCheckoutRemoval> {
     const { repo, host, branch } = checkout
     const at = names(checkout)
-    if (await requestRuns(checkout.issue, checkout.attempt)) return { kept: 'a land or deploy request of it runs' }
+    if (await requestRuns(checkout.issue, checkout.attempt, 'any')) return { kept: 'a request of it runs' }
     const there = await onHost(host, [`[ ! -d ${shq(at.work)} ] && [ ! -d ${shq(at.out)} ] || echo there`])
-    if (!there) return { removed: true }
+    if (!there) {
+      await dropStepTwin(checkout)
+      return { removed: true }
+    }
     const sha = await take(checkout)
     // The lead can write the config of its clone and its out repo, and git runs commands a config names: their refs, index
     // and files are read through git directories made here, on the host, outside the container. Every ref of both counts, a
@@ -340,7 +418,8 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       `  cp "$1/HEAD" "$scratch/$2/"`,
       `  cp -R "$1/refs/." "$scratch/$2/refs/"`,
       `  [ ! -f "$1/packed-refs" ] || cp "$1/packed-refs" "$scratch/$2/"`,
-      `  git --git-dir="$scratch/$2" rev-list --ignore-missing --all --not $held >> "$scratch/left"`,
+      // a step's snapshot is a copy of the worktree for one run, not work
+      `  git --git-dir="$scratch/$2" rev-list --ignore-missing --exclude='refs/factory/steps/*' --all --not $held >> "$scratch/left"`,
       `}`,
       `: > "$scratch/left"`,
       `[ ! -d ${shq(at.out)} ] || look "$PWD"/${shq(at.out)} out`,
@@ -364,8 +443,10 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       `if [ -d ${shq(at.hub)} ]; then`,
       `  git -C ${shq(at.hub)} update-ref -d ${shq(at.start)}`,
       `  git -C ${shq(at.hub)} update-ref -d ${shq(at.back)}`,
+      `  git -C ${shq(at.hub)} update-ref -d ${shq(at.returned)}`,
       `fi`,
     ])
+    await dropStepTwin(checkout)
     await git(repo, ['update-ref', '-d', at.taken])
     // the tracking ref goes once the branch holds what it held
     if (sha && (await rev(repo, `refs/heads/${branch}`)) === sha) await git(repo, ['update-ref', '-d', at.fetched])
@@ -468,9 +549,13 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     throw error
   }
 
-  const guarded = async <T>(checkout: LeadCheckout, step: () => Promise<T>): Promise<Result<T>> => {
+  /** The step twin's own turn, so a step and a land of one attempt do not wait for each other. */
+  const stepGuarded = <T>(checkout: LeadCheckout, run: () => Promise<T>): Promise<T> =>
+    attempts(`${leadKey(checkout.issue, checkout.attempt)}-step`, run)
+
+  const guarded = async <T>(checkout: LeadCheckout, step: () => Promise<T>, turn = ''): Promise<Result<T>> => {
     try {
-      return ok(await attempts(leadKey(checkout.issue, checkout.attempt), step))
+      return ok(await attempts(`${leadKey(checkout.issue, checkout.attempt)}${turn}`, step))
     } catch (error) {
       return failure(error)
     }
@@ -489,6 +574,9 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     twinThere: (checkout) => guarded(checkout, () => twinThere(checkout)),
     twin: (checkout) => guarded(checkout, () => twin(checkout)),
     giveBack: (checkout) => guarded(checkout, () => giveBack(checkout)),
-    remove: (checkout) => guarded(checkout, () => remove(checkout)),
+    // a removal waits for a step twin being made or read, and they wait for it
+    remove: (checkout) => guarded(checkout, () => stepGuarded(checkout, () => remove(checkout))),
+    stepTwin: (checkout, sha) => guarded(checkout, () => stepTwin(checkout, sha), '-step'),
+    stepReturns: (checkout, returns) => guarded(checkout, () => stepReturns(checkout, returns), '-step'),
   }
 }

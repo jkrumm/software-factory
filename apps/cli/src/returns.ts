@@ -300,7 +300,7 @@ export async function returnChanged(input: {
 }
 
 /** The fetched files into the worktree: deletions first (a green run, inside a returned directory), then what is new or changed. */
-async function applyReturns(input: {
+export async function applyReturns(input: {
   staging: string
   root: string
   tree: string
