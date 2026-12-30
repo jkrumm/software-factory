@@ -305,6 +305,11 @@ export interface LeadCheckouts {
   fetchBranch(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
   /** fetches, then makes the twin if there is none and installs it where its lockfile changed */
   twin(checkout: LeadCheckout): Promise<Result<{ path: string }>>
+  /**
+   * Gives the mini's branch and default branch back through the repo's hub: `ref` in the hub names `sha`. It writes
+   * nothing to the out repo, whose hooks and config are the lead's.
+   */
+  giveBack(checkout: LeadCheckout): Promise<Result<{ ref: string; sha: string }>>
   /** removes the clone and the out repo, only once the mini holds every commit of them */
   remove(checkout: LeadCheckout): Promise<Result<LeadCheckoutRemoval>>
 }

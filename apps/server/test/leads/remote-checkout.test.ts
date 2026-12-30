@@ -186,6 +186,51 @@ describe('a lead host checkout', () => {
     expect(await port.remove(attempt(8))).toEqual({ ok: true, value: { removed: true } })
   })
 
+  test('the branch goes back through the hub, so no hook or config the lead wrote runs on the host', async () => {
+    const port = checkouts()
+    expect((await port.open(attempt(10))).ok).toBe(true)
+    commit(clone(10), 'work.txt', 'pushed\n')
+    sh(clone(10), 'git', 'push', '-q')
+    expect((await port.twin(attempt(10))).ok).toBe(true)
+    const tree = join(repo, '.claude', 'worktrees', 'factory-10-1')
+    // what a land does: the branch is rebased on the mini
+    sh(tree, 'git', 'commit', '-q', '--amend', '-m', 'landed')
+    const landed = sh(tree, 'git', 'rev-parse', 'HEAD')
+
+    const ran = join(base, 'planted-ran')
+    const out = hostPath('out/10-1.git')
+    const hooks = join(base, 'planted')
+    for (const dir of [join(out, 'hooks'), hooks]) {
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'pre-receive'), `#!/bin/sh\ntouch '${ran}'\n`)
+      chmodSync(join(dir, 'pre-receive'), 0o755)
+    }
+    sh(out, 'git', 'config', 'core.hooksPath', hooks)
+    sh(out, 'git', 'config', 'core.alternateRefsCommand', `touch '${ran}'; true`)
+
+    const back = await port.giveBack(attempt(10))
+    expect(back).toEqual({ ok: true, value: { ref: 'refs/factory/back/10-1', sha: landed } })
+    // the out repo still holds what the lead pushed, which must not undo the rebase
+    expect((await port.fetchBranch(attempt(10))).ok).toBe(true)
+    expect(sh(repo, 'git', 'rev-parse', 'factory/10-1')).toBe(landed)
+    expect(existsSync(ran)).toBe(false)
+
+    sh(clone(10), 'git', 'fetch', '-q', 'origin', 'refs/factory/back/10-1')
+    expect(sh(clone(10), 'git', 'rev-parse', 'FETCH_HEAD')).toBe(landed)
+    sh(clone(10), 'git', 'reset', '-q', '--hard', landed)
+    // the control: a push into the out repo does run what was planted there
+    sh(clone(10), 'git', 'push', '-q')
+    expect(existsSync(ran)).toBe(true)
+
+    const next = commit(clone(10), 'work.txt', 'after the land\n')
+    sh(clone(10), 'git', 'push', '-q')
+    rmSync(ran)
+    expect(await port.fetchBranch(attempt(10))).toEqual({ ok: true, value: { sha: next } })
+    expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(next)
+    expect(await port.remove(attempt(10))).toEqual({ ok: true, value: { removed: true } })
+    expect(existsSync(ran)).toBe(false)
+  })
+
   test('a down link is an error that says so, and an unknown host is refused', async () => {
     const port = checkouts()
     down = true
