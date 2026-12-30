@@ -64,6 +64,8 @@ function ShippedByDay({ steps }: { steps: readonly PlanPageStep[] }) {
   return (
     <ChartCard
       title="Shipped each day"
+      // the default is half the card's width: in the one column of a narrow page that is most of the screen
+      height="short"
       figure={{ value: format.number(total), period: days.length === 1 ? 'in a day' : `in ${days.length} days` }}
       chart={(box) => (
         <Bars
