@@ -47,8 +47,21 @@ function asBodyPress(event: Event): ThingPress {
   }) as unknown as ThingPress
 }
 
+/** A rail row's menu, which holds its thing's acts already. A product's head has none of its own, so the press is ours. */
 const inRailMenu = (target: EventTarget | null): boolean =>
-  target instanceof Element && target.closest('[data-slot="shell-rail"] [data-context-trigger]') !== null
+  target instanceof Element &&
+  target.closest('[data-slot="shell-rail"] [data-context-trigger]') !== null &&
+  target.closest('[data-slot="shell-rail-list-head"]') === null
+
+/** The "..." beside a product's head, which the shell would fill with the ways to the page alone; else null. */
+const headMore = (target: EventTarget | null): { button: Element; head: Element } | null => {
+  const button = target instanceof Element ? target.closest('[data-slot="shell-rail"] button') : null
+  const head = button?.parentElement?.querySelector(':scope > [data-slot="shell-rail-list-head"]')
+  return button && head ? { button, head } : null
+}
+
+/** What a press is on: the head's "..." stands for its head, whichever way it is pressed. */
+const pressed = (target: EventTarget | null) => headMore(target)?.head ?? target
 
 /** Opening and copying stand under a rule, apart from what changes the thing. */
 const isWay = (act: Act) => act.id === 'open' || act.id === 'copy-link'
@@ -129,15 +142,17 @@ export function ActsHost({ children }: { children: ReactNode }) {
     const handlers = contextHandlers(() => ({
       disabled: false,
       onOpen: (at, hit) => {
-        const ref = thingOfElement(hit.target)
+        const ref = thingOfElement(pressed(hit.target))
         if (ref) open.current(ref, at)
       },
     }))
     // only a press on a thing is ours: any other keeps the browser's menu. It is taken on the way down, before a list's
     // or a table's own row menu, which would otherwise answer with nothing but the ways to the thing
-    // a rail row is the exception: its own menu already holds the thing's acts (`components/rail.tsx`)
+    // a rail row is the exception: its own menu already holds the thing's acts (`components/rail.tsx`); a product's
+    // head is not one, so its menu is this one, as at any other link to it
     const onThing = (handle: (press: ThingPress, event: Event) => void) => (event: Event) => {
-      if (!thingOfElement(event.target) || inRailMenu(event.target)) return
+      const on = pressed(event.target)
+      if (!thingOfElement(on) || inRailMenu(on)) return
       handle(asBodyPress(event), event)
     }
     const unbind = bindContextTrigger(document.body, {
@@ -158,6 +173,18 @@ export function ActsHost({ children }: { children: ReactNode }) {
         }),
       ],
     ]
+    taken.push([
+      'click',
+      (event) => {
+        const more = headMore(event.target)
+        const ref = more ? thingOfElement(more.head) : null
+        if (!more || !ref) return
+        event.preventDefault()
+        event.stopPropagation()
+        const box = more.button.getBoundingClientRect()
+        open.current(ref, { x: box.left, y: box.bottom })
+      },
+    ])
     for (const [type, listener] of taken)
       document.body.addEventListener(type, listener, { capture: true, passive: type === 'touchstart' })
     let chord = 0
@@ -167,7 +194,7 @@ export function ActsHost({ children }: { children: ReactNode }) {
       if (event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return
       if (!ACT_KEYS.has(event.key) || (before > 0 && event.timeStamp - before < CHORD_MS)) return
       if (isField(event.target) || popupOpen()) return
-      const ref = thingOfElement(event.target)
+      const ref = thingOfElement(pressed(event.target))
       // `n` is New chat everywhere but on a product's row, where it is a chat for that product; `b` is a room's
       // "Beside a chat" everywhere but on a change
       if (!ref || (event.key === 'n' && ref.kind !== 'product') || (event.key === 'b' && ref.kind !== 'change')) return
