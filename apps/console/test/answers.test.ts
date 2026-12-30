@@ -3,7 +3,6 @@ import {
   atWorkAnswer,
   deskAnswer,
   libraryAnswer,
-  lookAnswer,
   needsAnswer,
   readingAnswer,
   workAnswer,
@@ -29,7 +28,6 @@ describe('the first sentence of a page', () => {
       needsAnswer({ yours: 0, intake: 0 }).sentence,
       deskAnswer(0),
       atWorkAnswer(0),
-      lookAnswer({ entries: [], minutes: 0 }).sentence,
       libraryAnswer({ current: [], asks: [] }).sentence,
       readingAnswer(0),
     ]
@@ -38,8 +36,6 @@ describe('the first sentence of a page', () => {
 
   test('a fact with nothing to say is left out', () => {
     expect(shown(needsAnswer({ yours: 2, intake: 0 }).facts)).toEqual([])
-    expect(shown(lookAnswer({ entries: [{}], minutes: 0 }).facts)).toEqual([])
-    expect(lookAnswer({ entries: [{}, {}], minutes: 1 }).facts).toEqual(['About 1 minute of reading'])
   })
 
   test('Work counts held changes as open and closed ones beside it', () => {

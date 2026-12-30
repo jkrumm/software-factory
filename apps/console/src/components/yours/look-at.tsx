@@ -65,29 +65,14 @@ function Cut({ src, tall, onError }: { src: string; tall?: boolean | undefined; 
 }
 
 /** The picture of an entry, else the icon of its kind; a picture that is gone shows the icon. */
-function Thumb({ entry, large, tall }: { entry: LookAtEntry; large?: boolean; tall?: boolean }) {
+function Thumb({ entry, tall }: { entry: LookAtEntry; tall?: boolean }) {
   const [failed, setFailed] = useState(false)
   const KindIcon = KIND_ICON[entry.kind]
-  // a picture and an icon stand in the same box; on a narrow page a card's is low
-  const box = large
-    ? 'h-32 min-h-0 w-full overflow-hidden rounded-md bg-muted @regular:aspect-video @regular:h-auto'
-    : 'h-22 w-full'
-  if (entry.picture && !failed && !large) return <Cut src={entry.picture} tall={tall} onError={() => setFailed(true)} />
-  if (entry.picture && !failed)
-    return (
-      <span className={cn('flex items-center justify-center', box)}>
-        <img
-          src={entry.picture}
-          alt=""
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="h-auto max-h-full w-auto max-w-full rounded-md border border-border"
-        />
-      </span>
-    )
+  if (entry.picture && !failed) return <Cut src={entry.picture} tall={tall} onError={() => setFailed(true)} />
+  // a picture and an icon stand in the same box
   return (
-    <span aria-hidden className={cn('flex items-center justify-center rounded-md bg-muted text-muted-foreground', box)}>
-      <KindIcon className={large ? 'size-8' : 'size-5'} />
+    <span aria-hidden className="flex h-22 w-full items-center justify-center rounded-md bg-muted text-muted-foreground">
+      <KindIcon className="size-5" />
     </span>
   )
 }
