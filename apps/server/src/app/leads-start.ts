@@ -446,6 +446,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
         ...(current.checkpoint ? { checkpoint: current.checkpoint } : {}),
       },
       attempt,
+      host: row.host,
       worktree: { path: works, branch },
       consoleUrl: repoNameOf(current.repo) === CONSOLE_REPO ? deps.consoleUrl : null,
       verbs: verbIndex({ caller: 'agent', docs: VERB_DOCS, callers: VERB_CALLERS }).join('\n'),

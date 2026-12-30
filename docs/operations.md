@@ -821,6 +821,9 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`.
   twin, a review with the attempt's account, so it sees pushed commits alone. `--input` is refused too. A prepare marks its job dir with the Issue (`factory-relay.json`), and only that Issue's lead
   submits, disposes or cancels it. The job dir comes back without its tree; the CLI unpacks it into
   `$TMPDIR/factory-jobs/<job>` with a detached worktree of the lead's clone and rewrites the mini's paths.
+- **The brief** of a lead on a host has one section more, "Your machine" (`hostSection`, `domains/leads/brief.ts`): what
+  differs from the standing orders, and the reads its socket refuses. The clone has a local default branch, a symref to
+  `origin/<default>`.
 - **`claude-account account`** in a lead prints `FACTORY_LEAD_ACCOUNT`, which the lead's start sets.
 - **What goes:** kits and lead images beyond the two newest, never one a container still mounts or runs.
 - **The other repos** `~/factory-leads/ref/<repo>`, mounted read-only at the lead's `~/SourceRoot` (the image links the mini's
