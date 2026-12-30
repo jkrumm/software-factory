@@ -219,7 +219,7 @@ async function readRows(tx: SQL) {
   }
 }
 
-type Standing = { askedAt: Date | null; heldSince: Date | null; deployingSince: Date | null }
+type Standing = { askedAt: Date | null; heldSince: Date | null; deployingSince: Date | null; ciSince: Date | null }
 
 async function standingsWithin(
   port: MergeStandings,
@@ -362,11 +362,15 @@ function standingAt(station: AtWorkStation, stay: number | null, hereMinutes: nu
 /** The check or merge wait that runs now, by name (without its repo's). */
 function openSpan(spans: readonly Placed[], repo: string): Parameters<typeof stationWords>[1] {
   const span = spans.findLast(
-    (s) => s.to === null && ['check', 'slot_wait', 'merge_line', 'merge_window'].includes(s.kind),
+    // of the CI spans only the live land's is open work: the one read from an ended turn says less than that
+    (s) =>
+      s.to === null &&
+      (['check', 'slot_wait', 'merge_line', 'merge_window'].includes(s.kind) ||
+        (s.kind === 'ci' && s.source === 'merge line')),
   )
   if (!span) return null
   const name = span.name?.startsWith(`${repo} `) ? span.name.slice(repo.length + 1) : (span.name ?? null)
-  return { kind: span.kind as 'check' | 'slot_wait' | 'merge_line' | 'merge_window', name }
+  return { kind: span.kind as 'check' | 'slot_wait' | 'merge_line' | 'merge_window' | 'ci', name }
 }
 
 /**
@@ -383,7 +387,9 @@ function sayOf(options: {
   now: Date
 }): AtWorkSay {
   const { found, repo, quiet, turn, said, step, now } = options
-  const own = !quiet && said && (!turn || said.at >= turn) ? sayLine(said.text) : null
+  // a lead inside a waiting land says nothing new: its last sentence is from before the wait
+  const waits = found.spans.some((s) => s.kind === 'ci' && s.to === null && s.source === 'merge line')
+  const own = !quiet && !waits && said && (!turn || said.at >= turn) ? sayLine(said.text) : null
   if (own && said) return { words: own, at: said.at.toISOString() }
   // a step last heard before this turn began says nothing of it
   const fresh = !quiet && step && (!turn || step.to >= turn) ? step : null

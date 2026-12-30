@@ -1,6 +1,12 @@
 import { lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { entryAskedAt, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, QUEUE_ENTRY } from '@software-factory/contract'
+import {
+  CI_WAITS_SUFFIX,
+  entryAskedAt,
+  MERGE_LOCK_SUFFIX,
+  MERGE_QUEUE_SUFFIX,
+  QUEUE_ENTRY,
+} from '@software-factory/contract'
 import type {
   MergeLine,
   MergeLines,
@@ -62,16 +68,19 @@ async function callersHolding(dir: string, suffix = MERGE_LOCK_SUFFIX): Promise<
   return callers.flat()
 }
 
-/** The callers with an entry in any project's line under `dir`; a directory that is not there holds none. */
-async function callersInLine(dir: string): Promise<Caller[]> {
-  const lines = (await entriesOf(dir)).filter((name) => name.endsWith(MERGE_QUEUE_SUFFIX))
+/**
+ * The callers with an entry in any project's line under `dir`, or with `suffix` its CI waits, which are written alike;
+ * a directory that is not there holds none.
+ */
+async function callersInLine(dir: string, suffix = MERGE_QUEUE_SUFFIX): Promise<Caller[]> {
+  const lines = (await entriesOf(dir)).filter((name) => name.endsWith(suffix))
   const callerOf = async (path: string, name: string): Promise<Caller[]> => {
     const [, asked, pidText] = QUEUE_ENTRY.exec(name) ?? []
     const pid = Number(pidText)
     if (!(pid > 0)) return []
     try {
       const text = await readFile(path, 'utf8')
-      const project = basename(dirname(path)).slice(0, -MERGE_QUEUE_SUFFIX.length)
+      const project = basename(dirname(path)).slice(0, -suffix.length)
       return [{ pid, start: /^[0-9]+@(.+)$/.exec(text)?.[1], project, at: new Date(entryAskedAt(asked ?? '')) }]
     } catch (error) {
       // the call left the line since the directory was listed
@@ -188,15 +197,17 @@ export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: st
     },
     standings: async (worktrees) => {
       const asked = async (dir: string) => {
-        const [line, held, deploys] = await Promise.all([
+        const [line, held, deploys, ci] = await Promise.all([
           callersInLine(dir),
           callersHolding(dir),
           callersHolding(dir, DEPLOY_LOCK_SUFFIX),
+          callersInLine(dir, CI_WAITS_SUFFIX),
         ])
         return [
           ...line.map((caller) => ({ ...caller, as: 'askedAt' as const })),
           ...held.map((caller) => ({ ...caller, as: 'heldSince' as const })),
           ...deploys.map((caller) => ({ ...caller, as: 'deployingSince' as const })),
+          ...ci.map((caller) => ({ ...caller, as: 'ciSince' as const })),
         ]
       }
       const found = await livingIn(asked, worktrees)
@@ -210,6 +221,7 @@ export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: st
               askedAt: since('askedAt'),
               heldSince: since('heldSince'),
               deployingSince: since('deployingSince'),
+              ciSince: since('ciSince'),
             }
             return [worktree, standing]
           }),

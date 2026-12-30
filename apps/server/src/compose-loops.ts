@@ -222,7 +222,12 @@ export function composeLoops(ctx: LoopContext) {
   const { uow, sql, loopSettings, leadSettings, planningEnv, planning, leads, intake, checkpoints, checkpointDeps } =
     ctx
   const { repos, projects, checkout, ci, settings } = ctx
-  const writes = { uow, clock: ctx.clock, ids: ctx.ids }
+  const mergeLine = hostMergeLine({
+    dir: planningEnv.deployLockDir,
+    lsofBin: planningEnv.lsofBin,
+    psBin: planningEnv.psBin,
+  })
+  const writes = { uow, clock: ctx.clock, ids: ctx.ids, standings: mergeLine }
   const quotaAtReset = ledgerQuotaReader()
   const said = createSaid()
   const wiring = (loop: LoopDeclaration): LoopWiring => ({
@@ -266,11 +271,6 @@ export function composeLoops(ctx: LoopContext) {
     return result.ok ? ok(`${what} ran`) : err(portError('refused', JSON.stringify(result.error)))
   }
   const ciLive = githubCiLive({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-live') })
-  const mergeLine = hostMergeLine({
-    dir: planningEnv.deployLockDir,
-    lsofBin: planningEnv.lsofBin,
-    psBin: planningEnv.psBin,
-  })
   const resumeRules = resumeRulesOf({
     delaysMs: leadSettings.resumeDelaysMs,
     staggerMs: leadSettings.resumeStaggerMs,
@@ -646,6 +646,7 @@ export function composeLoops(ctx: LoopContext) {
       members: ctx.team.members,
       uow,
       clock: ctx.clock,
+      standings: mergeLine,
       wakesPerDay: ctx.team.wakesPerDay,
       checkBudget: ctx.team.checkBudget,
       errands: (now) => readReachedErrands(sql, { now, days: ERRAND_REPEAT_DAYS }),

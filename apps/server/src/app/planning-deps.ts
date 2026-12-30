@@ -1,5 +1,6 @@
 import type { CapacityStore } from '../domains/capacity/ports.ts'
 import type { ChangeStore } from '../domains/improve/changes.ts'
+import type { MergeStandings } from '../domains/improve/ports.ts'
 import type { EdgeKind } from '../domains/planning/chain.ts'
 import type { IssueReads, PlanningStore } from '../domains/planning/ports.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
@@ -24,6 +25,8 @@ export interface PlanningDeps {
   uow: PlanningUow
   clock: Clock
   ids: IdSource
+  /** the marks `factory land` leaves on the host (`landing-leads.ts`); absent: a lead rests only after its turn */
+  standings?: MergeStandings | undefined
 }
 
 /** Why a planning verb said no. Each names what it found. */

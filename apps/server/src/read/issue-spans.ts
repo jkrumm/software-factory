@@ -218,7 +218,7 @@ async function readRows(tx: SQL, issue: string, now: Date) {
 }
 
 export type Rows = NonNullable<Awaited<ReturnType<typeof readRows>>>
-type Line = { askedAt: Date | null; heldSince: Date | null }
+type Line = { askedAt: Date | null; heldSince: Date | null; ciSince?: Date | null }
 
 /** A span with its ends still dates, and the attempt it belongs to. */
 export interface Placed {
@@ -416,6 +416,8 @@ export function mergeSpans(rows: Pick<Rows, 'attempts' | 'windows'>, place: Plac
   const { askedAt, heldSince } = line
   if (askedAt) spans.push({ ...live, kind: 'merge_line', from: askedAt, to: heldSince && later(heldSince, askedAt) })
   if (heldSince) spans.push({ ...live, kind: 'merge_window', from: heldSince, to: null })
+  // a land waits for CI before the line and again inside the window: there the window says where it is
+  if (line.ciSince && !askedAt && !heldSince) spans.push({ ...live, kind: 'ci', from: line.ciSince, to: null })
   return spans
 }
 
@@ -492,6 +494,8 @@ export function stationOf(
   if (lined) return at('merge_line', lined.from, 'the live merge line: its call waits in it')
   const step = running('check') ?? running('slot_wait')
   if (step) return at(step.kind, step.from, `the test slot of ${step.name}`)
+  const landing = running('ci', 'merge line')
+  if (landing) return at('ci', landing.from, 'the live land: its call waits for CI')
   const review = state === 'waiting' ? running('external') : undefined
   if (review) return at('external', review.from, 'the Issue waits for a review by someone else')
   const turn = spans.findLast((s) => s.kind === 'agent' && s.to === null && s.attempt === latest)

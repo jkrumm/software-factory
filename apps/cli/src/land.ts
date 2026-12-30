@@ -61,6 +61,7 @@ import {
   isPlanOnly,
   isFixEntry,
   issueOfBranch,
+  CI_WAITS_SUFFIX,
   MERGE_QUEUE_SUFFIX,
   planFilesOf,
   proseFilesOf,
@@ -99,7 +100,7 @@ import { type Held, lockDirOf, type WindowFacts, withLock } from './deploy-lock.
 import { FactoryError, usage } from './exit.ts'
 import { type Batch, type Line, type Red, type SetBatch, type StandingHead, treeVerdicts } from './merge-heads.ts'
 import type { Io } from './operation.ts'
-import { fixInLine } from './pid-lock.ts'
+import { enterLine, fixInLine, leaveLine, waitersAhead } from './pid-lock.ts'
 import { exitCodeOf, signalGroup } from './slot.ts'
 
 const USAGE =
@@ -3068,6 +3069,7 @@ class Lander {
    */
   private async ci(pr: PullRequest, head: string, confirm = false): Promise<number | null> {
     const proof = new OffMiniProof(this.repo.offMini ?? [])
+    const unmark = this.markCiWait()
     try {
       const stopped = await this.ciWait(pr, head, confirm, proof)
       if (stopped === null) await this.judged(head, { green: true })
@@ -3076,8 +3078,25 @@ class Lander {
       if (error instanceof Refused && error.red) await this.judged(head, { green: false, ...error.red })
       throw error
     } finally {
+      unmark()
       await proof.stop()
     }
+  }
+
+  /**
+   * Says on the host that this call waits for CI, so the server counts its lead as resting: an entry written like one of
+   * the merge line, in `<project>.ci.waits`. Best effort: a land goes on without it. Returns what takes it back.
+   */
+  private markCiWait(): () => void {
+    const dir = join(lockDirOf(this.sh.io.env), `${this.repo.project}${CI_WAITS_SUFFIX}`)
+    const entered = enterLine(dir, Date.now())
+    if ('failed' in entered) {
+      this.out(`ci: the wait is not marked: ${entered.failed}`)
+      return () => {}
+    }
+    // removes the entries of calls that died without taking theirs back
+    waitersAhead(dir, entered.entry)
+    return () => leaveLine(dir, entered.entry)
   }
 
   /** The first failed check with the end of its job's log. */

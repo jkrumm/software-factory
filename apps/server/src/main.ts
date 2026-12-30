@@ -300,7 +300,6 @@ async function serve(booted: Booted): Promise<void> {
       `TEST CLOCK: the write clock runs ${settings.clockOffsetMs} ms from real time (FACTORY_TEST_MODE=1)`,
       'boot.test_clock',
     )
-  const writes = { uow, clock, ids: systemIds }
   /** A pass over the release bumps that could not run is a warning: the next release or start runs it again. */
   const reportBumps = (pass: 'replace' | 'close' | 'sweep', done: Awaited<ReturnType<typeof replaceOpenBumps>>) => {
     if (!done.ok) reportLine('warn', `bump ${pass} failed`, 'bump.replace_failed', kindAttrs(done.error))
@@ -406,6 +405,13 @@ async function serve(booted: Booted): Promise<void> {
     repoRoots: leadSettings.repoRoots,
     repoAllow: leadSettings.repoAllow,
   })
+  const mergeWindow = hostMergeLine({
+    dir: planningEnv.deployLockDir,
+    lsofBin: planningEnv.lsofBin,
+    psBin: planningEnv.psBin,
+  })
+  // `standings` lets every look at the lead aim see the lands that wait (`app/landing-leads.ts`)
+  const writes = { uow, clock, ids: systemIds, standings: mergeWindow }
   const reaperProcessTable = reaperProcesses({ psBin: planningEnv.psBin, lsofBin: planningEnv.lsofBin })
   // Planning and capacity own the projects and the claims; the leads, intake and the checkpoints take their ports.
   const roles = fileRoles(
@@ -460,11 +466,6 @@ async function serve(booted: Booted): Promise<void> {
     apiUrl: intakeEnv.github.apiUrl,
     token: intakeEnv.github.token,
     cacheFile: join(factoryDataDir(env, { home: leadSettings.home }), 'github-etags.json'),
-  })
-  const mergeWindow = hostMergeLine({
-    dir: planningEnv.deployLockDir,
-    lsofBin: planningEnv.lsofBin,
-    psBin: planningEnv.psBin,
   })
   const intake = await composeIntake({
     githubMeter: githubSpend,

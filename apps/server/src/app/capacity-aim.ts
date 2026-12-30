@@ -12,6 +12,7 @@ import {
 import { classWaiters, slotCounts, STEP_WINDOW_MS, testLineOf } from '../domains/capacity/slots.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { placesPass } from './capacity-places.ts'
+import { landingWorktrees } from './landing-leads.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 
 /** The minute rows are kept as long as the host samples they sit beside. */
@@ -37,6 +38,7 @@ export interface SlotAimDeps extends PlanningDeps {
 export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, PortError>> {
   // read outside the transaction: it is a look at the queue, which opens its own
   const leadWaiting = (await deps.leadWaiters?.().catch(() => null)) ?? null
+  const landing = await landingWorktrees(deps)
   const aimed = await deps.uow.run(async ({ capacity }) => {
     await capacity.lock()
     const now = deps.clock.now()
@@ -70,7 +72,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
     await capacity.saveSlotAim(step.state, now)
     // The lead aim reads what binds a host that runs leads: the test line the admission judges, the load tripwire and a sustained sign of memory trouble.
     const stepMs = await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS))
-    const running = countsForAim(await capacity.claims(), await capacity.restingLeads(now))
+    const running = countsForAim(await capacity.claims(), await capacity.restingLeads(now, landing))
     const lead = leadAimStep(leadBefore, {
       at: now,
       tests: { ...testLineOf(slots, now), stepMs },

@@ -1,6 +1,6 @@
 // heavy: apps/cli/test/landing.paths
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { gone } from './gone.ts'
 import {
@@ -50,6 +50,19 @@ describe('factory land', () => {
     expect(result.code).toBe(0)
     expect(result.err).toContain('land: report: abc1234 landed without a review that matches it (stale)')
     expect(result.err).toContain('--thread factory-7-landed')
+  })
+
+  test('the wait for CI is marked on the host while it lasts, and taken back once CI answered', async () => {
+    const marked = async () => {
+      const lines = (await readdir(locks).catch(() => [])).filter((name) => name.endsWith('.ci.waits'))
+      return (await Promise.all(lines.map((name) => readdir(join(locks, name))))).flat()
+    }
+    await writeFile(join(state, 'checks'), '[{"name":"ci","bucket":"pending"}]')
+    const run = land()
+    await until(async () => (await marked()).length === 1)
+    await writeFile(join(state, 'checks'), '[{"name":"ci","bucket":"pass"}]')
+    expect((await run.done).code).toBe(0)
+    expect(await marked()).toEqual([])
   })
 
   test('a light commit needs no review', async () => {
