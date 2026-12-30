@@ -1,6 +1,8 @@
 title: "All products in one table: what moves, what waits, what is yours"
 repo: "software-factory"
-after: ["cl-frame","cl-acts","cl-product-read","cl-ui-lanes"]
+after: [ "cl-frame", "cl-acts", "cl-product-read", "cl-ui-lanes" ]
+issue: 12953
+outcome: done
 facts:
   why: |-
     There is no page that shows how all products stand; it hides at the end of Figures. The owner asked for a "Great overview in Projects and global".
