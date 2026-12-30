@@ -3,7 +3,7 @@
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
-	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
+	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files the branch changed (CHECK_FAST_ALL=1: all of them), then, where the Console or the basalt-ui version changed, the tablet's 44 px test (it reports, never refuses; scripts/tablet-touch.sh); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
 	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, charters, boundaries, per-row zod schemas, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (--allow-red only for the change that fixes a red master)"
 	@echo "make docs-check  the README's shape (its six pictures, no fenced block, an opening of at most 80 words and at most 600 below it, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
@@ -57,6 +57,7 @@ check-fast:
 	@$(MAKE) --no-print-directory check-quick || { echo "==> a quick check failed before any test slot was asked for"; exit 1; }
 	@bash scripts/static-steps.sh $(MAKE)
 	@$(call slot,check-fast) make --no-print-directory check-fast-steps $(CHECK_FAST_STEP_WORDS)
+	@bash scripts/tablet-touch.sh make
 
 # One lease on a test slot for the test steps (a lead sees "queued for a test slot" and waits, it does not poll the load);
 # they run inside that lease (FACTORY_SLOT_ACTIVE) and do not queue again. check-static runs before it, outside any slot.
