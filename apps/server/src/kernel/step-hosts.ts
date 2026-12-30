@@ -162,6 +162,9 @@ export const DEFAULT_SILENCE_MINUTES = 20
 export const RESERVED_HOST_NAMES: readonly string[] = [MINI, 'free', 'no_room', 'not_sooner', 'held', 'stays', 'back']
 
 /** The reasons of a placement that stayed on the mini; every other placement reason is the host the step went to. */
+/** How a mini placement's `why` begins when the step first waited for a step host (`read machine-use` reads it). */
+export const WAITED_FOR_HOST = 'waited for a step host'
+
 export const MINI_PLACEMENT_REASONS: readonly string[] = ['free', 'no_room', 'not_sooner', 'held', 'stays', 'back']
 
 /** A host as a sentence names it. */

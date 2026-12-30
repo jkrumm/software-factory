@@ -47,7 +47,7 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
     const fresh = newest !== undefined && now.getTime() - newest.at.getTime() <= SAMPLE_MAX_AGE_MS
     const before: AimState = (await capacity.slotAim()) ?? { target: deps.slots, quietSince: null }
     const slots = await capacity.slots()
-    const { holders, waiters } = slotCounts(slots, now)
+    const { holders, waiters, leaving } = slotCounts(slots, now)
     const growing = fresh && swapGrowing(samples)
     const leadBefore = await capacity.leadAim()
     const swapouts =
@@ -86,7 +86,8 @@ export async function slotAimPass(deps: SlotAimDeps): Promise<Result<string, Por
         swapouts,
         slotsCut: step.state.target < before.target,
       },
-      slots: { aim: step.state, waiters },
+      // a step a host could run holds no lead back, as in the test line
+      slots: { aim: step.state, waiters: waiters - leaving },
     })
     await capacity.saveLeadAim(lead.state)
     await capacity.recordSlotShadow({

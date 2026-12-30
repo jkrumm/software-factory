@@ -903,7 +903,8 @@ async function slotRun(
     if (offMini && parsed.data.granted && parsed.data.host === 'mini')
       return { kind: 'never', why: 'the server granted the mini' }
     // no waiting for a second host: where none takes the step at once, the mini confirms, and the caller stays in its line
-    if (seekingHost) {
+    // a server that keeps the mini's places for the steps only it can run says so: the confirm then waits for that host
+    if (seekingHost && parsed.data.kind?.split(';')[0] !== 'host') {
       seekingHost = false
       if (!parsed.data.granted) miniOnly = true
     }

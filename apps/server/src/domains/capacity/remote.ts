@@ -464,7 +464,7 @@ export interface HostRun {
   slowdown: number
   prefer?: boolean
   slower?: boolean
-  /** the step runs there as a second-choice platform (`sparePlatforms`): worth it only while the mini makes it wait */
+  /** the step runs there as a second-choice platform (`sparePlatforms`): taken while the mini's places rule or its wait keeps the step off the mini */
   spare?: boolean
 }
 

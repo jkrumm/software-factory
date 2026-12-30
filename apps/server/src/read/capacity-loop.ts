@@ -162,7 +162,7 @@ const Stats = {
   p90: z.coerce.number().nullable(),
   max: z.coerce.number().nullable(),
 }
-const Reason = z.enum(['slots', 'memory', 'swap', 'load', 'unsized', 'line', 'cores', 'class'])
+const Reason = z.enum(['slots', 'memory', 'swap', 'load', 'unsized', 'line', 'cores', 'class', 'host', 'limit'])
 const ReasonStatsRow = z.object({ reason: Reason, ...Stats })
 const RepoReasonStatsRow = z.object({ repo: z.string(), reason: Reason, ...Stats })
 const RepoStatsRow = z.object({ repo: z.string(), ...Stats })

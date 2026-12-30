@@ -100,7 +100,7 @@ cancel is `factory issue withdraw` (`withdrawIssue`).
 down grants host-local slots (`~/.local/state/factory/local-slots`), so repair still runs; `--off-mini` waits out a restart first and never takes one. A run of a few test files (`--quick`) takes the host's
 one-place quick lane, with no grant and a 2 minute limit (`docs/operations.md` "Check tiers").
 
-- **Grant**: a base count (`FACTORY_SLOTS`) and the aim above it. A step beyond the base waits while the load tripwire holds (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in
+- **Grant**: a base count (`FACTORY_SLOTS`) and the aim above it. A step a step host serves takes no place on the mini until it has waited for one, and of those the mini runs at most `FACTORY_SLOTS_MAX` (`operations.md` "Placement"). A step beyond the base waits while the load tripwire holds (`loadTrip`, `SUSTAINED_LOAD_SAMPLES` in
   `domains/capacity/host.ts`: over the lead ceiling in each of the newest five samples; the reading of the instant counts as the newest when the recorded one is 30 s old or more, `LIVE_READING_AFTER_MS`, and `gatesPassedFindings` judges by the same rule). The trip holds until the newest three samples are at three
   quarters of the ceiling or under. While swap grows, only the first step runs; while the tripwire holds, one step starts every 5 minutes (`TRIPPED_STEP_MS`) up to the base, or one a minute, beyond the base too, once the load now is back at that release line (`tripEases`, NL91). A step beyond the base also needs the load now,
   plus 8 for each step granted in the last minute (not in that reading yet, `FRESH_STEP_LOAD`), to be at or under the ceiling (NL72).

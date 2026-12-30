@@ -63,6 +63,8 @@ export interface SlotRow {
   window?: boolean | undefined
   /** granted as a step learned to be short (`isShortStep`): no line, no load gate, and it paces neither */
   short?: boolean | undefined
+  /** a serving step host could run this step: it counts toward `slotsMax` and not in the mini's test line */
+  mayLeave?: boolean | undefined
 }
 
 /** A host a step runs on: `mini` or a step host's name (the contract's `StepHost`: domains import no contract). */
@@ -70,10 +72,22 @@ export type StepHost = string
 
 /**
  * What a wait waits for: every slot taken, the memory fit, swap growing, the load gate (the tripwire under the aim), a step
- * with no size known, the line ahead, the cores fit, or an exclusive step of its group held by another step.
+ * with no size known, the line ahead, the cores fit, an exclusive step of its group held by another step, a step host
+ * (a step that may leave the mini, which takes no place on it meanwhile), or `FACTORY_SLOTS_MAX` on such steps.
  */
 // `class`: an exclusive step of the same group holds a slot (a stored `capacity_slots.why_kind` value)
-export const WAIT_KINDS = ['slots', 'memory', 'swap', 'load', 'unsized', 'line', 'cores', 'class'] as const
+export const WAIT_KINDS = [
+  'slots',
+  'memory',
+  'swap',
+  'load',
+  'unsized',
+  'line',
+  'cores',
+  'class',
+  'host',
+  'limit',
+] as const
 export type WaitKind = (typeof WAIT_KINDS)[number]
 
 /**
@@ -88,6 +102,9 @@ export type WaitKind = (typeof WAIT_KINDS)[number]
 export function exclusiveStepOf(name: string): string | null {
   return isAppleStep(name) ? 'apple' : null
 }
+
+/** What a step that may leave the mini is told while it takes no place there. */
+const HOST_WAIT_WHY = 'waiting for a step host: the mini keeps its places for the steps only it can run'
 
 /** A step is learned as short from at least this many runs of its name on the mini within `SHORT_STEP_WINDOW_MS`, */
 const SHORT_STEP_RUNS = 5
@@ -537,6 +554,12 @@ export function touchSlots(
     window?: boolean | undefined
     /** the caller's step is learned to be short (`isShortStep`) */
     short?: boolean | undefined
+    /** the caller's step may leave the mini and waits for a step host: no place here, and no place in the line */
+    awaitsHost?: boolean | undefined
+    /** a serving step host could run the caller's step; absent: as the row has it */
+    mayLeave?: boolean | undefined
+    /** the most steps a serving step host could run that the mini runs at once (`FACTORY_SLOTS_MAX`); absent: no limit */
+    slotsMax?: number | undefined
     /** how long a waiter may be passed before its memory is reserved for it */
     passAfterMs?: number | undefined
   },
@@ -572,7 +595,8 @@ export function touchSlots(
       }
   const split = found.waitSplit
   // a holder keeps what it was granted with; a waiter is judged at each call, for the window may be given back meanwhile
-  const mine: SlotRow = found.slot === null ? { ...found, window: input.window === true } : found
+  const judged = found.slot === null ? { ...found, window: input.window === true } : found
+  const mine: SlotRow = { ...judged, mayLeave: input.mayLeave ?? judged.mayLeave }
   const others = kept.filter((row) => row.id !== input.id)
   const view = (row: SlotRow, ahead: number, why: string | null = null): SlotView => ({
     id: row.id,
@@ -623,7 +647,17 @@ export function touchSlots(
     const ms = Object.values(split).reduce((sum, v) => sum + v, 0)
     return { rows: [...others, granted], view: view(granted, 0), ...(existing ? { waited: { ms, split } } : {}) }
   }
-  const line = lineOrder([...others.filter((row) => row.slot === null), mine], input.fit.runMsById)
+  if (input.awaitsHost)
+    return {
+      rows: [...others, { ...mine, why: HOST_WAIT_WHY, whyKind: 'host' }],
+      view: { ...view(mine, 0, HOST_WAIT_WHY), kind: 'host' },
+    }
+  // a step that waits for a step host holds no place, so the steps only the mini can run come first
+  const queued = others.filter((row) => row.slot === null && row.whyKind !== 'host')
+  const line = lineOrder([...queued, mine], input.fit.runMsById)
+  const leaving = others.filter((row) => row.slot !== null && row.mayLeave === true && row.short !== true).length
+  const overLimit = (row: SlotRow): boolean =>
+    row.mayLeave === true && input.slotsMax !== undefined && leaving >= input.slotsMax
   const ahead = line.findIndex((row) => row.id === input.id)
   const passAfterMs = input.passAfterMs ?? DEFAULT_PASS_AFTER_MS
   const passedNote = (row: SlotRow): string =>
@@ -656,6 +690,7 @@ export function touchSlots(
     rows: [...others, { ...mine, why, whyKind: kind }],
     view: { ...view(mine, ahead, why), kind },
   })
+  if (overLimit(mine)) return wait(`all ${input.slotsMax} places for steps that may leave the mini are busy`, 'limit')
   if (!verdict.grant) return wait(verdict.why + passedNote(mine), verdict.kind)
   // The slot goes to the first waiter in line that fits: a waiter ahead that does not fit is passed, unless it has been
   // passed for the whole window (then its memory is reserved: the caller passes it only when it still fits beside the caller,
@@ -664,6 +699,8 @@ export function touchSlots(
   // whose exclusive group is held never holds the line: the line standing still frees no class.
   const passed: SlotRow[] = []
   for (const waiter of line.slice(0, ahead)) {
+    // a waiter the limit holds would take no slot from the caller
+    if (overLimit(waiter)) continue
     const theirs = decide(takenNow, input.slots, input.fit, {
       name: waiter.name,
       peakMib: input.fit.peakById?.get(waiter.id) ?? null,
@@ -729,6 +766,8 @@ export function lineOrder(rows: readonly SlotRow[], runMsById?: ReadonlyMap<stri
   return [...rows].sort(
     (a, b) =>
       Number(b.window === true) - Number(a.window === true) ||
+      // the steps only the mini can run come first
+      Number(a.mayLeave === true) - Number(b.mayLeave === true) ||
       place(a) - place(b) ||
       a.requestedAt.getTime() - b.requestedAt.getTime() ||
       a.id.localeCompare(b.id),
@@ -750,7 +789,7 @@ export function testLineOf(
   const t = now.getTime()
   const mini = miniRowsOf(rows)
   const waits = mini
-    .filter((row) => row.slot === null && row.whyKind !== 'class' && row.seenAt.getTime() >= t - WAITER_TTL_MS)
+    .filter((row) => row.slot === null && waitsForMini(row) && row.seenAt.getTime() >= t - WAITER_TTL_MS)
     .map((row) => Math.max(0, t - row.requestedAt.getTime()))
     .sort((a, b) => a - b)
   const holders = mini.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= t).length
@@ -758,13 +797,24 @@ export function testLineOf(
   return { waiters: waits.length, holders, medianWaitMs: mid }
 }
 
-/** The steps holding a live slot and the callers still asking for one. */
-export function slotCounts(rows: readonly SlotRow[], now: Date): { holders: number; waiters: number } {
+/**
+ * The steps holding a live slot and the callers still asking for one a further slot would serve: not the ones that wait for
+ * a step host or for `FACTORY_SLOTS_MAX`. `leaving`: those of the `waiters` a step host could run.
+ */
+export function slotCounts(rows: readonly SlotRow[], now: Date): { holders: number; waiters: number; leaving: number } {
   const t = now.getTime()
   const mini = miniRowsOf(rows)
+  const waiting = mini.filter(
+    (row) =>
+      row.slot === null &&
+      row.whyKind !== 'host' &&
+      row.whyKind !== 'limit' &&
+      row.seenAt.getTime() >= t - WAITER_TTL_MS,
+  )
   return {
     holders: mini.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= t).length,
-    waiters: mini.filter((row) => row.slot === null && row.seenAt.getTime() >= t - WAITER_TTL_MS).length,
+    waiters: waiting.length,
+    leaving: waiting.filter((row) => row.mayLeave === true).length,
   }
 }
 
@@ -775,6 +825,9 @@ export function classWaiters(rows: readonly SlotRow[], now: Date): number {
     (row) => row.slot === null && row.whyKind === 'class' && row.seenAt.getTime() >= t - WAITER_TTL_MS,
   ).length
 }
+
+/** A waiter whose exclusive group is held, or whom a step host could take, is no sign that the mini's line is long. */
+const waitsForMini = (row: SlotRow): boolean => row.whyKind !== 'class' && row.mayLeave !== true
 
 /** The rows of the mini's line: a step host's holders and the waiters pinned to it load that host, not the mini. */
 const miniRowsOf = (rows: readonly SlotRow[]): SlotRow[] => rows.filter((row) => !isStepHost(row.host))

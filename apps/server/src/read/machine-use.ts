@@ -2,7 +2,7 @@ import { type MachineUse, type MachineUseModel, MINI_CAUSES, type MiniCause } fr
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { whileNoNewRow } from '../adapters/postgres/unchanged.ts'
-import { MINI } from '../kernel/step-hosts.ts'
+import { MINI, WAITED_FOR_HOST } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject, REDACTED_REPO } from './work.ts'
@@ -114,6 +114,7 @@ export const MINI_PLACEMENT_SQL = `LEFT JOIN LATERAL (
 /** The cause of a mini run from its placement row; null reason: no placement was stored for it. */
 export function miniCause(reason: string | null, why: string | null): MiniCause {
   const says = (words: readonly string[]) => words.some((word) => why?.includes(word))
+  if (why?.startsWith(WAITED_FOR_HOST)) return 'waited_for_host'
   if (reason === 'free' || reason === 'not_sooner') return 'mini_free'
   if (reason === 'no_room') return 'no_room_or_away'
   if (reason === 'held' || says(['was red on', 'after a red on'])) return 'held_after_red'

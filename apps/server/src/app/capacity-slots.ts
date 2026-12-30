@@ -87,6 +87,7 @@ import {
   stepRootOf,
   isNativeStep,
   NATIVE_DIR,
+  WAITED_FOR_HOST,
 } from '../kernel/step-hosts.ts'
 import { quietStepRefusal } from '../domains/capacity/quiet-window.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
@@ -253,6 +254,8 @@ export function runLimitMs(
 export interface SlotDeps extends PlanningDeps {
   /** `FACTORY_SLOTS`: how many commands run their tests at once on this host */
   slots: number
+  /** `FACTORY_SLOTS_MAX`: the most steps a serving step host could run that the mini runs at once; absent: no limit */
+  slotsMax?: number | undefined
   host: HostReader
   /** who holds a merge window now (NL85); absent: nobody can tell */
   mergeWindows?: MergeWindowProjects | undefined
@@ -863,85 +866,6 @@ export async function touchSlot(
     await recordSamples()
     const lines = new Map<string, Awaited<ReturnType<typeof pressureLine>>>()
     for (const host of hosts) lines.set(nameOf(host), await pressureLine(capacity, host, now))
-    // A caller pinned to a step host (with a step that can run there) stays out of the mini's line, as a waiter of it.
-    const pinned = options.find((option) => option.name === input.pin)
-    const keep = all.filter((row) => away(row) && alive(row) && row.id !== input.id)
-    // `--off-mini`: the mini's line is not joined either; where no host would ever take the step, the caller is told so
-    const offMini = input.offMini === true ? (pinned ?? options[0]) : undefined
-    if (input.offMini === true && offMini === undefined) {
-      const why = staysWords(stays) ?? neverWhy({ input, hosts: hosts.length, stay: undefined, key: mine.key }).why
-      return ok({ ...grantView(newWaiter(input, now), runMs), why, never: true, remote: null })
-    }
-    const outOfLine = pinned ?? offMini
-    const touched = outOfLine
-      ? null
-      : touchSlots(
-          rows,
-          {
-            id: input.id,
-            name: input.name,
-            slots: baseSlots,
-            runMs,
-            cwd: input.cwd,
-            rssMib: input.rssMib,
-            peakRssMib: input.peakRssMib,
-            holding: input.holding,
-            window,
-            short,
-            passAfterMs: deps.slotPassMs ?? DEFAULT_PASS_AFTER_MS,
-            fit: {
-              peakMib: mine.mib,
-              peakFrom: mine.from,
-              peakById,
-              peakFromById,
-              heldPeakById,
-              heldRunMsById,
-              stepRunMs: mine.runMs,
-              freeMib,
-              growthMib: growth,
-              max: aimed,
-              loadOk,
-              ...(trip?.tripped
-                ? { loadTripped: true, loadEasing: easing, loadWhy: describeTrip(trip, deps.loadCeiling) }
-                : {}),
-              // the pressure level is the margin: the fit refuses a step only when its peak and the growth of the running ones exceed the free memory
-              headroomMib: 0,
-              swapGrowing: swapRising,
-              load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
-              extraLoad: deps.loadCeiling,
-              extraLoadFrom: 'the load ceiling, too few minute samples for the tripwire',
-              cores: deps.cores,
-              stepCores: mine.cores,
-              coresById,
-              heldCores,
-              parkedSteps,
-              runMsById,
-            },
-          },
-          now,
-        )
-    // How long the caller has waited in the line. After a lost host only the time back in it counts: its wait split, which
-    // the loss emptied.
-    const lostHost = input.notOn?.some(isStepHost) === true
-    const waitedFor = (row: SlotRow | undefined): number => {
-      if (row === undefined) return 0
-      return lostHost
-        ? Object.values(row.waitSplit).reduce((sum, ms) => sum + ms, 0)
-        : Math.max(0, now.getTime() - row.requestedAt.getTime())
-    }
-    const record = async (waited: Waited | undefined, host: StepHost) => {
-      if (waited)
-        await capacity.recordSlotWait({
-          at: now,
-          name: input.name,
-          repo: stepOwnerIn(projects, input.name, input.cwd)?.repo ?? null,
-          cwd: input.cwd ?? null,
-          outcome: 'granted',
-          waitMs: waited.ms,
-          split: waited.split,
-          host,
-        })
-    }
     // How many times slower than the mini a host is: what its own runs show, else its prior.
     const slowdownOf = async (host: StepHostDep): Promise<number> => {
       const first = hosts[0] ?? host
@@ -953,11 +877,6 @@ export async function touchSlot(
       }
       return learnt.value.get(nameOf(host)) ?? host.slowdown ?? DEFAULT_SLOWDOWN
     }
-    // The step hosts' side of the placement, read once and only when a branch needs it: the hosts by expected finish, each
-    // with room now (`decideRemote`) and whether the step is worth sending there (`rankHosts`). The mini's wait is zero when
-    // its slot is free now, so a step a host runs in less time than the mini does (its learned runs on each) goes there
-    // even with a mini slot free; while queued Issues wait for the mini's load, memory or lead aim, one not much slower
-    // goes too.
     const project = owner?.name ?? ''
     let faults: HostStartFault[] | undefined
     /**
@@ -998,11 +917,116 @@ export async function touchSlot(
       })
       return { ...option, room, slot, dir, probed, holders: holds, slowdown: await slowdownOf(host) }
     }
+    let lookedOnce: Awaited<ReturnType<typeof lookAt>>[] | undefined
+    const lookedHosts = async () => {
+      if (lookedOnce) return lookedOnce
+      const looked: Awaited<ReturnType<typeof lookAt>>[] = []
+      for (const option of options) looked.push(await lookAt(option))
+      lookedOnce = looked
+      return looked
+    }
+    // A caller pinned to a step host (with a step that can run there) stays out of the mini's line, as a waiter of it.
+    const pinned = options.find((option) => option.name === input.pin)
+    const keep = all.filter((row) => away(row) && alive(row) && row.id !== input.id)
+    // `--off-mini`: the mini's line is not joined either; where no host would ever take the step, the caller is told so
+    const offMini = input.offMini === true ? (pinned ?? options[0]) : undefined
+    if (input.offMini === true && offMini === undefined) {
+      const why = staysWords(stays) ?? neverWhy({ input, hosts: hosts.length, stay: undefined, key: mine.key }).why
+      return ok({ ...grantView(newWaiter(input, now), runMs), why, never: true, remote: null })
+    }
+    const outOfLine = pinned ?? offMini
+    // How long the caller has waited in the line. After a lost host only the time back in it counts: its wait split, which
+    // the loss emptied.
+    const lostHost = input.notOn?.some(isStepHost) === true
+    const waitedFor = (row: SlotRow | undefined): number => {
+      if (row === undefined) return 0
+      return lostHost
+        ? Object.values(row.waitSplit).reduce((sum, ms) => sum + ms, 0)
+        : Math.max(0, now.getTime() - row.requestedAt.getTime())
+    }
+    // While a step host serves it, a step that may leave takes no place on the mini until it has waited for one as long
+    // as it is expected to run there: the mini's places are for the steps only it can run. A short step takes none, a
+    // merge window's step holds its repo's whole line (NL85).
+    const askable = options.length > 0 && outOfLine === undefined && input.holding !== true && !window && !short
+    const hostRunsMs = askable
+      ? (await lookedHosts())
+          .filter((l) => l.room.grant || FULL_REFUSALS.includes(l.room.kind))
+          .map((l) => mine.awayRunMs.get(l.name) ?? (mine.runMs ?? DEFAULT_SLOT_RUN_ESTIMATE_MS) * l.slowdown)
+      : []
+    const awaitsHost =
+      hostRunsMs.length > 0 && waitedFor(all.find((row) => row.id === input.id)) < Math.min(...hostRunsMs)
+    const touched = outOfLine
+      ? null
+      : touchSlots(
+          rows,
+          {
+            id: input.id,
+            name: input.name,
+            slots: baseSlots,
+            runMs,
+            cwd: input.cwd,
+            rssMib: input.rssMib,
+            peakRssMib: input.peakRssMib,
+            holding: input.holding,
+            window,
+            short,
+            awaitsHost,
+            mayLeave: input.holding === true ? undefined : hostRunsMs.length > 0,
+            slotsMax: deps.slotsMax,
+            passAfterMs: deps.slotPassMs ?? DEFAULT_PASS_AFTER_MS,
+            fit: {
+              peakMib: mine.mib,
+              peakFrom: mine.from,
+              peakById,
+              peakFromById,
+              heldPeakById,
+              heldRunMsById,
+              stepRunMs: mine.runMs,
+              freeMib,
+              growthMib: growth,
+              max: aimed,
+              loadOk,
+              ...(trip?.tripped
+                ? { loadTripped: true, loadEasing: easing, loadWhy: describeTrip(trip, deps.loadCeiling) }
+                : {}),
+              // the pressure level is the margin: the fit refuses a step only when its peak and the growth of the running ones exceed the free memory
+              headroomMib: 0,
+              swapGrowing: swapRising,
+              load: loadNow === null ? null : Math.round(loadNow * 10) / 10,
+              extraLoad: deps.loadCeiling,
+              extraLoadFrom: 'the load ceiling, too few minute samples for the tripwire',
+              cores: deps.cores,
+              stepCores: mine.cores,
+              coresById,
+              heldCores,
+              parkedSteps,
+              runMsById,
+            },
+          },
+          now,
+        )
+    const record = async (waited: Waited | undefined, host: StepHost) => {
+      if (waited)
+        await capacity.recordSlotWait({
+          at: now,
+          name: input.name,
+          repo: stepOwnerIn(projects, input.name, input.cwd)?.repo ?? null,
+          cwd: input.cwd ?? null,
+          outcome: 'granted',
+          waitMs: waited.ms,
+          split: waited.split,
+          host,
+        })
+    }
+    // The step hosts' side of the placement, read once and only when a branch needs it: the hosts by expected finish, each
+    // with room now (`decideRemote`) and whether the step is worth sending there (`rankHosts`). The mini's wait is zero when
+    // its slot is free now, so a step a host runs in less time than the mini does (its learned runs on each) goes there
+    // even with a mini slot free; while queued Issues wait for the mini's load, memory or lead aim, one not much slower
+    // goes too.
     let outlook: (Awaited<ReturnType<typeof lookAt>> & { worth: boolean; trialHeld: boolean })[] | undefined
     const rankedHosts = async () => {
       if (outlook) return outlook
-      const looked: Awaited<ReturnType<typeof lookAt>>[] = []
-      for (const option of options) looked.push(await lookAt(option))
+      const looked = await lookedHosts()
       const median = medianOf([...runMsById.values()]) ?? DEFAULT_SLOT_RUN_ESTIMATE_MS
       const remaining = await Promise.all(
         holders.map(async (row) => {
@@ -1071,7 +1095,8 @@ export async function touchSlot(
             ...l,
             worth: pinned
               ? l.name === pinned.name
-              : offMini !== undefined || (l.spare ? worth && !firstChoiceRoom : input.confirms === true || worth),
+              : offMini !== undefined ||
+                (l.spare ? (awaitsHost || worth) && !firstChoiceRoom : input.confirms === true || awaitsHost || worth),
             trialHeld: !trialMayGo(l),
           })),
       )
@@ -1098,10 +1123,12 @@ export async function touchSlot(
       // every run granted on the mini says once, at the grant, why it did not leave it
       if (touched.view.granted && input.holding !== true) {
         // a red off the mini that no other host took is back on the mini, whatever the hosts would have said
-        const placed =
+        const kept =
           eligible && input.confirms !== true
             ? keptWhy({ allBenched, stays, refused: refusedAway.get(input.id), freeSlot: beatsFreeSlot })
             : neverWhy({ input, hosts: hosts.length, stay: staysWords(stays), key: mine.key })
+        // waited for a host as long as it would have run there, then took the mini
+        const placed = touched.waited?.split.host ? { ...kept, why: `${WAITED_FOR_HOST}: ${kept.why}` } : kept
         await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
         refusedAway.delete(input.id)
       }
@@ -1219,6 +1246,9 @@ export async function touchSlot(
     })
   })
 }
+
+/** A host's refusals that say it serves and has no room now; one that does not serve is nothing to wait for. */
+const FULL_REFUSALS: readonly string[] = ['offered', 'memory', 'cores', 'pressure']
 
 /** Why a step a host could take was granted on the mini: held off by its record, the last refusal, or a free slot. */
 function keptWhy(input: {

@@ -261,8 +261,8 @@ describe('placement of a step the project left undeclared', () => {
     expect(value(await step('p layout')).why).toContain('is not named in project.yaml steps')
   })
 
-  test('never takes a free mini slot on trial', async () => {
-    expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'mini', remote: null })
+  test('goes to an idle host on trial though the mini is free', async () => {
+    expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'vps' })
   })
 
   test('waits for an idle host: one running a step is kept for proven steps', async () => {
@@ -300,17 +300,6 @@ describe('placement of a step the project left undeclared', () => {
     await disagreed('p unit', -30 * 60_000)
     expect(value(await step('p unit', { id: 'proven' })).granted).toBe(false)
     probed = answer(AT)
-    expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'vps' })
-  })
-
-  test('a proven step no host would finish sooner does not keep a trial step waiting', async () => {
-    await fillMini()
-    // the declared step's runs of the week are far slower on the VPS: it stays in the mini line
-    for (let i = 0; i < 5; i++) await green('p unit', 'vps', 4_000_000, (i + 1) * 3_600_000)
-    await green('p unit', 'mini', 100_000)
-    await world.db.sql`UPDATE factory.step_costs SET host = NULL WHERE host = 'mini'`
-    const own = value(await step('p unit', { id: 'proven' }))
-    expect(own.why).toContain('would not finish it sooner')
     expect(value(await step('p lint'))).toMatchObject({ granted: true, host: 'vps' })
   })
 

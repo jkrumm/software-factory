@@ -1823,6 +1823,7 @@ export const MINI_CAUSES = [
   'not_admitted',
   'no_room_or_away',
   'held_after_red',
+  'waited_for_host',
   'quick_lane',
   'mini_free',
   'other',
@@ -2224,8 +2225,8 @@ export const CapacityDay = z
 /** What the waits for a test slot waited for: per reason (a wait that spent time under it) the count and the ms spent under it. */
 export const SlotWaitReason = z
   .strictObject({
-    /** `slots` every slot taken, `memory` the fit, `swap` swap growing, `load` the load gate, `unsized` no learned size or free-memory reading, `line` the waiters ahead */
-    reason: z.enum(['slots', 'memory', 'swap', 'load', 'unsized', 'line', 'cores', 'class']),
+    /** `slots` every slot taken, `memory` the fit, `swap` swap growing, `load` the load gate, `unsized` no learned size or free-memory reading, `line` the waiters ahead, `host` a step that may leave waiting for a step host, `limit` the most such steps the mini runs at once */
+    reason: z.enum(['slots', 'memory', 'swap', 'load', 'unsized', 'line', 'cores', 'class', 'host', 'limit']),
     waits: z.number().int(),
     totalMs: z.number(),
     p50Ms: z.number().nullable(),

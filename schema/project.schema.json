@@ -471,7 +471,7 @@
             }
           },
           "remote": {
-            "description": "`true`: the factory runs the step on a free Linux step host of its own settings first, even with a mini slot free, and keeps it on the mini only when no host has room or the step's own runs of the last 7 days show the host more than a fifth slower, or more than 3 times while a queued Issue waits for the mini (at least 5 runs there; with fewer the host is tried). The repo's word that the step passes on Ubuntu 24.04 in the step image. Unset: the same for a step with none of the needs `mac`, `apple`, `secrets`, `services`, but on trial until it has two green runs off the mini (only to an idle host while the mini makes it wait); `false`: never. The owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days; an unset step with three such disagreements in a week stays on the mini for 30 days",
+            "description": "`true`: the factory runs the step on a free Linux step host of its own settings first, even with a mini slot free, and keeps it on the mini only when no host serves it, or it has waited for a full host as long as it runs there (then the step's own runs of the last 7 days decide too: a host more than a fifth slower, or more than 3 times while a queued Issue waits for the mini, over at least 5 runs, does not get it). The repo's word that the step passes on Ubuntu 24.04 in the step image. Unset: the same for a step with none of the needs `mac`, `apple`, `secrets`, `services`, but on trial until it has two green runs off the mini (only to an idle host while the mini makes it wait); `false`: never. The owner still admits the project to a host (`FACTORY_STEP_HOSTS`), and a step red there but green on the mini loses its place on that host for a hold that starts at 1 hour and doubles with each repeat, up to 7 days; an unset step with three such disagreements in a week stays on the mini for 30 days",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
             "type": "boolean"
           },
@@ -509,7 +509,7 @@
             }
           },
           "sparePlatforms": {
-            "description": "platforms of the step that are a second choice: a step host running it as one of them takes it only while the mini makes the run wait, no other host has room, and the wait plus the mini's run is longer than the run there. For an architecture the step is much slower on. A pin and `--off-mini` still reach it",
+            "description": "platforms of the step that are a second choice: a step host running it as one of them takes it only when no other host has room, and either a step host serves it while the mini gives it no place or the mini makes the run wait and the wait plus its run there is longer than the run on that host. For an architecture the step is much slower on. A pin and `--off-mini` still reach it",
             "consumer": "step placement (apps/server/src/app/capacity-slots.ts, apps/cli/src/remote-step.ts)",
             "minItems": 1,
             "maxItems": 2,
