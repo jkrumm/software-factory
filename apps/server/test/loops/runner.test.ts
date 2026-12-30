@@ -406,6 +406,29 @@ test('passLoop: a failed pass is the loop failure, problems are said, null leave
 
 const never = () => new Promise<never>(() => {})
 
+test('passLoop: a pass that ends after the stop says no problem, the same pass without a stop says it', async () => {
+  const lines: string[] = []
+  const said = createSaid((line) => lines.push(line))
+  const drain = new AbortController()
+  const looped = passLoop(
+    { intervalMs: 0, said },
+    {
+      loop: declareLoop({ name: 'steward' }),
+      pass: async () => {
+        drain.abort()
+        return ok(null)
+      },
+      problems: () => ['exited 143 without a reply'],
+      summary: () => 'ran',
+    },
+  )
+  const stopped = createLoopRunner({ loops: [looped], clock, draining: drain.signal })
+  expect(await stopped.runNow('steward')).toMatchObject({ summary: 'ran' })
+  expect(lines).toEqual([])
+  await createLoopRunner({ loops: [looped], clock }).runNow('steward')
+  expect(lines).toEqual(['steward loop: exited 143 without a reply'])
+})
+
 test('the watchdog reports a pass past its limit once, and nothing while a deploy holds its lock', async () => {
   let deploying = true
   const hung: string[] = []

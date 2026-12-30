@@ -1,5 +1,7 @@
 title: "The log no longer warns of things nobody can act on"
 kind: chore
+issue: 13060
+outcome: done
 facts:
   why: |-
     On 29 December 77 of 174 warnings said that the drill's scratch project factory-gameday has no GitHub origin. It never will; the ledger remembers a refusal only in memory, and a deploy empties it about 109 times a day.
