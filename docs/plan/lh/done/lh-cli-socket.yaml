@@ -1,4 +1,6 @@
 title: "The CLI speaks to the factory over a unix socket, with no token"
+issue: 10335
+outcome: done
 facts:
   why: |-
     A lead on another machine reaches the mini through a socket file, and the CLI can only open a TCP URL and wants a token.
