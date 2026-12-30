@@ -334,6 +334,21 @@ const PEER_V6 = 'fd7a:115c:a1e0::beef'
 const OWN = '100.99.98.97'
 
 describe('the API forward', () => {
+  test('the three headers that say who asked pass the listener', async () => {
+    const said = { 'x-factory-client': 'console', 'x-factory-page': 'work', 'x-factory-bundle': 'm5x2k9' }
+    let seen: Request | undefined
+    const forward = apiForward({
+      handle: async (request) => {
+        seen = request
+        return new Response('ok')
+      },
+      origin: 'http://127.0.0.1:1',
+      consoleToken: 'console-token',
+    })
+    await forward(new Request('http://console.test/v1/work', { headers: said }))
+    for (const [name, value] of Object.entries(said)) expect(seen?.headers.get(name)).toBe(value)
+  })
+
   /** What the API is handed for one request through the listener's forward. */
   const forwardedTo = async (method: string, headers: Record<string, string>) => {
     let seen: Request | undefined

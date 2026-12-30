@@ -1,3 +1,11 @@
+import {
+  BUNDLE_HEADER,
+  CLIENT_HEADER,
+  PAGE_HEADER,
+  RequestBundle,
+  RequestClient,
+  RequestPage,
+} from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import { beginRequestParts, errorAttrs, logEvent, recordRequest, telemetryOn } from '../kernel/telemetry.ts'
 import { knownCallerOf, knownLeadOf } from './auth.ts'
@@ -30,6 +38,19 @@ const unspanned = (request: Request, route: string, status: number, tookMs: numb
   )
 }
 
+/** Who the request says asked (`request-client.ts`): a value outside the contract's is left out. */
+const askedBy = (headers: Headers) => ({
+  client: RequestClient.safeParse(headers.get(CLIENT_HEADER)).data,
+  page: RequestPage.safeParse(headers.get(PAGE_HEADER)).data,
+  bundle: RequestBundle.safeParse(headers.get(BUNDLE_HEADER)).data,
+})
+
+/** The chat of a path that starts `/v1/threads/<n>`. */
+const threadOf = (url: string): number | undefined => {
+  const found = /^\/v1\/threads\/(\d{1,15})(?:\/|$)/.exec(new URL(url).pathname)
+  return found ? Number(found[1]) : undefined
+}
+
 /**
  * What a request leaves in the telemetry (`kernel/telemetry.ts`): one server span, in error for a 5xx, and one warning for
  * an answer the contract or the policy refuses (400, 403, 422). Both carry the method, the route pattern
@@ -37,12 +58,12 @@ const unspanned = (request: Request, route: string, status: number, tookMs: numb
  */
 export function requestTelemetry() {
   const began = new WeakMap<Request, number>()
-  const parts = new WeakMap<Request, ReturnType<typeof beginRequestParts>>()
+  const notes = new WeakMap<Request, ReturnType<typeof beginRequestParts>>()
   return new Elysia({ name: 'request-telemetry' })
     .onRequest(({ request }) => {
       if (!telemetryOn()) return
       began.set(request, Date.now())
-      parts.set(request, beginRequestParts())
+      notes.set(request, beginRequestParts())
     })
     .onAfterResponse({ as: 'global' }, ({ request, response, route, set }) => {
       const startMs = began.get(request)
@@ -60,7 +81,9 @@ export function requestTelemetry() {
           errorType: threw.get(request),
           caller: knownCallerOf(request),
           lead: knownLeadOf(request),
-          parts: parts.get(request),
+          asked: askedBy(request.headers),
+          thread: threadOf(request.url),
+          notes: notes.get(request),
         })
       if (REFUSED.has(status)) {
         logEvent('warn', 'api.request_refused', {

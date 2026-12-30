@@ -3,6 +3,8 @@ name: "A request says who asked"
 kind: feature
 repo: software-factory
 prio: 15
+issue: 13065
+outcome: done
 facts:
   why: |-
     Of 345,763 requests in 24 hours, 311,582 count as the Console. About 28,500 of them are Herdr's bar, and nobody can tell which page asked, from which build, or whether the answer came from memory. The rows after this one are judged by that.

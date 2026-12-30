@@ -1256,7 +1256,7 @@ const commands = new Function(`${commandsBlock}; return { CMD, FLOW_CMD }`)() as
 
 test('both commands start curl, neither secrets-run nor the factory CLI', () => {
   for (const cmd of [commands.CMD, commands.FLOW_CMD]) {
-    expect(cmd).toContain('curl -s --max-time 10')
+    expect(cmd).toContain("curl -s --max-time 10 -H 'x-factory-client: herdr'")
     expect(cmd).not.toMatch(/secrets-run|\bfactory (--|read\b|issue\b)/)
   }
 })
@@ -1270,10 +1270,12 @@ test("the commands read the listener on the env file's port, the parts in the pa
     '/v1/machine': '{"load":3.5,"memory":{"swapUsedPct":2}}',
     '/v1/flow': '{"flow":true}',
   }
+  const clients = new Set<string | null>()
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
     fetch: (request) => {
+      clients.add(request.headers.get('x-factory-client'))
       const { pathname, search } = new URL(request.url)
       return new Response(bodies[`${pathname}${search}`] ?? '{}')
     },
@@ -1295,6 +1297,7 @@ test("the commands read the listener on the env file's port, the parts in the pa
     expect(poll.machine.load).toBe(3.5)
     expect(poll.base).toBe('https://c.example.com')
     expect(await run(commands.FLOW_CMD)).toBe('{"flow":true}')
+    expect([...clients]).toEqual(['herdr'])
   } finally {
     server.stop(true)
     rmSync(home, { recursive: true, force: true })

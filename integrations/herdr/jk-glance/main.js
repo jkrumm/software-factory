@@ -31,7 +31,8 @@ const ENV =
   'while IFS="=" read -r k v || [ -n "$k" ]; do case $k in FACTORY_CONSOLE_PORT) port=$v ;; ' +
   'FACTORY_CONSOLE_URL) url=$v ;; esac; done < "$HOME/.config/factory/env"'
 const API = `${ENV}; u=http://127.0.0.1:\${port:-7795}/v1`
-const CURL = 'curl -s --max-time 10'
+// the header counts the bar's asks apart (`docs/operations.md` "Spans.")
+const CURL = "curl -s --max-time 10 -H 'x-factory-client: herdr'"
 const CMD =
   `${API}; ${CURL} -w '\\n@@\\n' "$u/needs" "$u/overview" "$u/issues?state=all&limit=40" "$u/sessions?live=1" ` +
   `"$u/machine"; printf '%s\\n' "$url"`
