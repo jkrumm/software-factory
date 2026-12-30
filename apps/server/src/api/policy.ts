@@ -214,6 +214,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/decisions', SHARED),
   rule('GET', '/v1/decisions/:id', SHARED),
   // what a lead says and does now, its own words and its commands: neither a lead nor the read token
+  rule('POST', '/v1/hosts/:host/drain', OWNER_AND_DELEGATE),
+  rule('POST', '/v1/hosts/:host/return', OWNER_AND_DELEGATE),
   rule('GET', '/v1/sessions/:id/live', OWNER_AND_DELEGATE),
   // its terminal as it stands: commands and their output, so the same two
   rule('GET', '/v1/sessions/:id/screen', OWNER_AND_DELEGATE),

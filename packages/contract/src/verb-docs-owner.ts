@@ -229,6 +229,18 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
       'factory queue quiet --project basalt-native-lab --at 2026-12-27T01:00:00Z --minutes 240 --reason "campaign"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'host drain': {
+    task: 'steer',
+    line: 'empty a step host: no new lead or step, running leads move',
+    example: 'factory host drain <host> --reason "reboot for a kernel update" --wait 30',
+    index: ['owner', 'orchestrator'],
+  },
+  'host return': {
+    task: 'steer',
+    line: 'give a drained step host its leads and steps back',
+    example: 'factory host return <host>',
+    index: ['owner', 'orchestrator'],
+  },
   'word list': {
     task: 'read',
     line: "Hermes' writes, each with his sentences or none",

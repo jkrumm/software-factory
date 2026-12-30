@@ -245,10 +245,12 @@ closing take the same calls (`adapters/hc/terminals.ts`, option `hosts`; the mac
 
 #### Going on in a new attempt
 
-`moved_host` (`why`: `to_mini`, `account`, `drain`, `host_lost`) ends an attempt and queues the Issue without counting a restart.
+`moved_host` (`why`: `to_mini`, `account`, `drain`, `host_lost`) ends an attempt and queues the Issue without counting a restart (a drained waiting Issue keeps its wait, unless that is `wall`, `unreported` or `blocked`).
 `factory lead to-mini` records `to_mini` for a lead that needs what only the mini has. The steward records `account` for a lead
 walled on a host with no open account while another place has one. `to_mini`, and the third `host_lost`, pin the Issue to the mini
-(column `pinned`, a placement filter). A wait that holds a question or a time, and a shipped Issue, take no move.
+(column `pinned`, a placement filter). A wait that holds a question or a time, and a shipped Issue, take no move, bar a drain's.
+
+**Draining a host.** `factory host drain <host> --reason <text> [--wait <minutes>]` empties a step host of leads and steps; `factory host return <host>` gives it back. `factory.host_drains` stores the drain until return: no new lead or step starts, running steps finish, and each `app/host-drain.ts` tick moves leads. `mini` cannot be drained. A dormant lead moves at once. A working one is told to finish, and moves once that turn end is saved; after 60 s without a save, `factory hook save` requests it in its container. After `--wait` minutes, a running turn is interrupted. A waiting Issue keeps its wait: its attempt ends, what ends the wait queues it, and the next lead's brief carries that answer as a note. Watched Issues are left alone. Unmoved leads keep test slots.
 
 A lead host whose link is cut keeps its leads until it has been silent past its allowance; then their attempts end and
 are taken up again elsewhere. While the link is down, no pass touches them and notes to them wait. The allowance is the

@@ -1,3 +1,4 @@
+import type { HostDrain } from './drain.ts'
 import type { LendStretch, LendSwitch, PlacesOverride } from './places-override.ts'
 import type { MergeFigures, Places } from './places.ts'
 import type {
@@ -195,6 +196,12 @@ export interface CapacityStore {
   recordRemoteSample(sample: RemoteSampleRow): Promise<void>
   /** a host's samples taken with no step running over the last `BASELINE_WINDOW_MS`; null: none. Older samples are dropped. */
   pressureBaseline(now: Date, host: string): Promise<PressureBaseline | null>
+  /** the drained hosts */
+  drains(): Promise<HostDrain[]>
+  /** drains a host; drained already, the reason and the interrupt time are replaced and `drainedAt` stays */
+  drain(drain: HostDrain): Promise<void>
+  /** whether the host was drained */
+  undrain(host: string): Promise<boolean>
   /** appends where a step its project declared remote was placed, and why it stayed on the mini */
   recordPlacement(placement: PlacementRow): Promise<void>
   /** the runs each step host ended before the step started, since it last started one, oldest first */

@@ -59,10 +59,17 @@ const closing = (issue: Issue): Effect[] => (issue.attempt > 0 ? [finalizeClosed
  * Back to work: the lead hears what ended its wait, and every note recorded while it waited (a note to a waiting lead
  * plans nothing, since a wait may have no lead to type to, and an effect that cannot run holds back the Issue's next).
  */
-const resume = (issue: Issue): Cell => ({
-  to: 'working',
-  effects: [noteLead(issue.id, issue.attempt, (issue.wait?.told ?? issue.version) + 1, next(issue))],
-})
+const resume = (issue: Issue): Cell =>
+  // its lead left for a drain: the next one reads in its brief what ended the wait
+  leadLeft(issue)
+    ? { to: 'queued', effects: [] }
+    : {
+        to: 'working',
+        effects: [noteLead(issue.id, issue.attempt, (issue.wait?.told ?? issue.version) + 1, next(issue))],
+      }
+
+/** The attempt ended for a drain while the Issue waited. */
+const leadLeft = (issue: Issue): boolean => issue.leftAttempt === issue.attempt
 
 type LeadCtx = { issue: Issue; event: { kind: EventKind; payload: { attempt: number | null } } }
 
@@ -193,6 +200,7 @@ const leadGone = (ctx: Ctx<'lead_gone'>): Cell => {
   if (ctx.event.payload.attempt !== issue.attempt) {
     return ignore(`lead_gone is for attempt ${ctx.event.payload.attempt}; the Issue is on attempt ${issue.attempt}`)
   }
+  if (leadLeft(issue)) return ignore('its lead left for a drain: the wait goes on without one')
   // A gone lead of a handed-over landing keeps the worktree: the next one lands from it.
   if (issue.restarts < MAX_RESTARTS) {
     return { to: 'queued', effects: [finalize(issue.id, issue.attempt, undefined, issue.landing !== undefined)] }
@@ -808,6 +816,19 @@ const moveHost = (ctx: Ctx<'moved_host'>): Cell => {
   const { attempt } = event.payload
   if (attempt !== issue.attempt) {
     return ignore(`moved_host is for attempt ${attempt}; the Issue is on attempt ${issue.attempt}`)
+  }
+  if (leadLeft(issue)) return ignore('its attempt ended already')
+  // A drain ends the attempt and keeps the question: what ends the wait queues the Issue (`resume`). A watch is over its
+  // attempt already, and a lost lead has its own exit.
+  const { wait } = issue
+  if (
+    event.payload.why === 'drain' &&
+    wait &&
+    !MOVABLE_STALLS.has(wait.reason) &&
+    wait.reason !== 'lead_gone' &&
+    !(wait.reason === 'dependency' && wait.watching)
+  ) {
+    return { to: 'waiting', effects: [finalize(issue.id, issue.attempt, undefined, issue.landing !== undefined)] }
   }
   if (issue.wait && !MOVABLE_STALLS.has(issue.wait.reason)) {
     const why = `it waits (${issue.wait.reason}: ${WAITS[issue.wait.reason].ends}), which a move would lose: ${show(issue)} says where it stands`

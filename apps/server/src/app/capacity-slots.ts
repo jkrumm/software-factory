@@ -780,8 +780,14 @@ export async function touchSlot(
     // the hosts that would take the step if it were not benched on them
     let eligible = false
     let benchedOn = 0
+    const drained = new Set(hosts.length ? (await capacity.drains()).map((drain) => drain.host) : [])
     for (const host of hosts) {
       const name = nameOf(host)
+      // a drained host takes no new step; the runs on it finish
+      if (drained.has(name)) {
+        stays.push({ name, why: `${hostLabel(name)} is drained` })
+        continue
+      }
       const box = deps.boxProjects?.includes(owner?.name ?? '') === true
       const stated = declaredRemoteStep({ owner, key: mine.key, typed: mine.loose, host, input, box })
       if (stated === null) continue

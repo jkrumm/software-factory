@@ -325,6 +325,17 @@ export class HcTerminals implements Terminals {
     }
   }
 
+  async save(key: string): Promise<Result<void>> {
+    try {
+      const host = (await this.placed()).get(key)
+      const lead = parseLeadKey(key)
+      if (host === undefined || !lead) return err(portError('gone', `${key} runs on no lead host`))
+      return await this.hosts().containers.save({ host, issue: issueNumber(lead.issue), attempt: lead.attempt })
+    } catch (error) {
+      return err(asPortError(error))
+    }
+  }
+
   async findMany(keys: readonly string[]): Promise<Result<Map<string, TerminalInfo[]>>> {
     const budget = this.budget()
     try {

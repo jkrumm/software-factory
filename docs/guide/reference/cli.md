@@ -139,6 +139,13 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 |-|-|
 | `factory hook <event>` | the Claude Code hook (reads FACTORY_SESSION; never fails the session) |
 
+## host
+
+| Command | What it does |
+|-|-|
+| `factory host drain <host>` | empty a step host of leads and steps: no new ones, and each lead moves at its turn end |
+| `factory host return <host>` | give a drained step host its leads and steps back |
+
 ## insight
 
 | Command | What it does |

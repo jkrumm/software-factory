@@ -56,9 +56,18 @@ const INTRODUCED: Record<NoteSender, string> = {
 
 export const noteLine = (sender: NoteSender, text: unknown): string => `${INTRODUCED[sender]}: ${oneLine(text)}`
 
+/** The factory's order to a lead on a drained host; no one else's note is told as one. */
+export const isDrainOrder = (record: Pick<HistoryRecord, 'kind' | 'actor' | 'payload'>): boolean =>
+  record.kind === 'noted' && record.actor === 'factory' && (record.payload as { drain?: unknown }).drain === true
+
+/** What a lead would have been told of these events: the next brief carries it for a wait that ended with no lead. */
+export const newsOf = (records: readonly HistoryRecord[]): string[] =>
+  records.flatMap((record) => (record.kind === 'noted' ? [] : (item(record) ?? [])))
+
 function item(record: HistoryRecord): string | null {
   switch (record.kind) {
     case 'noted':
+      if (isDrainOrder(record)) return String(field(record, 'text'))
       return noteLine(senderOf(record), field(record, 'text'))
     case 'amended': {
       const body = field(record, 'body')

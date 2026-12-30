@@ -65,6 +65,7 @@ import { fileNewIssue, type NewIssueDeps, type NewIssueInput } from './app/issue
 import { marksSend } from './app/marks-send.ts'
 import { machineChanges } from './app/machine-changes.ts'
 import { queueNext } from './app/queue-next.ts'
+import { hostDrains } from './app/host-drain.ts'
 import { macbookMode } from './app/macbook-mode.ts'
 import { sshMacbookControl } from './adapters/remote/runner-mode.ts'
 import { runHelper } from './adapters/intake/process.ts'
@@ -1079,6 +1080,11 @@ async function serve(booted: Booted): Promise<void> {
     consoleUrl: checkpointSettings.line.consoleUrl,
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
     queueNext: queueNext(writes),
+    hosts: hostDrains({
+      uow: writes.uow,
+      clock: writes.clock,
+      hosts: planningEnv.stepHosts.map((host) => host.name),
+    }),
     words: words({
       // short: a write of Hermes waits for this read
       iris: checkpointSettings.iris ? irisPostPort(checkpointSettings.iris, 4_000) : null,

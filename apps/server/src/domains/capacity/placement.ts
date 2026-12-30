@@ -26,6 +26,8 @@ export interface LeadHost {
   linkUp: boolean
   /** what `check-room` found for the kit and image a start takes there now; null: not checked */
   check: { ok: boolean; failed: string | null } | null
+  /** the owner drained it (`factory host drain`) */
+  drained?: boolean
   /** its probe's newest answer; null: none yet */
   reading: RemoteReading | null
   offer?: RemoteOffer | undefined
@@ -65,6 +67,7 @@ export function accountsOn(project: Placing['project'], hostAccounts: readonly s
 export function placementRefusal(host: LeadHost, candidate: Placing, on: OnHost, now: Date): string | null {
   const { name, leads, reading } = host
   const { project } = candidate
+  if (host.drained) return 'it is drained: no new lead there until `factory host return`'
   if (leads.atMost === 0) return `${name} takes no new lead (atMost 0)`
   if (!host.linkUp) return `the link to ${name} is down`
   // a work repo (no project.yaml of its own, or `work: true`) never leaves the mini, whatever a host lists
