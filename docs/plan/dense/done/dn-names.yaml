@@ -1,6 +1,8 @@
 title: "A product is called what its repo is called"
 name: "Repo names"
 repo: "software-factory"
+issue: 13293
+outcome: done
 facts:
   why: |-
     The owner: "Why are projects in the sidebar not named like they are". The rail mixes made names and repo names.
