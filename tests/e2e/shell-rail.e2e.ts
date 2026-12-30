@@ -31,6 +31,8 @@ interface Seed {
   question?: string
   /** an agent at work on his message */
   works?: boolean
+  /** a message of his, answered */
+  wrote?: string
 }
 
 const seed = (chat: Seed): Promise<number> =>
@@ -49,6 +51,7 @@ const seed = (chat: Seed): Promise<number> =>
       })
     if (chat.unread) await say('answer', 'thread', chat.unread)
     if (chat.question) await say('question', 'thread', chat.question)
+    if (chat.wrote) await say('message', 'owner', chat.wrote, at)
     if (chat.works) {
       await say('message', 'owner', 'Please build it.')
       await sql`
@@ -101,10 +104,15 @@ test('a row has its acts on a right click, and /chats lists every chat', async (
   const quiet = await seed({ title: 'Rail only listed', ageMin: 5000 })
   await page.goto('/chats')
   await shellReady(page)
-  await list(page)
-    .getByRole('button', { name: /^argo, \d+ quiet$/i })
-    .click()
   await expect(row(page, quiet)).toBeVisible()
+  await row(page, quiet).click({ button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'End' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await row(page, quiet)
+    .getByRole('button', { name: /Rail only listed/ })
+    .click()
+  await expect(page.getByRole('menuitem', { name: 'End' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await railRow(page, chat).click({ button: 'right' })
   await expect(page.getByRole('menuitem', { name: 'Unpin' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'End' })).toBeVisible()
@@ -152,23 +160,31 @@ test('the Documents row says how many are new', async ({ page }) => {
 test('the list on /chats marks what is new and at work, and keys move through it', async ({ page }) => {
   const works = await seed({ title: 'Rail list at work', works: true })
   const asks = await seed({ title: 'Rail list asks', question: 'Archived rows too?' })
-  const quiet = await seed({ title: 'Rail list quiet', ageMin: 5000 })
   await page.goto('/chats')
   await shellReady(page)
-  await expect(row(page, works).locator('[data-dot="work"]')).toHaveCount(1)
-  await expect(row(page, asks).locator('[data-dot="new"]')).toHaveCount(1)
-  const more = list(page).getByRole('button', { name: /^argo, \d+ quiet$/i })
-  await more.click()
-  // Esc goes one step out: the quiet rows close
-  await row(page, quiet).focus()
-  await page.keyboard.press('Escape')
-  await expect(row(page, quiet)).toHaveCount(0)
-  await expect(more).toBeFocused()
-  await row(page, asks).focus()
+  await expect(row(page, works)).toHaveAttribute('data-dot', 'work')
+  await expect(row(page, asks)).toHaveAttribute('data-dot', 'new')
+  const link = row(page, asks).getByRole('link')
+  await link.focus()
   await page.keyboard.press('ArrowDown')
-  await expect(row(page, asks)).not.toBeFocused()
+  await expect(link).not.toBeFocused()
   await page.keyboard.press('ArrowUp')
-  await expect(row(page, asks)).toBeFocused()
+  await expect(link).toBeFocused()
+})
+
+test('a chat is found by a word he wrote, and the tabs keep the ended ones apart', async ({ page }) => {
+  const open = await seed({ title: 'Rail found', unread: 'Nothing of the word here.', wrote: 'Where is the quokka?' })
+  const ended = await seed({ title: 'Rail over', ended: true })
+  await page.goto('/chats')
+  await shellReady(page)
+  await page.getByRole('searchbox', { name: 'Find a word' }).fill('quokka')
+  await expect(row(page, open)).toBeVisible()
+  await expect(row(page, ended)).toHaveCount(0)
+  await page.getByRole('searchbox', { name: 'Find a word' }).fill('')
+  await page.getByRole('tab', { name: 'Ended' }).click()
+  await expect(page).toHaveURL(/show=ended/)
+  await expect(row(page, ended)).toBeVisible()
+  await expect(row(page, open)).toHaveCount(0)
 })
 
 test('a product a fault hits is red in the rail, though another product names it', async ({ page }) => {

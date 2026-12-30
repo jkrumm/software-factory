@@ -1,53 +1,7 @@
-import { newProductKey, type ThreadListItemView, type ThreadsView } from '@software-factory/contract'
+import type { ThreadListItemView } from '@software-factory/contract'
 import { format } from './format.ts'
 
-/** One product's part of the list of chats: the rows that stand, and the ones behind its number. */
-export interface RailGroup {
-  /** its own among the groups */
-  key: string
-  /** the product's slug; null: a new product, or the chats over several products */
-  product: string | null
-  name: string
-  /** a product that has no repo yet: it has a name and no page */
-  fresh: boolean
-  /** chat numbers, in the order the read gives */
-  shown: readonly number[]
-  quiet: readonly number[]
-}
-
-const SEVERAL = 'Several products'
-
-/**
- * The products in the order of the read (those over several products last), each with its `shown` chats and the open
- * ones behind its number. A product with no open or shown chat has no group.
- */
-export function railGroups(
-  { threads, on }: Pick<ThreadsView, 'threads' | 'on'>,
-  pinned: readonly { key: string; name: string }[] = [],
-): RailGroup[] {
-  const groups = new Map<string, RailGroup & { shown: number[]; quiet: number[] }>()
-  for (const chat of threads) {
-    // the standing chat stands above the groups, in none of them
-    if (chat.standing || (!chat.shown && chat.state === 'ended')) continue
-    const fresh = chat.product === null && chat.newProduct !== null
-    // no slug holds a colon, so a new product's key is nobody else's
-    const key = chat.product ?? (chat.newProduct === null ? '' : `new:${newProductKey(chat.newProduct)}`)
-    let group = groups.get(key)
-    if (!group) {
-      const name =
-        chat.product === null
-          ? (chat.newProduct ?? SEVERAL)
-          : (on.find((one) => one.product === chat.product)?.name ?? chat.product)
-      group = { key, product: chat.product, name, fresh, shown: [], quiet: [] }
-      groups.set(key, group)
-    }
-    group[chat.shown ? 'shown' : 'quiet'].push(chat.thread)
-  }
-  // a product he pinned has its name here also with no chat of its own
-  for (const { key, name } of pinned)
-    if (!groups.has(key)) groups.set(key, { key, product: key, name, fresh: false, shown: [], quiet: [] })
-  return [...groups.values()]
-}
+export const DOT_WORDS = { new: 'new for you', work: 'an agent works' } as const
 
 /** Blue: something new for him or waiting on him. Green: an agent works. */
 export function dotOf(chat: Pick<ThreadListItemView, 'new' | 'state'>): 'new' | 'work' | null {

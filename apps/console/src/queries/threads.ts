@@ -1,5 +1,5 @@
 import type { ThreadNotesView, ThreadView } from '@software-factory/contract'
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useCallback, useState } from 'react'
 import {
@@ -12,6 +12,7 @@ import {
   fetchThreadNotes,
   fetchThreadPage,
   fetchThreads,
+  fetchThreadSearch,
   fetchThreadTiers,
   fetchTold,
 } from '@/lib/api'
@@ -19,6 +20,7 @@ import { fed, streamFed } from '@/lib/live'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
 import { mergeThread } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
+import { SEARCH_MIN, useRested } from './library.ts'
 
 /** How often a chat is read while the stream is not on time. */
 const THREAD_POLL_MS = 5_000
@@ -215,6 +217,17 @@ export function useThreadDocuments(thread: number) {
       streamFed,
     ),
   )
+}
+
+/** The chats that hold these words, his or the agent's; the last answer stays while the next one runs. */
+export function useThreadSearch(words: string) {
+  const q = useRested(words)
+  return useQuery({
+    queryKey: ['thread-search', q],
+    queryFn: ({ signal }) => fetchThreadSearch(q, signal),
+    enabled: q.length >= SEARCH_MIN,
+    placeholderData: keepPreviousData,
+  })
 }
 
 /** For the list of ended chats: the same read, further back. A `thread` change reads it too. */

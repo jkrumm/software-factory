@@ -126,6 +126,7 @@ import {
   PlanSlateAnswer,
   LeadVerbAnswer,
   ThreadsView,
+  ThreadFindView,
   type ThreadAbout,
   type ShortOrderBody,
   ShortOrderView,
@@ -550,6 +551,9 @@ export const fetchChat = (thread: number, signal?: AbortSignal) => getJson(`/v1/
 /** `ended`: also the chats that ended in the last so many days; without it only those with something new. */
 export const fetchThreads = (signal?: AbortSignal, ended?: number) =>
   getJson(ended === undefined ? '/v1/threads' : `/v1/threads?ended=${ended}`, ThreadsView, signal, pollHeaders())
+/** The chats whose title, messages or notes hold all these words. */
+export const fetchThreadSearch = (q: string, signal?: AbortSignal) =>
+  getJson(`/v1/threads/search?${new URLSearchParams({ q })}`, ThreadFindView, signal)
 /** Everything that holds these words: chats, changes, products, plans, documents and agents at work. */
 export const fetchFind = (q: string, signal?: AbortSignal) =>
   getJson(`/v1/find?${new URLSearchParams({ q })}`, FindView, signal)

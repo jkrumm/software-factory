@@ -11,7 +11,7 @@ His chats under their products: in the rail of every page, on `/chats`, and late
 - Marks: an exception only. A broken product is marked once, at its name, with the word "broken".
 - A title holds one line. The sentence takes two at most. Both cuts are meant.
 
-In the rail: "Just talk" first (also chats over no product), products alphabetical, at most 15 chats in the whole rail and the rest a number that opens, "All chats" last. A quiet chat has no row there. On `/chats` only the chats the read marks `shown` stand, in its order, under their product, the open rest behind the product as a number that opens them in place; "Several products" last. A row holds its place while a mouse is over the list. A rail row carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...".
+In the rail: "Just talk" first (also chats over no product), products alphabetical, at most 15 chats in the whole rail and the rest a number that opens, "All chats" last. A quiet chat has no row there. A rail row carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...".
 
 The ring is dotted where the chat has no plan; its arc is blue where the row's dot is.
 
@@ -22,7 +22,20 @@ The ring is dotted where the chat has no plan; its arc is blue where the row's d
 | Ended and unread | muted title, blue dot |
 | Pinned | a pin |
 
-Arrows move between rows on `/chats`; Esc closes the open quiet rows and then leaves the list.
+## All chats (`/chats`)
+
+- Question: where does every chat stand.
+- Answer at rest: the head sentence says who asks and who works; one line under it counts the rest.
+- Rows: every chat of the last year, in the groups Asks you (a held message too), At work, Waits, Quiet (one that came back too), Ended; the newest first, "Just talk" ahead in its group. Six ended ones stand, the rest is a number that opens.
+- A row (`components/talk/chats-list.tsx`, basalt-ui's `RowList`): a dot, the title, the line of the rail, the product, the model, the time. Under it one plan as its cells and "n of m shipped": of those with a step to build the newest at work, else the newest; then what the finished ones built and how many more are open.
+- Tool row: All, Open, Ended; "Find a word" (title, line, product, and every message and note through `GET /v1/threads/search`); Product. All three are the address.
+- An ended chat's row has no cells and no model, as the drawing has none: it says what came out.
+- The words budget of `clear.md` (half of the page before) is not held here: the page lists every chat, where the old one listed the few in the rail and the ended ones.
+- `?new=true` and `?for=<product>` are the start: the box, and the three chats that go on.
+- A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; "Just talk" has none. Arrows move between rows.
+- Phone: the other places as a grid on top, "New chat" at the head; a row drops product and model, so its line is not cut for them.
+
+The cells stand under the row's line and not in a column of their own: `RowList`'s chart column is 72 px wide.
 
 ## Shot rounds
 

@@ -88,9 +88,12 @@ frame: they are the Figures page's and the Subscriptions page's.
   under "The screens".
 - **Chats in the rail** (`components/rail.tsx`): what a row shows, which rows stand and how they move is the page plan,
   `docs/design/chat-rail.md`.
+- **All chats** (`/chats`): every chat by where it stands, with tabs All, Open and Ended, a search through every message and a
+  product filter; a row has the rail's line, its plan's cells, product, model and time. New chat leads to `/chats?new=true`, the
+  box. Page plan: `docs/design/chat-rail.md` "All chats".
 - **Section bar** (below 840 px): five places and no More: Overview, Yours (its count), the middle act, Chats, Find. The middle
   is New chat with the field focused; on an iPhone whose Iris records for a chat (`basalt:talk:iris`, `lib/iris.ts`) it is the
-  microphone, which hands over with `iris://record?to=factory&chat=<n>`. Chats is `/chats`, the same rows, 44 px high at
+  microphone, which hands over with `iris://record?to=factory&chat=<n>`. Chats is `/chats`, rows 44 px high at
   least. Find opens the palette over the page; its address `/find` does the same from cold. Work, Results, Limits, Documents,
   Products and All chats are a grid at the top of Chats; an empty Find lists the places first, without Products until
   `/products` exists. Their views are the tabs.
@@ -463,7 +466,7 @@ will go on. Pushed down to the box, its lines would move up with every line that
 "Worked for 4 min, 3 helpers". The grey lines name no file or command; those are on the agent's page.
 
 **The writing box** is one part: one line at rest with "+", For, the model with its effort and Send. New chat asks "What
-should happen?" and stands above all chats by product. It also stands at the foot of Overview, a product, a plan, a change
+should happen?" at `/chats?new=true`, above the three chats that go on. It also stands at the foot of Overview, a product, a plan, a change
 no agent works on, Documents and a document, where it begins a chat about what is shown (`docs/design/talk.md`).
 
 **Just talk** is one standing chat with a cup: no product, state, count, plan or notes; "Make this its own chat" under an answer.
