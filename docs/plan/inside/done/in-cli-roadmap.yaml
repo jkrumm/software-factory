@@ -1,6 +1,8 @@
 title: "The roadmap answers a page, not half a megabyte"
 repo: software-factory
 prio: 6
+issue: 13116
+outcome: done
 facts:
   why: |-
     `factory read plan-roadmap --format json` is 523 KB; 338 KB of it are the single steps of every plan. An agent that asks where the plans stand needs the plans, not each step. The pages do need the steps: a plan's card and its bar draw them.
