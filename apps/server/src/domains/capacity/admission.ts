@@ -111,6 +111,10 @@ export interface LeadAimGate {
   wokenLandings?: number
   /** queued landings that count as running until their claim, not in `running`; absent: none */
   waiting?: number
+  /** leads of `running` whose tests run elsewhere now, their step host free: a candidate that has none counts up to `AWAY_EXTRA_LEADS` of them out; absent: none */
+  away?: number
+  /** of `away`, the leads counted out for this candidate; absent: none */
+  aside?: number
   /** how far past `target` this candidate may start (`AWAY_EXTRA_LEADS`); absent: not at all */
   extra?: number
   /** when each lead that started or was woken lately did, one per Issue; absent: the pace is not judged */
@@ -213,10 +217,13 @@ function judge(input: AdmissionInputs): { refusals: Refusal[]; pick: ReturnType<
   // both by its own rule above); with neither signal read they wait like any other.
   const passes = input.candidate.urgent || input.runsNoTests === true
   const stored = passes && signalRead ? null : (input.leadAim ?? null)
-  // Above the aim only for a lead whose tests run elsewhere, and never past a woken lead that waits: the leads above the aim
+  // Above the aim only for a lead whose tests run elsewhere; a lead that tests here does not count those above the aim, or
+  // every place freed there would go to the next of them. Never past a woken lead that waits: the leads above the aim
   // would keep its place for as long as more of them are started.
-  const extra = input.beside && !stored?.woken ? AWAY_EXTRA_LEADS : 0
-  const aim = stored && extra > 0 ? { ...stored, extra } : stored
+  const free = stored && !stored.woken
+  const extra = free && input.beside ? AWAY_EXTRA_LEADS : 0
+  const aside = free && !input.beside ? Math.min(AWAY_EXTRA_LEADS, stored.away ?? 0) : 0
+  const aim = stored && { ...stored, extra, aside }
   const aimed = aim ? aimRefusal(aim, signalRead) : null
   const paced = aim && !aimed ? paceRefusal(aim, input.now) : null
   if (aimed) no('aim', aimed)
@@ -281,12 +288,13 @@ export function aimRefusal(aim: LeadAimGate, signalRead: boolean): string | null
     return `the lead aim: neither the test line nor the load is read, so no lead beyond the ${aim.running} running`
   const woken = aim.woken ?? 0
   const waiting = aim.waiting ?? 0
-  if (aim.running + woken + waiting < aim.target + (aim.extra ?? 0)) return null
+  const aside = aim.aside ?? 0
+  if (aim.running - aside + woken + waiting < aim.target + (aim.extra ?? 0)) return null
   const ahead = woken > 0 ? `${woken} woken lead(s) wait for a place ahead, ` : ''
   const landed = waiting > 0 ? `${waiting} queued landing(s) count until their claim, ` : ''
   return (
     `the lead aim${aim.extra ? ` (and ${aim.extra} more for a repo whose tests run elsewhere)` : ''}: the host takes ${aim.target} leads by its test line, load and memory (one more after two minutes with all clear, none while the test slots are still short, and after memory trouble none up to the count it began at until 30 quiet minutes, 10 after a blip or a single swapout jump), ` +
-    `${ahead}${landed}${aim.running} run`
+    `${ahead}${landed}${aim.running} run${aside > 0 ? `, ${aside} of them not counted as their tests run elsewhere` : ''}`
   )
 }
 

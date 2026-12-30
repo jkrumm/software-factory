@@ -726,6 +726,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
   const loaded = loadedAccounts(snap)
   const repoOf = new Map(snap.issues.map((i) => [i.id, i.repo]))
   const laneByIssue = new Map(snap.issues.map((i) => [i.id, i.lane]))
+  const projectOf = new Map(snap.issues.map((i) => [i.id, i.project]))
   const projectByName = new Map(snap.projects.map((p) => [p.name, p]))
   // A queued handed-over landing is owed its place too: its builder's claim goes back while the handover is written, and a
   // new lead must not take it before the light session starts.
@@ -753,6 +754,14 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
   /** The step host the project's tests run on, when its work runs away and one is free now. */
   const besideOf = (project: StoredProject): string | null =>
     host.away && runsAway(host.away.shares.get(project.repo)) ? freeHost(host.away.hosts, project.name, snap.now) : null
+
+  /** The leads the aim counts whose tests run elsewhere now, by the rule of `besideOf`; a resting one is out of the count already. */
+  const awayLeads = (): number =>
+    claims.filter((claim) => {
+      if (snap.resting.has(claim.issue)) return false
+      const project = projectByName.get(projectOf.get(claim.issue) ?? '')
+      return project !== undefined && besideOf(project) !== null
+    }).length
 
   /** The host a candidate let in above the lead aim runs its tests on; null: it was let in within the aim. */
   const startedBeside = (issue: OpenIssue, project: StoredProject): string | null => {
@@ -829,6 +838,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
               ...host.leadAim,
               running: countsForAim(claims, snap.resting),
               waiting: waitingLandings.size,
+              away: awayLeads(),
               woken,
               wokenLandings,
               started: leadStarts(claims, snap.assignments, landings),
