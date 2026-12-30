@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { SQL } from 'bun'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { readState, statePathOf } from '../scenarios/fakes/hc-state.ts'
@@ -341,8 +342,7 @@ test.describe('an HTML artifact', () => {
     // where a navigation still under way would destroy it.
     const contents = page.getByRole('navigation', { name: 'Contents' })
     await expect(contents.getByRole('button', { name: 'Launch report' })).toBeVisible()
-    const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-    if (!frame) throw new Error('no frame')
+    const frame = await frameOf(page)
     const claim = 'The probe ships on Friday and nobody pays for it.'
     expect(await frame.evaluate(SELECT(claim))).toBe(true)
     const inFrame = await frame.evaluate<{ top: number; bottom: number }>(RECT)
