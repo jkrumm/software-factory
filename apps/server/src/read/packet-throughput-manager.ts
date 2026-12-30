@@ -7,6 +7,7 @@ import { boundedRead } from './bounded.ts'
 import { readCi } from './ci-window.ts'
 import { readLimitHours } from './limit-hours.ts'
 import { readLimitNow } from './limit-now.ts'
+import { ciCostOf, LEAD_PREFIX, readMovableWork } from './movable-work.ts'
 import type { PacketSection } from './packet.ts'
 import {
   namedIssues,
@@ -44,13 +45,12 @@ const HOUR_MS = 3_600_000
 const DAY_MS = 24 * HOUR_MS
 /** Entries of a ranked list. */
 const TOP = 5
+const TOP_MOVABLE = 3
 const MAX_TESTS = 10
 const MAX_CI_REPOS = 8
 const MAX_CHANGES = 10
 /** A newest sample older than this says nothing about now. */
 const SAMPLE_STALE_MS = 15 * 60_000
-/** A step of a lead is stored under its slot run's name: the lead's prefix is not part of it. */
-const LEAD_PREFIX = '^factory-[0-9]+-[0-9]+ '
 
 const ago = (now: Date, ms: number): Date => new Date(now.getTime() - ms)
 const n0 = (value: number): string => String(Math.round(value))
@@ -419,6 +419,7 @@ async function miniSection(sql: SQL, input: Input): Promise<string[]> {
   const hour = ago(now, HOUR_MS)
   const two = ago(now, 2 * HOUR_MS)
   const parts = await Promise.all([
+    source('movable work', () => movableLines(sql, input)),
     source('host figures', async () => {
       const found = await rows(
         sql,
@@ -487,6 +488,21 @@ async function miniSection(sql: SQL, input: Input): Promise<string[]> {
     }),
   ])
   return parts.flat()
+}
+
+/** The work another machine could have taken, work repos as one sum, and how busy each step host was meanwhile. */
+async function movableLines(sql: SQL, input: Input): Promise<string[]> {
+  const { repos } = input
+  const { hours, steps, hosts } = await readMovableWork(sql, input.now)
+  const open = steps.filter((s) => repos.open(s.repo) && !hidden(input, s.step))
+  const withheld = hours - open.reduce((sum, s) => sum + s.cpuHours, 0)
+  const named = open.slice(0, TOP_MOVABLE).map((s) => `${s.repo} ${s.step} ${n1(s.cpuHours)}`)
+  const busy = hosts.map((h) =>
+    h.busyPct === null ? `${h.host} none` : `${h.host} ${n0(h.busyPct)}% (${n0(h.servingMinutes / 60)} h)`,
+  )
+  return [
+    `- movable off the mini, 24 h: ${n1(hours)} CPU h (work repos ${n1(Math.max(0, withheld))}); largest: ${named.join('; ') || 'none'}; busy share while serving: ${busy.join(', ') || 'no step host served'}`,
+  ]
 }
 
 // 6. red tests
@@ -565,7 +581,11 @@ async function ciSection(
   ])
   const shown = ci.repos.filter((repo) => repos.open(repo.repo) && (repo.windows[0]?.runs ?? 0) > 0)
   if (shown.length === 0) return ['- no run stored in 24 h']
+  const costs = ciCostOf(shown)
+    .filter((c) => c.perShip !== null)
+    .map((c) => `${c.repo} ${n0(c.perShip as number)} (${maybe(c.median, n0)}) on ${c.ships}`)
   return [
+    `- runner min per shipped change, 24 h (median of the 7 days before) on ships: ${costs.slice(0, MAX_CI_REPOS).join('; ') || 'nothing shipped'}`,
     "- per repo, 24 h (day before): runs, job minutes, a job's wait for a runner (median run, worst, s); the usual slowest job of green pull requests (7 days before)",
     ...shown.slice(0, MAX_CI_REPOS).map(({ repo, windows }) => {
       const [current, before] = windows

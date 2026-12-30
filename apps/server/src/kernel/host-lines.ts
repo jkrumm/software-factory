@@ -28,6 +28,8 @@ export interface StepHostSample {
   /** its 1-minute load and core count at this answer; absent when it did not answer */
   load?: number | undefined
   cores?: number | undefined
+  /** the share of its cores busy at this answer; absent when it did not answer or does not say */
+  busyPct?: number | undefined
   reasons: readonly string[]
 }
 

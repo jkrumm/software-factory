@@ -134,8 +134,9 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     async recordStepHosts(at, hosts) {
       for (const h of hosts) {
         await tx`
-          INSERT INTO factory.step_host_samples (host, at, answered, offering, offered, load, cores)
-          VALUES (${h.host}, ${at}, ${h.answered}, ${h.offering}, ${h.offered ?? null}, ${h.load ?? null}, ${h.cores ?? null})
+          INSERT INTO factory.step_host_samples (host, at, answered, offering, offered, load, cores, busy_pct)
+          VALUES (${h.host}, ${at}, ${h.answered}, ${h.offering}, ${h.offered ?? null}, ${h.load ?? null}, ${h.cores ?? null},
+            ${h.busyPct ?? null})
           ON CONFLICT (host, at) DO NOTHING`
         await tx`
           INSERT INTO factory.step_host_state AS s (host, idle_since, reasons, answered, at)

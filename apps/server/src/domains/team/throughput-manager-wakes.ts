@@ -25,6 +25,18 @@ const JUDGED_STALE_MS = 5 * HOUR_MS
 /** One test red on this many branches within the window the facts cover (24 hours). */
 export const RED_BRANCHES = 5
 const TEST_APART_MS = 72 * HOUR_MS
+/** Processor hours of work another machine could have taken, in 24 hours, that wake while a step host stood idle. */
+const OFFLOAD_HOURS = 6
+/** A step host under this busy share on average, over the minutes it served, stood idle. */
+const IDLE_BUSY_PCT = 50
+/** A host that served less than this says nothing about its day. */
+const IDLE_SERVING_MINUTES = 60
+const OFFLOAD_APART_MS = 24 * HOUR_MS
+/** Runner minutes per shipped change over this many times the median of the week before wake. */
+const CI_GROWTH = 1.3
+/** A repo with fewer shipped changes in the day says nothing. */
+const CI_SHIPS = 5
+const CI_APART_MS = 72 * HOUR_MS
 const LOOK_FROM_HOUR = 8
 const LOOK_TO_HOUR = 10
 
@@ -39,6 +51,12 @@ export interface ThroughputFacts {
   cures: readonly CureLimit[]
   /** tests failed or flaky on `RED_BRANCHES` branches or more within 24 hours */
   redTests: readonly { repo: string; suite: string; name: string; branches: number }[]
+  /** processor hours of the last 24 that stayed on the mini for a removable cause */
+  movableHours: number
+  /** each step host that served in them: its mean busy share and for how long it served */
+  hosts: readonly { busyPct: number | null; servingMinutes: number }[]
+  /** runner minutes per shipped change of each repo whose name may be said, against the median of the week before */
+  ciCost: readonly { repo: string; ships: number; perShip: number | null; median: number | null }[]
 }
 
 export const isLookTime = (now: Date): boolean => now.getHours() >= LOOK_FROM_HOUR && now.getHours() < LOOK_TO_HOUR
@@ -94,6 +112,33 @@ function testWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Da
   })
 }
 
+function offloadWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
+  const idle = facts.hosts.some(
+    (h) => h.busyPct !== null && h.busyPct < IDLE_BUSY_PCT && h.servingMinutes >= IDLE_SERVING_MINUTES,
+  )
+  if (facts.movableHours < OFFLOAD_HOURS || !idle || !apart(events, 'offload', OFFLOAD_APART_MS, now)) return []
+  return [
+    {
+      wake: key('offload', now.getTime()),
+      reason: `${Math.round(facts.movableHours)} processor hours another machine could have taken stayed on the mini in 24 hours while a step host stood under ${IDLE_BUSY_PCT}% busy`,
+    },
+  ]
+}
+
+function ciCostWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
+  return facts.ciCost.flatMap(({ repo, ships, perShip, median }) => {
+    const subject = `ci-cost:${digest(repo)}`
+    if (ships < CI_SHIPS || perShip === null || median === null || perShip <= median * CI_GROWTH) return []
+    if (!apart(events, subject, CI_APART_MS, now)) return []
+    return [
+      {
+        wake: `${subject}:${now.getTime()}`,
+        reason: `runner minutes per shipped change in one repo are over ${CI_GROWTH} times the median of the week before`,
+      },
+    ]
+  })
+}
+
 /** What wakes at once, read on every pass. */
 export function throughputEventWakes(events: readonly TeamEvent[], now: Date): WakeCandidate[] {
   return failedShiftWakes(events, THROUGHPUT_MANAGER, now)
@@ -106,7 +151,13 @@ export function throughputSweepWakes(input: {
   now: Date
 }): WakeCandidate[] {
   const { events, facts, now } = input
-  return [...stepWakes(events, facts, now), ...limitWakes(facts, now), ...testWakes(events, facts, now)]
+  return [
+    ...stepWakes(events, facts, now),
+    ...limitWakes(facts, now),
+    ...testWakes(events, facts, now),
+    ...offloadWakes(events, facts, now),
+    ...ciCostWakes(events, facts, now),
+  ]
 }
 
 /** The daily look: none unless a change is due a judgement or a limit was named in the last 24 hours. */

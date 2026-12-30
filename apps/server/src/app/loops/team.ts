@@ -25,8 +25,9 @@ import {
   throughputSweepWakes,
 } from '../../domains/team/throughput-manager-wakes.ts'
 import type { WakeCandidate } from '../../domains/team/wakes.ts'
+import { readCiCostFacts, readStepAndTestFacts } from '../../read/team-wake-facts.ts'
 import { readCureFacts } from '../../read/limit-cure.ts'
-import { readStepAndTestFacts } from '../../read/team-wake-facts.ts'
+import { readMovableWork } from '../../read/movable-work.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { MemberName } from '../../kernel/events.ts'
@@ -171,7 +172,11 @@ export async function returnWakePass(deps: TeamLoopDeps): Promise<Result<number,
 
 /** What the Throughput Manager's sweep looks at, from stored rows. */
 export async function readThroughputFacts(sql: SQL, now: Date): Promise<ThroughputFacts> {
+  const movable = await readMovableWork(sql, now)
   return {
+    movableHours: movable.hours,
+    hosts: movable.hosts,
+    ciCost: await readCiCostFacts(sql, now),
     ...(await readStepAndTestFacts(sql, now, { lowAim: LOW_AIM, redBranches: RED_BRANCHES })),
     hours: (await readCureFacts(sql, LIMIT_HOURS_RUNNING)).hours,
     cures: await openCures(sql, now),

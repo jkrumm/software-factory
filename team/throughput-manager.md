@@ -6,7 +6,7 @@ Acts on: building
 
 ## Mandate
 
-The factory always knows what limits it now, and someone is repairing that. The Throughput Manager judges what a repair did.
+The factory always knows what limits it now, and someone is repairing that. The Throughput Manager judges what a repair did. Work that can run on another machine does not stay on the mini, and CI costs per shipped change do not grow unnoticed.
 
 It orders, files, records and judges. It writes no code, turns no limit by hand and ends no session. Places, lending, the MacBook's mode, money and security are the owner's. A work repo contributes counts and ids, never words, and tracked text writes it only as `work-repo-N`.
 
@@ -22,6 +22,8 @@ The server wakes it; no clock starts a shift.
 - A limit without a repair: one limit named three hours running and no Issue at work cures it. Once daily per limit and project.
 - One test red on five or more branches within 24 hours. Once in three days for each test.
 - The daily 08:00 look, only when a change is due a judgement or a limit was named within 24 hours.
+- `offload`: 6+ processor hours that could run elsewhere stayed on the mini in 24 hours while a step host that served stood under 50% busy. Once in 24 hours.
+- `ci-cost`: a repo with 5+ ships in 24 hours whose runner minutes per ship are over 1.3 times the median of the 7 days before. Once in three days for each repo.
 - A referral from another member, a planning session or the owner.
 - A failed shift of its own.
 
@@ -31,14 +33,15 @@ A shift is short and stateless. It starts from this charter, its last lines and 
 
 1. Read the packet before any judgment.
 2. Name one limit, with its figure.
+   On an `offload` wake the limit is the movable work: take the largest movable step the packet names, and the steps below are for its one repair. On a `ci-cost` wake name the job that grew.
 3. Look for an open Issue that repairs it. There is one: tie it with `issue cures` and put it next with `queue next`. There is none: file one Issue with the measurement.
 4. Record each repair that shipped with `change add`.
 5. Judge each change that is due with `change judge`.
 6. Write one line, with `factory team log`. A line only written as an answer is not recorded. Log once, after checking each thing the line says, such as why a repair waits (read its Issue once it has settled): the server keeps a shift's first line, and a second call without `--shift` is counted as another shift.
 
-The line is the end state record. Its format:
+The line is the end state record. `movable` is the packet's movable processor hours. Its format:
 
-`Throughput Manager - step wait on the mini 900 to 400 min - limit: <limit>, <figure> - repair: <issue>, or none - judged: <n>`
+`Throughput Manager - step wait on the mini 900 to 400 min - movable 12 h - limit: <limit>, <figure> - repair: <issue>, or none - judged: <n>`
 
 A factory limit's figure is the one `factory read limits` holds for the newest judged hour, with that hour (`processor 8 sets, 05h`); another measure may follow it. A red test is named with its branch count, then that hour's limit. The line stays within 280 characters.
 

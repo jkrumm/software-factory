@@ -18,7 +18,16 @@ const judged = (now: Date, kind = 'memory', project: string | null = null) =>
 function world() {
   const store = memoryTeamStore()
   const clock = fixedClock(local(7, 12))
-  const facts: ThroughputFacts = { waitMinutes: 0, lowAimMinutes: 0, hours: [], cures: [], redTests: [] }
+  const facts: ThroughputFacts = {
+    waitMinutes: 0,
+    lowAimMinutes: 0,
+    hours: [],
+    cures: [],
+    redTests: [],
+    movableHours: 0,
+    hosts: [],
+    ciCost: [],
+  }
   const look = { changeDue: false, limitNamed: false }
   const unread = async (): Promise<never> => {
     throw new Error('a Queue Manager read for the Throughput Manager alone')
@@ -257,6 +266,69 @@ describe('at once', () => {
       kind: 'shift_logged',
       payload: { shift: '1', endState: 'failed', line: 'hung', issues: [] },
     })
+    expect(await w.pass()).toBe(0)
+  })
+})
+
+describe('work another machine could take', () => {
+  /** the night of 30 December: the mini full of movable work, the VPS and the MacBook under 20% busy */
+  const night = (w: ReturnType<typeof world>) => {
+    w.facts.movableHours = 12
+    w.facts.hosts = [
+      { busyPct: 15, servingMinutes: 600 },
+      { busyPct: 18, servingMinutes: 500 },
+    ]
+  }
+
+  test('the night of 30 December wakes once, and not twice in 24 hours', async () => {
+    const w = world()
+    night(w)
+    expect(await w.pass()).toBe(1)
+    w.later(24 * HOUR - MINUTE)
+    expect(await w.pass()).toBe(0)
+    w.later(MINUTE)
+    expect(await w.pass()).toBe(1)
+  })
+
+  test('under 6 hours, busy hosts and a host that did not serve wake nothing', async () => {
+    const w = world()
+    night(w)
+    w.facts.movableHours = 5.9
+    expect(await w.pass()).toBe(0)
+    w.facts.movableHours = 12
+    // a MacBook that is away serves no minute
+    w.facts.hosts = [
+      { busyPct: 70, servingMinutes: 600 },
+      { busyPct: null, servingMinutes: 0 },
+      { busyPct: 2, servingMinutes: 30 },
+    ]
+    expect(await w.pass()).toBe(0)
+  })
+})
+
+describe('CI minutes per shipped change', () => {
+  const cost = { repo: 'a', ships: 5, perShip: 180, median: 99 }
+
+  test('grown over 1.3 times wakes once in three days for each repo', async () => {
+    const w = world()
+    w.facts.ciCost = [cost]
+    expect(await w.pass()).toBe(1)
+    w.later(72 * HOUR - MINUTE)
+    expect(await w.pass()).toBe(0)
+    w.facts.ciCost = [cost, { ...cost, repo: 'b' }]
+    expect(await w.pass()).toBe(1)
+    w.later(MINUTE)
+    expect(await w.pass()).toBe(1)
+  })
+
+  test('a small repo, a day without ships, no baseline and a small growth wake nothing', async () => {
+    const w = world()
+    w.facts.ciCost = [
+      { ...cost, ships: 4 },
+      { ...cost, repo: 'b', ships: 0, perShip: null },
+      { ...cost, repo: 'c', median: null },
+      { ...cost, repo: 'd', perShip: 128 },
+    ]
     expect(await w.pass()).toBe(0)
   })
 })
