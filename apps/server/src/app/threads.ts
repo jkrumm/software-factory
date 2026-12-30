@@ -558,6 +558,25 @@ async function answersRefusal(
     : { kind: 'move', detail: `question ${answers} is closed already` }
 }
 
+/** The chats `number` went on through, itself first; the last is where its messages go now. */
+async function goesOn(store: ThreadStore, number: number): Promise<number[]> {
+  if ((await store.thread(number)) === null) return [number]
+  const { joinedInto } = await store.ending(number)
+  return joinedInto === null ? [number] : [number, ...(await goesOn(store, joinedInto))]
+}
+
+/**
+ * The chats `number` went on through, every link locked as it stands: a join or an undo of any of them needs its lock,
+ * so the chain is read again under the locks and taken again if it moved.
+ */
+async function landing(store: ThreadStore, number: number): Promise<number[]> {
+  for (;;) {
+    const chain = await goesOn(store, number)
+    for (const one of [...chain].toSorted((a, b) => a - b)) await store.lock(one)
+    if ((await goesOn(store, number)).join() === chain.join()) return chain
+  }
+}
+
 const DAY_MS = 86_400_000
 
 /** The id the standing chat is made under, once for good. */
@@ -888,6 +907,11 @@ export function threads(deps: ThreadsDeps) {
       const on = (chat: Pick<Thread, 'product' | 'products'>) =>
         (chat.product === null || isListed(chat.product)) && chat.products.every((slug) => offWhy(slug) === null)
       let chat = await chatOfDocument(store, document)
+      // a chat joined into another is answered by the chat it went on in
+      if (chat && chat.endedAt !== null) {
+        const landed = (await landing(store, chat.thread)).at(-1) ?? chat.thread
+        if (landed !== chat.thread) chat = await store.thread(landed)
+      }
       if (chat && !on(chat)) return false
       // his comment opens the chat of the document again, as any message of his does
       if (chat && chat.endedAt !== null && message.his && isListed(home.product)) {
@@ -1309,9 +1333,10 @@ export function threads(deps: ThreadsDeps) {
             (await store.madeBy(id))?.thread ??
             null
         }
-        const chat = number === null ? null : await store.thread(number)
+        // a message to a joined chat goes on in the chat it went on in, under the locks that keep it there
+        const landed = number === null ? null : ((await landing(store, number)).at(-1) ?? number)
+        const chat = landed === null ? null : await store.thread(landed)
         if (!chat || offOf(chat)) return err({ kind: 'no_thread', thread: number ?? 0 })
-        await store.lock(chat.thread)
         const added = await store.add({
           id,
           thread: chat.thread,
@@ -2006,21 +2031,27 @@ export function threads(deps: ThreadsDeps) {
     ) => {
       const missing = await filesRefusal([...(input.files ?? []), ...(input.points ? [input.points.sha] : [])])
       if (missing) return err(missing)
-      const sent = await inThread<ThreadMessage>(number, async (store) => {
+      const sent = await inThread<ThreadMessage>(number, async (store, _thread, _stores, _rights, offOf) => {
         const probe = input.author === 'probe'
         if (probe && !(await isProbe(store, number))) return err({ kind: 'no_thread', thread: number })
         const refusal =
           (probe ? null : idRefusal(input.id)) ?? textRefusal(input.text) ?? aboutRefusal(input.about ?? [])
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
-        await store.lock(number)
+        // a message to a joined chat goes on in the chat it went on in
+        const chain = await landing(store, number)
+        const landed = chain.at(-1) ?? number
+        const chat = await store.thread(landed)
+        if (chat === null || offOf(chat)) return err({ kind: 'no_thread', thread: landed })
         // the same id again is the stored message, also once its question has closed
         if (input.answers !== undefined && (await store.byId(input.id)) === null) {
+          if (landed !== number)
+            return err({ kind: 'move', detail: `chat ${number} went on in chat ${landed}: thread undo puts it back` })
           const refused = await answersRefusal(store, number, { ...input, answers: input.answers })
           if (refused !== null) return err(refused)
         }
         const added = await store.add({
           id: input.id,
-          thread: number,
+          thread: chat.thread,
           plan: input.plan ?? null,
           author: input.author,
           kind: 'message',
@@ -2033,11 +2064,9 @@ export function threads(deps: ThreadsDeps) {
           at: clock.now(),
         })
         // a message opens an ended chat again; the same one sent again does not
-        if (added) {
-          await store.reopen(number, clock.now())
-        }
+        if (added) await store.reopen(chat.thread, clock.now())
         const message = added ?? (await store.byId(input.id))
-        return message?.thread === number ? ok(message) : err({ kind: 'taken', id: input.id })
+        return message && chain.includes(message.thread) ? ok(message) : err({ kind: 'taken', id: input.id })
       })
       return kicked(sent)
     },

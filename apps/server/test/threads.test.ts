@@ -2213,6 +2213,32 @@ describe('finding a chat by its words', () => {
     expect(await find('plan with me')).toEqual([])
   })
 
+  test('a message to a joined chat goes on in the chat it went on in; the join stays', async () => {
+    const from = await begun({ id: 'g-1', text: 'the first' })
+    const into = await begun({ id: 'g-2', text: 'other' })
+    expect((await call('owner', `/${from.thread}/join`, { into: into.thread })).status).toBe(200)
+    const sent = await stored(from.thread, { id: 'g-3', text: 'a late word' })
+    expect(sent.thread).toBe(into.thread)
+    // the same id again stores nothing and answers the stored message
+    expect(await stored(from.thread, { id: 'g-3', text: 'a late word' })).toEqual(sent)
+    expect(await db.sql`SELECT count(*)::int AS n FROM factory.thread_messages WHERE id = 'g-3'`).toEqual([{ n: 1 }])
+    const said = ThreadOwnerSaidView.parse(
+      await (
+        await call('console', '/say', { to: { thread: from.thread }, text: 'said late', id: 'g-4', about: 'A step' })
+      ).json(),
+    )
+    expect(said.thread).toBe(into.thread)
+    // a tapped answer to the old chat is refused and stores nothing
+    const tapped = await send(from.thread, { id: 'g-5', text: 'yes', answers: from.messages[0]?.n ?? 0 })
+    expect(tapped.status).toBeGreaterThanOrEqual(400)
+    expect(await error(tapped)).toContain(`went on in chat ${into.thread}`)
+    expect(await db.sql`SELECT count(*)::int AS n FROM factory.thread_messages WHERE id = 'g-5'`).toEqual([{ n: 0 }])
+    // the join stays: the old chat is still ended and still names where it went on
+    expect(
+      await db.sql`SELECT ended_at IS NOT NULL AS ended, joined_into FROM factory.threads WHERE thread = ${from.thread}`,
+    ).toEqual([{ ended: true, joined_into: into.thread }])
+  })
+
   test('the answer to a closing ask, which no page draws, is no hit', async () => {
     const chat = await begun({ id: 'e-1', text: 'hello' })
     await db.sql`
