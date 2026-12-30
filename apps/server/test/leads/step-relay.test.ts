@@ -153,6 +153,7 @@ beforeAll(async () => {
     lead: { issue: issueId(7), attempt: 1, repo: 'proj' },
     app,
     hooks,
+    fetchBranch: async () => ok(undefined),
   })
   expect((await port.open(checkout())).ok).toBe(true)
 })
