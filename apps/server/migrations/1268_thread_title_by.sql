@@ -1,5 +1,5 @@
 -- Who gave a chat its own title; null: none, the factory's words, or unknown. Expand only (rollback: DROP the column).
-ALTER TABLE factory.threads ADD COLUMN title_by text CHECK (title_by IN ('agent', 'owner'));
+ALTER TABLE factory.threads ADD COLUMN title_by text;
 
 -- The titles of the open chats on 30 December, each verified in the request traces: a lead opened the `carry-*` chats
 -- with their titles, and their own agents named the numbered ones. Any other title may be the factory's words (a
