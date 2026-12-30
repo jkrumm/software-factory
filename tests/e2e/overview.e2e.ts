@@ -239,7 +239,8 @@ test('the head, what is his and the belt stand on the first screen of a small de
     route.fulfill({
       json: {
         ...queue,
-        entries: Array.from({ length: 64 }, (_, i) => ({
+        // QUEUED_MARKS_MOST of lib/at-work.ts, whose own '@/' imports the e2e typecheck cannot follow
+        entries: Array.from({ length: 56 }, (_, i) => ({
           ...queue.entries?.[i % (queue.entries?.length ?? 1)],
           issue: `issue_${9000 + i}`,
         })),
@@ -256,6 +257,8 @@ test('the head, what is his and the belt stand on the first screen of a small de
     page.getByTestId('overview-belt'),
   ])
     await expect(at).toBeInViewport({ ratio: 1 })
+  // every queued change still has its square: a lower cap would leave a number and pass the lines below for nothing
+  await expect(page.locator('[data-station="queued"] [data-square]')).toHaveCount(56)
   // and not under the writing box that stays at the foot
   const [belt, foot] = [
     await page.getByTestId('overview-belt').boundingBox(),
@@ -468,10 +471,11 @@ test('two faults stand in red on the Overview row of every page', async ({ page 
   await expect(overviewRow(page).locator('.text-bad')).toBeVisible()
 })
 
-test('a limit that is his own rule puts a dot on Limits', async ({ page }) => {
+test('a limit that is his own rule puts no dot on Limits, and nothing reads as broken', async ({ page }) => {
   await serveNow(page, { limit: { ...limitFixture(), kind: 'places', words: 'your rule: 2 places for argo' } })
   await page.goto('/work')
-  await expect(limitsRow(page).locator('[data-slot="shell-rail-row-badge"]')).toBeVisible()
+  await expect(limitsRow(page)).toBeVisible()
+  await expect(limitsRow(page).locator('[data-slot="shell-rail-row-badge"]')).toHaveCount(0)
   await expect(overviewRow(page)).not.toContainText('broken')
 })
 

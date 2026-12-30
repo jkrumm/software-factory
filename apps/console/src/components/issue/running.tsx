@@ -92,8 +92,8 @@ export function RunningMain({
   const said = moreSaid(issue)
   return (
     <>
-      <div className="grid items-start gap-8 @wide:grid-cols-3">
-        <div className="flex min-w-0 flex-col gap-6 @wide:col-span-2">
+      <div className="flex flex-col gap-8 @wide:flex-row @wide:items-start">
+        <div className="flex min-w-0 flex-col gap-6 @wide:flex-1">
           {said ? <p className="max-w-prose text-sm wrap-anywhere">{said}</p> : null}
           <Asked issue={issue} />
           {issue.shown?.picture ? <ShipPictures large pictures={[{ issue: issue.ref, title: issue.title }]} /> : null}

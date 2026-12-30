@@ -143,8 +143,8 @@ export function IssueView({ id, tab, agent }: { id: string; tab: TabKey | undefi
       </PageHead>
       <div className="@container flex flex-col gap-8">
         {unreadLine}
-        <div className="grid items-start gap-8 @wide:grid-cols-3">
-          <div className="min-w-0 @wide:col-span-2">
+        <div className="flex flex-col gap-8 @wide:flex-row @wide:items-start">
+          <div className="min-w-0 @wide:flex-1">
             <ChangeMain issue={issue} entry={entry} now={now} tab={tab} agent={agent} />
           </div>
           <ChangeSide issue={issue} entry={entry} now={now} />

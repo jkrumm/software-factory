@@ -9,7 +9,7 @@ import {
 /** The page of all chats (`/chats`): where each stands, in which group, and what its head says. */
 
 const CHAT_GROUPS = ['asks', 'works', 'waits', 'quiet', 'ended'] as const
-export type ChatGroupKey = (typeof CHAT_GROUPS)[number]
+type ChatGroupKey = (typeof CHAT_GROUPS)[number]
 
 const GROUP_WORDS: Record<ChatGroupKey, string> = {
   asks: 'Asks you',
@@ -42,6 +42,8 @@ export function productOfChat(
 
 export interface ChatsWanted {
   tab: ChatsTab
+  /** a phone's groups are the rail's: "Just talk", then the products, the ended ones last */
+  places?: boolean
   /** a product by the name its rows carry; empty: all */
   product: string
   words: string
@@ -50,7 +52,7 @@ export interface ChatsWanted {
 }
 
 export interface ChatGroup {
-  key: ChatGroupKey
+  key: string
   label: string
   chats: readonly ThreadListItemView[]
 }
@@ -60,7 +62,7 @@ const sinceOf = (chat: ThreadListItemView): number => Date.parse(chat.endedAt ??
 /** The groups that hold a wanted chat, in their order; inside one the newest first, the standing chat ahead. */
 export function chatGroups(
   { threads, on }: Pick<ThreadsView, 'threads' | 'on'>,
-  { tab, product, words, found }: ChatsWanted,
+  { tab, places = false, product, words, found }: ChatsWanted,
 ): ChatGroup[] {
   const wanted = words.trim().toLowerCase()
   const shown = threads.filter((chat) => {
@@ -72,13 +74,31 @@ export function chatGroups(
       wanted === '' || found.has(chat.thread) || `${chat.title} ${chat.sentence} ${name}`.toLowerCase().includes(wanted)
     )
   })
+  const newest = (chats: readonly ThreadListItemView[]) =>
+    chats.toSorted((a, b) => Number(b.standing) - Number(a.standing) || sinceOf(b) - sinceOf(a))
+  if (places) return placeGroups(shown, on).map((group) => ({ ...group, chats: newest(group.chats) }))
   const byGroup = Map.groupBy(shown, groupOfChat)
   return CHAT_GROUPS.flatMap((key) => {
     const chats = byGroup.get(key)
-    if (!chats) return []
-    const sorted = chats.toSorted((a, b) => Number(b.standing) - Number(a.standing) || sinceOf(b) - sinceOf(a))
-    return [{ key, label: GROUP_WORDS[key], chats: sorted }]
+    return chats ? [{ key, label: GROUP_WORDS[key], chats: newest(chats) }] : []
   })
+}
+
+function placeGroups(chats: readonly ThreadListItemView[], on: ThreadsView['on']): ChatGroup[] {
+  const ended = chats.filter((chat) => chat.state === 'ended' && !chat.standing)
+  const open = chats.filter((chat) => !ended.includes(chat))
+  const talk = (chat: ThreadListItemView) => chat.standing || (chat.product === null && chat.newProduct === null)
+  const byProduct = Map.groupBy(
+    open.filter((chat) => !talk(chat)),
+    (chat) => productOfChat(chat, on),
+  )
+  return [
+    { key: 'talk', label: 'Just talk', chats: open.filter(talk) },
+    ...[...byProduct]
+      .toSorted(([a], [b]) => a.localeCompare(b, 'en'))
+      .map(([name, held]) => ({ key: `product:${name}`, label: name, chats: held })),
+    { key: 'ended', label: GROUP_WORDS.ended, chats: ended },
+  ].filter((group) => group.chats.length > 0)
 }
 
 /** The products the filter offers: those a chat stands under. */

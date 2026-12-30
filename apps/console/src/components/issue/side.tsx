@@ -140,7 +140,10 @@ export function ChangeSide({
   const decided = ship?.decided ?? []
   const why = issue.why ?? (filedFacts(issue).why.join(' ') || null)
   return (
-    <aside aria-label="About this change" className="flex min-w-0 flex-col gap-8">
+    <aside
+      aria-label="About this change"
+      className="flex min-w-0 flex-col gap-8 @wide:w-2/5 @wide:max-w-120 @wide:shrink-0"
+    >
       {said.length > 0 ? (
         <Section divided title="What you said">
           <ul className="flex flex-col gap-3 text-sm">

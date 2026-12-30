@@ -1,7 +1,9 @@
 title: "The sidebar shows thirteen chats with whole titles"
 name: "The sidebar"
 repo: "software-factory"
-after: ["dn-ui-rail","dn-ui-fix","dn-names","dn-talk-server","dn-ended","dn-opened"]
+after: [ "dn-ui-rail", "dn-ui-fix", "dn-names", "dn-talk-server", "dn-ended", "dn-opened" ]
+issue: 13465
+outcome: done
 facts:
   why: |-
     The owner: "The sidebar could be way more improved", "unnecessary spacing lost", "see more then 3 words". A chat also leaves the rail once he has read it.

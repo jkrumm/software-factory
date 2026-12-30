@@ -299,7 +299,7 @@ test('the menu of a chat, a product and a change has each line once, takes the f
   // the row's "..." is the same menu
   await open(page, `/chats/${thread}`)
   await railRow(page, thread).hover()
-  await railRow(page, thread).locator('xpath=..').getByRole('button').click()
+  await railRow(page, thread).locator('xpath=ancestor::*[@data-rail-list-item]').getByRole('button').click()
   await whole(page)
   await expect(item(page, 'End')).toBeVisible()
   await page.keyboard.press('Escape')

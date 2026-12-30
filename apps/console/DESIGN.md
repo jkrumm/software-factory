@@ -72,17 +72,17 @@ filters that belong to their page. **Parts:** `AppShell`, `PageBar` with `filter
 drawn (the owner, 28 December 2026: he could not see how live the data is). The status is the three accounts, the three
 machines and the dot (`docs/design/status.md`); choosing which signs show is not offered.
 
-- **Rail** (from 840 px, 240 wide; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
+- **Rail** (from 840 px, 280 wide; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
   "Factory" (on the open rail), then New chat (`n`) and Find (`Mod+K`), then the six places
   (`docs/design/clear.md` "The frame"): Overview (the agents at work with their lamp, or "2 broken" in red while something
-  nobody can use now is broken), Yours (its count and the minutes), Work, Results, Limits (a grey dot while what holds it back or the accounts could not be read, amber only when an act of
-  the owner helps) and Documents ("N new": documents he never opened; a dot while they could not be read). Under them **Products** (`components/rail.tsx`, what it lists in `lib/rail-list.ts`):
-  "Just talk" first, then each product with an agent at work, an open chat or a pin, alphabetical, with the red lamp
-  (broken) or else the blue one (new for him) and the green count of its agents; under it its chats that are new, at work
-  or pinned, at most 15 in the whole rail and the rest a number that opens; "All chats" last; "All N" leads to every
-  product. A row holds its place while a mouse is over the list. A list nobody could read is named "Products, not read". The
-  icon rail draws every place as an icon and the products behind one icon that opens them over the page. A place is lit on
-  each of its views and on the pages under them.
+  nobody can use now is broken), Yours (its count and the minutes), Work, Results, Limits and Documents ("N new": documents he
+  never opened; a dot while they could not be read). Under them the chats (`components/rail.tsx`, what they list in
+  `lib/rail-list.ts`, the rules in `docs/design/chat-rail.md`): "Just talk" with a plus, at most five chats and "n earlier";
+  then **Products**, each with an agent at work in the last six hours, an open chat or a pin, its listed chats under it;
+  "All chats" and "Ended agents" last; "All N" leads to every product. A row holds its place while a mouse is over the
+  list and leaves only when he changes the page. A list nobody could read is named "Chats, not read" and "Products, not
+  read". The icon rail draws every place as an icon and each block behind an icon with its count that opens it. A place is
+  lit on each of its views and on the pages under them.
 - **Places and views** (`lib/views.ts`). Work, Results, Limits and Documents have views; each view is an address and a tab of the
   tool row, and the first stands at the place's own address. The rail, the tabs, the keys and Find read this one list; the table is
   under "The screens".

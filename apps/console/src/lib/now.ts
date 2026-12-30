@@ -494,35 +494,15 @@ export function cardSignal(
   return { tone: 'calm', words: name || 'no limit named' }
 }
 
-/**
- * What the desktop rail says for each of its rows, from the reads of the frame: every read that fails or ages is said on the
- * row it feeds, so a missing answer never looks calm. Flat values, so the frame redraws only when one changes.
- */
-export function railSignal(
-  held: Reading<Held>,
+/** Whether the rail cannot say what is broken and who works: a read of it failed or aged, and missing never looks calm. */
+export function railBlind(
   faults: Reading<Faults>,
   atWork: Reading<unknown>,
-  pool: Reading<PoolWords>,
-  /** the last refresh of the head's reads and of the accounts failed, though an older answer may still read as live */
-  missed: { head: boolean; accounts: boolean },
-): { blind: boolean; act: string | null; limitsUnread: string | null } {
+  /** the last refresh of the head's reads failed, though an older answer may still read as live */
+  missed: boolean,
+): boolean {
   const unread = (reading: Reading<unknown>) => reading.state === 'failed' || reading.state === 'old'
-  const act = actWords(held, pool)
-  const lost = missed.head || missed.accounts || unread(held) || unread(pool)
-  return {
-    // the Overview's row and the products under it: what is broken and who works
-    blind: missed.head || unread(faults) || unread(atWork),
-    // the Limits row: an act of his outranks a read that is missing
-    act,
-    limitsUnread:
-      act !== null
-        ? null
-        : lost
-          ? 'the last reading is missing'
-          : open(held)?.unknown
-            ? 'what holds it back is not known'
-            : null,
-  }
+  return missed || unread(faults) || unread(atWork)
 }
 
 // -- the meters ---------------------------------------------------------------------------------------------------------------

@@ -1,24 +1,31 @@
-import { PackageIcon } from '@phosphor-icons/react'
-import { linkOptions, useLocation } from '@tanstack/react-router'
+import { CoffeeIcon, PackageIcon } from '@phosphor-icons/react'
+import { NOW_WORDS, type ProductHead, type ThreadListItemView } from '@software-factory/contract'
 import { useQuery } from '@tanstack/react-query'
+import { linkOptions, useLocation, useRouter } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
+import { cn } from 'basalt-ui/core/cn'
 import { navTarget } from 'basalt-ui/router'
 import type { RailBlock } from 'basalt-ui/shell'
-import { useEffect, useMemo, useState } from 'react'
-import { chatTime } from '@/lib/chat-rail'
+import { type ComponentProps, useEffect, useMemo, useState } from 'react'
+import { railTime } from '@/lib/chat-rail'
+import { rowPlan } from '@/lib/chats-page'
+import { endedToday } from '@/lib/ended'
 import { useKept } from '@/lib/held'
 import { chatOfPath } from '@/lib/iris'
 import { ALL_PRODUCTS } from '@/lib/path'
-import { railList, type RailList } from '@/lib/rail-list'
-import { endedToday } from '@/lib/ended'
+import { planCount } from '@/lib/plan-roadmap'
+import { type RailList, type RailListed, railList } from '@/lib/rail-list'
 import { useEnded } from '@/queries/ended'
 import { atWorkQuery, useDownProducts } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
 import { useThreads } from '@/queries/threads'
-import type { ThreadListItemView } from '@software-factory/contract'
 
 const MINUTE_MS = 60_000
 const RAIL_LIST = '[data-slot="shell-rail-list"]'
+const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
+const NONE: RailListed = { chats: new Set(), products: new Set() }
+/** Names of agents a product's facts list before it says how many more. */
+const FACT_AGENTS = 2
 
 /** The list as it was while a mouse is over it (a finger is not: it lifts), so no row moves under the pointer. */
 function useHeldInRail<T>(value: T): T {
@@ -39,8 +46,46 @@ function useHeldInRail<T>(value: T): T {
   return useKept(value, under)
 }
 
-/** The rail's "Products" block and the dialog its rows open. */
-export function useProductRail(path: string, blind: boolean): RailBlock {
+const sameSet = <T,>(a: ReadonlySet<T>, b: ReadonlySet<T>): boolean =>
+  a.size === b.size && [...a].every((x) => b.has(x))
+
+/** An icon that says how many rows it opens to: what the folded rail shows for a list. */
+function countIcon(Icon: typeof PackageIcon, count: number) {
+  return ({ className }: ComponentProps<typeof PackageIcon>) => (
+    <span className={cn('relative inline-flex', className)}>
+      <Icon className="size-full" aria-hidden />
+      {count > 0 ? (
+        <span className="absolute -end-2 -bottom-2 text-micro font-medium tabular-nums">{count}</span>
+      ) : null}
+    </span>
+  )
+}
+
+/** A chat's sign: what it does or waits for, else that it holds something new for him. */
+const stateOf = (chat: ThreadListItemView) => {
+  if (chat.state === 'asks' || chat.state === 'stuck') return chat.state
+  if (chat.state === 'works') return 'work'
+  if (chat.state === 'waits') return 'waits'
+  if (chat.new) return 'new'
+  return chat.state === 'ended' ? 'ended' : 'quiet'
+}
+
+const chatFacts = (chat: ThreadListItemView) => {
+  const plan = rowPlan(chat.plans)?.shown
+  return {
+    title: chat.standing ? 'Just talk' : chat.title,
+    line: chat.sentence,
+    pairs: [
+      ...(plan ? [{ label: 'Plan', value: `${plan.name}, ${planCount(plan)}` }] : []),
+      { label: 'Model', value: (chat.seat.now ?? chat.seat.next).name },
+      ...(chat.pinned ? [{ label: 'Pinned', value: 'yes' }] : []),
+    ],
+  }
+}
+
+/** The rail's blocks "Chats" (Just talk) and "Products" (`docs/design/chat-rail.md`). */
+export function useProductRail(path: string, blind: boolean): readonly RailBlock[] {
+  const router = useRouter()
   const chats = useThreads()
   const threads = chats.data
   const read = useProductHeads()
@@ -56,11 +101,14 @@ export function useProductRail(path: string, blind: boolean): RailBlock {
   const standing = threads?.threads.find((chat) => chat.standing)?.thread ?? null
   const current = chatOfPath(path, standing)
   const here = useLocation({ select: (location) => location.pathname })
-  const now = new Date(useNow(MINUTE_MS))
+  const now = useNow(MINUTE_MS)
   // the same rows as the head of the Ended page, so both say one count; unread is no count of none
   const ended = useEnded()
   const endedRows = ended.data?.rows
-  const endedEnd = endedRows ? `${endedToday(endedRows, now.getTime())} today` : ended.isError ? 'Not read' : null
+  const endedEnd = endedRows ? `${endedToday(endedRows, now)} today` : ended.isError ? 'Not read' : null
+  // what was listed stays until he changes the page
+  const [kept, setKept] = useState({ path: here, listed: NONE })
+  const since = kept.path === here ? kept.listed : NONE
   const list = useMemo(() => {
     const down = new Set(downNames === '' ? [] : downNames.split('\n'))
     // an agent names its product by name or by key
@@ -70,72 +118,138 @@ export function useProductRail(path: string, blind: boolean): RailBlock {
       threads: threads?.threads ?? [],
       on: threads?.on ?? [],
       products:
-        products?.map(({ key, name, pinned, broken }) => ({
+        products?.map(({ key, name, pinned, broken, lastAgentEndedAt }) => ({
           key,
           name,
           pinned,
+          lastAgentEndedAt,
           // the head knows every product a fault hits, the stream's read the newest faults by one name each
           broken: broken || down.has(name) || down.has(key),
           atWork: workOn(key, name),
         })) ?? [],
       current,
+      now,
+      kept: since,
     })
-  }, [threads, products, work, downNames, current])
+  }, [threads, products, work, downNames, current, now, since])
+  if (
+    kept.path !== here ||
+    !sameSet(kept.listed.chats, list.listed.chats) ||
+    !sameSet(kept.listed.products, list.listed.products)
+  )
+    setKept({ path: here, listed: list.listed })
   const held: RailList = useHeldInRail(list)
   // the order is held, the words are the newest
   const live = new Map((threads?.threads ?? []).map((chat) => [chat.thread, chat]))
+  const heads = new Map((products ?? []).map((head) => [head.key, head]))
 
+  const chatHref = (id: string) => navTarget(linkOptions({ to: '/chats/$id', params: { id } }))
   const row = (old: ThreadListItemView) => {
     const chat = live.get(old.thread) ?? old
-    const id = chat.standing ? 'talk' : String(chat.thread)
-    const asks = chat.state === 'asks'
     return {
-      id,
-      title: chat.standing ? 'Just talk' : chat.title,
-      say: chat.sentence,
-      end: asks ? 'Asks you' : chatTime(chat, now),
-      asks,
+      id: String(chat.thread),
+      title: chat.title,
+      state: stateOf(chat),
+      facts: chatFacts(chat),
+      end: railTime(chat, now),
+      asks: chat.state === 'asks',
       fresh: chat.new,
-      href: navTarget(linkOptions({ to: '/chats/$id', params: { id } })),
+      href: chatHref(String(chat.thread)),
       current: chat.thread === current,
+    } as const
+  }
+  const newChat = (search: { new: true } | { for: string }) => () => {
+    void router.navigate({ to: '/chats', search })
+  }
+  const factsOf = (head: ProductHead) => {
+    const names = (work?.agents ?? [])
+      .filter((agent) => agent.product === head.name || agent.product === head.key)
+      .map((agent) => agent.short)
+    const rest = names.length - FACT_AGENTS
+    const agents = [...names.slice(0, FACT_AGENTS), ...(rest > 0 ? [`${rest} more`] : [])].join(', ')
+    return {
+      title: head.name,
+      line: head.sentence,
+      pairs: [
+        { label: capital(NOW_WORDS.atWork.word), value: head.counts.atWork ?? 'not read' },
+        { label: capital(NOW_WORDS.queued.word), value: head.counts.queued ?? 'not read' },
+        { label: 'Shipped, 24 h', value: head.counts.shipped ?? 'not read' },
+        ...(agents === '' ? [] : [{ label: 'Agents', value: agents }]),
+      ],
     }
   }
-  const more = (id: string, count: number, key: string | null) =>
-    count === 0
-      ? []
-      : [
-          {
-            id: `${id}-more`,
-            title: `${count} more`,
+
+  const talking = held.standing ? (live.get(held.standing.thread) ?? held.standing) : null
+  const talkBlock: RailBlock = {
+    kind: 'list',
+    id: 'chats',
+    label: unread ? 'Chats, not read' : 'Chats',
+    icon: countIcon(CoffeeIcon, held.talk.length),
+    groups: [
+      {
+        id: 'talk',
+        head: {
+          name: 'Just talk',
+          href: chatHref('talk'),
+          current: current !== null && current === talking?.thread,
+          ...(talking && (talking.new || talking.state === 'asks' || talking.state === 'stuck')
+            ? { sign: 'new' as const }
+            : {}),
+          work: talking?.state === 'works' ? 1 : 0,
+          add: { label: 'New chat', onPress: newChat({ new: true }) },
+          ...(talking ? { facts: chatFacts(talking) } : {}),
+        },
+        rows: [
+          ...held.talk.map(row),
+          ...(held.earlier > 0
+            ? [{ id: 'earlier', title: `${held.earlier} earlier`, href: navTarget(linkOptions({ to: '/chats' })) }]
+            : []),
+        ],
+      },
+    ],
+  }
+
+  const productBlock: RailBlock = {
+    kind: 'list',
+    id: 'products',
+    label: unread ? 'Products, not read' : 'Products',
+    icon: countIcon(
+      PackageIcon,
+      held.products.reduce((sum, product) => sum + product.chats.length, 0),
+    ),
+    more: { label: products ? `All ${products.length}` : 'All', href: ALL_PRODUCTS },
+    groups: [
+      ...held.products.map(({ id, head, chats }) => {
+        const key = head.key
+        const full = key === null ? undefined : heads.get(key)
+        return {
+          id,
+          head: {
+            name: head.name,
             href:
               key === null
                 ? navTarget(linkOptions({ to: '/chats' }))
                 : navTarget(linkOptions({ to: '/products/$name', params: { name: key } })),
+            current: key !== null && here === `/products/${key}`,
+            ...(head.sign ? { sign: head.sign } : {}),
+            add: {
+              label: `New chat for ${head.name}`,
+              onPress: newChat(key === null ? { new: true } : { for: key }),
+            },
+            ...(key === null
+              ? {}
+              : {
+                  count: {
+                    value: head.work,
+                    label: NOW_WORDS.atWork.word,
+                    onPress: () => void router.navigate({ to: '/products/$name/work', params: { name: key } }),
+                  },
+                }),
+            ...(full ? { facts: factsOf(full) } : {}),
           },
-        ]
-
-  const block: RailBlock = {
-    kind: 'list',
-    id: 'products',
-    label: unread ? 'Products, not read' : 'Products',
-    icon: PackageIcon,
-    more: { label: products ? `All ${products.length}` : 'All', href: ALL_PRODUCTS },
-    groups: [
-      { id: 'talk', rows: [...held.talk.map(row), ...more('talk', held.talkMore, null)] },
-      ...held.products.map(({ id, head, chats, more: cut }) => ({
-        id,
-        head: {
-          name: head.name,
-          href:
-            head.key === null
-              ? navTarget(linkOptions({ to: '/chats' }))
-              : navTarget(linkOptions({ to: '/products/$name', params: { name: head.key } })),
-          current: head.key !== null && here === `/products/${head.key}`,
-          ...(head.sign ? { sign: head.sign } : {}),
-          work: head.work,
-        },
-        rows: [...chats.map(row), ...more(id, cut, head.key)],
-      })),
+          rows: chats.map(row),
+        }
+      }),
       {
         id: 'all',
         rows: [
@@ -156,5 +270,5 @@ export function useProductRail(path: string, blind: boolean): RailBlock {
       },
     ],
   }
-  return block
+  return [talkBlock, productBlock]
 }

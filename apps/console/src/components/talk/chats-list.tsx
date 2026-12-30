@@ -48,7 +48,7 @@ function Cells({ held }: { held: NonNullable<ReturnType<typeof rowPlan>> }): Rea
   )
 }
 
-/** `narrow`: a phone's row has its line, its time and its "..." alone, so a question is not cut for the rest. */
+/** `narrow`: a phone's row is one line, its title, its time and its "...": no plan squares, as the rail draws none. */
 function rowOf(chat: ThreadListItemView, on: ThreadsView['on'], now: Date, narrow: boolean): RowListItem {
   const ended = chat.state === 'ended'
   const sign = signOf(chat)
@@ -58,14 +58,13 @@ function rowOf(chat: ThreadListItemView, on: ThreadsView['on'], now: Date, narro
   return {
     key: String(chat.thread),
     label: chat.title,
-    // the same line as in the rail
-    detail: chat.sentence,
+    ...(narrow ? {} : { detail: chat.sentence }),
     ...(sign ? { sign } : {}),
     ...(product === '' || narrow ? {} : { place: product }),
     ...(ended || narrow ? {} : { seat: (chat.seat.now ?? chat.seat.next).name }),
     value: chatTime(chat, now),
     href: navTarget(linkOptions({ to: '/chats/$id', params: { id: chat.standing ? 'talk' : String(chat.thread) } })),
-    ...(plan ? { below: <Cells held={plan} /> } : {}),
+    ...(plan && !narrow ? { below: <Cells held={plan} /> } : {}),
     data: { 'data-chat': String(chat.thread), ...(dot ? { 'data-dot': dot } : {}) },
   }
 }

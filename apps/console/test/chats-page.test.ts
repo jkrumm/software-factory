@@ -58,6 +58,20 @@ describe('all chats', () => {
     ])
   })
 
+  test("a phone takes the rail's groups: Just talk, the products, the ended ones last", () => {
+    const more = [...threads, chat(8, { product: null, products: [] })]
+    expect(
+      chatGroups({ threads: more, on }, { ...all, places: true }).map(({ label, chats }) => [
+        label,
+        chats.map((one) => one.thread),
+      ]),
+    ).toEqual([
+      ['Just talk', [1, 8]],
+      ['Argo', [6, 5, 4, 3, 2]],
+      ['Ended', [7]],
+    ])
+  })
+
   test('narrows by tab, product, words of the row and chats the server found', () => {
     expect(ids({ tab: 'ended' })).toEqual([['Ended', [7]]])
     expect(ids({ tab: 'open' }).map(([label]) => label)).not.toContain('Ended')

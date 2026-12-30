@@ -2,11 +2,15 @@ import type { ThreadListItemView, ThreadsView } from '@software-factory/contract
 import { newProductKey } from '@software-factory/contract'
 
 /**
- * The products of the rail (`docs/design/clear.md`, "The frame"): "Just talk" first, then, alphabetical, each product with
- * an agent at work, an open chat or a pin, under it its chats that are new, at work or pinned, fifteen in the whole rail.
- * The rest of a product is a number that opens it. Words and order only: the shell turns a row into its link and acts.
+ * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five chats over no product, then,
+ * alphabetical, each product with an agent at work in the last six hours, an open chat or a pin, under it its listed
+ * chats. A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or
+ * opened it within a day. What was listed stays until he changes the page. Order and choice only: the shell turns a row
+ * into its link, its words and its acts.
  */
-export const RAIL_CHATS = 15
+export const TALK_CHATS = 5
+const CHAT_RECENT_MS = 24 * 3_600_000
+const PRODUCT_RECENT_MS = 6 * 3_600_000
 
 export interface RailInput {
   threads: ThreadsView['threads']
@@ -19,31 +23,54 @@ export interface RailInput {
     broken: boolean
     /** agents at work; null: not read */
     atWork: number | null
+    lastAgentEndedAt: string | null
   }[]
   /** the chat on screen: it keeps its row */
   current: number | null
+  now: number
+  /** what was listed since he came to this page: it stays */
+  kept: RailListed
+}
+
+export interface RailListed {
+  chats: ReadonlySet<number>
+  products: ReadonlySet<string>
 }
 
 export interface RailProduct {
   id: string
   head: { name: string; key: string | null; sign: 'broken' | 'new' | undefined; work: number }
   chats: readonly ThreadListItemView[]
-  /** open chats of the product that the cap cut off */
-  more: number
 }
 
 export interface RailList {
-  /** the standing chat, then the chats over no product that are new, at work or pinned */
+  /** the chat of "Just talk" itself, which its head is */
+  standing: ThreadListItemView | null
+  /** the chats over no product that are listed */
   talk: readonly ThreadListItemView[]
+  /** the chats over no product that have no row */
+  earlier: number
   products: readonly RailProduct[]
-  /** the chats of no product that the cap cut off */
-  talkMore: number
+  /** what this list holds, to keep it until he changes the page */
+  listed: RailListed
 }
 
-const wanted = (chat: ThreadListItemView): boolean =>
-  chat.new || chat.pinned || chat.state === 'works' || chat.state === 'asks' || chat.state === 'stuck'
+const recent = (at: string | null, now: number, within: number): boolean => at !== null && now - Date.parse(at) < within
 
-export function railList({ threads, on, products, current }: RailInput): RailList {
+const wants = (chat: ThreadListItemView): boolean => chat.state === 'asks' || chat.state === 'stuck' || chat.new
+
+const live = (chat: ThreadListItemView): boolean => chat.state === 'works' || chat.state === 'waits'
+
+export function railList({ threads, on, products, current, now, kept }: RailInput): RailList {
+  const listed = (chat: ThreadListItemView): boolean =>
+    wants(chat) ||
+    live(chat) ||
+    chat.pinned ||
+    chat.thread === current ||
+    kept.chats.has(chat.thread) ||
+    recent(chat.hisAt, now, CHAT_RECENT_MS) ||
+    recent(chat.openedAt, now, CHAT_RECENT_MS)
+
   const names = new Map<string, string>()
   for (const one of products) names.set(one.key, one.name)
   for (const one of on) if (!names.has(one.product)) names.set(one.product, one.name)
@@ -67,65 +94,69 @@ export function railList({ threads, on, products, current }: RailInput): RailLis
     return found
   }
 
-  const talk: ThreadListItemView[] = []
+  const loose: ThreadListItemView[] = []
+  let standing: ThreadListItemView | null = null
   for (const chat of threads) {
-    if (chat.standing) continue
-    // an ended chat stands only while it holds something new for him, or he pinned it
-    if (chat.state === 'ended' && !chat.pinned && !chat.new && chat.thread !== current) continue
+    if (chat.standing) {
+      standing = chat
+      continue
+    }
+    const open = chat.state !== 'ended'
+    if (!open && !listed(chat)) continue
     if (chat.product === null && chat.newProduct === null) {
-      if (wanted(chat) || chat.thread === current) talk.push(chat)
+      loose.push(chat)
       continue
     }
     const found =
       chat.product === null
         ? group(`new:${newProductKey(chat.newProduct ?? '')}`, chat.newProduct ?? '', null)
         : group(chat.product, names.get(chat.product) ?? chat.product, chat.product)
-    found.open ||= true
-    if (wanted(chat) || chat.thread === current) found.chats.push(chat)
+    found.open ||= open
+    if (listed(chat)) found.chats.push(chat)
   }
   for (const one of products) {
     const work = one.atWork ?? 0
-    // an agent at work or a pin lists a product, and a broken one is told apart where it is listed anyway
-    if (work === 0 && !one.pinned && !groups.has(one.key)) continue
+    const stays =
+      work > 0 || one.pinned || recent(one.lastAgentEndedAt, now, PRODUCT_RECENT_MS) || kept.products.has(one.key)
+    if (!stays && !groups.has(one.key)) continue
     const found = group(one.key, one.name, one.key)
     found.work = work
-    found.open ||= one.pinned
+    found.open ||= stays
     found.broken = one.broken
   }
 
-  let room = RAIL_CHATS
-  const cap = (chats: readonly ThreadListItemView[]) => {
-    const taken = chats.filter((chat) => {
-      // the chat on screen is listed whether or not the others left room
-      if (chat.thread === current) return true
-      if (room === 0) return false
-      room -= 1
-      return true
-    })
-    return { taken, cut: chats.length - taken.length }
-  }
-  const standing = threads.filter((chat) => chat.standing)
-  const loose = cap(talk)
+  // five chats of no product: what is on screen or was listed stays, then what wants him, then the newest of his
+  const stayed = (chat: ThreadListItemView) => chat.thread === current || kept.chats.has(chat.thread)
+  const touched = (chat: ThreadListItemView) =>
+    Math.max(...[chat.since, chat.hisAt, chat.openedAt].map((at) => (at === null ? 0 : Date.parse(at))))
+  const rank = (chat: ThreadListItemView) => (stayed(chat) ? 0 : wants(chat) ? 1 : live(chat) ? 2 : 3)
+  const ranked = loose.filter(listed).toSorted((a, b) => rank(a) - rank(b) || touched(b) - touched(a))
+  const taken = new Set(ranked.filter((chat, i) => i < TALK_CHATS || stayed(chat)).map((chat) => chat.thread))
+  const talk = loose.filter((chat) => taken.has(chat.thread))
+
+  const shown = [...groups.values()]
+    .filter((one) => one.work > 0 || one.open || one.chats.length > 0)
+    .toSorted((a, b) => a.name.localeCompare(b.name))
   return {
-    talk: [...standing, ...loose.taken],
-    talkMore: loose.cut,
-    products: [...groups.values()]
-      .filter((one) => one.work > 0 || one.open || one.chats.length > 0)
-      .toSorted((a, b) => a.name.localeCompare(b.name))
-      .map((one) => {
-        const { taken, cut } = cap(one.chats)
-        const fresh = one.chats.some((chat) => chat.new || chat.state === 'asks' || chat.state === 'stuck')
-        return {
-          id: one.id,
-          head: {
-            name: one.name,
-            key: one.key,
-            sign: one.broken ? ('broken' as const) : fresh ? ('new' as const) : undefined,
-            work: one.work,
-          },
-          chats: taken,
-          more: cut,
-        }
-      }),
+    standing,
+    talk,
+    earlier: loose.length - talk.length,
+    products: shown.map((one) => {
+      const fresh = one.chats.some(wants)
+      return {
+        id: one.id,
+        head: {
+          name: one.name,
+          key: one.key,
+          sign: one.broken ? ('broken' as const) : fresh ? ('new' as const) : undefined,
+          work: one.work,
+        },
+        chats: one.chats,
+      }
+    }),
+    listed: {
+      chats: new Set([...talk, ...shown.flatMap((one) => one.chats)].map((chat) => chat.thread)),
+      products: new Set(shown.map((one) => one.id)),
+    },
   }
 }

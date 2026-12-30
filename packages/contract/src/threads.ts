@@ -552,7 +552,7 @@ export const ThreadListItemView = z
     openedAt: Iso.nullable(),
     /** his newest message */
     hisAt: Iso.nullable(),
-    /** whether it stands in the rail */
+    /** the server's pick of at most fifteen, for the start page and the CLI; the Console's rail lists by its own rule */
     shown: z.boolean(),
     /** which model answers, now and next */
     seat: ThreadSeatView,

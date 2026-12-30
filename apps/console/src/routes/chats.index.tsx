@@ -87,7 +87,7 @@ function AllChats() {
   const phone = useSizeClass() === 'compact'
   const searching = words.trim() !== ''
   const found = new Set(words.trim().length >= SEARCH_MIN ? (search.data?.results.map((hit) => hit.thread) ?? []) : [])
-  const groups = view ? chatGroups(view, { tab, product, words, found }) : []
+  const groups = view ? chatGroups(view, { tab, places: phone, product, words, found }) : []
   const said = view ? chatsHead(view.threads) : null
   const narrowed = searching || product !== ''
   return (

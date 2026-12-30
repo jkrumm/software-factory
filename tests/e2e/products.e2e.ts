@@ -162,14 +162,23 @@ test('a quiet product says so, with no empty box', async ({ page, apiUrl }) => {
 })
 
 test('his pin keeps a product in the rail, and Unpin takes it out', async ({ page, apiUrl }) => {
-  // one with nothing at work and no open chat: only the pin brings it into the rail
+  // one with nothing at work, no agent in the last six hours and no open chat: only the pin brings it into the rail
   const heads = await api<{
-    products: { key: string; name: string; counts: { atWork: number }; chats: { open: number } }[]
+    products: {
+      key: string
+      name: string
+      counts: { atWork: number }
+      chats: { open: number }
+      lastAgentEndedAt: string | null
+    }[]
   }>(apiUrl, '/v1/products')
+  const recent = (at: string | null) => at !== null && Date.now() - Date.parse(at) < 6 * 3_600_000
   // the menu reads a product from the live list, so it has to stand there
   const { products: live } = await api<{ products: { product: string }[] }>(apiUrl, '/v1/products/live')
   const known = new Set(live.map((one) => one.product))
-  const quiet = heads.products.find((one) => one.counts.atWork === 0 && one.chats.open === 0 && known.has(one.name))
+  const quiet = heads.products.find(
+    (one) => one.counts.atWork === 0 && one.chats.open === 0 && !recent(one.lastAgentEndedAt) && known.has(one.name),
+  )
   if (!quiet) throw new Error('the seed has no quiet product')
   await page.goto(`/products/${quiet.key}`)
   await settle(page)
@@ -179,7 +188,13 @@ test('his pin keeps a product in the rail, and Unpin takes it out', async ({ pag
   await expect(rail.getByRole('link', { name: quiet.name, exact: true })).toBeVisible()
   await menu(page)
   await page.getByRole('menuitem', { name: 'Unpin', exact: true }).click()
-  await expect(rail.getByRole('link', { name: quiet.name, exact: true })).toHaveCount(0)
+  // a row leaves only when he changes the page, and the first change may run ahead of the new read
+  const places = page.locator('[data-slot="shell-rail"]')
+  await expect(async () => {
+    await places.getByRole('link', { name: /^Work/ }).click()
+    await places.getByRole('link', { name: /^Yours/ }).click()
+    await expect(rail.getByRole('link', { name: quiet.name, exact: true })).toHaveCount(0, { timeout: 1000 })
+  }).toPass()
 })
 
 test('a stopped repo lets its work go on as a sentence into its chat', async ({ page }) => {

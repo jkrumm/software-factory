@@ -41,15 +41,12 @@ function SurfaceMark({ onFound }: { onFound: (surface: Element | null) => void }
 
 /** What the card says without its figures, handed up only when it changes: the card's clock must not redraw the app. */
 function CardWatch({ onChange }: { onChange: (signal: FrameSignal) => void }) {
-  const { tone, words, blind, act, limitsUnread } = useFrameSignal()
-  useEffect(
-    () => onChange({ tone, words, blind, act, limitsUnread }),
-    [tone, words, blind, act, limitsUnread, onChange],
-  )
+  const { tone, words, blind } = useFrameSignal()
+  useEffect(() => onChange({ tone, words, blind }), [tone, words, blind, onChange])
   return null
 }
 
-type FrameSignal = CardSignal & { blind: boolean; act: string | null; limitsUnread: string | null }
+type FrameSignal = CardSignal & { blind: boolean }
 
 const TONE_DOT = { calm: undefined, act: 'warn', down: 'bad', unread: undefined, loading: undefined } as const
 
@@ -69,12 +66,6 @@ const overviewBadge = ({ tone, words, blind }: FrameSignal, agents: number | nul
   // what nobody could read is never shown as calm
   if (blind) return { dot: true, label: 'not read' } as const
   return agents === null || agents === 0 ? null : ({ live: agents, label: NOW_WORDS.atWork.word } as const)
-}
-
-/** The Limits row's dot: amber while an act of his helps, grey while what would say so could not be read. */
-const limitsBadge = ({ act, limitsUnread }: FrameSignal) => {
-  if (act !== null) return { dot: true, tone: 'warn', label: act } as const
-  return limitsUnread === null ? null : ({ dot: true, label: limitsUnread } as const)
 }
 
 /** The Documents row: how many he never opened; a dot while nobody could read them. */
@@ -196,8 +187,6 @@ function Frame() {
     tone: 'loading',
     words: 'reading',
     blind: false,
-    act: null,
-    limitsUnread: null,
   })
   // the shell's own line between rail and section bar: under 840 px
   const bar = useSizeClass() === 'compact'
@@ -225,7 +214,6 @@ function Frame() {
   const products = useProductRail(path, card.blind)
   const agents = useQuery(atWorkQuery).data?.agents.length ?? null
   const overview = bar ? phoneBadge(card) : overviewBadge(card, agents)
-  const limits = limitsBadge(card)
   // the phone's bar has no Documents row
   const documents = documentsBadge(useNewDocuments(!bar))
   // a room beside a chat is the chat's page: it offers no second way there
@@ -240,6 +228,7 @@ function Frame() {
         mobileBar={mobileBar}
         brand={BRAND}
         storageKey={RAIL_KEY}
+        railDefaultWidth={280}
         // 24 px of page inset from the tablet up, 16 on a phone: the place every head starts from
         roomy
         badges={{
@@ -247,11 +236,10 @@ function Frame() {
             ? { yours: { count, ...(!bar && head && head.minutes > 0 ? { text: `takes ${head.minutes} min` } : {}) } }
             : {}),
           ...(overview ? { overview } : {}),
-          ...(!bar && limits ? { limits } : {}),
           ...(!bar && documents ? { documents } : {}),
         }}
         // a phone has no rail to draw them in
-        blocks={bar ? [] : [startBlock(openPalette), products]}
+        blocks={bar ? [] : [startBlock(openPalette), ...products]}
         globalActions={headerActions(room ? openBeside : null)}
         documentTitle={({ page, brand, count: waiting }) =>
           `${waiting ? `(${waiting}) ` : ''}${pathOf(path, above, page)}${brand}`
