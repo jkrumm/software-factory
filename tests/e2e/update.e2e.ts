@@ -264,6 +264,8 @@ test('a hand inside an HTML artifact keeps the page around it on its build', asy
     await page.evaluate(`window.addEventListener('message', (e) => {
       if (e.data?.type === 'factory.input') window.__hand = true
     })`)
+    await page.evaluate(`navigator.serviceWorker.addEventListener('controllerchange', () => (window.__taken = true))`)
+    const loadedAt = await page.evaluate<number>('Date.now()')
     await site.swap(before)
     const minutes = async (count: number) => {
       for (let left = count; left > 0; left -= 1) {
@@ -271,7 +273,19 @@ test('a hand inside an HTML artifact keeps the page around it on its build', asy
         await networkQuiet(page)
       }
     }
-    await minutes(25)
+    // the worker's install takes real time: a takeover after the last tick below would never be acted on (Issue 13381).
+    // The first minute asks for it; the small steps after it cost the half hour little however slow the install is
+    await minutes(1)
+    await expect
+      .poll(
+        async () => {
+          await page.clock.fastForward(5_000)
+          return page.evaluate('window.__taken === true')
+        },
+        { timeout: patient(60_000), intervals: [1000] },
+      )
+      .toBe(true)
+    await minutes(25 - Math.ceil(((await page.evaluate<number>('Date.now()')) - loadedAt) / 60_000))
     await heading.click()
     await expect.poll(() => page.evaluate('window.__hand === true')).toBe(true)
     // past the half hour since the load, not since the hand
