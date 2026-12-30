@@ -47,6 +47,6 @@ Dropped is a crossed square with its reason; a cancelled or healed change counts
 Set-aside agents are not on it. The rail's row "Ended agents, N today" counts the same rows.
 
 **Addresses.** `/work?station=closed` and a project's old Shipped tab lead here. "N dropped" on Results links here in the
-window of 24 hours with no product chosen.
+window of 24 hours with no product chosen, when a lead worked on every dropped one; else it keeps Results' own list.
 
 **Not here yet.** Older days, filters and search. The agent block in a change's panel.
