@@ -142,7 +142,8 @@ export function installCommandOf(files: readonly string[]): string[] | undefined
 export interface GitWorktreesOptions {
   git?: string
   run?: Run
-  wtp?: string
+  /** null: git makes the tree and a `.wtp.yml` is not read */
+  wtp?: string | null
   /** where the untracked files of a removed worktree go (`<dir>/<issue>/<attempt>/worktree/`); without it, any untracked file keeps the tree */
   archiveDir?: string
 }
@@ -312,9 +313,9 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
     base: string,
     mode: 'cut' | 'local' | 'pushed' = 'cut',
   ): Promise<string> {
-    const wtp = options.wtp ?? Bun.which('wtp')
+    const wtp = options.wtp === null ? null : (options.wtp ?? Bun.which('wtp'))
     // As the base has it: a checkout that is behind must not decide how a worktree of what is pushed is set up.
-    const wantsWtp = (await gitIn(repo, 'cat-file', '-e', `${base}:.wtp.yml`)) !== undefined
+    const wantsWtp = options.wtp !== null && (await gitIn(repo, 'cat-file', '-e', `${base}:.wtp.yml`)) !== undefined
     // Plain git would skip the repo's setup hooks (dependencies, env files): a lead in such a tree is worse than none.
     if (wantsWtp && !wtp) throw new Failed(`${repo} has a .wtp.yml and wtp is not on PATH: install wtp`, 'refused')
     await excludeWorktrees(repo)

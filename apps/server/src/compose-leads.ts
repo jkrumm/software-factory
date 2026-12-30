@@ -5,6 +5,7 @@ import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { readClaudeShort } from './app/open-seat.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
+import { sshLeadCheckouts } from './adapters/remote/lead-checkout.ts'
 import { basaltUiSkill } from './adapters/basalt/ui.ts'
 import { makefileMergeGuard } from './adapters/git/merge-guard.ts'
 import { rootedRepos } from './adapters/git/repos.ts'
@@ -38,6 +39,8 @@ import { typePacer } from './app/type-pace.ts'
 import { defaultLiveDir } from '@software-factory/contract/spool'
 import type { Clock } from './kernel/clock.ts'
 import { freshFor } from './kernel/fresh-for.ts'
+import type { StepHostConfig } from './kernel/step-hosts.ts'
+import type { HostLinks } from './kernel/host-link.ts'
 import { reportLine } from './kernel/telemetry.ts'
 import { issueCosts } from './read/issue-costs.ts'
 import { readOpenGate, readTripwire } from './read/kpis-seats.ts'
@@ -136,6 +139,10 @@ export function composeLeads(input: {
   settings: LeadSettings
   /** the deployed commit: a stored worktree look holds only for it */
   version: string
+  /** the step hosts of the settings: the ones that take leads are the lead hosts */
+  stepHosts?: readonly StepHostConfig[]
+  /** the server's ssh link per lead host (`kernel/host-link.ts`); unset, no host has one */
+  hostLinks?: HostLinks
   /** the light seat's gate, one reading shared with the badge's planned seat (`lightReaders`) */
   light: Pick<LeadDeps, 'lightGate'>
   /** the open seat's readers (`openReaders`) */
@@ -210,6 +217,10 @@ export function composeLeads(input: {
     live,
     stories,
     worktrees: gitWorktrees({ archiveDir: s.archiveDir }),
+    checkouts: sshLeadCheckouts({
+      links: input.hostLinks ?? (() => null),
+      target: (name) => input.stepHosts?.find((host) => host.name === name && host.leads)?.target ?? null,
+    }),
     branches: gitBranches(input.github),
     repos: rootedRepos(s.repoRoots, s.repoAllow),
     checks: input.checks,

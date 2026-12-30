@@ -1,0 +1,153 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { sshLeadCheckouts } from '../../src/adapters/remote/lead-checkout.ts'
+import type { LeadCheckout } from '../../src/domains/leads/ports.ts'
+import type { HostLink } from '../../src/kernel/host-link.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
+
+const IDENTITY = {
+  GIT_AUTHOR_NAME: 'lead',
+  GIT_AUTHOR_EMAIL: 'lead@example.com',
+  GIT_COMMITTER_NAME: 'lead',
+  GIT_COMMITTER_EMAIL: 'lead@example.com',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+}
+
+let base: string
+/** the host's home directory: what the fake ssh and the fake link run in */
+let host: string
+let repo: string
+let requestRuns = false
+let down = false
+
+function sh(cwd: string, ...cmd: string[]): string {
+  const done = Bun.spawnSync(cmd, { cwd, env: { ...process.env, ...IDENTITY } })
+  if (done.exitCode !== 0) throw new Error(`${cmd.join(' ')} failed: ${done.stderr.toString()}`)
+  return done.stdout.toString().trim()
+}
+
+const link: HostLink = {
+  state: () => ({ up: !down, since: new Date(0) }),
+  run: async (argv) => {
+    if (down) return err(portError('gone', 'the link is down'))
+    const done = Bun.spawnSync([...argv], { cwd: host, env: { ...process.env, HOME: host } })
+    return ok({ exit: done.exitCode, stdout: done.stdout.toString(), stderr: done.stderr.toString() })
+  },
+  copy: async () => ok(undefined),
+  addForward: async () => ok(undefined),
+  dropForward: async () => ok(undefined),
+}
+
+const checkouts = () =>
+  sshLeadCheckouts({
+    links: (name) => (name === 'vps' ? link : null),
+    target: (name) => (name === 'vps' ? 'vps' : null),
+    requestRuns: async () => requestRuns,
+    ssh: join(base, 'bin', 'ssh'),
+  })
+
+const attempt = (issue: number): LeadCheckout => ({ host: 'vps', repo, issue, attempt: 1, branch: `factory/${issue}-1` })
+const hostPath = (path: string) => join(host, 'factory-leads', path)
+const clone = (issue: number) => hostPath(`work/${issue}-1`)
+
+function commit(dir: string, file: string, text: string): string {
+  writeFileSync(join(dir, file), text)
+  sh(dir, 'git', 'add', '-A')
+  sh(dir, 'git', 'commit', '-qm', file)
+  return sh(dir, 'git', 'rev-parse', 'HEAD')
+}
+
+beforeAll(() => {
+  base = realpathSync(mkdtempSync('/tmp/factory-checkout-'))
+  host = join(base, 'host')
+  repo = join(base, 'root', 'proj')
+  mkdirSync(join(base, 'bin'))
+  mkdirSync(host)
+  // ssh [-o x]... target command...: runs the command in the host's home
+  writeFileSync(
+    join(base, 'bin', 'ssh'),
+    `#!/bin/sh\nwhile [ "$1" = -o ]; do shift 2; done\nshift\ncd '${host}' && HOME='${host}' exec sh -c "$*"\n`,
+  )
+  chmodSync(join(base, 'bin', 'ssh'), 0o755)
+
+  const origin = join(base, 'origin.git')
+  sh(base, 'git', 'init', '-q', '--bare', '-b', 'main', origin)
+  sh(base, 'git', 'clone', '-q', origin, repo)
+  mkdirSync(join(repo, 'dep'))
+  writeFileSync(join(repo, 'dep', 'package.json'), JSON.stringify({ name: 'dep', version: '1.0.0' }))
+  writeFileSync(join(repo, 'package.json'), JSON.stringify({ name: 'proj', dependencies: { dep: 'file:./dep' } }))
+  writeFileSync(join(repo, '.gitignore'), 'node_modules/\n.claude/\n')
+  sh(repo, 'bun', 'install')
+  commit(repo, 'README.md', 'one\n')
+  sh(repo, 'git', 'push', '-q', 'origin', 'HEAD:main')
+  sh(repo, 'git', 'remote', 'set-head', 'origin', 'main')
+})
+afterAll(() => rmSync(base, { recursive: true, force: true }))
+
+describe('a lead host checkout', () => {
+  test('a commit pushed in the clone is the head of the branch in the mini repo and of the twin', async () => {
+    const port = checkouts()
+    const opened = await port.open(attempt(7))
+    expect(opened).toMatchObject({ ok: true, value: { base: 'origin/main' } })
+    const main = sh(repo, 'git', 'rev-parse', 'origin/main')
+    expect(sh(clone(7), 'git', 'rev-parse', 'origin/HEAD')).toBe(main)
+    expect(sh(clone(7), 'git', 'branch', '--show-current')).toBe('factory/7-1')
+    // a second open finds what the first made
+    expect((await port.open(attempt(7))).ok).toBe(true)
+    const hubRefs = sh(hostPath('hub/proj.git'), 'git', 'for-each-ref')
+
+    const first = commit(clone(7), 'work.txt', 'first\n')
+    sh(clone(7), 'git', 'push', '-q', 'origin', 'factory/7-1')
+    expect(sh(hostPath('hub/proj.git'), 'git', 'for-each-ref')).toBe(hubRefs)
+    const twin = await port.twin(attempt(7))
+    expect(twin).toEqual({ ok: true, value: { path: join(repo, '.claude', 'worktrees', 'factory-7-1') } })
+    const tree = join(repo, '.claude', 'worktrees', 'factory-7-1')
+    expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(first)
+    expect(existsSync(join(tree, 'node_modules', 'dep'))).toBe(true)
+
+    // a rebase is no fast-forward: the push and the fetch are forced
+    sh(clone(7), 'git', 'commit', '-q', '--amend', '-m', 'again')
+    const amended = sh(clone(7), 'git', 'rev-parse', 'HEAD')
+    sh(clone(7), 'git', 'push', '-q')
+    requestRuns = true
+    expect((await port.fetch(attempt(7))).ok).toBe(true)
+    expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(first)
+    requestRuns = false
+    expect(await port.fetch(attempt(7))).toEqual({ ok: true, value: { sha: amended } })
+    expect(sh(repo, 'git', 'rev-parse', 'factory/7-1')).toBe(amended)
+    expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(amended)
+  })
+
+  test('remove keeps a clone with a commit the mini lacks, and removes it after the fetch', async () => {
+    const port = checkouts()
+    expect((await port.open(attempt(8))).ok).toBe(true)
+    const local = commit(clone(8), 'work.txt', 'unpushed\n')
+
+    const kept = await port.remove(attempt(8))
+    expect(kept).toEqual({ ok: true, value: { kept: 'its clone holds 1 commits the mini has not fetched' } })
+    expect(existsSync(clone(8))).toBe(true)
+
+    sh(clone(8), 'git', 'push', '-q')
+    writeFileSync(join(clone(8), 'work.txt'), 'edited\n')
+    expect(await port.remove(attempt(8))).toEqual({
+      ok: true,
+      value: { kept: 'its clone has uncommitted changes to tracked files' },
+    })
+    sh(clone(8), 'git', 'checkout', '-q', 'work.txt')
+
+    expect(await port.remove(attempt(8))).toEqual({ ok: true, value: { removed: true } })
+    expect(existsSync(clone(8))).toBe(false)
+    expect(existsSync(hostPath('out/8-1.git'))).toBe(false)
+    expect(sh(repo, 'git', 'rev-parse', 'factory/8-1')).toBe(local)
+    expect(await port.remove(attempt(8))).toEqual({ ok: true, value: { removed: true } })
+  })
+
+  test('a down link is an error that says so, and an unknown host is refused', async () => {
+    const port = checkouts()
+    down = true
+    expect(await port.open(attempt(9))).toEqual({ ok: false, error: { kind: 'gone', detail: 'the link is down' } })
+    down = false
+    expect(await port.fetch({ ...attempt(9), host: 'other' })).toMatchObject({ ok: false, error: { kind: 'refused' } })
+  })
+})
