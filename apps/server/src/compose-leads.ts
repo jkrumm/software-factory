@@ -231,6 +231,7 @@ export function composeLeads(input: {
     programTraits: (id) => programs.find((program) => program.id === id),
     programBrief: (id, input) => programs.find((program) => program.id === id)?.brief?.(input) ?? null,
     forceNoteAfterMs: s.forceNoteAfterMs,
+    idleScreenMs: s.idleScreenMs,
     graceMs: s.graceMs,
     typePace: typePacer({ clock: input.clock, gapMs: s.typeGapMs }),
     processTable: input.host.processTable,

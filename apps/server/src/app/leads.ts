@@ -78,6 +78,8 @@ export interface LeadDeps {
   stories?: SessionEvents
   /** a note that waited this long for the lead's turn to end is typed into its working turn */
   forceNoteAfterMs: number
+  /** a lead idle this long by its hooks may be typed to on the screen's word, whatever the core's status reads */
+  idleScreenMs: number
   /** a terminal lost this soon after the lead started or last spoke is not yet called gone */
   graceMs: number
   /** the API-error path's ports; unset, a turn that ended on an API error is neither found nor answered */

@@ -13,7 +13,7 @@ terminal one click deeper. Ended: closing sentence, what it left, the time bar b
 spans for the waits, `GET /v1/sessions/:id/screen` on a click. A chat's agent: the chat's read for title and renewals.
 
 **Acting on it.** Beside the title: "Changes" and "Stop" ("Go on" while his word holds the Issue). Under the story: the
-box "Write to this agent", with his latest message and what became of it ("goes in when its turn ends", "typed 14:36").
+box "Write to this agent", with his latest message and what became of it ("goes in within a minute", "typed 14:36").
 A chat's agent has the chat's box. No question before Stop: it holds the Issue and keeps branch and session. "Changes so
 far" opens beside the story, which then gives it half, or in a sheet over it where the window is narrower than a desk: files with lines added and removed, one opens its diff. It is read
 on the click and by "Again", never by a timer (`GET /v1/sessions/:id/changes`).

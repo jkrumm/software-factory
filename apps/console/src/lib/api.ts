@@ -530,7 +530,7 @@ export const fetchStory = (session: string, after: number | null, signal?: Abort
 /** What a lead's tree has changed so far, asked for on a click; a tree that is gone is an `ApiError` 404. */
 export const fetchLeadChanges = (session: string, signal?: AbortSignal) =>
   getJson(`/v1/sessions/${encodeURIComponent(session)}/changes`, LeadChanges, signal)
-/** His message to a lead, typed when its turn ends; `id` makes a repeat the same note. */
+/** His message to a lead, typed into a running turn after about 30 s; `id` makes a repeat the same note. */
 export const sendSessionNote = (session: string, body: { id: string; text: string }) =>
   postJson(`/v1/sessions/${encodeURIComponent(session)}/note`, body, NoteAnswer)
 /** Stop: the Issue waits on his word, and the stop key is pressed in its terminal. */

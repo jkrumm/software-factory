@@ -104,6 +104,11 @@ describe('the repo allowlist', () => {
     expect(await only(join(work(), 'product'))).toBe(false)
   })
 
+  test('a note is forced into a turn after 30 s; the screen rule waits five minutes', () => {
+    const read = loadLeadSettings({ HOME: '/home/x' })
+    expect([read.forceNoteAfterMs, read.idleScreenMs]).toEqual([30_000, 5 * 60_000])
+  })
+
   test('the settings read it as absolute paths', () => {
     expect(loadLeadSettings({ HOME: '/home/x' }).repoAllow).toEqual([])
     // the open seat takes work always unless asked to wait for the Claude accounts to run short
