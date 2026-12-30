@@ -4,6 +4,7 @@ import {
   type LeadLive,
   NOW_WORDS,
   type NowModel,
+  type ProductModel,
   type QueueOrder,
   type SignalList,
   type TestFailuresModel,
@@ -237,4 +238,65 @@ export function testFailuresPlain(data: unknown): string {
     ].join('\t')
   })
   return [head, ...steps, ...tests, ...runs].join('\n')
+}
+
+/** How many of a product's newest ships its plain form names. */
+const SHIPS_SHOWN = 5
+
+/**
+ * `read product --format plain`: the name and key, the sentence, the counts and the hours of work left, then a line per
+ * open plan (built of total, standing), the last ships, the open chats, the faults and what is his. A list the answer
+ * holds only the head of says how many are not shown.
+ */
+export function productPlain(data: unknown): string {
+  const product = data as ProductModel
+  const { counts } = product
+  const count = (value: number | null) => value ?? '-'
+  const rest = (kind: string, total: number, shown: number) =>
+    total > shown ? [`${kind}\t${total - shown} more not shown`] : []
+  return [
+    [product.name, product.key].join('\t'),
+    product.sentence,
+    [
+      'counts',
+      `${count(counts.atWork)} ${NOW_WORDS.atWork.word}`,
+      `${count(counts.proving)} ${NOW_WORDS.proving.word}`,
+      `${count(counts.queued)} ${NOW_WORDS.queued.word}`,
+      `${count(counts.shipped)} shipped in 24 h`,
+      `${counts.shippedWeek} in 7 days`,
+    ].join('\t'),
+    `work left\t${product.lastsHours === null ? 'no pace to say it by' : `${product.lastsHours} h`}`,
+    ...(product.plans.length > 0
+      ? product.plans.map((plan) =>
+          ['plan', plan.plan, `${plan.built}/${plan.total}`, oneLine(plan.standing)].join('\t'),
+        )
+      : ['no open plans']),
+    ...(product.cameOut.length > 0
+      ? product.cameOut
+          .slice(0, SHIPS_SHOWN)
+          .map((ship) =>
+            ['shipped', numbered(ship.issue), whenWords(ship.at), cut(oneLine(ship.line || ship.title), 140)].join(
+              '\t',
+            ),
+          )
+      : ['nothing shipped lately']),
+    ...(product.chatList.length > 0
+      ? product.chatList.map((chat) =>
+          ['chat', chat.thread, chat.state, cut(oneLine(chat.title), 60), oneLine(chat.sentence)].join('\t'),
+        )
+      : ['no open chats']),
+    ...rest('chat', product.chats.open, product.chatList.length),
+    ...(product.faultList.length > 0
+      ? product.faultList.map((fault) =>
+          ['fault', fault.issue === null ? 'nobody on it' : `#${fault.issue}`, oneLine(fault.what)].join('\t'),
+        )
+      : ['no faults']),
+    ...rest('fault', product.faults, product.faultList.length),
+    ...(product.matters.length > 0
+      ? product.matters.map((matter) =>
+          ['yours', matter.id, matter.minutes === null ? '-' : `${matter.minutes} min`, oneLine(matter.act)].join('\t'),
+        )
+      : ['nothing of yours']),
+    ...rest('yours', product.his, product.matters.length),
+  ].join('\n')
 }

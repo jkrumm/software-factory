@@ -92,7 +92,9 @@ export function productsOf(file: unknown, groups: ProjectGroups, projects: reado
   return {
     keyOf,
     named: (keyOrName) => {
-      const names = [...reposOfProduct.keys(), ...listed.map((one) => one.name), ...open.map((one) => one.name)]
+      // a project a listed product holds is no product of its own, so its name stands for none here
+      const own = open.filter((one) => !productOfRepo.has(one.name)).map((one) => one.name)
+      const names = [...reposOfProduct.keys(), ...listed.map((one) => one.name), ...own]
       const typed = keyOrName.toLowerCase()
       return names.find((name) => keyOf(name) === typed) ?? names.find((name) => name.toLowerCase() === typed)
     },

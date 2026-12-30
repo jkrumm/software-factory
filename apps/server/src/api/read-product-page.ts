@@ -21,6 +21,7 @@ import { readNeeds } from '../read/needs.ts'
 import { nowReader } from '../read/now.ts'
 import { readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readProductBoard } from '../read/product-board.ts'
+import { productsOf } from '../read/products.ts'
 import { readProductsLive } from '../read/product-live.ts'
 import { readProjectGroups } from '../read/project-groups.ts'
 import { readProjectIndex } from '../read/project-index.ts'
@@ -39,19 +40,33 @@ const unavailable = () =>
     status: 503,
   })
 
-const unknownProduct = (found: ProductBoard, key: string): Response => {
+/** `hint` is what else the caller may type; a pin takes the key alone, so it gives none. */
+const unknownProduct = (found: ProductBoard, key: string, hint = ''): Response => {
   const nearest = nearestKeys(
     found.products.map((one) => one.key),
     key,
   )
   return Response.json(
     ErrorBody.parse({
-      error: `no product has the key "${key}"; the nearest: ${nearest.join(', ')}`,
+      error: `no product has the key "${key}"; the nearest: ${nearest.join(', ')}${hint}`,
       code: 'unknown_product',
       details: { nearest },
     }),
     { status: 404 },
   )
+}
+
+/**
+ * The product a word names: by its key, else its name, else the name of one of its projects, each without regard to
+ * case. A project of two products answers the first of the products file (`productsOf`).
+ */
+async function productAsked(found: ProductBoard, word: string, productsPath: string) {
+  const projects = found.products.flatMap((one) => one.repos.map((name) => ({ name, repo: '', work: false })))
+  const products = productsOf(await readProductsFile(productsPath), { order: [], of: () => 'Other' }, projects)
+  const wanted = word.toLowerCase()
+  const project = projects.find((one) => one.name.toLowerCase() === wanted)
+  const name = products.named(word) ?? (project && products.productOf(project.name))
+  return found.products.find((one) => one.name === name)
 }
 
 /** Every read the board is made of, then the board. */
@@ -197,8 +212,8 @@ export const productPageRoutes = (deps: ReadModelDeps | undefined, threads: Thre
       async ({ params }) => {
         const found = await board('all')
         if (!found) return unavailable()
-        const product = found.products.find((one) => one.key === params.key)
-        if (!product) return unknownProduct(found, params.key)
+        const product = await productAsked(found, params.key, deps?.productsFile ?? DEFAULT_PRODUCTS_FILE)
+        if (!product) return unknownProduct(found, params.key, "; a project's name works too")
         const pins = await pinsNow()
         return Response.json(ProductModel.parse({ ...product, pinned: pins.has(product.key) }))
       },
@@ -208,7 +223,7 @@ export const productPageRoutes = (deps: ReadModelDeps | undefined, threads: Thre
         detail: {
           operationId: 'read.product',
           summary:
-            'one product by key: the key of config/products.json, its head as read product-heads gives it, its open plans with progress, what came out last with pictures, its chats, new documents, faults, what is his, and per repo what is live and what its checks found',
+            'one product by its key in config/products.json, its name or the name of one of its projects: its head as read product-heads gives it, its open plans with progress, what came out last with pictures, its chats, new documents, faults, what is his, and per repo what is live and what its checks found',
         },
       },
     )

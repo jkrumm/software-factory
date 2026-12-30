@@ -1,7 +1,9 @@
 title: "How a product stands is one call an agent can find"
 repo: software-factory
-after: [in-cli-index]
+after: [ in-cli-index ]
 prio: 5
+issue: 13251
+outcome: done
 facts:
   why: |-
     Sessions put together how a product stands from four reads, four times an hour. The read exists: `factory read product factory` answers counts, open plans, what came out, chats, faults and what is his in 11 KB. Nobody called it in the measured days. No session's list names it, and it refuses the project's name: `software-factory` is "unknown_product".

@@ -6,6 +6,7 @@ import {
   ErrandList,
   LeadLive,
   NowModel,
+  ProductModel,
   QueueOrder,
   SignalList,
   TestFailuresModel,
@@ -17,6 +18,7 @@ import {
   errandListPlain,
   leadLivePlain,
   nowPlain,
+  productPlain,
   queueOrderNotice,
   queueOrderPlain,
   signalListPlain,
@@ -65,7 +67,6 @@ const KNOWN_WITHOUT: readonly string[] = [
   'read plan-graph',
   'read plan-words',
   'read product-heads',
-  'read product',
   'read project-index',
   'read project-hygiene',
   'read project-setup',
@@ -273,6 +274,77 @@ describe('read now and read test-failures: plain forms', () => {
     expect(testFailuresPlain({ ...empty, test: 'flaky' })).toBe(
       'no red run of software-factory in 24 h with a failed test matching flaky',
     )
+  })
+})
+
+describe('read product in plain', () => {
+  const series = [0, 1]
+  const product = ProductModel.parse({
+    at: '2026-12-30T09:00:00Z',
+    from: '2026-12-29T10:00:00Z',
+    key: 'factory',
+    name: 'Factory',
+    sentence: '3 agents at work.',
+    broken: false,
+    counts: { atWork: 3, proving: 1, queued: null, canStart: 0, cannotYet: 0, shipped: 6, shippedWeek: 40 },
+    hours: { shipped: series, atWork: series, queued: series },
+    lastShippedAt: '2026-12-30T08:00:00Z',
+    lastsHours: 14,
+    his: 1,
+    chats: { open: 9, new: 1 },
+    newDocuments: 0,
+    faults: 1,
+    findings: 0,
+    openPlans: 1,
+    nextPlan: null,
+    repos: ['software-factory'],
+    plans: [
+      {
+        plan: 'software-factory/inside',
+        name: 'Inside',
+        built: 3,
+        total: 5,
+        standing: 'Two steps\nrun.',
+        end: { endsAt: null, hoursLeft: null, by: 'unknown', why: 'no pace' },
+        next: '',
+      },
+    ],
+    cameOut: Array.from({ length: 6 }, (_, i) => ({
+      issue: `issue_${i + 1}`,
+      title: 'A title',
+      short: 'A title',
+      line: i === 0 ? '' : 'A chat shows its model.',
+      at: '2026-12-30T08:00:00Z',
+      repo: 'software-factory',
+      picture: false,
+      look: null,
+    })),
+    chatList: [
+      { thread: 7, title: 'Mail', state: 'asks', sentence: 'It asks you.', new: true, since: '2026-12-30T08:00:00Z' },
+    ],
+    documents: [],
+    faultList: [{ id: 'fault_1', what: 'Deploy is red.', since: '2026-12-30T08:00:00Z', issue: null }],
+    matters: [{ id: 'errand_1', act: 'Approve the release', minutes: 2 }],
+    parts: [],
+  })
+
+  test('the sentence, counts, work left, plans, five ships, chats, faults and what is his; no line is JSON', () => {
+    const text = productPlain(product)
+    expect(noJsonLine(text)).toBe(true)
+    const lines = text.split('\n')
+    expect(lines.slice(0, 2)).toEqual(['Factory\tfactory', '3 agents at work.'])
+    expect(lines).toContain('work left\t14 h')
+    expect(lines).toContain('plan\tsoftware-factory/inside\t3/5\tTwo steps run.')
+    expect(lines.filter((line) => line.startsWith('shipped\t'))).toHaveLength(5)
+    expect(text).toContain('chat\t8 more not shown')
+    expect(text).toContain('fault\tnobody on it\tDeploy is red.')
+    expect(text).toContain('yours\terrand_1\t2 min\tApprove the release')
+  })
+
+  test('over the CLI', async () => {
+    const { code, out } = await cli(product, ['read', 'product', 'factory', '--format', 'plain'])
+    expect(code).toBe(0)
+    expect(out.trimEnd()).toBe(productPlain(product))
   })
 })
 
