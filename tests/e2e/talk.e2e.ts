@@ -1314,24 +1314,18 @@ test('said from a plan step, the toast leads to the chat and the answer stands t
   await expect(said(page, text)).toContainText('It waits for a free place.')
 })
 
-test('a line of the factory has Undo while its offer stands, and says what became of it', async ({ page }) => {
+test('a stored line about the queue or the pace is drawn in no chat', async ({ page }) => {
   const thread = await chatOf('Keep the queue short')
   await withSql(async (sql) => {
-    await sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_8801', 'argo', 'working', 1, 'Cure')`
-    const putAt = new Date()
-    await sql`INSERT INTO factory.queue_next (issue_id, at, by, why, auto) VALUES ('issue_8801', ${putAt}, 'factory', 'cures memory', true)`
     await sql`
-      INSERT INTO factory.thread_messages (id, thread, author, kind, text, trace, stored_at)
-      VALUES ('trace:e2e', ${thread}, 'factory', 'note', 'Its cure goes next: Trim the slot queue',
-        ${{ offer: { issue: 'issue_8801', at: putAt.toISOString() } }}::jsonb, now())`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      VALUES ('trace:cure:next:e2e', ${thread}, 'factory', 'note', 'Its cure goes next: Trim the slot queue', now()),
+        ('thread:pace:e2e', ${thread}, 'factory', 'news', 'Nothing is limited.', now()),
+        ('trace:fault:began:e2e', ${thread}, 'factory', 'note', 'Argo is down since 14:00', now())`
   })
   await page.goto(`/chats/${thread}`)
-  const note = page.getByTestId('talk-note')
-  await expect(note).toHaveText('Its cure goes next: Trim the slot queue')
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
-  await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(note).toContainText('Taken back at')
-  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0)
+  await expect(page.getByTestId('talk-note')).toHaveText(['Argo is down since 14:00'])
+  await expect(page.getByText('Nothing is limited.')).toHaveCount(0)
 })
 
 test.describe('the results of a chat', () => {
