@@ -412,6 +412,8 @@ export interface HostRun {
   slowdown: number
   prefer?: boolean
   slower?: boolean
+  /** the step runs there as a second-choice platform (`sparePlatforms`): worth it only while the mini makes it wait */
+  spare?: boolean
 }
 
 /**
@@ -438,10 +440,20 @@ export function rankHosts(input: {
         run: run ?? Number.MAX_SAFE_INTEGER,
         slowdown: host.slowdown,
         // a step with a run unlearned on either side goes while the mini is short, whatever the host's slowdown says
+        // a second choice ends it strictly sooner than the wait plus the mini run, with no preference or tolerance
         worth:
-          (host.prefer === true && host.slower !== true) ||
-          (miniShort && (input.miniRunMs === null || host.runMs === null)) ||
-          worthTheVps({ miniRunMs: mini, vpsRunMs: run, slowdown: host.slowdown, expectedWaitMs, miniShort }),
+          host.spare === true
+            ? expectedWaitMs > 0 &&
+              worthTheVps({
+                miniRunMs: mini,
+                vpsRunMs: run,
+                slowdown: host.slowdown,
+                expectedWaitMs,
+                miniShort: false,
+              })
+            : (host.prefer === true && host.slower !== true) ||
+              (miniShort && (input.miniRunMs === null || host.runMs === null)) ||
+              worthTheVps({ miniRunMs: mini, vpsRunMs: run, slowdown: host.slowdown, expectedWaitMs, miniShort }),
       }
     })
     .sort((a, b) => a.run - b.run || a.slowdown - b.slowdown)

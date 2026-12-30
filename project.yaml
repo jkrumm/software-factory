@@ -60,8 +60,8 @@ steps:
       platforms: [linux/amd64, linux/arm64],
     }
   # a lead's `make e2e E2E_FILES=…` (the Makefile `e2e`): its own step name, so its run time is learned from a few files and not from
-  # CI's shards. Placement picks the MacBook or the mini, arm64 alone: an amd64 host takes two to three times as long over the
-  # files, red ones too, and that was a large part of the failed-run slot minutes (docs/ci-patterns.md).
+  # CI's shards. The MacBook or the mini (arm64) first; the amd64 host (the VPS, `sparePlatforms`) only while the mini makes the run
+  # wait and it ends the run sooner there: its red runs cost failed slot minutes (docs/ci-patterns.md).
   e2e-files:
     {
       make: e2e-files,
@@ -69,7 +69,8 @@ steps:
       needs: [network],
       vars: [E2E_FILES, E2E_PAGE_CLOCK],
       dockerfile: tests/e2e/step.Dockerfile,
-      platforms: [linux/arm64],
+      platforms: [linux/arm64, linux/amd64],
+      sparePlatforms: [linux/amd64],
     }
   # the two parts of CI's `static` job that are not a test run: the static checks (check-static, docs-check in it) and the
   # guide, whose own install needs the network
