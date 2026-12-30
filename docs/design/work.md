@@ -44,7 +44,7 @@ show yet. A work repo's changes read "Other work" for callers who may not see th
 **Surface.** One table of the changes closed in the last 24 hours that had a lead, newest first, in the groups Today and
 Yesterday: sign, title, product, plan or ordering chat, worked time, end. Shipped is a grey square and says no word.
 Dropped is a crossed square with its reason; a cancelled or healed change counts as dropped. A row opens the change.
-Set-aside agents are not on it. The rail's row "Ended agents, N today" counts the same rows.
+A work repo's change carries no words, as on the list. Set-aside agents are not on it. The rail's row "Ended agents, N today" counts the same rows.
 
 **Addresses.** `/work?station=closed` and a project's old Shipped tab lead here. "N dropped" on Results links here in the
 window of 24 hours with no product chosen, when a lead worked on every dropped one; else it keeps Results' own list.

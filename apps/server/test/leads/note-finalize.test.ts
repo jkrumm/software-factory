@@ -847,6 +847,13 @@ describe('finalize', () => {
     expect(rows.at(-1)).toMatchObject({ kind: 'pane_gone' })
   })
 
+  test('a replaced lead of an open Issue ends its session too', async () => {
+    const { issue } = await withNote()
+    expect((await finalizeLead(w.deps, asEffect(finalize(issue, 1), 'finalize', issue))).ok).toBe(true)
+    const rows = await w.db.sql`SELECT kind FROM factory.lead_hook_events WHERE session = 'lead-1-1' ORDER BY seq`
+    expect(rows.at(-1)).toMatchObject({ kind: 'pane_gone' })
+  })
+
   test('a crash between two steps replays to one of each', async () => {
     const { effect } = await closedLead()
     w.transcripts.error = portError('gone', 'the disk is full')

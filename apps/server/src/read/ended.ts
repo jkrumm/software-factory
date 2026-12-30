@@ -6,6 +6,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { orderedByOfIssues } from './ordered-by.ts'
 import { readProductRows } from './product-rows.ts'
+import { REDACTED_TITLE } from './work.ts'
 import { issueNumberOf, workingMsOf } from './sessions.ts'
 import { namedChange, storedPlanName } from './short-name.ts'
 
@@ -28,6 +29,8 @@ const Turn = z.object({
   issue_id: z.string(),
   kind: z.enum(['turn_started', 'turn_ended', 'session_ended', 'pane_gone']),
   at: z.date(),
+  /** where the attempt itself ended at the latest: the close, its terminal's close or its loss */
+  until: z.date(),
 })
 type Turn = z.infer<typeof Turn>
 
@@ -55,8 +58,11 @@ export async function readEnded(sql: SQL, input: { now: Date; productsFile: stri
       closed.filter((row) => row.plan === null),
     ),
     sql`
-      SELECT e.session, e.issue_id, e.kind, e.at FROM factory.lead_hook_events e
+      SELECT e.session, e.issue_id, e.kind, e.at, LEAST(i.closed_at, f.terminals_at, a.gone_at) AS until
+      FROM factory.lead_hook_events e
       JOIN factory.issues i ON i.id = e.issue_id AND e.at <= i.closed_at
+      LEFT JOIN factory.lead_attempts a ON a.issue_id = e.issue_id AND a.attempt = e.attempt
+      LEFT JOIN factory.lead_finalizations f ON f.issue_id = e.issue_id AND f.attempt = e.attempt
       WHERE e.issue_id IN ${sql(ids)} AND e.kind IN ('turn_started', 'turn_ended', 'session_ended', 'pane_gone')
       ORDER BY e.at, e.seq` as Promise<unknown[]>,
   ])
@@ -69,19 +75,26 @@ export async function readEnded(sql: SQL, input: { now: Date; productsFile: stri
     rows: closed.map((row) => {
       const sessions = Map.groupBy(turns.get(row.id) ?? [], (turn: Turn) => turn.session)
       const shipped = row.outcome === 'done'
+      // as on Work's list: a work repo's change, or one of no known project, carries no words
+      const product = products.rowOf(row.repo)
+      const other = !product
+      const from =
+        row.plan === null
+          ? (chats.get(row.id)?.title ?? null)
+          : storedPlanName(row.plan, { name: row.plan_name, title: row.plan_title })
       return {
         issue: row.id,
         number: issueNumberOf(row.id),
-        ...namedChange(row.name, row.title, row.repo),
+        ...(other ? { title: REDACTED_TITLE, short: REDACTED_TITLE } : namedChange(row.name, row.title, row.repo)),
         product: products.shownAs(row.repo),
-        from:
-          row.plan === null
-            ? (chats.get(row.id)?.title ?? null)
-            : storedPlanName(row.plan, { name: row.plan_name, title: row.plan_title }),
-        workedMs: [...sessions.values()].reduce((sum, own) => sum + workingMsOf(own, row.closed_at), 0),
+        from: other ? null : from,
+        workedMs: [...sessions.values()].reduce(
+          (sum, own) => sum + workingMsOf(own, own[0]?.until ?? row.closed_at),
+          0,
+        ),
         endedAt: row.closed_at.toISOString(),
         outcome: shipped ? 'shipped' : 'dropped',
-        reason: shipped ? null : row.reason,
+        reason: shipped || other ? null : row.reason,
       }
     }),
   }

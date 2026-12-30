@@ -142,20 +142,18 @@ export async function finalizeLead(deps: LeadDeps, effect: FinalizeEffect): Prom
     if (!closed.ok) return closed
     // A close mid-turn kills the session before its `SessionEnd` hook runs, and `followLeads` looks at open Issues only:
     // without this end its turn stays open for good.
-    if (closing !== null) {
-      const at = deps.clock.now()
-      const ended = await deps.uow.run(async ({ leads }) => {
-        await leads.appendHook({
-          issue,
-          attempt,
-          session: name,
-          fact: { key: key(name, 'pane_gone'), kind: 'pane_gone', at, payload: {} },
-          receivedAt: at,
-        })
-        return ok(undefined)
+    const at = deps.clock.now()
+    const ended = await deps.uow.run(async ({ leads }) => {
+      await leads.appendHook({
+        issue,
+        attempt,
+        session: name,
+        fact: { key: key(name, 'pane_gone'), kind: 'pane_gone', at, payload: {} },
+        receivedAt: at,
       })
-      if (!ended.ok) return ended
-    }
+      return ok(undefined)
+    })
+    if (!ended.ok) return ended
     const marked = await mark('terminals')
     if (!marked.ok) return marked
   }
