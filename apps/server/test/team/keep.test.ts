@@ -18,7 +18,11 @@ const MEMBER = 'queue-manager'
 const KEY = 'team-queue-manager'
 const IDLE_MS = 20 * 60_000
 
-function world() {
+function world(
+  member: 'queue-manager' | 'throughput-manager' = MEMBER,
+  clearAboveTokensOf: { 'queue-manager'?: number } = {},
+) {
+  const sessionKey = `team-${member}`
   const store = memoryTeamStore()
   const clock = fixedClock(new Date(2026, 11, 7, 9))
   const uow: UnitOfWork<{ team: TeamStore }> = {
@@ -49,15 +53,16 @@ function world() {
     account: async (except) => ok(accounts.open.find((account) => account !== except) ?? null),
     token: () => 'token',
     clearAboveTokens: 175_000,
+    clearAboveTokensOf,
     idleMs: IDLE_MS,
   })
   const hooks = memberHooks({ uow, hit: async (account) => marked.push(account) })
   const lines: SpoolLine[] = []
-  const send = async (line: SpoolLine) => expect((await hooks(MEMBER, line)).ok).toBe(true)
+  const send = async (line: SpoolLine) => expect((await hooks(member, line)).ok).toBe(true)
   const hook = async (kind: 'turn_ended' | 'limit_stop') => {
     const line = {
-      key: `${KEY}:${kind}:${lines.length + 1}`,
-      session: KEY,
+      key: `${sessionKey}:${kind}:${lines.length + 1}`,
+      session: sessionKey,
       kind,
       at: clock.now().toISOString(),
       payload: { transcriptPath: '/projects/s1.jsonl' },
@@ -70,18 +75,18 @@ function world() {
     for (const line of lines) await send(line)
   }
   const pass = async () => {
-    const out = await shifts.pass(MEMBER)
+    const out = await shifts.pass(member)
     if (!out.ok) throw new Error(out.error.detail)
     return out.value
   }
-  const wake = (key: string, reason: string) => wakes.enqueue({ member: MEMBER, wake: key, reason })
+  const wake = (key: string, reason: string) => wakes.enqueue({ member, wake: key, reason })
   const log = async (tokens: number | null) => {
     context.tokens = tokens
     await hook('turn_ended')
-    await uses.log({ member: MEMBER, shift: undefined, endState: 'acted', line: 'done', issues: [] })
+    await uses.log({ member, shift: undefined, endState: 'acted', line: 'done', issues: [] })
   }
   const kinds = (kind: string) => store.rows.filter((row) => row.kind === kind).map((row) => row.payload)
-  const tab = () => terminals.live.get(KEY) as TerminalInfo
+  const tab = () => terminals.live.get(sessionKey) as TerminalInfo
   return { store, clock, uses, terminals, accounts, marked, hook, replay, pass, wake, log, kinds, tab }
 }
 
@@ -97,6 +102,21 @@ describe('the context bound', () => {
     expect(w.kinds('cleared')).toEqual([{ shift: '1', contextTokens: 190_000 }])
     expect(await w.pass()).toMatchObject({ did: 'sent', shift: '2' })
     expect(w.terminals.typed.filter((text) => text === '/clear')).toHaveLength(1)
+  })
+
+  test('90,000 tokens clear the Queue Manager, with a bound of its own, and not the Throughput Manager', async () => {
+    for (const [member, typed] of [
+      ['queue-manager', 1],
+      ['throughput-manager', 0],
+    ] as const) {
+      const w = world(member, { 'queue-manager': 80_000 })
+      await w.wake('referral:1', 'a referral')
+      await w.pass()
+      await w.log(90_000)
+      await w.wake('referral:2', 'another')
+      await w.pass()
+      expect(w.terminals.typed.filter((text) => text === '/clear')).toHaveLength(typed)
+    }
   })
 
   test('120k is not cleared, and nothing is cleared during a shift', async () => {

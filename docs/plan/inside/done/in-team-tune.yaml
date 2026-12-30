@@ -1,5 +1,7 @@
 title: "The Queue Manager no longer wakes for a burst, and two members get other limits"
 repo: software-factory
+issue: 13124
+outcome: done
 facts:
   why: |-
     37 of 60 shifts of the Queue Manager that a burst of new Issues woke did nothing in 14 days. The Basalt Maintainer has 10 list dollars a week and 2 a day: it was parked by the day limit twice while 143 reasons to wake waited. A session is cleared above 175,000 tokens, one number for all members.

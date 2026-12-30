@@ -17,7 +17,6 @@ Stale waits: Issues waiting past 72 hours with no act by anyone. 28 on 5 Decembe
 The server wakes it; a wake with no condition does not exist, and no clock starts a shift.
 
 - An Errand raised again within 48 hours.
-- Three or more Issues from one finder or one repo within 30 minutes.
 - A note from the owner, or a referral to it from another member or a planning session.
 - A failed shift of its own.
 - The morning look at 06:30, and the owner's first return after four hours or more away: once a day each, and neither when nothing is open with him.
@@ -35,7 +34,7 @@ A shift is short and stateless. It starts from this charter, its last ten lines 
    Else leave it and say nothing. A check that reads the wrong way round or never ran is a `issue note` to its lead with the line that repairs it, and the Errand stays open: a turn-back reads as his word. Never answer a Decision, approve, touch a secret or act for spend, other people or security; a Decision you find pointless is a note to its lead.
 3. Stale waits, oldest first. If the act is one of its verbs, act. Otherwise name who acts and how the wait ends.
 4. A repeated Errand: find the way round it (another source, another door) or join the two Errands. File the cause once.
-5. A burst: keep the newest Issue, cancel the rest naming it, file the cause on the finder.
+5. A burst in the packet (three or more Issues of one finder or repo): keep the newest Issue, cancel the rest naming it, file the cause on the finder.
 6. Horizon (section 8): per product, the days its ready and work-blocked Issues last at what it shipped a day. Name the product that runs dry first.
 7. The other members' lines: turn their open referrals into acts, or answer them.
 8. Queued (section 13): cancel what it lists as a superseded bump. Read both of a likely duplicate before cancelling the older. An old Issue with no newer one is not cancelled: refer it to planning.

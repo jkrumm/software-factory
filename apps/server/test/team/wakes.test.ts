@@ -250,8 +250,9 @@ describe('the config', () => {
     expect(await loadTeamConfig()).toEqual({
       wakesPerDay: 12,
       clearAboveTokens: 175_000,
-      weeklyBudgetUsd: { 'basalt-maintainer': 10, 'throughput-manager': 60 },
-      dailyBudgetUsd: { 'basalt-maintainer': 2, 'throughput-manager': 12 },
+      clearAboveTokensOf: { 'queue-manager': 80_000 },
+      weeklyBudgetUsd: { 'basalt-maintainer': 30, 'throughput-manager': 60 },
+      dailyBudgetUsd: { 'basalt-maintainer': 6, 'throughput-manager': 12 },
     })
   })
 

@@ -10,7 +10,7 @@ import { type Lab, startLab } from '../planning/lab.ts'
 
 /**
  * The Queue Manager switched on (row tm-qm-live), through the real server: `FACTORY_TEAM` composes the wake check and the
- * shift runner. An owner's note wakes it, its tab starts and takes the shift, its own token logs the line, a full context
+ * shift runner. Three Issues filed to one repo at once wake nobody; an owner's note wakes it, its tab starts and takes the shift, its own token logs the line, a full context
  * is cleared, a killed program is replaced on the next wake, and `team pause --all` ends a running shift until `resume`.
  * The fake herdr-core stands for the terminals; nothing here reaches the host's.
  */
@@ -77,6 +77,18 @@ const read = async () => {
 
 test('wake, shift, log, clear, kill, restart, pause and resume', async () => {
   expect((await loops(lab)).map((loop) => loop.name)).toEqual(expect.arrayContaining(['team', 'shifts']))
+
+  // a burst of filings is no wake
+  const filed: string[] = []
+  for (const title of ['one', 'two', 'three']) {
+    const out = await lab.cli(['issue', 'new', '--repo', REPO, '--title', title, '--alone', '--format', 'json'])
+    expect(out.err).toBe('')
+    filed.push(...(out.out.match(/issue_\d+/) ?? []))
+  }
+  expect(filed).toHaveLength(3)
+  await runLoop(lab, 'team')
+  const reasons = ((await events('wake_queued')) as { payload: { reason: string } }[]).map((e) => e.payload.reason)
+  expect(reasons.filter((reason) => filed.some((id) => reason.includes(id)))).toEqual([])
 
   // wake and shift
   await note('look at the queue')

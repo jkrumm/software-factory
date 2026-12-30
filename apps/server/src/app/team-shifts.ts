@@ -3,7 +3,7 @@ import type { TerminalInfo, Terminals } from '../domains/leads/ports.ts'
 import { clearDue, lastHookAt, lastStartAt, memberAccount, memberWall, restartsOf } from '../domains/team/keep.ts'
 import type { TeamStore } from '../domains/team/ports.ts'
 import { type Pause, pausedBy, pauseState, type TeamEvent } from '../domains/team/record.ts'
-import { type RunningShift, shiftWakes, type Wake } from '../domains/team/wakes.ts'
+import { type RunningShift, shiftWakes, type TeamConfig, type Wake } from '../domains/team/wakes.ts'
 import { type Clock, ownerDayStart } from '../kernel/clock.ts'
 import { memberKey, memberRole, type MemberName } from '../kernel/events.ts'
 import { key as eventKey } from '../kernel/keys.ts'
@@ -83,6 +83,8 @@ export interface TeamShiftDeps {
   account(except: string | null): Promise<Result<string | null>>
   /** `config/team.json`: the context a closed shift may leave in the session before it is cleared */
   clearAboveTokens: number
+  /** `config/team.json`: the members with a bound of their own */
+  clearAboveTokensOf?: TeamConfig['clearAboveTokensOf']
   /** the member's derived token (`kernel/member-token.ts`) */
   token(member: MemberName): string
   /** the shift's packet; absent: the wake section alone (`wakePacket`) */
@@ -391,7 +393,7 @@ export function teamShifts(deps: TeamShiftDeps) {
   async function clear(member: MemberName): Promise<Result<ShiftPass | null>> {
     const events = await record()
     if (!events.ok) return events
-    const due = clearDue(events.value, member, deps.clearAboveTokens)
+    const due = clearDue(events.value, member, deps.clearAboveTokensOf?.[member] ?? deps.clearAboveTokens)
     if (!due || memberWall(events.value, member)) return ok(null)
     const live = await liveTab(member)
     if (!live.ok) return live

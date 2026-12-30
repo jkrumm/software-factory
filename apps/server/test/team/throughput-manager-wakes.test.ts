@@ -38,7 +38,6 @@ function world() {
     checkBudget: async () => {},
     errands: unread,
     handedBack: unread,
-    filedSince: unread,
     lastReadyAt: unread,
     staleWaits: unread,
     openMatters: unread,
