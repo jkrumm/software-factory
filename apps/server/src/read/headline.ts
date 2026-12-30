@@ -53,10 +53,14 @@ const runwayWords = (runway: HeadlineFacts['runway']): string => {
 /** How many products the sentence names before it counts the rest. */
 const NAMED_PRODUCTS = 3
 
+/** The words of the products with nothing queued; `letterHeadline` leaves them out. */
+const NOTHING_QUEUED = 'nothing queued for'
+const SEPARATOR = ' · '
+
 const noSupplyWords = (products: readonly string[]): string => {
   const rest = products.length - NAMED_PRODUCTS
   const named = products.slice(0, NAMED_PRODUCTS).join(', ')
-  return `nothing queued for ${named}${rest > 0 ? `, +${rest} more` : ''}`
+  return `${NOTHING_QUEUED} ${named}${rest > 0 ? `, +${rest} more` : ''}`
 }
 
 export function headlineOf(facts: HeadlineFacts): Headline {
@@ -67,7 +71,15 @@ export function headlineOf(facts: HeadlineFacts): Headline {
     { text: runwayWords(facts.runway), target: 'board' },
     ...(facts.noSupply.length > 0 ? [{ text: noSupplyWords(facts.noSupply), target: 'board' as const }] : []),
   ]
-  return { line: parts.map((part) => part.text).join(' · '), parts }
+  return { line: parts.map((part) => part.text).join(SEPARATOR), parts }
+}
+
+/** The headline the daily letter prints: the Pulse's line without the products with nothing queued, which the Pulse keeps. */
+export function letterHeadline(headline: Headline): string {
+  return headline.parts
+    .filter((part) => !part.text.startsWith(NOTHING_QUEUED))
+    .map((part) => part.text)
+    .join(SEPARATOR)
 }
 
 /** The headline over the database and the horizon's products and the runway read beside it. Read-only SQL. */
