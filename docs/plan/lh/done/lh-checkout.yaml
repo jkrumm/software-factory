@@ -1,7 +1,9 @@
 title: "A lead host has a clone to work in, and the mini has a twin of its branch"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-host-leads
+issue: 13320
+outcome: done
 facts:
   why: |-
     The host holds no GitHub credential and the step host's bare repos hold snapshots with no branch, so a lead has nothing to clone. Review and landing run on the mini and need the lead's commits there.
