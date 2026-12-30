@@ -152,8 +152,8 @@ describe('figures', () => {
 })
 
 describe('aboutJsonSchema', () => {
-  test('the item has 18 properties', () => {
+  test('the item has 19 properties', () => {
     const items = (aboutJsonSchema() as { items: { properties: object } }).items
-    expect(Object.keys(items.properties)).toHaveLength(18)
+    expect(Object.keys(items.properties)).toHaveLength(19)
   })
 })

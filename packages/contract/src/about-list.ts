@@ -21,6 +21,10 @@ const AboutFigureEntry = AboutFigure.extend({
     .string()
     .nullable()
     .meta({ description: 'the number as shown: `20k` for a multiple of 1000, else the digits' }),
+  why: z
+    .string()
+    .nullable()
+    .meta({ description: 'why the number is null when its fetch failed; null when it was not fetched or read' }),
 })
 
 const Address = z.string().nullable()
@@ -53,6 +57,9 @@ export const AboutEntry = z.strictObject({
   release: Address.meta({
     description:
       'the newest version of `.changes/`, else under `--figures` the latest version of the first npm package; null when neither gives one',
+  }),
+  releaseWhy: Address.meta({
+    description: 'why the release is null when its npm lookup failed; null when no lookup was made',
   }),
 })
 export type AboutEntry = z.output<typeof AboutEntry>
@@ -202,10 +209,11 @@ export function aboutList(checkouts: readonly AboutCheckout[]): AboutListResult 
         uses: about.uses,
         usedBy: [],
         facts: about.facts,
-        figures: (about.figures ?? []).map((figure) => ({ ...figure, value: null, text: null })),
+        figures: (about.figures ?? []).map((figure) => ({ ...figure, value: null, text: null, why: null })),
         repo: about.private ? null : remote,
         licence: checkout.licenceText === undefined ? null : licenceOf(checkout.licenceText),
         release: newestRelease(checkout.changes),
+        releaseWhy: null,
       },
     ]
   })
