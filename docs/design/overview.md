@@ -71,6 +71,11 @@ same hour over the seven days before (`buckets[].usual` of `GET /v1/now`, the da
 ships an hour on average and "What limited it". A change that ships while the page is open falls into the running bar once,
 320 ms; with reduced motion it only appears.
 
+**Finer than the buckets.** `series` of `GET /v1/now` (`read/now-series.ts`): a point every 20 minutes on the day (:10, :30,
+:50), every 3 hours on 7 and 14 days, each the mean and the most of the hour (3 hours) around it, cut at the reading; at work,
+queued, and each machine's load as a share of its limit and its running checks. A machine without a stored minute in a
+point's stretch is a gap. The point at :30 is that hour's bucket. 30 days has none.
+
 **Products.** A list of links with fixed column widths, not a `DataTable`: the name column is the clock's axis gutter and
 the figure columns are the room the clock leaves at its right, so a row's bars stand on the clock's own hours. All bars share
 one scale, said over them. Highest shipped in the window first; at most six rows, the rest and those with nothing at work and

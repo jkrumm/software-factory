@@ -1,6 +1,8 @@
 title: "Agents at work, the queue and the load come in steps of twenty minutes"
 name: "More data for the clock"
 repo: "software-factory"
+issue: 13295
+outcome: done
 facts:
   why: |-
     The owner wants "more data in the day of line charts e.g. At work". The server knows every start and end and averages over whole hours.

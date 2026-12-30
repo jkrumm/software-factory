@@ -272,6 +272,48 @@ export type NowDate = z.infer<typeof NowDate>
 export const NowReason = z.strictObject({ kind: z.string(), words: z.string(), count })
 export type NowReason = z.infer<typeof NowReason>
 
+/** The windows with a series: a point every `stepMinutes`, at the middle of its step, each over the `hours` around it. */
+export const NOW_SERIES = {
+  '24h': { stepMinutes: 20, hours: 1 },
+  '7d': { stepMinutes: 180, hours: 3 },
+  '14d': { stepMinutes: 180, hours: 3 },
+} as const satisfies Partial<Record<NowWindow, { stepMinutes: number; hours: number }>>
+
+const means = z.array(z.number().min(0).nullable())
+
+/** A machine's figures per point, in the order of `points`; null: the factory has no reading of it in that stretch. */
+export const NowSeriesMachine = z.strictObject({
+  key: z.string(),
+  name: z.string(),
+  /** the mean and the highest of the minute loads, as a share of the machine's limit (1: at it) */
+  load: means,
+  loadMost: means,
+  /** the checks running on it: their mean number, and the most at once */
+  checks: means,
+  checksMost: means,
+})
+export type NowSeriesMachine = z.infer<typeof NowSeriesMachine>
+
+/**
+ * The window in finer steps than its buckets. A point's figures are of the `hours` around `at`, cut at the reading: on the
+ * day the point at :30 equals that hour's bucket.
+ */
+export const NowSeries = z.strictObject({
+  hours: z.number().positive(),
+  points: z.array(
+    z.strictObject({
+      at,
+      atWork: z.number().min(0),
+      atWorkMost: count,
+      queued: z.number().min(0),
+      queuedMost: count,
+    }),
+  ),
+  /** the mini first */
+  machines: z.array(NowSeriesMachine),
+})
+export type NowSeries = z.infer<typeof NowSeries>
+
 /** Parts: `work` for atWork, proving and queued; `queue` for the split; `clock` for shipped. */
 const figures = {
   atWork: count.nullable(),
@@ -350,6 +392,8 @@ export const NowModel = z
         usual: z.strictObject({ shipped: z.number().min(0), atWork: z.number().min(0) }).optional(),
       }),
     ),
+    /** the window in steps (`NOW_SERIES`); absent: none for this window, or an older server; null: not read */
+    series: NowSeries.nullable().optional(),
     /** "The week": given for `window=7d` and after an absence of `NOW_WEEK_AWAY_MS`; null: not read */
     undertakings: NowWeek.nullable().optional(),
     /** by name; every product with a project that is no work repo */

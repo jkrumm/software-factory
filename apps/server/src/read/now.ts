@@ -33,6 +33,7 @@ import { readStateIntervals } from './flow-trend.ts'
 import { OTHER, readProductRows } from './product-rows.ts'
 import { readProductsFile } from './roadmap.ts'
 import { readRunway } from './runway.ts'
+import { hasSeries, readMachineRows, SERIES_LEAD_MS, type SeriesHost, seriesOf } from './now-series.ts'
 import type { SeatTable } from './seats.ts'
 import { shippedSince } from './ship-split.ts'
 
@@ -65,6 +66,8 @@ export interface NowSources extends NowFactSources {
   productsFile: string
   /** what is broken now (`read/faults.ts`, which reads this module's product rows: it is handed in); absent, none is read */
   faults?: ((now: Date) => Promise<FaultsModel>) | undefined
+  /** the window in steps (`NowModel.series`) with these step hosts beside the mini; absent, no series is read */
+  seriesHosts?: (() => Promise<readonly SeriesHost[]>) | undefined
 }
 
 /** A number per row (a product or `OTHER`); the headline is their sum, so the two cannot disagree. */
@@ -182,7 +185,10 @@ async function readClock(
   // the usual day is drawn over the hourly window alone, and reads the week before it
   const since = window === '24h' ? new Date(origin.getTime() - USUAL_DAYS * DAY_MS) : origin
   const [intervals, closed] = await Promise.all([
-    slow(`intervals|${window}`, () => readStateIntervals(sql, { now, origin: since })),
+    // the series' first point reaches back before the window
+    slow(`intervals|${window}`, () =>
+      readStateIntervals(sql, { now, origin: new Date(since.getTime() - SERIES_LEAD_MS) }),
+    ),
     shippedSince(sql, since),
   ])
   const shipped = new Map<string, number[]>()
@@ -227,6 +233,8 @@ async function readClock(
       ]),
     )
   return {
+    working: intervals.filter((interval) => interval.state === 'working'),
+    unstarted: intervals.filter((interval) => UNSTARTED.has(interval.state)),
     atWorkPerRow: perRow((state) => state === 'working'),
     queuedPerRow: perRow((state) => UNSTARTED.has(state)),
     shipped,
@@ -325,6 +333,37 @@ async function readNowWeek(
   }
 }
 
+/** The series' stored rows and hosts, read beside the parts so they add no time of their own; null: no series asked. */
+function startMachineRows(
+  { sql, slow = readNew, seriesHosts }: Pick<NowSources, 'sql' | 'slow' | 'seriesHosts'>,
+  { now, window }: { now: Date; window: NowWindow },
+) {
+  if (!seriesHosts || !hasSeries(window)) return null
+  const origin = new Date(now.getTime() - WINDOW_MS[window] - SERIES_LEAD_MS)
+  const read = Promise.all([slow(`series|${window}`, () => readMachineRows(sql, { now, origin })), seriesHosts()])
+  // awaited after the parts: a failure before then is not unhandled
+  read.catch(() => {})
+  return read
+}
+
+/** The window in steps; null where it cannot be read, which is said in the log; absent: not asked, or none for the window. */
+async function readNowSeries(
+  machines: ReturnType<typeof startMachineRows>,
+  clock: Pick<Awaited<ReturnType<typeof readClock>>, 'working' | 'unstarted'> | null,
+  { now, window }: { now: Date; window: NowWindow },
+): Promise<NowModel['series']> {
+  if (!machines || !hasSeries(window)) return undefined
+  if (!clock) return null
+  try {
+    const [rows, hosts] = await machines
+    const windowMs = WINDOW_MS[window]
+    return seriesOf({ now, window, windowMs, working: clock.working, queued: clock.unstarted, rows, hosts })
+  } catch (error) {
+    reportLine('warn', `the now read has no series: ${String(error)}`, 'read.now_part_failed', { part: 'series' })
+    return null
+  }
+}
+
 /** The open faults as the rail counts them: a work repo's is counted and never named. */
 function openFaults(broken: FaultsModel['faults'] | null): NowModel['faults'] {
   const open = broken?.filter((fault) => fault.endedAt === null)
@@ -380,6 +419,7 @@ export function nowReader(
     const openRead = readOpenIssueRows(sql)
     const reasonsRead = readReasons(sources)
     for (const shared of [rowsRead, openRead, reasonsRead]) shared.catch(() => {})
+    const machineRows = startMachineRows(sources, { now, window })
 
     const [work, queue, clock, lasts] = await Promise.all([
       part('work', now, async () => workOf(await openRead, await rowsRead)),
@@ -458,6 +498,7 @@ export function nowReader(
       requestPart('now.limit', () => readNowLimit(sources, rowsRead, now)),
       requestPart('now.faults', () => readNowFaults(sources, now)),
     ])
+    const series = await requestPart('now.series', () => readNowSeries(machineRows, clock.value, { now, window }))
     const rows = await rowsRead.catch(() => null)
     const from = await awayFromOf(sql, since, now)
     // the week is told of up to now: a stretch of hours has none
@@ -511,6 +552,7 @@ export function nowReader(
               places: queue.value.places,
             }),
       buckets: clock.value?.buckets ?? [],
+      ...(series === undefined ? {} : { series }),
       products: names.map((product) => ({
         product,
         ...(rows ? { key: rows.keyOf(product) } : {}),
