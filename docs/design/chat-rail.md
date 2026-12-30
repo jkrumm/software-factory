@@ -11,7 +11,7 @@ His chats under their products: in the rail of every page, on `/chats`, and late
 - Marks: an exception only. A broken product is marked once, at its name, with the word "broken".
 - A title holds one line. The sentence takes two at most. Both cuts are meant.
 
-In the rail: "Just talk" first (also chats over no product), products alphabetical, at most 15 chats in the whole rail and the rest a number that opens, "All chats" last. A quiet chat has no row there. A rail row carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...".
+In the rail: "Just talk" first (also chats over no product), products alphabetical, at most 15 chats in the whole rail and the rest a number that opens, "All chats" last. A quiet chat has no row there. A rail row carries the chat's acts (`lib/acts.ts`): right click, long press, Shift F10 and "...". A product's head opens the product's acts, "New chat for it" first, the same menu as any other link to the product (`components/acts/host.tsx`), from its "..." too; a head of a product with no key yet keeps Open and Copy link.
 
 The ring is dotted where the chat has no plan; its arc is blue where the row's dot is.
 

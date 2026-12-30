@@ -204,6 +204,86 @@ test('Stop its work pauses the repo with his sentence, and Undo on Yours lets it
   }
 })
 
+test("a product's head in the rail offers New chat first, as any other link to the product does", async ({ page }) => {
+  // a chat for a product that has no key yet gives a head that leads nowhere of its own
+  await withSql(async (sql) => {
+    const thread = await makeChat(sql, `acts-head-${Date.now()}`, new Date())
+    await sql`UPDATE factory.threads SET product = NULL, products = '{}', new_product = 'Not built yet' WHERE thread = ${thread}`
+    await addMessage(sql, thread, {
+      id: `acts-head-${thread}`,
+      kind: 'news',
+      author: 'thread',
+      text: 'Done.',
+      at: new Date(),
+    })
+  })
+  await open(page, '/work')
+  const head = page.locator('[data-slot="shell-rail-list-head"][href^="/products/"]').first()
+  const href = (await head.getAttribute('href')) as string
+  // a mistyped address links the nearest products in the page itself
+  await open(page, `${href}x`)
+  const lines = async () => {
+    await expect(item(page, 'New chat for it')).toBeVisible()
+    await expect(menu(page)).not.toContainText('Reading…')
+    return page.getByRole('menuitem').allInnerTexts()
+  }
+
+  await rightClick(page.locator(`main a[href="${href}"]`).first())
+  const elsewhere = await lines()
+  expect(elsewhere[0]).toContain('New chat for it')
+  await page.keyboard.press('Escape')
+  await expect(menu(page)).toHaveCount(0)
+
+  await head.focus()
+  await page.keyboard.press('Shift+F10')
+  expect(await lines()).toEqual(elsewhere)
+  await page.keyboard.press('Escape')
+  await expect(menu(page)).toHaveCount(0)
+
+  // the head's "..." gives the same list
+  await head.hover()
+  await page.getByRole('button', { name: `Actions for ${href.split('/').at(-1)}` }).click()
+  expect(await lines()).toEqual(elsewhere)
+  await page.keyboard.press('Escape')
+  await expect(menu(page)).toHaveCount(0)
+
+  await rightClick(page.getByRole('button', { name: `Actions for ${href.split('/').at(-1)}` }))
+  expect(await lines()).toEqual(elsewhere)
+  await page.keyboard.press('Escape')
+  await expect(menu(page)).toHaveCount(0)
+
+  await rightClick(head)
+  expect(await lines()).toEqual(elsewhere)
+  await item(page, 'New chat for it').click()
+  const slug = href.split('/').at(-1) as string
+  await expect.poll(() => new URL(page.url()).searchParams.get('for')).toBe(slug)
+  expect(new URL(page.url()).pathname).toBe('/chats')
+  await expect(page.getByRole('textbox', { name: 'New chat' })).toBeVisible()
+
+  await rightClick(page.locator('[data-slot="shell-rail-list-head"]', { hasText: 'Not built yet' }))
+  await expect(item(page, 'Copy link')).toBeVisible()
+  await expect(item(page, 'Open').first()).toBeVisible()
+  await expect(item(page, 'New chat for it')).toHaveCount(0)
+})
+
+test.describe('a long press on a rail head', () => {
+  test.use({ hasTouch: true })
+
+  test('opens the same acts and does not follow the link', async ({ page }) => {
+    await open(page, '/work')
+    const head = page.locator('[data-slot="shell-rail-list-head"][href^="/products/"]').first()
+    const box = await head.boundingBox()
+    if (!box) throw new Error('the head is not on screen')
+    const at = { x: box.x + 20, y: box.y + box.height / 2 }
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] })
+    await expect(item(page, 'New chat for it')).toBeVisible()
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(item(page, 'New chat for it')).toBeVisible()
+    await expect(page).toHaveURL(/\/work$/)
+  })
+})
+
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
