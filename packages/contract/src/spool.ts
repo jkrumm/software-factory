@@ -12,6 +12,8 @@ export const EVENT_KINDS = [
   'limit_stop',
   'api_error',
   'session_ended',
+  // a remote lead's turn end left its worktree on the save ref (`factory hook save`)
+  'saved',
   'runner_restarted',
   'pane_gone',
 ] as const

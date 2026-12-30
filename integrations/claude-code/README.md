@@ -1,6 +1,6 @@
 # Claude Code hooks
 
-`hooks.json` is the source of the six factory hook entries. A factory session reports its life through them; the server
+`hooks.json` is the source of the factory hook entries, for six events. A factory session reports its life through them; the server
 derives the lead's state from the events.
 
 | Event | Command | What it reports |
@@ -11,6 +11,7 @@ derives the lead's state from the events.
 | `StopFailure` (every error type) | `factory hook stop-failure` | the turn ended on an API error: a rate limit is the account's wall, any other error (a Cloudflare 403, overloaded, a 401) is an `api_error` the server reads and answers |
 | `Interrupt` | `factory hook interrupt` | an interrupt ended the turn (the stop key, `issue pause --now`): no `Stop` follows, so it is the turn's end |
 | `SessionEnd` | `factory hook session-end` | the session ended |
+| `Stop`, `StopFailure`, `Interrupt` (a second entry, 60 s) | `factory hook save` | a remote lead alone (`FACTORY_LEAD_ACCOUNT`): commits the worktree, uncommitted and untracked files as `.gitignore` leaves them, onto `refs/factory/saves/<issue>-<attempt>` of its out repo and posts `saved`; the branch and index stay as they are (`apps/cli/src/hook-save.ts`) |
 
 `Notification` has no entry: nothing reads a permission, idle or quota prompt. A host that merged an earlier `hooks.json` still
 carries one; `factory hook notification` does nothing and exits 0, so it is harmless, and

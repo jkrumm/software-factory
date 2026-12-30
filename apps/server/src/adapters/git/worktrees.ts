@@ -369,7 +369,10 @@ export function gitWorktrees(options: GitWorktreesOptions = {}): Worktrees {
       const local = await refOf(repo, `refs/heads/${branch}`)
       const tip = local ?? (await refOf(repo, `refs/remotes/origin/${branch}`))
       if (!save && !tip) continue
-      const on = tip ?? (await read('git rev-parse', 'rev-parse', `${save}^`))
+      // a lead on a lead host may not have pushed: the save then sits on commits the branch here lacks
+      const held = save ? await read('git rev-parse', 'rev-parse', `${save}^`) : null
+      const behind = tip && held && tip !== held && (await read('git merge-base', 'merge-base', tip, held)) === tip
+      const on = (behind ? held : (tip ?? held)) as string
       // Landed work, squashed or rebased too, is on the base already: only what a save holds beyond it is left to do.
       if ((await refOnBase(gitIn, repo, on, base)) || (await shippedHolds(gitIn, repo, on, base, input.shipped))) {
         if (!save) continue

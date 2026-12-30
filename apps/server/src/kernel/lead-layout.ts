@@ -65,4 +65,18 @@ export const LEAD_ACCOUNT_ENV = 'CLAUDE_CONFIG_DIR'
 export const LEAD_ACCOUNT_ID_ENV = 'FACTORY_LEAD_ACCOUNT'
 
 export const leadSaveRef = (key: string): string => `refs/factory/saves/${key}`
+/** Under the data directory: the mini's copy of each remote attempt's transcripts, a folder per attempt. */
+export const REMOTE_TRANSCRIPTS_DIR = 'remote-transcripts'
+
+/**
+ * Where the mini keeps its copy of a transcript the container names, `<mirror>/<key>/<project>/<file>`; null for any other
+ * path. The words are the host's own, so no part of them may climb out.
+ */
+export function mirroredTranscript(mirror: string, key: string, path: string): string | null {
+  const prefix = `${LEAD_CONTAINER_PATHS.projects}/`
+  if (!path.startsWith(prefix)) return null
+  const parts = path.slice(prefix.length).split('/')
+  if (parts.length < 2 || parts.some((part) => part === '' || part === '.' || part === '..')) return null
+  return [mirror, key, ...parts].join('/')
+}
 export const leadStepRef = (key: string): string => `refs/factory/steps/${key}`

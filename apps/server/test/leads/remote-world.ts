@@ -64,9 +64,10 @@ const link: HostLink = {
     const done = Bun.spawnSync([...argv], { cwd: host, env })
     return ok({ exit: done.exitCode ?? -1, stdout: done.stdout.toString(), stderr: done.stderr.toString() })
   },
-  copy: async (from, to) => {
+  copy: async (from, to, direction) => {
     if (down) return err(portError('gone', 'the link is down'))
-    cpSync(from, to, { recursive: true })
+    // from the host a path is relative to its home
+    cpSync(direction === 'from_host' ? resolve(host, from) : from, to, { recursive: true })
     return ok(undefined)
   },
   addForward: async (key, remote, local) => {
@@ -109,11 +110,14 @@ export function serve(): void {
         },
       }),
   })
+  const checkouts = sshLeadCheckouts({ links, target, ssh: join(base, 'bin', 'ssh') })
   deps = {
     ...w.deps,
     repos: { locate: async () => ok(repo) },
     worktrees: gitWorktrees({ wtp: null }),
-    checkouts: sshLeadCheckouts({ links, target, ssh: join(base, 'bin', 'ssh') }),
+    checkouts,
+    saves: checkouts,
+    transcriptMirror: join(base, 'mirror'),
     lines,
     terminals: new HcTerminals({
       bin: join(base, 'bin', 'hc'),
@@ -230,6 +234,7 @@ export async function resetRemoteWorld(): Promise<void> {
   down = false
   calls.length = 0
   rmSync(host, { recursive: true, force: true })
+  rmSync(join(base, 'mirror'), { recursive: true, force: true })
   rmSync(statePath, { force: true })
   for (const branch of sh(repo, 'git', 'for-each-ref', '--format=%(refname)', 'refs/factory', 'refs/heads/factory')
     .split('\n')

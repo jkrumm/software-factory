@@ -1,7 +1,7 @@
 import type { FixedEvidence, FixRefs } from './fixed.ts'
 import type { ProjectMember } from '@software-factory/contract/project'
 import { DEFAULT_PROGRAM, type Effort, type Tier } from '@software-factory/contract'
-import type { EventKind } from '@software-factory/contract/spool'
+import type { EventKind, SpoolLine } from '@software-factory/contract/spool'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { ArchiveTidy } from '../../kernel/transcript-archive.ts'
 import type { Result, PortError } from '../../kernel/result.ts'
@@ -325,9 +325,9 @@ export interface LeadRefs {
 export interface LeadCheckouts {
   /**
    * Fills the repo's hub on the host and makes the attempt's out repo and clone; the branch is cut at `start`, else at the
-   * default branch, here and in the clone.
+   * default branch, here and in the clone. `save`: an earlier attempt's save, applied uncommitted on a clone made now.
    */
-  open(checkout: LeadCheckout & { start?: string }): Promise<Result<Worktree>>
+  open(checkout: LeadCheckout & { start?: string; save?: string }): Promise<Result<Worktree>>
   /**
    * Brings what the lead pushed into the mini's repo and moves the branch and an existing twin to it; while a land or
    * deploy request of the attempt runs neither moves. `sha` null: nothing was pushed.
@@ -344,6 +344,23 @@ export interface LeadCheckouts {
   giveBack(checkout: LeadCheckout): Promise<Result<{ ref: string; sha: string }>>
   /** removes the clone and the out repo, only once the mini holds every commit of them */
   remove(checkout: LeadCheckout): Promise<Result<LeadCheckoutRemoval>>
+}
+
+/**
+ * What a lead on a lead host leaves at its turn ends, brought to the mini: its unsent hook lines, its save ref and its
+ * transcripts. Every call is idempotent.
+ */
+export interface LeadSaves {
+  /** since when the host's link has been up; null: it is down */
+  upSince(host: string): Date | null
+  /** the lines its hooks spooled on the host, those the mini has stored already too */
+  spooled(checkout: LeadCheckout, session: string): Promise<Result<SpoolLine[]>>
+  /** the attempt's save ref, fetched into the mini's repo under the same name; `sha` null: nothing was saved */
+  fetchSave(checkout: LeadCheckout): Promise<Result<{ sha: string | null }>>
+  /** copies these project folders of the host's transcripts into `into`, regular files and folders alone */
+  copyTranscripts(checkout: LeadCheckout, projects: readonly string[], into: string): Promise<Result<void>>
+  /** removes the save and step refs of the Issue's attempts from the mini's repo: a closed Issue goes on from none */
+  forget(input: { repo: string; issue: number; attempts: number }): Promise<Result<void>>
 }
 
 /**

@@ -123,6 +123,7 @@ import { otelSink } from './adapters/otel/sink.ts'
 import { readCapacityGauges } from './read/capacity-gauges.ts'
 import { selfPaced } from './adapters/intake/schedule.ts'
 import { installStampedConsole } from './adapters/otel/console.ts'
+import { REMOTE_TRANSCRIPTS_DIR } from './kernel/lead-layout.ts'
 import { errorAttrs, installTelemetry, kindAttrs, reportLine } from './kernel/telemetry.ts'
 import type { SignalFiler } from './app/capacity-slots.ts'
 import { testLineOf } from './domains/capacity/slots.ts'
@@ -356,8 +357,10 @@ async function serve(booted: Booted): Promise<void> {
   // Every judgment request carries the case file: what the factory holds about it, read when the call is made.
   const tails = fileTranscriptTails({
     archiveDir: leadSettings.archiveDir,
-    projectsDirs: () =>
-      claudeCode({ accountsFile: leadSettings.accountsFile, home: leadSettings.home }).transcriptDirs(),
+    projectsDirs: async () => [
+      ...(await claudeCode({ accountsFile: leadSettings.accountsFile, home: leadSettings.home }).transcriptDirs()),
+      join(factoryDataDir(env, { home: leadSettings.home }), REMOTE_TRANSCRIPTS_DIR),
+    ],
   })
   const wakes = teamWakes({
     uow,

@@ -11,10 +11,24 @@ import { deriveSession } from '../domains/leads/session.ts'
 import { decideStop, reportedSince, sendBackMessage } from '../domains/leads/stop.ts'
 import { memberOfKey } from '../domains/team/keep.ts'
 import { threadOfSession } from '../domains/threads/thread.ts'
+import { issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
+import { leadKey as layoutKey, mirroredTranscript } from '../kernel/lead-layout.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
 import { type LeadDeps, loadIssue, toPortError } from './leads.ts'
+
+/** A lead on a lead host names its transcript by the container's path; the fact stores the mini's copy of it. */
+function mirrored(
+  deps: LeadDeps,
+  lead: NonNullable<ReturnType<typeof parseLeadKey>>,
+  payload: Record<string, unknown>,
+): Record<string, unknown> {
+  const path = payload.transcriptPath
+  if (!deps.transcriptMirror || typeof path !== 'string') return payload
+  const copy = mirroredTranscript(deps.transcriptMirror, layoutKey(issueNumber(lead.issue), lead.attempt), path)
+  return copy ? { ...payload, transcriptPath: copy } : payload
+}
 
 /**
  * Stores one hook event of a lead's session and reacts to it in the same transaction, so a fact and the Issue event it
@@ -61,7 +75,7 @@ export async function recordHook(deps: LeadDeps, line: SpoolLine): Promise<Resul
       issue: lead.issue,
       attempt: lead.attempt,
       session: line.session,
-      fact: { key: line.key, kind: line.kind, at, payload: line.payload ?? {} },
+      fact: { key: line.key, kind: line.kind, at, payload: mirrored(deps, lead, line.payload ?? {}) },
       receivedAt: received,
     })
     if (!stored) return ok<HookEventAnswer>({ recorded: false, reacted: null })

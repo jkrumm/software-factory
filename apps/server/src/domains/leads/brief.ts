@@ -93,7 +93,7 @@ export interface BriefInput {
   /** the attempt before this one, when it left its work behind */
   previous?: { attempt: number; branch: string; worktree: string | null; why: string; ended: string | null }
   /** this attempt goes on from an earlier one's work; `save`: its uncommitted files, null when it left none */
-  goneOn?: { attempt: number; branch: string; why: string; save: 'applied' | 'on_mini' | null; saveRef: string }
+  goneOn?: { attempt: number; branch: string; why: string; save: 'applied' | null; saveRef: string }
   /** the light seat's rule when this lead runs on it (`domains/leads/light.ts`): it learns how to say it is out of its depth */
   light?: string | null
   /** a filed seat that asked for the move-up: the lead is told how to say it is out of its depth, without a claim about the work */
@@ -388,9 +388,7 @@ Attempt ${attempt} ran on the light seat and was moved up: ${why}. Its branch an
     const saved =
       gone.save === 'applied'
         ? ` Its saved uncommitted and untracked files are applied on top, uncommitted (from ${gone.saveRef}); conflict markers mark where they met later commits.`
-        : gone.save === 'on_mini'
-          ? ` Its uncommitted files are saved in ${gone.saveRef} on the mini and are not applied here.`
-          : ''
+        : ''
     parts.push(`## Where you go on from
 
 Attempt ${gone.attempt} ended (${JSON.stringify(gone.why)}). Your branch starts at the tip of ${JSON.stringify(gone.branch)}, the work it committed.${saved} Read \`git log\` and \`git status\` before you build anything again.`)

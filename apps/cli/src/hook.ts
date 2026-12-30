@@ -153,6 +153,9 @@ export function toEvent(
           wokenAt: woken(input, env.FACTORY_SESSION)?.at,
         }),
       }
+    // the second entry at a turn end: `saveWork` adds what became of the save
+    case 'save':
+      return { kind: 'saved', payload: pick({ transcriptPath: text(input.transcript_path, 1024) }) }
     // no `Stop` follows an interrupt: it is the turn's end
     case 'interrupt':
       // `interrupted`: the input says nothing of what still runs, so the server keeps what it knew
@@ -183,7 +186,16 @@ export function toEvent(
   }
 }
 
+/** What became of a turn end's save, for the `saved` line (`hook-save.ts`). */
+export type SaveWork = (input: {
+  attempt: string
+  root: string | undefined
+  env: Readonly<Record<string, string | undefined>>
+}) => Promise<{ sha: string } | { failed: string }>
+
 export interface HookIo {
+  /** handed in by `hook save` alone: the hook itself loads no git (`scripts/boundaries.ts`) */
+  save?: SaveWork
   env: Record<string, string | undefined>
   /** the hook's JSON, as Claude Code piped it */
   stdin(): Promise<string>
@@ -344,6 +356,13 @@ export async function runHook(event: string, io: HookIo): Promise<string | undef
   sharedGhOnPath(event, io.env)
   const mapped = toEvent(event, input, io.env)
   if (!mapped) return undefined
+  if (event === 'save') {
+    // only in a lead host's container: there `origin` pushes to the attempt's out repo, on the mini it is GitHub
+    const attempt = /^lead-([1-9]\d*-[1-9]\d*)$/.exec(session)?.[1]
+    if (!io.save || !attempt || !io.env.FACTORY_LEAD_ACCOUNT) return undefined
+    const root = io.env.CLAUDE_PROJECT_DIR || text(input.cwd, 1024)
+    mapped.payload = { ...mapped.payload, ...(await io.save({ attempt, root, env: io.env })) }
+  }
 
   const home = io.env.HOME
   const socket = io.env.FACTORY_SOCKET || (home ? defaultHookSocket(home) : '')
@@ -397,10 +416,11 @@ export async function hookMain(
   stdin: () => Promise<string> = () => (process.stdin.isTTY ? Promise.resolve('') : Bun.stdin.text()),
   err: (text: string) => void = (text) => void process.stderr.write(text),
   out: (text: string) => void = (text) => void process.stdout.write(text),
+  save?: SaveWork,
 ): Promise<number> {
   if (!env.FACTORY_SESSION) return 0
   try {
-    const sendBack = await runHook(argv[0] ?? '', { env, stdin, now: Date.now, out })
+    const sendBack = await runHook(argv[0] ?? '', { env, stdin, now: Date.now, out, save })
     if (sendBack) {
       err(`${sendBack}\n`)
       return 2

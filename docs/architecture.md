@@ -252,8 +252,13 @@ walled on a host with no open account while another place has one. `to_mini`, an
 
 The attempt after a `moved_host`, `lead_gone` or `moved_up` goes on from the newest earlier attempt that left a save ref or commits
 beyond the base (`Worktrees.savedWork`); its brief says from where and why. A save is `refs/factory/saves/<issue>-<attempt>` in the
-mini's repo, one commit of the uncommitted and untracked files on the branch's tip. On the mini the new branch starts at the old tip
-with the save applied uncommitted (three-way, so later commits stay). A lead host gets the tip alone.
+mini's repo, one commit of the uncommitted and untracked files on the branch's tip. The new branch starts at the old tip with the
+save applied uncommitted (three-way, so later commits stay), on a lead host too. The refs go when the Issue is closed.
+
+A remote lead makes its save at every turn end (`factory hook save`), in its out repo, and posts a `saved` line. The mini then
+fetches the ref, reads the host's spool for lines no socket took (its own session's alone) and copies the session's transcripts to
+`<data dir>/remote-transcripts/<issue>-<attempt>/`; a stored hook fact names that copy. The same is done when the host's link
+returns, every five minutes of an open link, and before a finalize archives the transcripts (`app/lead-saves.ts`).
 
 #### Which machine a lead starts on
 
