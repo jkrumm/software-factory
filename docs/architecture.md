@@ -272,7 +272,7 @@ Admission picks the machine a lead starts on: a passing lead host always beats t
   - The lane is not `apple`.
   - The Issue is not pinned to the mini, has no handed-over landing, and its last attempt left no work kept (a lead host's unlanded work is kept on the mini too).
 - **Room:** On a reading at most 60 s old, the host is under `atMost`, has 6 GB available (again for each lead started since the reading), has production not under pressure, and has its disk at most 78 % full with 10 GiB free.
-- **A lead elsewhere:** The mini's boot, load, memory, disk, test-line and lead-aim rules do not judge it, and it counts in none of the mini's aim, pace or disk sums. A woken one takes its claim back without the aim. An account move stays within the accounts signed in on its host. With none of them open it waits while none is open anywhere the project allows, else the attempt ends with `moved_host` (`account`). It never takes the open seat: it starts on the Claude row of the same rung, since no other program has a container.
+- **A lead elsewhere:** The mini's boot, load, memory, disk, test-line and lead-aim rules do not judge it, and it counts in none of the mini's aim, pace or disk sums. A woken one takes its claim back without the aim, and waits while the claims on its host and the woken leads there ahead of it fill `atMost` (a fix and a watch too; `atMost` 0 holds nobody). Admission counts it there ahead of every new lead. An account move stays within the accounts signed in on its host. With none of them open it waits while none is open anywhere the project allows, else the attempt ends with `moved_host` (`account`). It never takes the open seat: it starts on the Claude row of the same rung, since no other program has a container.
 
 ## Quality
 
