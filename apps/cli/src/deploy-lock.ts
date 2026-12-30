@@ -25,8 +25,13 @@ const DEFAULT_WAIT_MS = 30 * 60_000
 /** A merge lock is held across a CI run (~17 min), so a queue of leads waits longer (`FACTORY_MERGE_LOCK_WAIT_MS`). */
 const DEFAULT_MERGE_WAIT_MS = 90 * 60_000
 
-/** The two locks of a project: the deploy and the merge window (rebase, push, CI, merge). Each is its own file. */
-export type LockKind = 'deploy' | 'merge'
+/**
+ * The locks of a project, each its own file: the deploy, the merge window (rebase, push, CI, merge) and the push of a
+ * range of plan files, which takes no window. The last one's name does not end in `.lock`, which the server reads as a
+ * deploy lock.
+ */
+export type LockKind = 'deploy' | 'merge' | 'plans'
+const LOCK_SUFFIXES: Record<LockKind, string> = { deploy: '.lock', merge: MERGE_LOCK_SUFFIX, plans: '.plans.push' }
 /** How often a waiter looks again (`FACTORY_DEPLOY_LOCK_POLL_MS`). */
 const DEFAULT_POLL_MS = 2_000
 
@@ -223,7 +228,7 @@ async function holdAndRun(
       ? number(io.env.FACTORY_MERGE_LOCK_WAIT_MS, DEFAULT_MERGE_WAIT_MS)
       : number(io.env.FACTORY_DEPLOY_LOCK_WAIT_MS, DEFAULT_WAIT_MS)
   const pollMs = number(io.env.FACTORY_DEPLOY_LOCK_POLL_MS, DEFAULT_POLL_MS)
-  const lock = join(dir, kind === 'merge' ? `${input.project}${MERGE_LOCK_SUFFIX}` : `${input.project}.lock`)
+  const lock = join(dir, `${input.project}${LOCK_SUFFIXES[kind]}`)
 
   let child: { pid: number; kill: (signal: NodeJS.Signals) => void } | undefined
   let stopped: NodeJS.Signals | undefined
