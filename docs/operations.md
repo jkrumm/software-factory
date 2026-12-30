@@ -1032,6 +1032,10 @@ The third member (charter `team/throughput-manager.md`), a shift in a tab, on Op
 The `team` loop wakes it on what limits the factory (the charter's "Wakes on"; the rules are
 `domains/team/throughput-manager-wakes.ts`), checked at each sweep; a referral and a failed shift wake it at once.
 It runs while `FACTORY_TEAM` names `throughput-manager` too.
+Two wakes read `read/movable-work.ts` and the CI ledger: `offload` (processor hours that stayed on the mini for
+`not_admitted`, `not_recognised`, `no_room_or_away` or `held_after_red` while a step host that served stood idle) and
+`ci-cost`. A host's busy share is `step_host_samples.busy_pct`, one reading a minute; a host that served under an hour
+of the day is no idle host.
 
 - **Read the tab:** `Throughput Manager` (`team-throughput-manager`) exists only while a shift runs. `factory read team` and `factory read packet throughput-manager` are the record;
   `factory read limits` holds the hours its line is checked against.

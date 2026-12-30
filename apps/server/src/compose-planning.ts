@@ -476,7 +476,7 @@ export function composePlanning(input: {
             offered: offer?.offered,
             // a host that says it does not serve gives a placeholder reading of its load
             ...(answered && (offer === undefined || offer.serving)
-              ? { load: answer.reading.load1, cores: answer.reading.cores }
+              ? { load: answer.reading.load1, cores: answer.reading.cores, busyPct: answer.reading.cpuBusyPct }
               : {}),
             reasons: [...(offer?.reasons ?? []), ...(full ? [DISK_FULL_REASON] : [])],
           }

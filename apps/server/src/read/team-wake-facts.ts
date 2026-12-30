@@ -3,7 +3,10 @@ import * as z from 'zod'
 import { isCureLimit, pulseStateOf } from '@software-factory/contract'
 import type { ThroughputFacts } from '../domains/team/throughput-manager-wakes.ts'
 import { boundedRead } from './bounded.ts'
+import { readCi } from './ci-window.ts'
 import { readLimitKinds } from './limit-hours.ts'
+import { ciCostOf, type CiCost } from './movable-work.ts'
+import { isWorkRepo, loadOpenProjects } from './work.ts'
 import { readDueChanges, readMiniWaits } from './packet-throughput-manager.ts'
 
 /** The reads of the team's wake check that no other read answers. Read-only SQL. */
@@ -68,6 +71,13 @@ export async function readStepAndTestFacts(
         .map((row) => ({ ...row, repo: row.repo ?? 'unknown' })),
     }
   })
+}
+
+/** Runner minutes per shipped change of each repo, the last 24 hours against the seven days before; no work repo. */
+export async function readCiCostFacts(sql: SQL, now: Date): Promise<CiCost[]> {
+  const open = await loadOpenProjects(sql)
+  const ci = await readCi(sql, { now, from: new Date(now.getTime() - 24 * HOUR_MS), to: now, before: 7, open })
+  return ciCostOf(ci.repos.filter((repo) => !isWorkRepo(repo.repo, open)))
 }
 
 /** What the daily look is taken for: a change due a judgement, a limit named in the last 24 hours. */
