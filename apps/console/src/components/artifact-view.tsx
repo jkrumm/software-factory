@@ -22,7 +22,7 @@ import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
 import { hasPlace, isSeenAnswer, numberedAnchor, numberMarks } from '@/lib/doc-marks'
 import { scrollParentOf } from '@/lib/toc'
-import { createDrafts, type Drafts } from '@/lib/drafts'
+import { createDrafts, type Drafts, hold, release } from '@/lib/drafts'
 import { changeMarks, usePlain } from '@/lib/document-changes'
 import { useKeptPlace } from '@/lib/kept-place'
 import { placeKey } from '@/lib/tabs'
@@ -126,7 +126,10 @@ export interface ArtifactViewProps {
  * changes the container and draws the reader anew. The chat's list of documents lets go of it.
  */
 const inHand = new Map<string, { drafts: Drafts; held?: number }>()
-export const letGo = (): void => inHand.clear()
+export const letGo = (): void => {
+  for (const { drafts } of inHand.values()) release(drafts)
+  inHand.clear()
+}
 
 function takeUp(id: string, beside: boolean): { drafts: Drafts; held?: number } {
   const kept = (beside ? inHand.get(id) : undefined) ?? { drafts: createDrafts() }
@@ -226,6 +229,13 @@ function ArtifactViewOf({
   const now = useNow(30_000)
   // words still being written (a general comment, an edit, a verdict note) outlive the pane switch below, which builds its panes anew
   const { drafts } = kept
+  // no reload takes them: held while the reader is up, and past it as long as the chat has the document in hand
+  useEffect(() => {
+    hold(drafts)
+    return () => {
+      if (inHand.get(id)?.drafts !== drafts) release(drafts)
+    }
+  }, [id, drafts])
   const [selected, setSelected] = useState<Selected | null>(null)
   // the comment box is open on the selected words; until then they carry the Comment button
   const [composing, setComposing] = useState(false)

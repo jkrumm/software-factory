@@ -3,6 +3,8 @@ name: "Unsent words hold a reload"
 kind: bug
 repo: software-factory
 prio: 8
+issue: 13101
+outcome: done
 facts:
   why: |-
     Before a page reloads for a new version it looks for text in the text fields on screen. The words of a document's comments live in a store of the page: when their panel is closed no field shows them, and a reload loses them. Today that can happen when the tab is hidden or he navigates.
