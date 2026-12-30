@@ -335,7 +335,8 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
             <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>
               <Part name="work" read={read.agents} hidden={!listShown} {...(wide ? { className: 'col-span-2' } : {})}>
                 {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
-                {!filtered && !byStation.has('can_start') && counts !== null ? (
+                {/* by station, not by head: one that asks him still can start */}
+                {!filtered && !rows.some((item) => item.station === 'can_start') && counts !== null ? (
                   <p className="text-sm text-muted-foreground">Nothing can start now.</p>
                 ) : null}
                 {!filtered && read.shipped !== null ? (
