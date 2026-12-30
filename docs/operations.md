@@ -374,7 +374,9 @@ gate, so a fix of a red master is proven on master itself. `merge-guard`, the Wa
 
 `static` is its own job. The matrix (`unit`, `scenarios`, `e2e`) is one `fail-fast` matrix, so its first red job cancels the rest of the matrix and the run ends `failure`. A red `static` does not cancel the matrix: the matrix jobs beside it run to their end. A `gh run
 cancel` from a step would end it `cancelled`, which `merge-guard` skips as superseded and so hides a red head or
-master (measured 2026-11-15). `make check` stays the whole gate locally (a change to the test layout, the Makefile or CI
+master (measured 2026-11-15). In a pull request run Playwright also stops at the first failing test (`maxFailures` in
+`tests/e2e/playwright.config.ts`), so the red shard ends there and cancels the others; a test running in the other worker is
+listed as interrupted. Master pushes and the nightly runs run every test. `make check` stays the whole gate locally (a change to the test layout, the Makefile or CI
 runs it); to reproduce one CI failure, run that suite alone inside a slot.
 
 **A plan-folder change runs `static` alone.** `proven` also names a scope (`only`, `scripts/ci-proven.ts`): a push whose change since master's last judged green run, or a pull request whose diff against its merge base, is plan-folder files alone (the files under `docs/plan`, the rows and each plan's `plan.md`; the rule is `isPlanFolderOnly` in `packages/contract/src/plan-only.ts`) skips the matrix, and `static` runs alone. Any other change (Markdown outside `docs/plan` included), a red or unfinished newest run, or a failed lookup runs the full matrix. A green run stands for a merged tree only when it ran the whole matrix: a plan-folder run proves nothing beyond `static`.
