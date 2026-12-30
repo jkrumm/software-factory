@@ -22,7 +22,10 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-function linkOf(backoff: (ms: number, closed: Promise<void>) => Promise<void> = async () => {}): SshHostLink {
+function linkOf(
+  backoff: (ms: number, closed: Promise<void>) => Promise<void> = async () => {},
+  cut?: () => boolean,
+): SshHostLink {
   const made = sshHostLink({
     target: 'lead-host',
     controlPath: control,
@@ -30,6 +33,7 @@ function linkOf(backoff: (ms: number, closed: Promise<void>) => Promise<void> = 
     ssh: join(dir, 'ssh'),
     backoff,
     checkEveryMs: 50,
+    ...(cut ? { cut } : {}),
   })
   if (!made.ok) throw new Error(made.error.detail)
   links.push(made.value)
@@ -68,6 +72,27 @@ test('a killed master is replaced and every wanted forward added again, its stal
   const all = await calls()
   const last = (part: string) => all.findLastIndex((line) => line.includes(part))
   expect(last(`'rm' '-f' '/remote/a.sock'`)).toBeLessThan(last('-O forward -R /remote/a.sock:'))
+})
+
+test('a cut link goes down and stays down, and comes back with its forwards once the cut is gone', async () => {
+  let cut = false
+  const link = linkOf(undefined, () => cut)
+  link.start()
+  await until(() => link.state().up, 'the link', 10_000)
+  await link.addForward('a', '/remote/a.sock', join(dir, 'a'))
+
+  cut = true
+  await until(() => !link.state().up, 'the cut', 10_000)
+  const ran = await link.run(['true'], 1_000)
+  expect(ran.ok ? null : ran.error.kind).toBe('gone')
+  const masters = async () => (await calls()).filter((line) => line.startsWith('-M ')).length
+  const before = await masters()
+  await Bun.sleep(1_200)
+  expect(await masters()).toBe(before)
+
+  cut = false
+  await until(async () => (await forwarded('/remote/a.sock')) === 2, 'the link again', 10_000)
+  expect(link.state().up).toBe(true)
 })
 
 test('a dropped forward is cancelled and not added again', async () => {

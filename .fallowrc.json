@@ -12,6 +12,8 @@
     "tests/support/test-timeout.ts",
     // Run by path, as the program of a herdr-core terminal (leads/terminal-contract.hc.test.ts).
     "apps/server/test/support/terminal-agent.ts",
+    // Run by path, as the `factory` of the host drill's test (scripts/test/host-drill.test.ts).
+    "scripts/test/host-drill-factory.ts",
     "packages/accounts/scripts/*.ts",
     "packages/marks-bar/src/entry.tsx",
     "packages/marks-bar/scripts/build.ts",

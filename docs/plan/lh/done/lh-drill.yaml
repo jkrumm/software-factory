@@ -1,9 +1,11 @@
 title: "A drill cuts a lead host's link and kills a lead's container"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-silence
   - lh-placement
   - lh-land
+issue: 13507
+outcome: done
 facts:
   why: |-
     A machine that leaves may lose at most the turn it was in; only a drill on the real host shows that before real Issues depend on it.

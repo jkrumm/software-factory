@@ -2,7 +2,7 @@
  * The mini's link to one lead host (`kernel/host-link.ts`): an ssh ControlMaster on its own control path, never the CLI's
  * (`/tmp/factory-ssh-%C`, `apps/cli/src/remote-step.ts`). It reconnects with a backoff, and after each connect opens every
  * wanted forward again, its stale socket file on the host removed first. A master an earlier server process left on the
- * same control path is closed before the first connect.
+ * same control path is closed before the first connect. While `cut` answers true (`make host-drill`) there is no master.
  */
 import { createHash } from 'node:crypto'
 import { rm } from 'node:fs/promises'
@@ -26,6 +26,8 @@ const CONNECT_POLL_MS = 200
 const CONTROL_TIMEOUT_MS = 10_000
 /** How long a master has to end by itself before it is killed. */
 const EXIT_GRACE_MS = 2_000
+/** How often a cut link looks whether it is still cut. */
+const CUT_LOOK_MS = 1_000
 
 const SSH_OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5']
 /** A host that drops without a word ends its master within three missed beats. */
@@ -83,6 +85,8 @@ export function sshHostLink(input: {
   /** waits the backoff before the next connect, ending early when the link closes */
   backoff?: (ms: number, closed: Promise<void>) => Promise<void>
   checkEveryMs?: number
+  /** the drill's switch (`adapters/loops/stall-switch.ts`): while true the master is closed and none is opened */
+  cut?: () => boolean
   /** up and down, and a forward that could not be opened */
   log?: (line: string) => void
 }): Result<SshHostLink> {
@@ -93,6 +97,7 @@ export function sshHostLink(input: {
   const log = input.log ?? (() => {})
   const backoff = input.backoff ?? ((ms, closed) => pause(ms, closed))
   const checkEveryMs = input.checkEveryMs ?? CHECK_EVERY_MS
+  const cut = input.cut ?? (() => false)
 
   let up = false
   let since = clock.now()
@@ -261,8 +266,9 @@ export function sshHostLink(input: {
 
   /** Holds a connected master until it dies, stops answering or the link closes. */
   async function hold(master: Master): Promise<void> {
+    if (cut()) return end(master)
     setUp(true)
-    while (!closing.signal.aborted && alive(master)) {
+    while (!closing.signal.aborted && alive(master) && !cut()) {
       await openWanted()
       await pause(checkEveryMs, master.exited, closed)
       if (closing.signal.aborted || !alive(master)) break
@@ -277,6 +283,11 @@ export function sshHostLink(input: {
     await end(null)
     let tries = 0
     while (!closing.signal.aborted) {
+      if (cut()) {
+        tries = 0
+        await pause(CUT_LOOK_MS, closed)
+        continue
+      }
       const master = await connect()
       if (master) {
         tries = 0

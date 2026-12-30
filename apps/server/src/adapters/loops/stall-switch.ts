@@ -1,9 +1,11 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** The drill's switch, in the data directory: `drill/stall-<loop>` holds that loop's next pass for as long as the file exists. */
 const DIR = 'drill'
 const PREFIX = 'stall-'
+/** `drill/cut-<host>` holds the link to that lead host down for as long as the file exists (`adapters/remote/link.ts`). */
+const CUT_PREFIX = 'cut-'
 
 /**
  * What a held pass is held against: `limitMs` is the hang limit the file names (its content, a number of milliseconds), so the
@@ -27,13 +29,20 @@ export function stallSwitch(dataDir: string): (loop: string) => Stall | null {
   }
 }
 
-/** Boot: removes every switch, so a stall that outlived its process (a kill, a crash) never holds a pass of the next one. */
+/** Whether the link to `host` is cut now, read on every call. */
+export function linkCut(dataDir: string, host: string): () => boolean {
+  return () => existsSync(join(dataDir, DIR, `${CUT_PREFIX}${host}`))
+}
+
+/** Boot: removes every switch (stall and cut), so a stall that outlived its process (a kill, a crash) never holds a pass of the next one. */
 export function clearStallSwitches(dataDir: string): void {
   const dir = join(dataDir, DIR)
   try {
     mkdirSync(dir, { recursive: true })
-    for (const name of readdirSync(dir)) if (name.startsWith(PREFIX)) rmSync(join(dir, name), { force: true })
+    const switches = [PREFIX, CUT_PREFIX]
+    for (const name of readdirSync(dir))
+      if (switches.some((prefix) => name.startsWith(prefix))) rmSync(join(dir, name), { force: true })
   } catch (error) {
-    console.error(`drill: stall switches not cleared: ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`drill: switches not cleared: ${error instanceof Error ? error.message : String(error)}`)
   }
 }

@@ -6,6 +6,7 @@ import { deskAccountSource, packageAccountDesk } from './adapters/planning/accou
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { boxReaper } from './adapters/remote/boxes.ts'
+import { linkCut } from './adapters/loops/stall-switch.ts'
 import { controlPathOf, type SshHostLink, sshHostLink } from './adapters/remote/link.ts'
 import type { HostLinks } from './kernel/host-link.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
@@ -146,7 +147,7 @@ export function composePlanning(input: {
   release: string
   /** a scenario's fake package registry (`FACTORY_TEST_NPM_REGISTRY`); undefined: npm's */
   npmRegistry?: string | undefined
-  /** this server's data directory: it sets its ssh control paths apart from another server's */
+  /** this server's data directory: it sets its ssh control paths apart from another server's, and holds the drill's cuts */
   linkScope: string
   /** the projects' own doctors (`doctor:` of a `project.yaml`); absent, no project is asked whether this host can run it */
   doctor?: CapacityDeps['doctor']
@@ -268,6 +269,7 @@ export function composePlanning(input: {
       target,
       controlPath: controlPathOf(input.linkScope, name, target),
       clock: writes.clock,
+      cut: linkCut(input.linkScope, name),
       log: say,
     })
     if (link.ok) links.set(name, link.value)
