@@ -401,7 +401,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   with a 10 s timeout, no `--probe` on the read); a switch is a change of kind order (source `macbook mode`) whose Undo sets the
   mode it was. The probe asks
   `ssh <target> runner-mode status --json --probe` (the contract of dotfiles `docs/macbook.md`, schema 2) and takes the VM's figures
-  (`colima ssh -p steps`) only while `state` is `serving`. A host's own word wins over its reading: no new grant while it is not
+  (`colima ssh -p steps`) only while `state` is `serving`. Its free cores are the cores less their mean busy share over its last served readings (three or more, under three minutes old, `cpuBusyMeanPct`), not the cores less the load, which counts the threads waiting for a core; a load over twice the cores still refuses the step (`cores`), and a host with no mean keeps the load rule. A host's own word wins over its reading: no new grant while it is not
   serving (`away`), and never more steps running there than `slots.offered` (`offered`; running steps go on while it drains). A
   missing or failing reading ages out as for any host. Steps run in its colima `steps` VM, the same container path as the VPS, with the bare repositories and slot copies in `~/.factory-steps` (the one folder the VM
   mounts) and docker at the socket the status names. That folder is the Mac's, so a file written in it is a file event there: each copy's

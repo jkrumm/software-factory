@@ -266,8 +266,54 @@ describe('what a step is granted', () => {
   })
 
   test('the idle cores, at least one', () => {
-    expect(grantedCores(reading())).toBe(10)
-    expect(grantedCores(reading({ load1: 14 }))).toBe(1)
+    expect(grantedCores({ reading: reading(), holders: [], now: AT })).toBe(10)
+    expect(grantedCores({ reading: reading({ load1: 14 }), holders: [], now: AT })).toBe(1)
+  })
+})
+
+describe('the cores a busy MacBook has free', () => {
+  // 10 cores at 47 % busy: 5.3 idle, though the load of 10.5 reads as none
+  const busy = (over: Partial<RemoteReading> = {}): RemoteReading =>
+    reading({ cores: 10, load1: 10.5, cpuBusyMeanPct: 47, ...over })
+  const since = (ms: number) => new Date(AT.getTime() - ms)
+  const holder = (cores: number, grantedAt: Date | null) => ({ peakMib: 2000, cores, grantedAt })
+  const ask = (
+    input: RemoteReading,
+    holders: { peakMib: number; cores: number; grantedAt: Date | null }[],
+    cores: number,
+  ) =>
+    decideRemote({
+      reading: input,
+      now: AT,
+      holders,
+      step: { peakMib: 2500, cores },
+      copyExists: true,
+      pressure: AT_REST,
+    })
+
+  test('a step of 3 cores is granted beside a holder granted 10 minutes ago', () => {
+    expect(ask(busy(), [holder(2, since(600_000))], 3).grant).toBe(true)
+    expect(grantedCores({ reading: busy(), holders: [holder(2, since(600_000))], now: AT })).toBe(5)
+  })
+
+  test('two holders granted a minute ago of 2 cores each leave 1.3 idle, so a step of 3 cores waits', () => {
+    const starting = [holder(2, since(60_000)), holder(2, since(60_000))]
+    const refused = ask(busy(), starting, 3)
+    expect(refused).toMatchObject({ grant: false, kind: 'cores' })
+    expect(!refused.grant && refused.why).toContain('idle cores')
+    expect(grantedCores({ reading: busy(), holders: starting, now: AT })).toBe(1)
+  })
+
+  test('a load over twice the cores is refused whatever the mean says', () => {
+    const refused = ask(busy({ load1: 21 }), [holder(2, since(600_000))], 1)
+    expect(refused).toMatchObject({ grant: false, kind: 'cores' })
+    expect(!refused.grant && refused.why).toContain('has a load of 21 on 10 cores')
+  })
+
+  test('with no busy mean the load decides, as before', () => {
+    const refused = ask(reading({ cores: 10, load1: 10.5 }), [holder(2, since(600_000))], 3)
+    expect(!refused.grant && refused.why).toContain('idle cores')
+    expect(grantedCores({ reading: reading({ cores: 10, load1: 10.5 }), holders: [], now: AT })).toBe(1)
   })
 })
 
