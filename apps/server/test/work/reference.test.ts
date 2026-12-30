@@ -39,5 +39,7 @@ test('the machine table holds every state, its first event and the way out of cl
 test('the event table names every event with its senders, and the reasons name their words', () => {
   expect(generated('events')).toContain('| `stalled` |')
   expect(generated('events')).toContain('lead, factory |')
-  expect(generated('reasons')).toContain('| `load` | the host load is over its ceiling | host load | Queued | machine |')
+  expect(generated('reasons')).toContain(
+    '| `load` | the host load is over its ceiling | host load | Queued | machine |',
+  )
 })
