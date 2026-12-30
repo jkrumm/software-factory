@@ -652,7 +652,7 @@ async function statePage(
     agent: boolean
     at: Date
   },
-): Promise<string> {
+): Promise<{ state: string; ask: string | null }> {
   const { facts, at } = input
   const notes = await notesOf(store, thread)
   const session = input.agent ? await store.toldSession(thread.thread) : null
@@ -674,18 +674,17 @@ async function statePage(
   const head = [
     `State of chat ${thread.thread}, ${read}. Not in it: Reports he has not read (factory read open-for-you), closed Issues and counts (factory read project-page <project>), deploys, code.${fresh}`,
   ]
-  const asks = ask === null ? [] : [ask]
   const page = `${his ? 'he changed the notes\n' : ''}The notes of this chat (version ${notes.version}):\n${notes.text}`
   let text: string
   let marks = marksOf(lines)
-  if (whole) text = renderPacket({ head: [...head, ...asks], notes: page, lines })
+  if (whole) text = renderPacket({ head, notes: page, lines })
   else {
     const since = changesOf(lines, told.marks, facts !== null)
     marks = since.marks
     const notesLine = notes.version > told.notes && notes.author !== 'thread' ? page : null
     const nothing = notesLine === null && since.changed.length === 0 && since.gone.length === 0
     text = renderPacket({
-      head: [`${head[0]} ${nothing ? 'No change since' : 'Below: only what changed since'} your last take.`, ...asks],
+      head: [`${head[0]} ${nothing ? 'No change since' : 'Below: only what changed since'} your last take.`],
       notes: notesLine,
       lines: since.changed,
       gone: since.gone,
@@ -696,7 +695,7 @@ async function statePage(
   // a page without its state is not what it was told: the next take of a new session prints it whole
   if (session && (facts || !whole))
     await store.tell(session.id, { at, notes: notes.version, marks, whole: whole ? text : null })
-  return text
+  return { state: text, ask }
 }
 
 /**
@@ -2095,6 +2094,7 @@ export function threads(deps: ThreadsDeps) {
         left: number[]
         wrong: number[]
         state: string | null
+        ask: string | null
       }>(async (store, offOf) => {
         const chat = await store.thread(number)
         if (chat === null || offOf(chat) || chat.endedAt !== null) return err({ kind: 'no_thread', thread: number })
@@ -2120,7 +2120,8 @@ export function threads(deps: ThreadsDeps) {
               at,
             })
           : null
-        return ok({ messages, left: open.slice(handed.length).map((m) => m.n), wrong, state: page })
+        const left = open.slice(handed.length).map((m) => m.n)
+        return ok({ messages, left, wrong, state: page?.state ?? null, ask: page?.ask ?? null })
       })
       if (!taken.ok) return taken
       // the files are looked up outside the transaction

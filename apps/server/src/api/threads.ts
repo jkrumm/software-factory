@@ -821,10 +821,11 @@ export const threadRoutes = (threads: Threads | undefined, reads: ReadModelDeps 
         if (!threads) return unwired()
         const done = await threads.take(params.thread, { agent: callerOf(request) === 'thread' })
         if (!done.ok) return refused(done.error)
-        const { messages, left, wrong, state } = done.value
+        const { messages, left, wrong, state, ask } = done.value
         const take = ThreadTakeView.parse({
           thread: params.thread,
           state,
+          ask,
           messages: messages.map((m) => ({ ...view(m), again: m.again })),
           left,
           wrong,

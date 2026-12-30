@@ -322,35 +322,47 @@ describe('what a take prints', () => {
 
   test('a chat with no title of its own is asked for one, until it has a short one', async () => {
     await session()
-    expect((await take()).state).toContain(ASK)
-    expect((await take()).state).toContain(ASK)
+    expect((await take()).ask).toContain(ASK)
+    expect((await take()).ask).toContain(ASK)
     await nameAs(agentOf(chat), 'Upload of files')
-    expect((await take()).state).not.toContain(ASK)
+    expect((await take()).ask ?? '').not.toContain(ASK)
   })
 
-  test('a long title an agent gave is asked about', async () => {
+  test('the ask is printed after the messages a take hands out', async () => {
+    const taken = await take()
+    expect(taken.messages).toHaveLength(1)
+    expect(threadTakeText(taken, 't').split('\n').at(-1)).toContain(ASK)
+    await nameAs(agentOf(chat), 'Upload of files')
+    expect(threadTakeText(await take(), 't')).not.toContain(ASK)
+  })
+
+  test('a long title an agent gave is asked about, on the last line of the printed take', async () => {
     await openedBy(TOKENS.agent)
-    expect((await take()).state).toContain(ASK)
+    expect(
+      threadTakeText(await take(), 't')
+        .split('\n')
+        .at(-1),
+    ).toContain(ASK)
   })
 
   test('a title of the owner is never asked about, however long', async () => {
     await openedBy(TOKENS.owner)
-    expect((await take()).state).not.toContain(ASK)
+    expect((await take()).ask ?? '').not.toContain(ASK)
     await nameAs(TOKENS.owner, LONG)
-    expect((await take()).state).not.toContain(ASK)
+    expect((await take()).ask ?? '').not.toContain(ASK)
   })
 
   test("a long title the orchestrator gives is an agent's", async () => {
     await nameAs(TOKENS.orchestrator, LONG)
-    expect((await take()).state).toContain(ASK)
+    expect((await take()).ask ?? '').toContain(ASK)
   })
 
   test('the standing chat and a title nobody is known to have given are left alone', async () => {
     await openedBy(TOKENS.agent)
     await db.sql`UPDATE factory.threads SET title_by = NULL`
-    expect((await take()).state).not.toContain(ASK)
+    expect((await take()).ask ?? '').not.toContain(ASK)
     await db.sql`UPDATE factory.threads SET standing = false`
     await db.sql`UPDATE factory.threads SET title = NULL, standing = true WHERE thread = ${chat}`
-    expect((await take()).state).not.toContain(ASK)
+    expect((await take()).ask ?? '').not.toContain(ASK)
   })
 })
