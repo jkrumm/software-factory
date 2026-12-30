@@ -2,7 +2,7 @@ title: "An agent that only waits for GitHub no longer takes a place"
 repo: software-factory
 needs:
   - '#12811'
-  - { row: in-host-cores, days: 3, closed: true }
+  - { row: in-arm-second, days: 3, closed: true }
 gates:
   - { date: 2027-01-02T12:00:00Z }
 prio: 5

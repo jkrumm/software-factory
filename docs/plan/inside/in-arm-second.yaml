@@ -1,6 +1,8 @@
 title: "Static checks may use the second server while the mini is full"
 repo: software-factory
-needs: ['#12972']
+needs:
+  - { row: in-host-cores, days: 3, closed: true }
+  - '#12972'
 prio: 9
 facts:
   why: |-
