@@ -872,8 +872,9 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async settled(thread, limit) {
       const rows: unknown[] = await tx`
-        SELECT * FROM factory.thread_messages
-        WHERE thread = ${thread} AND NOT (kind IN ('message', 'marks', 'comment') AND answered_at IS NULL)
+        SELECT * FROM factory.thread_messages m
+        WHERE thread = ${thread} AND ${keptMessage(tx)}
+          AND NOT (kind IN ('message', 'marks', 'comment') AND answered_at IS NULL)
         ORDER BY n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
     },

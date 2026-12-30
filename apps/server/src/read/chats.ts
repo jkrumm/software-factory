@@ -596,7 +596,7 @@ export async function readChatFacts(
             SELECT 1 FROM factory.thread_messages m WHERE m.thread = t.thread AND m.n > t.read_n
               AND starts_with(m.id, ${END_IDS}::text || t.thread || ':lines:') AND m.stored_at >= t.ended_at)) AS is_new,
         (SELECT m.stored_at FROM factory.thread_messages m
-          WHERE m.thread = t.thread AND m.kind <> 'note' ORDER BY m.n DESC LIMIT 1) AS last_at,
+          WHERE m.thread = t.thread AND m.kind <> 'note' AND ${keptMessage(sql)} ORDER BY m.n DESC LIMIT 1) AS last_at,
         (SELECT m.stored_at FROM factory.thread_messages m
           WHERE m.thread = t.thread AND m.author = 'owner' ORDER BY m.n DESC LIMIT 1) AS his_at
       FROM factory.threads t
