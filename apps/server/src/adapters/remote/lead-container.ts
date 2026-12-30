@@ -141,8 +141,10 @@ export interface PreparedContainer {
 }
 
 export interface LeadContainers {
-  /** whether the host can be asked now */
-  up(host: string): boolean
+  /** since when the host can be asked; null: it cannot now */
+  upSince(host: string): number | null
+  /** the layout keys of the leads whose containers run on the host */
+  running(host: string): Promise<Result<Set<string>>>
   /** Removes a container left under the attempt's key and gathers what a new one needs. */
   prepare(input: LeadContainerStart): Promise<Result<PreparedContainer>>
   /** What runs in the lead's container, each process tagged with `session`. */
@@ -324,7 +326,17 @@ export function leadContainers(options: {
   }
 
   return {
-    up: (host) => options.links(host)?.state().up ?? false,
+    upSince(host) {
+      const state = options.links(host)?.state()
+      return state?.up ? state.since.getTime() : null
+    },
+
+    async running(host) {
+      const listed = await onHost(host, [
+        `docker ps --no-trunc --filter label=${LEAD_LABEL} --format '{{.Label "${LEAD_LABEL}"}}'`,
+      ])
+      return listed.ok ? ok(new Set(listed.value.split('\n').filter(Boolean))) : listed
+    },
 
     async prepare(input) {
       const { host } = input

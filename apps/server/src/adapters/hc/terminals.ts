@@ -14,7 +14,7 @@ import {
 import { parseLeadKey } from '../../domains/leads/names.ts'
 import { kindOfApiError } from '../../domains/leads/apierror.ts'
 import { issueNumber } from '../../kernel/ids.ts'
-import { LEAD_HOST_ROOT } from '../../kernel/lead-layout.ts'
+import { LEAD_HOST_ROOT, leadKey as layoutKey } from '../../kernel/lead-layout.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { appSpaces, nameTab as nameTabInDoc, real, seedSpace, type Rpc } from './app-doc.ts'
 import { CannotExecute, HcClient, HcError } from './client.ts'
@@ -220,6 +220,9 @@ export class HcTerminals implements Terminals {
 
   private readonly programs: ReadonlyMap<string, LeadProgram>
 
+  /** By lead host, when the link was up since at the last look at it. */
+  private readonly looked = new Map<string, number>()
+
   constructor(private readonly options: HcTerminalsOptions) {
     this.hc = new HcClient({ bin: options.bin, session: options.session })
     this.programs = new Map(options.programs.map((program) => [program.id, program]))
@@ -307,7 +310,13 @@ export class HcTerminals implements Terminals {
 
   async find(key: string): Promise<Result<TerminalInfo[]>> {
     try {
-      return ok((await this.findAll(key, this.budget())).map((t) => this.info(t)))
+      const host = (await this.placed()).get(key)
+      const found = (await this.findAll(key, this.budget(), host)).map((t) => this.info(t))
+      // An omitted terminal is no answer while the container runs: a Stop or a screen read must not take it for none.
+      const absent = host !== undefined && !found.some((terminal) => terminal.live)
+      if (absent && !(await this.uncontained(host, [key]))?.has(key))
+        throw new HostAway(`${host} lists no live terminal of ${key} and its container is not known to be gone`)
+      return ok(found)
     } catch (error) {
       return err(asPortError(error))
     }
@@ -341,28 +350,84 @@ export class HcTerminals implements Terminals {
     try {
       const placed = await this.placed()
       const listed = await this.rpc('terminal.list', { all: true }, TerminalList, budget)
-      const found = new Map<string, TerminalInfo[]>()
-      const missing = new Set<string>()
+      const here: string[] = []
+      const away = new Map<string, string[]>()
       for (const key of keys) {
         const host = placed.get(key)
-        const machine = host === undefined ? undefined : this.machineOf(host, listed.machines)
-        if (host === undefined || this.answers(host, machine)) found.set(key, [])
-        else if (!machine) missing.add(host)
+        if (host === undefined) here.push(key)
+        else away.set(host, [...(away.get(host) ?? []), key])
       }
-      for (const terminal of listed.terminals) {
-        const key = terminal.labels['factory.key'] ?? ''
-        if (this.isOf(terminal, placed.get(key), listed.machines)) found.get(key)?.push(this.info(terminal))
-      }
-      // The core dials a machine it knows again by itself; one it lost (a state made anew) is added here for the next look.
-      for (const host of missing) {
-        await this.reach(host, budget).catch((error: unknown) => {
-          if (!(error instanceof HcError || error instanceof HostAway)) throw error
-        })
+      const found = this.byKey(here, listed.terminals, undefined, listed.machines)
+      for (const [host, onIt] of away) {
+        for (const [key, terminals] of await this.lookOn(host, onIt, listed.terminals, listed.machines, budget))
+          found.set(key, terminals)
       }
       return ok(found)
     } catch (error) {
       return err(asPortError(error))
     }
+  }
+
+  private byKey(
+    keys: readonly string[],
+    terminals: readonly Terminal[],
+    host: string | undefined,
+    machines: readonly Machine[],
+  ): Map<string, TerminalInfo[]> {
+    const found = new Map<string, TerminalInfo[]>(keys.map((key) => [key, []]))
+    for (const terminal of terminals) {
+      if (this.isOf(terminal, host, machines))
+        found.get(terminal.labels['factory.key'] ?? '')?.push(this.info(terminal))
+    }
+    return found
+  }
+
+  /**
+   * The leads of one host. A key is left out while nothing can be said of it: a lead with no live terminal is answered for
+   * only once its container was asked for and is not there, and never on the first look since the link came up (the first
+   * after a server start too).
+   */
+  private async lookOn(
+    host: string,
+    keys: readonly string[],
+    terminals: readonly Terminal[],
+    machines: readonly Machine[],
+    budget: Budget,
+  ): Promise<Map<string, TerminalInfo[]>> {
+    const nothing = new Map<string, TerminalInfo[]>()
+    const machine = this.machineOf(host, machines)
+    if (!machine) {
+      // The core dials a machine it knows again by itself; one it lost (a state made anew) is added here for the next look.
+      await this.reach(host, budget).catch((error: unknown) => {
+        if (!(error instanceof HcError || error instanceof HostAway)) throw error
+      })
+      return nothing
+    }
+    if (!this.answers(host, machine)) return nothing
+    const found = this.byKey(keys, terminals, host, machines)
+    const since = this.hosts().containers.upSince(host)
+    const first = this.looked.get(host) !== since
+    if (since !== null) this.looked.set(host, since)
+    const absent = keys.filter((key) => !found.get(key)?.some((terminal) => terminal.live))
+    if (absent.length === 0) return found
+    const gone = first ? null : await this.uncontained(host, absent)
+    for (const key of absent) if (!gone?.has(key)) found.delete(key)
+    return found
+  }
+
+  /**
+   * Of `keys`, the leads whose container does not run on the host; null: the host could not say. It is asked over the
+   * factory's own link: the core's plain list gives a machine 3 s and then leaves its terminals out without a word while
+   * still naming it connected, so a terminal that is not listed says nothing by itself.
+   */
+  private async uncontained(host: string, keys: readonly string[]): Promise<Set<string> | null> {
+    const running = await this.hosts().containers.running(host)
+    if (!running.ok) return null
+    const gone = keys.filter((key) => {
+      const lead = parseLeadKey(key)
+      return lead !== null && !running.value.has(layoutKey(issueNumber(lead.issue), lead.attempt))
+    })
+    return new Set(gone)
   }
 
   async start(input: StartTerminal): Promise<Result<TerminalInfo>> {
@@ -809,7 +874,7 @@ export class HcTerminals implements Terminals {
 
   /** Whether a list the core gave says anything of the host's terminals. */
   private answers(host: string, machine: Machine | undefined): machine is Machine {
-    return machine?.state === 'connected' && this.hosts().containers.up(host)
+    return machine?.state === 'connected' && this.hosts().containers.upSince(host) !== null
   }
 
   /** Whether the terminal lies where its lead runs: a label is the word of whoever runs there. */
@@ -823,7 +888,7 @@ export class HcTerminals implements Terminals {
   private async reach(host: string, budget: Budget): Promise<Machine> {
     const target = this.hosts().target(host)
     if (!target) throw new HostAway(`no lead host is named ${host}`)
-    if (!this.hosts().containers.up(host)) throw new HostAway(`the link to lead host ${host} is down`)
+    if (this.hosts().containers.upSince(host) === null) throw new HostAway(`the link to lead host ${host} is down`)
     const { machines } = await this.rpc('machine.list', {}, MachineList, budget)
     const known = this.machineOf(host, machines)
     if (known?.state === 'connected') return known
