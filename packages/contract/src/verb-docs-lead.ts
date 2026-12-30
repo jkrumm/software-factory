@@ -745,7 +745,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   'read machine-use': {
     task: 'read',
     line: 'each machine’s share of the test work',
-    example: 'factory read machine-use --hours 168 --format plain',
+    example: 'factory read machine-use --hours 1 --format plain',
     index: ['read', 'hermes'],
   },
   'read product-places': {

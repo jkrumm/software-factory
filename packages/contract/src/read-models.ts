@@ -1797,7 +1797,7 @@ export type MachineModel = z.infer<typeof MachineModel>
 
 // -- machine use ---------------------------------------------------------------------------------------------------------
 
-export const MACHINE_USE_HOURS = ['24', '168', '336'] as const
+export const MACHINE_USE_HOURS = ['1', '24', '168', '336'] as const
 export const MACHINE_USE_DEFAULT_HOURS = '168'
 export const MachineUseQuery = z.object({ hours: z.enum(MACHINE_USE_HOURS).optional() })
 export type MachineUseQuery = z.infer<typeof MachineUseQuery>
