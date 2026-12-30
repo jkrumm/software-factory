@@ -1,3 +1,4 @@
+import { limitNowWords } from '@software-factory/contract'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { bottleneckFixture, cureFixture, limitReply, serveLimit } from './limit-fixture.ts'
@@ -52,12 +53,12 @@ test('one core is said in the singular', async ({ page }) => {
 test('one place is said in the singular in the head', async ({ page }) => {
   await serveLimit(page, () =>
     bottleneckFixture('places', {
-      words: '1 place for Argo',
+      words: limitNowWords('places', { product: 'Argo', count: { places: 1, ruled: true } }),
       uses: { form: 'places', places: 1, ruled: 1, by: 'your project file', override: null, waiting: 22, max: 64 },
     }),
   )
   await page.goto('/limits')
-  await expect(title(page)).toHaveText('Held back by 1 place for Argo')
+  await expect(title(page)).toHaveText('Held back by your rule: 1 agent at once in Argo')
 })
 
 test('only a repair that still waits can be built next', async ({ page }) => {

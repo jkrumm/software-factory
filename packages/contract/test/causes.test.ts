@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { CAUSE_KEYS, CAUSE_NAMES, causeOf, checkName, countByCause } from '../src/causes.ts'
-import { LIMIT_KINDS } from '../src/limits.ts'
+import { LIMIT_KINDS, limitNowWords } from '../src/limits.ts'
 import { REASONS } from '../src/reasons.ts'
 
 const KINDS = [...Object.keys(REASONS), ...LIMIT_KINDS]
@@ -35,6 +35,12 @@ describe('one word and one filter for each cause of waiting', () => {
       { kind: 'window', count: 5 },
       { kind: 'date', count: 1 },
     ])
+  })
+
+  test('one place of his rule is one agent', () => {
+    expect(
+      [1, 2].map((places) => limitNowWords('places', { product: 'Argo', count: { places, ruled: true } })),
+    ).toEqual(['your rule: 1 agent at once in Argo', 'your rule: 2 agents at once in Argo'])
   })
 
   test('a check says what it does', () => {

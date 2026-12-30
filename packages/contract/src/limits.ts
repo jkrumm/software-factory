@@ -34,7 +34,8 @@ export const HIS_RULE_WORDS = 'your rule:'
 /** Each kind as the limit of this minute says it inside a headline: its cause's word, and the places of his own rule. */
 const nowWords = ({ kind, product, count }: LimitNowNames & { kind: LimitKind }): string => {
   const word = causeInSentence(causeOf(kind, product).word)
-  return kind === 'places' && count?.ruled ? `${HIS_RULE_WORDS} ${count.places} ${word}` : word
+  if (kind !== 'places' || !count?.ruled) return word
+  return `${HIS_RULE_WORDS} ${count.places} ${count.places === 1 ? word.replace(/^agents/, 'agent') : word}`
 }
 
 export const limitNowWords = (kind: LimitKind, names: LimitNowNames = {}): string => nowWords({ kind, ...names })
