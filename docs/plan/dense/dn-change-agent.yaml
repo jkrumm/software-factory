@@ -8,8 +8,9 @@ facts:
   what: |-
     components/peek/change-entry.tsx, components/issue/running.tsx, side.tsx, main.tsx, components/agent/part.tsx (after 13227); packages/contract (LEADS_KEPT_MS moves there from the server).
   change: |-
-    One block, used at the top of the right column of the page and in the panel: the running agent with "Watch it", each earlier attempt with "What it said", each helper with title, start and length (its words are not recorded); for an ended one also what it changed, its time as one bar, its model, and how long its words are kept. In the panel both open the change at that attempt (?agent=); on the page they go to its part. Stop stands at the head, apart from the blue button, with Go on after it.
+    One block, used at the top of the right column of the page and in the panel: the running agent with "Watch it", each earlier attempt with "What it said", each helper with title, start and length (its words are not recorded); for an ended one also what it changed, its time as one bar, its model, and how long its words are kept. In the panel both open the change at that attempt (?agent=); on the page they go to its part. Stop stands at the head, apart from the blue button, with Go on after it. On a running change the block stands above the clock.
   acceptance: |-
+    At 390 by 844 what the running agent says starts on the first screen of its change (on 30 December it starts below it, under the clock).
     From the Overview, a running agent is watched in two clicks, an ended one read in two from Ended.
     Shots of the live page on real data at 1800 and 390, light and dark, stand in the pull request beside exhibit question (~/.local/state/factory-design/dense/question.png); every difference is named or fixed. The drawing's titles and figures are examples. Private words in a picture are never committed.
   decided: |-
