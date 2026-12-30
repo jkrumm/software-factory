@@ -12,6 +12,7 @@ const use = (...machines: MachineUse[]) => ({ hours: 168, machines }) as Machine
 const machine = (patch: Partial<MachineEntry>): MachineEntry => ({
   name: 'vps',
   leads: null,
+  leadSeats: null,
   role: 'step-host',
   state: 'available',
   reason: null,
@@ -43,6 +44,12 @@ describe('who does the work', () => {
       status: { label: 'Available' },
       value: '12.3 h CPU',
     })
+  })
+  test('a row says its leads against the ceiling, without one, or nothing for a machine that takes none', () => {
+    const detail = (leadSeats: MachineEntry['leadSeats']) => rows(machine({ leadSeats }))[0]?.detail
+    expect(detail({ running: 2, atMost: 2 })).toBe('2 of 2 leads · 1/4 steps · 2 red runs')
+    expect(detail({ running: 1, atMost: null })).toBe('1 lead · 1/4 steps · 2 red runs')
+    expect(detail(null)).toBe('1/4 steps · 2 red runs')
   })
   test('the MacBook says in use, idle, away or off, with its last contact once it takes none', () => {
     const mac = (presence: MachineEntry['presence'], state: MachineEntry['state'] = 'available') =>

@@ -83,6 +83,27 @@ test('a live attempt on a host is listed there; a gone one and one of a closed I
   expect(stored?.host).toBe('vps')
 })
 
+test('each machine counts its running leads against its ceiling', async () => {
+  const running = async (host: string | null) => {
+    const id = await issue()
+    await attempt(id, host, null)
+    await sql`UPDATE factory.lead_attempts SET started_at = ${NOW} WHERE issue_id = ${id}`
+    return id
+  }
+  await running('vps')
+  await running('vps')
+  await running(null)
+  // asleep: on the machine, and not running
+  const asleep = await running(null)
+  await sql`UPDATE factory.lead_attempts SET dormant_at = ${NOW} WHERE issue_id = ${asleep}`
+  const model = MachinesModel.parse(await read())
+  expect(model.machines.map((m) => [m.name, m.leadSeats])).toEqual([
+    ['mini', { running: 1, atMost: null }],
+    ['vps', { running: 2, atMost: 2 }],
+    ['plain', null],
+  ])
+})
+
 test('the column never holds the word mini', async () => {
   const id = await issue()
   await expect((async () => await attempt(id, 'mini', null))()).rejects.toThrow()

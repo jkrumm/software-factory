@@ -9,6 +9,7 @@ const HOUR = 3_600_000
 const entry = (name: string, patch: Partial<MachineEntry>): MachineEntry => ({
   name,
   leads: null,
+  leadSeats: null,
   role: 'step-host',
   state: 'available',
   reason: null,
@@ -25,8 +26,22 @@ const entry = (name: string, patch: Partial<MachineEntry>): MachineEntry => ({
 export const machinesFixture = (): MachinesModel => ({
   at: new Date().toISOString(),
   machines: [
-    entry('mini', { role: 'factory', steps: { running: ['a step', 'b step'], waiting: [], slots: 6 } }),
-    entry('vps', {}),
+    entry('mini', {
+      role: 'factory',
+      leadSeats: { running: 7, atMost: null },
+      steps: { running: ['a step', 'b step'], waiting: [], slots: 6 },
+    }),
+    entry('vps', {
+      leads: {
+        atMost: 8,
+        projects: ['open-app'],
+        accounts: ['a1'],
+        seats: null,
+        silenceMinutes: 20,
+        issues: ['issue_101', 'issue_102'],
+      },
+      leadSeats: { running: 2, atMost: 8 },
+    }),
     entry('macbook', {
       role: 'runner-mode',
       state: 'off',

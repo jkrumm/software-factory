@@ -56,7 +56,7 @@ const SlotRow = z.object({
 const Aim = z.object({ target: z.number() })
 
 const Seen = z.object({ host: z.string(), at: z.date() })
-const LeadRow = z.object({ host: z.string(), issue_id: z.string() })
+const LeadRow = z.object({ host: z.string().nullable(), issue_id: z.string(), running: z.boolean() })
 
 export type SlotStep = Pick<z.infer<typeof SlotRow>, 'name' | 'host' | 'slot' | 'leased_until' | 'seen_at'>
 
@@ -105,6 +105,8 @@ function stepHostEntry(input: {
   steps: Pick<MachineEntry['steps'], 'running' | 'waiting'>
   /** the Issues with a lead on it */
   issues: readonly string[]
+  /** how many of them have a lead running */
+  running: number
 }): MachineEntry {
   const { host, now, stored, steps } = input
   const { answer, leads, link } = host
@@ -124,6 +126,7 @@ function stepHostEntry(input: {
       issues: [...input.issues],
       link: link && { up: link.up, since: link.since.toISOString() },
     },
+    leadSeats: leads && { running: input.running, atMost: leads.atMost },
   }
   const offered = answer?.offer?.offered ?? null
   const blank = {
@@ -216,8 +219,9 @@ export async function readMachines(
     // the aim caps what the mini runs at once, as the grant reads it
     const aims: unknown[] = await tx`SELECT target FROM factory.slot_aim`
     const leads: unknown[] = await tx`
-      SELECT a.host, a.issue_id FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
-      WHERE a.host IS NOT NULL AND a.gone_at IS NULL AND i.state <> 'closed'
+      SELECT a.host, a.issue_id, a.started_at IS NOT NULL AND a.dormant_at IS NULL AS running
+      FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
+      WHERE a.gone_at IS NULL AND i.state <> 'closed'
       ORDER BY a.first_try_at, a.issue_id`
     return { samples, slots, seen, aims, leads }
   })
@@ -227,9 +231,12 @@ export async function readMachines(
   const rows = found.slots.map((row) => SlotRow.parse(row))
   const stored = new Map(found.seen.map((raw) => Seen.parse(raw)).map((row) => [row.host, row.at]))
   const leadRows = found.leads.map((row) => LeadRow.parse(row))
-  const issuesOn = (name: string) => [
-    ...new Set(leadRows.filter((row) => row.host === name).map((row) => row.issue_id)),
+  // a null host is the mini's
+  const issuesOn = (host: string | null) => [
+    ...new Set(leadRows.filter((row) => row.host === host).map((row) => row.issue_id)),
   ]
+  const runningOn = (host: string | null) =>
+    new Set(leadRows.filter((row) => row.host === host && row.running).map((row) => row.issue_id)).size
   const stepsOn = (name: string) => {
     const on = slotRowsOn(rows, name, now)
     return { running: on.running.map((row) => row.name), waiting: on.waiting.map((row) => row.name) }
@@ -254,6 +261,7 @@ export async function readMachines(
     lastContactAt: now.toISOString(),
     presence: null,
     leads: null,
+    leadSeats: { running: runningOn(null), atMost: null },
   }
   return {
     at: now.toISOString(),
@@ -266,6 +274,7 @@ export async function readMachines(
           stored: stored.get(host.name) ?? null,
           steps: stepsOn(host.name),
           issues: issuesOn(host.name),
+          running: runningOn(host.name),
         }),
       ),
     ],

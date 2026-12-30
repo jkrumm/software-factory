@@ -1955,6 +1955,15 @@ export const MachineEntry = z
         link: z.strictObject({ up: z.boolean(), since: at }).nullable(),
       })
       .nullable(),
+    /** the leads on it, a count only; null: it takes no lead */
+    leadSeats: z
+      .strictObject({
+        /** started, not gone, not dormant, on an open Issue */
+        running: z.number().int(),
+        /** its ceiling; null: none stated, as for the mini */
+        atMost: z.number().int().nullable(),
+      })
+      .nullable(),
   })
   .meta({ id: 'MachineEntry' })
 export type MachineEntry = z.infer<typeof MachineEntry>
