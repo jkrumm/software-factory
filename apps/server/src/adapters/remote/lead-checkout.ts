@@ -12,7 +12,7 @@ import { LEAD_HOST_PATHS, LEAD_HOST_ROOT, leadKey } from '../../kernel/lead-layo
 import { repoNameOf } from '../../kernel/repo-name.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { scrub } from '../../kernel/scrub.ts'
-import { gitWorktrees, installCommandOf, originDefaultOf } from '../git/worktrees.ts'
+import { gitWorktrees, INSTALL_MARKERS, installCommandOf, originDefaultOf } from '../git/worktrees.ts'
 import { CannotExecute, EXIT_TIMEOUT, GitTimeout, gitIn, runProcess } from '../process.ts'
 import { shq } from './trim.ts'
 
@@ -25,11 +25,8 @@ const TREE_TIMEOUT_MS = 300_000
 const INSTALL_TIMEOUT_MS = 600_000
 const SSH = 'ssh'
 const SSH_OPTIONS = '-o BatchMode=yes -o ConnectTimeout=10'
-/** Written last: a clone without it was cut off part way and is made again. */
-const CLONED = 'factory-ready'
 /** In the twin's git directory: the lockfiles it was last installed from. */
 const INSTALLED = 'factory-installed'
-const LOCKFILES = ['package.json', 'bun.lock', 'bun.lockb', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 const SHA = /^[0-9a-f]{40,64}$/
 
 class Failed extends Error {
@@ -157,19 +154,25 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
       await onHost(host, [`git -C ${shq(at.hub)} symbolic-ref HEAD ${shq(`refs/heads/${main}`)}`])
     })
 
-    const clone = `git -C ${shq(at.work)}`
+    // Each is built beside its place and moved there whole. One that is there is never written to again: a lead has had it,
+    // and a link it left in place of a file would lead the write anywhere on the host.
+    const outNew = `out/${at.key}.new.git`
+    const workNew = `work/${at.key}.new`
+    const clone = `git -C ${shq(workNew)}`
     // An objects folder is two levels under a bare repo and three under a clone's root.
     await onHost(host, [
       `if [ ! -d ${shq(at.out)} ]; then`,
+      `  rm -rf ${shq(outNew)}`,
       `  mkdir -p out`,
-      `  git init -q --bare ${shq(at.out)}`,
+      `  git init -q --bare ${shq(outNew)}`,
+      `  echo ${shq(`../../../${at.hub}/objects`)} > ${shq(`${outNew}/objects/info/alternates`)}`,
+      `  mv ${shq(outNew)} ${shq(at.out)}`,
       `fi`,
-      `echo ${shq(`../../../${at.hub}/objects`)} > ${shq(`${at.out}/objects/info/alternates`)}`,
-      `if [ ! -f ${shq(`${at.work}/.git/${CLONED}`)} ]; then`,
-      `  rm -rf ${shq(at.work)}`,
+      `if [ ! -d ${shq(at.work)} ]; then`,
+      `  rm -rf ${shq(workNew)}`,
       `  mkdir -p work`,
-      `  git init -q ${shq(at.work)}`,
-      `  echo ${shq(`../../../../${at.hub}/objects`)} > ${shq(`${at.work}/.git/objects/info/alternates`)}`,
+      `  git init -q ${shq(workNew)}`,
+      `  echo ${shq(`../../../../${at.hub}/objects`)} > ${shq(`${workNew}/.git/objects/info/alternates`)}`,
       // relative to the clone's top, where git resolves a remote's path
       `  ${clone} remote add origin ${shq(`../../${at.hub}`)}`,
       `  ${clone} remote set-url --push origin ${shq(`../../${at.out}`)}`,
@@ -179,7 +182,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
       `  ${clone} fetch -q origin`,
       `  ${clone} remote set-head origin ${shq(main)}`,
       `  ${clone} checkout -q -b ${shq(branch)} ${shq(start)}`,
-      `  : > ${shq(`${at.work}/.git/${CLONED}`)}`,
+      `  mv ${shq(workNew)} ${shq(at.work)}`,
       `fi`,
     ])
     if (!(await rev(repo, `refs/heads/${branch}`))) await must(repo, ['branch', '--no-track', branch, start])
@@ -215,7 +218,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
   }
 
   async function install(twin: string): Promise<void> {
-    const present = LOCKFILES.filter((name) => existsSync(join(twin, name)))
+    const present = INSTALL_MARKERS.filter((name) => existsSync(join(twin, name)))
     const command = installCommandOf(present)
     if (!command) return
     const wanted = await must(twin, ['rev-parse', ...present.map((name) => `HEAD:${name}`)])
@@ -252,20 +255,31 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     const there = await onHost(host, [`[ ! -d ${shq(at.work)} ] && [ ! -d ${shq(at.out)} ] || echo there`])
     if (!there) return { removed: true }
     const { sha } = await fetchBranch(checkout)
-    const clone = `git -C ${shq(at.work)}`
-    // What the clone holds beyond the hub's branches and the fetched commit, and its uncommitted tracked changes.
+    // The lead can write its clone's config, and git runs commands a config names: its refs, index and files are read
+    // through a git directory made here, on the host, outside the container. Every ref counts, a stash too.
     const except = [...(sha ? [shq(sha)] : []), '--remotes=origin', '"$start"'].join(' ')
+    const read = 'git --git-dir="$look" --work-tree="$clone"'
     const left = await onHost(host, [
-      `if [ -f ${shq(`${at.work}/.git/${CLONED}`)} ]; then`,
+      `if [ -d ${shq(at.work)} ]; then`,
+      `  clone="$PWD"/${shq(at.work)}`,
       `  start=$(git -C ${shq(at.hub)} rev-parse ${shq(at.start)})`,
-      `  ${clone} rev-list --count --ignore-missing HEAD --branches --not ${except}`,
-      `  ${clone} status --porcelain --untracked-files=no | wc -l`,
+      `  look=$(mktemp -d "$PWD/look.XXXXXX")`,
+      `  trap 'rm -rf "$look"' EXIT`,
+      `  git init -q --bare "$look"`,
+      `  echo "$clone/.git/objects" > "$look/objects/info/alternates"`,
+      `  cp "$clone/.git/HEAD" "$clone/.git/index" "$look/"`,
+      `  cp -R "$clone/.git/refs/." "$look/refs/"`,
+      `  [ ! -f "$clone/.git/packed-refs" ] || cp "$clone/.git/packed-refs" "$look/"`,
+      `  ${read} rev-list --count --ignore-missing --all --not ${except}`,
+      // its own assignment: a status that fails must not read as a clean tree
+      `  changes=$(${read} status --porcelain --untracked-files=no --ignore-submodules=all)`,
+      `  [ -z "$changes" ] && echo clean || echo changed`,
       `fi`,
     ])
     if (left) {
-      const [commits, changes] = left.split('\n').map((line) => Number(line.trim()))
-      if (commits !== 0) return { kept: `its clone holds ${commits} commits the mini has not fetched` }
-      if (changes !== 0) return { kept: 'its clone has uncommitted changes to tracked files' }
+      const [commits, tree] = left.split('\n').map((line) => line.trim())
+      if (commits !== '0') return { kept: `its clone holds ${commits} commits the mini has not fetched` }
+      if (tree !== 'clean') return { kept: 'its clone has uncommitted changes to tracked files' }
     }
     await onHost(host, [
       `rm -rf ${shq(at.work)} ${shq(at.out)}`,

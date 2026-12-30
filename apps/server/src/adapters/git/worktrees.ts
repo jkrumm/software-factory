@@ -123,7 +123,7 @@ export async function refOnBase(gitIn: GitProbe, repo: string, ref: string, base
 const MAX_SCRATCH_BYTES = 50 * 1024 * 1024
 
 /** The files that say how a checkout installs its dependencies; `node_modules` says whether it ever did. */
-const INSTALL_MARKERS = ['package.json', 'bun.lock', 'bun.lockb', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
+export const INSTALL_MARKERS = ['package.json', 'bun.lock', 'bun.lockb', 'pnpm-lock.yaml', 'package-lock.json', 'yarn.lock']
 
 /**
  * The command that installs a checkout's dependencies, chosen by the lockfile it holds, or nothing when it holds no

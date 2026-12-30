@@ -140,9 +140,16 @@ describe('a lead host checkout', () => {
       ok: true,
       value: { kept: 'its clone has uncommitted changes to tracked files' },
     })
-    sh(clone(8), 'git', 'checkout', '-q', 'work.txt')
+    sh(clone(8), 'git', 'stash', '-q')
+    expect(await port.remove(attempt(8))).toMatchObject({ ok: true, value: { kept: expect.stringContaining('commits') } })
+    sh(clone(8), 'git', 'stash', 'drop', '-q')
+
+    // what the lead writes into its clone's config runs nothing on the host
+    const ran = join(base, 'ran')
+    sh(clone(8), 'git', 'config', 'core.fsmonitor', `touch '${ran}'; false`)
 
     expect(await port.remove(attempt(8))).toEqual({ ok: true, value: { removed: true } })
+    expect(existsSync(ran)).toBe(false)
     expect(existsSync(clone(8))).toBe(false)
     expect(existsSync(hostPath('out/8-1.git'))).toBe(false)
     expect(sh(repo, 'git', 'rev-parse', 'factory/8-1')).toBe(local)
