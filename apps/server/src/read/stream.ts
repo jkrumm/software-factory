@@ -232,8 +232,8 @@ export interface FollowInput {
   signal: AbortSignal
   beatMs?: number
   batch?: number
-  /** the client reads beats, and the kinds that came with them */
-  beat?: boolean
+  /** what the client asked for; none, it hears only what every client has always read */
+  asks?: readonly StreamAsk[]
   /** the agents at work, sent as they move */
   atWork?: AtWorkFeed | undefined
   /** the counts, sent as they move */
@@ -247,11 +247,9 @@ export interface FollowInput {
  * behind drains without sleeping.
  */
 export async function* follow(sql: SQL, input: FollowInput): AsyncGenerator<StreamEvent> {
-  const asks = new Set<StreamAsk>()
-  if (input.atWork) asks.add('at-work')
-  if (input.now) asks.add('now')
-  // a client that asks for a push was built after the beat
-  if (input.beat || asks.size > 0) asks.add('beat')
+  const asks = new Set(input.asks)
+  // a client that asks for anything was built after the beat
+  if (asks.size > 0) asks.add('beat')
   // filtered last, so the feeds still see every change
   for await (const event of allFrames(sql, input, asks.has('beat'))) if (mayHear(event, asks)) yield event
 }

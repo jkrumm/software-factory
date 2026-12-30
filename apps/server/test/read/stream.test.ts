@@ -13,6 +13,7 @@ import {
   resolveCursor,
   streamLag,
 } from '../../src/read/stream.ts'
+import type { StreamAsk } from '@software-factory/contract'
 import type { AtWorkFeed } from '../../src/read/at-work-push.ts'
 import type { NowFeed } from '../../src/read/now-push.ts'
 import { loadStreamSettings } from '../../src/read/stream-settings.ts'
@@ -261,7 +262,7 @@ describe('resolveCursor', () => {
 describe('follow', () => {
   test('hello first, then changes as they commit, and it stops on abort', async () => {
     const abort = new AbortController()
-    const events = follow(db.sql, { cursor: START, pollMs: 20, signal: abort.signal, beatMs: 60, beat: true })
+    const events = follow(db.sql, { cursor: START, pollMs: 20, signal: abort.signal, beatMs: 60, asks: ['beat'] })
     expect((await events.next()).value).toMatchObject({ type: 'hello', cursor: '0.0' })
     expect((await events.next()).value).toEqual({ type: 'beat', lagMs: 0 })
     await insert(db.sql, 'one')
@@ -298,7 +299,7 @@ describe('asks', () => {
   }
 
   /** The frames up to the second sign of life, by event name: every stored change is out by then. */
-  async function heard(asks: { beat?: boolean; atWork?: true; now?: true }, cursor = START) {
+  async function heard(asks: StreamAsk[], cursor = START) {
     const abort = new AbortController()
     const feed = (type: 'at-work' | 'now') => {
       let sent = false
@@ -316,9 +317,10 @@ describe('asks', () => {
       pollMs: 10,
       beatMs: 50,
       signal: abort.signal,
-      beat: asks.beat ?? false,
-      atWork: asks.atWork ? (feed('at-work') as unknown as AtWorkFeed) : undefined,
-      now: asks.now ? (feed('now') as unknown as NowFeed) : undefined,
+      asks,
+      // both feeds always run: only the ask decides what goes out
+      atWork: feed('at-work') as unknown as AtWorkFeed,
+      now: feed('now') as unknown as NowFeed,
     })
     const names: string[] = []
     const cursors: string[] = []
@@ -338,23 +340,23 @@ describe('asks', () => {
 
   test('without an ask: hello, a keepalive and the seven kinds, nothing else', async () => {
     await writeEveryKind()
-    expect((await heard({})).names).toEqual(PLAIN)
+    expect((await heard([])).names).toEqual(PLAIN)
     expect(encodeFrame({ type: 'keepalive' })).toBe(': keepalive\n\n')
   })
 
   test('each ask adds exactly its own frames; a push ask counts as the beat', async () => {
     await writeEveryKind()
-    expect((await heard({ beat: true })).names).toEqual(EVERY_KIND)
-    expect((await heard({ atWork: true })).names).toEqual([...EVERY_KIND, 'at-work'])
-    expect((await heard({ now: true })).names).toEqual([...EVERY_KIND, 'now'])
+    expect((await heard(['beat'])).names).toEqual(EVERY_KIND)
+    expect((await heard(['at-work'])).names).toEqual([...EVERY_KIND, 'at-work'])
+    expect((await heard(['now'])).names).toEqual([...EVERY_KIND, 'now'])
   })
 
   test('a resume over withheld changes loses and doubles nothing', async () => {
     await writeEveryKind()
-    const first = await heard({})
+    const first = await heard([])
     await writeEveryKind()
-    const resumed = await heard({}, parseCursor(first.cursors.at(-1) ?? '') ?? START)
-    const all = await heard({})
+    const resumed = await heard([], parseCursor(first.cursors.at(-1) ?? '') ?? START)
+    const all = await heard([])
     expect([...first.cursors, ...resumed.cursors]).toEqual(all.cursors)
     expect(resumed.cursors).toHaveLength(7)
   })
