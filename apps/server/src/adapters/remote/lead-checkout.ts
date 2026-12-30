@@ -122,6 +122,8 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
       out: LEAD_HOST_PATHS.out(key),
       work: LEAD_HOST_PATHS.work(key),
       start: `refs/factory/starts/${key}`,
+      /** in the mini repo: the commit the branch was cut from, kept past a removal for a later open */
+      cut: `refs/factory/cuts/${key}`,
       /** what the mini last fetched of the attempt's branch */
       fetched: `refs/factory/leads/${key}`,
       twin: `${checkout.repo}/.claude/worktrees/${checkout.branch.replaceAll('/', '-')}`,
@@ -141,7 +143,12 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     if (!base) throw new Failed(`no origin default branch in ${repo}`, 'refused')
     const main = base.slice('origin/'.length)
     const tip = await must(repo, ['rev-parse', base])
-    const start = checkout.start ?? (await rev(repo, `refs/heads/${branch}`)) ?? tip
+    const head = await rev(repo, `refs/heads/${branch}`)
+    // the first open says where the branch was cut; a later one finds it moved
+    const recorded = await rev(repo, at.cut)
+    const cut = recorded ?? checkout.start ?? head ?? tip
+    if (!recorded) await must(repo, ['update-ref', at.cut, cut])
+    const start = head ?? cut
 
     await hubs(`${host}:${at.hub}`, async () => {
       // Never gc: the clones and out repos borrow these objects, those of a default branch that was rewritten too.
@@ -185,8 +192,8 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
       `  mv ${shq(workNew)} ${shq(at.work)}`,
       `fi`,
     ])
-    if (!(await rev(repo, `refs/heads/${branch}`))) await must(repo, ['branch', '--no-track', branch, start])
-    return { path: at.twin, base, sha: start }
+    if (!head) await must(repo, ['branch', '--no-track', branch, start])
+    return { path: at.twin, base, sha: cut }
   }
 
   /** The branch's commit in the out repo; null: nothing was pushed. A repo that cannot be read throws. */
@@ -202,7 +209,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     return sha
   }
 
-  /** Moves the branch, and the twin where there is one, to the fetched commit. */
+  /** Moves the branch, and the twin where there is one, to the fetched commit. The twin is not installed here. */
   async function move(checkout: LeadCheckout, sha: string): Promise<void> {
     const { repo, branch } = checkout
     const { twin } = names(checkout)
@@ -214,7 +221,6 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     // a rebase that stopped on a conflict would keep the tree on no branch
     await git(twin, ['rebase', '--abort'])
     await must(twin, ['checkout', '-q', '-f', '-B', branch, sha], TREE_TIMEOUT_MS)
-    await install(twin)
   }
 
   async function install(twin: string): Promise<void> {
@@ -234,9 +240,19 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
   }
 
   async function fetchBranch(checkout: LeadCheckout): Promise<{ sha: string | null }> {
+    const sha = await take(checkout)
+    const { twin } = names(checkout)
+    if (sha && existsSync(join(twin, '.git')) && !(await requestRuns(checkout.issue, checkout.attempt))) {
+      await install(twin)
+    }
+    return { sha }
+  }
+
+  /** What the lead pushed, brought into the mini's repo; it installs nothing, so a removal does not hang on an install. */
+  async function take(checkout: LeadCheckout): Promise<string | null> {
     const sha = await pushed(checkout)
     if (sha) await move(checkout, sha)
-    return { sha }
+    return sha
   }
 
   async function twin(checkout: LeadCheckout): Promise<{ path: string }> {
@@ -254,7 +270,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts {
     if (await requestRuns(checkout.issue, checkout.attempt)) return { kept: 'a land or deploy request of it runs' }
     const there = await onHost(host, [`[ ! -d ${shq(at.work)} ] && [ ! -d ${shq(at.out)} ] || echo there`])
     if (!there) return { removed: true }
-    const { sha } = await fetchBranch(checkout)
+    const sha = await take(checkout)
     // The lead can write the config of its clone and its out repo, and git runs commands a config names: their refs, index
     // and files are read through git directories made here, on the host, outside the container. Every ref of both counts, a
     // stash too, against what only the mini wrote (the hub) or holds (the fetched commit): the clone's own remote refs are

@@ -101,6 +101,7 @@ describe('a lead host checkout', () => {
     expect(sh(clone(7), 'git', 'branch', '--show-current')).toBe('factory/7-1')
     // a second open finds what the first made
     expect((await port.open(attempt(7))).ok).toBe(true)
+    const cut = sh(repo, 'git', 'rev-parse', 'factory/7-1')
     const hubRefs = sh(hostPath('hub/proj.git'), 'git', 'for-each-ref')
 
     const first = commit(clone(7), 'work.txt', 'first\n')
@@ -123,6 +124,18 @@ describe('a lead host checkout', () => {
     expect(await port.fetchBranch(attempt(7))).toEqual({ ok: true, value: { sha: amended } })
     expect(sh(repo, 'git', 'rev-parse', 'factory/7-1')).toBe(amended)
     expect(sh(tree, 'git', 'rev-parse', 'HEAD')).toBe(amended)
+    // the branch has moved; the commit it was cut from has not
+    expect(await port.open(attempt(7))).toMatchObject({ ok: true, value: { sha: cut } })
+
+    // a lockfile behind its package.json: the install fails, and the removal does not wait for it
+    writeFileSync(
+      join(clone(7), 'package.json'),
+      JSON.stringify({ name: 'proj', dependencies: { gone: 'file:./gone' } }),
+    )
+    commit(clone(7), 'work.txt', 'second\n')
+    sh(clone(7), 'git', 'push', '-q')
+    expect((await port.fetchBranch(attempt(7))).ok).toBe(false)
+    expect(await port.remove(attempt(7))).toEqual({ ok: true, value: { removed: true } })
   })
 
   test('remove keeps a clone with a commit the mini lacks, and removes it after the fetch', async () => {
