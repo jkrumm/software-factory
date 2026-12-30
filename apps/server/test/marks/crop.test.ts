@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { browserCrop } from '../../src/adapters/marks/crop.ts'
-import { EXIT_TIMEOUT, type ProcessOutcome, type runProcess } from '../../src/adapters/process.ts'
+import { EXIT_TIMEOUT, type ProcessOutcome, runProcess } from '../../src/adapters/process.ts'
 import { CROP_TRIES } from '../../src/domains/marks/mark.ts'
 import type { CropRequest } from '../../src/domains/marks/ports.ts'
 
@@ -132,6 +132,31 @@ describe('the crop adapter on a fake CLI', () => {
   })
 })
 
+/** What the CLI steps of the live test get together: five loads of 6 to 15 s each at load 28 on the mini. */
+const LIVE_BUDGET_MS = 420_000
+
+/**
+ * The real CLIs on a clock of the test's own: a step gets the adapter's timeout or what is left of the budget, so a
+ * hung or slow step ends as a failed crop and not as the test's timeout. `detach` keeps its whole timeout.
+ */
+function clocked(budgetMs: number) {
+  const end = Date.now() + budgetMs
+  const seconds = new Map<string, number>()
+  const killed: string[] = []
+  const run: typeof runProcess = async (cmd, timeoutMs, options) => {
+    const step = cmd[0] === 'playwright-cli' ? (cmd[2] ?? '') : cmd.join(' ')
+    const limit = step === 'detach' ? timeoutMs : Math.max(1, Math.min(timeoutMs, end - Date.now()))
+    const started = Date.now()
+    const done = await runProcess(cmd, limit, options)
+    seconds.set(step, (seconds.get(step) ?? 0) + (Date.now() - started) / 1000)
+    if (done.timedOut) killed.push(`${step} after ${Math.round(limit / 1000)} s`)
+    return done
+  }
+  const report = () =>
+    `killed: ${killed.join(', ') || 'none'}; seconds by step: ${[...seconds].map(([step, s]) => `${step} ${Math.round(s)}`).join(', ')}`
+  return { run, report, spent: () => Date.now() >= end }
+}
+
 /**
  * The measurement on the real CLIs, on a host that has them (the mini; CI has none): a page scrolled 800 pixels down,
  * where the clip of the toolbar's document box must show what the element's own screenshot shows.
@@ -144,43 +169,55 @@ describe.skipIf(!Bun.which('shared-chrome') || !Bun.which('playwright-cli'))('th
 <div style="height:2000px"></div><div id="pin" style="position:fixed;left:40px;top:30px;width:90px;height:40px;background:#0a0">fixed</div>
 <script>window.scrollTo(0, 800)</script></body>`
 
-  test('the box fallback shows the element its selector shows, also for a fixed one', async () => {
-    const server = Bun.serve({
-      port: 0,
-      hostname: '127.0.0.1',
-      fetch: () => new Response(page, { headers: { 'content-type': 'text/html' } }),
-    })
-    try {
-      const camera = browserCrop({ dataDir: dir })
-      // one load of the page, tried as often as the pass tries a crop: on a loaded host one CLI step can fail once
-      const capture = async (asked: CropRequest) => {
-        let done = await camera.crop(asked)
-        for (let attempt = 1; !done.ok && attempt < CROP_TRIES; attempt += 1) done = await camera.crop(asked)
-        expect(done).toEqual({ ok: true, value: undefined })
-        return Buffer.from(await Bun.file(asked.out).arrayBuffer()).toString('base64')
-      }
-      // a shot is taken once two loads in a row give the same bytes: a page still painting on a loaded host
-      // differs from its next load, and the comparisons below are about the pixels, not about the timing
-      const shot = async (name: string, over: Partial<CropRequest>) => {
-        const asked = request(name, { url: server.url.href, viewport: { width: 800, height: 600 }, ...over })
-        let previous = await capture(asked)
-        for (let attempt = 1; attempt < CROP_TRIES; attempt += 1) {
-          const next = await capture(asked)
-          if (next === previous) return next
-          previous = next
+  test(
+    'the box fallback shows the element its selector shows, also for a fixed one',
+    async () => {
+      const server = Bun.serve({
+        port: 0,
+        hostname: '127.0.0.1',
+        fetch: () => new Response(page, { headers: { 'content-type': 'text/html' } }),
+      })
+      try {
+        const clock = clocked(LIVE_BUDGET_MS)
+        const camera = browserCrop({ dataDir: dir, run: clock.run })
+        // one load of the page, tried as often as the pass tries a crop: on a loaded host one CLI step can fail once
+        const shot = (name: string, over: Partial<CropRequest>) => async () => {
+          const asked = request(name, { url: server.url.href, viewport: { width: 800, height: 600 }, ...over })
+          let done = await camera.crop(asked)
+          for (let attempt = 1; !done.ok && attempt < CROP_TRIES && !clock.spent(); attempt += 1) {
+            done = await camera.crop(asked)
+          }
+          if (!done.ok) throw new Error(`${name}: ${done.error.detail} (${clock.report()})`)
+          return Buffer.from(await Bun.file(asked.out).arrayBuffer()).toString('base64')
         }
-        return previous
+        // two shots that differ are both loaded again: a page still painting on a loaded host differs from its next
+        // load, and the comparison is about the pixels, not about the timing
+        const same = async (one: () => Promise<string>, other: () => Promise<string>) => {
+          let pair = [await one(), await other()]
+          for (let attempt = 1; pair[0] !== pair[1] && attempt < CROP_TRIES; attempt += 1) {
+            pair = [await one(), await other()]
+          }
+          expect(pair[1]).toBe(pair[0] ?? '')
+          return pair[0] ?? ''
+        }
+        const element = { x: 0, y: 1200, width: 200, height: 80 }
+        const selected = await same(
+          shot('live-selector.png', { selector: '#hit', box: null }),
+          shot('live-box.png', { selector: '#none', box: element }),
+        )
+        // the control: the same box 800 pixels off shows something else
+        const off = shot('live-off.png', { selector: '#none', box: { ...element, y: 400 } })
+        expect(await off()).not.toBe(selected)
+        const viewportBox = { x: 40, y: 30, width: 90, height: 40 }
+        await same(
+          shot('live-pin.png', { selector: '#pin', box: null }),
+          shot('live-pin-box.png', { selector: '#none', box: viewportBox, fixed: true }),
+        )
+      } finally {
+        await server.stop(true)
       }
-      const element = { x: 0, y: 1200, width: 200, height: 80 }
-      const selected = await shot('live-selector.png', { selector: '#hit', box: null })
-      expect(await shot('live-box.png', { selector: '#none', box: element })).toBe(selected)
-      // the control: the same box 800 pixels off shows something else
-      expect(await shot('live-off.png', { selector: '#none', box: { ...element, y: 400 } })).not.toBe(selected)
-      const pinned = await shot('live-pin.png', { selector: '#pin', box: null })
-      const viewportBox = { x: 40, y: 30, width: 90, height: 40 }
-      expect(await shot('live-pin-box.png', { selector: '#none', box: viewportBox, fixed: true })).toBe(pinned)
-    } finally {
-      await server.stop(true)
-    }
-  }, 240_000)
+      // above the budget: the last crop's `detach` still runs, and the failure is the crop's, with its step
+    },
+    LIVE_BUDGET_MS + 60_000,
+  )
 })
