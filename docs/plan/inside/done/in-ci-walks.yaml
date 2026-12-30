@@ -1,5 +1,7 @@
 title: "CI walks the screens twice, not eight times"
 kind: chore
+issue: 13071
+outcome: done
 facts:
   why: |-
     Eight files tests/e2e/screenshots-*.e2e.ts walk every screen, one per size and theme, 53 to 67 seconds each, 481 of the suite's seconds in tests/e2e/shard-weights.json, on every pull request. They share one walk; what differs is width and theme. apps/server/test/work/model.test.ts plays 20,000 random histories each time.

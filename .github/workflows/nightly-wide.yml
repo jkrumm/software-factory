@@ -1,0 +1,67 @@
+name: nightly-wide
+
+# What no pull request runs, once a night on master: the screen walks at the other widths and themes (`make e2e-walks`,
+# tests/e2e/wide) and the Issue machine's model test with ten times the sequences. Not on push: ci.yml judges those.
+on:
+  schedule:
+    - cron: '53 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  walks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/setup
+        with:
+          playwright: 'true'
+      - run: make e2e-walks
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: nightly-wide-results
+          path: tests/e2e/out
+          if-no-files-found: ignore
+          retention-days: 3
+
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+      - uses: ./.github/actions/setup
+      - run: bun test apps/server/test/work/model.test.ts
+        env:
+          WORK_MODEL_SEQUENCES: '20000'
+
+  # The factory reads the checks of master's head alone, every 5 minutes: it sees a red job above while master stands
+  # still. Where master moved on, this opens an issue, which the intake takes from the Actions bot as the repo's own.
+  report:
+    needs: [walks, model]
+    if: failure() && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          sleep 360
+          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "master still stands at the red commit: the factory reads the check itself"
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "The nightly-wide run is red" \
+            --body "$RUN at $GITHUB_SHA. Job walks: run \`make e2e-walks\`. Job model: run \`WORK_MODEL_SEQUENCES=20000 bun test apps/server/test/work/model.test.ts\`. Close this issue with the fix."

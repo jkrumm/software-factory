@@ -10,6 +10,9 @@ const slot = process.env.TEST_PARALLEL_INDEX
 if (worlds && slot !== undefined)
   Object.assign(process.env, (JSON.parse(worlds) as Record<string, string>[])[Number(slot)])
 
+// tests/e2e/wide/ walks every screen at the other widths and themes: nightly (`make e2e-walks`), or named by a lead.
+const notWide = process.env.E2E_WIDE === '1' ? [] : ['**/wide/**']
+
 /**
  * Run as `bunx --bun playwright test -c tests/e2e/playwright.config.ts` (`make e2e`). The global setup boots the server and
  * seeds it; the tests reach it through `E2E_CONSOLE_URL` (see fixtures.ts). `*.e2e.ts` keeps `bun test ./tests` away.
@@ -43,7 +46,13 @@ export default defineConfig({
   // The screenshot files walk every screen in full-page shots, which grow a renderer to 700 MiB and more: three at once put
   // the whole suite over its 4 GiB (project.yaml `budgets.peak`). One at a time, listed first so it runs beside the rest.
   projects: [
-    { name: 'screenshots', testMatch: 'screenshots-*.e2e.ts', workers: 1, use: { browserName: 'chromium' } },
-    { name: 'chromium', testIgnore: 'screenshots-*.e2e.ts', use: { browserName: 'chromium' } },
+    {
+      name: 'screenshots',
+      testMatch: 'screenshots-*.e2e.ts',
+      testIgnore: notWide,
+      workers: 1,
+      use: { browserName: 'chromium' },
+    },
+    { name: 'chromium', testIgnore: ['screenshots-*.e2e.ts', ...notWide], use: { browserName: 'chromium' } },
   ],
 })
