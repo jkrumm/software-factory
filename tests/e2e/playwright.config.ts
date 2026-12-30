@@ -29,9 +29,11 @@ export default defineConfig({
   workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : process.env.CI ? 1 : 3,
   fullyParallel: false,
   retries: 0,
-  // In a test slot (FACTORY_JUNIT_DIR is set) the run stops at the first failing test: one broken screen used to fail the rest
-  // of its file one 30 s timeout at a time (4 to 6 failures per red run). CI runs every test; `--max-failures=0` does too.
-  maxFailures: process.env.FACTORY_JUNIT_DIR ? 1 : 0,
+  // In a test slot (FACTORY_JUNIT_DIR is set) and in a pull request's CI run the run stops at the first failing test: one broken
+  // screen used to fail the rest of its file one 30 s timeout at a time, and a red CI shard ran all its other tests before the
+  // fail-fast matrix cancelled the others. A test running in another worker then ends "interrupted" and is listed beside the
+  // failure. Master pushes and the nightly runs run every test; `--max-failures=0` does too.
+  maxFailures: process.env.FACTORY_JUNIT_DIR || process.env.GITHUB_EVENT_NAME === 'pull_request' ? 1 : 0,
   // stretched by the host's load when the run starts (Issue 719): a screenshot that takes 3 s idle took 35 s at load 40
   timeout: patient(30_000),
   expect: { timeout: patient(10_000) },
