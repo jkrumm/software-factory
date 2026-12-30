@@ -326,7 +326,7 @@ export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
         <Answer
           loading={read.agents.state === 'loading' && !read.agents.note}
           sentence={workSentence(read.items, known)}
-          kept={read.agents.state !== 'failed'}
+          kept={known.agents}
           facts={[read.agents.note, read.queue.note, why ?? atWorkWords(read, known), ...read.missing]}
           testId="work-answer"
         />

@@ -73,7 +73,7 @@ export function Part<T>({
   )
 }
 
-/** The `Answer` of a room, out of its reading: grey with its time once old, and it holds the height of two lines before. */
+/** The `Answer` of a room, out of its reading: grey with its time once old, and it waits as an `Answer` does before. */
 export function HeadPart<T>({
   reading,
   name = 'head',
