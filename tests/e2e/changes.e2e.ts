@@ -1,5 +1,5 @@
 import { change, changesFixture, limitsFixture, serveBand } from './band-fixture.ts'
-import { expect, test } from './fixtures.ts'
+import { expect, suiteNow, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { TOUCH } from './touch.ts'
@@ -9,21 +9,23 @@ import { TOUCH } from './touch.ts'
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
 
-const bucketKey = (hoursAgo: number) => {
-  const hour = Math.floor(Date.now() / 3_600_000) * 3_600_000
+const bucketKey = (hoursAgo: number, now: number) => {
+  const hour = Math.floor(now / 3_600_000) * 3_600_000
   return `${new Date(hour - hoursAgo * 3_600_000).toISOString().slice(0, 16)}Z`
 }
 
 test('neighbouring hours are one stretch with its word, and a stretch opens its stored proof', async ({ page }) => {
+  // one instant for the band and the stretch key: a full hour between two reads would key another hour
+  const now = suiteNow()
   await serveNow(page)
-  await serveBand(page)
+  await serveBand(page, { now })
   await page.goto('/')
   const band = page.getByTestId('overview-band')
   await expect(band.locator('text', { hasText: 'mini' }).first()).toBeVisible()
   // one stretch, one word: the long one where it fits, as under a clock as wide as the page, else the short one
   await expect(band.locator('text', { hasText: /^merge( line)?(, \d+ h)?$/ })).toHaveCount(1)
   await expect(page.getByTestId('overview-held').getByRole('listitem').first()).toContainText(/ h$/)
-  await page.goto(`/?stretch=${bucketKey(6)}`)
+  await page.goto(`/?stretch=${bucketKey(6, now)}`)
   const proof = page.getByTestId('stretch-proof')
   await expect(proof.getByRole('link', { name: 'Open this hour' })).toHaveAttribute('href', /\/limits\?at=/)
   // the hour that was corrected: the correction shows, and what the rule had said

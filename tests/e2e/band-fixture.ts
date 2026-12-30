@@ -6,6 +6,7 @@ import {
   type LimitKind,
   type LimitsView,
 } from '@software-factory/contract'
+import { suiteNow } from './fixtures.ts'
 import type { ShotAnswer } from './shot-answers.ts'
 
 // The limits and the changes as the band and the numbers above the bars read them. The seeded world has judged no hour and
@@ -43,7 +44,7 @@ const parts = {
 }
 
 /** The hours that have ended, newest first; `corrected`: the third newest was judged `processor` and corrected to `merge`. */
-export function limitsFixture(hours: number, now = Date.now()): LimitsView {
+export function limitsFixture(hours: number, now = suiteNow()): LimitsView {
   const last = Math.floor(now / HOUR) * HOUR
   const limits = Array.from({ length: hours }, (_, i): LimitHourView => {
     const kind = KINDS[i % KINDS.length] ?? null
@@ -69,7 +70,7 @@ export function limitsFixture(hours: number, now = Date.now()): LimitsView {
   return { hours, readAt: new Date(now).toISOString(), limits }
 }
 
-export const change = (id: number, ageHours: number, over: Partial<ChangeView> = {}, now = Date.now()): ChangeView => ({
+export const change = (id: number, ageHours: number, over: Partial<ChangeView> = {}, now = suiteNow()): ChangeView => ({
   origin: 'hand',
   id,
   key: `fixture-${id}`,
@@ -92,7 +93,7 @@ export const change = (id: number, ageHours: number, over: Partial<ChangeView> =
 })
 
 /** Twelve tunings and two orders within a day: one without a figure, one order that stands. */
-export function changesFixture(now = Date.now()): ChangeView[] {
+export function changesFixture(now = suiteNow()): ChangeView[] {
   const tunings = Array.from({ length: 12 }, (_, i) => change(i + 1, 22 - i * 1.7, {}, now))
   const orders = [
     change(
@@ -122,19 +123,22 @@ export function changesFixture(now = Date.now()): ChangeView[] {
 }
 
 export interface BandServed {
+  /** the one instant the band and its fixtures read: a test that also keys a stretch by the hour passes the same one */
+  now?: number
   limits?: (hours: number) => unknown
   changes?: () => ChangeView[]
 }
 
 export async function serveBand(page: Page, served: BandServed = {}): Promise<void> {
-  const changes = served.changes ?? (() => changesFixture())
-  const limits = served.limits ?? ((hours: number) => limitsFixture(hours))
+  const now = served.now ?? suiteNow()
+  const changes = served.changes ?? (() => changesFixture(now))
+  const limits = served.limits ?? ((hours: number) => limitsFixture(hours, now))
   await page.route('**/v1/limits?*', (route) =>
     route.fulfill({ json: limits(Number(new URL(route.request().url()).searchParams.get('hours'))) }),
   )
   await page.route('**/v1/changes?*', (route) => {
     const days = Number(new URL(route.request().url()).searchParams.get('days'))
-    return route.fulfill({ json: { days, readAt: new Date().toISOString(), changes: changes() } })
+    return route.fulfill({ json: { days, readAt: new Date(now).toISOString(), changes: changes() } })
   })
 }
 
