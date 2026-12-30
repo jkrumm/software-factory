@@ -33,7 +33,6 @@ import { Route as WorkChainRouteImport } from './routes/work.chain'
 import { Route as WorkFlowRouteImport } from './routes/work.flow'
 import { Route as YoursSittingRouteImport } from './routes/yours_.sitting'
 import { Route as ReadingArtifactsIdRouteImport } from './routes/_reading.artifacts.$id'
-import { Route as ReadingDocumentsReadingRouteImport } from './routes/_reading.documents.reading'
 import { Route as ChatsIdBottleneckRouteImport } from './routes/chats.$id.bottleneck'
 import { Route as ChatsIdDeliveryRouteImport } from './routes/chats.$id.delivery'
 import { Route as ChatsIdFlowRouteImport } from './routes/chats.$id.flow'
@@ -177,11 +176,6 @@ const YoursSittingRoute = YoursSittingRouteImport.update({
 const ReadingArtifactsIdRoute = ReadingArtifactsIdRouteImport.update({
   id: '/artifacts/$id',
   path: '/artifacts/$id',
-  getParentRoute: () => ReadingRoute,
-} as any)
-const ReadingDocumentsReadingRoute = ReadingDocumentsReadingRouteImport.update({
-  id: '/documents/reading',
-  path: '/documents/reading',
   getParentRoute: () => ReadingRoute,
 } as any)
 const ChatsIdBottleneckRoute = ChatsIdBottleneckRouteImport.update({
@@ -335,7 +329,6 @@ export interface FileRoutesByFullPath {
   '/results/': typeof ResultsIndexRoute
   '/work/': typeof WorkIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
-  '/documents/reading': typeof ReadingDocumentsReadingRoute
   '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
   '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
   '/chats/$id/flow': typeof ChatsIdFlowRoute
@@ -385,7 +378,6 @@ export interface FileRoutesByTo {
   '/results': typeof ResultsIndexRoute
   '/work': typeof WorkIndexRoute
   '/artifacts/$id': typeof ReadingArtifactsIdRoute
-  '/documents/reading': typeof ReadingDocumentsReadingRoute
   '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
   '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
   '/chats/$id/flow': typeof ChatsIdFlowRoute
@@ -438,7 +430,6 @@ export interface FileRoutesById {
   '/results/': typeof ResultsIndexRoute
   '/work/': typeof WorkIndexRoute
   '/_reading/artifacts/$id': typeof ReadingArtifactsIdRoute
-  '/_reading/documents/reading': typeof ReadingDocumentsReadingRoute
   '/chats/$id/bottleneck': typeof ChatsIdBottleneckRoute
   '/chats/$id/delivery': typeof ChatsIdDeliveryRoute
   '/chats/$id/flow': typeof ChatsIdFlowRoute
@@ -491,7 +482,6 @@ export interface FileRouteTypes {
     | '/results/'
     | '/work/'
     | '/artifacts/$id'
-    | '/documents/reading'
     | '/chats/$id/bottleneck'
     | '/chats/$id/delivery'
     | '/chats/$id/flow'
@@ -541,7 +531,6 @@ export interface FileRouteTypes {
     | '/results'
     | '/work'
     | '/artifacts/$id'
-    | '/documents/reading'
     | '/chats/$id/bottleneck'
     | '/chats/$id/delivery'
     | '/chats/$id/flow'
@@ -593,7 +582,6 @@ export interface FileRouteTypes {
     | '/results/'
     | '/work/'
     | '/_reading/artifacts/$id'
-    | '/_reading/documents/reading'
     | '/chats/$id/bottleneck'
     | '/chats/$id/delivery'
     | '/chats/$id/flow'
@@ -824,13 +812,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReadingArtifactsIdRouteImport
       parentRoute: typeof ReadingRoute
     }
-    '/_reading/documents/reading': {
-      id: '/_reading/documents/reading'
-      path: '/documents/reading'
-      fullPath: '/documents/reading'
-      preLoaderRoute: typeof ReadingDocumentsReadingRouteImport
-      parentRoute: typeof ReadingRoute
-    }
     '/chats/$id/bottleneck': {
       id: '/chats/$id/bottleneck'
       path: '/bottleneck'
@@ -1011,13 +992,11 @@ declare module '@tanstack/react-router' {
 
 interface ReadingRouteChildren {
   ReadingArtifactsIdRoute: typeof ReadingArtifactsIdRoute
-  ReadingDocumentsReadingRoute: typeof ReadingDocumentsReadingRoute
   ReadingArtifactsCollectionsIdRoute: typeof ReadingArtifactsCollectionsIdRoute
 }
 
 const ReadingRouteChildren: ReadingRouteChildren = {
   ReadingArtifactsIdRoute: ReadingArtifactsIdRoute,
-  ReadingDocumentsReadingRoute: ReadingDocumentsReadingRoute,
   ReadingArtifactsCollectionsIdRoute: ReadingArtifactsCollectionsIdRoute,
 }
 

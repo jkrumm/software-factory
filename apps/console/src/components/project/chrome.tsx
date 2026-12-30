@@ -18,7 +18,6 @@ import { useProjectMarks } from '@/queries/marks'
 import { PROJECT_TABS, useProjectIndex } from '@/queries/projects'
 import { cn } from 'basalt-ui/core/cn'
 import { type ProjectScreen, SCREEN_WORDS, ScreenLink, screenTarget } from './tab-link'
-import { readingFilters } from '@/lib/filters'
 import { projectWorkSearch } from '@/lib/work-url'
 
 /** The tab of the repo the address ends in. */
@@ -133,11 +132,13 @@ export function ProjectChrome({ page }: { page: ProjectPageModel }) {
             href: navTarget(linkOptions({ to: '/work', search: projectWorkSearch(page.name) as never })),
           },
           {
-            id: 'reading',
-            label: 'Reading',
+            id: 'documents',
+            label: 'Documents',
             icon: FileTextIcon,
             href: navTarget(
-              linkOptions({ to: '/documents/reading', search: readingFilters.field.project.link(page.name).search }),
+              product === null
+                ? linkOptions({ to: '/documents' })
+                : linkOptions({ to: '/products/$name/documents', params: { name: keyOfProduct(product) } }),
             ),
           },
         ]}

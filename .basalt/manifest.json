@@ -70,15 +70,7 @@
     },
     "yours": {
       "address": "/yours"
-    },
-    "reading": {
-      "address": "/reading"
-    },
-    "reading-agent": {
-      "address": "/reading?who=agent",
-      "from": "reading"
-    }
-  },
+    }  },
   "bespoke": [
     "apps/console/src/components/marks-margin",
     "apps/console/src/components/flow"

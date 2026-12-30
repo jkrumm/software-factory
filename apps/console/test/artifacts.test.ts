@@ -1,16 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ArtifactList, ReadIssueCard } from '@software-factory/contract'
-import {
-  type Collection,
-  entriesOf,
-  hiddenRows,
-  kindCounts,
-  projectCounts,
-  projectsOfRows,
-  rowsOf,
-  visibleRows,
-} from '../src/lib/artifacts.ts'
-import { readingListed } from '../src/lib/reading-list.ts'
+import { type Collection, entriesOf, hiddenRows, rowsOf } from '../src/lib/artifacts.ts'
 
 type Artifact = ArtifactList['artifacts'][number]
 
@@ -65,27 +55,6 @@ describe('rowsOf', () => {
   })
 })
 
-describe('filters and counts', () => {
-  const rows = rowsOf(artifacts, cards)
-
-  test('visibleRows applies kind and project together', () => {
-    expect(visibleRows(rows, {}).length).toBe(3)
-    expect(visibleRows(rows, { kind: 'report' }).length).toBe(2)
-    expect(visibleRows(rows, { kind: 'report', project: 'weatherorb' }).map((r) => r.artifact.id)).toEqual(['a1'])
-  })
-
-  test('counts follow the other filter', () => {
-    expect(kindCounts(rows)).toEqual({ concept: 0, spec: 1, decision: 0, report: 2 })
-    expect(kindCounts(rows, 'weatherorb')).toEqual({ concept: 0, spec: 0, decision: 0, report: 1 })
-    expect(projectCounts(rows, 'report')).toEqual({ weatherorb: 1 })
-  })
-
-  test('projectsOfRows sorts, skips unknown and keeps the filtered one', () => {
-    expect(projectsOfRows(rows)).toEqual(['software-factory', 'weatherorb'])
-    expect(projectsOfRows(rows, 'argo')).toEqual(['argo', 'software-factory', 'weatherorb'])
-  })
-})
-
 const titled = (
   id: string,
   issueId: string | null,
@@ -129,17 +98,6 @@ describe('what the default view hides', () => {
       )
     expect(Object.fromEntries(hiddenRows(copies(null)))).toEqual({ first: 'superseded' })
     expect(Object.fromEntries(hiddenRows(copies('issue_5')))).toEqual({ second: 'evidence' })
-  })
-
-  test('Show all lists every row, the default view all but the closed and replaced ones', () => {
-    const hidden = hiddenRows(rows)
-    // lead evidence has its own tab, so the default view keeps it
-    expect(
-      readingListed(rows, hidden, false)
-        .map((r) => r.artifact.id)
-        .sort(),
-    ).toEqual(['new', 'old', 'report-closed', 'spec-open'])
-    expect(readingListed(rows, hidden, true)).toHaveLength(6)
   })
 
   test('an Issue the cards do not reach is closed and has its project from the list itself', () => {

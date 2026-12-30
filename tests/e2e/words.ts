@@ -1,5 +1,5 @@
 /**
- * `make words [WORDS_ROUTES="/ /documents/reading"]`: the words a person reads in the main area of each place at 1800 by 1200, over one seeded
+ * `make words [WORDS_ROUTES="/ /documents"]`: the words a person reads in the main area of each place at 1800 by 1200, over one seeded
  * world (the same boot as `make shot`). A word is a run of characters with a letter or digit in it; only text that is on screen
  * counts (a hidden or clipped element, a screen-reader-only label and a tooltip that is not open do not). The table is the
  * evidence of the text sweep (docs/plan/console-simplify): `bun tests/e2e/words.ts` prints one row per place.

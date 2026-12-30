@@ -81,9 +81,9 @@ test('three tabs, each an address, with the plan and the findings counted', asyn
   // the other screens, filtered to the project
   const others = page.getByTestId('page-head')
   await expect(others.getByRole('link', { name: 'Work' })).toHaveAttribute('href', `/work?project=${PROJECT}`)
-  await expect(others.getByRole('link', { name: 'Reading' })).toHaveAttribute(
+  await expect(others.getByRole('link', { name: 'Documents' })).toHaveAttribute(
     'href',
-    `/documents/reading?project=${PROJECT}`,
+    /^\/(products\/[^/]+\/)?documents$/,
   )
   await nav.getByRole('link', { name: /^Setup/ }).click()
   await expect(page).toHaveURL(SETUP)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { newDocuments, plainDays, plainSentence, titleIn } from '../src/lib/library.ts'
+import { newDocuments, plainDays, plainSentence, shelvesOf, stopWords, titleIn } from '../src/lib/library.ts'
 
 describe('the Library page words', () => {
   test('a record line shows no sentence', () => {
@@ -33,5 +33,25 @@ describe('the Library page words', () => {
 
   test('a title under its plan drops the plan', () => {
     expect(titleIn('Plan: Mail: three looks', 'Mail')).toBe('Three looks')
+  })
+})
+
+describe('the Documents shelves', () => {
+  const one = (id: string, mark: 'new' | null = null, at = '2026-12-01T00:00:00Z') =>
+    ({ id, mark, at, format: 'markdown', kind: 'report' }) as never
+  const plan = (name: string, documents: never[], state = 'building') =>
+    ({ plan: name, name, state, documents }) as never
+
+  test('a document stands once: new to him first, then under its plan', () => {
+    const shelves = shelvesOf({ current: [plan('a', [one('new', 'new'), one('old')])], asks: [] }, 'all')
+    expect(shelves.fresh.map((d) => d.id)).toEqual(['new'])
+    expect(shelves.plans.flatMap((g) => g.documents.map((d) => d.id))).toEqual(['old'])
+  })
+
+  test('where he stopped is said as read, a heading or minutes', () => {
+    expect(stopWords(null, 16)).toBeNull()
+    expect(stopWords({ at: 'Only you can try', part: 1 }, 16)).toBe('read')
+    expect(stopWords({ at: 'Only you can try', part: 0.4 }, 16)).toBe('at "Only you can try"')
+    expect(stopWords({ at: null, part: 0.375 }, 16)).toBe('6 of 16 min')
   })
 })

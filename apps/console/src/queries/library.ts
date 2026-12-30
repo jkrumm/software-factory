@@ -5,18 +5,18 @@ import { fetchArtifactSearch, fetchLibrary } from '@/lib/api'
 import { newDocuments } from '@/lib/library'
 import { streamFed } from './client.ts'
 
-const libraryQuery = (product: string, past: boolean) =>
+const libraryQuery = (product: string, past: boolean, agents = false) =>
   liveQuery(
     queryOptions({
-      queryKey: ['library', product, past ? 'past' : 'current'],
-      queryFn: ({ signal }) => fetchLibrary({ product, past }, signal),
+      queryKey: ['library', product, past ? 'past' : 'current', agents],
+      queryFn: ({ signal }) => fetchLibrary({ product, past, agents }, signal),
     }),
     streamFed,
   )
 
 /** The documents in one order; a change of product keeps the last list on screen until the next is there. */
-export function useLibrary(product: string, enabled = true) {
-  return useQuery({ ...libraryQuery(product, false), placeholderData: keepPreviousData, enabled })
+export function useLibrary(product: string, { agents = false, enabled = true } = {}) {
+  return useQuery({ ...libraryQuery(product, false, agents), placeholderData: keepPreviousData, enabled })
 }
 
 /** How many documents are new, for the rail; `unread` when nobody could read them, null before the first answer. */

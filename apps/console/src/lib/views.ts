@@ -39,8 +39,12 @@ export const PLACES = [
     id: 'documents',
     name: 'Documents',
     views: [
-      { name: 'Library', sentence: 'What was written for you, by its plan', to: '/documents' },
-      { name: 'Reading', sentence: 'Every document and collection in one table', to: '/documents/reading' },
+      {
+        name: 'Documents',
+        sentence: 'What was written for you, by its plan',
+        to: '/documents',
+        also: ['Library', 'Reading'],
+      },
     ],
   },
 ] as const satisfies ReadonlyArray<{

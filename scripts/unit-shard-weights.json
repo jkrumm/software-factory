@@ -155,7 +155,6 @@
   "apps/console/test/project.test.ts": 0.1,
   "apps/console/test/pulse-page.test.ts": 0.1,
   "apps/console/test/raw-colour.test.ts": 0.1,
-  "apps/console/test/reading-list.test.ts": 0.1,
   "apps/console/test/restart.test.ts": 0.1,
   "apps/console/test/result.test.ts": 0.1,
   "apps/console/test/review.test.ts": 0.1,

@@ -51,7 +51,7 @@ export function DocumentRows({
       />
       {documents.length > DOCS_SHOWN ? (
         <Link
-          to="/documents/reading"
+          to="/documents"
           className="inline-flex items-center self-start text-sm underline underline-offset-2 pointer-coarse:min-h-11"
         >
           All documents

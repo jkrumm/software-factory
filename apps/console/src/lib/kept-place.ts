@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { placeWhenReady } from './scroll-keep.ts'
-import { keepPlace, placeOf } from './tabs.ts'
+import { keepPlace, keepStop, partOf, placeOf } from './tabs.ts'
 
 /** The id of the scroll area a Markdown document (and a narrow pane) scrolls in. */
 const DOCUMENT = 'artifact-document'
@@ -16,7 +16,12 @@ export function useKeptPlace(root: HTMLElement | null, key: string | null, resto
     if (!root || !key) return
     const selector = `[data-scroll-restoration-id="${DOCUMENT}"]`
     const note = (event: Event) => {
-      if (event.target instanceof HTMLElement && event.target.matches(selector)) keepPlace(key, event.target.scrollTop)
+      const box = event.target
+      if (!(box instanceof HTMLElement) || !box.matches(selector)) return
+      keepPlace(key, box.scrollTop)
+      // around an HTML document this box only holds the page's chrome: how far he read is the frame's to say
+      if (box.querySelector('iframe')) return
+      keepStop(key, { part: partOf(box.scrollTop, box.scrollHeight - box.clientHeight) })
     }
     root.addEventListener('scroll', note, { capture: true, passive: true })
     // a passage the address asks for wins over where he was: the page scrolls there instead

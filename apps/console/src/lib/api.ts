@@ -286,12 +286,17 @@ export const fetchNeeds = (signal?: AbortSignal) => getJson('/v1/needs', NeedsMo
 export const fetchYours = (signal?: AbortSignal) => getJson('/v1/yours', YoursModel, signal, pollHeaders())
 /** The documents in one order (`GET /v1/library`); `past` lists the past ones by month, not their number alone. */
 export const fetchSettled = (signal?: AbortSignal) => getJson('/v1/settled', SettledModel, signal, pollHeaders())
-export const fetchLibrary = ({ product, past }: { product: string; past: boolean }, signal?: AbortSignal) =>
-  getJson(
-    `/v1/library?${new URLSearchParams({ ...(product ? { product } : {}), ...(past ? { past: 'true' } : {}) })}`,
-    LibraryModel,
-    signal,
-  )
+export const fetchLibrary = (
+  { product, past, agents }: { product: string; past: boolean; agents: boolean },
+  signal?: AbortSignal,
+) => {
+  const search = new URLSearchParams({
+    ...(product ? { product } : {}),
+    ...(past ? { past: 'true' } : {}),
+    ...(agents ? { agents: 'true' } : {}),
+  })
+  return getJson(`/v1/library?${search}`, LibraryModel, signal)
+}
 /** Documents and comments by their text. */
 export const fetchArtifactSearch = (q: string, product: string, signal?: AbortSignal) =>
   getJson(

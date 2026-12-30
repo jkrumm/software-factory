@@ -32,14 +32,15 @@ const MOVED: Readonly<Record<string, string>> = {
   '/subscriptions': '/limits/subscriptions',
   '/accounts': '/limits/subscriptions',
   '/library': '/documents',
-  '/reading': '/documents/reading',
-  '/artifacts': '/documents/reading',
   '/capacity': '/factory',
   '/throughput': '/factory',
   '/kit': '/',
 }
 
 /** The pages of one thing that moved with their place: the id stays as the address wrote it. */
+/** The table that stood beside Documents: its words stay, and whose documents it showed is a tab now. */
+const TABLE = ['/documents/reading', '/reading', '/artifacts']
+
 const MOVED_THINGS = [
   [/^\/changes\/([^/]+)$/, '/results/changes/'],
   [/^\/machines\/([^/]+)$/, '/limits/machines/'],
@@ -60,6 +61,10 @@ const OLD_FLOW = ['project', 'origin', 'state', 'class', 'q']
 export function leadsTo(pathname: string, search: Search): Lead | null {
   const path = pathname.replace(/\/+$/, '')
   if (path === '/chain') return { to: '/work/chain', search }
+  if (TABLE.includes(path)) {
+    const { who, kind: _kind, project: _project, all: _all, ...rest } = search
+    return { to: '/documents', search: { ...rest, ...(who === 'agent' ? { kind: 'agents' } : {}) } }
+  }
   if (path === '/queue' || path === '/work/queued') {
     // the Queued room narrowed by `reason`, its own address
     const { reason, all: _all, ...rest } = search

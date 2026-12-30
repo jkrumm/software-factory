@@ -30,7 +30,7 @@ const BESIDE_WIDTH = 416
 /** What the panel itself renders, marked by us: a phone draws it as a sheet, which carries none of the desktop frame's marks. */
 const IN_PANEL = '[data-peek-own]'
 
-const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/|documents\/reading(\/|$))/
+const PAGE_OF_A_THING = /^\/(issues\/|artifacts\/)/
 
 const labelOf = (peek: Peek): string => {
   if (peek.kind === 'plan') return `Plan of ${peek.id.replaceAll(',', ', ')}`

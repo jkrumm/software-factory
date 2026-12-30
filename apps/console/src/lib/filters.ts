@@ -3,12 +3,11 @@ import { ONLY, ORDERS } from './products-table.ts'
 import { RESULT_WINDOWS } from './shipped.ts'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
-import { ARTIFACT_KINDS } from './artifacts.ts'
 import { TAB_ADDRESSES } from './talk.ts'
 import { CHATS_TABS } from './chats-page.ts'
 import { WENT_BY, WENT_BY_LABELS } from './impact.ts'
 import { listStateOf } from './flow.ts'
-import { READING_TABS } from './reading-list.ts'
+import { DOCUMENT_KINDS } from './library.ts'
 import { PERIOD_LABELS, SPEND_PERIODS } from './week-spend.ts'
 import { CHART_SERIES, CHART_WINDOWS, SERIES_WORD, WINDOW_WORD } from './pulse-page.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
@@ -147,6 +146,9 @@ export const libraryFilters = defineControls({
   scope: 'page',
   fields: {
     product: field.string('', { history: 'push' }),
+    kind: field
+      .enum(DOCUMENT_KINDS, 'all', { history: 'push' })
+      .labels({ all: 'All', plans: 'Plans', pictures: 'Pictures', agents: 'By agents' }),
     q: field.string(''),
   },
 })
@@ -164,23 +166,6 @@ export const chatsFilters = defineControls({
 
 /** Beside the list's fields: `for`, the product he came from, and `new`, he came to write. */
 export const chatsSearch = chatsFilters.extend(z.object({ for: z.string().optional(), new: z.boolean().optional() }))
-
-export const readingFilters = defineControls({
-  id: 'reading',
-  scope: 'page',
-  fields: {
-    kind: field.enum(['', ...ARTIFACT_KINDS], ''),
-    project: field.string(''),
-    all: field.boolean(false),
-    /** the tab: `for-you` is what is addressed to the owner, `agent` what the agents filed besides */
-    // not `tab`: the Issue page's own `?tab=` would ride along onto an artifact opened from it
-    who: field.enum(READING_TABS, 'for-you').labels({ 'for-you': 'For you', agent: 'Agent output' }),
-    /** the words the title holds */
-    q: field.string(''),
-  },
-  // the filters stay while the reader steps from one document to the next
-  retain: ['kind', 'project', 'all', 'who', 'q'],
-})
 
 /** The window tabs are words (`30d`) so the address stays readable; the old numbers (`?days=30`, `?hours=168`) still open. */
 const daysWord = (days: WindowDays) => `${days}d` as const
