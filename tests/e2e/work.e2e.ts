@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { QueueListModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
-import { queueFixture, queueRunwayFixture } from './queue-fixture.ts'
+import { queueFixture } from './queue-fixture.ts'
 import { api } from './seed.ts'
 
 /**
@@ -28,7 +28,6 @@ async function open(page: Page, path = '/work', model: QueueListModel = queueFix
   const sent: string[] = []
   await serveNow(page, () => nowFixture(), WORK)
   await page.route('**/v1/queue', (route) => route.fulfill({ json: model }))
-  await page.route('**/v1/runway', (route) => route.fulfill({ json: queueRunwayFixture() }))
   await page.route('**/v1/queue/next**', async (route) => {
     const request = route.request()
     const posted = request.method() === 'POST'

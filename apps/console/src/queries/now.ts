@@ -61,6 +61,7 @@ import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery
 import { useThreads } from './threads.ts'
 import { actsOf, beltReading, stuckReading } from '@/lib/at-work'
 import { workRows } from '@/lib/work'
+import { useProductOf, useProductsLive } from '@/queries/products'
 import { closedItems, readsOf, workItems } from '@/lib/work-list'
 import { useFlow } from './work.ts'
 import { useAwaySince } from '@/lib/away'
@@ -696,7 +697,9 @@ const partOf = (
  * Work's reads: the agents at work, the queue, what waits for him, what closed in the last day and the day's figures.
  * The first two are the page's parts, each with its own age; a failed one gives no rows and says so.
  */
-export function useWorkList(productOf: (repo: string) => string) {
+export function useWorkList() {
+  const products = useProductsLive()
+  const productOf = useProductOf()
   const now = useNow(CLOCK_MS)
   const since = useAwaySince()
   const atWork = useQuery(atWorkQuery)
@@ -733,6 +736,7 @@ export function useWorkList(productOf: (repo: string) => string) {
       void queued.refetch()
       void yours.refetch()
       void flow.refetch()
+      void products.refetch()
     },
     /** over every read a row can come from */
     reads: readsOf(
@@ -741,11 +745,16 @@ export function useWorkList(productOf: (repo: string) => string) {
         { answered: line !== undefined, failed: queue.query.isError },
         { answered: yours.data !== undefined, failed: yours.isError },
         { answered: flow.data !== undefined, failed: flow.isError },
+        { answered: products.data !== undefined, failed: products.isError },
       ],
       line?.look.state === 'unread',
     ),
     /** the reads beside the two parts that failed, in words */
-    missing: [yours.isError ? 'Yours was not read' : null, flow.isError ? 'What closed was not read' : null],
+    missing: [
+      yours.isError ? 'Yours was not read' : null,
+      flow.isError ? 'What closed was not read' : null,
+      products.isError ? 'Projects were not read' : null,
+    ],
     shipped: day.data?.counts.shipped24h ?? null,
     queuedSeries: (day.data?.buckets ?? []).map((bucket) => ({ at: new Date(bucket.from), queued: bucket.queued })),
   }

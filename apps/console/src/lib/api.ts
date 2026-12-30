@@ -48,7 +48,6 @@ import {
   ProductsLiveModel,
   PlanWordsModel,
   PlanGraphModel,
-  RunwayModel,
   ProjectHygieneModel,
   ProjectIndexModel,
   ProjectPageModel,
@@ -369,7 +368,6 @@ export const sendUndo = ({ method, path, body }: Undo) => sendJson(method, path,
 export const fetchQueue = (signal?: AbortSignal) => getJson('/v1/queue', QueueListModel, signal)
 export const fetchTeam = (signal?: AbortSignal) => getJson('/v1/team', TeamModel, signal)
 /** How long the queued work lasts, per project and in all. */
-export const fetchRunway = (signal?: AbortSignal) => getJson('/v1/runway', RunwayModel, signal)
 /** One entry per plan with an open row: its rows, chunks, shipped days and the gates and dates ahead. */
 /** What one plan, Issue or chat left. */
 export const fetchLeft = (of: LeftOf, signal?: AbortSignal) =>

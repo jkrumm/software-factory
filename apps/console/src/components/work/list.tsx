@@ -254,7 +254,7 @@ function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>, known: K
  * filters, the search and the saved views are a table's, which draws nothing: the rows are `RowList`'s.
  */
 export function WorkList({ view = 'list' }: { view?: 'list' | 'chain' }) {
-  const read = useWorkList(useProductOf())
+  const read = useWorkList()
   useScreenReading(read.queue)
   const [hours] = useHours()
   const tabs = viewTabs(view === 'list' ? '/work' : '/work/chain', hours ? { ...hours } : undefined)

@@ -44,7 +44,7 @@ export function useProductsLive(enabled = true) {
 }
 
 /** The product a repo's rows carry, as the server names it: a repo of none is `OTHER_WORK`; unread, the repo's own name. */
-const rowProduct = (live: ProductsLiveModel | null | undefined, repo: string): string =>
+const rowProduct = (live: ProductsLiveModel | undefined, repo: string): string =>
   live ? (productOfRepo(live, repo) ?? OTHER_WORK) : repo
 
 export function useProductOf(): (repo: string) => string {
@@ -52,8 +52,8 @@ export function useProductOf(): (repo: string) => string {
   return (repo) => rowProduct(live.data, repo)
 }
 
-/** The same names outside a component, for an address that still names repos. */
-export async function productsNamed(): Promise<(repo: string) => string> {
+/** The same names outside a component, for an address that still names repos; `null` when they were not read. */
+export async function productsNamed(): Promise<((repo: string) => string) | null> {
   const live = await queryClient.query(productsLiveQuery).catch(() => null)
-  return (repo) => rowProduct(live, repo)
+  return live && ((repo) => rowProduct(live, repo))
 }
