@@ -735,6 +735,7 @@ async function serve(booted: Booted): Promise<void> {
   const shipping = {
     ...writes,
     pictures,
+    consoleUrl: checkpointSettings.line.consoleUrl,
     commits: new GitCommits(),
     review: new AgwReview({ bin: settings.agwBin }),
     ci,

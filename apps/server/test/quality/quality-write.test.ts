@@ -182,6 +182,7 @@ const deps = (): ShipDeps => ({
   repos,
   intoWork: async ({ repo }) => repo === 'theirs',
   alertsDown: async () => alertsDownNow,
+  consoleUrl: 'https://console.example.com',
   uow,
   clock,
   ids,
@@ -256,12 +257,12 @@ const record = async (issueId: IssueId, name: string, event: AnyIssueEvent) =>
 
 /** An Issue whose attempt 1 has a lead working. */
 async function working(
-  extra: { checkpoint?: 'spec' | 'gate'; title?: string; source?: string } = {},
+  extra: { checkpoint?: 'spec' | 'gate'; title?: string; source?: string; repo?: string } = {},
 ): Promise<IssueId> {
   const filed = ev(
     'filed',
     {
-      repo: '/repo/example',
+      repo: extra.repo ?? '/repo/example',
       title: extra.title ?? 'the probe fails',
       kind: 'bug',
       origin: 'you',
@@ -2468,6 +2469,54 @@ describe('the picture a ship carries', () => {
       }),
     )
   }
+
+  /** An Issue of this server's own repo: only its pages may be named by their path. */
+  const workingHere = () => working({ repo: '/repo/software-factory' })
+
+  test("a page's path is stored as the Console's address, and the same call again is a plain replay", async () => {
+    const issueId = await workingHere()
+    value(await shipShown(issueId, 'call-1', { look: '/mail' }))
+    const again = value(await shipShown(issueId, 'call-1', { look: '/mail' }))
+    expect(again.result).toBe('replayed')
+    expect(again.shownKept).toBeUndefined()
+    const [stored] = await shippedPayloads(issueId)
+    expect(stored.payload).toEqual({ attempt: 1, look: 'https://console.example.com/mail' })
+  })
+
+  test("a page's path from another repo's Issue is refused and stores nothing", async () => {
+    const issueId = await working()
+    const answer = value(await shipShown(issueId, 'call-1', { look: '/mail' }))
+    expect(answer.result).toBe('refused')
+    expect(answer.detail).toContain('give the whole address')
+    expect(await shippedPayloads(issueId)).toHaveLength(0)
+    const [ships] = await db.sql`SELECT count(*)::int AS n FROM factory.quality_ships WHERE issue_id = ${issueId}`
+    expect(ships.n).toBe(0)
+  })
+
+  test('a look that is neither a path nor an address answers 422 with the example', async () => {
+    const app = createApp({
+      tokens: { owner: 'owner-token-0123456789' },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      quality: {
+        ship: () => Promise.reject(new Error('unused')),
+        reopen: () => Promise.reject(new Error('unused')),
+        show: () => Promise.reject(new Error('unused')),
+        picture: () => Promise.reject(new Error('unused')),
+      },
+      log: () => {},
+    })
+    for (const look of ['mail', '//x', '/\\x']) {
+      const answer = await app.handle(
+        new Request('http://localhost/issues/issue_1/ship', {
+          method: 'POST',
+          headers: { authorization: 'Bearer owner-token-0123456789', 'content-type': 'application/json' },
+          body: JSON.stringify({ attempt: 1, call: 'c', look }),
+        }),
+      )
+      expect(answer.status).toBe(422)
+      expect(await answer.text()).toContain('(https://example.com/mail)')
+    }
+  })
 
   test('is stored with the address, where it runs and how it was tried, and served byte for byte', async () => {
     const issueId = await working()

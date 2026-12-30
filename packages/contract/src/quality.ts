@@ -135,6 +135,13 @@ export const QualityEvidence = z
   .discriminatedUnion('kind', [CommitsEvidence, ReviewEvidence, AcceptanceEvidence, CiEvidence])
   .meta({ id: 'QualityEvidence' })
 
+const WEB_ADDRESS = z.url({ protocol: /^https?$/ })
+/** Stands in for any server: a path that resolves off it (`//host`, `/\host`) is another site's address, not a path. */
+const PATH_PROBE = 'http://path.invalid'
+const isPagePath = (look: string): boolean => look.startsWith('/') && new URL(look, PATH_PROBE).origin === PATH_PROBE
+const isLook = (look: string): boolean => isPagePath(look) || WEB_ADDRESS.safeParse(look).success
+const LOOK_FORMS = "give the page's path (/mail) or its whole address (https://example.com/mail)"
+
 /** `ship`: the lead lands and deploys, then ships; the server finds the merged commits unless the lead names them. The same `call` twice is one ship. */
 export const ShipBody = z
   .object({
@@ -179,10 +186,11 @@ export const ShipBody = z
       .optional()
       .describe('one plain sentence, at most 140 characters, of what he or another user has now, present tense'),
     look: z
-      .url({ protocol: /^https?$/ })
+      .string()
       .max(2000)
+      .refine(isLook, LOOK_FORMS)
       .optional()
-      .describe('the address to look at the change'),
+      .describe(`where to look at the change: ${LOOK_FORMS}`),
     live: z.string().min(1).max(500).optional().describe('where it runs, in words'),
     tried: z.enum(['live', 'tested']).optional().describe('whether you tried it in use (live) or only tested it'),
     /** one of `SEEN_BY`; any text here, because an unknown word must never refuse the ship: it is left out with a notice */

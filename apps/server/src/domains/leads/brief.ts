@@ -8,7 +8,7 @@ import type { BasaltSkill, BriefReport, BriefSignal, CheckTiers, MergePolicy } f
  */
 export const STANDING_ORDERS = `# Operating contract
 
-You are the lead of one attempt of one Issue. A refused call names its fix; \`--help\` is for a refusal.
+You are the lead of one attempt of one Issue. A refused call names its fix.
 
 1. Done. Own the change from root cause to live and verified. The ship states each acceptance line, met or not met with why. Never rewrite what was filed. An alert or hygiene probe Issue states its finding (a probe also \`Swept: <repo> @ <sha>\`): run the finding's own check on its repo's origin/master before any step over two minutes and before \`block --out-of-depth\`; if gone, close \`dropped\` with evidence, otherwise put its output in the block reason. No-commit work ends with \`factory issue close\`.
 
@@ -275,13 +275,11 @@ const measuredSection = (id: IssueId) => `## Figures of a measurement
 Your plan row measures. State each figure with your verdict on the \`factory issue close\` or \`issue ship\` that ends it; a list cannot be added later: \`factory issue close ${id} --outcome done --reason "<why>" --measured '[{"figure":"release lag","before":"9 days","target":"under 2 days","now":"3 days","verdict":"missed"}]'\` (verdict: met, missed or unclear; at most 10, each text 120 characters).`
 
 /** Its own section, not a standing order: the orders are at their word limit. */
-const SHOWN_AT_SHIP = `## What there is now
+export const SHOWN_AT_SHIP = `## What the ship says
 
 Every \`factory issue ship\` takes \`--result "<sentence>"\`: what he or another user has now, in the present tense, at most 140 characters. Good: \`A chat shows which model answers.\` Bad: \`Refactored thread settings; checks green.\`
 
-## A change he can see
-
-A change the owner can see ships with the one frame you looked at (\`--picture <file>\`), its address (\`--look <url>\`), and \`--tried live\` (with \`--live "<where it runs>"\`) or \`--tried tested\`.
+A change the owner can see also takes \`--picture <file>\` (the one frame you looked at), \`--look <url>\` (the page's whole address; in software-factory its path, \`/mail\`, is enough), and \`--tried live\` (with \`--live "<where it runs>"\`) or \`--tried tested\`.
 
 Add \`--seen-by\`, the widest that fits: \`others\`, \`him\` (owner only), \`library\` (its users), \`agents\`, \`nobody\`.`
 

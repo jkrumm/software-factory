@@ -1,8 +1,10 @@
 title: "An agent ships at the first try, without opening the help"
 repo: software-factory
 lane: spine
-after: [in-lead-index]
+after: [ in-lead-index ]
 prio: 8
+issue: 13215
+outcome: done
 facts:
   why: |-
     249 of 550 shipping leads opened `issue ship --help` before they shipped (16 of 17 on Opus, half on Sonnet): the line in their list leaves out six flags the brief asks for. 12 ships were refused with "look: Invalid URL" and no example, because leads give the path of a page.
