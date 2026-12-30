@@ -166,7 +166,10 @@ describe('unit-changed.sh', () => {
 })
 
 describe('unit-since.sh: only what changed since the last green check-fast', () => {
-  const git = (...args: string[]) => Bun.spawnSync(['git', ...args], { cwd: repo }).stdout.toString().trim()
+  const git = (...args: string[]) =>
+    Bun.spawnSync(['git', ...args], { cwd: repo })
+      .stdout.toString()
+      .trim()
   // not CI's: the script stores and reads nothing there, and these tests run in CI
   const since = async (verb: string, env: Record<string, string> = {}) => {
     const { code, out } = await bash([SINCE, verb], { CI: '', UNIT_SHARD: '', ...env })

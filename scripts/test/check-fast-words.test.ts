@@ -122,6 +122,8 @@ describe('check-fast hands its variables to the slot command', () => {
 describe('project.yaml hands the check-fast variables to the step', () => {
   test('steps.check-fast declares them in vars', async () => {
     const text = await readFile(join(ROOT, 'project.yaml'), 'utf8')
-    expect(text).toMatch(/^ {2}check-fast: \{[^}]*remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, UNIT_SINCE, TEST_TIMEOUT_MS\]/m)
+    expect(text).toMatch(
+      /^ {2}check-fast: \{[^}]*remote: true, vars: \[CHECK_FAST_ALL, UNIT_BAIL, UNIT_SINCE, TEST_TIMEOUT_MS\]/m,
+    )
   })
 })

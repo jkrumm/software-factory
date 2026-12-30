@@ -88,14 +88,18 @@ test('every git of the host works on the repository it names, whatever its files
 }, 120_000)
 
 // what `make check-fast` last passed on (scripts/unit-since.sh): a commit no branch reaches, so only the push brings it
-test.each([false, true])('the green tree of the worktree reaches the step and is removed, box: %p', async (box) => {
-  const green = git(worktree, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'green').trim()
-  git(worktree, 'update-ref', 'refs/worktree/factory-green', green)
-  // by exit code: the fake's own container hands no output back, and without a box it runs no script at all: there only
-  // the removal of the refs is tested
-  expect((await step(`test "$(git cat-file -t ${green})" = commit`, { box })).run.exitCode).toBe(0)
-  await endedRefs()
-}, 120_000)
+test.each([false, true])(
+  'the green tree of the worktree reaches the step and is removed, box: %p',
+  async (box) => {
+    const green = git(worktree, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'green').trim()
+    git(worktree, 'update-ref', 'refs/worktree/factory-green', green)
+    // by exit code: the fake's own container hands no output back, and without a box it runs no script at all: there only
+    // the removal of the refs is tested
+    expect((await step(`test "$(git cat-file -t ${green})" = commit`, { box })).run.exitCode).toBe(0)
+    await endedRefs()
+  },
+  120_000,
+)
 
 test('a container has the config read-only and hooks of its own', async () => {
   await step('true', { box: false })
