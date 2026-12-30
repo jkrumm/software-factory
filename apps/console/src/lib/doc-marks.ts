@@ -35,6 +35,21 @@ export const tapOpens = (
   tops: ReadonlyMap<string, number> | null,
 ): boolean => hasPlace(item) && item.delivery?.state !== 'failed' && (tops === null || tops.has(item.id))
 
+/**
+ * The places with each stored comment standing where its pending card did, until the page reports the new id's place:
+ * the pending id is in `places` only as long as the page has not reported again.
+ */
+export function standingPlaces(
+  places: ReadonlyMap<string, number>,
+  items: readonly Pick<ReviewItem, 'id' | 'stoodAs'>[],
+): ReadonlyMap<string, number> {
+  const taken = items.flatMap(({ id, stoodAs }) => {
+    const top = stoodAs === undefined || places.has(id) ? undefined : places.get(stoodAs)
+    return top === undefined ? [] : [[id, top] as const]
+  })
+  return taken.length === 0 ? places : new Map([...places, ...taken])
+}
+
 /** The number of each placed mark, by the order they were written: an answer or a rewrite never renumbers one. */
 export function numberMarks(items: readonly ReviewItem[]): Map<string, number> {
   const placed = items.filter(hasPlace).toSorted((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))

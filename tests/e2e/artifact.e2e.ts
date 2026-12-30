@@ -367,6 +367,22 @@ test.describe('an HTML artifact', () => {
     await expect(composer).toBeVisible()
     await expect(composer).toContainText(claim)
     await composer.getByRole('textbox', { name: 'Comment' }).fill('Who pays on Saturday?')
+    // the write is held until the pending card stands at its passage, so the stored one replaces a card that stood there
+    const sent = Promise.withResolvers<void>()
+    await page.route(
+      '**/annotations',
+      async (route) => {
+        await sent.promise
+        await route.continue()
+      },
+      { times: 1 },
+    )
+    // every frame from the press on: where the comment's cards stand, the pending one and the stored one
+    await page.evaluate(`window.cardTops = []; (function sample() {
+      for (const card of document.querySelectorAll('[data-mark-card]'))
+        if (card.textContent.includes('Who pays on Saturday?')) window.cardTops.push(card.getBoundingClientRect().top)
+      requestAnimationFrame(sample)
+    })()`)
     await composer.getByRole('button', { name: 'Add comment' }).click()
     await expect(page.getByRole('complementary', { name: 'Comments' })).toContainText('Who pays on Saturday?')
     await expect.poll(() => frame.evaluate("CSS.highlights.get('factory')?.size ?? 0")).toBe(1)
@@ -376,12 +392,17 @@ test.describe('an HTML artifact', () => {
       .getByRole('complementary', { name: 'Comments' })
       .getByRole('listitem')
       .filter({ hasText: 'Who pays on Saturday?' })
-    // The stored comment (the one with Edit) is a new card with no place yet: it shows at the column's top and slides to its
-    // passage once the frame has said where that is. A press on a moving card is no click: wait until it stands there.
+    const passage = frameBox.y + inFrame.top
+    const offPassage = async () => Math.abs(((await card.boundingBox())?.y ?? 0) - passage)
+    await expect.poll(offPassage).toBeLessThan(2)
+    sent.resolve()
+    // the stored comment (the one with Edit) takes over its pending card's place: once at its passage, it never leaves it
     await expect(card.getByRole('button', { name: 'Edit comment' })).toBeAttached()
-    await expect
-      .poll(async () => Math.abs(((await card.boundingBox())?.y ?? 0) - (frameBox.y + inFrame.top)))
-      .toBeLessThan(2)
+    await expect.poll(offPassage).toBeLessThan(2)
+    const tops = await page.evaluate<number[]>('window.cardTops')
+    const stood = tops.findIndex((top) => Math.abs(top - passage) < 2)
+    expect(stood).toBeGreaterThan(-1)
+    expect(tops.slice(stood).filter((top) => Math.abs(top - passage) >= 2)).toEqual([])
     await card.getByRole('button').first().click()
     await expect(card).toHaveAttribute('aria-current', 'true')
     await expect

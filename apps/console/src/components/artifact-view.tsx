@@ -19,7 +19,7 @@ import { Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { GLOBAL_PATH, KIND_WORDS, pictureSources, type TocItem } from '@/lib/artifact'
-import { hasPlace, isSeenAnswer, numberedAnchor, numberMarks } from '@/lib/doc-marks'
+import { hasPlace, isSeenAnswer, numberedAnchor, numberMarks, standingPlaces } from '@/lib/doc-marks'
 import { scrollParentOf } from '@/lib/toc'
 import { createDrafts, type Drafts, hold, release } from '@/lib/drafts'
 import { changeMarks, usePlain } from '@/lib/document-changes'
@@ -283,8 +283,6 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, onBack, p
     (next: ReadonlyMap<string, number>) => setPlaces((was) => (was && samePlaces(was, next) ? was : next)),
     [],
   )
-  // a drawn view paints no numbers and reports nothing: every mark on it stands as a card
-  const shownPlaces = drawn ? NO_PLACES : places
   const [frameView, setFrameView] = useState({ top: 0, height: 0 })
   const [unfolded, setUnfolded] = useState(false)
   // when he last opened this page before this visit (a list's "mark read" is no look): an older answer is one he has
@@ -333,7 +331,12 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, onBack, p
     const change = stepAt === null ? undefined : changes?.changes[stepAt]
     return change && stepped ? { n: change.n, tick: stepped.tick } : null
   }, [changes, stepAt, stepped])
-  const items = useMemo(() => (detail ? reviewItems(detail, review.pending) : []), [detail, review.pending])
+  const items = useMemo(
+    () => (detail ? reviewItems(detail, review.pending, review.written) : []),
+    [detail, review.pending, review.written],
+  )
+  // a drawn view paints no numbers and reports nothing: every mark on it stands as a card
+  const shownPlaces = drawn ? NO_PLACES : places && standingPlaces(places, items)
   const numbers = useMemo(() => numberMarks(items), [items])
   const quotes = useMemo(() => {
     const painted = new Set(highlightAnchors(items).map((anchor) => anchor.id))
