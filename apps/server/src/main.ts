@@ -703,6 +703,7 @@ async function serve(booted: Booted): Promise<void> {
     settings: leadSettings,
     version: settings.version,
     stepHosts: planningEnv.stepHosts,
+    hostLinks: planning.hostLinks.of,
     capacity: planning.leads,
     checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
     startWatch: startWatchPort({ uow, clock, projects, checkout, repos }),
