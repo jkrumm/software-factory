@@ -64,17 +64,18 @@ function badgesOf(about: About, input: AboutRenderInput, repo: string): string[]
   for (const pkg of about.packages ?? []) {
     if (pkg.registry === 'npm') {
       badges.push(`[![npm](https://img.shields.io/npm/v/${pkg.name})](https://www.npmjs.com/package/${pkg.name})`)
-    } else if (pkg.registry === 'brew') {
-      const formula = pkg.name.split('/').pop() ?? pkg.name
-      badges.push(`[![Homebrew](https://img.shields.io/homebrew/v/${formula})](${repo})`)
+    } else if (pkg.registry === 'brew' && !pkg.name.includes('/')) {
+      badges.push(`[![Homebrew](https://img.shields.io/homebrew/v/${pkg.name})](${repo})`)
     } else {
+      // ghcr, and a brew name with a slash: a tap, which shields.io's Homebrew badges do not know.
       badges.push(`[![Release](https://img.shields.io/github/v/release/${owner}/${name})](${repo}/releases)`)
     }
   }
   if (checkout.licenceText !== undefined && licenceOf(checkout.licenceText) !== null) {
     badges.push(`[![Licence](https://img.shields.io/github/license/${owner}/${name})](${repo})`)
   }
-  return badges
+  // A tap and an image of one record give the same release badge.
+  return [...new Set(badges)]
 }
 
 /** The block as it should stand between the markers, markers included, with no trailing newline. */

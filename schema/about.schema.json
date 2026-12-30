@@ -77,7 +77,7 @@
             "name": {
               "type": "string",
               "pattern": "^\\S+$",
-              "description": "its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew)",
+              "description": "its full name there (`basalt-ui`, `ghcr.io/<owner>/<image>`, `<owner>/tap/<formula>` for Homebrew). The README badge depends on registry and name: npm shows the npm version, ghcr and tap brew names (with a slash) the latest GitHub release, other brew names the Homebrew formula version",
               "consumer": "the project check (packages/project-lint/src/index.ts); no other code reads it yet"
             }
           },
