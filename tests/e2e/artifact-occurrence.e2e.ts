@@ -1,4 +1,5 @@
 import type { Frame, Page } from '@playwright/test'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 
@@ -194,13 +195,8 @@ test('HTML: a comment on the second and on the third occurrence stays on each af
   await page.reload()
   await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)
 
-  const frameOf = async (): Promise<Frame> => {
-    const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-    if (!frame) throw new Error('no frame')
-    return frame
-  }
   await page.goto(`/artifacts/${id}`)
-  let frame = await frameOf()
+  let frame = await frameOf(page)
   await comment(page, frame, 'document.body', 1, 'About the second one.')
   await expect(card(page, 'About the second one.')).toBeVisible()
   await comment(page, frame, 'document.body', 2, 'About the third one.')
@@ -211,7 +207,7 @@ test('HTML: a comment on the second and on the third occurrence stays on each af
 
   await page.reload()
   await expect(card(page, 'About the third one.')).toBeVisible()
-  frame = await frameOf()
+  frame = await frameOf(page)
   await expect.poll(() => frame.evaluate(UNDER('factory'))).toEqual(['Second', 'Third'])
 
   await card(page, 'About the third one.').getByRole('button').first().click()

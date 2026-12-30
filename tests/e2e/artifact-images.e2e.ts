@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { Frame, Page } from '@playwright/test'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 
@@ -42,12 +43,6 @@ interface Detail {
   }[]
 }
 
-async function artifactFrame(page: Page): Promise<Frame> {
-  const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-  if (!frame) throw new Error('no frame')
-  return frame
-}
-
 const card = (page: Page, text: string) =>
   page.getByRole('complementary', { name: 'Comments' }).getByRole('listitem').filter({ hasText: text })
 
@@ -86,18 +81,18 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
   await page.reload()
   await expect.poll(() => page.evaluate('navigator.serviceWorker.controller !== null')).toBe(true)
   await page.goto(`/artifacts/${id}`)
-  const frame = await artifactFrame(page)
+  const frame = await frameOf(page)
   const composer = page.getByRole('form', { name: 'Comment on the picture' })
   await expect
     .poll(() => frame.evaluate<number>("document.getElementById('queue')?.naturalWidth ?? 0"))
     .toBeGreaterThan(0)
 
-  // inline: hovering the second picture shows its comment button
+  // inline: hovering the second picture shows its comment button. The script marks a picture as its last step, so the
+  // mark says it listens: one hover is enough then, and a lost one would stay lost, as a resting pointer's does.
   const add = frame.locator('#factory-image-layer button.add')
-  await expect(async () => {
-    await frame.locator('#queue').hover()
-    await expect(add).toBeVisible({ timeout: 1500 })
-  }).toPass({ timeout: 20_000 })
+  await expect(frame.locator('#queue[data-factory-zoomable]')).toBeAttached()
+  await frame.locator('#queue').hover()
+  await expect(add).toBeVisible()
   await add.click()
   await expect(composer).toBeVisible()
   await composer.getByRole('textbox', { name: 'Comment' }).fill('The queue column is too narrow here.')
@@ -143,7 +138,7 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
 
   // after a reload each is back on its picture; a card jumps to it
   await page.reload()
-  const again = await artifactFrame(page)
+  const again = await frameOf(page)
   await expect(card(page, 'This toggle should be a switch.')).toBeVisible()
   await expect.poll(() => badgeOn(again, 'queue')).toBe('1')
   await expect.poll(() => badgeOn(again, 'settings')).toBe('2')
@@ -163,7 +158,7 @@ test('a comment on a picture, inline and at a spot in the lightbox, finds its pi
     content: page_([SHOTS[2], SHOTS[0], SHOTS[1]], unique()),
   })
   await page.goto(`/artifacts/${id}`)
-  const revised = await artifactFrame(page)
+  const revised = await frameOf(page)
   await expect
     .poll(() => revised.evaluate<number>("document.getElementById('queue')?.naturalWidth ?? 0"))
     .toBeGreaterThan(0)
@@ -195,7 +190,7 @@ async function viewerOnComment(page: Page, apiUrl: string) {
     comment: 'A remark to click and to select.',
   })
   await page.goto(`/artifacts/${made.artifact.id}`)
-  const frame = await artifactFrame(page)
+  const frame = await frameOf(page)
   await expect.poll(() => badgeOn(frame, 'home')).toBe('1')
   await frame.locator('#home').click()
   const dialog = frame.locator('dialog.factory-lightbox')
@@ -242,4 +237,32 @@ test('a tool of the viewer over a zoomed picture is not a click on the picture',
   await spot.click()
   await expect(spot).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('form', { name: /^Comment on/ })).toHaveCount(0)
+})
+
+test.describe('a pointer that rests on a picture while the page loads', () => {
+  // the frame's scripts must be asked of the network, so one can be held
+  test.use({ serviceWorkers: 'block' })
+
+  test('gets the comment button when the comments arrive', async ({ page, apiUrl }) => {
+    const made = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+      repo: 'ember',
+      title: 'Three screenshots, hovered early',
+      content: page_(SHOTS, unique()),
+      contentFormat: 'html',
+    })
+    // the annotator says `factory.ready`, and only then does the page send `factory.images`
+    const hovered = Promise.withResolvers<void>()
+    await page.route('**/frame/annotator.js', async (route) => {
+      await hovered.promise
+      await route.continue()
+    })
+    await page.goto(`/artifacts/${made.artifact.id}`)
+    const frame = await frameOf(page)
+    await expect(frame.locator('#queue[data-factory-zoomable]')).toBeAttached()
+    await frame.locator('#queue').hover()
+    const add = frame.locator('#factory-image-layer button.add')
+    await expect(add).toHaveCount(0)
+    hovered.resolve()
+    await expect(add).toBeVisible()
+  })
 })

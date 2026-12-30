@@ -1,4 +1,5 @@
 import type { Frame, Page } from '@playwright/test'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { api } from './seed.ts'
@@ -226,8 +227,7 @@ test.describe('the palette', () => {
     await expect(page).toHaveURL(new RegExp(`/artifacts/${id}\\?at=`))
     const passage = page.frameLocator('iframe[title="Artifact"]').getByText(`The ${word} holds`)
     await expect(passage).toBeInViewport()
-    const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-    if (!frame) throw new Error('the artifact has no frame')
+    const frame = await frameOf(page)
     await expect.poll(() => painted(frame, 'factory-active')).toBe(true)
     await passage.click()
     await expect(page).toHaveURL(new RegExp(`/artifacts/${id}$`))

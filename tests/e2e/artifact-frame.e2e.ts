@@ -1,4 +1,5 @@
 import type { Frame, Page } from '@playwright/test'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 import type { SeededArtifacts } from './seed-artifacts.ts'
@@ -6,13 +7,6 @@ import type { SeededArtifacts } from './seed-artifacts.ts'
 const seeded = (): SeededArtifacts => JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
 
 const DARK_PAGE = 'rgb(39, 39, 42)'
-
-/** The artifact's own document: the frame is sandboxed, so it is read through Playwright's frame, never through the page. */
-async function artifactFrame(page: Page): Promise<Frame> {
-  const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-  if (!frame) throw new Error('no frame')
-  return frame
-}
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.keyboard.press('ControlOrMeta+K')
@@ -41,7 +35,7 @@ test.describe('an HTML artifact in a wide frame', () => {
   test('follows the Console theme, not the system one, and re-themes without a reload', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('console-theme', 'dark'))
     await page.goto(`/artifacts/${seeded().frameMedia}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     // the system is light and the artifact names no scheme: the Console's dark theme still reaches it
     await expect.poll(() => css(frame, 'body', 'backgroundColor')).toBe(DARK_PAGE)
     expect(await theme(frame)).toBe('dark')
@@ -59,7 +53,7 @@ test.describe('an HTML artifact in a wide frame', () => {
 
   test('a heading and the paragraph below it share one left edge, wherever they sit', async ({ page }) => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#first-p')).toBeGreaterThan(300)
     const edge = await left(frame, '#first-p')
     expect(await left(frame, '#first')).toBe(edge)
@@ -73,7 +67,7 @@ test.describe('an HTML artifact in a wide frame', () => {
     page,
   }) => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#shot')).toBeGreaterThan(900)
     const column = await width(frame, '#first-p')
     const pane = await frame.evaluate<number>('document.documentElement.clientWidth')
@@ -92,7 +86,7 @@ test.describe('an HTML artifact in a wide frame', () => {
     page,
   }) => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#shot')).toBeGreaterThan(900)
     await listening(frame)
     const box = frame.locator('#shot')
@@ -122,7 +116,7 @@ test.describe('an HTML artifact in a wide frame', () => {
 
   test('selecting text never opens the lightbox', async ({ page }) => {
     await page.goto(`/artifacts/${seeded().frameMedia}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#shot')).toBeGreaterThan(900)
     await listening(frame)
     // a click that arrives while text is selected is the end of a selection, not a request for the picture
@@ -159,7 +153,7 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     page,
   }) => {
     await page.goto(`/artifacts/${seeded().frameWide}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#wide')).toBeGreaterThan(900)
     const column = await width(frame, '#text')
     const pane = await frameWidth(frame)
@@ -197,7 +191,7 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     page,
   }) => {
     await page.goto(`/artifacts/${seeded().frameWide}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#wide')).toBeGreaterThan(900)
     const column = await width(frame, '#text')
     const pane = await frameWidth(frame)
@@ -215,7 +209,7 @@ test.describe('wide content in a report that wraps it, in a wide frame', () => {
     page,
   }) => {
     await page.goto(`/artifacts/${seeded().frameWide}`)
-    const frame = await artifactFrame(page)
+    const frame = await frameOf(page)
     await expect.poll(() => width(frame, '#wide')).toBeGreaterThan(900)
     expect(await scrollers(frame, '#huge')).toEqual(['factory-table factory-wide'])
     // a pane no wider than the text column: nothing is on the track
@@ -246,7 +240,7 @@ test('an HTML document paints what is new in its frame, with the old words at th
   await page.goto(`/artifacts/${artifact.id}`)
   const steps = page.getByRole('navigation', { name: 'Changes' })
   await expect(steps).toContainText('1 of 1 change')
-  const frame = await artifactFrame(page)
+  const frame = await frameOf(page)
   const painted = (name: string) =>
     frame.evaluate<string[]>(`[...(CSS.highlights.get('${name}') ?? [])].map((range) => range.toString())`)
   // at rest the first change is the current one, before any step

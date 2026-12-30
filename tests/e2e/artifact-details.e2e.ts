@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
 
@@ -41,8 +42,7 @@ for (const variant of VARIANTS) {
         contentFormat: 'html',
       })
       await page.goto(`/artifacts/${made.artifact.id}`)
-      const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-      if (!frame) throw new Error('no frame')
+      const frame = await frameOf(page)
       const blocks = frame.locator('details')
       await expect(blocks).toHaveCount(2)
       await expect(blocks.first()).not.toHaveJSProperty('open', true)

@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import type { BrowserContext, Page } from '@playwright/test'
+import { frameOf } from './artifact-frame-of.ts'
 import { expect, preparePage, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { networkQuiet, watchNetwork } from './network.ts'
@@ -111,8 +112,7 @@ export function screenshotSuite(variantName: VariantName) {
         if (name === 'artifact-report') {
           await page.frameLocator('iframe[title="Artifact"]').locator('#factory-number-layer button').first().click()
           // the frame paints the passage in focus once the message has arrived
-          const frame = await (await page.locator('iframe[title="Artifact"]').elementHandle())?.contentFrame()
-          if (!frame) throw new Error('no frame')
+          const frame = await frameOf(page)
           await expect.poll(() => frame.evaluate("CSS.highlights.has('factory-active')")).toBe(true)
         }
         await shot(name)
