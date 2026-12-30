@@ -41,12 +41,9 @@ export function stoppedFacts(
 }
 const HOUR_MS = 3_600_000
 
-/** A product's key: the lower-case form its chats and agents are stored under, and the one address the Console links to. */
-export const slugOfProduct = productSlug
-
 /** The key a product's page is at: the server's, else (an older server) its name's slug. */
 export const keyOfProduct = (one: { product: string; key?: string | undefined }): string =>
-  one.key ?? slugOfProduct(one.product)
+  one.key ?? productSlug(one.product)
 
 /** The product an address names: its key, or its name in any case; undefined when none is. */
 export function productAt<T extends { product: string; key?: string | undefined }>(
@@ -63,7 +60,7 @@ export function nearestProducts<T extends { product: string; key?: string | unde
   address: string,
   count = 5,
 ): T[] {
-  const typed = slugOfProduct(address)
+  const typed = productSlug(address)
   return products
     .map((one) => ({ one, far: distance(typed, keyOfProduct(one)) }))
     .toSorted((a, b) => a.far - b.far || a.one.product.localeCompare(b.one.product))
@@ -71,9 +68,13 @@ export function nearestProducts<T extends { product: string; key?: string | unde
     .map((entry) => entry.one)
 }
 
+/** The entry of the product a repo is one of: its name and, from `keyOfProduct`, the key its pages are at. */
+export const listedOfRepo = (model: ProductsLiveModel, repo: string): ProductsLiveModel['products'][number] | null =>
+  model.products.find((product) => product.repos.some((one) => one.repo === repo)) ?? null
+
 /** The product a repo is one of; null: none the read lists, which is a work repo or an unknown one. */
 export const productOfRepo = (model: ProductsLiveModel, repo: string): string | null =>
-  model.products.find((product) => product.repos.some((one) => one.repo === repo))?.product ?? null
+  listedOfRepo(model, repo)?.product ?? null
 
 const plural = (n: number, word: string): string => `${format.number(n)} ${word}${n === 1 ? '' : 's'}`
 
@@ -129,10 +130,9 @@ export function goOnFor(repo: string | null, on: ThreadsView['on']): { product: 
   return listed ? { product: listed.product, text: `Go on with ${listed.name}: run the queue of ${repo} again.` } : null
 }
 
-/** The slug a product's chats stand under, and whether a chat may be started for it now. */
-export function chatTargetOf(on: ThreadsView['on'], product: string): { slug: string; on: boolean } {
-  const listed = on.find((one) => one.name === product)
-  return { slug: listed?.product ?? slugOfProduct(product), on: listed !== undefined }
+/** The key a product's chats stand under, and whether a chat may be started for it now. */
+export function chatTargetOf(on: ThreadsView['on'], key: string): { slug: string; on: boolean } {
+  return { slug: key, on: on.some((one) => one.product === key) }
 }
 
 /** A product's chats in the read's order: the open ones, and the ended ones. The standing chat is in neither. */

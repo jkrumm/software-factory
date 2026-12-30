@@ -13,6 +13,7 @@ import {
   stoppedOf,
   switchActs,
   goOnFor,
+  chatTargetOf,
 } from '../src/lib/product.ts'
 
 const facts: ProductHeadFacts = {
@@ -142,6 +143,14 @@ test('a product is found by its key or its name in any case, and the nearest key
   expect(productAt(products, 'Planning Poker')?.product).toBe('Planning Poker')
   expect(productAt(products, 'arg')).toBeUndefined()
   expect(nearestProducts(products, 'argu', 2).map((one) => one.product)).toEqual(['Argo', 'Iris'])
+})
+
+test("a renamed product's chats stand under its key", () => {
+  const on = [{ product: 'planning-poker', name: 'free-planning-poker', repos: ['free-planning-poker'] }] as Parameters<
+    typeof chatTargetOf
+  >[0]
+  expect(chatTargetOf(on, 'planning-poker')).toEqual({ slug: 'planning-poker', on: true })
+  expect(chatTargetOf(on, 'iris')).toEqual({ slug: 'iris', on: false })
 })
 
 test("Undo of a repo's switch goes into its product's chat, and nowhere when none takes it", () => {

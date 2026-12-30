@@ -25,7 +25,7 @@ tests/
   scenarios/  use cases against a real server and Postgres with fake hc and agw: the acceptance suite
   e2e/        Playwright against a seeded server: every Console screen
 integrations/ client pieces other machines install: the Claude Code hook entries, the Herdr glance mod, rd's contract
-config/       roles.json (tier and effort per role), team.json (the team's wake cap, its weekly budgets and day allowances and the context bound of a member's session), infra.json (host to repo), throughput.json (the counting epoch), products.json (the products: key, name and repos)
+config/       roles.json (tier and effort per role), team.json (the team's wake cap, its weekly budgets and day allowances and the context bound of a member's session), infra.json (host to repo), throughput.json (the counting epoch), products.json (the products: key, name, former names and repos; a name is its main repo's, a group of several without one keeps a lower-case name)
 scripts/      deploy, verify, launch, env-file, merge-guard, and the build's checks (boundaries, vocabulary, README)
 deploy/       LaunchAgent templates
 docs/         product, language, architecture, operations, decisions, plan format, research, evidence
@@ -519,7 +519,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
   has its one definition in `packages/contract/src/now.ts`. The headline is the sum of the rows (the products and `other`, the work repos without a name), so they cannot disagree. Its buckets
   cover the window exactly: the first is cut at its start, the last ends now and is marked `running`. It is four readings (`work`, `queue`, `clock`, `lasts`), each with `readAt`: one that fails
   answers its last figures as `old`, or null as `failed`. `limit` is null until its loop exists. A poll may be served an answer kept 15 s.
-- **How a product stands** (`GET /v1/products` and `/v1/products/:key`, `read/product-board.ts`, not the read token's). A product's one id is its `key` in `config/products.json`
+- **How a product stands** (`GET /v1/products` and `/v1/products/:key`, `read/product-board.ts`, not the read token's). A product's name may change (its old ones go to `formerNames`, which every read by name and Find still answer to; an entry of the private overlay merges by key or any of them), and its one id is its `key` in `config/products.json`
   (an entry without one, and a repo in no product: its name's slug); `?product=` of the other reads takes it or the name. Both answer from one board of every product's page, built from the
   reads that own each figure (now, shipped, plan roadmap, faults, yours, library, chats, project index), so a product's figures are theirs. It is a stored reading (below) renewed after 30 s
   and served to every caller, so `at` says how old it is. A product of work repos alone is in neither; an unknown key is a 404 with the nearest.

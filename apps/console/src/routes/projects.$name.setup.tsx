@@ -2,7 +2,7 @@ import { Loading } from '@/components/loading'
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { useProductsLive } from '@/queries/products'
 import { SetupBody } from '@/components/product/setup-view'
-import { productOfRepo, slugOfProduct } from '@/lib/product'
+import { keyOfProduct, listedOfRepo } from '@/lib/product'
 import { prefetchProjectTab, useProjectPage } from '@/queries/projects'
 
 /**
@@ -19,11 +19,11 @@ function ProjectSetup() {
   const page = useProjectPage(name)
   const live = useProductsLive()
   if (!page.data || (!live.data && !live.isError)) return <Loading what="this tab" rows={8} />
-  const product = live.data && !page.data.work ? productOfRepo(live.data, page.data.name) : null
+  const product = live.data && !page.data.work ? listedOfRepo(live.data, page.data.name) : null
   if (product !== null) {
     return (
       // oxlint-disable-next-line basalt/router-search -- the one key of the target route, no basalt-ui gap
-      <Navigate to="/products/$name/setup" params={{ name: slugOfProduct(product) }} search={{ repo: name }} replace />
+      <Navigate to="/products/$name/setup" params={{ name: keyOfProduct(product) }} search={{ repo: name }} replace />
     )
   }
   return <SetupBody repo={name} chat={null} />

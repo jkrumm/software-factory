@@ -37,7 +37,6 @@ import { useActs } from '@/components/acts/context'
 import { useThingActs } from '@/components/acts/use-thing-acts'
 import { consoleCommands } from '@/lib/commands'
 import { openPeek, peekOf, setPeekList } from '@/lib/peek'
-import { slugOfProduct } from '@/lib/product'
 import { thingAt } from '@/lib/thing'
 import { pinCollection } from '@/lib/api'
 import { useTouch } from '@/lib/coarse'
@@ -371,11 +370,8 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const names = useMemo(
     () =>
       new Map(
-        // by the product's id and by its key, which is what a visit to its page records
-        (products ?? []).flatMap((one) => [
-          [one.product, one.name] as const,
-          [slugOfProduct(one.product), one.name] as const,
-        ]),
+        // by the product's key, which is what a visit to its page records
+        (products ?? []).map((one) => [one.product, one.name] as const),
       ),
     [products],
   )

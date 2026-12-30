@@ -93,12 +93,21 @@ beforeAll(async () => {
   db = await startMigratedCluster()
   dir = await mkdtemp(join(tmpdir(), 'faults-test-'))
   productsFile = join(dir, 'products.json')
-  await Bun.write(productsFile, JSON.stringify({ products: [{ name: 'Argo', repos: ['app'] }] }))
+  await Bun.write(
+    productsFile,
+    JSON.stringify({
+      products: [
+        { name: 'Argo', repos: ['app'] },
+        { name: 'the-factory', repos: ['software-factory'] },
+      ],
+    }),
+  )
 }, 60_000)
 
 beforeEach(async () => {
   await resetMigrated(db.sql)
   await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES
+    ('software-factory', '/src/software-factory', 'file', '{}'::jsonb),
     ('app', '/src/app', 'file', '{}'::jsonb), ('kit', '/src/kit', 'file', '{}'::jsonb),
     ('secret', '/src/secret', 'file', '{"work": true}'::jsonb)`
   // the readings are fresh
@@ -208,7 +217,8 @@ test('while the readings are old, what only they say is one fault', async () => 
   await db.sql`INSERT INTO factory.github_budget (at, reset_at, used, limit_total) VALUES (${ago(30 * MIN)}, ${ago(-MIN)}, 5000, 5000)`
   const found = await faults()
   expect(found.map((f) => f.what)).toEqual(["The factory's figures stand still"])
-  expect(found[0]).toMatchObject({ hits: 'him', since: ago(20 * MIN).toISOString() })
+  // the factory's own fault carries its product's name, which is what lights that product's lamp
+  expect(found[0]).toMatchObject({ name: 'the-factory', hits: 'him', since: ago(20 * MIN).toISOString() })
 })
 
 test('a hung loop is the factory standing still', async () => {

@@ -51,7 +51,7 @@ function ProductSetup() {
   if (key !== name) return <Navigate to="/products/$name/setup" params={{ name: key }} search={true} replace />
   const repos = found.repos.map((one) => one.repo)
   const part = repos.find((one) => one === repo) ?? repos[0]
-  const target = threads.data ? chatTargetOf(threads.data.on, found.product) : null
+  const target = threads.data ? chatTargetOf(threads.data.on, key) : null
   return (
     <Page>
       <PageHead title={found.product} parent={PRODUCTS} tools={{ tabs: productTabs(key, 'setup') }}>

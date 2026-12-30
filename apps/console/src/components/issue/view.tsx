@@ -15,7 +15,7 @@ import { ApiError } from '@/lib/api'
 import type { ChangeEntry } from '@/lib/change-entry'
 import { type TabKey, waitedWords, waitingOnYou } from '@/lib/issue-page'
 import { productPath, WORK } from '@/lib/path'
-import { productOfRepo, slugOfProduct } from '@/lib/product'
+import { keyOfProduct, listedOfRepo } from '@/lib/product'
 import { useScreen } from '@/lib/screen'
 import { useIssue } from '@/queries/detail'
 import { useProductsLive } from '@/queries/products'
@@ -111,8 +111,8 @@ export function IssueView({ id, tab, agent }: { id: string; tab: TabKey | undefi
   const { issue, entry, unread } = useChangeEntry(id)
   // the product the change is one of stands above its name; Work where no product has its repo
   const live = useProductsLive().data
-  const product = issue && live ? productOfRepo(live, issue.repoName) : null
-  const above = product === null ? WORK : productPath(slugOfProduct(product), product)
+  const product = issue && live ? listedOfRepo(live, issue.repoName) : null
+  const above = product === null ? WORK : productPath(keyOfProduct(product), product.product)
   if (!issue || !entry)
     return (
       <>

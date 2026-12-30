@@ -11,7 +11,7 @@ import { Answer, PageHead, type Tools } from '@/components/page'
 import { projectAnswer } from '@/lib/answers'
 import { productPath, PRODUCTS } from '@/lib/path'
 import { openCount } from '@/lib/marks'
-import { productOfRepo, slugOfProduct } from '@/lib/product'
+import { keyOfProduct, listedOfRepo } from '@/lib/product'
 import { useProductsLive } from '@/queries/products'
 import { projectSwitchWords } from '@/lib/project'
 import { useProjectMarks } from '@/queries/marks'
@@ -105,13 +105,13 @@ function useProjectTabs(name: string): Tools['tabs'] {
 export function ProjectChrome({ page }: { page: ProjectPageModel }) {
   const switched = projectSwitchWords(page.queue)
   const live = useProductsLive()
-  const product = live.data ? productOfRepo(live.data, page.name) : null
+  const product = live.data ? listedOfRepo(live.data, page.name) : null
   const tabs = useProjectTabs(page.name)
   const { sentence, facts = [] } = projectAnswer(page)
   return (
     <PageHead
       title={page.name}
-      parent={product === null ? PRODUCTS : productPath(slugOfProduct(product), product)}
+      parent={product === null ? PRODUCTS : productPath(keyOfProduct(product), product.product)}
       tools={{ tabs }}
     >
       <Answer

@@ -93,7 +93,7 @@ export async function readPlanStats(
   sql: SQL,
   options: HorizonOptions & { name: string; days?: number | undefined },
 ): Promise<PlanStatsModel | null> {
-  const { name, now } = options
+  const { now } = options
   const [found, allRows] = await Promise.all([readPlans(sql, options), rowsRead(sql)])
   const { read, counted, standsOf, paths, shipped } = found
   const open = new Set(read.open.map((p) => p.name))
@@ -102,7 +102,9 @@ export async function readPlanStats(
       open.has(id.slice(0, id.indexOf('/'))),
     ),
   )
-  const scope = name.includes('/') ? 'plan' : 'product'
+  const scope = options.name.includes('/') ? 'plan' : 'product'
+  // a product is asked by its name, its key or a former name
+  const name = scope === 'plan' ? options.name : (read.products.named(options.name) ?? options.name)
   const productOf = productsOfPlans(read)
   const plans = [...known].filter((id) => (scope === 'plan' ? id === name : productOf(id) === name)).sort()
   const isProduct = read.open.some((p) => read.products.productOf(p.name) === name)

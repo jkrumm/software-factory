@@ -2,7 +2,7 @@ import { Missing } from '@/components/page'
 import { Loading } from '@/components/loading'
 import { createFileRoute, Navigate } from '@tanstack/react-router'
 import { failureNote } from '@/lib/api'
-import { productOfRepo, slugOfProduct } from '@/lib/product'
+import { keyOfProduct, listedOfRepo } from '@/lib/product'
 import { warm } from '@/queries/client'
 import { productsLiveQuery, useProductsLive } from '@/queries/products'
 import { useProjectPage } from '@/queries/projects'
@@ -18,11 +18,11 @@ function ToProduct() {
   const page = useProjectPage(name)
   const live = useProductsLive()
   if (live.data && page.data) {
-    const product = productOfRepo(live.data, page.data.name)
+    const product = listedOfRepo(live.data, page.data.name)
     return product === null ? (
       <Navigate to="/projects/$name/setup" params={{ name: page.data.name }} replace />
     ) : (
-      <Navigate to="/products/$name" params={{ name: slugOfProduct(product) }} replace />
+      <Navigate to="/products/$name" params={{ name: keyOfProduct(product) }} replace />
     )
   }
   if (!live.isError) return <Loading what="this tab" rows={8} />

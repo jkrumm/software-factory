@@ -73,6 +73,23 @@ test('a repo the file names that is no project is ignored with one warning', () 
   expect(products.warning).toContain('ghost-repo')
 })
 
+test('a renamed product keeps its key, takes the old entry that still has the old name, and answers to it', () => {
+  const renamed = {
+    products: [
+      { key: 'poker', name: 'open-app', formerNames: ['Card Table'], repos: ['open-app'] },
+      // the private overlay, one entry by the key and one still under the old name
+      { key: 'poker', name: 'Cards', repos: ['basalt-ui'] },
+      { name: 'Card Table', repos: ['basalt-server'] },
+    ],
+  }
+  const products = productsOf(renamed, groups, projects)
+  expect(products.names).toEqual(['open-app'])
+  expect(products.reposOf('open-app')).toEqual(['open-app', 'basalt-ui', 'basalt-server'])
+  // the chats and pins of the product are stored under its key
+  expect(products.keyOf('open-app')).toBe('poker')
+  for (const typed of ['poker', 'open-app', 'CARD TABLE', 'Cards']) expect(products.named(typed)).toBe('open-app')
+})
+
 test('a plan belongs to the product of the first project it builds, else of its own', () => {
   const products = productsOf(file, groups, projects)
   expect(productOfAbout(products, { about: ['basalt-server', 'open-app'], project: 'open-app' })).toBe('basalt')
