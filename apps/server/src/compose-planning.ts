@@ -181,6 +181,7 @@ export function composePlanning(input: {
     loadKeepMs: 1_000,
   })
   const looks = queueLooks()
+  const leadHostCeiling = (host: string) => settings.stepHosts.find((entry) => entry.name === host)?.leads?.atMost ?? 0
   const mergeLine = hostMergeLine({ dir: settings.deployLockDir, lsofBin: settings.lsofBin, psBin: settings.psBin })
   const capacity = {
     ...writes,
@@ -213,6 +214,7 @@ export function composePlanning(input: {
               ],
         ),
       ),
+    leadHostCeiling,
     seatRoles: (issues: readonly IssueId[]) => seatRolesOf({ uow: input.leadsUow, lightGate: input.lightGate }, issues),
   }
   /** The memory line of each server step host as `GET /v1/machines` reads it, re-read at most every 5 minutes. */
@@ -488,6 +490,7 @@ export function composePlanning(input: {
       {
         ...writes,
         limits,
+        leadHostCeiling,
         leadHostAccounts: (host) => settings.stepHosts.find((entry) => entry.name === host)?.leads?.accounts ?? [],
       },
       (account, until) => desk.exhaust(account, until),

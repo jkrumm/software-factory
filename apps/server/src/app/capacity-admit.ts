@@ -104,6 +104,8 @@ export interface CapacityDeps extends PlanningDeps {
   /** the repos' away shares, and the step hosts as their newest probe answered; absent: no lead runs away (`runs-away.ts`) */
   runsAway?: RunsAwayReader
   stepHosts?: () => readonly ProbedHost[]
+  /** a lead host's `leads.atMost` as configured, 0 for one that is gone; absent: no woken lead is held by it */
+  leadHostCeiling?: (host: string) => number
   /** the step hosts that take leads, each asked for a current reading; absent: every lead runs on the mini */
   leadHosts?: () => Promise<readonly LeadHostAnswer[]>
   /** the role each of these queued Issues' leads would start on (`capacity-seats.ts`), for a host that lists seats */
@@ -1515,6 +1517,8 @@ export async function claimStalled(
       const project = row && snap.projects.find((p) => p.name === row.project)
       if (!row || !project || snap.claims.some((c) => c.issue === issue)) continue
       if (resumeBlock(snap, row, project)) continue
+      const host = snap.owedHosts.get(issue)
+      if (host && hostFull(snap, row, host, deps.leadHostCeiling)) continue
       stalled.push({ issue, account: snap.owedAccounts.get(issue) ?? null })
     }
     return ok(stalled)
@@ -1544,8 +1548,34 @@ export async function releaseClaim(deps: PlanningDeps, issue: IssueId): Promise<
   })
 }
 
+/** The woken leads served before this one, in claim order. */
+function wokenAhead(snap: Snapshot, row: Snapshot['issues'][number]): Snapshot['issues'] {
+  // A lead still waiting (a note into a Decision wait) has no wait end: it is behind every woken lead.
+  const self = claimantOf(row.id, row, row.state === 'waiting' ? null : row.since)
+  return wokenLeads(snap).filter((o) => o.id !== row.id && claimOrder(claimantOf(o.id, o, o.since), self) < 0)
+}
+
 /**
- * What keeps a woken lead from the host, or null: the lead aim and its pace, judged as for a new lead (`aimRefusal`,
+ * Why a woken lead's host has no place for it, or null: the host's claims and the woken leads of that host ahead of it
+ * fill `leads.atMost`, the ceiling a new lead is held by (`placementRefusal`), so a fix and a watch are held too.
+ * `atMost` 0 holds nobody: it takes no new lead and lets its running and sleeping ones finish.
+ */
+function hostFull(
+  snap: Snapshot,
+  row: Snapshot['issues'][number],
+  host: string,
+  ceiling: CapacityDeps['leadHostCeiling'],
+): string | null {
+  const atMost = ceiling?.(host) ?? 0
+  if (atMost === 0) return null
+  const leads =
+    snap.claims.filter((claim) => claim.host === host).length +
+    wokenAhead(snap, row).filter((o) => snap.owedHosts.get(o.id) === host).length
+  return leads < atMost ? null : `Issue ${issueNumber(row.id)} waits for ${host}: it runs ${leads} of ${atMost} leads`
+}
+
+/**
+ * What keeps a woken lead from the mini, or null: the lead aim and its pace, judged as for a new lead (`aimRefusal`,
  * `paceRefusal`), with the woken leads ahead of it in claim order counted as running and starting. A fix and the drill's
  * lead pass, as they do when new. So does a lead woken into its watch: the new watch waits behind this note, and what
  * checks a ship is not held for the host. No stored count yet: no aim. The host's instant readings and the account are not asked:
@@ -1561,11 +1591,7 @@ async function wakeHold(
   if (isUrgent(row) || project.name === DRILL_PROJECT || row.state === 'watching') return null
   const aim = await stores.capacity.leadAim()
   if (!aim) return null
-  // A lead still waiting (a note into a Decision wait) has no wait end: it is behind every woken lead.
-  const self = claimantOf(row.id, row, row.state === 'waiting' ? null : row.since)
-  const ahead = wokenLeads(snap).filter(
-    (o) => o.id !== row.id && !snap.owedHosts.has(o.id) && claimOrder(claimantOf(o.id, o, o.since), self) < 0,
-  )
+  const ahead = wokenAhead(snap, row).filter((o) => !snap.owedHosts.has(o.id))
   const gate = {
     target: aim.target,
     running: countsForAim(snap.claims, snap.resting),
@@ -1582,7 +1608,8 @@ async function wakeHold(
   return held ? `Issue ${issueNumber(row.id)} waits for ${held}` : null
 }
 
-export type ResumeDeps = PlanningDeps & { limits?: Pick<CapacityLimits, 'leadPace'> }
+export type ResumeDeps = PlanningDeps &
+  Pick<CapacityDeps, 'leadHostCeiling'> & { limits?: Pick<CapacityLimits, 'leadPace'> }
 
 export interface ResumeClaim {
   /** `held`: the Issue had its claim; `taken`: it took one now; `closed`: a closed or unknown Issue, nothing to take */
@@ -1592,9 +1619,9 @@ export interface ResumeClaim {
 /**
  * **The claim on resume.** The machine has no claim wait, so the wait is here, at the one place that matters: a lead
  * whose wait ended (an answer, a verdict, a timer, a wake) takes its repo's claim back before anyone tells it so. The
- * `note_lead` effect that ends the wait calls this first and answers `refused` while the repo is full, or while the host
- * has no place for one more lead (`wakeHold`), which the outbox retries, so no lead works in a repo without a place (or
- * beside another lead of a capped lane) and no wake passes the lead aim. A resume is never kept out by an account's window:
+ * `note_lead` effect that ends the wait calls this first and answers `refused` while the repo is full, or while its machine
+ * has no place for one more lead (`wakeHold` on the mini, `hostFull` elsewhere), which the outbox retries, so no lead works in a repo without a place (or
+ * beside another lead of a capped lane) and no wake passes the lead aim or a host's ceiling. A resume is never kept out by an account's window:
  * the lead is the same session on the account of its latest assignment and moves only when it is walled (`moveWalled`).
  * Meanwhile admission counts the Issue as owed in the repo's claims, so no new lead takes the place it waits for. Owed leads take a place in the order of their waits, oldest first.
  */
@@ -1618,8 +1645,10 @@ export async function resumeClaim(deps: ResumeDeps, issue: IssueId): Promise<Res
     // not the outbox's doubling backoff, up to five minutes: a freed place is taken within a minute
     if (block) return err({ ...portError('refused', block), retryAfterMs: WAKE_RETRY_MS })
     const assignment = await stores.capacity.latestAssignment(issue)
-    // the lead aim is the mini's: a lead on another host is not held by it
-    const held = assignment?.host ? null : await wakeHold(stores, snap, row, project, deps.limits?.leadPace)
+    // the lead aim is the mini's: a lead on another host is held by that host's lead ceiling instead
+    const held = assignment?.host
+      ? hostFull(snap, row, assignment.host, deps.leadHostCeiling)
+      : await wakeHold(stores, snap, row, project, deps.limits?.leadPace)
     if (held) return err({ ...portError('refused', held), retryAfterMs: WAKE_RETRY_MS })
     await stores.capacity.takeClaim({
       issue,
