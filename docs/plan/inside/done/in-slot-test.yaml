@@ -1,7 +1,9 @@
 title: "Whole test suites an agent starts may leave the mini too"
 repo: software-factory
-after: [in-e2e-one]
+after: [ in-e2e-one ]
 prio: 5
+issue: 13222
+outcome: done
 facts:
   why: |-
     `make test-scenarios` and a bare `make e2e` take the slot `test`, which may only run on the mini. The same suites under their own names go to the step hosts already. In the last 24 hours the slot `test` took 10.1 processor hours of the mini in 88 runs, with 294 minutes of waiting.

@@ -65,8 +65,8 @@ describe('project.yaml declares the unit-changed step remote, with the variables
     )
   })
 
-  test('steps.test stays at home for the filing lead runs', async () => {
+  test('steps.shot stays at home: its pictures are written into the tree', async () => {
     const text = await readFile(join(ROOT, 'project.yaml'), 'utf8')
-    expect(Bun.YAML.parse(text)).toMatchObject({ steps: { test: { make: 'test', where: 'mini' } } })
+    expect(Bun.YAML.parse(text)).toMatchObject({ steps: { shot: { make: 'shot', where: 'mini' } } })
   })
 })
