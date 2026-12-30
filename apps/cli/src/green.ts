@@ -2,6 +2,7 @@ import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
 import { GreenStep, type MakeCall, whenWords } from '@software-factory/contract'
+import type { Endpoint } from './endpoint.ts'
 
 /**
  * What differs between two calls of one command without changing what it does: the shell's, the terminal's and the
@@ -56,7 +57,7 @@ export interface Answered {
  * step returns is gone, or a server that does not say).
  */
 export async function answeredByRun(input: {
-  base: string
+  endpoint: Endpoint
   token: string | undefined
   name: string
   make: MakeCall | undefined
@@ -65,9 +66,9 @@ export async function answeredByRun(input: {
   tree: string
   commandKey: string
 }): Promise<Answered | null> {
-  const { base, token, root, name } = input
+  const { endpoint, token, root, name } = input
   const answer = await send({
-    base,
+    ...endpoint,
     method: 'POST',
     path: '/slots/green',
     body: { name, make: input.make, cwd: input.cwd, tree: input.tree, commandKey: input.commandKey },
@@ -79,7 +80,7 @@ export async function answeredByRun(input: {
   const red = found?.red
   const run = green?.run ?? red?.run
   if (run === undefined || (green && !green.returns.every((path) => existsSync(join(root, path))))) return null
-  await send({ base, method: 'POST', path: '/slots/answered', body: { run }, token })
+  await send({ ...endpoint, method: 'POST', path: '/slots/answered', body: { run }, token })
   const ran = (colour: string, at: string, host: string | null): string =>
     `factory: "${name}" already ran ${colour} on this tree (run ${run}, ${whenWords(at)}, on ${host ?? 'mini'}); not run again`
   if (green) return { lines: `${ran('green', green.at, green.host)}, \`--again\` runs it\n`, exitCode: 0 }

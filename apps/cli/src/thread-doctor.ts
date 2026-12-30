@@ -14,9 +14,10 @@ import {
 } from '@software-factory/contract'
 import type * as z from 'zod'
 import { type Credential, credentialOf } from './credentials.ts'
+import { endpointFetch, endpointOf } from './endpoint.ts'
 import { EXIT, usage } from './exit.ts'
 import { call } from './mark-doctor.ts'
-import { DEFAULT_URL, type Io } from './operation.ts'
+import { type Io } from './operation.ts'
 import { render } from './output.ts'
 
 /**
@@ -381,9 +382,9 @@ export async function threadDoctorVerb(
   let credential: Promise<Credential> | undefined
   const run = probes({
     product: parsed.product,
-    api: (io.env.FACTORY_URL || DEFAULT_URL).replace(/\/+$/, ''),
+    api: endpointOf(io.env).base.replace(/\/+$/, ''),
     credential: () => (credential ??= credentialOf(io.env)),
-    fetch: (url, init) => fetch(url, init),
+    fetch: endpointFetch(endpointOf(io.env)),
     now: () => Date.now(),
     sleep: (ms) => delay(ms),
     load: () => loadavg()[0] ?? 0,

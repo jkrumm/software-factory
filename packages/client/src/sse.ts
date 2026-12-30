@@ -8,6 +8,8 @@ export interface SseEvent {
 export interface StreamCall {
   /** the server's base URL, e.g. `http://127.0.0.1:7793` */
   base: string
+  /** the unix socket the stream goes over, instead of TCP to the host of `base` */
+  unix?: string
   /** the path, without a query: `/v1/stream` */
   path: string
   /** sent as `Authorization: Bearer <token>` */
@@ -78,6 +80,7 @@ export async function* streamEvents(call: StreamCall): AsyncGenerator<SseEvent> 
         ...(call.since !== undefined ? { 'last-event-id': call.since } : {}),
       },
       signal: call.signal,
+      ...(call.unix ? { unix: call.unix } : {}),
     })
   } catch (error) {
     if (call.signal?.aborted) return

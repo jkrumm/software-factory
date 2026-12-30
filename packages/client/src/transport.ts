@@ -11,6 +11,8 @@ export interface Call {
   /** the server's base URL, e.g. `http://127.0.0.1:7793` */
   base: string
   method: string
+  /** the unix socket the request goes over, instead of TCP to the host of `base` */
+  unix?: string
   /** the path with its parameters filled in */
   path: string
   query?: Record<string, string>
@@ -40,12 +42,13 @@ const TIMEOUT_RETRIES = 1
  * Bun's fetch reports a closed port as `code: 'ConnectionRefused'` (Node's as `ECONNREFUSED`, possibly on `cause`), a
  * socket that closed after it was connected as `ECONNRESET` (a reset and a close without an answer look the same, and
  * either may come after the request was read), a deadline as a `TimeoutError`. Only the refused connection proves that
- * nothing was sent.
+ * nothing was sent. Over a unix socket a stale socket file is refused too, and a missing one is `ENOENT` (a path that is
+ * no socket `ENOTSOCK`): neither connected.
  */
-function refused(error: unknown): boolean {
+function refused(error: unknown, unix: boolean): boolean {
   const code = (value: unknown): unknown => (value as { code?: unknown } | null)?.code
   return [code(error), code((error as { cause?: unknown } | null)?.cause)].some(
-    (c) => c === 'ConnectionRefused' || c === 'ECONNREFUSED',
+    (c) => c === 'ConnectionRefused' || c === 'ECONNREFUSED' || (unix && (c === 'ENOENT' || c === 'ENOTSOCK')),
   )
 }
 
@@ -70,13 +73,14 @@ export async function send(call: Call): Promise<Answer> {
       },
       body: hasBody ? JSON.stringify(call.body) : undefined,
       signal: AbortSignal.timeout(timeoutMs),
+      ...(call.unix ? { unix: call.unix } : {}),
     })
     text = await response.text()
   } catch (error) {
     return {
       reached: false,
       reason: error instanceof Error ? error.message : String(error),
-      nothingSent: refused(error),
+      nothingSent: refused(error, call.unix !== undefined),
       ...((error as { name?: unknown } | null)?.name === 'TimeoutError' ? { timedOutMs: timeoutMs } : {}),
     }
   }

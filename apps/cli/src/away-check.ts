@@ -3,9 +3,10 @@ import { sendPatient } from '@software-factory/client'
 import { parseArgs } from 'node:util'
 import * as z from 'zod'
 import { authHint, type Credential, credentialOf } from './credentials.ts'
+import { endpointName, endpointOf } from './endpoint.ts'
 import { EXIT, FactoryError, usage } from './exit.ts'
 import { sayInPassing } from './held.ts'
-import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
+import { type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
 import { type Format, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
 
@@ -396,17 +397,17 @@ export function parseAwayCheck(argv: readonly string[]) {
 
 /** Reads over HTTP with the caller's token; the same read twice is asked once. */
 function httpRead(io: Io): AwayRead {
-  const base = io.env.FACTORY_URL || DEFAULT_URL
+  const endpoint = endpointOf(io.env)
   const cache = new Map<string, Promise<unknown>>()
   let credential: Promise<Credential> | undefined
   const fetchOnce = async (path: string, query: Record<string, string> | undefined): Promise<unknown> => {
     credential ??= credentialOf(io.env)
     const given = await credential
     const answer = await sendPatient(
-      { base, method: 'GET', path, query, token: given.token, timeoutMs: LONG_OPERATION_TIMEOUT_MS },
+      { ...endpoint, method: 'GET', path, query, token: given.token, timeoutMs: LONG_OPERATION_TIMEOUT_MS },
       restartPatience(io.env, (text) => sayInPassing(io, text)),
     )
-    if (!answer.reached) throw new Error(`server unreachable at ${base}: ${answer.reason}`)
+    if (!answer.reached) throw new Error(`server unreachable at ${endpointName(endpoint)}: ${answer.reason}`)
     if (answer.status !== 200) {
       throw new Error(
         `${path} answered ${answer.status}${answer.status === 401 ? ` (${authHint(given.failure)})` : ''}`,

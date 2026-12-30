@@ -5,9 +5,10 @@ import { parseArgs } from 'node:util'
 import { sendPatient } from '@software-factory/client'
 import { RetroModel } from '@software-factory/contract'
 import { authHint, credentialOf } from './credentials.ts'
+import { endpointName, endpointOf } from './endpoint.ts'
 import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
 import { sayInPassing } from './held.ts'
-import { DEFAULT_URL, type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
+import { type Io, LONG_OPERATION_TIMEOUT_MS } from './operation.ts'
 import { capPlain, type Format, PLAIN_LIMIT, plain, render } from './output.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type CliReport, cliPlain } from './retro-cli.ts'
@@ -112,11 +113,11 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
   const days = values.days === undefined ? 7 : Number(values.days)
   if (!Number.isInteger(days) || days < 1 || days > 90) throw usage('--days must be a whole number from 1 to 90', USAGE)
 
-  const base = io.env.FACTORY_URL || DEFAULT_URL
+  const endpoint = endpointOf(io.env)
   const credential = await credentialOf(io.env)
   const answer = await sendPatient(
     {
-      base,
+      ...endpoint,
       method: 'GET',
       path: '/v1/retro',
       query: { days: String(days) },
@@ -126,7 +127,7 @@ export async function retroVerb(argv: readonly string[], io: Io): Promise<number
     restartPatience(io.env, (text) => sayInPassing(io, text)),
   )
   if (!answer.reached) {
-    throw new FactoryError('network', `server unreachable at ${base}: ${answer.reason}`, {
+    throw new FactoryError('network', `server unreachable at ${endpointName(endpoint)}: ${answer.reason}`, {
       hint: 'is the server up? make verify checks the deployment',
     })
   }

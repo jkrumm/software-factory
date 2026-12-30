@@ -4,8 +4,9 @@ import { ErrorBody, ReadChange, ReadIssueDetail, StreamHello } from '@software-f
 import { issueIdOf } from './body-schema.ts'
 import { EXIT, FactoryError, kindForStatus, usage } from './exit.ts'
 import { authHint, credentialOf } from './credentials.ts'
+import { endpointName, endpointOf } from './endpoint.ts'
 import { OPERATIONS } from './generated/operations.ts'
-import { DEFAULT_URL, type Io, runOperation } from './operation.ts'
+import { type Io, runOperation } from './operation.ts'
 import type { Format } from './output.ts'
 
 const BIN = 'factory'
@@ -165,7 +166,7 @@ export async function follow(
   backoff: Backoff = { firstMs: BACKOFF_FIRST_MS, maxMs: BACKOFF_MAX_MS },
 ): Promise<void> {
   if (input.untilClosed && input.issue === undefined) throw usage('--until-closed needs --issue <id>', USAGE)
-  const base = io.env.FACTORY_URL || DEFAULT_URL
+  const endpoint = endpointOf(io.env)
   let cursor = input.since
   let wait = backoff.firstMs
   let connected = false
@@ -180,7 +181,7 @@ export async function follow(
     let closed: ReadIssueDetail | null = null
     try {
       const events = streamEvents({
-        base,
+        ...endpoint,
         path: '/v1/stream',
         token: credential.token,
         since: cursor,
@@ -232,7 +233,7 @@ export async function follow(
       if (error.reason === 'refused' && !(connected && (error.status ?? 0) >= 500))
         throw refusal(error, credential.failure)
       if (error.reason === 'unreachable' && !connected) {
-        throw new FactoryError('network', `server unreachable at ${base}: ${error.message}`, {
+        throw new FactoryError('network', `server unreachable at ${endpointName(endpoint)}: ${error.message}`, {
           hint: `is the server up? ${BIN} version works offline`,
         })
       }

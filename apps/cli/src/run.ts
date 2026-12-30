@@ -449,6 +449,7 @@ function nounHelp(operations: readonly Operation[], caller: CallerClass, all: bo
     '',
     'environment:',
     '  FACTORY_URL         the server (default http://127.0.0.1:7793)',
+    '  FACTORY_API_SOCKET  a unix socket to the server; wins over FACTORY_URL, and no token is read or sent',
     "  FACTORY_TOKEN       the bearer token (a lead's agent token, the orchestrator's); always wins",
     '  FACTORY_READ_TOKEN  used when FACTORY_TOKEN is not set; reads only',
     "                      with neither set, on the host a token is resolved from the deployed release's .env.tpl",
