@@ -63,6 +63,11 @@ export interface ClockPoint {
   queued: number
   /** its hours are not over */
   running: boolean
+  /** where its drawn slot ends: the running bucket ends at the reading */
+  until: Date
+  /** the usual day in this hour; null: not an hourly clock, or an older server */
+  usualShipped: number | null
+  usualAtWork: number | null
 }
 
 export interface Clock {
@@ -70,14 +75,10 @@ export interface Clock {
   bucket: NowModel['bucket']
   points: ClockPoint[]
   start: Date
-  /** the end of the bucket the present is in: where the reading can reach */
-  present: Date
-  /** the chart runs on past the present for a third of its window, for the dates ahead */
+  /** the axis ends at the present: nothing ahead of it is drawn */
   end: Date
   readAt: Date
-  /** the dates ahead that the chart draws, those within half an hour under one rule */
-  rules: ClockDate[]
-  /** the next two dates he would plan around, however far: the line under the chart */
+  /** the next two dates he would plan around, however far: a line in the head */
   next: ClockDate[]
   /** the kind that holds the factory back this minute; null: not named */
   limit: string | null
@@ -90,12 +91,6 @@ export interface ClockDate {
   needsHim: boolean
 }
 
-const WINDOW_MS = {
-  '24h': 24 * HOUR_MS,
-  '7d': 7 * 24 * HOUR_MS,
-  '14d': 14 * 24 * HOUR_MS,
-  '30d': 30 * 24 * HOUR_MS,
-} as const satisfies Record<NowWindow, number>
 /** Two dates closer than this share one rule. */
 const SHARE_MS = HOUR_MS / 2
 
@@ -107,11 +102,12 @@ const dateWords = ({ at, words }: NowDate, now: number): string => `${timeWords(
  */
 const planned = ({ kind, needsHim }: NowDate): boolean => kind !== 'github' && (kind !== 'dated' || needsHim)
 
-function dateRules(dates: readonly NowDate[], now: number, end: number): ClockDate[] {
+/** The dates ahead, those within half an hour under one line. */
+function datesAhead(dates: readonly NowDate[], now: number): ClockDate[] {
   const rules: (ClockDate & { more: number })[] = []
   for (const date of dates) {
     const at = Date.parse(date.at)
-    if (at <= now || at > end) continue
+    if (at <= now) continue
     const last = rules.at(-1)
     if (last && at - last.at.getTime() < SHARE_MS) {
       last.more += 1
@@ -136,8 +132,8 @@ export function clockOf(model: NowModel, now: number): Clock | null {
   if (!first || readAt === null) return null
   const size = BUCKET_MS[model.bucket]
   const floor = (ms: number) => Math.floor(ms / size) * size
-  const present = floor(Math.max(now, Date.parse(readAt))) + size
-  const end = present + WINDOW_MS[model.window] / 3
+  // an old reading is followed by the hours nobody read, up to now
+  const end = Math.max(now, Date.parse(readAt))
   return {
     window: model.window,
     bucket: model.bucket,
@@ -154,15 +150,15 @@ export function clockOf(model: NowModel, now: number): Clock | null {
         atWork: b.atWork,
         queued: b.queued,
         running: b.running,
+        until: new Date(b.running ? to : from + size),
+        usualShipped: b.usual?.shipped ?? null,
+        usualAtWork: b.usual?.atWork ?? null,
       }
     }),
     start: new Date(floor(Date.parse(first.from))),
-    present: new Date(present),
     end: new Date(end),
     readAt: new Date(readAt),
-    rules: dateRules(model.dates, now, end),
-    // as the chart groups them, however far ahead
-    next: dateRules(model.dates.filter(planned), now, Number.POSITIVE_INFINITY).slice(0, 2),
+    next: datesAhead(model.dates.filter(planned), now).slice(0, 2),
     limit: model.limit?.kind ?? null,
   }
 }
@@ -182,9 +178,8 @@ export function aroundClock(clock: Clock, at: string): Clock | null {
   const [first] = points
   const last = points.at(-1)
   if (!first || !last) return null
-  // the stretch is over: no date ahead stands on it
-  const present = new Date(Math.min(+clock.present, +last.to))
-  return { ...clock, points, start: first.from, end: last.to, present, rules: [], next: [] }
+  // the stretch is over: no date ahead is named under it
+  return { ...clock, points, start: first.from, end: new Date(Math.min(+clock.end, +last.to)), next: [] }
 }
 
 /** The hour that starts at `hour`: "Sat 09:00 to 10:00". */

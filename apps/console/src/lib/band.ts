@@ -7,7 +7,7 @@ import { format } from './format.ts'
 const HOUR_MS = 3_600_000
 
 /** A band's state: a kind of limit, or no verdict. */
-export const BAND_STATES = [
+const BAND_STATES = [
   'quiet',
   'idle',
   'memory',
@@ -59,6 +59,8 @@ export type Absent = 'not judged yet' | 'unknown' | 'no record'
 export interface HourCell {
   hour: string
   state: BandState
+  /** the other cause that held the hour, cut into its lower half; null: one cause */
+  second: BandState | null
   absent: Absent | null
   view: LimitHourView | null
 }
@@ -86,9 +88,12 @@ function hourCell(at: number, record: NonNullable<ReturnType<typeof bandHours>>)
   const hour = new Date(at).toISOString()
   const kind = view ? effectiveKind(view) : null
   if (!view || kind === null)
-    return { hour, view, state: 'none', absent: at < record.first ? 'no record' : 'not judged yet' }
+    return { hour, view, state: 'none', second: null, absent: at < record.first ? 'no record' : 'not judged yet' }
   const state = ruledPlaces(view, kind) ? 'ruled' : stateOfKind(kind)
-  return { hour, view, state, absent: state === 'none' ? 'unknown' : null }
+  // a correction names one cause and ends the rule's second
+  const other = view.corrected || view.second === null ? null : stateOfKind(view.second)
+  const second = other === 'none' || other === state ? null : other
+  return { hour, view, state, second, absent: state === 'none' ? 'unknown' : null }
 }
 
 export interface BandBucket {
@@ -97,6 +102,8 @@ export interface BandBucket {
   from: Date
   to: Date
   state: BandState
+  /** the second cause of the bucket, the lower half of its stretch; null: one */
+  second: BandState | null
   /** why there is no verdict; null: there is one */
   absent: Absent | null
   /** what the tooltip says of the bucket */
@@ -131,12 +138,16 @@ function bucketOf(
     if (at === from.getTime() || at + HOUR_MS <= until) cells.push(hourCell(at, record))
   const counts = new Map<BandState, number>()
   for (const cell of cells) counts.set(cell.state, (counts.get(cell.state) ?? 0) + 1)
-  const [state, held] = [...counts].toSorted((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]))[0] ?? ['none', 0]
+  const ranked = [...counts].toSorted((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]))
+  const [state, held] = ranked[0] ?? ['none', 0]
+  // only an hour is cut in two: a longer bucket says its share
+  const second = cells.length === 1 ? (cells[0]?.second ?? null) : null
   const absent = state === 'none' ? (cells.find((cell) => cell.state === 'none')?.absent ?? 'unknown') : null
   const share = cells.length > 1 ? `, ${format.number(held)} of ${format.number(cells.length)} hours` : ''
   const corrections = cells.flatMap((cell) => (cell.view ? (correctionWords(cell.view) ?? []) : []))
-  const words = [`${stateWords(state, absent)}${share}`, ...corrections].join('. ')
-  return { key, from, to, state, absent, words, hours: cells }
+  const also = second === null ? '' : ` and ${stateWords(second, null)}`
+  const words = [`${stateWords(state, absent)}${also}${share}`, ...corrections].join('. ')
+  return { key, from, to, state, second, absent, words, hours: cells }
 }
 
 export interface Band {
@@ -180,13 +191,25 @@ export function heldBack({ buckets }: Band): Held[] {
     .toSorted((a, b) => b.hours - a.hours || rank(a.state) - rank(b.state))
 }
 
-/** The stretch that starts at a bucket: it and the neighbours after it of the same state. */
+/** Neighbouring buckets of the same causes, in order: what the band draws as one. */
+export function stretches({ buckets }: Band): BandBucket[][] {
+  const runs: BandBucket[][] = []
+  for (const bucket of buckets) {
+    const run = runs.at(-1)
+    const first = run?.[0]
+    if (run && first?.state === bucket.state && first.second === bucket.second) run.push(bucket)
+    else runs.push([bucket])
+  }
+  return runs
+}
+
+/** The stretch that starts at a bucket: it and the neighbours after it of the same causes. */
 export function stretchAt(band: Band, key: string): BandBucket[] {
   const start = band.buckets.findIndex((bucket) => bucket.key === key)
   const first = band.buckets[start]
   if (!first) return []
   let end = start + 1
-  while (band.buckets[end]?.state === first.state) end += 1
+  while (band.buckets[end]?.state === first.state && band.buckets[end]?.second === first.second) end += 1
   return band.buckets.slice(start, end)
 }
 

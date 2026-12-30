@@ -3,6 +3,7 @@ import type { ControlsSlot } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
 import { Page as BasaltPage, PageBar, type PageBarProps, PageSummary } from 'basalt-ui/page'
 import { type ComponentProps, type ReactNode, use } from 'react'
+import { HeldHourWords } from '@/components/held-hour'
 import { PaneContext } from '@/lib/pane'
 import { usePathAbove } from '@/lib/path'
 
@@ -135,6 +136,7 @@ export function PageHead<K extends string>({
           className={cn('box-content min-h-14 min-w-0', tools ? 'pb-1' : 'pb-4')}
         >
           {children}
+          <HeldHourWords />
         </div>
       ) : null}
       <PageBar title={title} {...(parent ? { parent } : {})} {...(tools ? { tabs: NO_TABS, ...tools } : {})} />

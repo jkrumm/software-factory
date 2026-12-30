@@ -270,6 +270,8 @@ export function nowFixture({
       shipped: noShip ? 0 : Math.round((SHIPPED[i % SHIPPED.length] ?? 0) * scale * share),
       atWork: quiet ? 0 : (AT_WORK[i % AT_WORK.length] ?? 0) + 0.4,
       queued: quiet ? 0 : 212 - Math.round(60 * Math.sin((i / n) * Math.PI)),
+      // the usual day stands beside an hour, never beside a longer bucket
+      ...(window === '24h' && !quiet && { usual: { shipped: SHIPPED[(i + 2) % SHIPPED.length] ?? 0, atWork: 24 } }),
     }
   })
   const total = () => buckets.reduce((sum, b) => sum + b.shipped, 0)

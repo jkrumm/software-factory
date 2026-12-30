@@ -6,14 +6,14 @@ import { Mark, type Roving, useMarkKeys } from '@/components/mark'
 import { Part } from '@/components/overview/part'
 import { PaneContext } from '@/lib/pane'
 import { type BeltStation, QUEUED_MARKS_MOST, SQUARES_MOST, type Square, type Station } from '@/lib/at-work'
-import { listOf, type PageWindow } from '@/lib/shipped'
+import { listOf, type ResultWindow } from '@/lib/shipped'
 import { useMoves } from '@/lib/flow-moves'
 import { changeId, SQUARE_STATE } from '@/lib/mark'
 import type { Reading } from '@/lib/sealed'
 import { NOW_WORDS } from '@software-factory/contract'
 
 /** Where a station leads: the list filtered to it, or the page that holds what it counts. */
-export function stationLink(id: BeltStation, window: PageWindow = '24h') {
+export function stationLink(id: BeltStation, window: ResultWindow = '24h') {
   if (id === 'queued') return linkOptions({ to: '/work/queued' })
   if (id === 'shipped') return linkOptions(listOf({ window }))
   if (id === 'proving') return linkOptions({ to: '/work/at-work' })
@@ -82,7 +82,7 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
         )}
       >
         <Link
-          {...stationLink(id, station.window === '14d' ? '30d' : station.window)}
+          {...stationLink(id, station.window)}
           className="inline-flex min-h-6 min-w-0 items-center rounded-sm text-xs text-muted-foreground after:absolute after:inset-0 focus-ring"
         >
           {station.name}

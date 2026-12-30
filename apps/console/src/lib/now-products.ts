@@ -10,11 +10,9 @@ import { FAILED, isOld, type Reading, seal } from './sealed.ts'
 const count = (n: number): string => format.number(n)
 
 /** The rows of products the table shows before the rest fold into one line. */
-const PRODUCT_ROWS = 16
+const PRODUCT_ROWS = 6
 /** With this few products each row shows its open plans. */
 const PLANS_UNDER = 4
-/** "Lasts" is drawn as an outline up to this many hours. */
-const LASTS_DRAWN_HOURS = 48
 
 export interface ProductRow {
   key: string
@@ -28,23 +26,29 @@ export interface ProductRow {
   /** a dash: not read */
   atWork: string
   queued: string
-  /** `share`: of the 48 hours drawn; null: the words alone */
-  lasts: { words: string; share: number | null }
-  /** what holds this product back where that is not what holds the factory back */
-  own: string | null
+  /** said over the queued figure: how long it lasts, and what holds this product back where that is not the factory's limit; '': nothing */
+  note: string
 }
 
 export interface ProductsTable {
   rows: ProductRow[]
-  /** the quiet ones and those past the sixteenth; null: none */
-  folded: { label: string; day: string; atWork: string; queued: string; rows: ProductRow[] } | null
+  /** the quiet ones and those past the sixth; null: none */
+  folded: {
+    label: string
+    /** what they shipped together in each bucket */
+    bars: number[]
+    day: string
+    atWork: string
+    queued: string
+    rows: ProductRow[]
+  } | null
   /** the work repos and the Issues of no known project, in one */
   other: ProductRow | null
   /** the top of every row's bars: the most one product shipped in one bucket */
   most: number
   bucket: NowModel['bucket']
-  /** the columns the clock's axis holds past the last bucket: more than 0 once the reading is old */
-  gaps: number
+  /** the clock's time axis, so the rows stand on its hours */
+  domain: readonly [Date, Date]
   /** the clock's buckets, the items the focus steps through */
   points: Clock['points']
   plans: boolean
@@ -56,14 +60,21 @@ type Figures = NonNullable<NowModel['other']>
 type Product = NowModel['products'][number]
 
 const dash = (n: number | null): string => (n === null ? '–' : count(n))
-const lastsOf = ({ lastsHours: hours, queued, atWork }: Product, read: boolean): ProductRow['lasts'] => {
-  if (!read) return { words: '–', share: null }
-  // no figure to say it by: without a ship to measure the pace, or with nothing filed
-  const filed = queued !== 0 || atWork !== 0
-  if (hours === null || (hours === 0 && !filed)) return { words: filed ? 'no pace' : 'no work', share: null }
-  // said as the runway says the same hours
-  return { words: hoursWords(hours), share: hours <= LASTS_DRAWN_HOURS ? hours / LASTS_DRAWN_HOURS : null }
-}
+
+const noteOf = (
+  { lastsHours: hours, queued, atWork, own }: Product,
+  read: boolean,
+  limit: string | undefined,
+): string =>
+  [
+    // no figure to say it by: without a ship to measure the pace, or with nothing filed
+    read && hours !== null && (hours > 0 || queued !== 0 || atWork !== 0)
+      ? `Queued work lasts ${hoursWords(hours)}`
+      : null,
+    own && own.kind !== limit ? own.words : null,
+  ]
+    .filter((words) => words !== null)
+    .join('. ')
 
 const rowOf = (figures: Figures): Pick<ProductRow, 'bars' | 'day' | 'atWork' | 'queued'> => ({
   bars: figures.shippedPerBucket,
@@ -88,35 +99,34 @@ export function productsTableOf(model: NowModel, clock: Clock): ProductsTable {
   )
   const shown = few ? ordered : ordered.filter((product) => !quiet(product)).slice(0, PRODUCT_ROWS)
   const folded = ordered.filter((product) => !shown.includes(product))
-  const lastsRead = model.parts.lasts.state !== 'failed'
   const hours = model.stretch ? { from: model.stretch.from, to: model.stretch.to } : null
+  const lastsRead = model.parts.lasts.state !== 'failed'
   const row = (product: Product): ProductRow => ({
     key: product.product,
     name: product.product,
     project: product.project,
     ...rowOf(product),
-    // how long the work lasts is only known of now
-    lasts: hours ? { words: '', share: null } : lastsOf(product, lastsRead),
-    own: product.own && product.own.kind !== model.limit?.kind ? product.own.words : null,
+    // how long work lasts is only known of now
+    note: hours ? '' : noteOf(product, lastsRead, model.limit?.kind),
   })
   const other = model.other && {
     key: '',
     name: 'Other work',
     project: null,
     ...rowOf(model.other),
-    // the runway leaves the work repos out
-    lasts: { words: hours ? '' : 'not counted', share: null },
-    own: null,
+    note: '',
   }
-  const all = [...model.products.map((product) => product.shippedPerBucket), model.other?.shippedPerBucket ?? []]
-  const [last] = clock.points.slice(-1)
+  // the folded line draws on the same scale, so it counts to the top of it
+  const together = clock.points.map((_, i) => folded.reduce((all, p) => all + (p.shippedPerBucket[i] ?? 0), 0))
+  const all = [...shown.map((product) => product.shippedPerBucket), model.other?.shippedPerBucket ?? [], together]
   return {
     rows: shown.map(row),
     folded:
       folded.length === 0
         ? null
         : {
-            label: `${count(folded.length)} more, ${dash(sum(folded, (p) => p.shipped))} shipped`,
+            label: `${count(folded.length)} more`,
+            bars: together,
             day: dash(sum(folded, (p) => p.shipped24h)),
             atWork: dash(sum(folded, (p) => p.atWork)),
             queued: dash(sum(folded, (p) => p.queued)),
@@ -125,7 +135,7 @@ export function productsTableOf(model: NowModel, clock: Clock): ProductsTable {
     other,
     most: Math.max(1, ...all.flat()),
     bucket: model.bucket,
-    gaps: last ? Math.max(0, Math.round((+clock.end - +last.to) / (+last.to - +last.from))) : 0,
+    domain: [clock.start, clock.end],
     points: clock.points,
     plans: few,
     hours,

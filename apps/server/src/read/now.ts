@@ -26,7 +26,7 @@ import { readLimitNow } from './limit-now.ts'
 import { awayFromOf, type NowFactSources, readHeadAndDates } from './now-facts.ts'
 import { whyWords } from './now-why.ts'
 import { readWeek } from './now-week.ts'
-import { meansOf, type NowBucket } from './now-means.ts'
+import { meansOf, type NowBucket, USUAL_DAYS, usualOf } from './now-means.ts'
 import { queuedCause } from './wait-cause.ts'
 import { readStretch, type Stretch } from './now-stretch.ts'
 import { readStateIntervals } from './flow-trend.ts'
@@ -179,16 +179,18 @@ async function readClock(
 ) {
   const buckets = nowBuckets(now, window)
   const origin = new Date(now.getTime() - WINDOW_MS[window])
+  // the usual day is drawn over the hourly window alone, and reads the week before it
+  const since = window === '24h' ? new Date(origin.getTime() - USUAL_DAYS * DAY_MS) : origin
   const [intervals, closed] = await Promise.all([
-    slow(`intervals|${window}`, () => readStateIntervals(sql, { now, origin })),
-    shippedSince(sql, origin),
+    slow(`intervals|${window}`, () => readStateIntervals(sql, { now, origin: since })),
+    shippedSince(sql, since),
   ])
   const shipped = new Map<string, number[]>()
   const lastDay: string[] = []
   for (const issue of closed) {
     // an Issue of no project is left out, as the headline's `shipped24h` leaves it
     const row = rows.rowOf(issue.repo)
-    if (row === null) continue
+    if (row === null || issue.at < origin) continue
     // one stamped after `now` (clock skew) counts to the last bucket, as the ship split counts it
     const found = buckets.findIndex((bucket) => issue.at.getTime() < bucket.to)
     const i = found === -1 ? buckets.length - 1 : found
@@ -205,6 +207,14 @@ async function readClock(
     buckets,
     intervals.filter((interval) => UNSTARTED.has(interval.state)),
   )
+  const usual =
+    window === '24h'
+      ? usualOf(
+          buckets,
+          intervals.filter((interval) => interval.state === 'working'),
+          closed.flatMap((issue) => (rows.rowOf(issue.repo) === null ? [] : [issue.at.getTime()])),
+        )
+      : null
   const byRow = Map.groupBy(intervals, (interval) => rows.rowOf(interval.repo) ?? OTHER)
   const perRow = (held: (state: string) => boolean) =>
     new Map(
@@ -228,6 +238,7 @@ async function readClock(
       shipped: [...shipped.values()].reduce((total, perBucket) => total + (perBucket[i] ?? 0), 0),
       atWork: atWork[i] ?? 0,
       queued: queued[i] ?? 0,
+      ...(usual?.[i] ? { usual: usual[i] } : {}),
     })),
   }
 }

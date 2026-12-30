@@ -1,6 +1,7 @@
 import { change, changesFixture, limitsFixture, serveBand } from './band-fixture.ts'
 import { expect, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
+import { networkQuiet } from './network.ts'
 import { TOUCH } from './touch.ts'
 
 /** The band under the clock, the changes as numbers on it, and `/results/changes` (`docs/design/overview.md`). */
@@ -20,13 +21,7 @@ test('neighbouring hours are one stretch with its word, and a stretch opens its 
   const band = page.getByTestId('overview-band')
   await expect(band.locator('text', { hasText: 'mini' }).first()).toBeVisible()
   // one stretch, one word: the long one where it fits, as under a clock as wide as the page, else the short one
-  await expect(band.locator('text', { hasText: /^merge( line)?$/ })).toHaveCount(1)
-  // the clock runs a third of its window past the present; the band stops at the present
-  const [strip, axis] = await Promise.all([
-    band.locator('svg').first().boundingBox(),
-    page.getByTestId('overview-changes').boundingBox(),
-  ])
-  expect((strip?.x ?? 0) + (strip?.width ?? 0)).toBeLessThan((axis?.x ?? 0) + (axis?.width ?? 0) * 0.85)
+  await expect(band.locator('text', { hasText: /^merge( line)?(, \d+ h)?$/ })).toHaveCount(1)
   await expect(page.getByTestId('overview-held').getByRole('listitem').first()).toContainText(/ h$/)
   await page.goto(`/?stretch=${bucketKey(6)}`)
   const proof = page.getByTestId('stretch-proof')
@@ -46,10 +41,9 @@ test('with no judged hour there is no band', async ({ page }) => {
     }),
   })
   await page.goto('/')
-  await expect(page.getByTestId('overview-hour')).toBeVisible()
   await expect(page.getByTestId('overview-changes')).toBeVisible()
   // the row says what it counts
-  await expect(page.getByTestId('overview-changes').getByText('Changes', { exact: true })).toBeVisible()
+  await expect(page.getByTestId('overview-changes').getByText('Factory changed', { exact: true })).toBeVisible()
   await expect(page.getByTestId('overview-band')).toHaveCount(0)
 })
 
@@ -59,8 +53,8 @@ test('twelve changes in a day stand as numbers, neighbours as one with a count',
   await page.goto('/')
   const points = page.getByTestId('overview-changes')
   await expect(points.getByTestId('change-group').first()).toBeVisible()
-  // nine numbered points at most, a merged one among them
-  expect(await points.locator('span:not([data-order])[class*="left-"] > *').count()).toBeLessThanOrEqual(9)
+  // nine points at most, a merged one among them
+  expect(await points.locator('span[class*="left-"] > *').count()).toBeLessThanOrEqual(9)
   await points.getByTestId('change-group').first().click()
   await expect(page.getByRole('dialog').getByRole('link').first()).toBeVisible()
 })
@@ -106,9 +100,12 @@ test('a number opens the panel beside the clock; an order has its Undo there', a
     return route.fulfill({ json: {} })
   })
   await serveNow(page)
-  await serveBand(page)
+  // alone in its hours, so it stands as its own point; among neighbours it is a line of their list
+  await serveBand(page, { changes: () => changesFixture().filter((c) => c.kind === 'order') })
   await page.goto('/')
   const point = page.getByTestId('overview-changes').getByRole('link', { name: /queue next: Issue 42/ })
+  // the blocks above arrive on their own and would move the mark from under the pointer
+  await networkQuiet(page)
   await point.hover()
   await expect(page.getByRole('tooltip').filter({ hasText: 'queue next: Issue 42' })).toBeVisible()
   await point.click()

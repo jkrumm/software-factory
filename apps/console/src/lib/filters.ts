@@ -1,5 +1,5 @@
 import { CHANGE_WORDS, SHIPPED_FILTERS } from '@software-factory/contract'
-import { PAGE_WINDOWS, RESULT_WINDOWS } from './shipped.ts'
+import { RESULT_WINDOWS } from './shipped.ts'
 import { z } from 'zod'
 import { defineControls, field } from 'basalt-ui/router'
 import { ARTIFACT_KINDS } from './artifacts.ts'
@@ -40,6 +40,9 @@ export const talkControls = defineControls({
 /** The delivery page's windows; the read takes a longer one. */
 const PAGE_WAY_WINDOWS = ['24h', '7d'] as const
 
+/** The windows the Overview's tool row offers; 30 days is in Results. */
+const OVERVIEW_WINDOWS = ['24h', '7d', '14d'] as const
+
 /** The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
  * linkable (`/?window=7d`). An empty string is "All". */
 /** The Overview's window, and the bucket of the clock that is kept open (its start, `2026-12-26T09:00Z`; empty: none). */
@@ -47,7 +50,7 @@ export const overviewFilters = defineControls({
   id: 'overview',
   scope: 'page',
   fields: {
-    window: field.enum(PAGE_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '30d': '30 days' }),
+    window: field.enum(OVERVIEW_WINDOWS, '24h').labels({ '24h': 'Day', '7d': '7 days', '14d': '14 days' }),
     at: field.string('', { history: 'push' }),
     /** the stretch of hours dragged over the clock, two instants; empty: none (`components/overview/hours.ts`) */
     from: field.string('', { history: 'push' }),

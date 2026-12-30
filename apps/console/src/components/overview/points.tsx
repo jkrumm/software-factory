@@ -1,26 +1,16 @@
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import type { ChangeView, ChangeWord } from '@software-factory/contract'
+import type { ChangeView } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
 import { usePhone } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
-import { type ComponentProps, Fragment, type MouseEvent, type ReactNode, useState } from 'react'
+import { type ComponentProps, type MouseEvent, type ReactNode, useState } from 'react'
 import { besideRoom } from '@/lib/beside'
-import { changeId, loudest, type Point, pointsOf, VERDICT_WORDS, whenWords } from '@/lib/changes'
+import { changeId, type Point, pointsOf, VERDICT_WORDS, whenWords } from '@/lib/changes'
 import { overviewFilters } from '@/lib/filters'
 import { useWidth } from '@/lib/width'
-
-/** Green worked, red worse, grey no effect and taken back, an outline waiting for proof, a hatched one never measured. */
-const VERDICT_TONE: Record<ChangeWord, string> = {
-  worked: 'verdict-worked',
-  worse: 'verdict-worse',
-  'no effect': 'verdict-quiet',
-  'taken back': 'verdict-quiet',
-  waiting: 'verdict-waiting',
-  'never measured': 'verdict-unmeasured',
-}
 
 /** The least distance of two points in px, between their centres: a drawn mark is 24 px. */
 const GAP_PX = 26
@@ -73,19 +63,26 @@ function ChangeLink({
   )
 }
 
-/** A figure of a point; on the hatching of "never measured" it stands on a plain ground, so it reads. */
-const Count = ({ verdict, children }: { verdict: ChangeWord; children: ReactNode }) => (
-  <span className={cn('rounded-sm tabular-nums', verdict === 'never measured' && 'bg-background px-0.5')}>
-    {children}
+/** How many changes a point stands for, in ink on a quiet ring: the verdict is in the words of the point. */
+const Figure = ({ count, marked }: { count: number; marked: boolean }) => (
+  <span
+    className={cn(
+      'flex size-5 items-center justify-center rounded-full border border-muted-foreground bg-background text-xs tabular-nums',
+      marked && 'outline-2 outline-foreground',
+    )}
+  >
+    {count}
   </span>
 )
 
-function Merged({ point }: { point: Point }) {
+/** 24 px of a circle in a target a finger finds. */
+const TARGET = 'flex size-6 items-center justify-center rounded-full focus-ring pointer-coarse:size-11'
+
+function Merged({ point, marked }: { point: Point; marked: boolean }) {
   const count = point.changes.length
   return (
     <Popover>
       <PopoverTrigger
-        // a 24 px square like a single point, so the points keep their spacing: the button's own padding would widen it
         render={
           <Button
             type="button"
@@ -98,15 +95,7 @@ function Merged({ point }: { point: Point }) {
           />
         }
       >
-        {/* square, so a count never reads as a number; in the tone of the change that asks for the most */}
-        <span
-          className={cn(
-            'flex size-6 items-center justify-center rounded-sm border text-xs font-semibold',
-            VERDICT_TONE[loudest(point.changes)],
-          )}
-        >
-          <Count verdict={loudest(point.changes)}>×{count}</Count>
-        </span>
+        <Figure count={count} marked={marked} />
       </PopoverTrigger>
       <PopoverContent aria-label={`${count} changes`} className="w-80">
         <ul className="flex flex-col gap-2">
@@ -125,42 +114,20 @@ function Merged({ point }: { point: Point }) {
   )
 }
 
-function Dot({ point, order, marked }: { point: Point; order: boolean; marked: boolean }) {
+function Dot({ point, marked }: { point: Point; marked: boolean }) {
   const [change] = point.changes
-  if (point.changes.length > 1 || !change) return <Merged point={point} />
+  if (point.changes.length > 1 || !change) return <Merged point={point} marked={marked} />
   return (
     <Tooltip label={describe(change)}>
-      <ChangeLink
-        change={change}
-        // an order is a small point, a number a circle; both are drawn 24 px in a target a finger finds
-        label={
-          <span
-            className={cn(
-              'flex size-6 items-center justify-center rounded-full',
-              !order && cn('border', VERDICT_TONE[change.verdict]),
-              marked && 'outline-2 outline-foreground',
-            )}
-          >
-            {order ? (
-              <span className="size-2 rounded-full bg-muted-foreground" />
-            ) : (
-              <Count verdict={change.verdict}>{point.number}</Count>
-            )}
-          </span>
-        }
-        className="flex size-6 pointer-coarse:size-11 items-center justify-center rounded-full text-xs font-semibold focus-ring"
-      />
+      <ChangeLink change={change} label={<Figure count={1} marked={marked} />} className={TARGET} />
     </Tooltip>
   )
 }
 
-/** A pane's own title starts this far left of its plot. */
+/** A lane's own title starts this far left of its plot. */
 const TITLE_PX = 25
 
-/** Under this plot width the orders stand between the numbers, not on a line of their own. */
-const TWO_LINES_PX = 400
-
-/** Where each point of one line stands, in px of the plot: at its time, pushed apart so none lies on its neighbour. */
+/** Where each point stands, in px of the plot: at its time, pushed apart so none lies on its neighbour. */
 function spread(points: readonly Point[], width: number, gap: number): number[] {
   const xs: number[] = []
   for (const { at } of points) xs.push(Math.max(at * width, (xs.at(-1) ?? -gap) + gap))
@@ -173,16 +140,19 @@ function spread(points: readonly Point[], width: number, gap: number): number[] 
   return xs
 }
 
-/** The changes above the bars, each where its time is: tunings as numbers, orders as small points. */
+/** The changes to the factory above the bars, each where its time is, as quiet marks with a figure. */
 export function ChangePoints({
   changes,
   clock,
   gutter,
+  beside,
   mark,
 }: {
   changes: readonly ChangeView[]
   clock: { start: Date; end: Date }
   gutter: number
+  /** the plot has a name column left of it, where the lane is named on the marks' line */
+  beside: boolean
   /** the change the clock stands around: it keeps its own point, ringed */
   mark?: string | undefined
 }) {
@@ -191,59 +161,37 @@ export function ChangePoints({
   // as wide as a target of this pointer (44 px by touch), so no target lies on its neighbour
   const [probe, setProbe] = useState<HTMLSpanElement | null>(null)
   const gap = Math.max(GAP_PX, useWidth(probe))
-  const { numbered, orders } = pointsOf(changes, clock, width > 0 ? gap / width : 0, mark)
-  const placed = (line: readonly Point[], order: boolean) => {
-    const xs = spread(line, width, gap)
-    return line.map((point, i) => ({ point, order, x: gutter + (xs[i] ?? 0) }))
-  }
-  // a narrow plot has no height for two lines: orders and numbers share one, spread together so none covers another
-  const oneLine = width < TWO_LINES_PX
-  const points = oneLine
-    ? placed(
-        [...orders, ...numbered].toSorted((a, b) => a.at - b.at),
-        false,
-      ).map((one) => ({ ...one, order: orders.includes(one.point) }))
-    : [...placed(orders, true), ...placed(numbered, false)]
+  const points = pointsOf(changes, clock, width > 0 ? gap / width : 0, mark)
+  const xs = spread(points, width, gap)
   if (points.length === 0) return null
   return (
     <div
       ref={setBox}
       data-testid="overview-changes"
-      className={cn('w-full', oneLine ? 'h-12' : 'h-17 pointer-coarse:h-22')}
+      className={cn('relative w-full', beside ? 'h-6 pointer-coarse:h-11' : 'h-10 pointer-coarse:h-14')}
     >
       <span ref={setProbe} aria-hidden className="pointer-events-none invisible absolute w-(--basalt-hit)" />
-      {/* what the row counts, at its left as each pane under it names its own */}
       <p
-        className="relative left-(--x) h-4 text-xs text-muted-foreground"
+        className={cn(
+          'text-xs text-muted-foreground',
+          beside ? 'absolute top-1/2 left-0 -translate-y-1/2' : 'relative left-(--x) h-4',
+        )}
         style={vars({ '--x': `${Math.max(0, gutter - TITLE_PX)}px` })}
       >
-        Changes
+        Factory changed
       </p>
       {width > 0
-        ? points.map(({ point, order, x }) => (
-            <Fragment key={point.changes.map(changeId)[0]}>
-              {order ? null : (
-                <span
-                  aria-hidden
-                  className={cn(
-                    'pointer-events-none absolute bottom-8 left-(--x) border-l border-dashed border-border',
-                    oneLine ? 'top-12' : 'top-17 pointer-coarse:top-22',
-                  )}
-                  style={vars({ '--x': `${x}px` })}
-                />
+        ? points.map((point, i) => (
+            <span
+              key={point.changes.map(changeId)[0]}
+              className={cn(
+                'absolute left-(--x) z-1 flex -translate-x-1/2 -translate-y-1/2',
+                beside ? 'top-1/2' : 'top-7 pointer-coarse:top-9',
               )}
-              <span
-                data-order={order ? '' : undefined}
-                // the orders stand on their own line under the numbers, so neither covers the other
-                className={cn(
-                  'absolute left-(--x) z-1 flex -translate-x-1/2 -translate-y-1/2',
-                  order && !oneLine ? 'top-14 pointer-coarse:top-19' : 'top-8',
-                )}
-                style={vars({ '--x': `${x}px` })}
-              >
-                <Dot point={point} order={order} marked={point.changes.some((change) => changeId(change) === mark)} />
-              </span>
-            </Fragment>
+              style={vars({ '--x': `${gutter + (xs[i] ?? 0)}px` })}
+            >
+              <Dot point={point} marked={point.changes.some((change) => changeId(change) === mark)} />
+            </span>
           ))
         : null}
     </div>
