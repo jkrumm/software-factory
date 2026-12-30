@@ -43,6 +43,8 @@ beforeAll(async () => {
       forwarded.push(request)
       const path = new URL(request.url).pathname
       if (path === '/v1/big') return Response.json(JSON.parse(BIG_JSON))
+      if (path === '/v1/picture')
+        return new Response(null, { status: 304, headers: { etag: '"abc"', 'cache-control': 'private, no-cache' } })
       if (path === '/v1/stream-big') {
         return new Response(`event: hello\ndata: ${'x'.repeat(2000)}\n\n`, {
           headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' },
@@ -317,6 +319,13 @@ describe('compression', () => {
     expect(response.headers.get('vary')).toBeNull()
     expect(response.headers.get('content-type')).toBe('text/event-stream')
     expect(await response.text()).toContain('event: hello')
+  })
+
+  test('a 304 from the API keeps its status, etag and cache-control through the listener', async () => {
+    const response = await call('/v1/picture', { headers: { 'if-none-match': '"abc"' } })
+    expect(response.status).toBe(304)
+    expect(response.headers.get('etag')).toBe('"abc"')
+    expect(response.headers.get('cache-control')).toBe('private, no-cache')
   })
 
   test('an API answer is no-store, and the stream keeps its own cache-control', async () => {

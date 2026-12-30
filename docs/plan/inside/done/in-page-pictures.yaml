@@ -3,6 +3,8 @@ name: "Pictures are kept by the browser"
 kind: bug
 repo: software-factory
 prio: 7
+issue: 13104
+outcome: done
 facts:
   why: |-
     The Overview loads 692 to 837 KB of pictures at every visit, a chat 1.4 MB. The answer says no-cache and carries no ETag, so the browser has nothing to compare and gets each picture whole: 2,553 times on 29 December.

@@ -2442,7 +2442,14 @@ describe('the picture a ship carries', () => {
   const shipShown = (issueId: IssueId, call: string, shown: Partial<Parameters<typeof shipIssue>[1]>) =>
     shipIssue(deps(), { issueId, attempt: 1, call, commits: [SHA], acceptance: { statements: [] }, ...shown })
 
-  const get = async (issueId: IssueId, token: string, open: { name: string; repo: string }[]) => {
+  const get = async (
+    issueId: IssueId,
+    token: string,
+    open: { name: string; repo: string }[],
+    extra: Record<string, string> = {},
+    picture: (id: IssueId) => ReturnType<typeof shipPicture> = (id) =>
+      shipPicture({ uow, pictures: filePictures(picturesDir) }, id),
+  ) => {
     const app = createApp({
       tokens: { owner: 'owner-token-0123456789', read: 'read-token-01234567890' },
       health: { read: () => Promise.reject(new Error('unused')) },
@@ -2450,13 +2457,15 @@ describe('the picture a ship carries', () => {
         ship: () => Promise.reject(new Error('unused')),
         reopen: () => Promise.reject(new Error('unused')),
         show: () => Promise.reject(new Error('unused')),
-        picture: (id) => shipPicture({ uow, pictures: filePictures(picturesDir) }, id),
+        picture,
       },
       openProjects: async () => open,
       log: () => {},
     })
     return app.handle(
-      new Request(`http://localhost/v1/issues/${issueId}/picture`, { headers: { authorization: `Bearer ${token}` } }),
+      new Request(`http://localhost/v1/issues/${issueId}/picture`, {
+        headers: { authorization: `Bearer ${token}`, ...extra },
+      }),
     )
   }
 
@@ -2480,6 +2489,47 @@ describe('the picture a ship carries', () => {
     expect((await get(issueId, 'read-token-01234567890', [{ name: 'example', repo: '/repo/example' }])).status).toBe(
       200,
     )
+  })
+
+  test('a picture is tagged by its bytes, and the same tag answers 304 with no body', async () => {
+    const issueId = await working()
+    value(await shipShown(issueId, 'call-1', { picture: b64(png) }))
+    const owner = 'owner-token-0123456789'
+    const first = await get(issueId, owner, [])
+    const etag = first.headers.get('etag') ?? ''
+    expect(etag).toMatch(/^"[0-9a-f]{32}"$/)
+    expect(first.headers.get('cache-control')).toBe('private, no-cache')
+    const same = await get(issueId, owner, [], { 'if-none-match': etag })
+    expect(same.status).toBe(304)
+    expect(same.headers.get('etag')).toBe(etag)
+    expect(same.headers.get('cache-control')).toBe('private, no-cache')
+    expect(await same.text()).toBe('')
+    for (const sent of [`W/${etag}`, `"other", ${etag}`, '*']) {
+      expect((await get(issueId, owner, [], { 'if-none-match': sent })).status).toBe(304)
+    }
+    expect((await get(issueId, owner, [], { 'if-none-match': '"other"' })).status).toBe(200)
+    expect(
+      (
+        await get(issueId, 'read-token-01234567890', [{ name: 'example', repo: '/repo/example' }], {
+          'if-none-match': etag,
+        })
+      ).status,
+    ).toBe(304)
+    expect((await get(issueId, 'read-token-01234567890', [], { 'if-none-match': etag })).status).toBe(404)
+  })
+
+  test('a picture that changes gets a new tag, and the old tag gets the new bytes', async () => {
+    const issueId = await working()
+    value(await shipShown(issueId, 'call-1', { picture: b64(png) }))
+    const owner = 'owner-token-0123456789'
+    const etag = (await get(issueId, owner, [])).headers.get('etag') ?? ''
+    // the address answers the newest ship's picture: a ship after this one would name other bytes, shown here as the port's answer
+    const next = new Uint8Array([...png, 4])
+    const newer = () => Promise.resolve(ok({ repo: 'example', picture: { type: 'png' as const, bytes: next } }))
+    const old = await get(issueId, owner, [], { 'if-none-match': etag }, newer)
+    expect(old.status).toBe(200)
+    expect(old.headers.get('etag')).not.toBe(etag)
+    expect(new Uint8Array(await old.arrayBuffer())).toEqual(next)
   })
 
   test('a 3 MB file and a text file named .png are left out with why, and the ship goes through', async () => {
