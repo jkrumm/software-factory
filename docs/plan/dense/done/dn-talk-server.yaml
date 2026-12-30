@@ -1,7 +1,9 @@
 title: "A chat without a product is Just talk, starts in his notes and is never closed"
 name: "Several talks, server"
 repo: "software-factory"
-after: ["dn-title"]
+after: [ "dn-title" ]
+issue: 13367
+outcome: done
 facts:
   why: |-
     The owner wants several general chats "like those normal LLM Chat apps do". A second one works today, but it is called "Several products", starts in the factory's code and is closed after two quiet days.
