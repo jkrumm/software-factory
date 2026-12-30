@@ -3,10 +3,8 @@ import {
   PLAN_CARD_DOCUMENTS,
   PLAN_GATE_KINDS,
   PLAN_ROADMAP_DAYS,
-  HOST_WAIT_WORD,
   PLAN_SHIPPED_OUTCOMES,
   type PlanStepKind,
-  reasonOf,
   type PlanGateKind,
   type PlanClosingCard,
   type PlanGraphModel,
@@ -149,13 +147,15 @@ function closesOf(now: Date, closed: readonly Date[]): PlanRoadmapEntry['closed'
   return days.map((day) => ({ day, rows: closed.filter((at) => dayOf(at) === day).length }))
 }
 
-/** A queued Issue the host alone holds: nothing but a free agent is missing. */
-const hostHolds = (node: PlanGraphNode, queue: QueueReasons | null | undefined): boolean => {
+/**
+ * Whether nothing but capacity keeps a free step: a row, or a queued Issue `pulseStateOf` calls ready (the host, an
+ * account or the pace of starts holds it), the rule Work and every page read.
+ */
+const canStart = (node: PlanGraphNode, queue: QueueReasons | null | undefined): boolean => {
   if (node.state !== 'queued') return node.state === 'row'
   // unread queue reasons say nothing about what holds it: never "can start"
   if (!queue) return false
-  const kind = holdKindOf(queue.get(node.id))
-  return kind === null || reasonOf({ state: 'queued', queueKind: kind })?.word === HOST_WAIT_WORD
+  return pulseStateOf({ state: 'queued', queueKind: holdKindOf(queue.get(node.id)) }) === 'ready'
 }
 
 function stepKindOf(node: PlanGraphNode, standing: Standing, queue: QueueReasons | null | undefined): PlanStepKind {
@@ -164,7 +164,7 @@ function stepKindOf(node: PlanGraphNode, standing: Standing, queue: QueueReasons
   // what waits behind a held row is not stuck itself
   if (standing === 'held' && node.root?.class === 'held' && node.root.ref === node.id) return 'stuck'
   const free = node.root === null ? node.state !== 'waiting' : node.root.class === 'work' && node.root.ref === node.id
-  return free && hostHolds(node, queue) ? 'can_start' : 'cannot_yet'
+  return free && canStart(node, queue) ? 'can_start' : 'cannot_yet'
 }
 
 /**
