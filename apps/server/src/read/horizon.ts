@@ -10,6 +10,7 @@ import {
   type ReadyClass,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
+import { everyFiledRow } from '../adapters/postgres/filed-rows.ts'
 import * as z from 'zod'
 import type { SlateEntry } from '../domains/planning/slate.ts'
 import { issueId } from '../kernel/ids.ts'
@@ -124,16 +125,13 @@ export function pathDaysOf(nodes: ReadonlyMap<string, PathNode>): (id: string) =
   return finish
 }
 
-const FiledKey = z.object({ project: z.string(), row_key: z.string() })
-
 /** What the stored plan rows add: the Issues they adopt, and the plan files that hold a row not yet filed. */
 async function planFiles(sql: SQL) {
   const [stored, folderRows, filed] = await Promise.all([
     readStoredPlanFiles(sql),
     readFolderRows(sql),
-    sql`SELECT project, row_key FROM factory.planning_filed_rows` as Promise<unknown[]>,
+    everyFiledRow(sql),
   ])
-  const filedKeys = new Set(filed.map((raw) => FiledKey.parse(raw)).map((row) => `${row.project}:${row.row_key}`))
   const adopted = new Map<string, string>()
   const unfiled: string[] = []
   for (const { project, rows } of stored) {
@@ -143,7 +141,7 @@ async function planFiles(sql: SQL) {
       if (row.issue !== undefined) adopted.set(issueId(row.issue), `${project}/${plan}`)
     for (const row of rows) {
       if (row.issue !== undefined) adopted.set(issueId(row.issue), id)
-      else if (!filedKeys.has(`${project}:${row.key ?? ''}`)) unfiled.push(id)
+      else if (!filed.has(`${project}:${row.key ?? ''}`)) unfiled.push(id)
     }
   }
   return { adopted, unfiled }

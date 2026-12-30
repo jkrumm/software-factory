@@ -12,6 +12,7 @@ import {
 import { isReadRow, listed, servedFolderRows, type FolderRow } from '@software-factory/contract/plan-folder'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { everyFiledRow } from '../adapters/postgres/filed-rows.ts'
 import { PLAN_OUTCOME_SQL } from './plan-outcome.ts'
 import { namedChange } from './short-name.ts'
 import { plain } from './words.ts'
@@ -46,7 +47,6 @@ const Head = z.object({
   gates: z.array(z.unknown()).optional(),
 })
 const DateGate = z.object({ date: z.string() })
-const Filed = z.object({ project: z.string(), row_key: z.string(), issue_id: z.string() })
 const IssueRow = z.object({
   id: z.string(),
   repo: z.string(),
@@ -106,17 +106,13 @@ export async function readDecisionResults(
     .map((raw) => Plan.parse(raw))
     .filter((plan) => open.has(plan.project))
   const folder = await readFolderRows(sql)
-  const filed = new Map(
-    ((await sql`SELECT project, row_key, issue_id FROM factory.planning_filed_rows`) as unknown[]).map((raw) => {
-      const row = Filed.parse(raw)
-      return [`${row.project}:${row.row_key}`, row.issue_id] as const
-    }),
-  )
+  // its own copy: reused keys are deleted from it below
+  const filed = new Map(await everyFiledRow(sql))
   // a key filed for another row that has closed is no Issue of this one (the chain's rule)
   const served = [...folder].flatMap(([project, stored]) =>
     servedFolderRows(stored, new Set()).map(({ row }) => ({ project, row })),
   )
-  for (const ref of await reusedRows(sql, served, filed)) filed.delete(ref as `${string}:${string}`)
+  for (const ref of await reusedRows(sql, served, filed)) filed.delete(ref)
   const rows: Row[] = [...folder].flatMap(([project, stored]) =>
     stored.filter(listed).flatMap((one) => {
       const head = Head.safeParse(one.head)

@@ -3,7 +3,9 @@ name: "Filed plan rows are read once"
 kind: chore
 repo: software-factory
 prio: 10
-paths: [apps/server/src/adapters/postgres/filed-rows.ts, apps/server/src/adapters/postgres/planning-store.ts, apps/server/src/read/plan-later.ts]
+paths: [ apps/server/src/adapters/postgres/filed-rows.ts, apps/server/src/adapters/postgres/planning-store.ts, apps/server/src/read/plan-later.ts ]
+issue: 13054
+outcome: done
 facts:
   why: |-
     Two statements over factory.planning_filed_rows sent 31 million rows to the server in 15 minutes (6,535 calls, 20 s of database time, 30 December 00:30 to 00:45). The table has 4,795 rows and gains a few hundred a week.
