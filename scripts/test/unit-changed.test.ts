@@ -33,8 +33,8 @@ async function put(path: string, text: string): Promise<void> {
 }
 
 /** Runs the script in the scratch repo against its first commit, as a lead's check-fast does. */
-async function run(flags: string[] = ['--bail'], since = ''): Promise<{ code: number; out: string }> {
-  return bash([SCRIPT, 'HEAD', ...flags], { FACTORY_JUNIT_DIR: '', UNIT_SINCE: since })
+async function run(flags: string[] = ['--bail'], since = '', base = 'HEAD'): Promise<{ code: number; out: string }> {
+  return bash([SCRIPT, base, ...flags], { FACTORY_JUNIT_DIR: '', UNIT_SINCE: since })
 }
 
 async function bash(args: string[], env: Record<string, string>): Promise<{ code: number; out: string }> {
@@ -192,15 +192,31 @@ describe('unit-since.sh: only what changed since the last green check-fast', () 
     git('commit', '-q', '-m', 'the branch')
   })
 
-  test('after a green run, an edit of one file runs only its tests', async () => {
+  test('after a green run, an edit of one file runs only its tests, not all the branch changed', async () => {
+    await put('apps/lib/c.test.ts', "import { test, expect } from 'bun:test'\ntest('c', () => expect(1).toBe(1))\n")
+    git('add', '.')
+    git('commit', '-q', '-m', 'a second test of the branch')
     await green()
     await put('apps/lib/other.ts', 'export const other = 1 // edited\n')
     const stored = await since('read')
     expect(stored).not.toBe('')
-    const { code, out } = await run(['--bail'], stored)
+    const whole = await run(['--bail'], '', 'origin/master')
+    expect(whole.out).toContain('the branch itself changed (2 files)')
+    const { code, out } = await run(['--bail'], stored, 'origin/master')
     expect(code).toBe(0)
     expect(out).toContain('the tree the last green check-fast')
-    expect(out).toContain('Ran 1 test across 1 file')
+    expect(out).not.toContain('the branch itself changed')
+    expect(out.match(/Ran 1 test across 1 file/g)?.length).toBe(1)
+  })
+
+  test('a tree edited between take and keep is not stored', async () => {
+    await green()
+    const before = await since('read')
+    await put('apps/lib/other.ts', 'export const other = 2\n')
+    await since('take')
+    await put('apps/lib/other.ts', 'export const other = 1\n') // the edit is taken back while the run waits
+    await since('keep')
+    expect(await since('read')).toBe(before)
   })
 
   test('the real index and the worktree stay as they were', async () => {
