@@ -1,8 +1,6 @@
 title: "The fast check tests only what changed since it was last green"
 repo: software-factory
 after: [in-ci-shards, in-slot-test, in-arm-second]
-gates:
-  - { date: 2027-01-05T12:00:00Z }
 prio: 8
 facts:
   why: |-
