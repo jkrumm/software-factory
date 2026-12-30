@@ -47,7 +47,13 @@ const checkouts = () =>
     ssh: join(base, 'bin', 'ssh'),
   })
 
-const attempt = (issue: number): LeadCheckout => ({ host: 'vps', repo, issue, attempt: 1, branch: `factory/${issue}-1` })
+const attempt = (issue: number): LeadCheckout => ({
+  host: 'vps',
+  repo,
+  issue,
+  attempt: 1,
+  branch: `factory/${issue}-1`,
+})
 const hostPath = (path: string) => join(host, 'factory-leads', path)
 const clone = (issue: number) => hostPath(`work/${issue}-1`)
 
