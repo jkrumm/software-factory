@@ -35,7 +35,7 @@ const ROW =
 const OPENS = 'rounded-sm after:absolute after:inset-0 after:z-1 focus-ring'
 const NAME = cn('w-16 shrink-0 truncate', OPENS)
 const FIGURE = 'w-12 shrink-0 text-right tabular-nums'
-const WORDS = 'min-w-0 flex-1 line-clamp-2 text-xs text-muted-foreground'
+const WORDS = 'min-w-0 flex-1 line-clamp-3 text-xs text-muted-foreground'
 
 function Head({ title, note }: { title: string; note: string | null }) {
   return (
