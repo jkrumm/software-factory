@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import type { QueueListModel } from '@software-factory/contract'
 import { expect, test } from './fixtures.ts'
-import { nowFixture, serveNow } from './now-fixture.ts'
+import { atWorkFixture, nowFixture, serveNow } from './now-fixture.ts'
 import { queueFixture } from './queue-fixture.ts'
 import { api } from './seed.ts'
 
@@ -151,6 +151,32 @@ test('a change that asks him stands once: a press opens the change, a right clic
   await page.goto('/work?station=asks')
   const kept = row(page.locator('main')).filter({ has: page.locator(`a[href*="/issues/${real.id}"]`) })
   await expect(kept).toHaveCount(1)
+})
+
+test('a row holds its agent only where the list is wide enough for its title too', async ({ page }) => {
+  const work = atWorkFixture({ stations: { building: 2 }, proving: 0, aside: 0 })
+  const agents = work.agents.map((agent) => ({
+    ...agent,
+    seat: {
+      tier: 'sonnet' as const,
+      effort: 'medium' as const,
+      role: null,
+      planned: false,
+      rule: null,
+      sizeKnown: true,
+    },
+  }))
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await open(page, '/work', queueFixture())
+  // after the page's own fixtures: the later route answers
+  await page.route('**/v1/at-work', (route) => route.fulfill({ json: { ...work, agents } }))
+  await page.reload()
+  await expect(row(list(page)).first()).toBeVisible()
+  // a row holds its words twice, one of them hidden by its own width
+  const seat = page.locator('main').getByText('Sonnet, medium').filter({ visible: true })
+  await expect(seat.first()).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(seat).toHaveCount(0)
 })
 
 test('Build it next moves the row at once, and Undo takes it back', async ({ page, apiUrl }) => {
