@@ -513,7 +513,7 @@ async function testSection(sql: SQL, input: Input): Promise<string[]> {
       (count(DISTINCT s.branch) FILTER (WHERE s.at > ${day}))::int AS branches,
       (count(DISTINCT s.branch) FILTER (WHERE s.at <= ${day}))::int AS before,
       max(s.at) AS seen
-    FROM factory.test_results t JOIN factory.step_costs s ON s.id = t.step_cost_id
+    FROM factory.test_result_rows t JOIN factory.step_costs s ON s.id = t.step_cost_id
     LEFT JOIN factory.planning_projects p ON p.repo = s.repo
     WHERE t.test_case_result_status = 'fail' AND s.at > ${ago(now, 2 * DAY_MS)} AND s.at <= ${now}
     GROUP BY 1, 2, 3

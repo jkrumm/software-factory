@@ -17,6 +17,7 @@ import { type SlotRow, WAIT_KINDS } from '../../domains/capacity/slots.ts'
 import { type IssueId, issueId } from '../../kernel/ids.ts'
 import { LEGACY_HOST, MINI } from '../../kernel/step-hosts.ts'
 import { LOCKS } from './locks.ts'
+import { storeTestResults } from './test-results.ts'
 
 /** The driver hands jsonb back as text; a parsed value passes. */
 const parsed = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) : value)
@@ -704,38 +705,8 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
         RETURNING id`
       if (tests.length === 0) return
       const { id } = z.object({ id: z.coerce.number() }).parse(row)
-      // One statement for the whole list: the arrays are unnested into rows.
-      await tx`
-        INSERT INTO factory.test_results (step_cost_id, at, repo, vcs_ref_head_revision, dirty, test_suite_name,
-           test_case_name, test_case_result_status, duration_ms, test_case_file, attempts)
-        SELECT ${id}::bigint, ${c.at}::timestamptz, ${c.repo}::text, ${c.commit ?? null}::text, ${c.dirty ?? null}::boolean,
-               u.suite, u.name, u.status, u.duration, NULLIF(u.file, ''), u.attempts
-        FROM unnest(
-          ${tx.array(
-            tests.map((t) => t.suite),
-            'TEXT',
-          )},
-          ${tx.array(
-            tests.map((t) => t.name),
-            'TEXT',
-          )},
-          ${tx.array(
-            tests.map((t) => t.status),
-            'TEXT',
-          )},
-          ${tx.array(
-            tests.map((t) => t.durationMs),
-            'INTEGER',
-          )},
-          ${tx.array(
-            tests.map((t) => t.file ?? ''),
-            'TEXT',
-          )},
-          ${tx.array(
-            tests.map((t) => t.attempts ?? 1),
-            'INTEGER',
-          )}
-        ) AS u(suite, name, status, duration, file, attempts)`
+      const run = { id, at: c.at, repo: c.repo, commit: c.commit ?? null, dirty: c.dirty ?? null }
+      await storeTestResults(tx, run, tests)
     },
 
     async latestRun({ name, cwd, since }) {
@@ -764,7 +735,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
     async failedTests(run, limit) {
       const rows: unknown[] = await tx`
         SELECT test_suite_name AS suite, test_case_name AS name, test_case_file AS file, count(*) OVER () AS failures
-        FROM factory.test_results
+        FROM factory.test_result_rows
         WHERE step_cost_id = ${run} AND test_case_result_status = 'fail'
         ORDER BY id LIMIT ${limit}`
       const found = rows.map((row) => FailedTestRow.parse(row))

@@ -7,7 +7,7 @@ import { boundedRead } from './bounded.ts'
 const TIMEOUT_MS = 5_000
 
 /** A run of `factory.step_costs s` that did not pass cleanly: it exited non-zero, or a test of it failed or was flaky. */
-const BAD_RUN = `(s.exit_code <> 0 OR EXISTS (SELECT 1 FROM factory.test_results t
+const BAD_RUN = `(s.exit_code <> 0 OR EXISTS (SELECT 1 FROM factory.test_result_rows t
   WHERE t.step_cost_id = s.id AND t.test_case_result_status IN ('fail', 'flaky')))`
 
 const StepRow = z.object({ step: z.string(), red: z.coerce.number().int(), flaky: z.coerce.number().int() })
@@ -83,7 +83,7 @@ export async function readTestFailures(
     const wanted =
       test === undefined
         ? tx.unsafe(BAD_RUN)
-        : tx`EXISTS (SELECT 1 FROM factory.test_results t WHERE t.step_cost_id = s.id AND ${hit})`
+        : tx`EXISTS (SELECT 1 FROM factory.test_result_rows t WHERE t.step_cost_id = s.id AND ${hit})`
     // the project's name, not the directory's: a second directory of a name goes by <name>~<hash>
     const steps = tx`
       FROM factory.step_costs s
@@ -91,17 +91,17 @@ export async function readTestFailures(
     const matching = tx`${steps} WHERE s.at >= ${from} AND ${wanted}`
     const listed: unknown[] = await tx`
       WITH runs AS (
-        SELECT s.id, s.at, s.name, s.exit_code, s.vcs_ref_head_revision, s.dirty, s.branch, s.host
+        SELECT s.id, s.at, s.name, s.exit_code, s.vcs_ref_head_revision, s.dirty, s.branch, s.host,
+          s.test_results AS results
         ${matching}
         ORDER BY s.at DESC, s.id DESC LIMIT ${TEST_FAILURE_RUNS})
-      SELECT runs.*, n.results, n.bad, t.status, t.test_suite_name, t.test_case_name, t.test_case_file, t.attempts
+      SELECT runs.*, n.bad, t.status, t.test_suite_name, t.test_case_name, t.test_case_file, t.attempts
       FROM runs
       CROSS JOIN LATERAL (
-        SELECT count(*) AS results, count(*) FILTER (WHERE ${hit}) AS bad
-        FROM factory.test_results t WHERE step_cost_id = runs.id) n
+        SELECT count(*) AS bad FROM factory.test_result_rows t WHERE step_cost_id = runs.id AND ${hit}) n
       LEFT JOIN LATERAL (
         SELECT id, test_case_result_status AS status, test_suite_name, test_case_name, test_case_file, attempts
-        FROM factory.test_results t
+        FROM factory.test_result_rows t
         WHERE step_cost_id = runs.id AND ${hit}
         ORDER BY test_case_result_status, id LIMIT ${TEST_FAILURE_NAMED}) t ON true
       ORDER BY runs.at DESC, runs.id DESC, t.status, t.id`
@@ -118,7 +118,7 @@ export async function readTestFailures(
         count(DISTINCT s.branch) FILTER (WHERE t.test_case_result_status = 'fail') AS "failedBranches",
         count(*) OVER () AS tests
       ${steps}
-      JOIN factory.test_results t ON t.step_cost_id = s.id
+      JOIN factory.test_result_rows t ON t.step_cost_id = s.id
       WHERE s.at >= ${from} AND ${hit}
       GROUP BY 1, 2, 3
       ORDER BY branches DESC, runs DESC, 1, 2, 3 LIMIT ${TEST_FAILURE_NAMED}`

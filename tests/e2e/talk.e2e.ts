@@ -35,7 +35,7 @@ async function withSql<T>(work: (sql: SQL) => Promise<T>): Promise<T> {
 }
 
 const rowsOf = (text: string): Promise<Row[]> =>
-  withSql(async (sql) => sql`SELECT n::int, thread, author FROM factory.thread_messages WHERE text = ${text}`)
+  withSql(async (sql) => sql`SELECT n::int, thread::int, author FROM factory.thread_messages WHERE text = ${text}`)
 
 const chatOf = (title: string) => withSql((sql) => makeChat(sql, title, new Date()))
 
@@ -68,19 +68,29 @@ test('a new chat is received, read and answered under the message', async ({ pag
   await newBox(page).press('Enter')
   await expect(page).toHaveURL(/\/chats\/\d+$/)
   await expect(said(page, 'Is the filter bar live?')).toContainText('Received')
-  const [row] = await rowsOf('Is the filter bar live?')
+  // of this chat: a repeat of the test in one world leaves another with the same words
+  const thread = Number(new URL(page.url()).pathname.split('/').at(-1))
+  const row = (await rowsOf('Is the filter bar live?')).find((one) => one.thread === thread)
   if (!row) throw new Error('not stored')
   expect(row.author).toBe('owner')
   await expect(page.getByTestId('talk-line')).toHaveText('Starting an agent')
 
-  await withSql(async (sql) => sql`UPDATE factory.thread_messages SET taken_at = now() WHERE n = ${row.n}`)
-  await expect(said(page, 'Is the filter bar live?')).not.toContainText('Received')
-  await withSql(async (sql) => {
-    await sql`
-      INSERT INTO factory.thread_sessions (thread, key, started_at, last_hook, last_hook_at)
-      VALUES (${row.thread}, ${`thread-${row.thread}`}, now(), 'turn_started', now())`
-  })
-  await expect(page.getByTestId('talk-line')).toContainText('Working for')
+  // the server's own runner finds no terminal behind this session: it may end it and give the message back before the page
+  // has read either, so the agent is played again until the page shows it at work
+  await expect(async () => {
+    await withSql((sql) =>
+      sql.begin(async (tx) => {
+        await tx`UPDATE factory.thread_messages SET taken_at = now() WHERE n = ${row.n} AND taken_at IS NULL`
+        await tx`
+          INSERT INTO factory.thread_sessions (thread, key, started_at, last_hook, last_hook_at)
+          VALUES (${row.thread}, ${`thread-${row.thread}`}, now(), 'turn_started', now())
+          ON CONFLICT (thread) WHERE ended_at IS NULL
+            DO UPDATE SET last_hook = EXCLUDED.last_hook, last_hook_at = EXCLUDED.last_hook_at`
+      }),
+    )
+    await expect(page.getByTestId('talk-line')).toContainText('Working for', { timeout: 3_000 })
+    await expect(said(page, 'Is the filter bar live?')).not.toContainText('Received', { timeout: 1_000 })
+  }).toPass({ timeout: 30_000 })
   await expect(said(page, 'Is the filter bar live?')).not.toContainText('Reading since')
 
   await answer(row, 'Yes, since this morning.')

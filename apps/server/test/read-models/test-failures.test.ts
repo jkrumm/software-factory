@@ -2,16 +2,24 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { TEST_FAILURE_NAMED, TEST_FAILURE_RUNS, TestFailuresModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
-import { startMigratedCluster } from '../support/migrated-cluster.ts'
+import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
+import { STORED_AS, storeAs, type StoredAs } from '../support/stored-results.ts'
 import { readTestFailures } from '../../src/read/test-failures.ts'
 
 let db: TestCluster
 let sql: SQL
+let stored: StoredAs
 const NOW = new Date('2026-11-07T12:00:00Z')
 
 beforeAll(async () => {
   db = await startMigratedCluster()
   sql = db.sql
+})
+afterAll(() => db.stop())
+
+type Status = 'pass' | 'fail' | 'skip' | 'flaky'
+
+async function seed() {
   for (const [name, repo] of [
     ['app', '/src/app'],
     ['app~1a2b3c4d', '/elsewhere/app'],
@@ -20,8 +28,8 @@ beforeAll(async () => {
     ['many', '/src/many'],
   ] as const)
     await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES (${name}, ${repo}, 'defaults', '{}')`
-  const results = (n: number, status: string) =>
-    Array.from({ length: n }, (_, i): [string, string] => [`case ${i}`, status])
+  const results = (n: number, status: Status) =>
+    Array.from({ length: n }, (_, i): [string, Status] => [`case ${i}`, status])
   await run('2026-11-07T09:00:00Z', '/src/app', 1, [
     ['ok', 'pass'],
     ['broke', 'fail'],
@@ -34,22 +42,28 @@ beforeAll(async () => {
   await run('2026-11-05T09:00:00Z', '/src/app', 1, [['old', 'fail']])
   await run('2026-11-07T11:25:00Z', '/elsewhere/app', 1, [['second', 'fail']])
   await run('2026-11-07T11:30:00Z', '/src/big', 1, results(TEST_FAILURE_NAMED + 3, 'fail'))
-})
-afterAll(() => db.stop())
-
-async function run(at: string, repo: string, exit: number, tests: [name: string, status: string][]) {
-  const [row] = await sql`
-    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty, branch)
-    VALUES (${new Date(at)}, 'app check', ${repo}, 1000, 0, ${exit}, 'c1', true, 'factory/1-1')
-    RETURNING id`
-  for (const [name, status] of tests)
-    await sql`
-      INSERT INTO factory.test_results (step_cost_id, at, repo, test_suite_name, test_case_name, test_case_result_status,
-        duration_ms, test_case_file)
-      VALUES (${row.id}, ${new Date(at)}, ${repo}, 'suite', ${name}, ${status}, 5, 'a.test.ts')`
 }
 
-describe('readTestFailures', () => {
+async function run(at: string, repo: string, exit: number, tests: [name: string, status: Status][]) {
+  const [row] = await sql`
+    INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, vcs_ref_head_revision, dirty, branch, test_results)
+    VALUES (${new Date(at)}, 'app check', ${repo}, 1000, 0, ${exit}, 'c1', true, 'factory/1-1', ${tests.length})
+    RETURNING id`
+  await storeAs(
+    sql,
+    stored,
+    { id: Number(row.id), at: new Date(at), repo, commit: 'c1', dirty: true },
+    tests.map(([name, status]) => ({ suite: 'suite', name, status, durationMs: 5, file: 'a.test.ts' })),
+  )
+}
+
+describe.each([...STORED_AS])('readTestFailures, results stored as %s', (form) => {
+  beforeAll(async () => {
+    stored = form
+    await resetMigrated(sql)
+    await seed()
+  })
+
   test("one repo's red and flaky runs, newest first, with the tests that failed", async () => {
     const model = TestFailuresModel.parse(await readTestFailures(sql, { now: NOW, repo: 'app', hours: 24 }))
     expect(model.totalRuns).toBe(3)
@@ -96,15 +110,21 @@ describe('readTestFailures', () => {
 
   test('counts each test by runs and branches, past the listed runs, and narrows to the words asked for', async () => {
     const flood = TEST_FAILURE_RUNS + 2
-    await sql`
-      WITH runs AS (
-        INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, branch)
-        SELECT ${new Date('2026-11-07T11:50:00Z')}, 'app unit', '/src/flood', 1000, 0, 1, 'factory/' || (i % 3)
-        FROM generate_series(1, ${flood}::int) i
-        RETURNING id, at, repo)
-      INSERT INTO factory.test_results (step_cost_id, at, repo, test_suite_name, test_case_name, test_case_result_status,
-        duration_ms, test_case_file)
-      SELECT id, at, repo, 'Queue', 'drains in order', 'fail', 5, 'queue.test.ts' FROM runs`
+    const at = new Date('2026-11-07T11:50:00Z')
+    const runs: { id: string }[] = await sql`
+      INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, branch, test_results)
+      SELECT ${at}, 'app unit', '/src/flood', 1000, 0, 1, 'factory/' || (i % 3), 1
+      FROM generate_series(1, ${flood}::int) i
+      RETURNING id`
+    const drains = {
+      suite: 'Queue',
+      name: 'drains in order',
+      status: 'fail',
+      durationMs: 5,
+      file: 'queue.test.ts',
+    } as const
+    for (const { id } of runs)
+      await storeAs(sql, stored, { id: Number(id), at, repo: '/src/flood', commit: null, dirty: null }, [drains])
     await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('flood', '/src/flood', 'defaults', '{}')`
     // older than every run of the flood, so none of the newest
     await run('2026-11-07T06:00:00Z', '/src/flood', 0, [

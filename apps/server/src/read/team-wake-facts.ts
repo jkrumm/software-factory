@@ -86,7 +86,7 @@ export async function readStepAndTestFacts(
       WHERE at > ${hourAgo} AND at <= ${now} AND aim_slots <= ${marks.lowAim} AND waiters > class_waiters`) as unknown[]
     const red: unknown[] = await tx`
       SELECT t.repo, t.test_suite_name AS suite, t.test_case_name AS name, count(DISTINCT s.branch)::int AS branches
-      FROM factory.test_results t JOIN factory.step_costs s ON s.id = t.step_cost_id
+      FROM factory.test_result_rows t JOIN factory.step_costs s ON s.id = t.step_cost_id
       WHERE t.at > ${dayAgo} AND t.at <= ${now} AND t.test_case_result_status IN ('fail', 'flaky')
       GROUP BY 1, 2, 3 HAVING count(DISTINCT s.branch) >= ${marks.redBranches}
       ORDER BY 1, 2, 3`
