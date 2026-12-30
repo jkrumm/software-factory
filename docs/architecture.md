@@ -598,7 +598,9 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   or `needs`; no ranked active plan is upkeep, after the second plan; a plan behind upkeep gives way to it for
   `YIELD_MS`, 3 h queued, then takes upkeep's rank, so age decides between them), `prio`, the project's priority (`factory queue
   prio`; owed leads never enter the order), then by number. Inside one rank, project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind
-  for `LOOP_BEHIND_MS` unless it is a bug or incident, then by size, aged one size per `AGEING_STEP_MS`, then the lower Issue number. Blockers and `prio` are
+  for `LOOP_BEHIND_MS` unless it is a bug or incident, then by size, aged one size per `AGEING_STEP_MS`, then the lower Issue number. Then the places the steps of one plan hold in that group
+  are exchanged among themselves (never a fix's or a landing's): the higher pull first, which is the steps of the plan that wait behind it, filed or not
+  (`stepsBehind`, `plan.ts`, at most `BEHIND_MAX`), plus one per `AGEING_STEP_MS` waited. Pull is never compared across plans. Blockers and `prio` are
   never changed by a loop. `PUT /queue/prio` is owner only and not on the Console's `WRITES` list.
 - **A kind of edge** is judged on the measure `readEdgeNeed` (`EDGE_STOP_MIN`, `EDGE_STOP_SHARE`, `kernel/edge-need.ts`); a shared
   file is a proxy for need. `factory.queue_edge_removals` keeps the edges the factory once took back. Edge changes append to

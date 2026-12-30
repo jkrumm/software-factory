@@ -4,6 +4,7 @@ import { setQueueState } from '../../src/app/capacity-queue.ts'
 import { queueNext } from '../../src/app/queue-next.ts'
 import type { Edge } from '../../src/domains/planning/chain.ts'
 import { type OpenIssue, orderQueue } from '../../src/domains/planning/queue.ts'
+import { planningPass } from '../../src/app/planning-pass.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { setPrio } from '../../src/app/planning-chain.ts'
 import { type IssueId, issueId, issueNumber } from '../../src/kernel/ids.ts'
@@ -247,6 +248,30 @@ describe('the queue order within a priority', () => {
     value(await setPrio(world.deps, { issue: large as IssueId, value: 5, key: key('prio', 'large') }))
     expect(await admitted()).toEqual([large])
     expect(small).not.toBe(large)
+  })
+
+  test("the pass starts the plan's step that others wait for, filed or not, before an older one", async () => {
+    const files = {
+      'one/plan.md': '---\nproduct: solo\ntitle: one\n---\n',
+      'one/a.yaml': 'title: A\nfacts: { why: a }\n',
+      'one/b.yaml': 'title: B\nfacts: { why: b }\n',
+      'one/c.yaml': 'title: C\nafter: [b]\nfacts: { why: c }\n',
+    }
+    world.source.set('solo', {
+      folder: {
+        commit: 'c1',
+        files: Object.entries(files).map(([path, text]) => ({
+          path: `docs/plan/${path}`,
+          blob: new Bun.CryptoHasher('sha1').update(text).digest('hex'),
+          state: 'text' as const,
+          text,
+        })),
+      },
+    })
+    const { filed } = value(await planningPass(world.deps))
+    expect(filed.map((f) => f.row)).toEqual(['a', 'b'])
+    for (const { issue } of filed) await world.send(issue, 'settled', 'settled', {})
+    expect(await admitted()).toEqual([filed[1]?.issue as string])
   })
 
   test('Issues of equal size go in filing order, and never ahead of a smaller one', async () => {

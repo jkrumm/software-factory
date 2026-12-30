@@ -446,5 +446,57 @@ export function fileOrder(rows: readonly { ref: string; waits: readonly string[]
   return order
 }
 
+/** A project's rows as served, both layouts, each with its plan folder (null for a row of `docs/plan.yaml`). */
+export interface RowsOfPlans {
+  project: string
+  stored: { name: string; project: { name: string } }
+  written: readonly { row: PlanRow; plan: string | null }[]
+}
+
+/**
+ * How many steps stand behind each open Issue of a row: the distinct rows of the same plan, filed or not, that are not
+ * done and wait for it through `after` or `needs`, directly or through others. Rows are counted because most steps
+ * behind have no Issue yet. A row is done when its Issue is not in `open`, and nothing waits through it. A row outside
+ * any plan folder counts nothing and is not counted.
+ */
+export function stepsBehind(
+  served: readonly RowsOfPlans[],
+  filed: ReadonlyMap<string, IssueId>,
+  open: ReadonlySet<IssueId>,
+): Map<IssueId, number> {
+  const rows = new Map<string, { plan: string | null; issue: IssueId | null }>()
+  const dependents = new Map<string, string[]>()
+  for (const { project, stored, written } of served)
+    for (const { row, plan } of written) {
+      const ref = refOf(project, row.key)
+      const issue = row.issue === undefined ? (filed.get(ref) ?? null) : issueId(row.issue)
+      rows.set(ref, { plan: plan === null ? null : `${project}/${plan}`, issue })
+      for (const on of row.after ?? []) {
+        const blocker = fullRef(stored, on)
+        dependents.set(blocker, [...(dependents.get(blocker) ?? []), ref])
+      }
+    }
+  const done = (issue: IssueId | null): boolean => issue !== null && !open.has(issue)
+
+  const behind = new Map<IssueId, number>()
+  for (const [ref, { plan, issue }] of rows) {
+    if (plan === null || issue === null || done(issue)) continue
+    const seen = new Set([ref])
+    const walk = [ref]
+    let count = 0
+    for (let at = walk.pop(); at !== undefined; at = walk.pop()) {
+      for (const next of dependents.get(at) ?? []) {
+        const row = rows.get(next)
+        if (!row || seen.has(next) || done(row.issue)) continue
+        seen.add(next)
+        walk.push(next)
+        if (row.plan === plan) count += 1
+      }
+    }
+    behind.set(issue, Math.max(count, behind.get(issue) ?? 0))
+  }
+  return behind
+}
+
 /** The rows a pass files, in plan order. */
 export const filable = (statuses: readonly RowStatus[]): RowStatus[] => statuses.filter((s) => s.state === 'filable')

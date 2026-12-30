@@ -69,6 +69,7 @@ import type { NextEntry } from '../domains/capacity/queue-next.ts'
 import { endNext, reopenMovedUp, sweepNext } from './queue-next.ts'
 import { type PlanHold, planHolds, slateOf, UPKEEP_RANK } from '../domains/planning/slate.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
+import { stepsBehind } from '../domains/planning/plan.ts'
 import { replay } from '../domains/work/machine.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import type { LaterSince } from '../kernel/plan-later.ts'
@@ -80,6 +81,7 @@ import { recordIn } from './issues.ts'
 import type { RunsAway, RunsAwayReader } from './capacity-runs-away.ts'
 import { freeHost, type ProbedHost, runsAway } from '../domains/capacity/runs-away.ts'
 import { laterPlansOf } from './plan-later.ts'
+import { servedPlans } from './planning-row-states.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { chainEdges, satisfyEdges } from './planning-pass.ts'
 
@@ -229,6 +231,8 @@ interface Snapshot {
   pending: ReadonlyMap<IssueId, PendingWait[]>
   /** the open entries of `queue next`, oldest first */
   next: NextEntry[]
+  /** the steps of its plan that wait behind each Issue (`stepsBehind`) */
+  behind: ReadonlyMap<IssueId, number>
   /** the stored places counts, by project (`places.ts`) */
   places: ReadonlyMap<string, Places>
   /** the overrides of projects' places, ended ones among them until a pass sweeps them */
@@ -425,6 +429,11 @@ async function snapshotOf(stores: PlanningStores, now: Date): Promise<Snapshot> 
     lending: await stores.capacity.lendSwitches(),
     stretches: await stores.capacity.lendStretches(),
     next: await stores.capacity.nextEntries(),
+    behind: stepsBehind(
+      await servedPlans(stores.planning),
+      await stores.planning.filedRows(),
+      new Set(rows.map((row) => row.id)),
+    ),
   }
 }
 
@@ -720,6 +729,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
     now: snap.now,
     paused: new Set([...snap.states.switches].flatMap(([name, set]) => (set.paused ? [name] : []))),
     next: snap.next.map((entry) => entry.issue),
+    behind: snap.behind,
   })
   const claims = [...snap.claims]
   const taken = new Set(claims.map((s) => s.issue))
