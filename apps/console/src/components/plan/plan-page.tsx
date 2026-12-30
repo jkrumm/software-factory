@@ -326,7 +326,7 @@ export function PlanPage({ name, folder }: { name: string; folder: string }) {
           why={`No card of a plan ${folder} under ${name}.`}
           action={{
             label: 'Open its plans',
-            onClick: () => void navigate({ to: '/projects/$name/plan', params: { name } }),
+            onClick: () => void navigate({ to: '/products/$name/plans', params: { name } }),
           }}
         />
       ) : (
