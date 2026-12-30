@@ -19,7 +19,7 @@ describe('what was settled', () => {
         { at: at(28), by: 'answer' },
         { at: at(1), by: 'answer' },
       ],
-      3,
+      2,
       now,
     )
     expect(counts.map((one) => [one.day.getDate(), one.settled])).toEqual([

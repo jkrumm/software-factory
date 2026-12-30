@@ -213,7 +213,7 @@ function Way({ back, pending, send }: { back: SettledBack; pending: boolean; sen
   if (back.kind === 'change')
     return (
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        {back.files ? <span className="text-muted-foreground">It has shipped: this files a new change.</span> : null}
+        {back.files ? <span className="text-muted-foreground">This files a new change.</span> : null}
         {back.options.map((option) => (
           <Button
             key={option}

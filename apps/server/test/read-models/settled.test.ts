@@ -252,7 +252,13 @@ test('technical: a lent place, or every change shipped for agents or nobody; uns
   })
 })
 
-test('a Decision on a shipped change says that turning it files a new one', async () => {
+test('a Decision on a watched change says that turning it files a new one', async () => {
+  await sql`UPDATE factory.issues SET state = 'watching' WHERE id = 'issue_1'`
+  await decision('decision_1', 'default')
+  expect((await entries())[0]?.back).toMatchObject({ kind: 'change', files: true })
+})
+
+test('a Decision on a closed change says that turning it files a new one', async () => {
   await sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = 'issue_1'`
   await decision('decision_1', 'default')
   expect((await entries())[0]?.back).toMatchObject({ kind: 'change', files: true })

@@ -29,12 +29,15 @@ const ANSWERER_WORDS: Record<Answerer, string> = {
 
 const dayKey = (at: Date): string => `${at.getFullYear()}-${at.getMonth()}-${at.getDate()}`
 
-/** How many were settled on each of the last `days` days of the reader's zone, oldest first. */
+/**
+ * How many were settled on each day of the reader's zone that the read's `days` times 24 hours touch, oldest first: the
+ * oldest day is a part of one, so there are `days` + 1 of them.
+ */
 export function byDay(tally: SettledModel['tally'], days: number, now: Date): { day: Date; settled: number }[] {
   const counts = new Map<string, number>()
   for (const { at } of tally) counts.set(dayKey(new Date(at)), (counts.get(dayKey(new Date(at))) ?? 0) + 1)
-  return Array.from({ length: days }, (_, at) => {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1 - at))
+  return Array.from({ length: days + 1 }, (_, at) => {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - at))
     return { day, settled: counts.get(dayKey(day)) ?? 0 }
   })
 }

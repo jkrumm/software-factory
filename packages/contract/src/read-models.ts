@@ -342,7 +342,7 @@ export const SettledBack = z
       /** a Decision (`decision_…`) or a gate (`gate_…`), with the answers that are not the one that holds */
       id: z.string(),
       options: z.array(z.string()),
-      /** its change is closed: turning it files a new one */
+      /** its change is closed or watched: turning it files a new one */
       files: z.boolean(),
     }),
     z.strictObject({ kind: z.literal('reopen'), errands: z.array(z.string()) }),

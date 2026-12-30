@@ -2,6 +2,7 @@ import { DECISION_CLASSES } from '@software-factory/contract'
 import { type DecisionId, type DecisionOption } from '../domains/checkpoints/decision.ts'
 import { holdingOf, statusOf, type ChangedBy, type DecisionRecord } from '../domains/checkpoints/ports.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
+import { watched } from '../kernel/watched.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { kindAttrs, reportLine } from '../kernel/telemetry.ts'
 import { splitDecided } from '../read/decided.ts'
@@ -115,7 +116,7 @@ export async function changeDecision(
     const open = issue.state !== 'closed'
     // shipped and watched: its lead cannot ship again, so the pass files the change once the Issue closes
     // (a watch the steward deferred waits on a dependency and says so)
-    const shipped = issue.state === 'watching' || (issue.wait?.reason === 'dependency' && issue.wait.watching === true)
+    const shipped = watched(issue.state, issue.wait)
     let move: IssueMove | null = null
     let told = decision.changeTold
     const stays = same ? '' : staysOf(decision, holding)

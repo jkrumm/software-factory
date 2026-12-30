@@ -21,6 +21,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { issueNumber, type IssueId } from '../kernel/ids.ts'
 import { saysOpenNote } from '../kernel/run.ts'
+import { watched } from '../kernel/watched.ts'
 import { STATUS_AFTER, type PlanEventKind, PLAN_EVENT_KINDS } from '../kernel/plan-status.ts'
 import { boundedRead } from './bounded.ts'
 import { loadProjects } from './project-page.ts'
@@ -181,6 +182,7 @@ const DecisionRow = z.object({
   changed_to: z.string().nullable(),
   settled_by: z.string(),
   state: z.string().nullable(),
+  wait: z.object({ reason: z.string().optional(), watching: z.boolean().optional() }).nullable(),
   checked: z.string(),
   answered_at: z.date(),
 })
@@ -188,7 +190,7 @@ const DecisionRow = z.object({
 /** A Decision settled at once, by its default, under his standing word or by the orchestrator. */
 const decisions: Source = async ({ tx, from, product }) => {
   const found: unknown[] = await tx`
-    SELECT d.id, d.issue_id, d.repo, i.plan, i.state, d.question, d.options, d.answer, d.changed_to, d.settled_by, d.checked, d.answered_at
+    SELECT d.id, d.issue_id, d.repo, i.plan, i.state, i.wait, d.question, d.options, d.answer, d.changed_to, d.settled_by, d.checked, d.answered_at
     FROM factory.decisions d LEFT JOIN factory.issues i ON i.id = d.issue_id
     WHERE d.answered_at >= ${from} AND d.settled_by NOT IN ('owner', 'owner:hermes')
     ORDER BY d.answered_at DESC, d.id DESC`
@@ -212,7 +214,12 @@ const decisions: Source = async ({ tx, from, product }) => {
       since: null,
       back:
         row.changed_to === null && others.length > 0
-          ? { kind: 'change', id: row.id, options: others, files: row.state === 'closed' }
+          ? {
+              kind: 'change',
+              id: row.id,
+              options: others,
+              files: row.state === 'closed' || watched(row.state ?? '', row.wait),
+            }
           : null,
     }
   })
