@@ -2,8 +2,9 @@ import { holdsClaim } from '../domains/capacity/claims.ts'
 import type { CapacityStore } from '../domains/capacity/ports.ts'
 import { leadKey } from '../domains/leads/names.ts'
 import { quiesceVerdict } from '../domains/leads/quiesce.ts'
-import { DEFAULT_PROGRAM, type LeadAttempt } from '../domains/leads/ports.ts'
+import { DEFAULT_PROGRAM, type LeadAttempt, type QuiesceProcess } from '../domains/leads/ports.ts'
 import { deriveSession, type SessionView } from '../domains/leads/session.ts'
+import { key } from '../kernel/keys.ts'
 import { ok, type Result } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -15,6 +16,18 @@ export const heldSlotCwds =
     if (!rows.ok) return rows
     return ok(rows.value.flatMap((row) => (row.slot !== null && row.cwd ? [row.cwd] : [])))
   }
+
+/** What runs for a lead: the mini's table for one on the mini, its container's for one on a lead host; null: not read. */
+export async function processesOf(
+  deps: LeadDeps,
+  row: Pick<LeadAttempt, 'host'>,
+  name: string,
+  mini: () => Promise<QuiesceProcess[] | null>,
+): Promise<QuiesceProcess[] | null> {
+  if (row.host === null) return mini()
+  const listed = await deps.terminals.contained?.(name)
+  return listed?.ok ? listed.value : null
+}
 
 interface Candidate {
   row: LeadAttempt
@@ -38,6 +51,28 @@ async function unchanged(
   if (!now || (now.dormantAt === null) !== (row.dormantAt === null)) return false
   const lastTyped = (await leads.typedAt(row.issueId, row.attempt)).at(-1)
   return !lastTyped || lastTyped.getTime() <= (view.lastEventAt?.getTime() ?? 0)
+}
+
+/**
+ * Ends a dormant lead's process. A container removed under its program says no `SessionEnd`, so for a lead on a lead host
+ * the factory records the end itself: without it every pass would end the lead again.
+ */
+async function end(deps: LeadDeps, { row, name, view }: Candidate): Promise<boolean> {
+  if (!(await deps.terminals.quiesce(name)).ok) return false
+  if (row.host === null) return true
+  const at = deps.clock.now()
+  const recorded = await deps.uow.run(async ({ leads }) => {
+    await leads.appendHook({
+      issue: row.issueId,
+      attempt: row.attempt,
+      session: name,
+      // once per quiet spell: a later wake reports events of its own
+      fact: { key: key(name, 'pane_gone', view.lastEventAt?.getTime() ?? 0), kind: 'pane_gone', at, payload: {} },
+      receivedAt: at,
+    })
+    return ok(undefined)
+  })
+  return recorded.ok
 }
 
 /**
@@ -98,7 +133,7 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
       if (!same.ok || !same.value) return
       // The claim a Decision wait took goes back first: a release that failed at the mark is tried again here.
       const released = await deps.claims.release({ issue: row.issueId, attempt: row.attempt })
-      if (released.ok) await deps.terminals.quiesce(name)
+      if (released.ok) await end(deps, candidate)
     })
   }
   if (looked.value.waiting.length === 0) return 0
@@ -107,10 +142,13 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
   const slots = await ports.slotCwds()
   // Slots that cannot be read say nothing of what runs: nothing is dormant on a guess.
   if (!slots.ok) return 0
-  const processes = await ports.processes()
+  // The mini's table is read once for every lead on it, and not at all for a pass of hosted leads only.
+  let table: Promise<QuiesceProcess[] | null> | undefined
+  const mini = () => (table ??= ports.processes())
   let dormant = 0
   for (const candidate of looked.value.waiting) {
     const { row, name, view, waitSince } = candidate
+    const processes = await processesOf(deps, row, name, mini)
     const verdict = quiesceVerdict({
       now,
       afterMs: ports.afterMs,
@@ -136,7 +174,7 @@ export async function quiesceLeads(deps: LeadDeps): Promise<number> {
       // release leaves the process running, which the next pass ends after the release (`unfinished`).
       const released = await deps.claims.release({ issue: row.issueId, attempt: row.attempt })
       if (!released.ok) return false
-      return (await deps.terminals.quiesce(name)).ok
+      return end(deps, candidate)
     })
     if (slept) dormant++
   }

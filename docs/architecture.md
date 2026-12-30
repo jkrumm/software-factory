@@ -232,10 +232,15 @@ closing take the same calls (`adapters/hc/terminals.ts`, option `hosts`; the mac
 - **Unknown is not gone.** While the link or the machine does not answer, a lookup by key fails or leaves the key out
   (`Terminals.findMany`), and no pass ends, resumes or counts anything on that.
 - **A ship or a hand-over** from the socket waits until the mini has fetched the branch; a failed fetch answers 503.
+- **Sleep and wake.** A waiting lead is dormant by the same rule as on the mini, read off `docker top` over the link
+  (`Terminals.contained`, without `docker-init`; unread, nothing is ended). Quiesce and close remove the container before
+  they touch the terminal; the factory records `pane_gone`, since a removed container says no `SessionEnd`. The wake, and
+  the shell a rebooted host brings back, start a new container on the same checkout with `--resume`. The usage wall reads
+  the same list.
 - **Finalize** closes the terminal and removes the container, takes the line down, and removes checkout, out repo and twin after the
   last fetch. An attempt kept for its landing keeps the twin.
 
-A lead at the usage wall is not stopped and resumed on a host yet (plan `lh`, lh-wake), and nothing sets `host` yet (lh-placement).
+Nothing sets `host` yet (plan `lh`, lh-placement).
 
 ## Quality
 

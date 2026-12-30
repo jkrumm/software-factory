@@ -203,6 +203,11 @@ export interface WorktreeChanges {
 export interface Terminals {
   /** every terminal that carries the key, live or finished */
   find(key: string): Promise<Result<TerminalInfo[]>>
+  /**
+   * What runs in the container of a lead on a lead host, each process tagged with `key`; asked over the host's link. Unset,
+   * no lead on a lead host is dormant or held at the wall.
+   */
+  contained?(key: string): Promise<Result<QuiesceProcess[]>>
   /** the same look for many keys in one herdr-core call: each asked key maps to its terminals (empty when it has none) and is left out while its host cannot be asked; a failed look fails for all of them */
   findMany(keys: readonly string[]): Promise<Result<Map<string, TerminalInfo[]>>>
   /** the key's running agent if there is one, else a new terminal with the prompt as the program's last argument */
