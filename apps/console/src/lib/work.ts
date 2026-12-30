@@ -1,17 +1,16 @@
 import {
+  causeOf,
   type FlowIssue,
   type FlowModel,
   type IssueKind,
   type IssueOrigin,
   type IssueOutcome,
-  limitName,
   OPEN_ISSUE_STATES,
   PULSE_STATES,
+  REASONS,
   pulseReasonOf,
   pulseStateOf,
   type ReasonKind,
-  SHELVED_HISTORY_KIND,
-  STATE_LABELS,
 } from '@software-factory/contract'
 import type { ListState } from '@/lib/flow'
 import { listStateOf, numberOf } from '@/lib/flow'
@@ -23,47 +22,10 @@ export type WorkState = (typeof WORK_STATES)[number]
 
 export const STATE_WORDS: Record<WorkState, string> = { ...STATE_WORD, closed: 'Closed' }
 
-/** The reason in the words the list shows: one word per stored kind, so the filter's choices are told apart. */
-export const REASON_WORDS: Record<ReasonKind, string> = {
-  working: STATE_LABELS.atWork,
-  watching: 'In its watch',
-  settling: limitName('settling'),
-  none: 'Next in line',
-  finalizing: 'Finalizing',
-  unknown_project: 'Unknown project',
-  doctor: 'Project check fails',
-  drain: 'Your drain',
-  plan_paused: 'Plan paused',
-  plan_later: 'Later',
-  chain: 'Behind another Issue',
-  line: 'Red line',
-  load: 'Host load',
-  memory: 'Host memory',
-  boot: 'Host starting',
-  disk: 'Host disk',
-  tests: 'Test slots',
-  aim: 'Run aim',
-  claim: 'Agents at once',
-  lane: 'Repo lane',
-  window: 'Account window',
-  date: 'Not before its date',
-  gate: 'On a gate',
-  spec: 'Behind a Spec',
-  cap: 'Account cap',
-  [SHELVED_HISTORY_KIND]: 'Plan set aside',
-  timer: 'On a timer',
-  decision: 'Your decision',
-  review: 'Your review',
-  errand: 'Your errand',
-  paused: 'On a pause',
-  dependency: 'On another Issue',
-  external: 'On a reviewer',
-  wall: 'Stalled at a wall',
-  unreported: 'Stalled, no report',
-  blocked: 'Stalled, blocked',
-  lead_gone: 'Stalled, lead gone',
-  regressed: 'Stalled, regressed',
-}
+/** The reason in the words the list shows: its cause's, as on the belt. */
+export const REASON_WORDS = Object.fromEntries(
+  (Object.keys(REASONS) as ReasonKind[]).map((kind) => [kind, causeOf(kind).word]),
+) as Record<ReasonKind, string>
 
 /** How a closed Issue ended, in the words its row says. */
 const OUTCOME_WORDS: Record<IssueOutcome, string> = {

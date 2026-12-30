@@ -246,7 +246,7 @@ function queueOf(now: NowModel, aside: number): Queue {
         .filter((reason) => reason.count > 0)
         .map((reason) => ({
           id: reason.kind,
-          name: `wait: ${reason.words.charAt(0).toLowerCase()}${reason.words.slice(1)}`,
+          name: reason.words,
           count: reason.count,
           ready: false,
         })),

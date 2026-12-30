@@ -29,7 +29,8 @@ export interface Target {
 }
 
 const kinds = Object.keys(REASONS) as ReasonKind[]
-const quote = (text: string): string => `'${text.split("'").join("\\'")}'`
+// quoted as `bun fmt` leaves it, so that a format run never makes the block stale
+const quote = (text: string): string => (text.includes("'") ? JSON.stringify(text) : `'${text}'`)
 
 /** The mod's copy: every stored kind with its count and word, and the count words. */
 export function renderModBlock(): string {

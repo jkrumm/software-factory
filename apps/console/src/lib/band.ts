@@ -1,4 +1,11 @@
-import { type LimitHourView, type LimitKind, limitName, limitNowWords } from '@software-factory/contract'
+import {
+  causeInSentence,
+  causeOf,
+  type LimitHourView,
+  type LimitKind,
+  limitName,
+  limitNowWords,
+} from '@software-factory/contract'
 import type tokens from '../basalt.tokens.ts'
 import { format } from './format.ts'
 
@@ -23,19 +30,22 @@ const BAND_STATES = [
 ] as const
 export type BandState = (typeof BAND_STATES)[number]
 
-/** The words inside a stretch, the short one where the long one does not fit. */
+/** A stretch says its cause's word; the short one where that does not fit. */
+const stretch = (kind: LimitKind, short: string) => ({ label: causeInSentence(causeOf(kind).word), short })
+
+/** The words inside a stretch. */
 export const BAND_LABELS: Record<Exclude<BandState, 'none'>, { label: string; short: string }> = {
-  quiet: { label: 'quiet hours', short: 'quiet' },
-  idle: { label: 'nothing to do', short: 'idle' },
-  memory: { label: 'mini memory', short: 'memory' },
-  accounts: { label: 'accounts', short: 'accts' },
-  places: { label: 'places', short: 'places' },
+  quiet: stretch('quiet', 'quiet'),
+  idle: stretch('idle', 'idle'),
+  memory: stretch('memory', 'memory'),
+  accounts: stretch('accounts', 'subs'),
+  places: stretch('places', 'agents'),
   ruled: { label: 'your rule', short: 'your rule' },
-  merge: { label: 'merge line', short: 'merge' },
-  ci: { label: 'CI runners', short: 'CI' },
-  processor: { label: 'mini', short: 'mini' },
-  ramp: { label: 'start pace', short: 'pace' },
-  other: { label: 'several', short: 'mix' },
+  merge: stretch('merge', 'landing'),
+  ci: stretch('ci', 'GitHub'),
+  processor: stretch('processor', 'load'),
+  ramp: stretch('ramp', 'starts'),
+  other: stretch('other', 'mix'),
 }
 
 /** Each state's hue in `series.limit`: the band under the clock and the limit's room draw the same. */
@@ -222,7 +232,7 @@ export function proofLines(view: LimitHourView): string[] {
     .filter(([, count]) => count.first > 0)
     .toSorted((a, b) => b[1].first - a[1].first)
     .slice(0, 3)
-    .map(([kind, count]) => `${kind === 'claim' ? "A repo's places" : limitName(kind)} first for ${n(count.first)}`)
+    .map(([kind, count]) => `${limitName(kind)} first for ${n(count.first)}`)
   return [
     `${n(parts.waiting)} in line, the median of ${n(parts.sets)} looks`,
     ...(first.length > 0 ? [first.join(', ')] : []),

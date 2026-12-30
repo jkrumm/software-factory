@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { countByCause, REASONS } from '@software-factory/contract'
 import { atWorkFixture, limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
 import {
   actsOf,
@@ -9,6 +10,7 @@ import {
   SQUARES_MOST,
   stuckOf,
 } from '../src/lib/at-work.ts'
+import { workItems } from '../src/lib/work-list.ts'
 import { agentsOld } from '../src/lib/now.ts'
 import { agentHref } from '../src/lib/rooms.ts'
 import { open } from '../src/lib/sealed.ts'
@@ -98,6 +100,30 @@ describe('the belt', () => {
 })
 
 describe('the queue on the belt', () => {
+  test('each cause counts as many changes as Work has rows behind its filter', () => {
+    // every queue kind, and one twice, so that two changes meet in one cause
+    const kinds = [...Object.keys(REASONS), 'window']
+    const entries = kinds.map((kind, i) => ({
+      issue: `issue_${i + 1}`,
+      place: i + 1,
+      canStart: false,
+      reasons: [{ kind, words: kind, ends: { kind: 'clears' } }],
+      title: `Change ${i + 1}`,
+      short: `Change ${i + 1}`,
+      product: 'Argo',
+      next: false,
+      waitCause: { kind: 'none', on: [], until: null },
+      since: new Date(NOW - HOUR).toISOString(),
+    }))
+    const cannotYetReasons = countByCause(kinds.map((kind) => ({ kind, words: kind, count: 1 })))
+    const [queued] = beltStations({ ...now, cannotYetReasons }, work, new Set(), NOW)
+    const rows = workItems({ work: undefined, queue: { entries } as never, matters: [] }, NOW)
+    expect(queued?.causes.length).toBeGreaterThan(0)
+    for (const cause of queued?.causes ?? [])
+      expect(rows.filter((row) => 'cause' in row && row.cause === cause.filter).length).toBe(cause.count)
+    expect(queued?.causes.reduce((sum, cause) => sum + cause.count, 0)).toBe(kinds.length)
+  })
+
   const entry = (number: number, place: number, canStart: boolean, reason: string) => ({
     issue: `issue_${number}`,
     place,
@@ -109,10 +135,10 @@ describe('the queue on the belt', () => {
   })
 
   test('a mark a change: what can start, then the rest in the order of their causes', () => {
-    const queue = { entries: [entry(1, 1, false, 'date'), entry(2, 2, false, 'change'), entry(3, 3, true, '')] }
+    const queue = { entries: [entry(1, 1, false, 'date'), entry(2, 2, false, 'chain'), entry(3, 3, true, '')] }
     const causes = [
-      { kind: 'change', words: 'another change', count: 1 },
-      { kind: 'date', words: 'a date', count: 1 },
+      { kind: 'change', words: 'Waits for a change', count: 1, filter: 'change' as const },
+      { kind: 'date', words: 'Waits for a date', count: 1, filter: 'date' as const },
     ]
     const marks = queuedSquares(queue as never, causes, NOW)
     expect(marks.map((mark) => [mark.number, mark.tone])).toEqual([

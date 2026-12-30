@@ -27,7 +27,7 @@ describe('the sums are the Overview’s', () => {
     expect(queue.total).toBe(now.counts.queued)
     expect(queue.groups.reduce((sum, group) => sum + group.count, 0)).toBe(now.counts.queued ?? -1)
     expect(queue.groups[0]).toMatchObject({ name: 'can start', ready: true })
-    expect(queue.groups[1]?.name).toBe('wait: another change')
+    expect(queue.groups[1]?.name).toBe('another change')
   })
 
   test('a station counts the agents at work there, and shipped is the 24 hours of the read', () => {

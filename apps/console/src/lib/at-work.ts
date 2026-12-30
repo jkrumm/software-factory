@@ -10,6 +10,8 @@ import {
   type YoursModel,
   NOW_WORDS,
   STATE_LABELS,
+  type CauseKey,
+  causeKeyOf,
 } from '@software-factory/contract'
 import { format } from './format.ts'
 import { numberOf } from './flow.ts'
@@ -65,14 +67,8 @@ export interface Cause {
   kind: string
   words: string
   count: number
-  /** the wait causes of the queued rows it counts, comma-joined: Work's filter for them; empty where the queue is not read */
-  waits: string
-}
-
-/** Work filters by what a row waits for, the count by the first reason: the queue's rows say which is which. */
-function waitsOf(queue: QueueListModel | undefined, kind: string): string {
-  const rows = (queue?.entries ?? []).filter((entry) => !entry.canStart && entry.reasons[0]?.kind === kind)
-  return [...new Set(rows.flatMap((entry) => (entry.waitCause ? [entry.waitCause.kind] : [])))].join(',')
+  /** its cause: Work's filter for the queued rows it counts */
+  filter: CauseKey
 }
 
 /** More queued marks than this are a number and a bar: the causes under it still say what they wait for. */
@@ -128,12 +124,12 @@ const readingTime = (work: AtWork, clock: number): number => Math.max(clock, Dat
 /** The queued changes as marks: what can start, then group by group in the order of the causes. */
 export function queuedSquares(
   queue: QueueListModel | undefined,
-  causes: readonly Pick<Cause, 'kind'>[],
+  causes: readonly Pick<Cause, 'filter'>[],
   now: number,
 ): Square[] {
-  const rank = new Map(causes.map((cause, i) => [cause.kind, i]))
+  const rank = new Map(causes.map((cause, i) => [cause.filter, i]))
   const at = (entry: QueueListEntry): number =>
-    entry.canStart ? -1 : (rank.get(entry.reasons[0]?.kind ?? '') ?? causes.length)
+    entry.canStart ? -1 : (rank.get(causeKeyOf(entry.reasons[0]?.kind)) ?? causes.length)
   return (queue?.entries ?? [])
     .toSorted((a, b) => at(a) - at(b) || a.place - b.place)
     .map((entry) => ({
@@ -166,7 +162,7 @@ export function beltStations(
   const { canStart, queued, shipped } = now.counts
   const causes = now.cannotYetReasons
     .filter((cause) => cause.count > 0)
-    .map((cause) => ({ ...cause, waits: waitsOf(queue, cause.kind) }))
+    .map((cause) => ({ ...cause, filter: causeKeyOf(cause.kind) }))
   const station = (
     id: BeltStation,
     n: number | null,

@@ -71,7 +71,7 @@ describe('plain words', () => {
 
   test('state and wait have sentences', () => {
     expect(stateSentence({ state: 'waiting', reason: 'decision', outcome: null })).toBe(
-      'At work (on you): on the owner to decide.',
+      'At work (waits for you): on the owner to decide.',
     )
   })
 
@@ -108,14 +108,14 @@ describe('plain words', () => {
       'Queued (agents at once): the claims on its repo are full, so it starts when one frees.',
     )
     expect(stateSentence({ ...queued, queue: { kind: 'chain', message: 'waits for Issue 3 to close' } })).toBe(
-      'Queued (on another Issue): waits for an Issue to close.',
+      'Queued (waits for a change): waits for an Issue to close.',
     )
     expect(
       stateSentence({
         ...queued,
         queue: { kind: 'tests', message: 'the test line is long: more steps wait than run' },
       }),
-    ).toBe('Queued (the test line): the test line is long: more steps wait than run.')
+    ).toBe('Queued (its test place is taken): the test line is long: more steps wait than run.')
   })
 })
 

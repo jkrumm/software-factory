@@ -1,3 +1,4 @@
+import { limitNowWords } from '@software-factory/contract'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { bottleneckFixture, cureFixture, limitReply, serveLimit } from './limit-fixture.ts'
@@ -28,7 +29,7 @@ for (const [kind, words] of KINDS)
     await serveLimit(page, () => bottleneckFixture(kind))
     await page.goto('/limits')
     await expect(part(page, 'uses')).toContainText(words)
-    await expect(title(page)).toHaveText(/holds? it back$/)
+    await expect(title(page)).toHaveText(/^Held back by /)
     await expect(part(page, 'rest')).toContainText('held nothing')
     await expect(part(page, 'held')).toContainText('36 h')
     // the oldest of the 72 hours, three days back, so it is named with its day
@@ -49,15 +50,15 @@ test('one core is said in the singular', async ({ page }) => {
   await expect(part(page, 'uses')).not.toContainText('1 cores')
 })
 
-test('one place is said in the singular, and holds it back', async ({ page }) => {
+test('one place is said in the singular in the head', async ({ page }) => {
   await serveLimit(page, () =>
     bottleneckFixture('places', {
-      words: '1 place for Argo',
+      words: limitNowWords('places', { product: 'Argo', count: { places: 1, ruled: true } }),
       uses: { form: 'places', places: 1, ruled: 1, by: 'your project file', override: null, waiting: 22, max: 64 },
     }),
   )
   await page.goto('/limits')
-  await expect(title(page)).toHaveText(/^1 place for Argo holds it back$/)
+  await expect(title(page)).toHaveText('Held back by your rule: 1 agent at once in Argo')
 })
 
 test('only a repair that still waits can be built next', async ({ page }) => {
@@ -83,7 +84,7 @@ test('an old hour says what it held and both words of a correction', async ({ pa
     }),
   )
   await page.goto('/limits?at=2026-12-20T03')
-  await expect(title(page)).toHaveText("The mini's memory was in the way")
+  await expect(title(page)).toHaveText('Was held back by host memory')
   await expect(part(page, 'proof')).toContainText("The rule said the mini's processor. Owner corrected it to")
   await expect(main(page).getByRole('link', { name: 'Now' })).toBeVisible()
 })
@@ -127,7 +128,7 @@ test('the four sentences under the head, and Why opens the room', async ({ page 
   }
   await line.getByRole('link', { name: 'Why' }).click()
   await expect(page).toHaveURL(/\/limits$/)
-  await expect(title(page)).toContainText('holds it back')
+  await expect(title(page)).toContainText('Held back by')
 })
 
 test('Undo takes the place back at once and offers Build it next', async ({ page }) => {

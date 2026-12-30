@@ -177,7 +177,7 @@ describe('one fact has one answer', () => {
 
     await stretch('places', 'app', { places: 2, ruled: false })
     const open = await three()
-    expect(open[0]).toMatchObject({ kind: 'places', project: 'app', words: '2 places for app' })
+    expect(open[0]).toMatchObject({ kind: 'places', project: 'app', words: 'agents at once in app' })
     expect([open[1], open[2]]).toEqual([open[0], open[0]])
 
     await sql`INSERT INTO factory.planning_projects (name, repo, project, source, synced_at)

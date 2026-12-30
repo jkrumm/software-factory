@@ -32,10 +32,10 @@ describe('reasonOf', () => {
   test('a started Issue is In work, a shipped one is Checking, an unstarted one is Not started', () => {
     expect(standing({ state: 'working' })).toEqual({ count: 'inWork', reason: 'running' })
     expect(standing({ state: 'watching' })).toEqual({ count: 'checking', reason: 'the watch' })
-    expect(standing({ state: 'waiting', waitReason: 'timer' })).toEqual({ count: 'inWork', reason: 'on a timer' })
+    expect(standing({ state: 'waiting', waitReason: 'timer' })).toEqual({ count: 'inWork', reason: 'waits for a date' })
     expect(standing({ state: 'waiting', waitReason: 'dependency' })).toEqual({
       count: 'inWork',
-      reason: 'on another Issue',
+      reason: 'waits for a change',
     })
     expect(standing({ state: 'waiting', waitReason: 'external' })).toEqual({ count: 'inWork', reason: 'on a reviewer' })
     for (const reason of ['wall', 'unreported', 'blocked', 'lead_gone', 'regressed']) {
@@ -45,23 +45,30 @@ describe('reasonOf', () => {
 
   test('every owner wait is on you, his own pause never', () => {
     for (const reason of ['decision', 'review', 'errand'])
-      expect(standing({ state: 'waiting', waitReason: reason })?.reason).toBe('on you')
+      expect(standing({ state: 'waiting', waitReason: reason })?.reason).toBe('waits for you')
     expect(standing({ state: 'waiting', waitReason: 'paused' })?.reason).toBe('paused by you')
   })
 
   test('settling and a queued Issue are Not started, with the reason that keeps them', () => {
-    expect(standing({ state: 'settling' })).toEqual({ count: 'notStarted', reason: 'cannot run here' })
-    expect(standing({ state: 'queued' })).toEqual({ count: 'notStarted', reason: 'the accounts' })
-    expect(standing({ state: 'queued', queueKind: 'chain' })?.reason).toBe('on another Issue')
-    expect(standing({ state: 'queued', queueKind: 'line' })?.reason).toBe('red line')
+    expect(standing({ state: 'settling' })).toEqual({ count: 'notStarted', reason: 'being filed' })
+    expect(standing({ state: 'queued' })).toEqual({ count: 'notStarted', reason: 'next in line' })
+    expect(standing({ state: 'queued', queueKind: 'chain' })?.reason).toBe('waits for a change')
+    expect(standing({ state: 'queued', queueKind: 'line' })?.reason).toBe('a stopped line')
     expect(standing({ state: 'queued', queueKind: 'drain' })?.reason).toBe('paused by you')
-    expect(standing({ state: 'queued', queueKind: 'spec' })?.reason).toBe('on you')
-    for (const kind of ['memory', 'disk', 'load', 'aim', 'boot'])
-      expect(standing({ state: 'queued', queueKind: kind })?.reason).toBe('the host')
-    expect(standing({ state: 'queued', queueKind: 'tests' })?.reason).toBe('the test line')
-    expect(standing({ state: 'queued', queueKind: 'lane' })?.reason).toBe('the repo')
+    expect(standing({ state: 'queued', queueKind: 'spec' })?.reason).toBe('waits for you')
+    const host = {
+      memory: 'host memory',
+      disk: 'free disk',
+      load: 'host load',
+      aim: 'starts held back',
+      boot: 'the boot grace',
+    }
+    for (const [kind, word] of Object.entries(host))
+      expect(standing({ state: 'queued', queueKind: kind })?.reason).toBe(word)
+    expect(standing({ state: 'queued', queueKind: 'tests' })?.reason).toBe('its test place is taken')
+    expect(standing({ state: 'queued', queueKind: 'lane' })?.reason).toBe("a lane's cap")
     for (const kind of ['window', 'cap'])
-      expect(standing({ state: 'queued', queueKind: kind })?.reason).toBe('the accounts')
+      expect(standing({ state: 'queued', queueKind: kind })?.reason).toBe('subscriptions')
   })
 
   test('a kind with no row is an error, never a word', () => {
@@ -100,7 +107,13 @@ describe('the counts', () => {
     expect(counts).toMatchObject({ notStarted: 4, inWork: 4, checking: 1 })
     expect(openOfCounts(counts)).toBe(9)
     expect(Object.values(counts.reasons).reduce((a, b) => a + b, 0)).toBe(counts.notStarted + counts.inWork)
-    expect(counts.reasons).toMatchObject({ running: 2, 'on a timer': 1, 'on you': 1, 'the host': 1, 'red line': 1 })
+    expect(counts.reasons).toMatchObject({
+      running: 2,
+      'waits for a date': 1,
+      'waits for you': 1,
+      'host memory': 1,
+      'a stopped line': 1,
+    })
   })
 
   test('every row of the reason table lands under its word and its count', () => {
@@ -123,7 +136,7 @@ describe('the counts', () => {
     expect(openOfCounts(sum)).toBe(18)
     expect(sum.running).toBe(4)
     expect(sum).toMatchObject({ notStarted: 8, inWork: 8, checking: 2 })
-    expect(sum.reasons['the host']).toBe(2)
+    expect(sum.reasons['host memory']).toBe(2)
   })
 
   test('the trend counts each stored state in one series, settling with queued', () => {

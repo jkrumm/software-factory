@@ -50,7 +50,9 @@ const open = (id: string, reason: string) => ({
 test('production counts each open Issue once and says what waits on the owner', () => {
   expect(productionHeadline(quiet)).toEqual({ tone: 'good', text: 'Healthy: no open incident or regression' })
   const regression = { ...issueOf('issue_1'), at: '2026-11-14T12:00:00Z', standing: null }
-  expect(productionHeadline({ ...quiet, incidents: [open('issue_1', 'on you')], regressions: [regression] })).toEqual({
+  expect(
+    productionHeadline({ ...quiet, incidents: [open('issue_1', 'waits for you')], regressions: [regression] }),
+  ).toEqual({
     tone: 'bad',
     text: 'Not healthy: 1 incident open',
   })
@@ -72,7 +74,7 @@ test('a finding older than 7 days is red, and its title drops the prefix the car
   expect(standingAge('2026-11-07T12:00:00Z', NOW)).toEqual({ text: '9 d', tone: 'bad' })
   expect(standingAge('2026-11-16T09:00:00Z', NOW)).toEqual({ text: '3 h', tone: 'warn' })
   expect(findingTitle('Hygiene: broken links')).toBe('Broken links')
-  expect(standingWords({ count: 'inWork', reason: 'on you' })).toEqual({ text: 'Waits on you', tone: 'warn' })
+  expect(standingWords({ count: 'inWork', reason: 'waits for you' })).toEqual({ text: 'Waits on you', tone: 'warn' })
   expect(standingWords({ count: 'inWork', reason: 'running' }).text).toBe('At work')
 })
 

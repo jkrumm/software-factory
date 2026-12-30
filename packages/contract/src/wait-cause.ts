@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CAUSE_NAMES, causeInSentence } from './causes.ts'
 import { type WhenOptions, whenWords } from './when.ts'
 
 /**
@@ -67,16 +68,16 @@ export const WAIT_CAUSE_KINDS = [
 export type WaitCauseKind = (typeof WAIT_CAUSE_KINDS)[number]
 
 export const WAIT_CAUSE_WORDS: Record<WaitCauseKind, string> = {
-  change: 'another change',
-  date: 'a date',
-  your_word: 'your word',
-  paused: 'paused by you',
-  stopped_product: 'a stopped product',
-  later_plan: 'a later plan',
-  agents_at_once: 'agents at once',
+  change: causeInSentence(CAUSE_NAMES.change),
+  date: causeInSentence(CAUSE_NAMES.date),
+  your_word: causeInSentence(CAUSE_NAMES.you),
+  paused: causeInSentence(CAUSE_NAMES.paused),
+  stopped_product: causeInSentence(CAUSE_NAMES.line),
+  later_plan: causeInSentence(CAUSE_NAMES.paused),
+  agents_at_once: causeInSentence(CAUSE_NAMES.places),
   room: 'room',
-  test: 'a test',
-  elsewhere: 'a person elsewhere',
+  test: causeInSentence(CAUSE_NAMES.test_place),
+  elsewhere: causeInSentence(CAUSE_NAMES.reviewer),
 }
 
 /** A thing a wait names. A work repo's change has the words of other work in place of its own. */

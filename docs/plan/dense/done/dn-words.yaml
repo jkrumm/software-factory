@@ -1,6 +1,8 @@
 title: "One word and one filter for each cause of waiting"
 name: "Words for waiting"
 repo: "software-factory"
+issue: 13302
+outcome: done
 facts:
   why: |-
     "A stopped line" and "A drain" open the same list; two pages use two vocabularies for one thing. He had no way to know what "lead aim" or "merge line" means.

@@ -123,7 +123,7 @@ Retired by the December design. A word joins the retired-word check only once no
 | **Queue reason** | Why a queued Issue stays queued, in one plain sentence that names the cause and its numbers. Each kind, the word a screen shows for it and who ends it are in the table of queue reasons (docs/guide/reference/waits.md) | Hold (the memory and load hold) |
 | **Claim** | A lead's place in its repo: `leads: N` (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A lead in its watch keeps its claim (the host still counts its session) but holds no place of the repo (NL93). A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over | |
 | **Place** | One of the leads a repo may run at once: `leads:` in its project file, plus one for a fix; `claim` in code | |
-| **Wait cause** | Why something waits, as data: a kind from a closed list, the things it waits for by short name, until when, and who ends it (`you` or `machine`). The kinds are another change, a date, your word, a stopped product, a later plan, agents at once, room, a test and a person elsewhere. The queue, `read now`, an Issue, at work, a chat's work and a waiting plan row all say it as `waitCause`, derived in `read/wait-cause.ts` (a plan row with no Issue yet: `domains/planning/plan.ts` and `app/planning-row-states.ts`); admission's own sentence shows in `read queue --format plain --full` | Cause, which is why a ship failed |
+| **Wait cause** | Why something waits, as data: a kind from a closed list, the things it waits for by short name, until when, and who ends it (`you` or `machine`). The kinds are the words of the causes below (waits for a change, a date or you, paused by you for a pause or a later plan, a stopped line, agents at once, its test place is taken, on a reviewer) and room. The queue, `read now`, an Issue, at work, a chat's work and a waiting plan row all say it as `waitCause`, derived in `read/wait-cause.ts` (a plan row with no Issue yet: `domains/planning/plan.ts` and `app/planning-row-states.ts`); admission's own sentence shows in `read queue --format plain --full` | Cause, which is why a ship failed |
 | **Room** | What an Issue past the rules waits for: an account, the host, or a place in its repo. The generated queue reasons name each one | |
 | **Switch** | The owner's setting of the queue or of one project: run, drain or pause (see Queue state). It keeps who set it and when | |
 | **Quiet window** | One window the owner sets on the dev host (`factory queue quiet --project <name> --at <time> --minutes <n>`, `--off` clears it) to measure on an idle machine. From 30 minutes before the start no lead starts, no held note is told and no test slot on the mini is granted; a lead's turn that ends is not sent back or nudged, so it parks. It opens early once the host has read quiet for 2 minutes (no lead of another project in a turn, no mini test slot held by another, load under 6), and its minutes count from that opening; `--at now` opens at once. In the window the named project alone runs, one lead at a time (its oldest claim). Once the project has run a lead or step there and then none for 5 minutes, the window ends by itself; an idle session does not count, one waiting on its own background work does. The step of a landing's merge window goes on. It does not stop a turn or a process already running. A planning session proposes one as a Decision; only the owner or the orchestrator sets it | |
@@ -149,8 +149,8 @@ Three counts and a reason beside each, defined once here and used on every surfa
 
 | Word | Means | Retires |
 |-|-|-|
-| **At work** (count) | The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: on you (a Decision, a review, an Errand), paused by you (never counted as waiting for him), on a timer, on another Issue (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression) | Started, In work, Paused |
-| **Queued** | The Issues no lead has begun. Its reasons: the host (load, memory, disk, the lead aim, boot), the test line, agents at once (the product's places all taken), the repo (its lane), the accounts (their window, or only its turn), on another Issue, a red line, paused by you (the queue or its project is draining or a plan is paused or later; an incident passes a project's drain, only a security fix a pause), not before a date, cannot run here (triage, a finalizing attempt, a repo no project covers, a project whose doctor is red). It is not a quarantined signal. The trend shows it as one line | Not started, Ready, Held |
+| **At work** (count) | The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: waits for you (a Decision, a review, an Errand), paused by you (never counted as waiting for him), waits for a date (a timer), waits for a change (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression) | Started, In work, Paused |
+| **Queued** | The Issues no lead has begun. Its reasons are the causes below: the host (load, memory, disk, boot), starts held back (the lead aim), its test place is taken, agents at once (the product's places all taken), a lane's cap, subscriptions (their window), waits for a change, a stopped line, paused by you (the queue or its project is draining or a plan is paused or later; an incident passes a project's drain, only a security fix a pause), waits for a date, a gate, being filed, attempts finishing, an unknown project and a red doctor. It is not a quarantined signal. The trend shows it as one line | Not started, Ready, Held |
 | **Running** | At work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Proving Issue's session is open without being counted here | Running as a count of its own |
 | **Proving** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue, in a plan that is not Later: due to be filed, after another Issue, or not before a date. A row of a later plan is Later, never Planned. Never an Issue, so never part of the three counts | |
@@ -161,34 +161,73 @@ The Pulse and the Console's Work screen alone split the open Issues into five st
 
 The plan strip (in `factory read roadmap`; no Console screen shows it) splits the rows of a product's plan, not its open Issues, into six classes in the order a row moves: done, in work, ready, waiting on the factory or a clock, on you and held (`RoadmapStrip` in the contract).
 
+### Causes of waiting
+
+Each cause has one word and one filter (`causeOf`, `packages/contract/src/causes.ts`), read by the Console's belt, Work, Flow and Limits and by the CLI. The word says what waits; the filter is what Work narrows by (`?cause=<filter>`). Kinds of one cause are counted together; the record keeps each kind. A screen writes the word in lower case inside a sentence, and adds "in <product>" to Agents at once and Waiting to land where the product is known.
+
+| Word | Filter | Queue kinds | Wait kinds | Limit kinds |
+|-|-|-|-|-|
+| Starts held back | `starts` | `aim` | | `ramp` |
+| Waiting to land | `landing` | | | `merge` |
+| Agents at once | `places` | `claim` | | `places` |
+| Subscriptions | `subscriptions` | `window`, `cap` | | `accounts` |
+| Tests at GitHub | `github` | | | `ci` |
+| Its test place is taken | `test_place` | `tests` | | |
+| Paused by you | `paused` | `drain`, `plan_paused`, `plan_shelved`, `plan_later` | `paused` | |
+| Waits for a change | `change` | `chain` | `dependency` | |
+| Waits for a date | `date` | `date` | `timer` | |
+| Waits for you | `you` | `spec` | `decision`, `review`, `errand` | |
+| Being filed | `filing` | `settling` (state) | | |
+| A stopped line | `line` | `line` | | |
+| Attempts finishing | `finalizing` | `finalizing` | | |
+| A gate | `gate` | `gate` | | |
+| An unknown project | `unknown_project` | `unknown_project` | | |
+| A red doctor | `doctor` | `doctor` | | |
+| The boot grace | `boot` | `boot` | | |
+| Host load | `load` | `load` | | `processor` |
+| Host memory | `memory` | `memory` | | `memory` |
+| Free disk | `disk` | `disk` | | |
+| A lane's cap | `lane` | `lane` | | |
+| Next in line | `next` | `none` | | |
+| On a reviewer | `reviewer` | | `external` | |
+| Stalled | `stalled` | | `wall`, `unreported`, `blocked`, `lead_gone`, `regressed` | |
+| Running | `running` | | `working` (state) | |
+| The watch | `watch` | | `watching` (state) | |
+| Your quiet window | `quiet` | | | `quiet` |
+| Nothing waiting | `idle` | | | `idle` |
+| No single limit | `no_limit` | | | `other` |
+| Not known | `unknown` | | | `unknown` |
+
+A step that runs checks is named in the same plain words: `check-fast` is "quick check", `e2e` "browser tests", `check-static-steps` "code checks" (`checkName`).
+
 The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`): why a queued Issue stays queued, the words a screen shows for it, the count it falls under and who ends it. A reason that names the host, the repo or the accounts is a **room**.
 
 <!-- generated:reasons:start (apps/server/scripts/language-reference.ts: do not edit) -->
 
 | Queue reason | Means | Shown as | Count | Ended by |
 |-|-|-|-|-|
-| `chain` | an Issue it is after has not closed yet | on another Issue | Queued | machine |
-| `line` | the repo's line is stopped by an incident that is still red: only its fix is admitted | red line | Queued | machine |
-| `finalizing` | the previous attempt is still being finalized | cannot run here | Queued | machine |
-| `spec` | history: a Spec filed with the Issue waited for the owner; no admission answers it any more | on you | Queued | you |
-| `date` | filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts; with a question to the owner open beside it, only his answer does | not before a date | Queued | clock |
-| `gate` | a gate outside the chain is open: a date, a release or a pull request, which the planning pass reads, or a question to the owner, which ends with his answer (`factory gate answer`) or its default | on a gate | Queued | machine |
+| `chain` | an Issue it is after has not closed yet | waits for a change | Queued | machine |
+| `line` | the repo's line is stopped by an incident that is still red: only its fix is admitted | a stopped line | Queued | machine |
+| `finalizing` | the previous attempt is still being finalized | attempts finishing | Queued | machine |
+| `spec` | history: a Spec filed with the Issue waited for the owner; no admission answers it any more | waits for you | Queued | you |
+| `date` | filed with a date still ahead (`issue new --not-before`): the clock ends it, nobody acts; with a question to the owner open beside it, only his answer does | waits for a date | Queued | clock |
+| `gate` | a gate outside the chain is open: a date, a release or a pull request, which the planning pass reads, or a question to the owner, which ends with his answer (`factory gate answer`) or its default | a gate | Queued | machine |
 | `plan_paused` | its plan is paused (`factory plan pause`): `plan resume` ends it | paused by you | Queued | you |
 | `plan_shelved` | history: its plan held the old status before later; such a hold is a pause now | paused by you | Queued | you |
 | `plan_later` | its plan is later: `factory plan promote` ends it | paused by you | Queued | you |
-| `unknown_project` | no project describes its repo | cannot run here | Queued | machine |
+| `unknown_project` | no project describes its repo | an unknown project | Queued | machine |
 | `drain` | the queue or its project is draining; an incident passes a project drain, only a security fix a pause | paused by you | Queued | you |
-| `doctor` | the project's `doctor` is red: this host cannot run it yet | cannot run here | Queued | machine |
-| `boot` | the host has just started and is not yet read | the host | Queued | machine |
-| `load` | the host load is over its ceiling | the host | Queued | machine |
-| `memory` | the host is short of memory: swapouts or swap in use are over their ceiling | the host | Queued | machine |
-| `disk` | the repo's worktree, build output included, is learned to take more than the free disk less the headroom | the host | Queued | machine |
-| `tests` | the test line is long: more steps wait for a slot than run, for longer than a step takes (not for a repo whose tests run on another host that is free) | the test line | Queued | machine |
-| `lane` | the repo's lane (a resource in `lanes:`) has its leads running | the repo | Queued | machine |
+| `doctor` | the project's `doctor` is red: this host cannot run it yet | a red doctor | Queued | machine |
+| `boot` | the host has just started and is not yet read | the boot grace | Queued | machine |
+| `load` | the host load is over its ceiling | host load | Queued | machine |
+| `memory` | the host is short of memory: swapouts or swap in use are over their ceiling | host memory | Queued | machine |
+| `disk` | the repo's worktree, build output included, is learned to take more than the free disk less the headroom | free disk | Queued | machine |
+| `tests` | the test line is long: more steps wait for a slot than run, for longer than a step takes (not for a repo whose tests run on another host that is free) | its test place is taken | Queued | machine |
+| `lane` | the repo's lane (a resource in `lanes:`) has its leads running | a lane's cap | Queued | machine |
 | `claim` | the repo has all the places its `leads:` or, below it, its places count allows | agents at once | Queued | machine |
-| `window` | every account's 5-hour or weekly window is used up until its reset | the accounts | Queued | clock |
-| `cap` | history: only intervals stored before 2026-12-01 carry it | the accounts | Queued | machine |
-| `aim` | as many leads run as the lead aim allows by the test line, the load, memory and the test slots (four more for a repo whose tests run on another host that is free; a lead that ended its turn or whose land waits, and runs no step, is not counted), or two just started (its pace) | the host | Queued | machine |
+| `window` | every account's 5-hour or weekly window is used up until its reset | subscriptions | Queued | clock |
+| `cap` | history: only intervals stored before 2026-12-01 carry it | subscriptions | Queued | machine |
+| `aim` | as many leads run as the lead aim allows by the test line, the load, memory and the test slots (four more for a repo whose tests run on another host that is free; a lead that ended its turn or whose land waits, and runs no step, is not counted), or two just started (its pace) | starts held back | Queued | machine |
 
 <!-- generated:reasons:end -->
 

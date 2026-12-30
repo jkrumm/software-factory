@@ -21,17 +21,17 @@ test('neighbouring hours are one stretch with its word, and a stretch opens its 
   await serveBand(page, { now })
   await page.goto('/')
   const band = page.getByTestId('overview-band')
-  await expect(band.locator('text', { hasText: 'mini' }).first()).toBeVisible()
+  await expect(band.locator('text', { hasText: /load/ }).first()).toBeVisible()
   // one stretch, one word: the long one where it fits, as under a clock as wide as the page, else the short one
-  await expect(band.locator('text', { hasText: /^merge( line)?(, \d+ h)?$/ })).toHaveCount(1)
+  await expect(band.locator('text', { hasText: /^(waiting to land|landing)(, \d+ h)?$/ })).toHaveCount(1)
   await expect(page.getByTestId('overview-held').getByRole('listitem').first()).toContainText(/ h$/)
   await page.goto(`/?stretch=${bucketKey(6, now)}`)
   const proof = page.getByTestId('stretch-proof')
   await expect(proof.getByRole('link', { name: 'Open this hour' })).toHaveAttribute('href', /\/limits\?at=/)
   // the hour that was corrected: the correction shows, and what the rule had said
-  await expect(proof).toContainText('merge line')
+  await expect(proof).toContainText('waiting to land')
   await expect(proof).toContainText('the merge window was held by one stuck land')
-  await expect(proof).toContainText("the rule said the mini's processor")
+  await expect(proof).toContainText('the rule said host load')
 })
 
 test('with no judged hour there is no band', async ({ page }) => {

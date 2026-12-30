@@ -22,8 +22,6 @@ const NAMES_CAP = /(['"])cap\1/
 
 /** The history readers: each file and how many of its lines name a history kind. A new line elsewhere is a live use. */
 const READERS: Record<string, number> = {
-  // the screens' word for a stored kind
-  'apps/console/src/lib/work.ts': 2,
   // the waits the throughput loop counts over stored intervals
   'apps/server/src/kernel/throughput-limits.ts': 2,
   // folds stored `queue_intervals`
@@ -31,7 +29,9 @@ const READERS: Record<string, number> = {
   // the list itself and what each meant
   'packages/contract/src/capacity.ts': 5,
   // the reason table's rows, marked history, and what once ended each (`QUEUE_ENDS`, a `Record` over every stored kind)
-  'packages/contract/src/reasons.ts': 9,
+  'packages/contract/src/reasons.ts': 6,
+  // the cause each stored kind has
+  'packages/contract/src/causes.ts': 3,
   // the class of a stored reason
   'packages/contract/src/roadmap.ts': 2,
 }

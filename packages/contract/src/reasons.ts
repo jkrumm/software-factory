@@ -1,3 +1,4 @@
+import { causeInSentence, causeOf, isCausedKind } from './causes.ts'
 import { STORED_QUEUE_KINDS, type StoredQueueKind } from './capacity.ts'
 import { type WaitKind, WAIT_KINDS } from './vocab.ts'
 import type { WorkInput } from './work-words.ts'
@@ -29,36 +30,6 @@ export type QueueKind = StoredQueueKind
 
 /** Every stored kind: a state with no reason of its own, a queue reason or none (a queued Issue nothing keeps out), a wait. */
 export type ReasonKind = 'settling' | 'working' | 'watching' | QueueKind | 'none' | WaitKind
-
-/**
- * What each queue reason is, as a name: the Pulse's headline and Engine card, the Capacity screen and its queue table all
- * read it here, so one limit has one name. `settling` is no queue reason but is named where one is.
- */
-const LIMIT_NAMES: Record<QueueKind | 'settling', string> = {
-  settling: 'Being filed',
-  chain: 'Another Issue',
-  line: 'A stopped line',
-  finalizing: 'Attempts finishing',
-  spec: 'A Spec at the owner',
-  date: 'A date',
-  gate: 'A gate',
-  plan_paused: 'A paused plan',
-  plan_shelved: 'A shelved plan',
-  plan_later: 'A later plan',
-  unknown_project: 'An unknown project',
-  drain: 'A drain',
-  doctor: 'A red doctor',
-  boot: 'The boot grace',
-  load: 'Host load',
-  memory: 'Host memory',
-  disk: 'Free disk',
-  tests: 'The test line',
-  lane: "A lane's cap",
-  claim: 'Agents at once',
-  window: 'An account whose window is closed',
-  cap: 'An account at its lead cap',
-  aim: 'The lead aim',
-}
 
 /** What ends each queue reason, in the words a screen shows. A `Record` over the kinds: a new one fails `tsc` until it has its line. */
 export const QUEUE_ENDS: Record<QueueKind | 'settling', string> = {
@@ -98,12 +69,12 @@ export const OWNER_ENDS = {
   yours: 'starts when you act',
 } as const
 
-/** The name of a limit; a reason with no name reads as itself. */
-export const limitName = (reason: string): string => (LIMIT_NAMES as Record<string, string>)[reason] ?? reason
+/** The cause of a queue reason by its name; a kind with no cause reads as itself. */
+export const limitName = (reason: string): string => (isCausedKind(reason) ? causeOf(reason).word : reason)
 
 export interface ReasonRow {
   count: ReasonCount
-  /** the reason in the words a screen shows: "the host", "your switch", "on a timer" */
+  /** its cause's word (`causes.ts`) as it reads inside a sentence: "host load", "waits for a date" */
   word: string
   /** who ends it; `external` is a reviewer's, whatever the poll that wakes it (`WAITS.external.exit`) */
   ends: ReasonEnder
@@ -111,60 +82,68 @@ export interface ReasonRow {
   history?: true
 }
 
+const wordOf = (kind: ReasonKind): string => causeInSentence(causeOf(kind).word)
+
 /** What the owner paused or put off shows; it never counts as waiting for him. */
-export const PAUSED_WORD = 'paused by you'
+export const PAUSED_WORD = wordOf('paused')
 
 /** What waits for the owner's act shows. */
-export const ON_YOU_WORD = 'on you'
+export const ON_YOU_WORD = wordOf('decision')
 
-/** The word a host-held Issue shows: the one the queue counts as waiting on the host (`planContextOf`). */
-export const HOST_WAIT_WORD = 'the host'
+/** The words a host-held Issue shows: what the queue counts as waiting on the host (`planContextOf`). */
+export const HOST_WAIT_WORDS: ReadonlySet<string> = new Set(
+  (['load', 'memory', 'boot', 'disk', 'aim'] as const).map(wordOf),
+)
 
-const row = (count: ReasonCount, word: string, ends: ReasonEnder): ReasonRow => ({ count, word, ends })
+const row = (kind: ReasonKind, count: ReasonCount, ends: ReasonEnder): ReasonRow => ({
+  count,
+  word: wordOf(kind),
+  ends,
+})
 
 export const REASONS: Record<ReasonKind, ReasonRow> = {
   // Queued
-  settling: row('notStarted', 'cannot run here', 'machine'),
-  finalizing: row('notStarted', 'cannot run here', 'machine'),
-  unknown_project: row('notStarted', 'cannot run here', 'machine'),
-  doctor: row('notStarted', 'cannot run here', 'machine'),
-  drain: row('notStarted', PAUSED_WORD, 'you'),
-  plan_paused: row('notStarted', PAUSED_WORD, 'you'),
-  plan_later: row('notStarted', PAUSED_WORD, 'you'),
-  chain: row('notStarted', 'on another Issue', 'machine'),
-  line: row('notStarted', 'red line', 'machine'),
-  load: row('notStarted', HOST_WAIT_WORD, 'machine'),
-  memory: row('notStarted', HOST_WAIT_WORD, 'machine'),
-  boot: row('notStarted', HOST_WAIT_WORD, 'machine'),
-  disk: row('notStarted', HOST_WAIT_WORD, 'machine'),
-  tests: row('notStarted', 'the test line', 'machine'),
-  aim: row('notStarted', HOST_WAIT_WORD, 'machine'),
-  claim: row('notStarted', 'agents at once', 'machine'),
-  lane: row('notStarted', 'the repo', 'machine'),
-  window: row('notStarted', 'the accounts', 'clock'),
-  none: row('notStarted', 'the accounts', 'machine'),
-  date: row('notStarted', 'not before a date', 'clock'),
-  gate: row('notStarted', 'on a gate', 'machine'),
+  settling: row('settling', 'notStarted', 'machine'),
+  finalizing: row('finalizing', 'notStarted', 'machine'),
+  unknown_project: row('unknown_project', 'notStarted', 'machine'),
+  doctor: row('doctor', 'notStarted', 'machine'),
+  drain: row('drain', 'notStarted', 'you'),
+  plan_paused: row('plan_paused', 'notStarted', 'you'),
+  plan_later: row('plan_later', 'notStarted', 'you'),
+  chain: row('chain', 'notStarted', 'machine'),
+  line: row('line', 'notStarted', 'machine'),
+  load: row('load', 'notStarted', 'machine'),
+  memory: row('memory', 'notStarted', 'machine'),
+  boot: row('boot', 'notStarted', 'machine'),
+  disk: row('disk', 'notStarted', 'machine'),
+  tests: row('tests', 'notStarted', 'machine'),
+  aim: row('aim', 'notStarted', 'machine'),
+  claim: row('claim', 'notStarted', 'machine'),
+  lane: row('lane', 'notStarted', 'machine'),
+  window: row('window', 'notStarted', 'clock'),
+  none: row('none', 'notStarted', 'machine'),
+  date: row('date', 'notStarted', 'clock'),
+  gate: row('gate', 'notStarted', 'machine'),
   // history: stored intervals and older reads still carry these
-  spec: { ...row('notStarted', 'on you', 'you'), history: true },
-  cap: { ...row('notStarted', 'the accounts', 'machine'), history: true },
-  plan_shelved: { ...row('notStarted', PAUSED_WORD, 'you'), history: true },
+  spec: { ...row('spec', 'notStarted', 'you'), history: true },
+  cap: { ...row('cap', 'notStarted', 'machine'), history: true },
+  plan_shelved: { ...row('plan_shelved', 'notStarted', 'you'), history: true },
   // At work
-  working: row('inWork', 'running', 'machine'),
-  timer: row('inWork', 'on a timer', 'clock'),
-  decision: row('inWork', 'on you', 'you'),
-  review: row('inWork', 'on you', 'you'),
-  errand: row('inWork', 'on you', 'you'),
-  paused: row('inWork', PAUSED_WORD, 'you'),
-  dependency: row('inWork', 'on another Issue', 'machine'),
-  external: row('inWork', 'on a reviewer', 'person'),
-  wall: row('inWork', 'stalled', 'clock'),
-  unreported: row('inWork', 'stalled', 'machine'),
-  blocked: row('inWork', 'stalled', 'machine'),
-  lead_gone: row('inWork', 'stalled', 'machine'),
-  regressed: row('inWork', 'stalled', 'machine'),
+  working: row('working', 'inWork', 'machine'),
+  timer: row('timer', 'inWork', 'clock'),
+  decision: row('decision', 'inWork', 'you'),
+  review: row('review', 'inWork', 'you'),
+  errand: row('errand', 'inWork', 'you'),
+  paused: row('paused', 'inWork', 'you'),
+  dependency: row('dependency', 'inWork', 'machine'),
+  external: row('external', 'inWork', 'person'),
+  wall: row('wall', 'inWork', 'clock'),
+  unreported: row('unreported', 'inWork', 'machine'),
+  blocked: row('blocked', 'inWork', 'machine'),
+  lead_gone: row('lead_gone', 'inWork', 'machine'),
+  regressed: row('regressed', 'inWork', 'machine'),
   // Checking
-  watching: row('checking', 'the watch', 'machine'),
+  watching: row('watching', 'checking', 'machine'),
 }
 
 export const isQueueKind = (kind: string): kind is QueueKind => (STORED_QUEUE_KINDS as readonly string[]).includes(kind)

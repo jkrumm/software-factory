@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { causeInSentence, causeOf } from './causes.ts'
 import { isStorable } from './storable.ts'
 
 /** What held the factory back in an hour, in the order the rule looks (`domains/improve/limit-hour.ts`); the first that fits wins. */
@@ -30,28 +31,14 @@ interface LimitNowNames {
 /** How the words of a limit that is a rule of the owner's own begin: raising or dropping it is an act of his that helps. */
 export const HIS_RULE_WORDS = 'your rule:'
 
-const places = (n: number): string => (n === 1 ? '1 place' : `${n} places`)
-
-/** Each kind in words short enough for a headline, as the limit of this minute says it. */
-const LIMIT_NOW_WORDS: Record<LimitKind, (names: LimitNowNames) => string> = {
-  quiet: () => 'your quiet window',
-  idle: () => 'nothing waiting',
-  memory: () => "the mini's memory",
-  accounts: () => 'the account windows',
-  places: ({ product, count }) => {
-    if (!count) return product ? `the places of ${product}` : 'the places of a repo'
-    const words = `${places(count.places)} for ${product ?? 'a repo'}`
-    return count.ruled ? `${HIS_RULE_WORDS} ${words}` : words
-  },
-  merge: ({ product }) => (product ? `the merge line of ${product}` : 'a merge line'),
-  ci: () => 'the CI runners',
-  processor: () => "the mini's processor",
-  ramp: () => 'the pace of starts',
-  other: () => 'no single limit',
-  unknown: () => 'not known',
+/** Each kind as the limit of this minute says it inside a headline: its cause's word, and the places of his own rule. */
+const nowWords = ({ kind, product, count }: LimitNowNames & { kind: LimitKind }): string => {
+  const word = causeInSentence(causeOf(kind, product).word)
+  if (kind !== 'places' || !count?.ruled) return word
+  return `${HIS_RULE_WORDS} ${count.places} ${count.places === 1 ? word.replace(/^agents/, 'agent') : word}`
 }
 
-export const limitNowWords = (kind: LimitKind, names: LimitNowNames = {}): string => LIMIT_NOW_WORDS[kind](names)
+export const limitNowWords = (kind: LimitKind, names: LimitNowNames = {}): string => nowWords({ kind, ...names })
 
 /** The sets of samples this far back judge the limit of this minute (`domains/improve/limit-now.ts`). */
 export const LIMIT_NOW_WINDOW_MS = 30 * 60_000

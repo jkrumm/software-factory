@@ -281,7 +281,7 @@ test('with several open regressions the fix furthest off is said, however new', 
 
 test('the page says where an open problem stands and lists the regression that healed', async () => {
   const { production } = await codedPage()
-  expect(production.regressions.map((r) => r.standing)).toEqual([{ count: 'inWork', reason: 'on you' }])
+  expect(production.regressions.map((r) => r.standing)).toEqual([{ count: 'inWork', reason: 'waits for you' }])
   expect(production.healed.map((r) => [r.id, r.closedAt])).toEqual([['issue_11', ago(30).toISOString()]])
 })
 
@@ -399,7 +399,7 @@ test('the page shows the shipped bars and the production facts', async () => {
       kind: 'feature',
       openedAt: ago(4).toISOString(),
       open: true,
-      standing: { count: 'notStarted', reason: 'the accounts' },
+      standing: { count: 'notStarted', reason: 'next in line' },
     },
   ])
   expect(page.production.regressions.map((r) => r.id)).toEqual(['issue_4'])

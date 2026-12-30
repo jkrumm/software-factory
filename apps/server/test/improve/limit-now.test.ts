@@ -190,7 +190,7 @@ describe('the stored minute', () => {
         INSERT INTO factory.wait_samples (at, kind, project, first_count, any_count)
         VALUES (${ago(i * 5 + 1)}, 'window', 'nobody', 9, 9), (${ago(i * 5 + 1)}, 'total', '', 10, 10)`
     expect((await look(null)).ok).toBe(true)
-    expect(await read()).toMatchObject({ kind: 'accounts', words: 'the account windows', project: null })
+    expect(await read()).toMatchObject({ kind: 'accounts', words: 'subscriptions', project: null })
     expect(NowModel.parse(await (await get('now')).json()).limit?.kind).toBe('accounts')
     now = new Date(NOW.getTime() + 20 * MINUTE)
     expect(await read()).toMatchObject({ kind: 'unknown', since: NOW.toISOString() })

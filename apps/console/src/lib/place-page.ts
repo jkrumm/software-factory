@@ -6,7 +6,7 @@ import type {
   Place,
   PlacesModel,
 } from '@software-factory/contract'
-import { MACBOOK } from '@software-factory/contract'
+import { checkName, MACBOOK } from '@software-factory/contract'
 import { format } from './format.ts'
 import { CAUSE_WORDS } from './machines.ts'
 import { ageWords, type PlaceBlock, placeBlock, whole } from './places.ts'
@@ -47,7 +47,7 @@ function byProduct(runs: Place['running'], now: number): ProductRuns[] {
     const group = groups.get(run.product) ?? { product: run.product, steps: [] }
     group.steps.push({
       key: `${i} ${run.step}`,
-      step: run.step,
+      step: checkName(run.step),
       since: run.since === null ? '' : ageWords(now - Date.parse(run.since)),
     })
     groups.set(run.product, group)
@@ -99,7 +99,7 @@ export function miniChecks(use: MachineUseModel): MiniCheck[] {
     .slice(0, 5)
     .map(({ cause, step }) => ({
       key: `${cause} ${step.name}`,
-      name: step.name,
+      name: checkName(step.name),
       reason: CAUSE_WORDS[cause],
       figure: `${hoursOf(step.cpuHours)} CPU h, ${whole(step.runs)} ${step.runs === 1 ? 'run' : 'runs'}`,
       repair: step.repair ?? null,

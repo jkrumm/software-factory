@@ -44,28 +44,36 @@ The table is generated from the factory's contract: say its words, never the sto
 
 | Say | Stored as | Ends with |
 |-|-|-|
-| cannot run here | `settling`, `finalizing`, `unknown_project`, `doctor` | the machine |
+| being filed | `settling` | the machine |
+| attempts finishing | `finalizing` | the machine |
+| an unknown project | `unknown_project` | the machine |
+| a red doctor | `doctor` | the machine |
 | paused by you | `drain`, `plan_paused`, `plan_later`, `plan_shelved` (history) | you |
-| on another Issue | `chain` | the machine |
-| red line | `line` | the machine |
-| the host | `load`, `memory`, `boot`, `disk`, `aim` | the machine |
-| the test line | `tests` | the machine |
+| waits for a change | `chain` | the machine |
+| a stopped line | `line` | the machine |
+| host load | `load` | the machine |
+| host memory | `memory` | the machine |
+| the boot grace | `boot` | the machine |
+| free disk | `disk` | the machine |
+| its test place is taken | `tests` | the machine |
+| starts held back | `aim` | the machine |
 | agents at once | `claim` | the machine |
-| the repo | `lane` | the machine |
-| the accounts | `window`, no queue reason, `cap` (history) | the machine or the clock |
-| not before a date | `date` | the clock |
-| on a gate | `gate` | the machine |
-| on you | `spec` (history) | you |
+| a lane's cap | `lane` | the machine |
+| subscriptions | `window`, `cap` (history) | the machine or the clock |
+| next in line | no queue reason | the machine |
+| waits for a date | `date` | the clock |
+| a gate | `gate` | the machine |
+| waits for you | `spec` (history) | you |
 
 **At work**
 
 | Say | Stored as | Ends with |
 |-|-|-|
 | running | `working` | the machine |
-| on a timer | `timer` | the clock |
-| on you | `decision`, `review`, `errand` | you |
+| waits for a date | `timer` | the clock |
+| waits for you | `decision`, `review`, `errand` | you |
 | paused by you | `paused` | you |
-| on another Issue | `dependency` | the machine |
+| waits for a change | `dependency` | the machine |
 | on a reviewer | `external` | another person |
 | stalled | `wall`, `unreported`, `blocked`, `lead_gone`, `regressed` | the machine or the clock |
 

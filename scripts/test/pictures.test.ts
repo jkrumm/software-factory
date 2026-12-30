@@ -48,8 +48,8 @@ describe('the marked labels of the pictures', () => {
   })
 
   test('fails on a label that is not the words a screen shows', () => {
-    expect(markerProblems('limits', limits.replace('>red line<', '>stopped<'))).toContain(
-      'limits.svg labels data-reason "line" "stopped", not "red line"',
+    expect(markerProblems('limits', limits.replace('>a stopped line<', '>stopped<'))).toContain(
+      'limits.svg labels data-reason "line" "stopped", not "a stopped line"',
     )
     expect(markerProblems('states', states.replace('>Proving<', '>Verifying<'))).toContain(
       'states.svg labels count "checking" "Verifying", not "proving"',

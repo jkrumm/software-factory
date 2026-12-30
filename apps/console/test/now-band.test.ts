@@ -56,7 +56,7 @@ describe('the band', () => {
       [2, 'merge', 'ci'],
       [1, 'merge', null],
     ])
-    expect(band.buckets[0]?.words).toBe('merge line and CI runners')
+    expect(band.buckets[0]?.words).toBe('waiting to land and tests at GitHub')
   })
 })
 
@@ -77,7 +77,7 @@ describe('the band', () => {
     const band = bandOf(points(1), [hour(0, 'processor', { corrected })], LATER)
     expect(band?.buckets[0]?.state).toBe('merge')
     expect(band?.buckets[0]?.words).toContain('the window was held')
-    expect(band?.buckets[0]?.words).toContain("the rule said the mini's processor")
+    expect(band?.buckets[0]?.words).toContain('the rule said host load')
   })
 
   test("an hour the owner's places cap held says your rule; an automatic count says places", () => {
@@ -91,7 +91,7 @@ describe('the band', () => {
     )
     expect(band?.buckets.map((b) => [b.state, b.words])).toEqual([
       ['ruled', 'your rule'],
-      ['places', 'places'],
+      ['places', 'agents at once'],
     ])
   })
 
@@ -102,8 +102,8 @@ describe('the band', () => {
       LATER,
     )
     expect(band && heldBack(band).map(({ label, words }) => [label, words])).toEqual([
-      ['Mini', '2 h'],
-      ['Merge line', '1 h'],
+      ['Host load', '2 h'],
+      ['Waiting to land', '1 h'],
     ])
   })
 
@@ -126,13 +126,13 @@ describe('the band', () => {
   test('the running bucket is judged by the hours that have ended, not by the ones to come', () => {
     const band = bandOf(points(1, 24), [hour(0, 'merge'), hour(1, 'merge')], START + 2.5 * HOUR)
     expect(band?.buckets[0]?.state).toBe('merge')
-    expect(band?.buckets[0]?.words).toBe('merge line, 2 of 2 hours')
+    expect(band?.buckets[0]?.words).toBe('waiting to land, 2 of 2 hours')
   })
 
   test('a bucket of several hours takes the kind of most of them and says its share', () => {
     const band = bandOf(points(1, 3), [hour(0, 'merge'), hour(1, 'processor'), hour(2, 'processor')], LATER)
     expect(band?.buckets[0]?.state).toBe('processor')
-    expect(band?.buckets[0]?.words).toBe('mini, 2 of 3 hours')
+    expect(band?.buckets[0]?.words).toBe('host load, 2 of 3 hours')
   })
 })
 

@@ -1,4 +1,4 @@
-import type { MachinesModel, MachineUseModel } from '@software-factory/contract'
+import { checkName, type MachinesModel, type MachineUseModel } from '@software-factory/contract'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { BarList, RowList } from 'basalt-ui/cards'
 import { BandStrip, Bars, ChartCard } from 'basalt-ui/charts'
@@ -159,7 +159,7 @@ export function StaysOnMini({ use }: { use: Use }) {
                 <span className="text-sm font-medium">{CAUSE_WORDS[cause.cause]}</span>
                 <Facts
                   rows={cause.topSteps.map((step) => ({
-                    label: step.name,
+                    label: checkName(step.name),
                     value: `${hoursWords(step.cpuHours)}, ${step.runs} ${step.runs === 1 ? 'run' : 'runs'}`,
                   }))}
                 />
