@@ -1,0 +1,21 @@
+title: "A good fix is not called failed because its alert shows the old hour"
+kind: bug
+facts:
+  why: |-
+    Of 24 shipped Issues with a ClickStack alert in 14 days, 6 regressed with "alert failed: still down", each costing a second ship. Issues 9795, 11997 and 12844 were judged 27, 9 and 14 minutes after the ship; their alert went up by itself at the end of its window, 20, 14 and 0 minutes after the verdict. alertCheck (apps/server/src/domains/quality/watch.ts) is red while a subject is down and does not ask whether the window the alert saw began before the ship.
+  what: |-
+    apps/server/src/domains/quality/watch.ts (AlertState, alertCheck), domains/intake/evidence.ts, app/quality-alerts.ts, app/quality-watch.ts; tests apps/server/test/quality/watch.test.ts and quality-write.test.ts, and test/intake/receive.test.ts ("a watch waits on the alert's own window" compares whole states: its HyperDX subject gains downFrom); docs/architecture.md (Quality).
+  change: |-
+    1. evidence.ts exports alertWindowStart(facts): Date or null, from windowOf, which reads both shapes of the payload.
+    2. AlertState gets downFrom?: Date, set by alertStatesOf from the facts of the newest down of the subject; left out when the payload names no window (Kuma, CI checks).
+    3. alertCheck takes shippedAt as an optional last argument; without it every answer is today's. quality-watch.ts marks the other checks first and passes watch.startedAt only when none of them is red (not ok, not blocked, not inherited): a blocked alert blocks the whole watch and would hide a red make verify or CI for two hours. A down subject is old when downFrom is before shippedAt and now is before shippedAt plus twice its windowMs.
+    4. When every down subject is old, or its source was not read (today's rule, with its own limit), the check is blocked with the detail "still down, but its window began before the ship: <subjects>" (no time in it: no sentence carries a stamp). One down subject that is neither keeps the check red as today.
+    5. A new down whose window began after the ship is red at once. After two windows a subject still down is red, and the retries follow as today.
+  acceptance: |-
+    Tests: down with a window from before the ship is blocked, before and after its first end; red from two windows on; red at once when the window began after the ship; one old and one new subject are red; an old subject beside a red make verify is red and regresses after the retries as today; no window is red as today; up again still waits one window.
+    Replayed over the regressed events of 16 to 30 December whose detail says "still down" and names a ClickStack alert (8208, 8209, 9784, 9795, 11997, 12844): 6 regressions today, 1 with the rule. 9784 stays: it counts a whole day and alertWindowMs caps at an hour.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    Two windows, at most two hours. A real failure shows that much later.
+  not: |-
+    Alerts from Kuma and from CI checks, which name no window. The cap of an hour in alertWindowMs. The ship's own look at alerts (alertsDownOf). Thresholds in vps.

@@ -1,0 +1,27 @@
+title: "A page that stays slow for three hours files a change by itself"
+repo: vps
+facts:
+  why: |-
+    On 29 December the chat page's read (GET /v1/threads/:thread) had a p95 over 2 s in 14 hours of the day and nothing said so. The one alarm on speed takes the p95 over all routes, and many cheap polls hide a slow one.
+    Replay over 16 to 29 December (14 days UTC, server spans by hour and route, hours with at least 20 requests, ships, signals and reports left out):
+    | Rule | firings, 14 days | since 26 Dec 12:00 |
+    |-|-|-|
+    | p95 over 2 s, 2 hours running | 74 on 19 routes | 12 on 9 routes |
+    | p95 over 2 s, 3 hours running | 35 on 12 routes | 3: threads (13 h), one chat (6 h, 8 h) |
+    Three hours keep every long stretch of the calm days and drop nine of two hours. Most of the 35 lie in the overload of 16 to 26 December.
+  what: |-
+    observability/dashboards/apps-errors.json (one tile), observability/alerts/software-factory-route-p95-2s-3h.json (new), docs/observability.md (the alert table).
+  change: |-
+    1. Tile "software-factory slow routes (p95 s, 1h)" on "Apps — Errors", displayType line, source Traces, groupBy SpanName, below the last row (y 18, w 12). One select: aggFn none, valueExpression if(count() >= 20, quantile(0.95)(Duration) / 1e9, 0). Where: ServiceName = 'software-factory' AND SpanKind = 'Server' AND SpanAttributes['http.route'] != '' AND SpanName NOT IN ('POST /issues/:id/ship', 'POST /signals', 'POST /signals/alerts', 'POST /merge-windows', 'GET /v1/throughput', 'GET /v1/friction', 'GET /v1/finders', 'GET /v1/test-failures', 'GET /v1/judgments', 'GET /v1/capacity-loop', 'GET /v1/machine-use', 'GET /v1/week-spend', 'GET /v1/retro').
+    2. Alert "software-factory route p95 >= 2s (3h)", shaped like vps-edge-p95-3s-15m.json: interval 1h, threshold 2, above, numConsecutiveWindows 3, channel Factory door, tag software-factory. The note names the rule and the exclusions.
+    3. make hyperdx-apply ENV=prod, export, commit. Set the door route to software-factory (factory door route-set, as docs/observability.md says).
+    4. A row in the alert table with this replay.
+  acceptance: |-
+    Today no alert names a route. After: the tile shows a line per route; agw hdx query clickstack_timeseries with the tile's select over 29 December 00:00 to 15:00 UTC gives GET /v1/threads/:thread over 2 in three or more hours in a row.
+    A drill files one Issue in software-factory that names the route: for one evaluation the tile's Where also has SpanName = 'GET /v1/now', the threshold is 0.001 and the windows are 1. Without that filter every route would file. Then put all three back at once; the alert reads OK. An open alert Issue holds the other work of its repo: the drill is over only when its Issue is closed, as a drill.
+    make check passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    Three hours, not the memo's two: the replay. The expression runs on ClickStack today (tried on 30 December).
+  not: |-
+    The alarm over all routes in dotfiles, which stays for a hung server. Making a route faster.

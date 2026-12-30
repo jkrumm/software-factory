@@ -1,0 +1,21 @@
+title: "The server stops sending eight capacity figures nobody reads"
+kind: chore
+facts:
+  why: |-
+    Every minute the server reads the database for eight gauges (factory.queue.issues, factory.slot.waits, .wait.ms, .wait.p90.ms, factory.step.placements, factory.seats.used, factory.host.load, .load.ceiling) and sends them to ClickStack. They copy what factory read capacity-loop and factory read throughput say. No alert uses them: vps/observability/alerts names none, and dotfiles and hermes-agent hold no mention. One dashboard draws them, which in-quiet-vps removes.
+  what: |-
+    Delete apps/server/src/adapters/otel/gauges.ts, src/read/capacity-gauges.ts, test/read-models/capacity-gauges.test.ts. Change src/main.ts (the import and the registerCapacityGauges block), src/adapters/otel/settings.ts, test/otel/gauges.test.ts, docs/operations.md ("Logs and traces").
+  change: |-
+    1. Remove the exporter, its read and the block in main.ts.
+    2. settings.ts: remove windowMs if nothing else reads it. FACTORY_OTEL_ENDPOINT and FACTORY_OTEL_EVERY_MS stay: basalt-server's own metrics use them.
+    3. gauges.test.ts also tests loadOtelEnv: move those cases to test/otel/settings.test.ts and delete the rest.
+    4. operations.md: the opening sentence no longer names the capacity gauges; the bullet "Gauges" speaks of process.uptime and the event loop's lag only.
+  acceptance: |-
+    rg -n "registerCapacityGauges|readCapacityGauges" apps finds the two definitions and their uses today, nothing after.
+    A day after it is live agw hdx query clickstack_describe_metric finds no new sample of factory.queue.issues, while process.uptime of software-factory still comes once a minute.
+    make check-fast passes; factory read capacity-loop answers as before.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The copy in ClickStack goes, the figures in Postgres stay.
+  not: |-
+    Spans, logs, process.uptime and basalt.event_loop.lag. The dashboard and the registry in vps (in-quiet-vps).

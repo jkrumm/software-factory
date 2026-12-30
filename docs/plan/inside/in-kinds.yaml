@@ -1,0 +1,36 @@
+title: "An agent's step no longer throws away the owner's lists"
+name: "Kept answers drop only for what moves them"
+kind: feature
+repo: software-factory
+prio: 12
+seat: { role: strong, why: "Seat: strong because every later kept read names its kinds in this table, and a wrong shape shows him an old answer." }
+after: [in-figures, in-spans]
+facts:
+  why: |-
+    Any change a page hears of drops every kept answer. Agents' steps, turns and the host's readings are 75 % of a day's 15,812 changes and move none of his lists. look-at was served from memory in 21 of 5,668 asks (median 880 ms), needs in 61 %.
+  what: |-
+    - New packages/contract/src/change-moves.ts, exported in index.ts.
+    - apps/server/src: kernel/fresh-for.ts, read/stream.ts (follow, 241), api/read-models.ts, read-look-at.ts, read-at-work.ts, read-now.ts.
+    - apps/console/src/lib/policy.ts (BY_ROOT, altersNow). A new migration in apps/server/migrations.
+    Read at fd197b2adc.
+  change: |-
+    1. changeGroup(kind, subject) gives: issue, session, decision, artifact, errand, signal, queue, plan as they are; agent (subject team: team); thread (subject agent: chat-agent); place by subject: load or account. Anything else: null.
+    2. KEPT_READS, read to groups. LIST = issue, decision, artifact, errand, signal, queue, plan.
+    needs, yours: LIST, team. settled, look-at: LIST, thread. flow, project-index: LIST. pulse: LIST, load. faults: LIST, load, account. now: LIST without plan, load. at-work: agent, team, session, issue, queue.
+    3. fresh-for.ts: a generation per group. noteStreamed({cursor, kind, subject, at}) raises its group's, or all for null, once per cursor (a Set of the last 5,000 cursors, never a comparison: a change can commit late), and remembers the newest `at`.
+    4. noteChange(at), from x-factory-since and the feeds, does nothing when `at` is not newer than that; else it drops everything, as today.
+    5. sharedRun gets `movedBy`: writes, unknown changes and those groups drop it. Without it every change does, as today. afterWritesOnly stays.
+    6. follow calls noteStreamed for each change before it yields it or polls a feed. The page sends nothing new.
+    7. The runs of the ten reads take movedBy from the table. The seven that use `polled` (needs, yours, settled, flow, pulse, faults, project-index) get staleMs 60_000 in place of 300_000; the other keep times and `polled` itself stay. In policy.ts those of BY_ROOT that are not debouncedRoot, and altersNow, read the same table; paces stay.
+    8. Migration, expand only, by factory.changes_table as in 1256: an insert into factory.decision_steps with step 'owner' says ('decision', 'reached'), an insert into factory.plan_events says ('plan', 'status'). Today nothing announces either.
+  acceptance: |-
+    - New test apps/server/test/fresh-for-kinds.test.ts walks every read of KEPT_READS against every group and an unknown kind: dropped exactly when listed or unknown. Also: a replayed cursor drops nothing, a later cursor with an earlier time drops, an unnamed run drops on all. On a database: a Decision that reaches him and a plan paused by a chat's agent each write a change that drops needs.
+    - fresh-for-changes and fresh-for-writes tests stay green. policy.test.ts: every CHANGE_KINDS entry has a group; queue, plan and team now move needs.
+    - make e2e E2E_FILES="overview talk yours" passes: a ship still shows within 5 s.
+    - A day after, by factory.answer: needs kept from 61 to over 80 %; look-at median from 880 to under 10 ms on a day with at least 2,000 asks. With fewer, give the kept share.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The Console's own table was not enough: needs reads team events and gates, look-at reads marks, settled reads chat acts.
+    - 60 s, because hygiene passes, step hosts, texts of documents, a gate's or a rest's date and a loop that stands still announce nothing. Until now any change refreshed them by chance; 300 s would show an ended fault for 5 minutes.
+  not: |-
+    The chat list (in-kinds-chats). /v1/issues, flow-map, a chat's page: unnamed. Issue 12955 makes a computed answer cheaper.

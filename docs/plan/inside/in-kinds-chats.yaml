@@ -1,0 +1,31 @@
+title: "The list of chats is answered from memory until a chat moves"
+name: "The chat list is kept"
+kind: feature
+repo: software-factory
+prio: 11
+after: [in-kinds]
+facts:
+  why: |-
+    The list of chats is the most asked read (42,009 asks and 8,752 s in 24 hours, median 86 ms) and is on every page. It is the only one of these lists with no kept answer: GET /v1/threads runs its list, its facts and its seats at every ask.
+  what: |-
+    - packages/contract/src/change-moves.ts: one entry.
+    - apps/server/src/api/threads.ts, GET /threads (448 to 487).
+    - apps/server/src/read/now-push.ts and at-work-push.ts: MOVES.
+    - Tests: new apps/server/test/threads-list-kept.test.ts; fresh-for-kinds.test.ts from row in-kinds.
+    Read at fd197b2adc.
+  change: |-
+    1. KEPT_READS gets threads: issue, decision, artifact, errand, signal, queue, plan, thread, chat-agent.
+    2. Move the body of the GET /threads handler into one sharedRun inside threadRoutes: key JSON.stringify({ ended }) + '|' + pollMode(request), keepMs 15_000, staleMs 60_000, keeps polled.keeps, movedBy the new entry. It returns the parsed ThreadsView; the handler makes the Response, so a body is never shared.
+    3. A refusal of list, products, seats or factorySeat is thrown inside the run in a small class that carries the error, and the handler answers refused(error) as today. A rejected run is not kept.
+    4. storedStates for a poll and planStates for every other ask stay as they are.
+    5. now-push.ts and at-work-push.ts decide with changeGroup and KEPT_READS (now, at-work) in place of their own MOVES. Same kinds, same behaviour; a change without a group moves neither, as today.
+  acceptance: |-
+    - Test with x-factory-poll: 1: two asks read the list once; an agent's step (kind agent, subject step) keeps it; a stored message, a chat read or marked unread, an ended chat and a moved Issue each drop it; ended=7 and no ended are two answers; a failed read answers its status and the next ask reads again. Without the header every ask reads.
+    - apps/server/test/now-push.test.ts and the at-work push tests stay green unchanged.
+    - make e2e E2E_FILES="talk shell" passes: a chat read on one page loses its dot on the next.
+    - A day after, spans GET /v1/threads with caller console: median from 86 to under 20 ms and the day's sum from 8,752 to under 2,500 s, at a like number of asks (else per ask: from 208 to under 60 ms on average).
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - 15 s and 60 s as for look-at: a chat's own change drops the answer at once.
+  not: |-
+    GET /v1/threads/:thread and its notes. The words and the order of the list. What the agent's command line reads: always fresh.

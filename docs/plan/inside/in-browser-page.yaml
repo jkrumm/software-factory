@@ -1,0 +1,22 @@
+title: "A Console page that crashes or gets no answer says so"
+needs: [in-browser]
+facts:
+  why: |-
+    in-browser gives the Console one route for a crash; nothing calls it yet, so a page that breaks on his phone stays unknown.
+  what: |-
+    apps/console/src/lib/fault-report.ts (new), src/lib/api.ts, src/queries/client.ts, src/main.tsx, test/fault-report.test.ts (new), one Playwright case beside the existing ones in tests/e2e.
+  change: |-
+    1. fault-report.ts: reportFault(kind). page is the pattern of the deepest matched route (routeId with $name written as :name, without layout parts that begin with _), never the address; build is BUILD_ID. At most one per kind in 60 s. It sends nothing while writesRefused() is true or the document is hidden, never retries, never throws and shows nothing.
+    2. api.ts: postConsoleFault, a plain fetch that does not touch the restart state.
+    3. main.tsx: createRoot gets onCaughtError and onUncaughtError; both report crash and still write to console.error as React does by default. window 'error' and 'unhandledrejection' report script, an AbortError left out.
+    4. client.ts, QueryCache.onError: a network error (isNetworkError) with navigator.onLine true and getFailingSince() not null (isNetworkError is any TypeError, so a bug in a read would count too) is noted as no_answer. The server is then away, so it is kept in memory, one at most, and sent when the live stream greets again (the greeted callback in main.tsx).
+    A restart of the server stays silent: queries retry for three minutes before onError runs.
+  acceptance: |-
+    Today a thrown error in a route sends no request. After: a Playwright case with a screen that throws sees exactly one POST /v1/console-faults with kind crash and the route's pattern, also when it throws ten times.
+    Unit tests: /issues/$id becomes /issues/:id and no number gets in; one a minute per kind; nothing with writesRefused; no_answer waits for the greeting.
+    Live: agw hdx query on the logs with Body console.fault lists a crash made by hand on a device of the tailnet.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    No session replay, no library and no text of an error; kind, page and build find the change.
+  not: |-
+    The error screens themselves. basalt-ui.

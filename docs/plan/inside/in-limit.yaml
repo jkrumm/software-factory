@@ -1,0 +1,32 @@
+title: "Two pages never name two limits"
+name: "One answer to what holds it back"
+kind: bug
+repo: software-factory
+prio: 5
+facts:
+  why: |-
+    On 29 December at 23:38:10 UTC the Overview's read said the merge line holds the factory back; ten seconds later the pulse said the load, 32.6 against a ceiling of 36. The pulse counts first refusals itself, the others take the stored judgement of the last 30 minutes.
+  what: |-
+    - apps/server/src/read/pulse.ts (limitOf 285, evidenceOf, notLimitsOf, readPulse), pulse-headline.ts, packet-queue-manager.ts (149 and 280).
+    - packages/contract/src/read-models.ts (PulseModel.limit, 3467).
+    - apps/console/src/lib/capacity.ts (limitHeadline, 36).
+    - Tests: apps/server/test/read-models/pulse.test.ts and one-answer.test.ts, apps/console/test/capacity.test.ts and pulse-page.test.ts (both call limitHeadline with the old form). docs/console-app.md, the Pulse's paragraph.
+    Read at fd197b2adc.
+  change: |-
+    1. PulseModel.limit becomes NowLimit.nullable() (packages/contract/src/now.ts). reasonCounts stays: it says how many Issues each rule holds.
+    2. readPulse gets an optional `products: ProductsNamed` and reads the limit with readLimitNow(sql, now, products); without it no product is named. A failed read gives null, as in read/now.ts readNowLimit.
+    3. readPulseModel passes productOf from readProductRows (rowOf(project) || null), as api/read-now.ts:117 does. The Queue Manager's packet passes (project) => (repos.open(project) ? project : null), as packet-throughput-manager.ts:114 does.
+    4. Delete limitOf and aimFigures. notLimits stays: load, memory and tests with a reading within their line, without memory when the limit is `memory` and without load and tests when it is `processor`.
+    5. The packet's line reads `- limit: <words>`, with `, next <second.words>` when there is a second.
+    6. limitHeadline answers limit.words with a capital first letter, and "Not known" for null.
+    7. Run bun apps/cli/scripts/generate.ts.
+  acceptance: |-
+    - one-answer.test.ts: with a stored stretch in factory.limit_now that says merge and queue reasons that say load, readPulse, readNow and GET /v1/limit give the same kind and words. Red today.
+    - A work repo's limit names no project in the pulse, also for the read token.
+    - make e2e E2E_FILES="capacity" passes. Live: factory read pulse, read now and read limit, asked together five times, name one limit each time.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - readLimitNow is the one that stays: Overview, Limits and the cure already use it, and it does not jump with one look.
+  not: |-
+    How the limit is judged (domains/improve/limit-now.ts). The Limits page: Issue 12952. The headline, the five states and the holds. Removing the pulse.

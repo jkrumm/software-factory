@@ -1,0 +1,25 @@
+title: "The plan skill asks its questions in a chat as questions"
+repo: dotfiles
+after: ['in-charter']
+paths:
+  - skills/plan/SKILL.md
+  - skills/plan/reference/steps.md
+  - skills/plan/reference/page.md
+facts:
+  why: |-
+    A chat plans with the skill plan, which says "the round is your closing text" and "the read-back is your closing text". The chat's charter says his choice is never asked in prose. The agent follows the skill, and his yes is a sentence no list keeps.
+  what: |-
+    skills/plan/SKILL.md ("In a chat"), reference/steps.md ("In a chat" under Rounds), reference/page.md ("In a chat" under Read-back and land).
+  change: |-
+    1. steps.md: "In a chat (`FACTORY_THREAD`) the round is one `factory thread say --kind question --to <n>`: its first line says what is decided, then at most five numbered questions, each with your recommended answer, and the options 'Take all | every recommendation as written' and 'Change some | I write the number and my answer'. Then end with the one word: Asked." One question, not five: each tap is a message that wakes you, and the first would settle the rest. Keep the two sentences on unanswered nodes and the cap.
+    2. page.md: "In a chat the read-back is one such question: the plan in at most eight lines with a link to more, options Land it and Change it. Land it, or any words of agreement, is land." The landing commands stay.
+    3. SKILL.md, the bullet "A round is your closing text": say the same in one line and link both.
+    The rules for a tab are untouched.
+  acceptance: |-
+    - `! grep -rn "closing text" skills/plan/SKILL.md skills/plan/reference/steps.md skills/plan/reference/page.md | grep -iE "round is|read-back is"` (today 3 lines).
+    - Replay in the pull request: a subagent of the lead's session, on the subscription and with no tool, writes its next command for one round and one read-back in a chat, 4 runs each on the old and new text; the new one asks by one thread say in all.
+    - make check
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    Rounds in a tab. The charter (in-charter).

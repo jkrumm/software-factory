@@ -1,0 +1,20 @@
+title: "The log no longer warns of things nobody can act on"
+kind: chore
+facts:
+  why: |-
+    On 29 December 77 of 174 warnings said that the drill's scratch project factory-gameday has no GitHub origin. It never will; the ledger remembers a refusal only in memory, and a deploy empties it about 109 times a day.
+    The same day the steward logged 16 errors, each a terminal call that "exited 143 without a reply". All 16 lie inside a deploy of ~/.software-factory/data/deploys.log, though deploys fill only 8 % of the day: the server's own stop ended them.
+  what: |-
+    apps/server/src/domains/improve/ports.ts, adapters/github/reader.ts (slugOf), app/loops/ci-ledger.ts, app/loops/runner.ts (passLoop); tests apps/server/test/loops/ci-ledger.test.ts and runner.test.ts; docs/loops.md (ci-ledger).
+  change: |-
+    1. ports.ts exports the constant NO_GITHUB_ORIGIN = 'has no github.com origin'; slugOf builds its refusal with it, the text stays the same.
+    2. ciLedgerPass: a refusal whose detail ends in that constant goes into a new list pass.noOrigin and into the refused map for a day. It is no note and no problem; the summary ends with "no GitHub origin: <names>", which factory loop list shows. Every other refusal (403, 404, outside the roots) stays the warning ci_ledger_refused.
+    3. passLoop: when the server is stopping as the pass ends (stopping() of kernel/pass-stop.ts), the problems of that pass are not said. The next boot runs the pass again and says a problem that stands. The pass keeps its result and its summary.
+  acceptance: |-
+    agw hdx query on the logs of software-factory with Body loops.problem, a day after it is live: loop ci-ledger with problem ci_ledger_refused falls from 77 a day to 0, loop steward at error from 16 a day to at most 1.
+    Tests: a repo without an origin gives no problem and stands in the summary; a 404 still warns once; a pass that ends after the stop says nothing, the same pass without a stop says its problem.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The restart is the cause of the 16, checked against the deploy log. The rule sits in passLoop, so it holds for every loop, not in the terminal adapter.
+  not: |-
+    The capacity gauges (in-quiet-gauges). A failed pass (not ok), which is logged as today. How the server stops.

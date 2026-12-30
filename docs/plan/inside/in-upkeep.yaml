@@ -1,0 +1,23 @@
+title: "The factory reviews its own traces and errors like its other products"
+kind: docs
+facts:
+  why: |-
+    The loop telemetry-review reads a product when docs/plan/upkeep/plan.md is on its default branch (apps/server/src/domains/improve/telemetry-review.ts line 11). argo, email-gateway and free-planning-poker have one; software-factory has none, so its own week of slow reads and errors is never reviewed. For argo the review found slow reads and failed calls that no alert had caught.
+  what: |-
+    docs/plan/upkeep/plan.md (new), after docs/templates/upkeep-plan.md. No code.
+  change: |-
+    Write the file from the template, with the headings unchanged, since the loop parses them:
+    - frontmatter: product software-factory, title "Upkeep plan for software-factory", one decided entry dated 2026-12-30: "The bounds below are defaults, this plan's, 2026-12-30. The owner has not set them."
+    - Destination. Figure: an API route's p95 latency as a ratio over that route's own 7-day median, and server errors with no shipped fix. Bound: no route above 5 times its 7-day median for two daily reads. How it is read: the telemetry review over the last 7 days, service software-factory.
+    - Appetite. "- Issues a week: 2, at most 5." and "- Dollars a week: 2".
+    - Bounds, exactly three list items: auth; data migrations; any file an open row of the repo's other plans names. Nothing else: every word of an item is matched against paths.
+    - Members: Production Analyst. Reviewed: not set by the owner.
+  acceptance: |-
+    factory plan check passes. Today factory.loop_calls holds no row whose key begins telemetry-review:software-factory:; after the next daily pass it holds one for the week, and the summary of telemetry-review in factory loop list has no "not reviewed" for software-factory/upkeep.
+    upkeepBoundsOf on the file's body gives budget 2, three no-gos and the bound {factor 5, medianDays 7, reads 2} (run it once by hand, bun -e).
+    In the first two weeks at most two Issues a week come from team:production-analyst.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    Two Issues a week. The no-gos leave out the template's payments and "a public API": the factory has no payments, and that entry would shut every path with api and public in it.
+  not: |-
+    The review's workflow and its loop. The alert per route (in-route).

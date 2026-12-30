@@ -1,0 +1,29 @@
+title: "Filed plan rows are read once, not thousands of times an hour"
+name: "Filed plan rows are read once"
+kind: chore
+repo: software-factory
+prio: 10
+paths: [apps/server/src/adapters/postgres/filed-rows.ts, apps/server/src/adapters/postgres/planning-store.ts, apps/server/src/read/plan-later.ts]
+facts:
+  why: |-
+    Two statements over factory.planning_filed_rows sent 31 million rows to the server in 15 minutes (6,535 calls, 20 s of database time, 30 December 00:30 to 00:45). The table has 4,795 rows and gains a few hundred a week.
+  what: |-
+    - New: apps/server/src/adapters/postgres/filed-rows.ts and apps/server/test/planning/filed-rows.test.ts.
+    - The same whole-table statement stands in adapters/postgres/planning-store.ts:449, read/chain.ts:201, read/ready.ts:456 and read/decision-results.ts:110. The join with the closed Issues stands in read/plan-later.ts:23.
+    Read at fd197b2adc.
+  change: |-
+    1. filed-rows.ts exports `everyFiledRow(tx)`: whileUnchanged('factory.planning_filed_rows', ...) over `SELECT project, row_key, issue_id`, parsed once with a module-constant schema into a ReadonlyMap from `project:row_key` to the Issue id (text).
+    2. filedRows() of the planning store returns a new Map from it, each id through idOf, so a caller cannot change the kept one.
+    3. chain.ts, ready.ts and decision-results.ts take the map in place of their own statement. Their answers stay the same. chain.ts (273) and decision-results.ts delete reused keys from their map: each works on its own `new Map(...)`, never on the kept one, or the planning pass would take those rows for unfiled.
+    4. plan-later.ts: replace the join by `SELECT id FROM factory.issues WHERE state <> 'closed'`, asked at every call (139 rows, 0.4 ms by the index issues_open_by_state) and only after the map has been read: the other way round, an Issue filed in between would look closed. A filed row is closed when its Issue is not among them; every filed row has an Issue, by foreign key.
+    Nothing about closed Issues is kept, so no closing can be missed. Do not put factory.issues under whileUnchanged: that stamp hashes 13,000 rows and takes 7 ms, more than the join costs today.
+  acceptance: |-
+    - Test: two calls read the table once; after recordFiledRow and after moveFiledRow the next call has the new row; changing the Map of filedRows(), or a readChain that drops a reused key, leaves the next answer whole.
+    - Test: closing and reopening an Issue moves readLater at the very next call. apps/server/test/planning/plan-later.test.ts stays green unchanged.
+    - pg_stat_statements read twice, 15 minutes apart: rows returned by the statements on planning_filed_rows that select project and row_key, plus the new open-Issue statement, from 31 million to under 1 million.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The closed state is asked live. The memo's stamp over both tables would cost as much as it saves (measured 30 December: 7.2 ms for the Issues, 9.1 ms for the whole join).
+  not: |-
+    The statements that join factory.issues with filed rows for a plan's name; read/plan-words.ts:107, which reads one project; caching of plan_events.

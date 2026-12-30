@@ -1,0 +1,24 @@
+title: "Figures over days are kept while the factory works"
+name: "Figures over days are kept"
+kind: chore
+repo: software-factory
+prio: 20
+paths: [apps/server/src/api/read-models.ts]
+facts:
+  why: |-
+    The Console waits 4.3 s at the median for its KPIs (200 asks and 827 s in the 24 hours to 29 December, 23:27 UTC). kpisRun is written to be kept 2 minutes and served up to 5, but every change a page hears of drops it, and by day one comes about every 3.5 s.
+  what: |-
+    apps/server/src/api/read-models.ts: kpisRun (595), seatsRun (516), agentsRun (609), capacityRun (617), frictionRun (671). New test apps/server/test/read-models/figures-kept.test.ts. Read at fd197b2adc.
+  change: |-
+    1. Give the options of kpisRun, seatsRun, agentsRun and capacityRun `afterWritesOnly: true`, with their keepMs and staleMs as they are.
+    2. frictionRun gets `{ ...polled, afterWritesOnly: true }`; the shared `polled` object stays as it is.
+    3. One comment above kpisRun: figures over days follow a person's write alone, as the stored readings do; the answer's `at` says when it was read.
+  acceptance: |-
+    - The new test asks each of the five routes through readModelRoutes with a counted clock (friction with the header x-factory-poll: 1). Ask, noteChange, ask: the second answer is the first one, not read again. noteWrite, ask: read anew. Red today for all five.
+    - A day after the deploy, spans `GET /v1/kpis` with factory.caller = console (agw hdx query clickstack_table, median of duration.ms over 24 hours): from 4,300 ms to under 50 ms over the hours with at least 20 asks (a lone ask, 5 minutes after the last, still computes). With no such hour, say the count.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Issue 12955 says a stored answer that outlives a heard change is out. That holds for what is open, waits or just shipped. These five are sums over days, as fix-follow, way and week-spend are, and those already follow writes alone.
+  not: |-
+    throughputRun: a window of hours with the host as it is now. finders, week-spend, way, insights, decision-results and fix-follow: polls get them from the stored readings already. needs, yours, settled, flow, pulse, faults and the project index: row in-kinds. The cost of one KPI computation: Issue 12955.

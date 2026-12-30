@@ -1,0 +1,32 @@
+title: "A request says who asked and whether its answer was kept"
+name: "A request says who asked"
+kind: feature
+repo: software-factory
+prio: 15
+facts:
+  why: |-
+    Of 345,763 requests in 24 hours, 311,582 count as the Console. About 28,500 of them are Herdr's bar, and nobody can tell which page asked, from which build, or whether the answer came from memory. The rows after this one are judged by that.
+  what: |-
+    - Server: apps/server/src/kernel/telemetry.ts (ATTRIBUTE_NAMES, beginRequestParts, recordRequest), kernel/fresh-for.ts (sharedRun), api/telemetry.ts.
+    - Contract: new packages/contract/src/request-client.ts and its export in index.ts.
+    - Console: apps/console/src/lib/api.ts (getJson, 242), new lib/client.ts.
+    - integrations/herdr/jk-glance/main.js (CURL, 34). docs/operations.md "Spans.".
+    Read at fd197b2adc.
+  change: |-
+    1. The contract names three headers and their values. x-factory-client: console, herdr, test. x-factory-page: overview, yours, work, results, limits, documents, chats, chat, change, product, figures, other. x-factory-bundle: 1 to 12 characters a-z0-9.
+    2. The Console sends all three on every getJson, batched reads included. Client is `test` when navigator.webdriver is true. client.ts makes the page from location.pathname; what fits none is other. The bundle is BUILD_ID (lib/build.ts).
+    3. CURL of Herdr's bar gets -H 'x-factory-client: herdr'. Nothing else there changes.
+    4. The server span gets factory.client, factory.page and factory.bundle, each only when its value is one of the contract's; factory.thread, the number in a path that starts /v1/threads/<n>; and factory.answer. Add all five names to ATTRIBUTE_NAMES, or cleanAttrs drops them.
+    5. factory.answer: sharedRun notes on the request in hand (the store of beginRequestParts) `kept` when it serves a kept answer and `computed` when the caller starts or joins a run. Computed wins over kept. A background refresh runs outside the request's store (requestParts.exit), so neither it nor a sharedRun it calls notes anything. A request that asked no sharedRun has no such attribute.
+    6. docs/operations.md names the five. It says that on a chat's page and list, which read more than kept answers, `kept` speaks of the kept parts alone.
+  acceptance: |-
+    - apps/server/test/request-parts.test.ts: a first ask is computed, a second kept, a stale one kept, also when its refresh asks another sharedRun; a header value outside the list leaves its attribute out; two reads of one /v1/batch each have their own answer.
+    - A Console test for client.ts: one address per page name, and an unknown one.
+    - apps/server/test/console.test.ts: the three headers pass the listener. integrations/herdr/jk-glance.test.ts stays green and sees the header.
+    - One hour after the deploy with a reloaded page: over 95 % of the spans with factory.caller = console and client console carry page and bundle, from 0; Herdr's asks are counted apart.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The headers are for counting alone: no answer, right or redaction depends on them.
+  not: |-
+    Stored readings (kernel/stored-readings.ts) note nothing. No new caller class, no change of factory.caller, no address or search text in a span.

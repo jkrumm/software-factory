@@ -1,0 +1,28 @@
+title: "The list of what is his is computed once, not twice"
+name: "Yours is computed once"
+kind: chore
+repo: software-factory
+prio: 6
+after: [in-kinds]
+paths: [apps/server/src/api/read-models.ts]
+facts:
+  why: |-
+    Every page asks for needs and for yours, and each computes the whole list by itself: readNeeds is the costliest named part of the server (3,903 s in 24 hours). yours took 2,874 s of the day over 27,630 asks, 561 ms at the 95th percentile.
+  what: |-
+    apps/server/src/api/read-models.ts: needsRun (450) and yoursRun (469). New test apps/server/test/read-models/yours-from-needs.test.ts. Read at fd197b2adc; row in-kinds has since added movedBy to both runs.
+  change: |-
+    1. New scopedRun, a sharedRun with the keys `needs|poll` and `needs|fresh`: it holds what needsRun does today up to and with requestPart('needs.read', readNeeds(...)), with the same options (longWaitMs, timed, seatTable, epoch, queue, roadmap), and returns the ScopedNeeds unredacted. Options: keepMs 15_000, no staleMs, keeps polled.keeps, movedBy KEPT_READS.needs.
+    2. needsRun awaits scopedRun and answers NeedsModel.parse(needsModel(scoped, { redact })). yoursRun awaits scopedRun and answers YoursModel.parse(await readYours(deps.sql, scoped, deps.blobs)). Each passes its own mode on: a key that ends in |poll asks needs|poll, any other needs|fresh.
+    3. Both keep the options row in-kinds left them (staleMs 60_000, movedBy).
+    readYours uses only the items and the time of the reading. The options yours did not pass before (timed, queue, roadmap) change neither: the products file is the same one, and what an item holds is counted from the chain's edges.
+  acceptance: |-
+    - Test on a seeded world with a decision, a gate, an Errand, a review and a matter put off: yours is equal, field by field, to readYours over a needs reading made with today's options of yours.
+    - Test: needs and yours asked together as polls run readNeeds once; a changed Errand (noteStreamed, kind errand) makes both read anew, once; two asks without the poll header, one after the other, read twice.
+    - The read token's needs is still redacted while the owner's, asked in the same moment, is not.
+    - A day after, spans GET /v1/yours with caller console: the 95th percentile of those with factory.answer = computed no higher than that of needs. A needs.read part may stand under either: the one that asks first reads.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The shared reading is kept 15 s, so neither answer is more than 15 s older than it may be today.
+  not: |-
+    readNeeds itself (Issue 12955). The page Yours (Issue 12926). The letter's, the packets' and the command line's own readings of needs.

@@ -1,0 +1,21 @@
+title: "A start no longer waits behind another change's cleanup"
+facts:
+  why: |-
+    One pass claims up to 16 effects and runs them one after another (apps/server/src/app/outbox.ts, the for loop). Removing a worktree takes 11.3 s at the median and 20.9 s at the 95th percentile. In the 3 days to 30 December 191 of 1,016 starts were first tried later than 10 s; 145 of them had another start or cleanup open beside them.
+  what: |-
+    apps/server/src/app/outbox.ts, its test apps/server/test/outbox.test.ts (new), adapters/git/worktrees.ts with a case in its test, docs/architecture.md (the outbox sentence near line 88).
+  change: |-
+    runOutbox runs the claimed effects with at most 4 at a time, in the order they were claimed: four workers take the next one from the list. The claim already gives at most one effect per Issue (work-store.ts claimEffects, DISTINCT ON issue_id), so the order inside an Issue holds; say so in the docblock.
+    Each effect keeps its steps: check that no transaction is open, call the port, record the run in a transaction of its own. ran and failed count as today.
+    When the signal aborts, no worker takes another effect; the ones not begun are released in one transaction, the ones begun end and are recorded.
+    When a record fails or a port throws, no worker takes another effect; the ones in flight end, the rest is released, then that first error is returned or thrown.
+    worktrees.ts: two starts in one repo may now meet more often, and git fetch, git config, info/exclude and the first install of the checkout write the same files. Every git fetch origin of the file (create, remake, remove, refresh), excludeWorktrees, keepRecords, installCheckout, git branch --unset-upstream and a branch delete run one at a time per repo path: a module-level map of the last promise, where a failed one does not fail the next. git worktree add and remove stay side by side; the plain add of a cut gets --no-track, so it writes no config (a lost --unset-upstream is swallowed today and would leave a lead pushing to the default branch).
+    The limit is a constant, PARALLEL = 4, with an optional deps.parallel for the test.
+  acceptance: |-
+    Tests with fake ports: an effect of 50 ms claimed behind one of 500 ms is recorded before the slow one ends; of ten effects never more than four are open; two creates in one repo never fetch or install at the same time and in two repos do; two effects of one Issue never overlap and run in version order over two passes; an abort releases what was not begun; a failed record returns its error and leaves no claim on an effect that was not begun. The outbox cases of test/work-write.test.ts, test/leads/start.test.ts and test/leads/overlap.test.ts stay green unchanged.
+    Live, 3 days later: starts first tried later than 10 s after planned_at (lead_attempts.first_try_at against issue_effects.planned_at, kind start_lead) fall from 191 of 1,016 to under 100 of 1,000.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    At most 4 in a batch. Up to four passes already overlap today, so effects of different Issues already run side by side. The only queue is the one per repo in worktrees.ts.
+  not: |-
+    What takes 11 s in removing a worktree. The size of a batch and the retry times. Kicking the loop (in-kick).

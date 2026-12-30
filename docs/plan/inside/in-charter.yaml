@@ -1,0 +1,31 @@
+title: "A chat asks once, reports once and checks a change as he would"
+repo: software-factory
+after: ['#12989', 'in-packet']
+paths:
+  - config/thread/charter.md
+  - config/thread/words.md
+  - packages/contract/src/threads.ts
+  - apps/server/src/domains/threads/thread.ts
+  - apps/server/src/domains/threads/probes.ts
+facts:
+  why: |-
+    Two of two questions of 29 December got a second report (24 and 749 characters); filler is dropped up to 100. "[#n goes on]" with nothing running leaves the message open, so its line is typed again. A plan's yes and an offer asked in prose get lost.
+  what: |-
+    config/thread/charter.md, words.md; packages/contract/src/threads.ts (threadTakeText, THREAD_PROBES); apps/server/src/domains/threads/thread.ts (readClosing), probes.ts, app/thread-hooks.ts; apps/server/test/threads.test.ts; docs/operations.md (chat doctor), docs/architecture.md.
+  change: |-
+    1. words.md: "End with no text." becomes "Then end with the one word: Asked." The goes-on line: "`[#12 goes on]`: only while a helper or command of yours still runs. With nothing running it is stored as the answer."
+    2. thread-hooks.ts close(): when the whole closing text is "Asked." or "Asked", read it as empty before readClosing, whether or not the turn's question is found (he may have written since), so it is never shown and never answers an open message; one still open turns the agent back as an empty text does today. onlyPoints stays; longer text is still kept.
+    3. readClosing: a [#n goes on] block of an open message is an answer when backgroundTasks is false; blocks of one message join. With background work it stays news.
+    4. charter.md, Answering, add: "A helper is back and work goes on: one plain sentence, what it found." Planning, add: "The read-back that needs his yes is a question (`thread say --kind question`): the plan in at most eight lines, options Land it and Change it." Waking, add: "An offer of yours still open in the notes or last messages: ask it again once, as a question with options." Waking, Issues: "open the app's first page at phone width and reach the change by tapping, never by its address; say what works now, what did not come, what is his."
+    5. Move the sections Marks and Document comments out of charter.md into threadTakeText, word for word, printed once a take above the messages when one has kind marks or comment. The two charter files stay within THREAD_CHARTER_MAX (6,144; today 6,118).
+    6. New probe cases, the next free numbers: "goes on" asked for with nothing running; a small plan that needs his yes (ends: question, lands nothing).
+    7. Proof, table in the pull request. Paper replay (agent-workflows docs/evals/2026-12-25-agent-habits.md): subagents of the lead's session, on the subscription, no tool, old text against new, 4 runs each, six situations: after a question, helper back, plan yes, open offer on a wake, check after a ship, a marks and a comment take. Then live after deploy: factory thread doctor software-factory --case 15, 18, 26 and the two new. Probe messages are the author probe, never the owner. A sentence that does not beat today's text is left out and named.
+  acceptance: |-
+    - threads.test.ts: the test '"goes on" without background work' now expects two answers and nothing open, and 'a word on another message is kept beside the question' an answer to b; the one with background work is unchanged. New: "Asked." after a question stores nothing, also with another message open and stopHookActive, and when he wrote after the question.
+    - threadTakeText tests: marks rules only with marks, comment rules only with a comment.
+    - Probe cases 15 and 26: 0 words beside the question (2 of 2 real questions had one); case 18: one answer.
+    - `make check-fast` (runs scripts/charters.ts)
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    The plan skill's text (in-charter-skill). Keeping a question after End (in-offer). Rights on the queue (Issue 12989). talk.md.

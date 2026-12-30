@@ -1,0 +1,24 @@
+title: "The stream's lateness check no longer scans every change"
+name: "The stream's lateness check is cheap"
+kind: chore
+repo: software-factory
+prio: 10
+paths: [apps/server/src/read/stream.ts]
+facts:
+  why: |-
+    Every open page asks each 5 s how late the change stream is. The statement reads all 303,000 rows of factory.changes: 622 calls of 48 ms in 15 minutes, 4 % of the database's time, and the table grows by 68,000 rows a week.
+  what: |-
+    apps/server/src/read/stream.ts, streamLag (106 to 111), and apps/server/test/read/stream.test.ts. Read at fd197b2adc.
+  change: |-
+    1. streamLag asks two statements. First `SELECT ${horizon(sql)}::text AS horizon`. Then the lag of today with `WHERE txid >= ${horizon}::xid8`, the horizon as a bound value. Postgres cannot estimate the comparison with a subquery and scans; with a value it uses the index changes_by_txid.
+    2. The rounding, the floor at 0 and the 0 for no row stay.
+    3. One comment: the two statements may see two snapshots, so a beat may count a change that has just been released; a page calls the stream late only from 10 s on.
+  acceptance: |-
+    - The tests of stream.test.ts on the lag stay green unchanged: 0 with nothing held, at least 20 ms while a transaction holds a change back, 0 after it ends, and a write of another database holds nothing.
+    - EXPLAIN ANALYZE on the live database, read only: the second statement shows an Index Scan on changes_by_txid and under 1 ms (measured with a literal on 30 December: 0.08 ms, 3 buffers; the form of today reads 6,733). The horizon alone takes 0.06 ms.
+    - pg_stat_statements over 15 minutes: the two statements together under 1 ms a beat, from 47.8 ms.
+    - make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    horizon itself, nowCursor and changesAfter: they use the index already. The event `beat` and its field lagMs keep their form. Removing old changes: row in-prune.

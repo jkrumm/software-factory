@@ -1,0 +1,31 @@
+title: "News of finished work says what works now, where and in which version"
+repo: software-factory
+after: ['in-held']
+paths:
+  - apps/server/src/domains/threads/orders.ts
+  - apps/server/src/domains/threads/news.ts
+  - apps/server/src/adapters/postgres/thread-store.ts
+  - apps/server/src/app/thread-wakes.ts
+  - apps/server/src/domains/threads/told.ts
+facts:
+  why: |-
+    "Everything you filed has ended" is a list of titles (orders.ts), so the agent reads each Issue again before it can tell him anything: chat 120 needed 5 min 51 s for four. Steps of a chat's plan make cards and tell the agent nothing: chat 110 has 14 cards and no message.
+  what: |-
+    apps/server/src: domains/threads/orders.ts, news.ts, told.ts, app/thread-wakes.ts, adapters/postgres/thread-store.ts. Tests: threads-told.test.ts, threads-runner.test.ts, threads.test.ts. docs/architecture.md "What wakes it on its own".
+  change: |-
+    1. thread-store.ts: one helper shipsOfIssues(ids) gives {result, look, tried, commit} an Issue: the newest applied shipped event's payload (result, look, tried) and live_commit of the newest quality_ships row with live_seen_at. orders() runs every 10 s over all orders ever: it reads no ship. orderNews gets the ships as a third argument (default none); orderOf calls it first without, and only for an "over" id not stored yet (byId) reads shipsOfIssues and calls it again with them. No ship: null, and nothing stands behind the line.
+    2. orders.ts: a pure shipLine(ship) joined with " · ": result on one line (every run of white space one space, so none of its lines passes as "- done:"), cut at 240 characters; look; "version <first 9 of commit>" or "version not recorded"; "tried live", "tried in tests" or "not tried". The line stays "- done: <title> (<issue>)" and gets ": <shipLine>" behind it, since told.ts counts lines by that start. Lost and waiting lines stay.
+    3. New store read closedOfPlan(thread, ref, from, to): Issues of the plan (issuePlanRows) closed done or healed in that span, without those the chat filed on a message of his (FILING_ACTS in thread_acts with message set; their order tells them).
+    4. thread-wakes.ts, new builtOf in the plans pass, for open, spoken, not standing chats whose look is not over: to = now minus 60 s; from = the time in the id of the newest plan:<ref>:built: message, else the later of thread_plans.since and BUILT_SINCE, a constant set to the day this lands. Say nothing, the next one carries it: nothing closed; the oldest of them closed less than an hour ago; isQuiet(now); an earlier built message of this chat, of any plan, unanswered or younger than 3 hours. Else one message, id plan:<ref>:built:<to ISO>: "Plan <name> (<ref>): <n> steps are done since the last word:" (one: 1 step is) and one line each as in 2, at most 20, then "- and <n> more".
+    5. A plan that is over: planNewsText gets the same lines for what closed since from, above the closing card, and no built message.
+    6. told.ts: :built: reads "<n> steps of the plan <name> are done" (one: "1 step of the plan <name> is done"), n from the text's head; a done step may be a reading, so never "live".
+    7. shipsOf and its cards stay.
+  acceptance: |-
+    - threads-told.test.ts: the order text holds result, look, version and "tried live"; the told sentence still counts right; a ship without look or commit says so.
+    - threads-runner.test.ts: three steps closed in 40 minutes make one message, an hour after the first; the next comes 3 hours later at the earliest; a result of two lines, the second "- done: x", counts once; a second pass reads no ship of a stored order; none at 02:00, one at 07:00; an Issue the chat filed is not in it; an over plan makes one message, not two.
+    - Live: select text from factory.thread_messages where id like 'order:%:over:%' order by n desc limit 1 holds "version" (today 0 of 3), and ids like 'plan:%:built:%' exist (today 0).
+    - `make check-fast`
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    A message a step. The agent's own words (in-charter). New fields on a ship. Work repos: they hold no plan of a chat.

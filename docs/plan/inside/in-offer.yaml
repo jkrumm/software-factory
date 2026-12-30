@@ -1,0 +1,31 @@
+title: "Closing a chat keeps its open question until he answers or drops it"
+repo: software-factory
+after: ['in-yours', 'in-packet']
+paths:
+  - apps/server/src/adapters/postgres/thread-store.ts
+  - apps/server/src/read/chats.ts
+  - apps/server/src/read/yours.ts
+  - apps/server/src/app/threads.ts
+  - apps/server/src/read/thread-state.ts
+  - apps/server/migrations
+facts:
+  why: |-
+    His own End closes a chat whatever is open. Its question then stands in no list: stateOfChat says ended first, and Yours holds no question of a chat at all, open or closed. Today no real chat is in that state, only four ended probes, so nothing is lost if it is fixed now.
+  what: |-
+    apps/server: one migration, adapters/postgres/thread-store.ts, read/chats.ts, read/yours.ts, read/thread-state.ts, app/threads.ts, api/threads.ts, api/policy.ts, api/console.ts (WRITES); packages/contract: threads.ts, read-models.ts (YoursModel), verb-docs-owner.ts; generated operations.ts and verb-callers.ts. Tests: threads-ending, thread-rights, policy, read-models/chats and yours. docs/design/chat-ending.md.
+  change: |-
+    1. Migration, next free number: factory.thread_messages gets dropped_at timestamptz NULL.
+    2. One SQL fragment openQuestionOf(m) in read/chats.ts: kind question, dropped_at null, and not closed by openQuestion's rule of today: no message with answers_n = m.n by any author (a probe's tap counts), none of his after it with answers_n null. Use it in the three places that write the rule out: endingFacts, openQuestion and the lateral q. The rule for answers_n stays.
+    3. POST /v1/threads/:thread/questions/:n/drop and .../keep (the Undo), verbs factory thread drop-question <thread> --n <n> and keep-question. Policy byConsole(PERSON), both in WRITES, retry-safe in apps/cli/src/ask-again.ts. Drop twice answers the same. packetLines (read/thread-state.ts) says "a question he dropped: do not ask it again" at such a message, else in-charter's "ask it again once" brings it back. A number that is no question of the chat is 404. Neither writes a message, starts an agent or opens the chat. ThreadMessageView gets droppedAt.
+    4. read/chats.ts: a question goes before endedAt in stateOfChat, so the ended chat is asks with the question as its line; chatsOf keeps an ended chat that has one, also without ended. endedAt stays set. Work asks and plans do not bring an ended chat back.
+    5. YoursModel.chats, default []: {thread, title, n, question, options, askedAt, ended}, oldest first, one a question, from the chats GET /v1/threads gives, the ended ones with it (one that is off takes no answer), but the probes (PROBE_IDS on made_id) and joined ones. head and matters do not change: read needs counts.yours has outside readers. Add thread to KEPT_READS.yours (packages/contract/src/change-moves.ts, row in-kinds), so a kept answer is dropped when a question comes or goes.
+    6. Answering is POST /v1/threads/:thread/messages with answers, which opens the chat again: unchanged. End's answer names what it kept: kept: [n].
+  acceptance: |-
+    - New tests: End with an open question leaves the chat in the list as asks and in GET /v1/yours chats (today in neither); answered, written after, or dropped it leaves both; keep brings it back; an ended probe chat and one that is off are in neither. A probe's tap still closes its question. The next take after a drop says so.
+    - thread-rights.test.ts and policy.test.ts: the chat's agent and a lead are refused drop and keep.
+    - owner-list.test.ts unchanged: counts.yours is the same number.
+    - `make check-fast`
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    The buttons (in-offer-page). An offer in prose: in-charter has it asked as a question, and only questions are kept. Closing by the agent or the pass, which an open question already stops.
