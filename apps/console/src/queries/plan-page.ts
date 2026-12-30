@@ -34,5 +34,8 @@ export function usePlanAt(
     found = foundIn(read.data, ids[index] as string) ?? undefined
     if (found) break
   }
+  // a plan the roadmap lists is answered from it at once: the read of one plan alone takes seconds
+  const first = ids[0]
+  if (!found && first && roadmap.data && !reads[0]?.data) found = foundIn(roadmap.data, first) ?? undefined
   return { roadmap: roadmap.data, ids, reads, found, settled: found !== undefined || reads.every((r) => r.data) }
 }
