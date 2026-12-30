@@ -560,6 +560,14 @@ describe('a probe', () => {
     ])
   })
 
+  test('with no product it begins a talk, and two stand side by side', async () => {
+    const one = await probed({ product: undefined })
+    const two = await probed({ id: 'run-2', product: undefined })
+    expect(two.thread).not.toBe(one.thread)
+    expect(await read(one.thread)).toMatchObject({ product: null, products: [], newProduct: null })
+    expect(await list()).toEqual([])
+  })
+
   test('it stands on no list, and no other chat hears of it', async () => {
     await probed()
     expect(await list()).toEqual([])

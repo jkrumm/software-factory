@@ -115,7 +115,7 @@ const wakes = () =>
   threadWakes({
     clock,
     uow: composeUow(db.sql),
-    chats: chats().list,
+    chats: chats().every,
     news: async (refs) => looks.filter((one) => refs.includes(one.ref)),
     questions: async () => [],
   })
@@ -206,6 +206,14 @@ describe('a chat that ends by itself', () => {
     await answer(several.thread.thread, several.messages[0]?.n ?? 0)
     expect(await woken(3 * DAY)).toEqual([several.thread.thread])
     for (const talk of talks) expect(await asks(talk.thread)).toEqual([])
+  })
+
+  test('a probe talk a broken run left open is asked as any chat', async () => {
+    const probe = value(
+      await chats().create({ id: 'probe:left', text: 'w', product: null, products: [], author: 'probe' }),
+    )
+    await answer(probe.thread.thread, probe.messages[0]?.n ?? 0)
+    expect(await woken(3 * DAY)).toEqual([probe.thread.thread])
   })
 
   test('without a plan it is asked after two quiet days, once', async () => {

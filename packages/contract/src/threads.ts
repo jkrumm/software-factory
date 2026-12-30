@@ -1030,8 +1030,8 @@ export const ThreadProbeBody = z
   .strictObject({
     /** made by the sender: the same id again is the same message */
     id: Name,
-    /** the slug of the product whose chat is tried */
-    product: Name,
+    /** the slug of the product whose chat is tried; left out: a talk, a chat about no product */
+    product: Name.optional(),
     case: z.number().int().min(1).max(THREAD_PROBES.length),
     /** which message of the case, from 0 */
     step: z.number().int().min(0).max(9).default(0),

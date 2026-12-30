@@ -2448,7 +2448,7 @@ export type Threads = ReturnType<typeof threads>
 /** Stores one message of a probe, in a chat of its own or the probe chat named; the same id again is the same message. */
 export async function askProbe(
   chats: Threads,
-  input: { id: string; product: string; case: number; step: number; thread?: number | undefined },
+  input: { id: string; product?: string | undefined; case: number; step: number; thread?: number | undefined },
 ): Promise<Result<{ thread: number; n: number }, ThreadError | PortError>> {
   const text = probeText(input.case, input.step)
   if (text === null) return err({ kind: 'text', detail: `case ${input.case} has no message ${input.step}` })
@@ -2457,7 +2457,7 @@ export async function askProbe(
     const sent = await chats.send(input.thread, message)
     return sent.ok ? ok({ thread: sent.value.thread, n: sent.value.n }) : sent
   }
-  const made = await chats.create({ ...message, product: input.product, products: [] })
+  const made = await chats.create({ ...message, product: input.product ?? null, products: [] })
   if (!made.ok) return made
   const first = made.value.messages.find((one) => one.id === message.id)
   return first ? ok({ thread: first.thread, n: first.n }) : err({ kind: 'taken', id: message.id })

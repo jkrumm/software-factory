@@ -5429,7 +5429,7 @@ export const OPERATIONS: readonly Operation[] = [
     queryFlags: [],
     bodyFields: [
       { name: 'id', flag: 'id', kind: 'string', repeatable: false, required: true, untyped: false },
-      { name: 'product', flag: 'product', kind: 'string', repeatable: false, required: true, untyped: false },
+      { name: 'product', flag: 'product', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'case', flag: 'case', kind: 'integer', repeatable: false, required: true, untyped: false },
       { name: 'step', flag: 'step', kind: 'integer', repeatable: false, required: false, untyped: false },
       { name: 'thread', flag: 'thread', kind: 'integer', repeatable: false, required: false, untyped: false },
