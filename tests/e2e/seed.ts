@@ -1,4 +1,4 @@
-import { admitted, fileIssue, tick } from '../scenarios/flow.ts'
+import { admitted, fileIssue, syncProjects, tick } from '../scenarios/flow.ts'
 import { bearer } from '../scenarios/harness.ts'
 import type { Lab } from '../scenarios/planning/lab.ts'
 
@@ -76,8 +76,7 @@ export const form = (question: string, recommendation: string, others: string[])
  */
 export async function seed(lab: Lab): Promise<void> {
   const url = lab.server.url
-  const synced = await lab.cli(['project', 'sync'])
-  if (synced.code !== 0) throw new Error(`project sync exited ${synced.code}: ${synced.err}`)
+  await syncProjects(lab)
   // a lead's Spec is its plan and reaches no one (Issue 2732): the two that are to wait in Needs you are owner gates
   const lead = async (repo: string, title: string): Promise<string> => {
     const issue = await fileIssue(lab, {

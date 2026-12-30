@@ -2,13 +2,14 @@ import { join } from 'node:path'
 import { AdmitAnswer, LoopRunReply, type TickAnswer } from '@software-factory/contract'
 import { readState, statePathOf, withState } from './fakes/hc-state.ts'
 import { type Caller, factory, mustRoute, route, type ServerProcess, type World } from './harness.ts'
+import { renewSamples } from './host.ts'
 import { patient } from './patience.ts'
 
 /**
- * How a scenario moves an Issue: only through the routes and the loops a client has. It files with `issue new`, a signal or
- * an alert, settles and admits with `plan settle` and `capacity admit`, starts a lead with `loop run leads` against the
- * fake `hc`, speaks as the lead with the agent token and the hook, and as the owner with the owner's verbs. Nothing records an
- * event by a back door; a scenario reads the database to assert, never to arrange.
+ * How a scenario moves an Issue: only through the routes and the loops a client has. It files by posting to `/issues`, or
+ * with a signal or an alert, settles and admits by posting to `/planning/settle` and `/capacity/admit`, starts a lead with
+ * one pass of the leads loop against the fake `hc`, speaks as the lead with the agent token and the hook, and as the owner
+ * with the owner's routes. Nothing records an event by a back door; a scenario reads the database to assert, never to arrange.
  */
 export interface Flow {
   world: World
@@ -56,7 +57,7 @@ export async function must(flow: Flow, args: string[], as: Caller = 'owner'): Pr
  * The owner's `POST` for a step that only arranges a scenario, without a CLI process: each one costs about 0.3 CPU-seconds
  * to start, and on a CI runner a story of them ran into its test's time limit. A `version_conflict` is retried as in `must`.
  */
-async function arrange(flow: Flow, path: string, body: object): Promise<unknown> {
+export async function arrange(flow: Flow, path: string, body: object): Promise<unknown> {
   let result = await route(flow.server, 'POST', path, 'owner', body)
   for (let retry = 0; retry < 5 && result.code !== 0 && result.err.includes('version_conflict'); retry++) {
     await Bun.sleep(100)
@@ -114,6 +115,15 @@ export async function settle(flow: Flow, issue: string, after: string[] = []): P
 }
 
 /**
+ * The route of `project sync`. The account samples are renewed first, as every call of the lab's CLI does: a seed's next
+ * admission needs one later than the last lead it took.
+ */
+export async function syncProjects(flow: Flow): Promise<void> {
+  await renewSamples(flow.world.bin)
+  await arrange(flow, '/projects/sync', {})
+}
+
+/**
  * A roomy slot count and lead count, also over what the server's own host loop seeded (it seeds the lead count at the leads
  * running). `slots` pins the slot count instead: a scenario about the slot line says how many the aim allows.
  */
@@ -142,8 +152,8 @@ export async function calmHost(world: World, slots?: number): Promise<void> {
 /** The picker is polled once a minute and an account takes one new lead per sample: every pass follows a poll. */
 export async function admit(flow: Flow): Promise<AdmitAnswer> {
   await calmHost(flow.world, flow.slotAim)
-  await must(flow, ['capacity', 'refresh'])
-  return AdmitAnswer.parse((await must(flow, ['capacity', 'admit'])).json)
+  await arrange(flow, '/capacity/refresh', {})
+  return AdmitAnswer.parse(await arrange(flow, '/capacity/admit', {}))
 }
 
 /** How long a scenario waits for an Issue's turn: an event with a deadline, never a count of passes (a loaded host is slow, not wrong). */
@@ -162,9 +172,9 @@ export async function admitted(flow: Flow, issue: string, after: string[] = []):
   throw new Error(`${issue} was not admitted in ${ADMISSION_WAIT_MS / 1000} s`)
 }
 
-/** One pass of a loop now (`loop run <name>`); a failed pass throws. */
+/** One pass of a loop now (the route of `loop run <name>`); a failed pass throws. */
 export async function runLoop(flow: Flow, name: string): Promise<LoopRunReply> {
-  const reply = LoopRunReply.parse((await must(flow, ['loop', 'run', name])).json)
+  const reply = LoopRunReply.parse(await arrange(flow, `/v1/loops/${name}/run`, {}))
   if (reply.error) throw new Error(`loop ${name} failed: ${reply.error}`)
   return reply
 }

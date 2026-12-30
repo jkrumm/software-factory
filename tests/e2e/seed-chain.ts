@@ -1,4 +1,4 @@
-import { fileIssue, must } from '../scenarios/flow.ts'
+import { arrange, fileIssue, settle, syncProjects } from '../scenarios/flow.ts'
 import type { Lab } from '../scenarios/planning/lab.ts'
 
 /** the repo whose plan holds the two rows not yet filed; the Issues of the chain live in `orion` and `pearl` (seed-history) */
@@ -64,9 +64,9 @@ export async function seedChain(lab: Lab): Promise<SeededChain> {
   const done = await fileIssue(lab, { repo: 'orion', title: 'Move the export job to the new queue' })
   const middle = await fileIssue(lab, { repo: 'orion', title: 'Add a retry to the export job' })
   const last = await fileIssue(lab, { repo: 'pearl', title: 'Show the retry count on the dashboard' })
-  await must(lab, ['plan', 'settle', '--body', JSON.stringify({ issue: middle, after: [gate, done] })])
-  await must(lab, ['plan', 'settle', '--body', JSON.stringify({ issue: last, after: [middle] })])
-  await must(lab, ['issue', 'cancel', done, '--reason', 'replaced by the gate'])
-  await must(lab, ['project', 'sync'])
+  await settle(lab, middle, [gate, done])
+  await settle(lab, last, [middle])
+  await arrange(lab, `/issues/${done}/cancel`, { reason: 'replaced by the gate' })
+  await syncProjects(lab)
   return { gate, done, middle, last }
 }
