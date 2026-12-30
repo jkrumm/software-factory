@@ -73,12 +73,4 @@ export function shippedPoints(flow: Pick<FlowModel, 'trend' | 'at'>, window: Cha
 
 // -- the activity chart -------------------------------------------------------------------------------------------------------
 
-// -- the runway's figures -----------------------------------------------------------------------------------------------------
-
-/** The mean of the days before the last one, the last being today so far; 0 with no full day. */
-export function meanOfFullDays(days: readonly { count: number }[]): number {
-  const full = days.slice(0, -1)
-  return full.length === 0 ? 0 : full.reduce((sum, day) => sum + day.count, 0) / full.length
-}
-
 // -- plan more ----------------------------------------------------------------------------------------------------------------

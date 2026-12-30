@@ -3,33 +3,20 @@ import { expect, test } from './fixtures.ts'
 import { shellReady } from './shell-support.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
-import { PROJECT, RED_PROJECT } from './seed-projects.ts'
+import { PROJECT } from './seed-projects.ts'
 import { CHAIN_REPOS } from './seed-chain.ts'
 
 /**
- * The project screens against the seeded server: the list, and `argo`'s tabs (plan, marks, setup) with its setup and health, each figure read
+ * The project screens against the seeded server: `argo`'s tabs (plan, marks, setup) with its setup and health, each figure read
  * back from the API the page itself reads. A product's own page is `products.e2e.ts`.
  */
 interface Index {
-  at: string
-  groups: string[]
   projects: {
     name: string
     work: boolean
-    group: string
-    counts: { done7d: number; work: Work }
-    shipped: { lastAt: string | null }
-    production: {
-      incidents: number
-      incidentAt: string | null
-      regressionAt: string | null
-      regressionFix: string | null
-    }
-    plan: { done: number; total: number }
-    hygiene: { findings: number; lastPassAt: string | null }
+    hygiene: { findings: number }
   }[]
 }
-type Work = Record<'running' | 'checking' | 'notStarted' | 'inWork', number>
 interface Flow {
   states: Record<string, { issues: { id: string; repo: string }[] }>
 }
@@ -59,79 +46,6 @@ const settle = async (page: Page) => {
 
 const sections = (page: Page) => page.getByRole('navigation', { name: 'Project sections' })
 
-type IndexRow = Index['projects'][number]
-const lines = (page: Page) =>
-  page.getByRole('list', { name: 'Projects with something to look at' }).getByTestId('project-line')
-const order = (page: Page) => lines(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-project')))
-const RANK: Record<string, number> = { clean: 0, open: 1, standing: 2, regressed: 3, incident: 4 }
-const left = (row: IndexRow) => row.counts.work.notStarted + row.counts.work.inWork
-
-test('the Figures page lists the projects that need a look, the worst first, and folds the rest', async ({
-  page,
-  apiUrl,
-}) => {
-  const index = await api<Index>(apiUrl, '/v1/projects')
-  await page.goto('/factory')
-  await expect(lines(page).first()).toBeVisible()
-  // exceptions first: the severities never rise down the list, and the open incident leads
-  const severities = await lines(page).evaluateAll((els) => els.map((el) => el.getAttribute('data-severity') ?? ''))
-  const ranks = severities.map((s) => RANK[s] ?? -1)
-  expect(ranks).toEqual([...ranks].sort((x, y) => y - x))
-  expect(ranks.every((r) => r > 0)).toBe(true)
-  const red = index.projects.find((p) => p.name === RED_PROJECT)
-  expect(red && red.production.incidents > 0).toBe(true)
-  await expect(lines(page).first()).toHaveAttribute('data-severity', 'incident')
-  // every project is a line or in the fold
-  const names = await order(page)
-  const fold = page.getByRole('button', { name: /nothing to look at/ })
-  const clean = index.projects.length - names.length
-  if (clean > 0) {
-    await expect(fold).toContainText(`${clean} `)
-    await fold.click()
-  }
-  await expect(page.getByRole('region', { name: 'Projects' }).getByRole('link')).toHaveCount(index.projects.length)
-})
-
-test("a line shows the API's Issues left and opens its project's setup", async ({ page, apiUrl }) => {
-  const index = await api<Index>(apiUrl, '/v1/projects')
-  const argo = index.projects.find((p) => p.name === PROJECT)
-  if (!argo) throw new Error('argo is not a project')
-  await page.goto('/factory')
-  await expect(lines(page).first()).toBeVisible()
-  const line = lines(page).and(page.locator(`[data-project="${PROJECT}"]`))
-  if (left(argo) > 0) await expect(line).toContainText(String(left(argo)))
-  await line.getByRole('link', { name: PROJECT, exact: true }).click()
-  await expect(page).toHaveURL(SETUP)
-})
-
-test('a regression whose Issue is closed is no production status', async ({ page, apiUrl }) => {
-  const index = await api<Index>(apiUrl, '/v1/projects')
-  await page.goto('/factory')
-  await expect(lines(page).first()).toBeVisible()
-  const regressed = index.projects.filter((p) => p.production.incidents === 0 && p.production.regressionAt !== null)
-  await expect(page.locator('[data-severity="regressed"]')).toHaveCount(regressed.length)
-})
-
-test('/projects redirects to the Projects section of Factory and the rail has no Projects place', async ({ page }) => {
-  await page.goto('/projects')
-  await expect(page).toHaveURL(/\/factory#projects$/)
-  await expect(page.getByRole('heading', { level: 2, name: 'Projects' })).toBeVisible()
-  await expect(page.locator('section#projects')).toBeVisible()
-  await expect(page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Projects' })).toHaveCount(0)
-})
-
-test('the page reads the projects in one request', async ({ page }) => {
-  const reads: string[] = []
-  page.on('request', (request) => {
-    const path = new URL(request.url()).pathname
-    if (path.startsWith('/v1/projects')) reads.push(path)
-  })
-  await page.goto('/factory')
-  await expect(lines(page).first()).toBeVisible()
-  await networkQuiet(page)
-  expect(reads).toEqual(['/v1/projects'])
-})
-
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
@@ -148,15 +62,6 @@ test.describe('on a phone', () => {
     await expect(table).toContainText('17')
     const box = await table.boundingBox()
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390)
-  })
-  test('a line stacks and opens its setup', async ({ page }) => {
-    await page.goto('/factory')
-    await expect(lines(page).first()).toBeVisible()
-    await lines(page)
-      .and(page.locator(`[data-project="${PROJECT}"]`))
-      .getByRole('link', { name: PROJECT, exact: true })
-      .click()
-    await expect(page).toHaveURL(SETUP)
   })
 })
 
@@ -312,7 +217,7 @@ test('the project switcher moves to another project on the tab that is open, and
 test('a project the factory never read says so', async ({ page }) => {
   await page.goto('/projects/nowhere')
   await expect(page.getByText('No project of that name')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'All projects' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'All products' })).toBeVisible()
 })
 
 test('the palette opens the project page too', async ({ page }) => {

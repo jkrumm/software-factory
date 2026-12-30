@@ -6,7 +6,7 @@ against its targets? His account controls are on the Subscriptions page (`docs/d
 **Answer at rest.** The subscriptions' answer (the Subscriptions page's heading) at the top, with the likely limit in one line under Machines.
 Whether the factory gets better against its targets is on "How fast" (`fast.md`).
 
-**Surface.** One column of four sections, each with its own phase:
+**Surface.** One column of three sections, each with its own phase:
 1. Subscriptions: that heading, a link to the Subscriptions page.
 2. Machines: one sentence with each machine's share of the test work and the likely limit in a line, then three parts
    over the window (24 h, 7 d, 14 d, in the section's head): who does the work (a row a machine; the MacBook says in use,
@@ -15,9 +15,7 @@ Whether the factory gets better against its targets is on "How fast" (`fast.md`)
    (mini, VPS, MacBook; `lib/machine-names.ts`), an unknown one by its own name. At the foot of the page, after Team, closed
    folds (`MachineDetails`) hold the host over time (with the mini's CPU and memory together), the queue over time, the
    queue's reasons, the cost and the capacity loop.
-3. Projects: the projects that need a look (`docs/design/projects.md`), the worst first, each line with its Issues left, hygiene
-   and production; the clean ones are one folded line.
-4. Team: each standing member and the line its last shift ended on.
+3. Team: each standing member and the line its last shift ended on.
 
 No figure of pace appears anywhere on the page.
 
@@ -26,7 +24,7 @@ machine, which add up.
 
 **States.** Each section takes its own query's phase; a slow read holds up no other part. A detail with no rows says why.
 
-**Old addresses.** `/capacity`, `/throughput` and `/projects` (to `#projects`) redirect here with their filters
+**Old addresses.** `/capacity`, `/throughput` redirect here with their filters
 (`tests/e2e/shell.e2e.ts`).
 
 ## What the line says

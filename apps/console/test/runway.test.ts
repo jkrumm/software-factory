@@ -1,23 +1,6 @@
 import { expect, test } from 'bun:test'
-import { type RunwayProject, runwayRangeWords } from '@software-factory/contract'
-import { dryWords, lowEndWords, planNext, runwayRows, runwayWords, shippedIn, trackDays } from '../src/lib/runway.ts'
-
-const NOW = Date.parse('2026-12-09T12:00:00Z')
-
-const project = (name: string, over: Partial<RunwayProject> = {}): RunwayProject => ({
-  project: name,
-  minutes: 60,
-  running: 0,
-  ready: 1,
-  blocked: 0,
-  days: { low: 0.1, high: 0.2 },
-  hours: 5,
-  paces: [],
-  shipped: [],
-  why: null,
-  ...over,
-})
-const shipped = (...counts: number[]) => counts.map((count, at) => ({ day: `2026-12-0${at + 1}`, count }))
+import { runwayRangeWords } from '@software-factory/contract'
+import { hoursWords } from '../src/lib/runway.ts'
 
 test('a range is in hours under a day, in days from there, whole from ten', () => {
   expect(runwayRangeWords({ low: 0.08, high: 0.125 })).toBe('2–3 h')
@@ -32,51 +15,9 @@ test('a range is in hours under a day, in days from there, whole from ten', () =
   expect(runwayRangeWords({ low: 0, high: 0.05 })).toBe('up to 1 h')
 })
 
-test('nothing queued is dry, most shipped first; queued work stands shortest first, no pace last', () => {
-  const { dry, queued } = runwayRows({
-    projects: [
-      project('long', { days: { low: 2, high: 3 } }),
-      project('quiet', { ready: 0, shipped: shipped(1) }),
-      project('stuck', { days: null }),
-      project('busy', { ready: 0, shipped: shipped(4, 5) }),
-      project('short'),
-    ],
-  })
-  expect(dry.map((p) => p.project)).toEqual(['busy', 'quiet'])
-  expect(queued.map((p) => p.project)).toEqual(['short', 'long', 'stuck'])
-})
-
-test('under a day, and nothing queued, is the one to plan; no pace says nothing', () => {
-  expect(planNext(project('a'))).toBe(true)
-  expect(planNext(project('a', { ready: 0, days: { low: 0, high: 0 } }))).toBe(true)
-  expect(planNext(project('a', { days: { low: 1, high: 4 } }))).toBe(false)
-  expect(planNext(project('a', { days: null }))).toBe(false)
-  expect(runwayWords(project('a', { ready: 0 }))).toBe('No work left')
-  expect(runwayWords(project('a', { days: null }))).toBe('No pace')
-})
-
-test('shipped is summed over the last days; a bar’s track is never under a day', () => {
-  expect(shippedIn({ shipped: shipped(9, 1, 2, 3) }, 3)).toBe(6)
-  expect(trackDays([project('a')])).toBe(1)
-  expect(trackDays([project('a', { days: { low: 2, high: 5 } })])).toBe(5)
-})
-
-test('when it runs dry is said over both paces, in UTC days', () => {
-  const pace = (dryAt: string | null) => ({ windowDays: 7, minutesPerDay: 1, days: 1, dryAt, weekday: null })
-  expect(dryWords({ paces: [pace('2026-12-09T15:00:00Z'), pace('2026-12-09T14:00:00Z')] }, NOW)).toBe('runs out today')
-  expect(dryWords({ paces: [pace('2026-12-10T01:00:00Z'), pace('2026-12-12T01:00:00Z')] }, NOW)).toBe(
-    'runs out tomorrow to Sat',
-  )
-  expect(dryWords({ paces: [pace('2026-12-30T01:00:00Z')] }, NOW)).toBe('runs out 30 Dec')
-  expect(dryWords({ paces: [pace(null)] }, NOW)).toBeNull()
-})
-
-test('the low end in words: under an hour, hours, then days; no work and no pace say so', () => {
-  expect(lowEndWords(project('a', { days: { low: 0.02, high: 0.5 } }))).toBe('under 1 h')
-  expect(lowEndWords(project('a', { days: { low: 0.125, high: 2 } }))).toBe('3 h')
-  expect(lowEndWords(project('a', { days: { low: 4, high: 9 } }))).toBe('4 d')
-  // just under a day never rounds up to a whole day
-  expect(lowEndWords(project('a', { days: { low: 0.99, high: 2 } }))).toBe('23 h')
-  expect(lowEndWords(project('a', { days: null }))).toBe('No pace')
-  expect(lowEndWords(project('a', { ready: 0 }))).toBe('No work left')
+test('hours in words: under an hour, hours, then days; just under a day never reads as a whole one', () => {
+  expect(hoursWords(0.5)).toBe('under 1 h')
+  expect(hoursWords(3)).toBe('3 h')
+  expect(hoursWords(23.8)).toBe('23 h')
+  expect(hoursWords(96)).toBe('4 d')
 })

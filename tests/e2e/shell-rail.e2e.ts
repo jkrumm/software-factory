@@ -127,7 +127,7 @@ test("a chat's path says its product, and each part leads up", async ({ page }) 
   await expect(parts).toHaveText(['Chats', 'Products', 'argo'])
   await expect(page).toHaveTitle(/Products \/ argo \/ Rail path · /)
   await parts.nth(1).click()
-  await expect(page).toHaveURL(/\/factory#projects$/)
+  await expect(page).toHaveURL(/\/products$/)
 })
 
 test('the Documents row says how many are new', async ({ page }) => {

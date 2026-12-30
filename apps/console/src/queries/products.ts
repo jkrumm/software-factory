@@ -23,6 +23,8 @@ const productHeadsQuery = liveQuery(
   fed(60_000),
 )
 
+export const prefetchProductHeads = (): void => warm(productHeadsQuery)
+
 export const prefetchProduct = (key: string): void => warm(productQuery(key))
 
 export function useProduct(key: string, enabled = true) {

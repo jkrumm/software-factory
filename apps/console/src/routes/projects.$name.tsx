@@ -44,7 +44,7 @@ function ProjectLayout() {
         <Missing
           says="No project of that name"
           why={`The factory has not read a project called ${name}.`}
-          action={{ label: 'All projects', onClick: () => void navigate({ to: '/factory', hash: 'projects' }) }}
+          action={{ label: 'All products', onClick: () => void navigate({ to: '/products' }) }}
         />
       </Page>
     )

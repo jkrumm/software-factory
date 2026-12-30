@@ -14,8 +14,8 @@ all recorded hours was waiting, the time before and the slowest tenth. The figur
    each with its median and the number of changes.
 3. Folded, each drawn and read only while open (`?open=`): **Targets** (the KPI band, 7, 30 or 90 days), **Factory changed**
    (the last year's changes to the machine, with verdict and limit filters and Undo), **Wasted work** (lost time with its repair, done twice, friction,
-   what each agent filed), **How long the work lasts** (the runway) and **Plans** (paused, building, done, later). The last
-   two stand here until the product pages hold them; their rows are described in `pulse.md`.
+   what each agent filed) and **Plans** (paused, building, done, later). Plans
+   stand here until the product pages hold them; their rows are described in `pulse.md`.
 
 **Window.** 24 hours or 7 days, for the head, the dots and what takes longest; a fold has its own.
 

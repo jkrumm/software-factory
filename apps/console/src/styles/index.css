@@ -272,6 +272,20 @@
   }
 }
 
+/* The table of products (components/products/table.tsx): the columns a container of 800 px has no room for. A plan is
+   its name from 900 px, with its marks and its end from 1200 px. */
+/* Only hides: unlayered, a `display` that showed a column would beat the utility that lays it out. */
+@container (width < 56rem) {
+  .products-plan {
+    display: none;
+  }
+}
+@container (width < 75rem) {
+  .products-end {
+    display: none;
+  }
+}
+
 /* The fills of the agent page's bars (components/agent/steps-bar.tsx): hatched is waiting, a hue is a kind of work. */
 @utility hatch-run {
   background-image: repeating-linear-gradient(135deg, var(--basalt-brand) 0 3px, transparent 3px 6px);

@@ -4,7 +4,6 @@ import type { ReactNode } from 'react'
 import { AgentsSection } from '@/components/fast/agents'
 import { changesSummary, FactoryChanges, useFactoryChanges } from '@/components/fast/changes'
 import { Lost } from '@/components/fast/lost'
-import { Runway } from '@/components/fast/runway'
 import { FrictionPanel, Targets, useTargetsSummary } from '@/components/fast/targets'
 import { TwiceSection } from '@/components/fast/twice'
 import { Fold } from '@/components/kit'
@@ -79,9 +78,6 @@ export function Folds({ model }: { model: WayModel | null }) {
         <div className="pt-8">
           <AgentsSection />
         </div>
-      </AddressFold>
-      <AddressFold fold="runway" title="How long the work lasts">
-        <Runway />
       </AddressFold>
       <AddressFold fold="plans" title="Plans">
         <div className="flex min-w-0 flex-col gap-3">

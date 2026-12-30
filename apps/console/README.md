@@ -3,7 +3,7 @@
 The owner's place for decisions, on a phone and a desktop: a Vite + React SPA (Base UI through shadcn, Tailwind 4, Basalt
 tokens, TanStack Router, Query and Hotkeys), installable as a PWA. It holds no logic the API could hold. This is the shell:
 basalt-ui's `AppShell`, the command palette, and the screens (the Overview, Yours, the views of Work, Results, Limits and Documents,
-and the Issue page; a project opens its product's page (`/products/<name>`, `docs/design/product.md`) from the Figures page's Projects section). `DESIGN.md` "The frame" holds its design.
+and the Issue page; a project opens its product's page (`/products/<name>`, `docs/design/product.md`) from the table of products, `/products`). `DESIGN.md` "The frame" holds its design.
 
 **Frame** (`components/shell.tsx`; the places in `lib/screens.ts` and `lib/nav.ts`): from 840 px a rail with New chat and
 Find, then Overview `/`, Yours `/yours` (count and minutes), Work `/work`, Results `/results`, Limits `/limits` and
@@ -45,9 +45,9 @@ page. Escape, the close button and the browser's back close it; opening pushes o
 replaces it, so closing is one step. Escape yields to an open popover or the palette, and in a field it only leaves the
 field. The address logic is pure (`lib/peek.ts`); the panel's content is its own chunk. The rules: `DESIGN.md` "The peek".
 
-## Projects
+## Products and projects
 
-The Projects section of the Figures page (`/factory#projects`, `components/factory/projects.tsx`, the logic in `lib/factory-projects.ts`), is fed by one read, `GET /v1/projects`: a line per project that has Issues left, hygiene findings, checks that did not run or something in production, the worst first, the clean ones folded into one line; each line says production in a sentence, the findings with the age of the oldest and the Issues left. A line opens the repo's setup. `/projects/<name>` is what opens from **every project chip** of the Console (Issue cards and rows, Yours, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers), and it leads to the product of that repo, `/products/<name>` (`routes/products.$name.tsx`, `components/product/`, `docs/design/product.md`): one page per product of `config/products.json`, with an Overview and a Setup view (`/products/<key>/setup?repo=`, the settings and health of one repo). A work repo has no product page; its address leads to its Setup. The repo's own screens (`routes/projects.$name*.tsx`, `components/project/`) read top-down: the name, a switcher between projects (a popover that keeps the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs (Plan, Marks, Setup; a work repo has Setup). `/plan` reads `GET /v1/projects/:name/plan` (progress and every row with state and why); `/health`, `/hygiene` and `/setup` of a repo of a product lead to its Setup view, which reads the page, `GET /v1/projects/:name/hygiene` and `GET /v1/projects/:name/setup` (`components/product/setup-*.tsx`). `/work` and `/shipped` redirect to Work filtered to the project. A project the factory has not read is a 404 and the page says so. The words and sums are pure logic in `src/lib/project.ts`.
+`/products` is the table of all products (`routes/products.index.tsx`, `components/products/`, the logic in `lib/products-table.ts`, plan `docs/design/products.md`): its figures are the heads of `GET /v1/products`, so each equals the product's page. `/projects/<name>` is what opens from **every project chip** of the Console (Issue cards and rows, Yours, Work's nodes and groups, the palette, Capacity's tables, the Issue page and artifact headers), and it leads to the product of that repo, `/products/<name>` (`routes/products.$name.tsx`, `components/product/`, `docs/design/product.md`): one page per product of `config/products.json`, with an Overview and a Setup view (`/products/<key>/setup?repo=`, the settings and health of one repo). A work repo has no product page; its address leads to its Setup. The repo's own screens (`routes/projects.$name*.tsx`, `components/project/`) read top-down: the name, a switcher between projects (a popover that keeps the tab that is open; there is no project list in the rail), the links to the Pulse, and to Work and Reading filtered to the project, and the tabs (Plan, Marks, Setup; a work repo has Setup). `/plan` reads `GET /v1/projects/:name/plan` (progress and every row with state and why); `/health`, `/hygiene` and `/setup` of a repo of a product lead to its Setup view, which reads the page, `GET /v1/projects/:name/hygiene` and `GET /v1/projects/:name/setup` (`components/product/setup-*.tsx`). `/work` and `/shipped` redirect to Work filtered to the project. A project the factory has not read is a 404 and the page says so. The words and sums are pure logic in `src/lib/project.ts`.
 
 ## Overview
 
@@ -57,9 +57,9 @@ The change stream carries the counts of the last day (`?now=1`, `src/lib/now-pus
 An old `?show=`, `?state=`, `?project=` or `?origin=` link on `/` redirects to Work (`routes/index.tsx`, `LEGACY_FILTERS` in `src/lib/work.ts`).
 `/work/flow` is Flow (`docs/design/flow.md`): the figures in `src/lib/flow-picture.ts`, the drawing in `src/components/flow/`, the moving marks in `src/lib/flow-moves.ts`, from `GET /v1/flow-map` (at most every second after changes), `/v1/at-work`, `/v1/now` and `/v1/shipped`.
 
-## Runway and plan lists
+## Plan lists
 
-Two folds of How fast (`/results/fast`, `components/fast/`; screen plan `docs/design/fast.md`, the lists' rules in `docs/design/pulse.md`): "How long the work lasts" (`components/fast/runway.tsx`) and "Plans" (`paused.tsx`, `building.tsx`, `done.tsx`, `later.tsx` in `src/components/pulse/`; a row opens the plan in the table's detail panel, `plan-detail.tsx`). The words and sums are `src/lib/pulse-page.ts`, `src/lib/runway.ts` and `src/lib/plan-roadmap.ts`; the reads are `GET /v1/pulse` and `/v1/plan-roadmap`.
+The "Plans" fold of How fast (`/results/fast`, `components/fast/`; screen plan `docs/design/fast.md`, the lists' rules in `docs/design/pulse.md`): `paused.tsx`, `building.tsx`, `done.tsx`, `later.tsx` in `src/components/pulse/`; a row opens the plan in the table's detail panel, `plan-detail.tsx`. The words and sums are `src/lib/pulse-page.ts` and `src/lib/plan-roadmap.ts`; the reads are `GET /v1/pulse` and `/v1/plan-roadmap`.
 
 ## Yours
 

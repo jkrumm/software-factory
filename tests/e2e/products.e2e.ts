@@ -226,7 +226,7 @@ test('the old address of a repo leads to its product; a work repo shows its Setu
 test('a name nobody knows says so', async ({ page }) => {
   await page.goto('/products/nowhere')
   await expect(page.getByText('No product of that name')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'All projects' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'All products' })).toBeVisible()
 })
 
 /**
