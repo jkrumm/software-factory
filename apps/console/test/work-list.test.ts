@@ -119,7 +119,8 @@ describe('the one list of Work', () => {
     const [agent] = work.agents
     if (!agent) throw new Error('the fixture has no agent')
     const matter = { id: 'need_1', about: [agent.issue], act: 'Say yes', product: null, place: '', minutes: null }
-    const rows = workItems({ work, queue, matters: [matter as never], closed: [] }, NOW)
+    const calm = { ...work, agents: [{ ...agent, stuck: false }] }
+    const rows = workItems({ work: calm, queue, matters: [matter as never], closed: [] }, NOW)
     const number = Number(agent.issue.replace('issue_', ''))
     expect(rows.filter((row) => row.number === number).map((row) => row.station)).toEqual(['asks'])
   })
