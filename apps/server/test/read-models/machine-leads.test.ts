@@ -39,6 +39,7 @@ const host = (name: string, takes: HostLeads | null): StepHostReading => ({
   answer: null,
   memoryPressureLine: 5,
   leads: takes,
+  link: takes && { up: true, since: NOW },
 })
 
 const read = () =>
@@ -76,6 +77,7 @@ test('a live attempt on a host is listed there; a gone one and one of a closed I
     accounts: ['iu'],
     seats: null,
     issues: [live],
+    link: { up: true, since: NOW.toISOString() },
   })
   const stored = await sql.begin((tx) => postgresLeadStore(tx).attempt(live as never, 1))
   expect(stored?.host).toBe('vps')

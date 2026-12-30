@@ -1,7 +1,6 @@
 title: "The server keeps one ssh link to each host that takes leads"
-seat: {"role":"lead","moveUp":true}
-needs:
-  - lh-host-leads
+issue: 13323
+outcome: done
 facts:
   why: |-
     The server drives a lead host over ssh and must know whether the link is up and since when; today each probe and step opens its own ssh and nothing holds a forward.

@@ -183,6 +183,9 @@ const PASS_GRACE_MS = 10_000
 /** How often the server looks for a stored reading that is due (`kernel/stored-readings.ts`). */
 const READINGS_TICK_MS = 5_000
 
+/** How long the stop waits for the ssh masters of the lead hosts to end. */
+const HOST_LINKS_STOP_MS = 8_000
+
 /** How long the stop waits for the hook socket to close. */
 const HOOK_SOCKET_STOP_MS = 2_000
 
@@ -428,6 +431,7 @@ async function serve(booted: Booted): Promise<void> {
     : undefined
   const planning = composePlanning({
     writes,
+    linkScope: factoryDataDir(env, { home: leadSettings.home }),
     leadsUow: uow,
     roles,
     gates: { pr: prGatePort(prReview({ workGhConfigDir: loopSettings.ghConfigDirWork })) },
@@ -1222,6 +1226,7 @@ async function serve(booted: Booted): Promise<void> {
         if (cut.length) console.log(`stop: still running after ${grace / 1000}s: ${cut.join(', ')}`)
       },
     },
+    { name: 'host links.close', timeoutMs: HOST_LINKS_STOP_MS, run: () => planning.hostLinks.close() },
     { name: 'hook socket.stop', timeoutMs: HOOK_SOCKET_STOP_MS, run: () => socket.stop() },
     // a lost lock's connection is not asked for anything more: the process ends and the database closes it
     { name: 'lock.release', timeoutMs: DATABASE_STOP_MS, run: () => (lockLost() ? undefined : lock.release()) },
@@ -1268,6 +1273,7 @@ async function serve(booted: Booted): Promise<void> {
   // beside the boot, never in its way: a release whose replacement did not run leaves two bumps open until this pass
   void replaceOpenBumps(writes).then((swept) => reportBumps('sweep', swept))
   await lifecycle.boot('schedules', async () => {
+    planning.hostLinks.start()
     stopReadings = selfPaced('readings', READINGS_TICK_MS, () => readings.renewDue(), {
       firstMs: 0,
       draining: draining.signal,

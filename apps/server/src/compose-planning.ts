@@ -6,6 +6,8 @@ import { deskAccountSource, packageAccountDesk } from './adapters/planning/accou
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { boxReaper } from './adapters/remote/boxes.ts'
+import { controlPathOf, type SshHostLink, sshHostLink } from './adapters/remote/link.ts'
+import type { HostLinks } from './kernel/host-link.ts'
 import { sshProbe } from './adapters/remote/probe.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
 import type { StepHostSample } from './kernel/host-lines.ts'
@@ -107,6 +109,8 @@ export interface PlanningComposition {
   /** what each step host that says so offers now, by name (the newest probe answer; none before the first or for an always-on host) */
   stepHostOffers: () => ReadonlyMap<string, RemoteOffer>
   stepHostReadings: () => Promise<readonly StepHostReading[]>
+  /** the link to each host that takes leads; `start` at the boot's schedules, `close` in the drain */
+  hostLinks: { of: HostLinks; start(): void; close(): Promise<void> }
   /** the host loop's port: what each step host gives now */
   stepHostSamples: () => Promise<readonly StepHostSample[]>
   /** One pass of the planning loop: the planning pass, then admission. The loop runner schedules it. Answers what stands in the way. */
@@ -129,6 +133,8 @@ export function composePlanning(input: {
   release: string
   /** a scenario's fake package registry (`FACTORY_TEST_NPM_REGISTRY`); undefined: npm's */
   npmRegistry?: string | undefined
+  /** this server's data directory: it sets its ssh control paths apart from another server's */
+  linkScope: string
   /** the projects' own doctors (`doctor:` of a `project.yaml`); absent, no project is asked whether this host can run it */
   doctor?: CapacityDeps['doctor']
   /** where a test that disagreed twice is filed; `file` is set once intake is composed (it is composed after planning) */
@@ -219,6 +225,20 @@ export function composePlanning(input: {
         closedOf: closedIssues,
       }),
     })),
+  }
+
+  const links = new Map<string, SshHostLink>()
+  for (const { name, target, leads } of settings.stepHosts) {
+    if (leads === null) continue
+    const say = (line: string) => reportLine('warn', `hosts: ${name}: ${line}`, 'hosts.link', { ref: name })
+    const link = sshHostLink({
+      target,
+      controlPath: controlPathOf(input.linkScope, name, target),
+      clock: writes.clock,
+      log: say,
+    })
+    if (link.ok) links.set(name, link.value)
+    else say(link.error.detail)
   }
 
   const boxes = slots.remote.map((entry) =>
@@ -458,7 +478,8 @@ export function composePlanning(input: {
           const answer = (await entry.probe.look?.()) ?? null
           // the MacBook's pressure is 0 or 100: it has no line of its own
           const memoryPressureLine = entry.kind === 'server' ? await memoryLineOf(entry.name) : 0
-          return { name: entry.name, kind: entry.kind, answer, memoryPressureLine, leads: entry.leads }
+          const link = links.get(entry.name)?.state() ?? null
+          return { name: entry.name, kind: entry.kind, answer, memoryPressureLine, leads: entry.leads, link }
         }),
       ),
     stepHostSamples: () =>
@@ -482,6 +503,15 @@ export function composePlanning(input: {
           }
         }),
       ),
+    hostLinks: {
+      of: (host) => links.get(host) ?? null,
+      start: () => {
+        for (const link of links.values()) link.start()
+      },
+      close: async () => {
+        await Promise.all([...links.values()].map((link) => link.close()))
+      },
+    },
     pass,
   }
 }
