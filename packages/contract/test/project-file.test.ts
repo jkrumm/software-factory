@@ -1,3 +1,4 @@
+// scans: packages/contract/test/fixtures/projects/
 import { describe, expect, test } from 'bun:test'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'

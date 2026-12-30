@@ -1,3 +1,4 @@
+// scans: tests scripts/shard.ts scripts/unit-shard-weights.json apps/*.test.ts* packages/*.test.ts* scripts/*.test.ts* integrations/*.test.ts*
 import { describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import {
