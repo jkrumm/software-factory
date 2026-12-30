@@ -239,7 +239,7 @@ test('the head, what is his and the belt stand on the first screen of a small de
     route.fulfill({
       json: {
         ...queue,
-        // QUEUED_MARKS_MOST of lib/at-work.ts, which the e2e typecheck cannot import
+        // QUEUED_MARKS_MOST of lib/at-work.ts, whose own '@/' imports the e2e typecheck cannot follow
         entries: Array.from({ length: 56 }, (_, i) => ({
           ...queue.entries?.[i % (queue.entries?.length ?? 1)],
           issue: `issue_${9000 + i}`,
@@ -257,6 +257,8 @@ test('the head, what is his and the belt stand on the first screen of a small de
     page.getByTestId('overview-belt'),
   ])
     await expect(at).toBeInViewport({ ratio: 1 })
+  // every queued change still has its square: a lower cap would leave a number and pass the lines below for nothing
+  await expect(page.locator('[data-station="queued"] [data-square]')).toHaveCount(56)
   // and not under the writing box that stays at the foot
   const [belt, foot] = [
     await page.getByTestId('overview-belt').boundingBox(),
