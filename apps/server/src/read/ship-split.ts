@@ -19,6 +19,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { readFolderRows, servedRows } from './plan-rows.ts'
 import { readStoredPlanFiles } from './stored-plan-files.ts'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
+import { everyFiledRow } from '../adapters/postgres/filed-rows.ts'
 
 /**
  * What shipped, planned or upkeep, per project and UTC day. The Issues are the digest's shipped ones (`shippedSince`, so a project's
@@ -28,7 +29,6 @@ import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 
 const DAY_MS = 24 * 3_600_000
 
-const FiledRow = z.object({ issue_id: z.string(), row_key: z.string() })
 const Finder = z.object({ issue_id: z.string(), loop: z.enum(FINDER_LOOPS) })
 const Origin = z.object({ issue_id: z.string(), origin: z.string().nullable() })
 
@@ -53,9 +53,9 @@ function upkeepClass(input: { origin: string | null; loop: FinderLoop | undefine
 
 /** The Issues plan rows made, each with its row key: the Issue each filed (kept after a row leaves the plan) and the Issue each adopts. */
 async function plannedRows(sql: SQL): Promise<Map<string, string>> {
-  const filed = ((await sql`SELECT issue_id, row_key FROM factory.planning_filed_rows`) as unknown[]).map((raw) => {
-    const row = FiledRow.parse(raw)
-    return [row.issue_id, row.row_key] as const
+  const filed = [...(await everyFiledRow(sql))].map(([ref, id]) => {
+    const [, ...key] = ref.split(':')
+    return [id, key.join(':')] as const
   })
   const folderRows = await readFolderRows(sql)
   const adopted = (await readStoredPlanFiles(sql)).flatMap(({ project, rows }) => {
