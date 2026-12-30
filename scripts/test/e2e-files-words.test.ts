@@ -81,3 +81,61 @@ describe('make e2e with E2E_FILES from a lead', () => {
     expect(await Bun.file(log).exists()).toBe(false)
   })
 })
+
+describe('make e2e outside CI and a held slot takes one slot', () => {
+  test('a bare make e2e is one slot run named e2e', async () => {
+    expect(await makeE2e(['e2e'], {})).toBe(0)
+    const calls = (await readFile(log, 'utf8')).trim().split('\n')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatch(
+      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e E2E_SHARD= E2E_FILES=$/,
+    )
+  })
+
+  test('the wide walks from a lead take the slot e2e-files too, as any files run does', async () => {
+    expect(await makeE2e(['e2e-walks'], {})).toBe(0)
+    const calls = (await readFile(log, 'utf8')).trim().split('\n')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatch(
+      /^slot run --name software-factory e2e-files -- \S+ --no-print-directory e2e-files E2E_FILES=wide\/.* E2E_WORKERS=1$/,
+    )
+  })
+
+  test('a shard without files is the slot e2e too, with the shard', async () => {
+    expect(await makeE2e(['e2e', 'E2E_SHARD=2/4'], {})).toBe(0)
+    expect(await readFile(log, 'utf8')).toMatch(
+      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e E2E_SHARD=2\/4 E2E_FILES=\n$/,
+    )
+  })
+
+  test('files with a shard are the slot e2e, and the run inside it is the shard of those files', async () => {
+    expect(await makeE2e(['e2e', 'E2E_FILES=work', 'E2E_SHARD=1/4'], {})).toBe(0)
+    expect(await readFile(log, 'utf8')).toMatch(
+      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e E2E_SHARD=1\/4 E2E_FILES=work\n$/,
+    )
+  })
+})
+
+describe('make e2e without a slot: the Playwright run is here, with no slot of its own', () => {
+  // bun and bunx are stubs: the run prints what it would start and the test starts no browser
+  beforeEach(async () => {
+    await writeFile(join(dir, 'bun'), `#!/bin/bash\nprintf 'bun %s\\n' "$*" >> "$LOG_FILE"\nexit 0\n`)
+    await writeFile(join(dir, 'bunx'), `#!/bin/bash\nprintf 'bunx %s\\n' "$*" >> "$LOG_FILE"\nexit 0\n`)
+    await chmod(join(dir, 'bun'), 0o755)
+    await chmod(join(dir, 'bunx'), 0o755)
+  })
+
+  test('in CI the Playwright run starts with no slot', async () => {
+    expect(await makeE2e(['e2e', 'E2E_FILES=work'], { CI: '1' })).toBe(0)
+    const lines = (await readFile(log, 'utf8')).trim().split('\n')
+    expect(lines.some((line) => line.startsWith('slot run'))).toBe(false)
+    expect(lines.some((line) => line.startsWith('bunx --bun playwright test'))).toBe(true)
+  })
+
+  test('inside a held slot the Playwright run starts with no slot of its own', async () => {
+    expect(await makeE2e(['e2e', 'E2E_FILES=work'], { FACTORY_SLOT_ACTIVE: '1' })).toBe(0)
+    const lines = (await readFile(log, 'utf8')).trim().split('\n')
+    expect(lines.some((line) => line.startsWith('slot run'))).toBe(false)
+    expect(lines.some((line) => line.startsWith('bunx --bun playwright test'))).toBe(true)
+  })
+})

@@ -13,7 +13,7 @@ help:
 	@echo "make marks-bar  build the toolbar script of packages/marks-bar (packages/marks-bar/dist/toolbar.js), the file the marks listener serves at /marks/toolbar.js"
 	@echo "make guide-check  the guide (docs/guide): its own install, Basalt tokens current, pages and links into master (scripts/guide-links.ts), the VitePress build"
 	@echo "make test    the unit tests and the scenarios"
-	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots)"
+	@echo "make e2e     build the Console and run its Playwright suite against a seeded server (tests/e2e; screenshots land in tests/e2e/out/screenshots here, a step host returns only tests/e2e/out/look)"
 	@echo "make e2e-walks  the screen walks no pull request runs (tests/e2e/wide: the other widths and themes), one at a time (nightly on master)"
 	@echo "make e2e-clock  the browser files that read the clock, run in the time zones where it is now 00, 06 and 23 o'clock (nightly on master, not per pull request)"
 	@echo "make old-bundle  the Console of an older commit (BASE=<commit>, by default the newest at least 24 hours old) on today's server: fails when its open Overview reads more than 60 times in a minute, shows the error page or misses new Errands in its count (tests/e2e/old-bundle.ts)"
@@ -179,7 +179,6 @@ guide-check:
 # learn a step's peak by its exact name, so a name per directory would never carry a peak from one lead to the next.
 SLOT_PROJECT = software-factory
 slot = $(if $(shell command -v factory 2>/dev/null),factory slot run --name "$(SLOT_PROJECT) $(1)" --,)
-SLOT = $(call slot,test)
 # The unit tests are a step of their own (project.yaml `steps.unit`): they start their own Postgres and touch nothing of the host.
 SLOT_UNIT = $(call slot,unit)
 
@@ -227,10 +226,13 @@ test-unit-changed-run:
 # tests/scenarios/shard-weights.json); unset, all of them. The files run in UNIT_PARALLEL's worker processes, as the unit tests do:
 # each scenario file has a world of its own (a /tmp directory, its fake hc and agw, a Postgres database of its own), and a file that
 # shares a port, a process or a database with another is listed in tests/scenarios/serial.txt and runs after them, one at a time
-# (scripts/test-scenarios.sh). `UNIT_PARALLEL=` runs them all serially.
+# (scripts/test-scenarios.sh). `UNIT_PARALLEL=` runs them all serially. Outside CI and a held slot the target takes the slot
+# `scenarios` (project.yaml `steps.scenarios`, remote) and runs this same target inside it; a step host has no `factory`, so it runs the script.
 test-scenarios:
-	@echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"
-	@$(SLOT) env PARALLEL='$(UNIT_PARALLEL)' BAIL='$(LOCAL_BAIL)' FACTORY_JUNIT_DIR="$$FACTORY_JUNIT_DIR" bash scripts/test-scenarios.sh $(SHARD)
+	@if [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
+	  factory slot run --name "$(SLOT_PROJECT) scenarios" -- $(MAKE) --no-print-directory test-scenarios $(if $(SHARD),SHARD='$(SHARD)') UNIT_BAIL='$(UNIT_BAIL)'; \
+	else echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"; \
+	  env PARALLEL='$(UNIT_PARALLEL)' BAIL='$(LOCAL_BAIL)' FACTORY_JUNIT_DIR="$$FACTORY_JUNIT_DIR" bash scripts/test-scenarios.sh $(SHARD); fi
 
 # The toolbar script the marks listener serves at /marks/toolbar.js (packages/marks-bar/dist, never committed); a release builds it (scripts/deploy.sh build_marks_bar).
 marks-bar:
@@ -245,28 +247,30 @@ marks-bar:
 E2E_MOST = $(or $(E2E_WORKERS),3)
 # E2E_TEST="<words of one test's title>" runs that test of the named files alone (tests/e2e/playwright.config.ts); a red run prints the line.
 E2E_TEST_WORD = $(if $(E2E_TEST),E2E_TEST='$(subst ','\'',$(E2E_TEST))')
-# A lead's `make e2e E2E_FILES=…` runs as the step `e2e-files` (project.yaml): placement takes an arm64 step host (the MacBook when it
-# serves) when one is sooner, else the mini in its own slot. Not in CI, not a shard, not inside a slot already: those run here.
+# A lead's `make e2e E2E_FILES=…` takes the slot `e2e-files` (the step `e2e-files` in project.yaml: placement takes an arm64 step host when one is sooner, else the
+# mini in its own slot); a bare `make e2e`, or one with a shard, the slot `e2e` (the step `e2e`). Not in CI, not inside a slot already: those run here.
 # Only tests/e2e/out/look/ comes back from a step host (project.yaml `returns`); a named file that writes to /tmp gets one line.
 e2e:
 	@if [ -n "$$E2E_TEST" ] && [ -z "$(E2E_FILES)" ]; then echo 'E2E_TEST (one test'\''s title) needs E2E_FILES (the file that holds it)' >&2; exit 2; fi
 	@$(if $(E2E_FILES),sh scripts/e2e-tmp-line.sh $(foreach f,$(E2E_FILES),tests/e2e/$(if $(findstring wide/,$(f)),wide/)$(notdir $(f))*))
-	@if [ -n "$(E2E_FILES)" ] && [ -z "$(E2E_SHARD)" ] && [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
-	  factory slot run --name "$(SLOT_PROJECT) e2e-files" -- $(MAKE) --no-print-directory e2e-files E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD); \
-	else $(MAKE) --no-print-directory e2e-files E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD); fi
+	@if [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
+	  if [ -n "$(E2E_FILES)" ] && [ -z "$(E2E_SHARD)" ]; then factory slot run --name "$(SLOT_PROJECT) e2e-files" -- $(MAKE) --no-print-directory e2e-files E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD) $(if $(E2E_WORKERS),E2E_WORKERS='$(E2E_WORKERS)'); \
+	  else factory slot run --name "$(SLOT_PROJECT) e2e" -- $(MAKE) --no-print-directory e2e E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD) $(if $(E2E_WORKERS),E2E_WORKERS='$(E2E_WORKERS)'); fi; \
+	else $(MAKE) --no-print-directory e2e-files E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD) $(if $(E2E_WORKERS),E2E_WORKERS='$(E2E_WORKERS)'); fi
 
+# Takes no slot: its caller holds one (`make e2e`, the step `e2e-files` or `e2e` on a step host, or CI's job).
 e2e-files:
 	@echo "==> console build (apps/console/dist)"
 	@bun run --cwd apps/console build
 	@$(MAKE) --no-print-directory marks-bar
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
 	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
-	  $(if $(findstring wide/,$(E2E_FILES)),E2E_WIDE=1) $(SLOT) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(foreach f,$(E2E_FILES),tests/e2e/$(if $(findstring wide/,$(f)),wide/)$(notdir $(f))))
+	  $(if $(findstring wide/,$(E2E_FILES)),E2E_WIDE=1) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(foreach f,$(E2E_FILES),tests/e2e/$(if $(findstring wide/,$(f)),wide/)$(notdir $(f))))
 
 # The screen walks that no pull request runs (tests/e2e/wide: the other widths and themes), one at a time: nightly on master
 # (.github/workflows/nightly-wide.yml). One of them: make e2e E2E_FILES="wide/screenshots-tablet-dark".
 e2e-walks:
-	@$(MAKE) --no-print-directory e2e-files E2E_WORKERS=1 E2E_FILES='$(patsubst tests/e2e/%,%,$(wildcard tests/e2e/wide/*.e2e.ts))'
+	@$(MAKE) --no-print-directory e2e E2E_WORKERS=1 E2E_FILES='$(patsubst tests/e2e/%,%,$(wildcard tests/e2e/wide/*.e2e.ts))'
 
 # The browser files that read the clock, at three hours of the day: a time zone in which it is now 00, 06 and 23 o'clock, so a
 # test that holds only for some hours of the day fails here. The instants stay real, so the server, its seeded rows and the
@@ -291,19 +295,19 @@ old-bundle:
 	  git archive $$base | tar -x -C "$$old" && \
 	  (cd "$$old" && bun install --frozen-lockfile && bun run --cwd apps/console build) && \
 	  bun run --cwd apps/console build && $(MAKE) --no-print-directory marks-bar && \
-	  $(SLOT) bun tests/e2e/old-bundle.ts "$$old/apps/console/dist"
+	  $(call slot,old-bundle) bun tests/e2e/old-bundle.ts "$$old/apps/console/dist"
 
 # The design round's shots over one seeded world (tests/e2e/shot.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
 shot:
 	@bun run --cwd apps/console build
 	@$(MAKE) --no-print-directory marks-bar
-	@$(SLOT) bun tests/e2e/shot.ts $(SHOT_ROUTES)
+	@$(call slot,shot) bun tests/e2e/shot.ts $(SHOT_ROUTES)
 
 # The words on each place's main area at 1800 by 1200 (tests/e2e/words.ts), the count the text sweep of docs/plan/console-simplify is read by: `make words`, or `make words WORDS_ROUTES="/ /work"`.
 words:
 	@bun run --cwd apps/console build
 	@$(MAKE) --no-print-directory marks-bar
-	@$(SLOT) bun tests/e2e/words.ts $(WORDS_ROUTES)
+	@$(call slot,shot) bun tests/e2e/words.ts $(WORDS_ROUTES)
 
 # The demo (scripts/demo.ts) is the scenario suite's world, not the host: a private Postgres, the fake hc and agw, a scratch repo. It reads no setting of the host.
 demo:
