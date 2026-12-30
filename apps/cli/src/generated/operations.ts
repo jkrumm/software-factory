@@ -2038,7 +2038,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/at-work',
     summary:
-      'every agent at work: its station (building, checking, reviewing, landing, going_live, unknown) and since when, what it does now in one line (say), what that station usually takes, whether it is long there and whether it is stuck (at building only once its agent is silent too); the changes in their Watch (proving) and those that wait (aside). A work repo change carries no words',
+      'every agent at work: its station (building, checking, reviewing, landing, going_live, unknown) and since when, what it does now in one line (say), what that station usually takes, whether it is long there and whether it is stuck (long, with no command running and its agent silent as long); the changes in their Watch (proving) and those that wait (aside). A work repo change carries no words',
     pathParams: [],
     queryParams: [],
     body: false,

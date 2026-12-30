@@ -73,6 +73,8 @@ const HookRow = z.object({
   attempt: z.coerce.number(),
   kind: z.string(),
   at: date,
+  /** on a turn's end: it left a command, a helper or a monitor running */
+  background: z.boolean().nullable(),
 })
 const SlotRow = z.object({
   name: z.string(),
@@ -160,7 +162,8 @@ async function readRows(tx: SQL) {
     working.length === 0
       ? []
       : await tx`
-          SELECT issue_id, session, attempt, kind, at FROM factory.lead_hook_events
+          SELECT issue_id, session, attempt, kind, at, (payload->>'backgroundTasks')::boolean AS background
+          FROM factory.lead_hook_events
           WHERE session IN (SELECT session FROM factory.lead_hook_events WHERE issue_id IN ${tx(working)})
             AND (kind IN ('turn_started', 'turn_ended', 'api_error', 'session_ended', 'pane_gone')
               OR (kind = 'session_started' AND coalesce(payload->>'source', '') <> 'compact'))
@@ -348,15 +351,24 @@ function heardOf(
 }
 
 /**
- * How a change stands against what its station takes: `long` past nine of ten finished ones, `stuck` what is worth his
- * eye. At building one stay holds a whole piece of work, so there it is stuck only once its agent is silent as long too.
+ * How a change stands against what its station takes: `long` past nine of ten finished ones, `stuck` where nothing has
+ * moved either: nothing of its runs, and its agent has not acted or written for that long. Time at a station alone says
+ * nothing of that, as one stay holds many checks' and pull requests' worth of work.
  */
-function standingAt(station: AtWorkStation, stay: number | null, hereMinutes: number | null, silentMs: number | null) {
+function standingAt(stay: number | null, hereMinutes: number | null, silentMs: number | null, runs: boolean) {
   if (stay === null) return { long: false, stuck: false }
   const limit = Math.max(stay * 60, STUCK_FLOOR_S)
   const long = hereMinutes !== null && hereMinutes * 60 > limit
   // a silence nobody knows is no evidence of one
-  return { long, stuck: long && (station !== 'building' || (silentMs !== null && silentMs > limit * 1000)) }
+  return { long, stuck: long && !runs && silentMs !== null && silentMs > limit * 1000 }
+}
+
+/** Whether the lead's last turn ended and left something running (an hour-long measurement, a land) that will wake it. */
+function inBackground(hooks: readonly z.infer<typeof HookRow>[], attempt: number | undefined): boolean {
+  // one session's rows are in order; `session_started` of a new session is later than the last turn of the old one
+  const last = hooks.filter((h) => h.attempt === attempt).toSorted((a, b) => a.at.getTime() - b.at.getTime())
+  const end = last.at(-1)
+  return end?.kind === 'turn_ended' && end.background === true
 }
 
 /** The check or merge wait that runs now, by name (without its repo's). */
@@ -520,7 +532,12 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const hooks = hooksOf(row.id)
     const said = agent === null ? undefined : saidBy.get(agent)
     const heard = heardOf(hooks, attempt, said, state === undefined ? null : (options.heard?.(state, now) ?? null))
-    const standing = standingAt(found.station, figures.stay, here.minutes, heard && now.getTime() - heard.getTime())
+    // a command of its own runs while its story's call is open (`heard` is now); these run without one
+    const runs =
+      openSpan(found.spans, row.repo) !== null ||
+      Boolean(line?.deployingSince && !line.heldSince) ||
+      inBackground(hooks, attempt?.attempt)
+    const standing = standingAt(figures.stay, here.minutes, heard && now.getTime() - heard.getTime(), runs)
     return {
       ...at,
       station: found.station,

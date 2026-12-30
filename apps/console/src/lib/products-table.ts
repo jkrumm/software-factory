@@ -19,7 +19,7 @@ export type Only = (typeof ONLY)[number]
 export const ORDERS = ['moves', 'shipped', 'queued', 'name'] as const
 export type Order = (typeof ORDERS)[number]
 
-/** The open sign before a name: a fault that lasts, a change long at its station, an incident or a regression. */
+/** The open sign before a name: a fault that lasts, a stuck change, an incident or a regression. */
 export type Sign = 'broken' | 'stuck' | 'report' | null
 
 export interface NextPlan {
@@ -70,7 +70,7 @@ export interface TableSources {
   other: NowModel['other'] | undefined
 }
 
-/** The changes of a product that stand long at their station. */
+/** The changes of a product where nothing has moved. */
 const stuckOf = (work: AtWork | undefined, key: string, name: string): number =>
   work?.agents.filter((a) => a.stuck && (a.product === name || a.product === key)).length ?? 0
 

@@ -382,8 +382,6 @@ export const dotWords = (station: Station, dot: Dot, now: number): string =>
           station.figure ?? 'no usual time yet',
         ]),
     dot.until === null ? null : `watched until ${timeWords(dot.until, now)}`,
-    // never "stuck": time at a station is no sign that nothing moves
-    dot.stuck ? 'long here' : null,
     dot.on,
   ]
     .filter(Boolean)
