@@ -353,11 +353,13 @@ function groupHelp(group: string, entries: readonly Entry[]): string | null {
   if (!own.length) return null
   const width = Math.max(...own.map((entry) => entry.usage.length)) + 2
   const note = GROUP_NOTES[group]
+  // The verb table's line is written to be read whole; a summary is cut to its first clause.
+  const lines = new Map(VERB_DOCS.map((doc) => [doc.command, doc.line]))
   return [
     `usage: ${BIN} ${group} <verb> [flags]`,
     ...(note ? ['', note] : []),
     '',
-    ...own.map((e) => `  ${e.usage.padEnd(width)}${clauseOf(e.summary)}`),
+    ...own.map((e) => `  ${e.usage.padEnd(width)}${lines.get(commandOf(e.usage)) ?? clauseOf(e.summary)}`),
     '',
     `${BIN} ${group} <verb> --help: one verb in full`,
     '',
@@ -405,15 +407,17 @@ function releaseOf(execPath: string): string | undefined {
 
 /**
  * Whose index the help prints, from the environment alone, so it works with the server down: the agent of a product's
- * chat (FACTORY_THREAD) is `thread`, another session the factory started (FACTORY_SESSION) is an agent, else FACTORY_CALLER when it names a class of the policy table, else the owner.
+ * chat (FACTORY_THREAD) is `thread`, a team member (FACTORY_CALLER=member) is `member`, another session the factory started
+ * (FACTORY_SESSION) is an agent, else FACTORY_CALLER when it names a class of the policy table, else the owner.
  */
 function callerOf(env: Io['env']): CallerClass {
   if (env.FACTORY_THREAD) return 'thread'
+  if (env.FACTORY_CALLER === 'member') return 'member'
   if (env.FACTORY_SESSION) return 'agent'
   return CALLER_CLASSES.find((name) => name === env.FACTORY_CALLER) ?? 'owner'
 }
 
-/** An agent's help: the calls it may make by task, short enough to sit in a lead's context. */
+/** An agent's, a chat's or a member's help: the calls it may make by task, short enough to sit in a lead's context. */
 const agentHelp = (lines: readonly string[]): string =>
   [
     `usage: ${BIN} [--format json|plain] <command>. Each line below is a call, "${BIN}" left out, then # what it does.`,
@@ -450,7 +454,7 @@ function nounHelp(operations: readonly Operation[], caller: CallerClass, all: bo
     "                      with neither set, on the host a token is resolved from the deployed release's .env.tpl",
     "                      through secrets-run: the owner's, in a session the factory started (FACTORY_SESSION) the",
     "                      agent's, never the owner's (offline commands never resolve one)",
-    '  FACTORY_CALLER      whose verbs --help lists outside a session (default owner)',
+    "  FACTORY_CALLER      whose verbs --help lists outside a session (default owner); a team member's session sets member",
     '  FACTORY_ROOT        the deployed releases (default ~/.software-factory)',
     '  FACTORY_ROLES_FILE  the role table (default: config/roles.json of this checkout or release)',
     '',
@@ -465,7 +469,7 @@ function help(operations: readonly Operation[], env: Io['env'], all: boolean): s
   const named = callerOf(env)
   const index = { docs: VERB_DOCS, callers: VERB_CALLERS }
   const caller = listedVerbs({ ...index, caller: named }).length ? named : 'owner'
-  return !all && (caller === 'agent' || caller === 'thread')
+  return !all && (caller === 'agent' || caller === 'thread' || caller === 'member')
     ? agentHelp(verbIndex({ ...index, caller }))
     : nounHelp(operations, caller, all)
 }
@@ -828,8 +832,9 @@ async function dispatch(argv: string[], io: Io, operations: readonly Operation[]
     const words = parsed.positionals
     if (parsed.values.help || !words.length) {
       const all = parsed.values.all === true
-      // A group lists a lead only what it may call.
-      const own = !all && callerOf(io.env) === 'agent' ? 'agent' : undefined
+      // A group lists a lead and a member only what it may call.
+      const caller = callerOf(io.env)
+      const own = !all && (caller === 'agent' || caller === 'member') ? caller : undefined
       const group = words.length === 1 ? groupHelp(words[0] ?? '', entriesOf(operations, own)) : null
       io.out(group ?? help(operations, io.env, all))
       return EXIT.ok

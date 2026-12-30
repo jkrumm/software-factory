@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Health } from '@software-factory/contract'
+import { type Health, VERB_DOCS } from '@software-factory/contract'
 import * as z from 'zod'
 import { FactoryError, noticeLine } from '../src/exit.ts'
 import { type BodyField, LONG_OPERATION_TIMEOUT_MS, type Operation, runOperation, timeoutOf } from '../src/operation.ts'
@@ -727,6 +727,14 @@ describe('the command line of a generated command', () => {
     const out = (await cli(['read', '--help'])).out
     expect(out).toContain('FACTORY_READ_TOKEN')
     expect(out).toContain('401')
+  })
+
+  test('a group --help prints the whole line of a verb that has one', async () => {
+    const out = (await cli(['read', '--help'])).out
+    expect(Buffer.byteLength(out)).toBeLessThan(6136)
+    const written = new Set(VERB_DOCS.map((doc) => doc.command))
+    const cut = out.split('\n').filter((line) => line.endsWith('...'))
+    expect(cut.filter((line) => written.has(line.trim().split(/\s+/).slice(0, 2).join(' ')))).toEqual([])
   })
 
   test('a group --help lists its verbs with their summaries, filtered like the top-level help', async () => {

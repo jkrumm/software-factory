@@ -472,7 +472,7 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
 - **The CLI is generated** from the OpenAPI document (`apps/cli/scripts/generate.ts`) and keeps agw's contract (`docs/operations.md` "The CLI"). Hook, slot,
   lock, land, follow, retro, role and issue schema verbs are hand-written. Retired commands answer with the way to the same thing (`apps/cli/src/retired.ts`).
 - **`factory --help` is the caller's index**, from the environment alone (it works with the server down): the agent of a conversation (`FACTORY_THREAD`, which also
-  resolves no token of its own) reads the `thread` index, another agent (`FACTORY_SESSION`) its verbs by task, each as an example call;
+  resolves no token of its own) reads the `thread` index, a team member (`FACTORY_CALLER=member`, set on its terminal) the `member` index, another agent (`FACTORY_SESSION`) its verbs by task, each as an example call;
   `FACTORY_CALLER` names another class of the policy table, else the owner, by noun; a class with no entries reads the owner's. The entries are `packages/contract/src/verb-docs-*.ts`;
   `--help --all` lists every verb and `factory schema --index` one JSON line per verb. A lead's brief prints the same agent index under `# Verbs`
   (`app/leads-start.ts`): nothing is typed there, so a verb a lead should see gets `index: ['agent']` in its entry, and its policy row must let `agent` call it.
