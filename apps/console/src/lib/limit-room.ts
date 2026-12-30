@@ -26,6 +26,19 @@ export const WHY_WORDS: Record<LimitKind, string> = {
 export const limitColor = (kind: LimitKind): { light: string; dark: string } =>
   tokens.series.limit[LIMIT_HUES[kind === 'unknown' ? 'other' : kind]]
 
+/** The changes waiting for room, out of the proof; null: the limit of this kind counts none. */
+export const waitingFor = ({ proof }: Pick<BottleneckModel, 'proof'>): number | null =>
+  proof.find((line) => line.unit === 'Issues' || line.unit === 'lands')?.value ?? null
+
+const HOUR_MS = 3_600_000
+
+/** The start of the hour that is running, as the strip and the load charts name it. */
+export const runningHour = (now: number): string => new Date(Math.floor(now / HOUR_MS) * HOUR_MS).toISOString()
+
+/** What `?at=` says for a clicked hour: the running one has no verdict yet, so it is this minute's panel. */
+export const panelAt = (hour: string, now: number): string =>
+  hour.slice(0, 13) === runningHour(now).slice(0, 13) ? 'now' : hour
+
 /** The next 08:00 of the reader's day. */
 export function nextMorning(now: number): string {
   const at = new Date(now)

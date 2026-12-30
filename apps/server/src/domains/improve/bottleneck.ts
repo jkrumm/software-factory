@@ -4,6 +4,7 @@
  */
 
 import {
+  NO_LIMIT,
   CURE_LIMITS,
   type CureLimitKind,
   type LimitKind,
@@ -59,9 +60,6 @@ export function restOf(
     figure: figureOf(kind, parts, reading),
   }))
 }
-
-/** A limit that names nothing that holds: no hours of it are counted. */
-const NO_LIMIT: ReadonlySet<LimitKind> = new Set(['idle', 'quiet', 'unknown'])
 
 /** The hours each limit held, the most first. */
 export function heldTotals(kinds: readonly (LimitKind | null)[]): { kind: LimitKind; words: string; hours: number }[] {

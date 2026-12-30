@@ -4,7 +4,7 @@ import { LIMIT_KINDS } from './limits.ts'
 import { CHANGE_WORDS } from './changes.ts'
 
 /**
- * The room behind the limit (`GET /v1/bottleneck`, page `/bottleneck`): the limit of this minute or of one past hour, who
+ * What Limits says of the limit (`GET /v1/bottleneck`, page `/limits`): the limit of this minute or of one past hour, who
  * uses it, the other limits' figures of the same hour, what held the factory over the last hours, what was tried against it,
  * its cure, and for the places the override and the question about lending. Facts of the record; no model writes a word.
  */
@@ -97,6 +97,8 @@ export const BottleneckModel = z
     corrected: z
       .object({ from: z.string(), to: z.string(), why: z.string(), by: z.string(), at: z.string() })
       .nullable(),
+    /** of this minute, whatever the limit: the mean cores of the mini each kind of work held; null for a past hour and with no sample */
+    mini: z.object({ total: z.number(), rows: z.array(z.object({ name: z.string(), value: z.number() })) }).nullable(),
     /** null: nothing uses it (`idle`, `quiet`, `unknown`) */
     uses: BottleneckUses.nullable(),
     /** each other limit with its figure of the same hour; empty: the hour is not judged */

@@ -11,7 +11,10 @@ test.use({ serviceWorkers: 'block' })
 
 const part = (page: Page, name: string) => page.locator(`[data-part="${name}"]`)
 const main = (page: Page) => page.getByRole('main')
+/** The panel of the limit of this minute. */
+const panel = (page: Page) => page.getByTestId('limit-panel')
 const title = (page: Page) => part(page, 'head').getByRole('heading', { level: 2 })
+const NOW = '/limits?at=now'
 
 const KINDS = [
   ['processor', 'Cores by kind of work'],
@@ -25,19 +28,25 @@ const KINDS = [
 
 // one test per kind: a slow host runs seven page loads past one test's time
 for (const [kind, words] of KINDS)
-  test(`${kind} has its form, the rest has its figures and what held it back its hours`, async ({ page }) => {
+  test(`${kind} has its form, the rest has its figures and the page its hours`, async ({ page }) => {
     await serveLimit(page, () => bottleneckFixture(kind))
     await page.goto('/limits')
-    await expect(part(page, 'uses')).toContainText(words)
     await expect(title(page)).toHaveText(/^Held back by /)
+    await expect(part(page, 'held')).toContainText(/ \d+ h/)
+    await expect(part(page, 'cure')).toContainText('Against it')
+    await expect(main(page).getByRole('link', { name: 'Tried before' })).toHaveAttribute('href', /open=changes/)
+    await page.goto(NOW)
+    await expect(part(page, 'uses')).toContainText(words)
     await expect(part(page, 'rest')).toContainText('held nothing')
-    await expect(part(page, 'held')).toContainText('36 h')
-    // the oldest of the 72 hours, three days back, so it is named with its day
-    await expect(part(page, 'held')).toContainText(
-      /The last 72 hours, since [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d\d:\d\d/,
-    )
-    await expect(part(page, 'cure')).toContainText('One CI run for the changes behind a waiting release')
   })
+
+test('3 days shows the hours of all three', async ({ page }) => {
+  await serveLimit(page, () => bottleneckFixture('merge'))
+  await page.goto('/limits')
+  await expect(part(page, 'held')).not.toContainText('36 h')
+  await page.getByRole('button', { name: '3 days' }).click()
+  await expect(part(page, 'held')).toContainText(' h')
+})
 
 test('one core is said in the singular', async ({ page }) => {
   await serveLimit(page, () =>
@@ -45,7 +54,7 @@ test('one core is said in the singular', async ({ page }) => {
       uses: { form: 'classes', unit: 'cores', total: 1, rows: [{ name: 'Agents', value: 1 }] },
     }),
   )
-  await page.goto('/limits')
+  await page.goto(NOW)
   await expect(part(page, 'uses')).toContainText('1 core')
   await expect(part(page, 'uses')).not.toContainText('1 cores')
 })
@@ -63,8 +72,8 @@ test('one place is said in the singular in the head', async ({ page }) => {
 
 test('only a repair that still waits can be built next', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('merge'))
-  await page.goto('/limits')
-  const tried = part(page, 'cure')
+  await page.goto(NOW)
+  const tried = part(page, 'repairs')
   await expect(tried.getByText('A shorter check before the merge window')).toBeVisible()
   await expect(tried.getByText('Being built')).toBeVisible()
   await expect(tried.getByRole('button', { name: 'Build it next' })).toHaveCount(1)
@@ -84,17 +93,16 @@ test('an old hour says what it held and both words of a correction', async ({ pa
     }),
   )
   await page.goto('/limits?at=2026-12-20T03')
-  await expect(title(page)).toHaveText('Was held back by host memory')
+  await expect(panel(page)).toContainText('Was held back by host memory')
   await expect(part(page, 'proof')).toContainText("The rule said the mini's processor. Owner corrected it to")
-  await expect(main(page).getByRole('link', { name: 'Now' })).toBeVisible()
 })
 
 test('an hour nobody judged is not known, and offers nothing', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('unknown', { hour: '2026-12-20T03:00:00.000Z' }))
   await page.goto('/limits?at=2026-12-20T03')
-  await expect(title(page)).toHaveText('Not known')
+  await expect(panel(page)).toContainText('Not known')
   await expect(part(page, 'uses')).toHaveText('Nothing uses it.')
-  await expect(main(page).locator('[data-act]')).toHaveCount(0)
+  await expect(panel(page).locator('[data-act]')).toHaveCount(0)
 })
 
 test('a limit without a cure says so', async ({ page }) => {
@@ -172,7 +180,7 @@ for (const [button, on, after] of [
       answered = true
       return route.fulfill({ json: { on, project: 'argo', by: 'owner', why: null, at: new Date().toISOString() } })
     })
-    await page.goto('/limits')
+    await page.goto(NOW)
     const lend = page.getByTestId('limit-lend')
     await expect(lend).toContainText('Lend places when nobody else could start?')
     await expect(lend).toContainText('22 changes waited')
@@ -195,18 +203,41 @@ test('3 places until 08:00 is set and taken back', async ({ page }) => {
     override = route.request().method() === 'PUT' ? { places: 3, until: route.request().postDataJSON().until } : null
     return route.fulfill({ json: { project: 'argo', override: null, stored: true, notice: null } })
   })
-  await page.goto('/limits')
-  await main(page).getByRole('button', { name: '3 places until 08:00' }).click()
+  await page.goto(NOW)
+  await panel(page).getByRole('button', { name: '3 places until 08:00' }).click()
   await expect(part(page, 'uses')).toContainText('3 places until 08:00')
   await part(page, 'uses').getByRole('button', { name: 'Undo' }).click()
-  await expect(main(page).getByRole('button', { name: '3 places until 08:00' })).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: '3 places until 08:00' })).toBeVisible()
 })
 
-test('at 390 the rest and what held it back are left out', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 })
+test('a stretch of the strip opens the panel of that hour', async ({ page }) => {
   await serveLimit(page, () => bottleneckFixture('merge'))
   await page.goto('/limits')
-  await expect(part(page, 'uses')).toBeVisible()
-  await expect(part(page, 'rest')).toHaveCount(0)
-  await expect(part(page, 'held')).toHaveCount(0)
+  const strip = part(page, 'held').getByRole('img', { name: /limit of each hour/ })
+  await strip.focus()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/[?&]at=\d{4}-/)
+  await expect(panel(page)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await strip.focus()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/[?&]at=now/)
+})
+
+test('the cure on the page is taken back with Undo and offers Build it next', async ({ page }) => {
+  let undone = false
+  await serveLimit(page, () =>
+    bottleneckFixture('merge', {
+      cure: cureFixture(undone ? { state: 'waiting', since: null, auto: false, undone: true } : {}),
+    }),
+  )
+  await page.route('**/v1/queue/next/*', (route) => {
+    undone = true
+    return route.fulfill({ json: { entry: null, stored: true, notice: null } })
+  })
+  await page.goto('/limits')
+  await part(page, 'cure').getByRole('button', { name: 'Undo' }).click()
+  await expect(part(page, 'cure').getByRole('button', { name: 'Build it next' })).toBeVisible()
 })

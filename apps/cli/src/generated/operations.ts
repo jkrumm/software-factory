@@ -4241,7 +4241,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/places',
     summary:
-      'how full each place is: what it uses of its limit now, its share per hour of the last 24 hours or 7 days, what runs there and who waits, for the mini, the step hosts, GitHub’s hosted jobs, its Mac jobs and its API reads, under one sentence about the machines. A work repo’s steps are a count',
+      'how full each place is: what it uses of its limit now, its share per hour of the last 24 hours or 7 days, what runs there and who waits, for the mini, the step hosts, GitHub’s hosted jobs and its API reads, under one sentence about the machines. A work repo’s steps are a count',
     pathParams: [],
     queryParams: ['window'],
     body: false,

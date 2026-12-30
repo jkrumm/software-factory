@@ -59,6 +59,8 @@ export interface RunLine {
   key: string
   words: string
   since: string
+  /** the change it checks, as its number; null: none is named */
+  issue: number | null
 }
 
 export interface PlaceBlock {
@@ -80,6 +82,8 @@ export interface PlaceBlock {
   top: number
   running: RunLine[]
   waiting: RunLine[]
+  /** why the waiting work stands there, from the record */
+  waitingWhy: string | null
   runningMore: string | null
   waitingMore: string | null
 }
@@ -91,13 +95,14 @@ const STATE_WORDS: Record<Place['state'], string> = {
   unread: 'Not counted',
 }
 /** How many steps of a list a block names before the rest is a count. */
-const LISTED = 6
+const LISTED = 3
 
 function linesOf(runs: Place['running'], work: number, now: number) {
   const lines = runs.slice(0, LISTED).map((run, i) => ({
     key: `${i} ${run.product} ${run.step}`,
     words: `${run.product} · ${run.step}`,
     since: run.since === null ? '' : ageWords(now - Date.parse(run.since)),
+    issue: run.issue,
   }))
   const rest = runs.length - lines.length
   const more = [rest > 0 ? `${whole(rest)} more` : null, work > 0 ? plural(work, 'work step') : null].filter(
@@ -159,26 +164,44 @@ export function placeBlock(place: Place, now: number): PlaceBlock {
     running: running.lines,
     runningMore: running.more,
     waiting: waiting.lines,
+    waitingWhy: place.waitingWhy,
     waitingMore: waiting.more,
   }
 }
 
 export interface PlacesView {
-  title: string
-  line: string | null
   /** the fullest first */
   machines: PlaceBlock[]
-  github: PlaceBlock[]
+  /** one line on GitHub, and a column for what of it is over 80 % */
+  github: { line: string; over: PlaceBlock[] }
+}
+
+const GITHUB_COLUMN_ABOVE = 0.8
+
+function githubView(places: readonly Place[], now: number): PlacesView['github'] {
+  const words: string[] = []
+  const over: PlaceBlock[] = []
+  for (const place of places) {
+    if (place.kind !== 'github') continue
+    const reads = place.unit === 'reads'
+    const top = reads ? place.used : place.peak
+    if (top === null || !place.limit) {
+      words.push(reads ? 'reads not read this hour' : 'tests not counted')
+      continue
+    }
+    if (top / place.limit > GITHUB_COLUMN_ABOVE) over.push(placeBlock(place, now))
+    words.push(
+      reads
+        ? `${percent(top / place.limit)} of its reads this hour`
+        : `tests at most ${whole(top)} of ${whole(place.limit)} at once in 24 h`,
+    )
+  }
+  return { line: words.toSorted((a) => (a.includes('reads') ? -1 : 1)).join(' · '), over }
 }
 
 export function placesView(model: PlacesModel, now: number): PlacesView {
   const machines = model.places
     .filter((p) => p.kind === 'machine')
     .toSorted((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || shareOf(b) - shareOf(a))
-  return {
-    title: model.head.title,
-    line: model.head.line,
-    machines: machines.map((p) => placeBlock(p, now)),
-    github: model.places.filter((p) => p.kind === 'github').map((p) => placeBlock(p, now)),
-  }
+  return { machines: machines.map((p) => placeBlock(p, now)), github: githubView(model.places, now) }
 }

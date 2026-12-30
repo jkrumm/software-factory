@@ -1984,14 +1984,20 @@ export type PlacesQuery = z.infer<typeof PlacesQuery>
 
 /** A step on a place or waiting for it; a work repo's steps are counted, never listed. */
 export const PlaceRun = z
-  .strictObject({ step: z.string(), product: z.string(), since: at.nullable() })
+  .strictObject({
+    step: z.string(),
+    product: z.string(),
+    since: at.nullable(),
+    /** the Issue whose lead asked for it; null: a check nobody's worktree names */
+    issue: z.number().int().nullable(),
+  })
   .meta({ id: 'PlaceRun' })
 export type PlaceRun = z.infer<typeof PlaceRun>
 
 /** One place where work runs: a machine, GitHub's hosted jobs or GitHub's API reads. */
 export const Place = z
   .strictObject({
-    /** `mini`, a step host's name, `github-jobs`, `github-mac` or `github-reads` */
+    /** `mini`, a step host's name, `github-jobs` or `github-reads` */
     key: z.string(),
     kind: z.enum(['machine', 'github']),
     /** what the screen calls it */
@@ -2019,6 +2025,8 @@ export const Place = z
     hours: z.array(z.strictObject({ at, share: z.number().nullable() })),
     /** minutes of the window at or over the limit; null: not read */
     minutesAtLimit: z.number().int().nullable(),
+    /** of GitHub's jobs: the most at once in the window; null elsewhere and with nothing read */
+    peak: z.number().int().nullable(),
   })
   .meta({ id: 'Place' })
 export type Place = z.infer<typeof Place>
@@ -2027,8 +2035,9 @@ export const PlacesModel = z
   .strictObject({
     at,
     window: z.enum(PLACES_WINDOWS),
-    /** the one sentence about the machines, and why the waiting work cannot go elsewhere where the record says it */
-    head: z.strictObject({ title: z.string(), line: z.string().nullable() }),
+    /** the one sentence about the machines, why the waiting work cannot go elsewhere where the record says it, and in
+     * `waits` that line without the reasons, for a place too narrow to hold them */
+    head: z.strictObject({ title: z.string(), line: z.string().nullable(), waits: z.string().nullable() }),
     places: z.array(Place),
   })
   .meta({ id: 'PlacesModel' })

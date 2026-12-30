@@ -1,7 +1,9 @@
 title: "Limits opens on the machines, with what held the factory back as one strip on top"
 name: "Limits"
 repo: "software-factory"
-after: ["dn-first","dn-words","dn-cut-pages"]
+after: [ "dn-first", "dn-words", "dn-cut-pages" ]
+issue: 13455
+outcome: done
 facts:
   why: |-
     The owner finds Bottleneck loaded, Machines and Subscriptions "not to bad". It is also the page he opens most, so its answer must stay first.

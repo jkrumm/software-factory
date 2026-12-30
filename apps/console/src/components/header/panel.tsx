@@ -159,9 +159,7 @@ function placeWords(place: Place, now: number): string {
 function PlaceRow({ place, name, now, old }: { place: Place; name: string; now: number; old: boolean }) {
   const pct = loadPercent(place)
   const to = (
-    place.kind === 'machine'
-      ? { to: '/limits/machines/$place', params: { place: place.key } }
-      : { to: '/limits/machines' }
+    place.kind === 'machine' ? { to: '/limits/machines/$place', params: { place: place.key } } : { to: '/limits' }
   ) as LinkProps
   return (
     <Acts
@@ -257,7 +255,7 @@ export function StatusPanel({
         )}
       </section>
       <section aria-label="Machines" className="flex flex-col gap-1">
-        <Head title="Machines" note={places?.head.line ?? null} />
+        <Head title="Machines" note={places?.head.waits ?? null} />
         {places ? (
           <ul className="flex flex-col">
             {listed.map((place) => (
@@ -296,9 +294,12 @@ export function StatusPanel({
           </Button>
         </span>
       </div>
-      <p data-testid="live-detail" className="px-1 text-xs text-muted-foreground">
-        {status.way} {status.age}
-      </p>
+      {/* while all is live the dot says it */}
+      {status.tone === 'good' ? null : (
+        <p data-testid="live-detail" className="px-1 text-xs text-muted-foreground">
+          {status.way} {status.age}
+        </p>
+      )}
     </div>
   )
 }

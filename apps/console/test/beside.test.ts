@@ -14,7 +14,7 @@ describe('a room beside a chat', () => {
   })
 
   test('maps a page of a room to its place beside a chat and back, a machine place included', () => {
-    for (const alone of ['/', '/work', '/limits', '/limits/machines', '/limits/machines/macbook']) {
+    for (const alone of ['/', '/work', '/limits', '/limits/machines/macbook']) {
       const page = pageAt(alone)
       expect(page).not.toBeNull()
       if (!page) continue

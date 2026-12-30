@@ -192,6 +192,14 @@ async function usesOf(deps: BottleneckDeps, subject: Subject, now: Date): Promis
   return { form: 'places', ...facts, waiting }
 }
 
+/** Who holds the mini's cores now, whatever the limit is. */
+async function miniOf(deps: BottleneckDeps, { past, from, to }: Subject): Promise<BottleneckModel['mini']> {
+  if (past) return null
+  const rows = await readClasses(deps.sql, { from, to, unit: 'cores' })
+  if (rows.length === 0) return null
+  return { total: Math.round(rows.reduce((sum, row) => sum + row.value, 0) * 10) / 10, rows }
+}
+
 /** The changes made for this limit: those whose Issue cures it and those that name it. */
 async function triedOf(deps: BottleneckDeps, { kind, stored }: Subject, now: Date): Promise<BottleneckModel['tried']> {
   if (kind === 'idle' || kind === 'quiet' || kind === 'unknown') return []
@@ -235,8 +243,9 @@ export async function bottleneck(deps: BottleneckDeps, now: Date, hour: Date | n
   const subject = hour ? await past(deps, hour) : await present(deps, now)
   const { kind, project, parts } = subject
   const product = productOf(deps, project)
-  const [uses, tried, cure, lend, hours] = await Promise.all([
+  const [uses, mini, tried, cure, lend, hours] = await Promise.all([
     usesOf(deps, subject, now),
+    miniOf(deps, subject),
     triedOf(deps, subject, now),
     // this minute's cure is the one `/v1/limit` names: it reads the open stretch itself
     limitCure(
@@ -259,6 +268,7 @@ export async function bottleneck(deps: BottleneckDeps, now: Date, hour: Date | n
     since: subject.since,
     proof: subject.proof,
     corrected: subject.corrected,
+    mini,
     uses,
     rest: parts ? restOf(kind, parts, subject.merge) : [],
     held: { hours: held.toReversed(), totals: heldTotals(held.map((one) => one.kind)) },

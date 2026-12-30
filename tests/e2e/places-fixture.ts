@@ -32,12 +32,14 @@ const place = (key: string, patch: Partial<Place>): Place => ({
   waitingWhy: null,
   hours: hours((i) => 0.2 + (i % 6) * 0.1),
   minutesAtLimit: 0,
+  peak: null,
   ...patch,
 })
 
-const run = (product: string, step: string, minutes: number) => ({
+const run = (product: string, step: string, minutes: number, issue: number | null = null) => ({
   product,
   step,
+  issue,
   since: new Date(Date.now() - minutes * 60_000).toISOString(),
 })
 
@@ -47,6 +49,7 @@ export const placesFixture = (): PlacesModel => ({
   head: {
     title: 'The mini is full, the VPS has room, the MacBook does not answer',
     line: '3 checks wait for the mini, for memory; 2 of them need something only the mini has.',
+    waits: '3 checks wait for the mini.',
   },
   places: [
     place('mini', {
@@ -55,7 +58,11 @@ export const placesFixture = (): PlacesModel => ({
       limit: 36,
       memoryUsedPct: 82,
       reason: 'work stands in line',
-      running: [run('software-factory', 'e2e-files', 4), run('argo', 'test', 2), run('basalt-ui', 'check-fast', 1)],
+      running: [
+        run('software-factory', 'e2e-files', 4, 301),
+        run('argo', 'test', 2),
+        run('basalt-ui', 'check-fast', 1),
+      ],
       workRunning: 1,
       waiting: [run('software-factory', 'check-fast', 3), run('argo', 'e2e', 1)],
       workWaiting: 1,
@@ -84,21 +91,9 @@ export const placesFixture = (): PlacesModel => ({
       used: null,
       limit: 40,
       unit: 'jobs',
+      peak: 30,
       memoryUsedPct: null,
       memoryPressure: null,
-    }),
-    place('github-mac', {
-      kind: 'github',
-      name: "GitHub's Mac jobs",
-      state: 'unread',
-      reason: 'a job is counted once its run has finished',
-      used: null,
-      limit: 5,
-      unit: 'jobs',
-      memoryUsedPct: null,
-      memoryPressure: null,
-      hours: hours(() => null),
-      minutesAtLimit: null,
     }),
     place('github-reads', {
       kind: 'github',

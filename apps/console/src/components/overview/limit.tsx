@@ -1,111 +1,72 @@
-import { type BottleneckModel, type BottleneckUses, limitNowWords } from '@software-factory/contract'
-import { ArrowCounterClockwiseIcon, ClockCountdownIcon } from '@phosphor-icons/react'
-import { Link, linkOptions } from '@tanstack/react-router'
-import { useNow } from 'basalt-ui'
-import { BarList, RowList } from 'basalt-ui/cards'
-import { BandStrip } from 'basalt-ui/charts'
+import { type BottleneckModel, type BottleneckUses } from '@software-factory/contract'
+import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react'
+import { Link } from '@tanstack/react-router'
+import { useControl, useNow } from 'basalt-ui'
+import { BarList } from 'basalt-ui/cards'
 import { EmptyState, DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
-import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { Meter } from 'basalt-ui/ui/meter'
+import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { SERIES } from '@/components/kit/series'
 import { BuildNext } from '@/components/overview/build-next'
+import { CureRow } from '@/components/overview/limit-cure'
 import { HeadPart, Part } from '@/components/overview/part'
-import { RoomHead } from '@/components/overview/rooms'
-import { Page } from '@/components/page'
-import { useRoomPhone, useRoomSize } from '@/lib/pane'
-import { capital, cureSentence, figureWords, limitColor, nextMorning, WHY_WORDS } from '@/lib/limit-room'
+import { machinesFilters } from '@/lib/filters'
+import { capital, figureWords, nextMorning, WHY_WORDS } from '@/lib/limit-room'
 import { CAUSE_WORDS } from '@/lib/machines'
-import { ROOMS } from '@/lib/rooms'
 import { hhmm, timeWords } from '@/lib/sealed'
-import { useBottleneckReading, useBuildNext, useLimitActs, useStayedReading, useWhy } from '@/queries/now'
+import { useBottleneckReading, useLimitActs, useStayedReading, useWhy } from '@/queries/now'
 
-const [, ROOM] = ROOMS
+/** The panel of the limit of one hour, or of this minute: the proof, who uses it, the other limits and the other repairs. */
+export function LimitPanel() {
+  const [at] = useControl(machinesFilters.field.at)
+  return (
+    <Sheet state={machinesFilters.field.at}>
+      <SheetContent title="The limit">{at === '' ? null : <PanelBody at={at === 'now' ? '' : at} />}</SheetContent>
+    </Sheet>
+  )
+}
 
-/**
- * The room behind the limit (plan row overview/ov-limit-room): why this one, who uses it, whether it is the only one, what
- * was tried and what is built against it. Every word comes from the record; "why" comes from the kind. At 390 it is the
- * head, who uses it, the cure and what was tried.
- */
-export function LimitRoom({ at }: { at: string }) {
-  const { reading, note } = useBottleneckReading(at)
-  const phone = useRoomPhone()
-  const wide = useRoomSize() === 'expanded'
+function PanelBody({ at }: { at: string }) {
+  const { reading } = useBottleneckReading(at)
   const now = useNow(30_000)
   const why = useWhy()
-  const main = (
-    <div className="flex min-w-0 flex-col gap-6">
-      <div className="min-w-0">
-        <Part name="proof" reading={reading} height={20} stamp={false}>
-          {(model) => <Proof model={model} />}
-        </Part>
-        <Section title="Who uses it">
-          <Part name="uses" reading={reading} height={160}>
-            {(model, { old }) => <Uses model={model} old={old} />}
-          </Part>
-        </Section>
-      </div>
-      <Part name="cure" reading={reading} height={160}>
-        {(model, { old }) => <Tried model={model} old={old} />}
+  return (
+    <div data-testid="limit-panel" className="flex min-w-0 flex-col gap-6">
+      <HeadPart name="panel-head" reading={reading}>
+        {(model) => ({
+          sentence: titleOf(model),
+          facts: [
+            model.hour ? `The hour from ${timeWords(model.hour, now)}` : null,
+            WHY_WORDS[model.kind],
+            model.hour ? null : why,
+          ],
+        })}
+      </HeadPart>
+      <Part name="proof" reading={reading} height={20} stamp={false}>
+        {(model) => <Proof model={model} />}
       </Part>
-    </div>
-  )
-  const side = phone ? null : (
-    <div className="flex min-w-0 flex-col gap-6">
+      <Section title="Who uses it">
+        <Part name="uses" reading={reading} height={160}>
+          {(model, { old }) => <Uses model={model} old={old} />}
+        </Part>
+      </Section>
       <Section title="The rest is not the limit">
         <Part name="rest" reading={reading} height={160}>
           {(model) => <Rest model={model} />}
         </Part>
       </Section>
-      <Section title="What limited it">
-        <Part name="held" reading={reading} height={160}>
-          {(model) => <Held model={model} />}
+      <Section title="Repairs">
+        <Part name="repairs" reading={reading} height={80}>
+          {(model, { old }) => <Repairs model={model} old={old} />}
         </Part>
       </Section>
     </div>
   )
-  const answer = (
-    <HeadPart reading={reading}>
-      {(model) => ({
-        sentence: titleOf(model),
-        facts: [
-          model.hour
-            ? `The hour from ${timeWords(model.hour, now)}`
-            : model.since
-              ? `Since ${timeWords(model.since, now)}`
-              : null,
-          WHY_WORDS[model.kind],
-          model.hour ? null : why,
-        ],
-        actions: model.hour
-          ? [{ id: 'now', label: 'Now', icon: ClockCountdownIcon, href: navTarget(linkOptions({ to: '/limits' })) }]
-          : undefined,
-      })}
-    </HeadPart>
-  )
-  return (
-    <Page>
-      <RoomHead here={ROOM} reading={reading} answer={answer} {...(note ? { note } : {})}>
-        <div className="flex min-w-0 flex-col gap-4">
-          {wide ? (
-            <div className="grid grid-cols-12 items-start gap-8">
-              <div className="col-span-8 min-w-0">{main}</div>
-              <div className="col-span-4 min-w-0">{side}</div>
-            </div>
-          ) : (
-            <>
-              {main}
-              {side}
-            </>
-          )}
-        </div>
-      </RoomHead>
-    </Page>
-  )
 }
 
 /** The words of the head, by the kind: a limit that names nothing says it in its own words. */
-function titleOf({ kind, words, hour }: BottleneckModel): string {
+export function titleOf({ kind, words, hour }: BottleneckModel): string {
   if (kind === 'idle') return 'Nothing holds it back. It has no work.'
   if (kind === 'unknown') return 'Not known'
   if (kind === 'other') return hour ? 'No single limit was in the way' : 'No single limit is in the way'
@@ -341,137 +302,38 @@ function Runners({ uses }: { uses: Of<'ci'> }) {
   )
 }
 
-function Tried({ model, old }: { model: BottleneckModel; old: boolean }) {
-  const now = useNow(60_000)
-  const { tried, cure, others, hour } = model
+function Repairs({ model, old }: { model: BottleneckModel; old: boolean }) {
+  const { cure, others, hour } = model
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <Section title="Against it">
+    <div className="flex min-w-0 flex-col gap-2 text-sm">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <CureRow cure={cure} past={hour !== null} old={old} />
-        {others.length === 0 ? null : (
-          <DividedList padding="compact" label="Other repairs">
-            {others.map((other) => (
-              <DividedItem key={other.issue} className="flex flex-wrap items-center justify-between gap-2">
-                <p className="min-w-0 text-sm">{other.title}</p>
-                {other.state === 'building' || other.state === 'live' ? (
-                  <span className="text-sm text-muted-foreground">Being built</span>
-                ) : (
-                  <BuildNext
-                    issue={other.issue}
-                    title={other.title}
-                    next={other.state === 'next'}
-                    words="Built next"
-                    old={old}
-                  />
-                )}
-              </DividedItem>
-            ))}
-          </DividedList>
-        )}
-      </Section>
-      <Section title="Tried before">
-        {tried.length === 0 ? (
-          <EmptyState tier="line" cause="No change was made for it in 30 days." />
-        ) : (
-          <RowList
-            size={48}
-            label="Tried before"
-            items={tried.map((change) => ({
-              key: `${change.at}-${change.what}`,
-              label: change.what,
-              detail: `${change.figure}: ${change.before ?? '–'} → ${change.after ?? '–'}, ${change.verdict}`,
-              value: timeWords(change.at, now),
-            }))}
-          />
-        )}
-      </Section>
+      </div>
+      {others.length === 0 ? null : (
+        <DividedList padding="compact" label="Other repairs">
+          {others.map((other) => (
+            <DividedItem key={other.issue} className="flex flex-wrap items-center justify-between gap-2">
+              <p className="min-w-0 text-sm">{other.title}</p>
+              {other.state === 'building' || other.state === 'live' ? (
+                <span className="text-sm text-muted-foreground">Being built</span>
+              ) : (
+                <BuildNext
+                  issue={other.issue}
+                  title={other.title}
+                  next={other.state === 'next'}
+                  words="Built next"
+                  old={old}
+                />
+              )}
+            </DividedItem>
+          ))}
+        </DividedList>
+      )}
     </div>
-  )
-}
-
-/** The cure itself. The factory starts it on its own: a button only where he took its place back, or for a past hour. */
-function CureRow({ cure, past, old }: { cure: BottleneckModel['cure']; past: boolean; old: boolean }) {
-  const sentence = cureSentence(cure, useNow(30_000))
-  if (cure === null) return <EmptyState tier="line" cause="Nothing is to repair here." />
-  if (cure === 'none') return <p className="text-sm">{sentence}.</p>
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="min-w-0 text-sm">
-        <span className="font-medium">{cure.title}</span>
-        <span className="block text-muted-foreground">{sentence}</span>
-      </p>
-      {cure.state === 'next' && !old ? <Undo issue={cure.issue} title={cure.title} /> : null}
-      {cure.state === 'waiting' && (cure.undone || past) ? (
-        <BuildNext issue={cure.issue} title={cure.title} next={false} words="" old={old} />
-      ) : null}
-    </div>
-  )
-}
-
-function Undo({ issue, title }: { issue: string; title: string }) {
-  const { busy, undo } = useBuildNext(issue, title)
-  return (
-    <Button type="button" variant="ghost" size="sm" data-act disabled={busy} onClick={undo}>
-      <ArrowCounterClockwiseIcon />
-      Undo
-    </Button>
   )
 }
 
 function Rest({ model }: { model: BottleneckModel }) {
   if (model.rest.length === 0) return <EmptyState tier="line" cause="No figure of the other limits for this time." />
   return <Facts rows={model.rest.map((other) => ({ label: capital(other.words), value: other.figure }))} />
-}
-
-function Held({ model }: { model: BottleneckModel }) {
-  const now = useNow(60_000)
-  const { hours, totals } = model.held
-  // oldest first, as the server sends them
-  const oldest = hours[0]
-  const kinds = [...new Set(hours.flatMap((one) => (one.kind ? [one.kind] : [])))]
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <p className="text-sm text-muted-foreground tabular-nums">
-        The last {hours.length} hours
-        {oldest ? `, since ${timeWords(oldest.hour, now)}` : ''}
-      </p>
-      <BandStrip
-        label="The limit of each hour"
-        height={56}
-        data={hours}
-        x={{ value: (one) => new Date(one.hour), format: (at) => timeWords(new Date(at).toISOString(), Date.now()) }}
-        states={[
-          ...kinds.map((kind) => ({
-            key: kind as string,
-            label: capital(limitNowWords(kind)),
-            color: limitColor(kind),
-          })),
-          { key: 'none', label: 'Not judged', color: SERIES.blank },
-        ]}
-        absentState="none"
-        legend={false}
-        getBand={(one) => ({ state: one.kind ?? 'none' })}
-      />
-      {totals.length === 0 ? (
-        <EmptyState tier="line" cause="No limit in these hours." />
-      ) : (
-        <BarList
-          title="Hours by limit"
-          format={(value) => `${value} h`}
-          series={totals.map((total) => ({
-            key: total.kind,
-            label: capital(total.words),
-            color: limitColor(total.kind),
-          }))}
-          legend={false}
-          bodyRows={Math.max(totals.length, 3)}
-          items={totals.map((total) => ({
-            label: capital(total.words),
-            value: total.hours,
-            parts: { [total.kind]: total.hours },
-          }))}
-        />
-      )}
-    </div>
-  )
 }

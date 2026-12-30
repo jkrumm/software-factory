@@ -7,7 +7,7 @@ const ADDRESSES: Record<RequestPage, string> = {
   yours: '/yours/sitting',
   work: '/work/flow',
   results: '/results/changes/act-1',
-  limits: '/limits/machines',
+  limits: '/limits',
   documents: '/artifacts/artifact_01a2',
   chats: '/chats',
   chat: '/chats/42/flow',

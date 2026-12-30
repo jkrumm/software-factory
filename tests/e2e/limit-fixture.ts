@@ -100,6 +100,14 @@ export function bottleneckFixture(
     since: known ? iso(now - 3 * HOUR) : null,
     proof: PROOF[kind] ?? [],
     corrected: null,
+    mini: {
+      total: 9.6,
+      rows: [
+        { name: 'Checks and builds', value: 5.2 },
+        { name: 'Agents', value: 3.1 },
+        { name: 'macOS', value: 1.3 },
+      ],
+    },
     uses: USES[kind] ?? null,
     rest: known ? REST.filter((other) => other.kind !== kind) : [],
     held: {

@@ -124,7 +124,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   await expect(
     page.locator('[data-slot="page-bar-search"] input:focus, [data-slot="page-bar-controls"] button:focus'),
   ).toHaveCount(1)
-  await page.goto('/limits/machines')
+  await page.goto('/limits')
   await expect(page.getByTestId('place-mini')).toBeVisible()
   await press('/')
   await expect(palette(page)).toBeVisible()

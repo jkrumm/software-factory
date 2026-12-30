@@ -78,7 +78,10 @@ export const productsFilters = defineControls({
   },
 })
 
-/** The Machines room: the hour that is kept (its start, `2026-12-26T09:00Z`; empty: none), carried to the other rooms. */
+/**
+ * Limits: the hour whose panel is open (its start, `2026-12-26T09:00Z`; `now`: this minute; empty: none). The page of one
+ * place keeps the hour in the same field.
+ */
 export const machinesFilters = defineControls({
   id: 'machines',
   scope: 'page',
@@ -88,13 +91,6 @@ export const machinesFilters = defineControls({
     from: field.string(''),
     to: field.string(''),
   },
-})
-
-/** The hour the room behind the limit is about, UTC (`2026-12-25T13`); empty: this minute. */
-export const bottleneckFilters = defineControls({
-  id: 'bottleneck',
-  scope: 'page',
-  fields: { at: field.string('', { history: 'push' }) },
 })
 
 /**

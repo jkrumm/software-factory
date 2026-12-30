@@ -1,16 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useControl } from 'basalt-ui'
-import { LimitRoom } from '@/components/overview/limit'
-import { bottleneckFilters } from '@/lib/filters'
+import { LimitsRoom } from '@/components/overview/limits'
+import { machinesFilters } from '@/lib/filters'
 
 export const Route = createFileRoute('/limits/')({
-  /** `at` is a past hour; without it the room is about this minute. */
-  validateSearch: bottleneckFilters.validateSearch,
-  search: { middlewares: bottleneckFilters.middlewares },
-  component: Bottleneck,
+  /** `at` is the hour whose panel is open. */
+  validateSearch: machinesFilters.validateSearch,
+  search: { middlewares: machinesFilters.middlewares },
+  component: LimitsRoom,
 })
-
-function Bottleneck() {
-  const [at] = useControl(bottleneckFilters.field.at)
-  return <LimitRoom at={at} />
-}

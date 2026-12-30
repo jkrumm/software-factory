@@ -15,7 +15,10 @@ describe('the places', () => {
   test('the fullest machine stands first, and one that takes no work last', () => {
     const view = placesView(placesFixture(), now())
     expect(view.machines.map((m) => m.key)).toEqual(['mini', 'vps', 'macbook'])
-    expect(view.github.map((m) => m.load.words)).toEqual(['not counted', 'not counted', '25 %'])
+    expect(view.github).toEqual({
+      line: '25 % of its reads this hour · tests at most 30 of 40 at once in 24 h',
+      over: [],
+    })
   })
 
   test('a block says its usage, the time at the limit and the work repo only as a count', () => {
