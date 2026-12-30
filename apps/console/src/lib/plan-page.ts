@@ -236,14 +236,15 @@ export function decidingSteps(
   return chain.length > 0 ? chain : [...open.values()].filter((step) => step.decides)
 }
 
-const listWords = (names: readonly string[]): string =>
-  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : (names[0] ?? '')
-
-/** What the end hangs on in one line, for a narrow page: the steps, or their chapters in a long plan. */
-export function hangsWords(chain: readonly PlanPageStep[], long: boolean): string | null {
-  if (chain.length === 0) return null
-  const names = long ? [...new Set(chain.map((step) => step.chapter))] : chain.map((step) => step.name)
-  return `The end waits for ${listWords(names)}.`
+/**
+ * What the end hangs on in one line, for a narrow page: how many steps, or chapters in a long plan, and the first to
+ * run by name. `rest` holds the others, which stand a tap away: run together, their names cannot be read.
+ */
+export function hangsWords(chain: readonly PlanPageStep[], long: boolean): { words: string; rest: string[] } | null {
+  const [first, ...rest] = long ? [...new Set(chain.map((step) => step.chapter))] : chain.map((step) => step.name)
+  if (first === undefined) return null
+  const count = `${rest.length + 1} ${long ? 'chapters' : 'steps'}, first: `
+  return { words: `The end waits for ${rest.length > 0 ? count : ''}${first}.`, rest }
 }
 
 /** The hours of work left and the end, as one or two sentences; `day` writes the date. */

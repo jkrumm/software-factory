@@ -109,7 +109,11 @@ test('chapters lead with what moves; loose steps wait for nothing and hold nothi
 })
 
 test('the line of what the end hangs on follows the longest chain, and none without a known end', () => {
-  expect(hangsWords(decidingSteps(graph, entry, steps), false)).toBe('The end waits for Step 2 and Step 3.')
+  expect(hangsWords(decidingSteps(graph, entry, steps), false)).toEqual({
+    words: 'The end waits for 2 steps, first: Step 2.',
+    rest: ['Step 3'],
+  })
+  expect(hangsWords(decidingSteps(graph, entry, steps).slice(0, 1), false)?.words).toBe('The end waits for Step 2.')
   const unknown = { ...entry, end: { ...entry.end, by: 'unknown' } } as PlanRoadmapEntry
   expect(decidingSteps(graph, unknown, steps)).toEqual([])
 })
