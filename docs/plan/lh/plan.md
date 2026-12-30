@@ -44,7 +44,7 @@ The names every row uses. lh-host-leads makes them constants (apps/server/src/ke
 | spool/<i>-<a>/ | /factory/spool/ | FACTORY_SPOOL_DIR |
 | kit/<sha>/ | /factory/kit, read-only | the release's CLI and shims in bin/, which is first on PATH; the agent bundle in claude/ |
 | kit/<sha>/claude/ | ~/.claude, read-only | hooks, skills, agents, rules, settings |
-| accounts/<id>/ | ~/account | CLAUDE_CONFIG_DIR |
+| accounts/<id>/ | ~/account | CLAUDE_CONFIG_DIR; FACTORY_LEAD_ACCOUNT is `<id>` |
 | projects/ | ~/account/projects | the sessions, shared by the host's accounts |
 | cache/ | /factory/cache | package caches |
 

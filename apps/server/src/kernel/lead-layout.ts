@@ -61,6 +61,8 @@ export const LEAD_SOCKET_ENV = ['FACTORY_API_SOCKET', 'FACTORY_SOCKET'] as const
 export const LEAD_REF_NOTE = 'README'
 export const LEAD_SPOOL_ENV = 'FACTORY_SPOOL_DIR'
 export const LEAD_ACCOUNT_ENV = 'CLAUDE_CONFIG_DIR'
+/** The id of the attempt's account, which the `claude-account` shim prints (`deploy/leads/shims`). */
+export const LEAD_ACCOUNT_ID_ENV = 'FACTORY_LEAD_ACCOUNT'
 
 export const leadSaveRef = (key: string): string => `refs/factory/saves/${key}`
 export const leadStepRef = (key: string): string => `refs/factory/steps/${key}`

@@ -73,11 +73,16 @@ export async function listenOnSocket(path: string, handlers: HookHandlers, lead?
     server = Bun.serve({
       unix: path,
       ...(lead ? { idleTimeout: LEAD_IDLE_TIMEOUT_S } : {}),
-      async fetch(request) {
+      async fetch(request, server) {
         const url = new URL(request.url)
         const stop = /^\/sessions\/([^/]+)\/stop-check$/.exec(url.pathname)
         const isHook = request.method === 'POST' && (url.pathname === '/events' || stop !== null)
-        if (!isHook) return lead ? lead.api(request) : failure(404, 'no such route', 'not_found')
+        if (!isHook) {
+          if (!lead) return failure(404, 'no such route', 'not_found')
+          // a relayed agw call answers when agw ends, past any idle limit
+          if (url.pathname === '/v1/relay') server.timeout(request, 0)
+          return lead.api(request)
+        }
         const length = Number(request.headers.get('content-length') ?? 0)
         if (length > MAX_BODY_BYTES) return failure(413, 'the body is too large', 'invalid_request')
         let raw: unknown

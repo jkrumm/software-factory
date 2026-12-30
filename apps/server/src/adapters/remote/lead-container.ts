@@ -9,6 +9,7 @@ import type { QuiesceProcess } from '../../domains/leads/ports.ts'
 import type { HostLinks } from '../../kernel/host-link.ts'
 import {
   LEAD_ACCOUNT_ENV,
+  LEAD_ACCOUNT_ID_ENV,
   LEAD_CONTAINER_PATHS as INSIDE,
   LEAD_HOST_PATHS as ON_HOST,
   LEAD_HOST_ROOT,
@@ -364,6 +365,7 @@ export function leadContainers(options: {
         ...git.value,
         ...Object.fromEntries(LEAD_SOCKET_ENV.map((variable) => [variable, `${INSIDE.sock}/${LEAD_SOCKET_FILE}`])),
         [LEAD_SPOOL_ENV]: INSIDE.spool,
+        [LEAD_ACCOUNT_ID_ENV]: input.account,
         BUN_INSTALL_CACHE_DIR: `${INSIDE.cache}/bun`,
         npm_config_cache: `${INSIDE.cache}/npm`,
         TERM: 'xterm-256color',

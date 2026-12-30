@@ -1,0 +1,11 @@
+#!/bin/sh
+# claude-account on a lead host: only `account`, the id of the attempt's account, which the lead's start put in the env.
+if [ "$#" -ne 1 ] || [ "$1" != account ]; then
+  echo "claude-account: a lead host answers only 'claude-account account'" >&2
+  exit 2
+fi
+if [ -z "${FACTORY_LEAD_ACCOUNT-}" ]; then
+  echo "claude-account: FACTORY_LEAD_ACCOUNT is not set in this lead's env" >&2
+  exit 1
+fi
+printf '%s\n' "$FACTORY_LEAD_ACCOUNT"

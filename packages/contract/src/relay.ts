@@ -1,0 +1,37 @@
+import * as z from 'zod'
+
+/**
+ * `factory relay <program> -- <argv>`: a lead on another machine runs a program of the mini through its socket
+ * (`docs/plan/lh`). The server holds the allow list and picks the working directory and the account.
+ */
+export const RELAY_PROGRAMS = ['agw'] as const
+
+export const RelayBody = z.object({
+  program: z.enum(RELAY_PROGRAMS),
+  argv: z.array(z.string().max(200_000)).max(100),
+  stdin: z.string().max(4_000_000).optional(),
+})
+export type RelayBody = z.infer<typeof RelayBody>
+
+/** The job dir of a prepared review, without its tree: the caller unpacks it and checks the tree out itself. */
+export const RelayJob = z.object({
+  /** the job's id, which names its folder on the caller's side */
+  id: z.string().regex(/^rv_[a-z0-9]+$/),
+  /** the commit the caller adds the tree at */
+  head: z.string().regex(/^[0-9a-f]{7,64}$/),
+  /** the mini's paths the answer and the files name: the caller rewrites each to its own */
+  jobDir: z.string(),
+  worktree: z.string(),
+  checkouts: z.array(z.string()),
+  files: z.array(z.object({ path: z.string(), base64: z.string() })),
+})
+export type RelayJob = z.infer<typeof RelayJob>
+
+export const RelayAnswer = z.object({
+  /** the program's exit code, and what it wrote */
+  exit: z.number().int(),
+  stdout: z.string(),
+  stderr: z.string(),
+  job: RelayJob.optional(),
+})
+export type RelayAnswer = z.infer<typeof RelayAnswer>

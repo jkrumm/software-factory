@@ -369,6 +369,12 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory read week-spend` | where the subscription week went: for the running week and the full ones before it (1 to 8, default 1), in percent of the week's Max windows, by product, by what it was (built, upkeep, reviews, his own sittings, helpers, not known), by model family, what expired unused, and per seat the median percent a finished change took |
 | `factory read yours` | what is his as matters (open Errands about one thing are one; chat questions and quarantined signals among them), grouped by where he does it, with minutes, what ends first and the one sentence that counts them |
 
+## relay
+
+| Command | What it does |
+|-|-|
+| `factory relay agw -- <agw arguments>` | a lead on another machine runs agw on the mini: review (of pushed commits: --scope &lt;base>..HEAD or --branch), web and research. The job of a prepare is unpacked here. An argument starting with @, --input and every other agw verb are refused |
+
 ## retro
 
 | Command | What it does |

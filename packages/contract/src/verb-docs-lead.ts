@@ -333,6 +333,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory decision take-default decision_01a2',
     index: ['agent'],
   },
+  'relay agw': {
+    task: 'land',
+    line: 'on a lead host, run agw on the mini: review, web, research',
+    example: 'factory relay agw -- review covered --range master..HEAD',
+    callers: ['agent'],
+  },
   'deploy-lock': {
     task: 'land',
     line: "run a command under the project's deploy lock",

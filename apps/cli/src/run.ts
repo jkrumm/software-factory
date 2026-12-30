@@ -39,6 +39,7 @@ import { RELEASE_BIN } from './release-bin.ts'
 import { planMergeVerb } from './plan-merge.ts'
 import { planSplitVerb } from './plan-split.ts'
 import { planTidyVerb } from './plan-tidy.ts'
+import { relayVerb } from './relay.ts'
 import { queueNextVerb } from './queue-next.ts'
 import { queueLendVerb, queuePlacesVerb } from './queue-places.ts'
 import { retroVerb } from './retro.ts'
@@ -211,6 +212,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   [
     'queue lend <on|off> [--project <name>] [--why <words>]',
     'off by default: on, an Issue its leads alone hold takes a place beyond them while no other project has something to start and the host has room; one a look, two a project; never for leads: 1',
+  ],
+  [
+    'relay agw -- <agw arguments>',
+    'a lead on another machine runs agw on the mini: review (of pushed commits: --scope <base>..HEAD or --branch), web and research. The job of a prepare is unpacked here. An argument starting with @, --input and every other agw verb are refused',
   ],
   ['hook <event>', 'the Claude Code hook (reads FACTORY_SESSION; never fails the session)'],
 ]
@@ -733,6 +738,8 @@ async function dispatch(argv: string[], io: Io, operations: readonly Operation[]
       return await remoteDeployVerb(lockArgs(argv.slice(1), 'deploy'), { io, lead })
     }
     if (argv[0] === 'merge-lock') return await deployLockVerb(argv.slice(1), io, 'merge')
+    // everything after `--` is the relayed program's, so it reads its own arguments
+    if (argv[0] === 'relay') return await relayVerb(argv.slice(1), io)
     if (argv[0] === 'land') {
       const lead = remoteLeadIn(io.env)
       return lead ? await remoteLandVerb(argv.slice(1), { io, lead }) : await landVerb(argv.slice(1), io)

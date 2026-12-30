@@ -9,6 +9,8 @@ import {
   LeadLive,
   LeadSession,
   LeadVerbAnswer,
+  RelayAnswer,
+  RelayBody,
   type LeadSession as LeadSessionType,
   SessionScreen,
 } from '@software-factory/contract'
@@ -24,6 +26,7 @@ import { isWorkRepo } from '../read/work.ts'
 import type { OpenProjects } from './checkpoints.ts'
 import { errorResponses } from './errors.ts'
 import { issueRef } from './issue-ref.ts'
+import { type RemoteLead, remoteLeadOf } from './remote-lead.ts'
 
 type Written = Result<Recorded & { notice?: string }, IssueWriteError | PortError>
 
@@ -39,6 +42,7 @@ export interface LeadRoutes {
   changes(session: string): Promise<Result<ChangesRead, PortError>>
   /** the land and deploy requests of leads on other machines (`lead-requests.ts`) */
   requests?: LeadRequests
+  relay(lead: Pick<RemoteLead, 'issue' | 'attempt'>, body: RelayBody): Promise<Result<RelayAnswer, PortError>>
 }
 
 const failure = (error: string, code: string): ErrorBody => ErrorBody.parse({ error, code })
@@ -108,6 +112,7 @@ const unwired: LeadRoutes = {
   live: async () => err(portError('gone', 'the leads are not wired into this server')),
   screen: async () => err(portError('gone', 'the leads are not wired into this server')),
   changes: async () => err(portError('gone', 'the leads are not wired into this server')),
+  relay: async () => err(portError('gone', 'the leads are not wired into this server')),
 }
 
 /**
@@ -116,6 +121,24 @@ const unwired: LeadRoutes = {
 export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenProjects) => {
   const routes = wired ?? unwired
   return new Elysia()
+    .post(
+      '/v1/relay',
+      async ({ body, request, status }) => {
+        // the Issue and attempt are the socket's, never the body's
+        const lead = remoteLeadOf(request)
+        if (!lead) return status(403, failure('only a lead on another machine relays, over its socket', 'forbidden'))
+        const out = await routes.relay(lead, body)
+        if (out.ok) return status(200, out.value)
+        return out.error.kind === 'refused'
+          ? status(409, failure(out.error.detail, 'refused'))
+          : status(503, failure(out.error.detail, 'unavailable'))
+      },
+      {
+        body: RelayBody,
+        response: { 200: RelayAnswer, ...errorResponses(400, 409, 503) },
+        detail: { operationId: 'relay.run', 'x-cli': { hidden: true } },
+      },
+    )
     .post(
       '/v1/issues/:id/close',
       async ({ params, body, status }) => {

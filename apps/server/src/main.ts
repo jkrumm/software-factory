@@ -679,6 +679,7 @@ async function serve(booted: Booted): Promise<void> {
     leave: conversations.leave,
   })
   const leads = composeLeads({
+    agwBin: settings.agwBin,
     light,
     open,
     sql,

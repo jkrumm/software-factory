@@ -291,6 +291,19 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     return { path, head: await must(checkout.repo, ['rev-parse', `refs/heads/${checkout.branch}`]) }
   }
 
+  /** the tree of the mini's branch alone: nothing is fetched, moved or installed */
+  async function twinThere(checkout: LeadCheckout): Promise<string> {
+    const { twin: path } = names(checkout)
+    if (existsSync(join(path, '.git'))) return path
+    // `worktrees.restore` would fetch, cut a branch that is gone and install the repo
+    if (!(await rev(checkout.repo, `refs/heads/${checkout.branch}`))) {
+      throw new Failed(`no branch ${checkout.branch} in ${checkout.repo}`, 'gone')
+    }
+    // forced: a tree removed by hand is still registered
+    await must(checkout.repo, ['worktree', 'add', '-q', '-f', path, checkout.branch], TREE_TIMEOUT_MS)
+    return path
+  }
+
   /**
    * The mini's branch and default branch into the hub, for the lead's clone to fetch. Nothing is written to the out repo:
    * the clone pushes there itself, inside the container.
@@ -473,6 +486,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     },
     open: (checkout) => guarded(checkout, () => open(checkout)),
     fetchBranch: (checkout) => guarded(checkout, () => fetchBranch(checkout)),
+    twinThere: (checkout) => guarded(checkout, () => twinThere(checkout)),
     twin: (checkout) => guarded(checkout, () => twin(checkout)),
     giveBack: (checkout) => guarded(checkout, () => giveBack(checkout)),
     remove: (checkout) => guarded(checkout, () => remove(checkout)),
