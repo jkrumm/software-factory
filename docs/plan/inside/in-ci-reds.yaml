@@ -1,26 +1,25 @@
-title: "A red CI run names the tests that failed"
+title: "The factory stores which tests a red CI run failed on"
 kind: feature
-seat: {role: 'strong', why: 'Five later rows read this table and its parser'}
+after: [in-quiet]
+seat: {role: 'strong', why: 'Four later rows read this table and its parser'}
 facts:
   why: |-
-    The factory stores that a CI run was red, never which test. ci_runs holds the conclusion, the job count and the slowest job; test_results holds slot runs only. So each lead reads the log alone, and nobody sees that one test is red on six branches. In the 7 days to 30 December 55 red runs of software-factory went green on a rerun of the same commit; no read shows them.
+    The factory stores that a CI run was red, never which test. ci_runs holds the conclusion, the job count and the slowest job; test_results holds slot runs only. So each lead reads the log alone, and nobody sees that one test is red on six branches. Since 23 December 58 of 316 red pull request runs of software-factory went green on a rerun of the same commit.
   what: |-
-    packages/contract/src/ci-reds.ts (new, exported from the index); packages/contract/src/read-models.ts (TestFailuresModel); a new migration; apps/server/src/domains/improve/ports.ts; adapters/postgres/improve-store.ts; adapters/selfwatch/github.ts (githubCiJobs, githubCiAttempt live here); adapters/intake/github-job.ts (readLog); app/loops/ci-ledger.ts; read/test-failures.ts; compose-loops.ts (wiring).
+    packages/contract/src/ci-reds.ts (new, exported from the index); a new migration; apps/server/src/domains/improve/ports.ts; adapters/postgres/improve-store.ts; adapters/selfwatch/github.ts (githubCiJobs, githubCiAttempt live here); adapters/intake/github-job.ts (readLog); app/loops/ci-ledger.ts; compose-loops.ts (wiring); docs/loops.md (ci-ledger). Tests: a new one for ci-reds.ts, apps/server/test/loops/ci-ledger.test.ts.
   change: |-
     1. ci-reds.ts: a pure failedTests(log) returns {file, name}[], each once. It strips the time at the start of a line and terminal escapes. Playwright: "  1) [chromium] › tests/e2e/x.e2e.ts:216:5 › suite › test" gives the file without line and column, and the name joined by " › "; any project name in the brackets ([screenshots] too), and the "─" a short title is padded with is cut off. bun: "(fail) suite > test [12.00ms]" under the last line that is a test file name followed by ":" (in CI "##[group]apps/x.test.ts:"), name without the time. bun repeats every failure at the end under "<n> tests failed:", where the last file name is another one: stop reading there. gh run view --log-failed writes job and step before the time: strip that too. No match: an empty list.
-    2. Migration (next free number): table factory.ci_failed_tests (repo, run_id, run_attempt, job, file, name, unique over these six; branch and at, the run's head branch and end, kept here because in-ci-reds-land writes before the run is in ci_runs), and ci_runs.tests_read_at and tests_unread (text, why a log gave no answer). Every run that finished more than 7 days before the migration gets tests_read_at = now(), so nothing older is fetched.
+    2. Migration (next free number): table factory.ci_failed_tests (repo, run_id, run_attempt, job, file, name, unique over these six; a foreign key on the first three to ci_runs, on delete cascade, so its prune takes them along), and ci_runs.tests_read_at and tests_unread (text, why a log gave no answer). Every run that finished more than 7 days before the migration gets tests_read_at = now(), so nothing older is fetched.
     3. The ledger pass, after its attempts: take finished runs with conclusion failure and tests_read_at null, newest first, earlier attempts included, at most 15 logs a pass. Read the jobs of that attempt (/actions/runs/<id>/attempts/<n>/jobs), the log of each job with conclusion failure through readLog (exported; it keeps the token away from the log store, caps at 4 MiB and scrubs), then store names and tests_read_at in one transaction. Never a port call inside it. Stop when low() says the GitHub budget is low.
     4. A log GitHub no longer has (404, 410) is stored as tests_unread and not asked again; any other failure leaves the run for the next pass, three times at most (JOBS_FAILURES_PER_PASS is the model). A log read with no test found stores tests_unread "no test named".
-    5. factory read test-failures gains one field, ci: {readUntil, unread, tests: [{file, name, runs, branches, on, since, last, greenOnRerun, issue}]} (on: the names of those branches, newest first, at most 20) for the same repo and hours, most branches first, at most TEST_FAILURE_NAMED; test= filters it as it filters byTest. greenOnRerun counts runs whose later attempt of the same run_id ended success. issue is the open Issue of that repo whose title holds the last part of the test's name (12 characters or more), else null.
-    6. The prune of ci_runs also deletes the rows whose at is older than the same 30 days (kernel/ci-retention.ts). Regenerate operations.ts and the CLI reference with bun apps/cli/scripts/generate.ts.
   acceptance: |-
     Unit: both log shapes cut from real CI logs (a padded short title; bun's repeat at the end gives one row, with the right file), a helper file (phone-fit-suite.ts), escapes, a compile error with no test (empty), one test failed in two retries (once).
-    Store and loop (ci-ledger tests): attempt 1 red and attempt 2 green counts as greenOnRerun 1; a cancelled job is not read; a 404 is unread, not "no failure"; a second pass writes nothing twice; low() stops it.
-    test/read-models/test-failures.test.ts: every field of today unchanged; ci filled and filtered.
+    Store and loop (ci-ledger tests): a red first attempt with a green second one stores its tests; a cancelled job is not read; a 404 is unread, not "no failure"; a second pass writes nothing twice; low() stops it; the prune of a run takes its rows.
     Live a day later, over runs with conclusion failure of the last 24 hours: share with a named test or a stated reason, today 0 %, target at least 95 %.
+    make check-fast passes.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
-    The loop keeps its 15 minutes: a name can be 15 minutes late here. in-ci-reds-land posts it at once.
+    The loop keeps its 15 minutes: a name can be 15 minutes late.
     All repos of the ledger, no change to any ci.yml. Log text is not stored, only file and test name.
   not: |-
-    JUnit files as CI artifacts. A page in the Console. Renaming or removing a field: a dotfiles skill reads this answer. Filing Issues.
+    Reading it back (in-ci-reds-read). JUnit files as CI artifacts. Filing Issues.

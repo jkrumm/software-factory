@@ -1,0 +1,25 @@
+title: "A release files a bump only where an app must act on it"
+repo: basalt-ui
+after: [in-ui-release]
+needs: [in-bumps]
+facts:
+  why: |-
+    Each release files at once for an app whose own ask it fixes, whose waiver it ends or that a migration entry touches. With several releases a day that was 36 bumps on 29 December (14 cancelled); one app got eleven in a day. Since in-bumps the factory's daily loop knows the asks and the waivers and files one bump per app and week.
+  what: |-
+    scripts/bump-issues.ts (atOnce, judge, weekly, the head comment), scripts/bump-issues.test.ts, scripts/release.sh (the bump step near line 438, its printed words), docs/release.md "Bump Issues". scripts/shown.ts imports answered and cli from the script: keep both exports.
+  change: |-
+    1. atOnce is true only when a migration entry of this release's own range (`now.migrations`, as today) matches the app. Not since the app's pin: every later release would file again until the app has bumped. An own ask or a fixed waiver alone is not.
+    2. Everything else prints as `weekly` with its reason (own ask <id>, waiver <id>, imports, agent layer) and files or amends nothing.
+    3. For an app with a matching migration entry nothing changes: one open Issue per app, amended by a later release that matches too, the same facts since the pin.
+    4. The end line of the step: "<n> filed (migration), <m> left to the weekly bump".
+    5. docs/release.md and the head comment say the same. An app that needs a fix today bumps itself: one sentence says so.
+    6. A lead's token and the exit codes stay.
+  acceptance: |-
+    Tests: an app with only an own ask prints weekly and files nothing; one with only a fixed waiver likewise; one with a matching migration entry files once, a second release with a matching entry amends it, and one without prints weekly; an app with both files with all facts.
+    `bun scripts/bump-issues.ts --from v3.80.0 --to v3.81.0 --dry-run` names no app at once without a migration entry.
+    By SQL seven days after: Issues titled "basalt-ui 3.x" under 5 a day (36 on 29 December, 46 with the loop's), and every app on 3.x is at most 7 days behind the newest release it had room for.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    `needs` in-bumps shipped, not only closed: until then the script is the only one that knows the asks, and no app may be left without a filer.
+  not: |-
+    The loop. Making fewer releases. Apps on 2.x.

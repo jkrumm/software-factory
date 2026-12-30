@@ -6,16 +6,16 @@ needs:
 prio: 3
 facts:
   why: |-
-    The brief says the design hook refuses the first edit of a screen file and the edit must be made again. Once the hook lets an edit pass after the skill is loaded, that sentence teaches a wrong habit.
+    The brief says the design hook refuses the first edit of a screen file and the edit must be made again. Once in-lead-hook is released the hook refuses no such edit, and that sentence teaches a wrong habit.
   what: |-
-    apps/server/src/domains/leads/brief.ts (basaltSection), apps/server/test/leads/domain.test.ts (596-602), apps/console/package.json and what `basalt-ui sync` writes.
+    apps/server/src/domains/leads/brief.ts (basaltSection, 206 to 213), apps/server/test/leads/domain.test.ts (596-604), apps/console/package.json and what `basalt-ui sync` writes.
     Read at e19efd4f4f.
   change: |-
     1. If this repo is still on a basalt-ui older than the release that carries in-lead-hook, take that release first, with `./node_modules/.bin/basalt-ui sync` in apps/console, in the same pull request.
-    2. basaltSection: delete the sentence "The basalt hook refuses that first UI edit once, so the skill is read first: load it, then make the same edit again." The sentence before it, that the skill is loaded before the first edit of a screen file, stays word for word.
+    2. basaltSection: delete the sentence "The basalt hook refuses that first UI edit once, so the skill is read first: load it, then make the same edit again." The sentence before it, that the skill is loaded before the first edit of a screen file, stays word for word. The comment above basaltSection loses ", which the hook refuses without it".
   acceptance: |-
     - The test at domain.test.ts:596 expects a brief with the skill's name and without "refuses that first UI edit once". Red today.
-    - Three days after it is live: of the first screen edits of leads that had loaded the skill, under 1 in 10 is refused (16 of 21 today).
+    - Three days after it is live: no first screen edit of a lead is refused by the skill hint (21 in the days counted for the memo).
     - make check-fast passes.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.

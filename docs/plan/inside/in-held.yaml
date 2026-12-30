@@ -15,16 +15,17 @@ facts:
   change: |-
     1. planLooks in main.ts passes no queue today. Add held: {queue} from queueReasons().catch(() => null) as an own option of readPlanNews; do not hand it to readPlanRoadmap, so state and holds stay as they are for threads.end and endingStep.
     2. PlanLook gets still: {id, key, title, words, since, behind} | null. For looks of state other whose plan is building or waiting, read the graphs with readPlanGraphs and the same shared read. Candidates: open nodes at least 60 minutes still that are (a) queued with a queue kind where NOW_CAN_START is true, or (b) waiting with root.ref equal to their own id and root.class held. Words and since come from read/step-waits.ts. Count the open nodes behind each over unsatisfied after and needs edges, transitively. Take the one with the most behind, at least one; ties: the longest still. An unread queue gives no (a).
-    3. thread-wakes.ts: new stillOf beside planOf, same pass, under the chat's lock. Say nothing when the chat is ended, standing or not spoken, when isQuiet(now) (domains/checkpoints/page.ts, 23:00 to 07:00), when an earlier held message in this chat, of any plan, is unanswered or was stored in the last 3 hours (read again under the lock). Id plan:<ref>:held:<node id>, so once a step for good. thread_plans.seen is not touched.
+    3. thread-wakes.ts: new stillOf beside planOf, same pass, under the chat's lock. Say nothing when the chat is ended, standing or not spoken, when an earlier held message in this chat, of any plan, is unanswered or was stored in the last 3 hours (read again under the lock). Id plan:<ref>:held:<node id>, so once a step for good. thread_plans.seen is not touched. It speaks at night too: the message wakes the agent, not him. A chat's answer or question plans no page (factory.checkpoint_pages get theirs from Specs, Errands and decisions), and a page the woken agent causes that way waits until 07:00 (isQuiet in app/checkpoints-pages.ts and checkpoints-asks.ts).
     4. Text: "Plan <name> (<ref>): <key> <title> stands still: <words>. <n> steps wait behind it (one: 1 step waits). Do what you may to free it, else tell him in one line what holds it and when it ends." <words> holds the since already: never say it twice.
     5. told.ts planWords: an id with :held: reads "A step of the plan <name> stands still".
   acceptance: |-
     - plan-news.test.ts: a queued step held by load for 61 minutes with two behind it is still; at 59 minutes, with none behind, or waiting for him, it is null; state and holds equal today's with and without a queue.
-    - threads-runner.test.ts: one message and one start of the agent; a second pass, a restart and 02:00 store none; at 07:00 it comes; the next step waits 3 hours, also when it is of another plan of the chat.
+    - threads-runner.test.ts: one message and one start of the agent; a second pass and a restart store none; at 02:00 it comes as by day, and no row is added to factory.checkpoint_pages; the next step waits 3 hours, also when it is of another plan of the chat.
     - threads-told.test.ts: the sentence.
     - A day after live, select count(*) from factory.thread_messages where id like 'plan:%:held:%' is above 0 when a step stood (today 0), and no id twice.
     - `make check-fast`
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
+    - At night too: a step that stops at 23:30 would else stand until morning, when the MacBook is free.
   not: |-
-    What waits for him (Yours has it), dates, paused plans, the news of finished steps (in-news). No act by the server itself.
+    What waits for him (Yours has it), dates, paused plans, the news of finished steps (in-news-plan). No act by the server itself.

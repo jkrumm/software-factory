@@ -1,0 +1,22 @@
+title: "A chat's agent can end a turn without a second report"
+repo: software-factory
+paths:
+  - apps/server/src/domains/threads/thread.ts
+  - apps/server/src/app/thread-hooks.ts
+facts:
+  why: |-
+    Two of two questions of 29 December got a second report beside them (24 and 749 characters); filler is dropped only up to 100. And "[#n goes on]" with nothing running leaves the message open, so its line is typed again.
+  what: |-
+    apps/server/src/app/thread-hooks.ts (close), apps/server/src/domains/threads/thread.ts (readClosing). Test: apps/server/test/threads.test.ts. docs/architecture.md "Chats".
+  change: |-
+    1. close(): when the whole closing text is "Asked." or "Asked", read it as empty before readClosing, whether or not the turn's question is found (he may have written since). So it is never shown and never answers an open message; one still open turns the agent back as an empty text does today. onlyPoints stays; longer text is still kept.
+    2. readClosing: a [#n goes on] block of an open message is an answer when backgroundTasks is false; blocks of one message join. With background work it stays news.
+    3. architecture.md says both.
+  acceptance: |-
+    - threads.test.ts: the test '"goes on" without background work' now expects two answers and nothing open, and 'a word on another message is kept beside the question' an answer to b; the one with background work is unchanged. Red today.
+    - New: "Asked." after a question stores nothing, also with another message open and stopHookActive, and when he wrote after the question.
+    - `make check-fast`
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    What the agent is told to write: in-charter. Until then only the second part acts.

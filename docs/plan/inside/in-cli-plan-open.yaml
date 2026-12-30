@@ -1,0 +1,27 @@
+title: "One command lists the open steps of a project"
+repo: software-factory
+prio: 6
+facts:
+  why: |-
+    `factory plan show <project>` answers every row a project ever had, closed ones too. Sessions fetch it whole and filter it: it was called 121 times for one plan and 73 times for one project in the measured days.
+  what: |-
+    packages/contract/src/planning.ts or the file that holds ProjectPlanModel, apps/server/src/api/planning.ts:571-587 (GET /v1/projects/:name/plan, plan.show) with its `planRun`, apps/cli/src/filing.ts:401-406, apps/cli/src/plain-forms.ts:1030 (projectPlanPlain), packages/contract/src/verb-docs-lead.ts:576, apps/server/test for the route.
+    Read at e19efd4f4f.
+  change: |-
+    1. Add the query `open` (`true` or absent) to the route. With it the answer has only rows whose state is not `done`, of all plans of the project, and no `documents`. `warnings` and `error` stay.
+    2. Put `open` into the key of `planRun`, so a call with it never shares an answer with one without.
+    3. Add `omitted: {done: <n>}` to the answer when `open` was asked, as an optional field.
+    4. `factory plan show <project> --open` sends it; `<project>/<plan> --open` works too.
+    5. Plain groups the rows by plan: the plan's name on a line, its rows below as today, and at the end `<n> closed rows left out`.
+    6. Without the flag plain ends with the line `--open: the open rows only` when more than half of the rows are done.
+    7. Name the flag in the verb's example and run `bun apps/cli/scripts/generate.ts`.
+  acceptance: |-
+    - New server test: a project with two plans and closed rows answers only open rows with `open=true` and the count left out. Red today: the query is ignored.
+    - New server test: the answer without `open` is unchanged.
+    - New CLI test for the grouped plain form.
+    - Live: `factory plan show software-factory --open --format json` is at most a fifth of the bytes of the call without it.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    The answer without the flag, `plan put`, `plan ready`, the Console's plan pages.

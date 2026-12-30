@@ -1,5 +1,7 @@
 title: "The MacBook takes a step while its processors are really free"
 repo: software-factory
+needs:
+  - { row: in-arm-second, days: 3, closed: true }
 prio: 14
 facts:
   why: |-
@@ -23,6 +25,7 @@ facts:
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
     - Twice the cores as the backstop: at that load threads wait for real.
+    - Three days after in-arm-second: both move the waits on the mini, and each is judged by them.
     - Revert: drop cpuBusyMeanPct in the probe, and the load rule is back.
   not: |-
     The VPS: production runs there and keeps the load rule. How many steps the MacBook offers, its memory and disk rules. The mini's own load gate.

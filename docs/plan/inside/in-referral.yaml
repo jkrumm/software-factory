@@ -1,0 +1,25 @@
+title: "A question to a parked member is kept, and one to planning names the chat to look at"
+repo: software-factory
+prio: 6
+facts:
+  why: |-
+    A referral to a member parked by its budget is refused a wake: the answer says `woke: null`, and nothing starts the member for it when the park ends. Three referrals to planning since 26 December were answered by nobody; the asker is not told which chat holds the plan it asks about.
+  what: |-
+    apps/server/src/app/team.ts:20-31 (TeamDeps), 111-167 (refer), apps/server/src/domains/team/record.ts:169 (Pause) and 187 (pauseState), packages/contract/src/team.ts:49-59 (TeamReferAnswer), apps/server/src/main.ts:366 (teamUses). New: apps/server/src/read/plan-holder.ts. Text: team/queue-manager.md:70, docs/operations.md:249, docs/checkpoints.md:66, apps/cli/src/ask-again.ts:168. Tests: apps/server/test/team/budget.test.ts:170 and the team route's test.
+    Read at da89da3be4.
+  change: |-
+    1. In refer() pass `keptWhileParked: true` to queueWake: a parked member keeps the wake and starts with it when the park ends. A pause by a person still refuses it.
+    2. Pause gets an optional `until: Date`, set by pauseState for a budget park. refer() reads it with pausedBy before it answers, and TeamReferAnswer gets `wakesAt` (ISO, optional): the end of the park; absent when the member is awake or paused. viewOf (api/team.ts) leaves `until` out of its answer.
+    3. New read planHolder(sql, about) gives {chat, plan} or null: the open row (`until` null) of factory.thread_plans, of a chat with no ended_at, whose project/plan is `about` itself or factory.issues.plan of the Issue `about` names.
+    4. TeamDeps takes it as an optional port, called before the transaction. A referral to planning, a repeated one too, answers with `holder` (optional): `{chat: 41, plan: "software-factory/clear"}`. It is stored and stays open as today; nothing is refused. An unreadable port leaves `holder` out and logs.
+    5. Correct the sentences on `team refer` in the four texts, one each.
+  acceptance: |-
+    - budget.test.ts, the test 'a referral to a member over its budget parks it and wakes no one' changes: the answer has `woke` and `wakesAt`, and the first shift after the park has the wake. Red today: `woke: null`.
+    - New test: a member paused by a person still answers `woke: null` and no `wakesAt`.
+    - New test: a referral to planning about a plan, and one about an Issue of it, name the chat; an ended chat and a free subject give no `holder`; all three are stored.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A pointer, not a delivery: no message is written into the chat, no line into the letter and no Errand.
+  not: |-
+    Who may refer, the member's own letter, `team take` and `team decline`, where the open referrals to planning are shown.

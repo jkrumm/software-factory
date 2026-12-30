@@ -20,22 +20,20 @@ decided:
 chunks:
   Reads: [figures, filed, lag, kinds, limit, spans, yours]
   The open page: [page]
-  Reaction: [kick, side, prune]
-  Watching itself: [alert, route, upkeep, quiet, browser]
+  Watching itself: [alert, upkeep, quiet]
   CI and the merge line: [ci, first, ui]
-  Agents at work: [lead, aim, note, agent, errand, referral, folded]
-  Machines: [slot, arm, host, e2e, since, cost, merge]
-  Commands: [cli, read, bar]
-  Plans and standing agents: [plan, landed, look, order, team, bumps, judge, class, use, retro]
+  Agents at work: [lead, aim, note, agent, errand, referral]
+  Machines: [slot, arm, host, e2e, since, cost]
+  Commands: [cli, read, reads, bar]
+  Plans and standing agents: [plan, look, order, team, bumps, judge, use, retro]
   Chat as captain: [packet, held, news, rhythm, charter, offer]
 ---
 
-Fourteen lenses read a week of the factory's own records on 30 December 2026: its traces, its database, the transcripts of
+Fourteen lenses and two challengers read a week of the factory's own records on 30 December 2026: its traces, its database, the transcripts of
 its agents and the chats he really had. The memos stand in the owner's vault, one lens each.
 Only the quoted words are his; every other choice is this plan's.
 
-**Order.** First what makes every answer slow: kept answers thrown away too early, and reads repeated for nothing. Beside it
-the loops that react by a clock. Then what a chat is told and when it is woken. Each step names the figure it moves, today's
+**Order.** First what makes every answer slow: kept answers thrown away too early, and reads repeated for nothing. Then what a chat is told and when it is woken. Each step names the figure it moves, today's
 value and the target, and is judged by the same query a day after it is live.
 
 ## Not in this plan

@@ -1,0 +1,29 @@
+title: "A chat hears when steps of its plan are done"
+repo: software-factory
+after: ['in-news']
+paths:
+  - apps/server/src/domains/threads/news.ts
+  - apps/server/src/domains/threads/told.ts
+  - apps/server/src/adapters/postgres/thread-store.ts
+  - apps/server/src/app/thread-wakes.ts
+facts:
+  why: |-
+    Steps of a chat's plan make cards and tell the agent nothing: chat 110 has 14 cards and no message. So nobody looks at a page soon after it landed: 57 minutes passed from landing to look, the target is under 20.
+  what: |-
+    apps/server/src: domains/threads/news.ts, told.ts, app/thread-wakes.ts, adapters/postgres/thread-store.ts. Tests: threads-told.test.ts, threads-runner.test.ts, threads.test.ts. docs/architecture.md "What wakes it on its own". shipsOfIssues and shipLine are from in-news.
+  change: |-
+    1. New store read closedOfPlan(thread, ref, from, to): Issues of the plan (issuePlanRows) closed done or healed in that span, without those the chat filed on a message of his (FILING_ACTS in thread_acts with message set; their order tells them).
+    2. thread-wakes.ts, new builtOf in the plans pass, for open, spoken, not standing chats whose look is not over. to = now minus 60 s. from = the time in the id of the newest plan:<ref>:built: message, else the later of thread_plans.since and BUILT_SINCE, a constant set to the day this lands.
+    3. When it speaks. Nothing while nothing closed or an earlier built message of this chat, of any plan, is unanswered. Else once the oldest closed an hour ago and the last built message of the chat is 3 hours old. When one of the steps has a look address in its ship (no loopback one): 20 minutes and one hour. Ships are read (shipsOfIssues) only once those shorter times are over. Day and night: a chat's answer sends him no page.
+    4. One message, id plan:<ref>:built:<to ISO>: "Plan <name> (<ref>): <n> steps are done since the last word:" (one: 1 step is), a line each "- done: <title> (<issue>): <shipLine>", at most 20, then "- and <n> more". A plan that is over gets no built message: planNewsText puts the same lines, for what closed since from, above the closing card.
+    5. told.ts: :built: reads "<n> steps of the plan <name> are done" (one: "1 step of the plan <name> is done"), n from the text's head; a done step may be a reading, so never "live".
+  acceptance: |-
+    - threads-runner.test.ts: three steps closed in 40 minutes make one message, an hour after the first; the next comes 3 hours later at the earliest. With a look address on one of them it comes 20 minutes after the first close and the next such one an hour later, not while the last is unanswered; a loopback address changes nothing. At 02:00 it comes as by day. An Issue the chat filed is not in it; an over plan makes one message, not two.
+    - threads-told.test.ts: both sentences.
+    - Live, a day after: ids like 'plan:%:built:%' exist (today 0).
+    - `make check-fast`
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The cards of ships stay (shipsOf).
+  not: |-
+    A message a step. A step that stands still (in-held). The agent's own words (in-charter). Work repos: they hold no plan of a chat.

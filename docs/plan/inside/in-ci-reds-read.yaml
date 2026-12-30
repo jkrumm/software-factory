@@ -1,0 +1,20 @@
+title: "One read names the tests that are red in CI, and on how many branches"
+kind: feature
+after: [in-ci-reds]
+facts:
+  why: |-
+    in-ci-reds stores the failed tests of each red CI run and nothing shows them. factory read test-failures knows slot runs only.
+  what: |-
+    packages/contract/src/read-models.ts (TestFailuresModel); apps/server/src/read/test-failures.ts; the generated operations.ts and CLI reference. Test: apps/server/test/read-models/test-failures.test.ts.
+  change: |-
+    1. factory read test-failures gains one field, ci: {readUntil, unread, tests: [{file, name, runs, branches, on, since, last, greenOnRerun, issue}]}, for the same repo and hours, from factory.ci_failed_tests joined with ci_runs (head_branch, finished_at). Most branches first, at most TEST_FAILURE_NAMED; test= filters it as it filters byTest.
+    2. on: the names of those branches, newest first, at most 20. greenOnRerun counts runs whose later attempt of the same run_id ended success. issue is the open Issue of that repo whose title holds the last part of the test's name (12 characters or more), else null. readUntil is the finish of the newest run whose log was read, unread the number of red runs of the window not read or with tests_unread set.
+    3. The plain output prints the ten first, one line each. Run bun apps/cli/scripts/generate.ts.
+  acceptance: |-
+    test-failures.test.ts: every field of today unchanged; ci filled (absent today) and filtered; attempt 1 red and attempt 2 green counts as greenOnRerun 1, a run still red as 0; an Issue whose title names the test is found.
+    Live: factory read test-failures --repo software-factory names tests with their branches.
+    make check-fast passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    A page in the Console. Renaming or removing a field: a dotfiles skill reads this answer. Filing Issues. What a lead sees at its land (in-ci-reds-land).

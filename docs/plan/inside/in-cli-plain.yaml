@@ -1,0 +1,25 @@
+title: "Queue, Errands, signals and documents read as lines, not one JSON line"
+repo: software-factory
+prio: 6
+facts:
+  why: |-
+    With `--format plain` several reads print a list as one line of JSON: the general fallback in apps/cli/src/output.ts:21-24. An agent then asks again as JSON and cuts it with jq. The five here were called at least 350 times in the measured days, `artifact show` 199 times and `queue order` 111 times.
+  what: |-
+    apps/cli/src/filing.ts (OPERATION_EXTENSIONS), a new file apps/cli/src/plain-lists.ts, a new test apps/cli/test/plain-lists.test.ts, apps/cli/test/fixtures. Verbs: `artifact show`, `queue order`, `errand list`, `signal list`, `lead live`.
+    Read at e19efd4f4f.
+  change: |-
+    1. Write one function per verb in plain-lists.ts. plain-forms.ts has 1,483 lines and stays as it is.
+    2. Forms. artifact show: a head with id, kind, title, state and revision, then the verdicts and his annotations (id, state, the place, the words, the reply), then the text as stored. The annotations stand before the text, or the 8,192-byte cut takes them: leads and chats read his comments with this verb. queue order: place, Issue, project, why it is there, title. errand list: id, state, need, since when, text. signal list: id, source, state, Issue, title. lead live: phase, last sentence and when, running steps with their age.
+    3. Rules for each form: one line an entry, fields split by a tab, the id first; a title or the first 120 characters of a sentence last; times as whenWords writes them; an empty answer says so in words (`no open Errands`).
+    4. Reuse the shapes from packages/contract as types. Read a field the server may leave out as absent, never as an error.
+    5. Register each as `plain` in filing.ts.
+    6. New test over all operations: for every GET operation whose answer schema has a list of objects at its top or one level below, a `plain` must be registered, or its name stands in the list KNOWN_WITHOUT in the test. Fill that list with today's rest. A name in it that has a form fails too, so the list only shrinks.
+  acceptance: |-
+    - A test per form with a fixture: no line starts with `{` or `[`, and the ids are all there. An artifact of 20,000 bytes with two annotations shows both within the cut. Red today: each prints one line of JSON.
+    - The test of step 6 fails when a new list read has no form (shown in the ship note with one entry removed).
+    - `factory queue order --format plain` has one line per Issue.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    JSON output, the 8,192-byte cut, the reads of in-cli-plain-rest.

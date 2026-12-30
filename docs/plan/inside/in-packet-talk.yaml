@@ -1,0 +1,25 @@
+title: "Picture cards no longer push his words off a chat's page"
+repo: software-factory
+after: ['in-packet']
+paths:
+  - apps/server/src/app/threads.ts
+  - apps/server/src/adapters/postgres/thread-store.ts
+  - apps/server/src/main.ts
+facts:
+  why: |-
+    The page a chat's agent reads first shows the ten last messages. In chat 110, 14 of 25 messages are picture cards; they fill the ten and push his words out. The page also does not say how old its notes are, or where the Console answers.
+  what: |-
+    apps/server/src: app/threads.ts (statePage), adapters/postgres/thread-store.ts (settled), main.ts (state.read). Test: apps/server/test/threads.test.ts. docs/architecture.md "Chats".
+  change: |-
+    1. settled(): leave out rows with card set, rows of kind note, and a rhythm's look whose answer begins "Nothing new", with that answer (RHYTHM_IDS, NOTHING_NEW, case ignored). A look with another answer stays, with it. statePage is its one caller.
+    2. statePage: the notes line says "written <whenWords>"; when store.acts(thread) has later acts, "<n> acts since".
+    3. main.ts hands state.read consoleUrl from checkpointSettings.line.consoleUrl (FACTORY_CONSOLE_URL, set already). The head line gives that address; none set: nothing. No new setting, no address in a file; tests use https://example.com.
+  acceptance: |-
+    - New test: 14 cards after ten talk messages leave all ten in the page (today none).
+    - New test: a look answered "Nothing new" is not in the page, one with another answer is.
+    - New tests: the notes' age, with two acts after it; the head line with an address and without.
+    - `make check-fast`
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    What holds a step (in-packet). The talk as he sees it: nothing is hidden from the Console.

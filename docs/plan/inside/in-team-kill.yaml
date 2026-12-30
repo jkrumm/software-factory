@@ -1,0 +1,23 @@
+title: "The Throughput Manager is judged on 11 January by what its repairs did"
+repo: software-factory
+gates:
+  - { date: 2027-01-11T08:00:00Z }
+facts:
+  why: |-
+    Its charter says it stops after 14 days if fewer than three of its repairs were judged worked. It has run since 28 December 2026, nothing reads that date, and the member writes its own verdicts: one "worked" and nine without a verdict on 30 December.
+  what: |-
+    team/throughput-manager.md ("Kill rule"), `factory read changes --days 14 --format json` (by, at, figure, before, after, verdict), factory.machine_changes. For step 3: config/team.json (weeklyBudgetUsd).
+  change: |-
+    1. List the member's changes of kind tuning since 28 December. Read each figure again yourself, from its source: the days before the change against the days after. Count: worked by the figure, not worked, not readable, taken back. Beside it the member's own verdict: the record does not say who judged, so name each verdict that no second reader made.
+    2. Three or more worked by the figure and under a quarter taken back: change nothing.
+    3. Else set weeklyBudgetUsd of throughput-manager from 60 to 0.01 in config/team.json, with no other change: the budget parks it, now and after at most one shift of each week. A lead may not pause a member, and gets no such right here.
+    4. The ship's `--result` is the one line for the owner: "The Throughput Manager goes on (or: stands still): <n> of <m> repairs worked."
+  acceptance: |-
+    - The ship note has a line per change: figure, before, after, who judged, your reading.
+    - Set still: the loaded config has the new value and `factory read team --format json` shows it parked by its budget. Going on: no diff, closed with the count.
+    - The ship note names the way back: the value 60 again.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Pausing at fewer than three is the member's own charter, not a new rule. A figure nobody can read counts as not worked.
+  not: |-
+    Its rules and its charter. The other two members. Taking it out of FACTORY_TEAM.

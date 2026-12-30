@@ -1,30 +1,25 @@
-title: "Every regular look starts a fresh agent, and empty looks grow rarer"
+title: "Every regular look starts a fresh agent"
 repo: software-factory
 paths:
   - apps/server/src/domains/threads/rhythm.ts
   - apps/server/src/adapters/postgres/thread-store.ts
-  - apps/server/src/app/thread-wakes.ts
-  - apps/server/src/domains/threads/thread.ts
-  - apps/server/migrations
 facts:
   why: |-
-    Under 60 minutes a look goes into the running session, so every look reads the whole talk again (RHYTHM_FRESH_MIN). Chat 122 looks every 15 minutes until 31 December and pays that each time. Empty looks never slow down.
+    Under 60 minutes a look goes into the running session, so every look reads the whole talk again (RHYTHM_FRESH_MIN). Chat 122 looks every 15 minutes until 31 December and pays that each time.
   what: |-
-    apps/server/src: domains/threads/rhythm.ts, thread.ts (StoredRhythm), adapters/postgres/thread-store.ts, app/thread-wakes.ts; one migration; apps/server/test/threads-runner.test.ts; docs/architecture.md "Chats"; config/thread stays.
+    apps/server/src/domains/threads/rhythm.ts (RHYTHM_FRESH_MIN, 31), apps/server/src/adapters/postgres/thread-store.ts (due(), 1205); apps/server/test/threads-runner.test.ts (1683); docs/architecture.md 453 (the bullet `fresh`).
+    Read at 799f65e84a.
   change: |-
-    1. Delete RHYTHM_FRESH_MIN. In due() lookAt is m.stored_at for every rhythm: message while the chat has a rhythm row (r.thread IS NOT NULL), and null when he (author owner) wrote in the chat in the 30 minutes before that look: the agent he talks with is not replaced under the talk. looksWait stays as it is: it answers busy while the turn or background work runs, so a chat with helpers keeps its session.
-    2. Migration, next free number: factory.thread_rhythms gets asked_min integer NULL and slowed_at timestamptz NULL. Both nullable, because unshelveRhythm fills rows with jsonb_populate_record. setRhythm's ON CONFLICT sets both to NULL: a new rhythm never goes back to the old one's step.
-    3. rhythms() also reads the newest three looks of the rhythm (kind message, id rhythm:<thread>:, never :end:), all answered, stored after COALESCE(slowed_at, made_at) and whether each answer begins with NOTHING_NEW (case ignored).
-    4. Pure slower(rhythm, zone, now) in rhythm.ts: 2 * every when all three are "Nothing new", 2 * every is at most 1440 and at most 4 times what was asked (asked_min, else every), and nextLook with it is not null; else null. The grid counted from madeAt stays, so madeAt never changes (it names the rhythm in clockOf and endId).
-    5. clockOf, before rhythmStep: when slower gives a number, set every_min, slowed_at = now and asked_min = COALESCE(asked_min, old every_min). When asked_min is set and the newest answered look is no "Nothing new", set every_min back to asked_min and clear both.
-    6. On the first slowing store one line for him: author factory, kind note, trace null, id rhythm:<thread>:slower:<madeAt ISO>, "Three looks found nothing, so it now looks every <everyWords>, and rarer while nothing comes. It goes back to every <asked> when there is something." The id makes it once a rhythm; a note wakes nobody.
-    7. rhythmRead already gives every and next, which the line over the box shows.
+    1. Delete RHYTHM_FRESH_MIN with its comment, its import and its use.
+    2. In due() lookAt is m.stored_at for a look (id starts with RHYTHM_IDS) of a chat that has a rhythm row (r.thread IS NOT NULL), whatever its interval. It is null when the chat holds a message of the author owner stored in the 30 minutes before that look: the agent he talks with is not replaced under the talk, and the look goes into its session as today.
+    3. looksWait in app/thread-sessions.ts stays as it is: while the turn or background work runs it answers busy, so a chat with helpers keeps its session.
+    4. architecture.md: the bullet says "only looks of a rhythm wait" and names the 30 minutes.
   acceptance: |-
-    - threads-runner.test.ts "at an hour or more each look starts a fresh agent; under an hour it does not" becomes: at 30m too, end_why fresh. The tests on a running turn, background work and a draft pass unchanged.
-    - New tests: three empty looks double 15m to 30m with one note; three more give 1h and no second note; 1h is the end for 15m (4 times), 24h for 12h; a new rhythm set on a slowed one keeps its own step; a look 10 minutes after a message of his goes to the running agent; an answer with news brings 15m back; a window of hours that would never meet the longer step keeps the old one; end and reopen keep the state.
+    - threads-runner.test.ts "at an hour or more each look starts a fresh agent; under an hour it does not" becomes: at 30m too, end_why fresh. Red today. The tests on a running turn, background work and a draft pass unchanged.
+    - New test: a look 10 minutes after a message of his goes to the running agent; the next one, with no word of his in 30 minutes, starts a fresh one.
     - Live, for a rhythm under an hour: every look with no message of his in the 30 minutes before has its own factory.thread_sessions row with end_why fresh before it (today none).
     - `make check-fast`
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
   not: |-
-    The limits of a rhythm (10m to 7d, 30 days). What an agent writes into its notes. Looks folded in the Console (lib/talk.ts).
+    How often a chat looks: empty looks do not grow rarer by themselves. The limits of a rhythm (10m to 7d, 30 days). What an agent writes into its notes.

@@ -1,0 +1,23 @@
+title: "A shared part is cut to its first page, and pages wait for no more"
+repo: dotfiles
+after: [in-charter-skill]
+facts:
+  why: |-
+    Library steps of the plan clear were cut by part, not by use. 15 of them led to 22 further Issues at the library, because a part met a real page only after its release. And 12 pages waited 11 to 12 hours for the step that spread the shared row everywhere, though each needed only the part. 5 of 56 steps that said "every page" with neither a list nor a search left a rest behind. A chat page was put off six times behind such a step.
+  what: |-
+    skills/plan/reference/slicing.md: "6. Slice" points 7 (templates) and 10 (a row that builds a page), point 3 (the light checklist), "8. Order for throughput". Nothing else.
+  change: |-
+    1. After point 10 add one point as 11 (the attack becomes 12), "A row that builds a shared part": it names its first user (the page and its file) and draws that page's scene in the library with that page's longest real text, its largest count and its empty state. Its acceptance is that scene at 1800 and 390. A part with no first user is not cut yet.
+    2. In the same point: "Building the part, using it on the first page and spreading it to the rest are three rows. The spread row lists its files or the search that finds them."
+    3. In section 8, beside the rule that `after` stands only where a row uses another's output: "A page waits for the part's first use, never for its spread. A row that waits for a spread row is moved to the first use."
+    4. In section 6 point 3, one sentence: "A row that says every page, file or caller lists them in `what` or names the search that finds them."
+    5. Keep each addition under 60 words and the file's form. If a sentence of point 7 or 10 says the same, take it out.
+  acceptance: |-
+    - `grep -c "first user" skills/plan/reference/slicing.md` gives at least 1 (today 0), and so does `grep -c "names the search that finds them" skills/plan/reference/slicing.md` (today 0).
+    - Replay in the pull request, by subagents of the lead's session on the subscription, no API: two past cases, the shared list row with its 12 waiting pages (cl-base-rows) and the shared acts of the Console (cl-acts), 3 runs each on the old and the new text. The subagent gets the friction and the file list and answers with rows and edges. With the new text every run names a first user, splits the spread and lets no page wait for the spread; the old text's results stand beside it.
+    - make check
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    A rule in the skill, no check in code: whether a row builds a shared part cannot be read from its words.
+  not: |-
+    The template library-release, which is about a release. Page rows (point 10) beyond the sentence that repeats. Open plans.

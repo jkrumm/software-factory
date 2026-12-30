@@ -1,0 +1,23 @@
+title: "Three rules find where chats let him down, once a day"
+repo: software-factory
+facts:
+  why: |-
+    Nothing looks at how his chats go. Moving the queue was refused to chats ten times on four days. One call was refused between 155 and 197 times a day for three days. 8 of his 27 messages in ten days waited over five minutes for an answer. The insights he already gets come from six fixed rules, none about use.
+  what: |-
+    packages/contract/src/insights.ts:6 (INSIGHT_RULES), apps/server/src/domains/improve/worth.ts (WorthFacts, the findings at 230), apps/server/src/read/worth-facts.ts, apps/console/src/lib/impact.ts, docs/loops.md. Tests: apps/server/test/improve/worth.test.ts and the one for the facts.
+    Tables: api_refusals (at, operation, caller, status), thread_messages (author, kind, stored_at, answered_at).
+  change: |-
+    1. WorthFacts gets `use`: {refusedToChats: {operation, days, times}[], refusedCalls: {operation, day, times}[], slowAnswers: {count, of, longestMs}}. The product of all three is that of software-factory (productOf).
+    2. chat-refused: caller thread, status 403, one operation on two different local days of the last 7. Figure: the times; the claim names the worst by its verb. Act: "Let a chat do this, or say why not."
+    3. call-refused: one operation and status refused over 100 times in one of the last 2 local days, any caller. Figure: the times on the worst day. Act: "Find who keeps asking and stop it."
+    4. slow-answer: messages of author owner and kind message in the last 24 hours, answered over 5 minutes after stored_at; at least 2. Figure: their count; the claim names the longest. Act: "Find what the slow answers waited for."
+    5. They have claim, counted and couldBeWrong and live like the six there. Add them wherever the rules are listed (rg "finder-noise") and change "six" to "nine" in comments, docs and tests.
+  acceptance: |-
+    - Tests: each rule with a hit and one short of it; a day without any gives nothing; a 404 of a chat does not count; an unreadable table leaves an open insight untouched. Red today.
+    - On the stored days of 26 to 30 December the facts give: queue.order refused to chats on 4 days, 10 times; a call at 190 on 28 December; 5 slow answers on 30 December. Print them in the pull request.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - They are shown where insights stand today, with no message and no Issue, once a day as the loop runs.
+  not: |-
+    Repairing what a rule finds. An open question of an ended chat (in-offer shows it). Rules about what he writes. Issue 12989, which lets a chat move the queue.

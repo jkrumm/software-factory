@@ -1,6 +1,6 @@
 title: "CI answers sooner with six browser jobs and three unit jobs"
 kind: chore
-after: [in-ci-walks, in-ci-files, in-ci-files-rest]
+after: [in-ci-walks, in-ci-files]
 facts:
   why: |-
     A green pull request run of ci.yml took 8.6 minutes at the median on 29 December (240 green runs), and the slowest job decides it. static runs half the unit tests beside its checks. But all public repos share 40 runners, and on the morning of 29 December they were all taken. So this comes after the suites shrank.
@@ -9,7 +9,7 @@ facts:
   change: |-
     1. First measure: job minutes, runner wait and duration of the last 20 green pull request runs of ci.yml from factory.ci_runs (job_minutes, runner_wait_seconds, finished_at - started_at). Write the medians down. If the median runner wait is already over 60 seconds, add no job: close with that figure in the ship note.
     2. static runs make check-fast CHECK_FAST_ALL=1 UNIT_SHARD=none guide-check. UNIT_SHARD=none is new and leaves the unit tests out (without it CHECK_FAST_ALL=1 runs all of them); the default for leads stays.
-    3. The matrix: unit (1/3), unit (2/3), unit (3/3), scenarios as today (with hc where in-ci-files put it), e2e (1/6) to (6/6) with 2 workers. What the e2e jobs carry by then stays: E2E_JSON and fetch-depth 2 of in-ci-aside-gate. SUITES.unit has shards 3 and no head; SUITES.e2e shards 6.
+    3. The matrix: unit (1/3), unit (2/3), unit (3/3), scenarios as today (with hc where in-ci-files put it), e2e (1/6) to (6/6) with 2 workers. SUITES.unit has shards 3 and no head; SUITES.e2e shards 6.
     4. Every place that names a job changes in the same commit: project.yaml checks.offMini, the tests above, the docs. rg -n "unit \(2/2\)|UNIT_SHARD=1/2|e2e \([1-4]/4\)" must find nothing but docs/decisions.md, closed plans and the measured rows of ci-patterns.md, which keep their old names.
     5. A plan-folder change still runs static alone. It then runs no unit test: run the tests that read the repo's own docs/plan files (scripts/test/retired-words.test.ts does; open the others that name docs/plan, most use a fixture) in a step of static that runs for every change, so a broken plan file is still red.
     6. The table row in ci-patterns.md: the figures of step 1, "not measured yet", and the way back.

@@ -1,0 +1,22 @@
+title: "One repair per limit at a time"
+repo: software-factory
+facts:
+  why: |-
+    The Throughput Manager filed three Issues for one limit in a day (12811, 12912, 12944); the second ended with "no code changed", the third with "docs only". Nobody had judged the first by then: 9 of its 10 recorded changes have no verdict.
+  what: |-
+    apps/server/src/domains/team/throughput-manager-wakes.ts (ThroughputFacts 34, limitWakes 86), read/team-wake-facts.ts, compose-loops.ts (where throughputFacts is made), read/packet-throughput-manager.ts (limitSection), app/next-cure.ts (what a limit's line ends with), team/throughput-manager.md (Shift step 3). Tables: factory.machine_changes, factory.limit_cures. Tests: apps/server/test/team/throughput-manager-wakes.test.ts, the packet's test.
+    Read at da89da3be4.
+  change: |-
+    1. ThroughputFacts gets `waiting`: the limits (kind, project) with a repair under 24 hours old and no verdict, each with its Issue and time. A repair is (a) a machine_changes row of kind tuning with that limit_kind and project, by `at`, or (b) an Issue of factory.limit_cures, by its close, whose Issue has no judged row in machine_changes. Read both in team-wake-facts.ts.
+    2. limitWakes gives no wake for a limit that curesLimit finds in `waiting`. A verdict or 24 hours, whichever is first, ends that. An open repair holds the wake as today.
+    3. The packet's line of such a limit ends with "repair <issue>, judged from <time>", the time by whenWords.
+    4. team/throughput-manager.md, end of Shift step 3: "A limit whose last repair is younger than 24 hours and has no verdict gets no second one: judge the first, or name the next limit."
+  acceptance: |-
+    - Tests: a limit with a change 3 hours old and no verdict wakes nobody; with a verdict it does; after 25 hours it does; a tied Issue closed 3 hours ago holds it too; two limits, or one kind in two projects, do not hold each other. Red today.
+    - Replay in the pull request, by subagents of the lead's session on the subscription, no API, 4 runs each on the old and new charter: a packet with one limit repaired 3 hours ago without a verdict. The new text files nothing for it in all 4.
+    - Seven days after: no two Issues cure the same limit within 24 hours without a verdict between (29 December: 3).
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    Refusing an Issue the member files. Its kill rule (in-team-kill). The other members.

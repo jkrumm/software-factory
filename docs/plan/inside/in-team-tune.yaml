@@ -1,0 +1,27 @@
+title: "The Queue Manager no longer wakes for a burst, and two members get other limits"
+repo: software-factory
+facts:
+  why: |-
+    37 of 60 shifts of the Queue Manager that a burst of new Issues woke did nothing in 14 days. The Basalt Maintainer has 10 list dollars a week and 2 a day: it was parked by the day limit twice while 143 reasons to wake waited. A session is cleared above 175,000 tokens, one number for all members.
+  what: |-
+    config/team.json; apps/server/src/domains/team/queue-manager-wakes.ts (burstWakes, announced, isFanOut, BURST_*, FiledIssue, eventWakes), domains/team/wakes.ts (TeamFile 18, BURST_PREFIX, heldForDay), app/loops/team.ts (54, 123), compose-loops.ts:653, read/team-wake-facts.ts (readFiledSince), app/team-shifts.ts (85, 394), compose-leads.ts (154, 326), main.ts (347, 702); team/queue-manager.md; docs/loops.md:59, docs/checkpoints.md:66, docs/architecture.md:363. Tests: apps/server/test/loops/team.test.ts, test/team/wakes.test.ts:250.
+    Read at da89da3be4.
+  change: |-
+    1. Delete the burst wake: the names above and `filed` / `filedSince` with their reader. Every other wake stays. In nextShift the last line becomes `pending.length === 0` gives null, since `every` on an empty list did that job. A burst still pending at the deploy goes into the next shift.
+    2. TeamFile gets `clearAboveTokensOf`, per member like weeklyBudgetUsd, default {}. team-shifts.ts takes it beside clearAboveTokens and uses `clearAboveTokensOf[member] ?? clearAboveTokens`; pass it through main.ts and compose-leads.ts.
+    3. config/team.json: clearAboveTokensOf {"queue-manager": 80000}; basalt-maintainer 30 a week and 6 a day.
+    4. team/queue-manager.md: take the bullet "Three or more Issues ..." out of "Wakes on"; Shift step 5 begins "A burst in the packet (three or more Issues of one finder or repo):" and stays otherwise.
+    5. The three docs say the same.
+  acceptance: |-
+    - Tests: three Issues of one finder in a minute queue no wake; an Errand raised again, a note of the owner and the sweep still do; no pending wake starts no shift; 90,000 tokens clear the Queue Manager and not the Throughput Manager; the loaded config has the new values. The tests named for a burst go; 'the Issues a plan row filed are no burst' goes with them.
+    - `rg -in "burst" apps/server/src/domains/team apps/server/src/app/loops/team.ts` finds nothing.
+    - Replay in the pull request, by subagents of the lead's session on the subscription, no API, 4 runs each on the old and new charter: a packet with an Errand raised again and a burst. The new text handles both in all 4.
+    - 14 days later, by `factory read team`: shifts of the Queue Manager that did nothing under 10; the Maintainer has no day park.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The Queue Manager keeps running with no budget, as the owner said: "yes resume the Queue Manager forever no limit!" Only the wake by bursts goes.
+    - The day limit rises with the week's, or 30 a week would never be reached.
+    - No trial with an end date: the way back is git.
+  not: |-
+    Who is a member. Budgets of the others. The Throughput Manager's charter (in-team-second).

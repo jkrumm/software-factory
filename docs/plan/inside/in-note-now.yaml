@@ -1,0 +1,27 @@
+title: "A note reaches a working lead within a minute"
+repo: software-factory
+prio: 9
+facts:
+  why: |-
+    A note to a lead at work is held until its turn ends or five minutes passed. The tries wait longer each time, so it arrives after 480 seconds. By then the lead has often done what the note was meant to stop. Claude Code takes text typed into a running turn at once and reads it at the next step.
+  what: |-
+    apps/server/src/adapters/leads/settings.ts:55,111,177 (FACTORY_FORCE_NOTE_MS), apps/server/src/app/leads-note.ts:283-299, apps/server/src/app/leads.ts:80, apps/server/src/compose-leads.ts:233, apps/server/src/domains/work/effects.ts:76-78 (the waits between tries), apps/server/test/leads/world.ts:494, tests/scenarios/leads/note-idle-screen.test.ts:26, scripts/env-file.sh:20, docs/settings.md:28, docs/guide/reference/settings.md:28.
+    Read at e19efd4f4f.
+  change: |-
+    1. Change the default of `forceNoteAfterMs` from 5 minutes to 30 seconds. The setting stays, so `FACTORY_FORCE_NOTE_MS=300000` brings the old wait back.
+    2. Line 287 uses the same value for another question: whether an idle terminal's screen decides. Give it its own setting `idleScreenMs` (FACTORY_IDLE_SCREEN_MS, default 5 minutes, listed in env-file.sh), so that rule does not move. note-idle-screen.test.ts sets FACTORY_FORCE_NOTE_MS to 0 for this rule: it sets the new one instead, or it waits five minutes and fails.
+    3. Give the refusal "the lead is mid-turn" (line 298) `retryAfterMs: 30_000`, so the second try comes when the force is due and not after the growing waits. Only while the force is not yet due: once it is, a refusal means a dialog or an unread status, and the growing waits stand.
+    4. Keep the claim, the sent mark, the retry for a dead terminal, and that a blocked terminal is never typed into.
+    5. Update both settings pages in the same change.
+  acceptance: |-
+    - New test: a working lead, a note at second 0: refused on the first try, typed by force at second 30. Red today: at 300 seconds or later.
+    - New test: an idle lead whose core says busy still waits five minutes for the screen rule.
+    - New test: a lead at a permission dialog gets nothing typed, and after the second try the growing waits are back.
+    - The tests on a dead terminal and on an uncertain send stay green.
+    - The ship note names the query for the two figures in-note-now-rest decides by: seconds from `noted` to `typed_at` of a working lead, and leads whose turn broke within two minutes of a forced note.
+    - `make check-fast` passes. A day live: the median from note to typed is at most 45 seconds. Today 480.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A setting first and the hold's end two days later, since a typed line in a running turn is the one risk.
+  not: |-
+    Which notes are typed (in-note-noise), what they say (in-note-sender), notes to waiting or watching leads.

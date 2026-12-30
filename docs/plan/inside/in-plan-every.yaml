@@ -1,0 +1,22 @@
+title: "A plan check says when no step measures the outcome"
+repo: software-factory
+after: [in-plan-800]
+facts:
+  why: |-
+    Of 89 finished plans with an outcome, 9 have a step that measures it. The others end without anyone knowing whether the outcome came.
+  what: |-
+    apps/cli/src/plan-folder-check.ts:214 (checkFolder), packages/contract/src/plan-folder.ts:485 (isReadRow), docs/plan.md, the folder check's test in apps/cli/test.
+    Read at da89da3be4.
+  change: |-
+    1. In checkFolder, for each plan whose plan.md has an `outcome`, is not later and has at least one open row: when no row of it, open or done, is a read row (isReadRow) or has a key that ends in `-walk` or `-read`, add one warning at plan.md: "no step measures the outcome: add one with the template read".
+    2. It is advice: exit code, refusals and landing stay.
+    3. docs/plan.md, where `factory plan check` is described: one sentence.
+  acceptance: |-
+    - New tests: a plan with an outcome and only build rows gives the line once; one with a row of template read, with `measures` or with a key ending in `-walk` gives none; a later plan and one without an open row give none. Exit code 0 in all. Red today.
+    - `factory plan check docs/plan` in this repo: print in the pull request which plans get the line.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The edge is for the file: in-plan-800 adds its warning in the same function.
+  not: |-
+    A refusal. The word "every" in a row: a rule in the plan skill (in-plan-cut), no check. The old docs/plan.yaml, which has no outcome.

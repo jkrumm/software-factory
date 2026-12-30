@@ -24,4 +24,4 @@ facts:
     - By even and odd numbers, so both sides meet the same days, repos and seats.
     - Revert: delete the constant; a running session keeps its limit until it ends.
   not: |-
-    The owner's own setting, chats, team members, helpers, OpenCode. The verdict: in-lead-window-read, seven days after this is live. A warning to the lead that it will be compacted: the hook's line after a compaction exists.
+    The owner's own setting, chats, team members, helpers, OpenCode. The verdict: in-lead-window-read, three days after this is live. A warning to the lead that it will be compacted: the hook's line after a compaction exists.

@@ -1,0 +1,22 @@
+title: "The daily second look at whether an open request is needed ends"
+repo: software-factory
+facts:
+  why: |-
+    Once a day the errands loop asks a model whether an open request without a check is still needed. Not one Errand has ever been closed by that answer (closed_by judge: 0 of all rows), and 5 were looked at in the last 14 days. Requests end by their check, by the owner, by a lead or by expiry.
+  what: |-
+    apps/server/src/app/loops/errands.ts (lookAt 184, the branch at 341-346, judgedOut, NEEDED_*), domains/errands/request.ts (NEEDED_AFTER_MS, NEEDED_PER_PASS, evidenceLines), kernel/workflows.ts 85, kernel/workers.ts 28, app/case-agw.ts 41, docs/loops.md 41, docs/architecture.md 333, docs/language.md 229 (then `make` its generated language.gen.ts as the file's head says); tests test/loops/errands.test.ts, port.test.ts, wire.test.ts, desk.test.ts, test/read-models/retro-workers.test.ts, test/errands/request.test.ts, test/read/case-file.test.ts. port.test.ts tests the port itself: move it to another workflow, drop none of its cases.
+  change: |-
+    1. Remove lookAt, its branch, judgedOut in the pass and its words, and the NEEDED constants and evidenceLines when nothing else uses them (rg first).
+    2. Remove the workflow errandNeeded from WORKFLOWS, its answer type where nothing else reads it, its worker line and the case in case-agw.ts.
+    3. Keep readable what is stored: LEDGER_JUDGES in packages/contract, 'judge' as a word of closed_by, read/judgments.ts and read/case-file.ts stay as they are. The column errands.needed_at stays and is no longer written.
+    4. Keep everything else of the loop: the checks (doneWhen), the note STILL_NEEDED_NOTE, which is about a check, expiry, and the card a request gets.
+    5. The three docs: take the look out.
+  acceptance: |-
+    `rg -n "errandNeeded" apps/server/src/app apps/server/src/kernel/workflows.ts` finds nothing (today 7 lines).
+    Tests: a request without a check, 3 days old, makes no agw call and stays open; one with a check that says it is over closes; an expired one expires; a request without a card gets one.
+    Fourteen days after: open requests older than 14 days are not more than on the day it ships.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The workflow factory-errand-needed in agent-workflows stays for now: after this ship nothing calls it, and it goes with that repo's next clean-up.
+  not: |-
+    The screen of an Errand before it reaches the owner. Expiry times.

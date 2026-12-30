@@ -1,0 +1,26 @@
+title: "The state of the factory and the red tests print as lines"
+repo: software-factory
+after: [in-cli-plain]
+prio: 5
+facts:
+  why: |-
+    `read now` and `read test-failures` print JSON even when plain is asked. `read test-failures` alone was called 54 times by sessions and 77 times by the team members; each answer was cut with jq afterwards.
+  what: |-
+    apps/cli/src/plain-lists.ts and apps/cli/test/plain-lists.test.ts (both from in-cli-plain), apps/cli/src/filing.ts, apps/cli/test/fixtures.
+    Read at e19efd4f4f.
+  change: |-
+    1. Add one function for each of the two to plain-lists.ts, by the rules that stand there: one line an entry, fields split by a tab, the id first, times as whenWords writes them, an empty answer in words.
+    2. read now: the head's title and line, one line of counts, the reasons of what cannot start with their numbers, then a line per product (at work, proving, queued, shipped, what holds it).
+    3. read test-failures: counts by step and by test first, then a line per run (when, step, exit code, branch, failed tests).
+    4. Reuse the shapes from packages/contract as types. Read a field the server may leave out as absent, never as an error.
+    5. Register both in filing.ts and take the two names out of KNOWN_WITHOUT.
+  acceptance: |-
+    - A test per form with a fixture: no line starts with `{` or `[`. Red today: both print JSON.
+    - The two names are gone from KNOWN_WITHOUT, and its test passes.
+    - `factory read now --format plain` is at most 4,000 bytes on the live server.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Two forms, the ones in use; the rest of KNOWN_WITHOUT waits until someone asks.
+  not: |-
+    JSON output. Any figure or read on the server. The other reads without a form.

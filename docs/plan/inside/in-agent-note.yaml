@@ -1,0 +1,24 @@
+title: "A note that was not delivered comes back with its text"
+repo: dotfiles
+prio: 6
+facts:
+  why: |-
+    `agent-note` queues a message when the other terminal cannot take it and drops it after 30 minutes. In a week 99 of 336 were lost that way, most in one night. The sender gets one line that says so, without the text, so the words are gone.
+  what: |-
+    dotfiles: scripts/agent-note.sh:130 (drop_note), its head comment, scripts/agent-note.test.sh:221-245, docs/remote-dev.md (Agent notes, "What happens to a note").
+  change: |-
+    1. In drop_note read the file into a variable before `rm -f`. The spooled text carries the marker of frame(): cut everything up to and with the first `"] `, so only the sender's own words are left. No such marker: take it whole.
+    2. The notice becomes: `not delivered: your note to <to>, queued <n> min ago, was dropped (<why>). It said: <text>`.
+    3. A note may have 1,500 bytes (MAX_BYTES), and so may a notice. When both do not fit, send the text in two notices, cut at a space, the second beginning `rest of the note to <to>: `. No text is ever left out.
+    4. A notice still has no sender, so no notice follows a notice.
+    5. Say it in the head comment and in docs/remote-dev.md, one sentence each.
+  acceptance: |-
+    - agent-note.test.sh, new: an expired note's notice contains its text, without the marker. Red today: no text.
+    - New: a note of 1,450 bytes comes back whole in two notices, each at most 1,500 bytes.
+    - New: a note withdrawn because the terminal takes none comes back with its text too.
+    - The test '"no notice about a notice"' stays green.
+    - `make check` in dotfiles passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    A note to a lead stored on its Issue. The 30 minutes, the label that lets a terminal take notes, the rate limit, the gate on the MacBook, `hc send`.

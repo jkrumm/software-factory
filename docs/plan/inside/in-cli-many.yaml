@@ -1,0 +1,30 @@
+title: "One command shows several Issues at once"
+repo: software-factory
+after: [in-cli-quiet]
+prio: 9
+facts:
+  why: |-
+    Sessions ask for Issues one by one in a loop: 4,224 calls of `issue show` came in batches of three or more in the measured days. Every one starts a process and eleven queries. To learn what a running lead last said takes a second command.
+  what: |-
+    packages/contract/src/read.ts (new IssueSetQuery, IssueSetModel), apps/server/src/api/read.ts (beside GET /v1/issues/:id, lines 116-138), apps/server/src/read/reader.ts:190-197, apps/server/src/read/issues.ts:571-671 (issueDetail), apps/server/src/read/say.ts (sayLine, as read/at-work.ts:358 uses it), apps/server/src/api/policy.ts, apps/cli/src/run.ts, apps/cli/src/plain-forms.ts:368-405 (issueShowPlain), apps/cli/src/filing.ts:415.
+    Read at e19efd4f4f.
+  change: |-
+    1. Add `GET /v1/issue-set?ids=1,2,3` with 1 to 30 ids, each `N` or `issue_N`. It answers `{at, issues: [{id, issue, said}]}` in the order asked. `issue` is the ReadIssueDetail of the single read, or null when there is none. `said` is `{words, at}` of the running lead's last sentence, else null.
+    2. In read/issues.ts turn issueDetail into issueDetails(rows): each query takes the list of ids and is grouped by Issue in memory. The single read calls it with one row, so its answer stays byte for byte.
+    3. Redact each entry as the single read does (redactIssueDetail). `said` stands beside `issue`, so that function does not see it: for the read token it is null on a work repo's Issue (isWorkRepo, and every repo when the open projects are not given). Give the route the callers of `GET /v1/issues/:id` in policy.ts.
+    4. `factory issue show 1 2 3` and `factory issue show 1,2,3` call the new read and print the answer; one id keeps its call and its shape (follow.ts and land.ts parse it).
+    5. Plain prints each Issue as today, a blank line between, plus for a running lead the line `said: <words> (<when>)`. A single id in plain uses the new read too, so it has that line; the ship's lines are there already.
+    6. An id that does not exist prints `issue_N: not found`; the exit code is 4 only when none was found. One id that does not exist keeps today's error line, hint and exit 4.
+    7. Name the several ids in the verb's `example` and run `bun apps/cli/scripts/generate.ts`.
+  acceptance: |-
+    - New server test: ten ids run as many queries as one id. Red today: there is no such read.
+    - New server test: the entry of an id equals the single read's answer, for the owner and for the read token with a work project's Issue, whose `said` is null for the read token while its lead runs.
+    - New CLI test: three ids make one request; `issue show 1 --format json` is unchanged.
+    - New CLI test: plain of an Issue with a running lead has a `said:` line.
+    - `make check-fast` passes.
+    - Two days live: `GET /v1/issues/:id` from the command line falls by half against the two days before.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A new route beside the old one, since `GET /v1/batch` runs each read on its own and would keep the query count.
+  not: |-
+    The JSON of a single id, the Console's Issue page, `issue list`, `lead live`.

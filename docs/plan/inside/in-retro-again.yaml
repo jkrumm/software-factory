@@ -1,0 +1,26 @@
+title: "A finding without a figure is judged by whether it came again"
+repo: software-factory
+after: [in-failed-minutes]
+facts:
+  why: |-
+    11 findings of the last retro and 17 of 20 of the self-watch in 14 days name no figure. Such a finding is stored "unmeasured" when its Issue closes, so nobody learns that a fix did not hold. The hygiene loop judges the same case by "did a later full pass find it again".
+  what: |-
+    apps/server/src/domains/improve/ledger.ts (judgeClosed has the option `again`), app/loops/friction.ts (settleRetro), app/loops/selfwatch.ts (its settleClosed call), read/improve-reads.ts and domains/improve/ports.ts (LoopReads), domains/improve/retro.ts (part 3 of the text), docs/loops.md; tests test/loops/friction, test/loops/selfwatch, test/improve for the ledger.
+    classIssues(loop) gives every finding with key, filing time and outcome, open ones too.
+  change: |-
+    1. New pure function filedAgain(row, all, {needsLater}) in ledger.ts: true when another Issue of the same loop and key was filed after row.closedAt. Else, with needsLater, undefined while no finding of that loop at all was filed at least READ_AFTER_DAYS after row.closedAt and at least a day before now (no later retro has run, or it is still filing), else false. Without needsLater false.
+    2. settleRetro passes again with needsLater true; the self-watch gives true when this pass sees the key (`seen`, whether or not it was filed: the cap or the gate may have held it), undefined when the key or its kind is `unread`, else filedAgain with needsLater false.
+    3. A finding whose finder is muted gives undefined, for a muted finder files nothing.
+    4. A finding with a figure is judged as today. Verdicts already stored stay.
+    5. Self-watch: a budget breach that knows its measured value files it as the figure, so its verdict is a number.
+    6. The retro's text, part 3, lists the findings of the last 28 days without a figure as "<subject>: <issue>, <title>" and says: "One of these came again: file it under the same --subject. That is how the fix is judged."
+    7. docs/loops.md: the rule in two sentences.
+  acceptance: |-
+    Tests: closed, a week over, a later retro without the key: moved; with the key: flat; no later retro, or one that began an hour ago: no verdict; a self-watch condition still seen and not filed: flat; an unread one: no verdict; a dropped Issue: unmeasured; a muted finder: no verdict; a self-watch line filed again on day 2: flat; a budget breach with a figure: read again.
+    Replay of the retro's text in the pull request, by subagents of the lead's session on the subscription: 4 runs with a list of three old subjects and evidence that one came again; each files it under the old subject.
+    At the second retro after the ship, by SQL: retro findings closed over 7 days with verdict null or unmeasured among the done ones without a figure: 0 (30 December: 11 waiting to become unmeasured).
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    No kind of self-watch finding ends: 13 of 20 were dropped or cancelled, but three kinds are real faults (a hung pass, a dead heartbeat, starts that fail), and each can now be judged.
+  not: |-
+    Muting rules. The figures of the friction loop.

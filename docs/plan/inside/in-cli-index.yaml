@@ -1,0 +1,29 @@
+title: "Chats and team members get a list of the commands they use"
+repo: software-factory
+after: [in-lead-index]
+prio: 7
+facts:
+  why: |-
+    A chat's list has the chat's own verbs only, so it opens help before it can read an Issue or a plan. A team member is told apart by nothing: its session key makes `factory --help` print a lead's list, with landing and shipping it must not do and without `team log`, which it used 161 times. And `factory read --help` cuts each verb's summary in the middle of a sentence, though a written line of at most 60 characters exists.
+  what: |-
+    apps/cli/src/run.ts:349-411 (groupHelp, callerOf) and 462-469 (help), apps/server/src/adapters/hc/terminals.ts:799-818 (environment), packages/contract/src/verb-docs-lead.ts, verb-docs-owner.ts and the file with the team verbs (field `index`), apps/cli/test/index.test.ts, apps/cli/test/help.test.ts, the terminals test in apps/server/test.
+    Read at e19efd4f4f.
+  change: |-
+    1. Add 'thread' to `index` of: issue show, issue list, issue new, plan show, plan list, read now, read shipped, read needs, read product. The policy admits a chat to each; leave out one it does not.
+    2. In environment() set `FACTORY_CALLER: 'member'` when `input.member` is given.
+    3. In callerOf ask in this order: FACTORY_THREAD, then FACTORY_CALLER equal to `member`, then FACTORY_SESSION, then FACTORY_CALLER as today. A lead's shell with another FACTORY_CALLER stays a lead.
+    4. Add 'member' to `index` of the verbs members really use: issue show, issue list, issue new, issue note, issue amend, issue cancel, issue prio, errand show, errand list, signal list, signal file, team log, team note, team refer, team take, team decline, read team, read packet, read limits, read throughput, read test-failures, read machine-use, read changes, read chain, change add, change judge, queue next, plan show, plan after. Leave out one the policy refuses to a member.
+    5. Print a member's list by task, as an agent's and a chat's (help(), the condition on `caller`).
+    6. In groupHelp print the `line` of the verb table for a verb that has one, and clauseOf(summary) for the rest.
+    7. Run `bun apps/cli/scripts/generate.ts`.
+  acceptance: |-
+    - New test: `--help` with FACTORY_THREAD names the nine verbs and is at most 4,000 bytes. Red today: none of them.
+    - New test: with FACTORY_CALLER=member and FACTORY_SESSION set, the list has `team log` and not `issue ship`, at most 4,000 bytes. Red today.
+    - The test 'an index with no one-word verb' is moved to a class that has no entries.
+    - New test: `read --help` has no line that ends in `...` for a verb with a table line, and is shorter than 6,136 bytes.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - It changes only `index` fields beside in-lead-index, hence the edge. in-packet, in-charter and Issue 12990 change what a chat is told, not this list: no edge.
+  not: |-
+    Rights and policy rows. Issue 12989 gives chats the queue verbs and adds them to the index itself. The owner's, Hermes' and the read token's lists.

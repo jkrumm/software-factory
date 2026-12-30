@@ -1,0 +1,25 @@
+title: "The finder that asks to cut failed test minutes ends"
+repo: software-factory
+after: [in-ci-kpi, in-ci-reds]
+facts:
+  why: |-
+    The throughput loop files "cut the slot-minutes lost to failed test runs" as its most frequent finding: 57 so far, 27 in the last 14 days. After the fix the figure moved 28 times, got worse 17 times and stood still 4 times. A failed run is mostly a red the change itself made, so the figure follows the work, not the fix. in-ci-reds lists the tests that fail; that is what can be repaired.
+  what: |-
+    apps/server/src/domains/improve/throughput.ts (THROUGHPUT_KPIS 30, RUN_KPIS 57, rankCandidates 409, figureOf 637, improvementTitle 818, failBreachHeld 931), throughput-review.ts (192-219, 358), next-cure.ts 31, app/loops/selfwatch.ts 460, adapters/postgres/improve-store.ts 36, apps/console/src/lib/throughput.ts 118, docs/throughput-loop.md. Tests: test/loops/throughput.test.ts, test/improve/next-cure.test.ts.
+  change: |-
+    1. New constant RETIRED_KPIS = ['failed_run_minutes'] and LEDGER_KPIS = THROUGHPUT_KPIS plus these. THROUGHPUT_KPIS loses the entry.
+    2. The ledger's row schema (improve-store.ts line 36) and every type for a stored finding read LEDGER_KPIS: 57 rows stay readable. Title, words in the Console and `figureOf` keep the case for them, so findings already shipped still get their verdict.
+    3. rankCandidates makes no candidate of it, and the review packet (throughput-review.ts) neither offers nor accepts it.
+    4. next-cure.ts: findingCure gives null for it. The limit `processor` keeps its two other KPIs (kept_home_minutes, slot_minutes_per_issue).
+    5. failBreachHeld loses its use of openImprovements('failed_run_minutes'): a `fail` budget breach is then held only by its own open or dropped finding. Take the parameter out, and openImprovements from the port and the store when nothing else calls it, and adapt the tests.
+    6. Open Issues of the finder stay and are finished or dropped as usual.
+    7. docs/throughput-loop.md: one line under the KPIs says it ended, when and why.
+  acceptance: |-
+    By SQL: loop_findings with loop throughput and class failed_run_minutes filed after the day it is live: 0 (27 in the 14 days before).
+    Tests: a window with 80 failed minutes gives no such candidate; a stored row of the class parses and is judged; a review that proposes it is refused as an unknown figure; a fail breach is still filed once.
+    `rg -n "failed_run_minutes" apps/server/src` finds only the retired list, titles, figureOf and words for old rows.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The figure stays readable in `factory read throughput`; only the finder goes.
+  not: |-
+    Budgets of kind `fail`. The list of failing tests (in-ci-reds). Other KPIs.

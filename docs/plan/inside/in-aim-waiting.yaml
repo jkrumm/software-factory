@@ -1,6 +1,8 @@
 title: "An agent that only waits for GitHub no longer takes a place"
 repo: software-factory
-needs: ['#12811']
+needs:
+  - '#12811'
+  - { row: in-host-cores, days: 3, closed: true }
 gates:
   - { date: 2027-01-02T12:00:00Z }
 prio: 5
@@ -24,6 +26,7 @@ facts:
     - make check-fast passes.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
+    - It starts once in-arm-second and in-host-cores are judged, or the hours named ramp have three causes.
     - It waits until change 233 (Issue 12811, one jump holds the aim for 10 minutes) is judged, since both are read by swap jumps. If its verdict is open on 2 January, defer until it stands.
   not: |-
     The memory gate and the pace of starts and wakes: a waiting lead still holds its memory. The places of a repo (NL93). Ending or parking a session.

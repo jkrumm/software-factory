@@ -2,8 +2,8 @@ title: "The smaller memory of agents is kept for all or taken back"
 repo: software-factory
 lane: spine
 needs:
-  - { row: in-lead-window, days: 7 }
-measures: "Tokens per shipped Issue on even against odd numbers over seven days: at least 8 % fewer, and red first checks, red CI and first-watch failures not clearly higher"
+  - { row: in-lead-window, days: 3 }
+measures: "Tokens per shipped Issue on even against odd numbers over three days: at least 8 % fewer, and red first checks, red CI and first-watch failures not clearly higher"
 prio: 7
 facts:
   why: |-
@@ -22,7 +22,7 @@ facts:
     - make check-fast passes.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
-    - Seven days and the geometric mean: with some 130 Issues a side a few huge ones move the plain mean by more than 8 %, and a red share moves 5 points by chance.
+    - Three days give some 480 Issues a side (leads started 27 to 29 December, halved by number). The geometric mean, since a few huge Issues move the plain mean by more than 8 %, and a rule that knows the size of the sample, since a red share still moves about 3 points by chance.
     - The rule is fixed before the figures are seen. 1.09 million tokens per Issue was the mean of the week before; the target for a kept limit is under 0.97 million.
   not: |-
     Another limit than 200,000 or a second trial. The owner's setting.

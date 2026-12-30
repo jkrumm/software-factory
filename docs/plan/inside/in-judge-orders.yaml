@@ -1,0 +1,22 @@
+title: "Orders of the queue no longer count as changes nobody judged"
+repo: software-factory
+facts:
+  why: |-
+    `factory read changes` lists every act on the machine with a verdict. An entry of `queue next` is an order with no figure, so it reads "waiting" for ever. Over 14 days 118 such orders stood there beside about 60 real changes, and whoever asks what is still to judge gets a list of orders.
+  what: |-
+    packages/contract/src/changes.ts (the query and ChangeView), apps/server/src/read/machine-changes.ts, app/machine-changes.ts line 84, api/changes.ts, app/bottleneck.ts line 199, apps/console/src/components/fast/changes.tsx and lib/changes.ts, packages/contract/src/verb-docs-*.ts; tests apps/server/test/improve/machine-changes.test.ts, apps/console/test/now-band.test.ts.
+  change: |-
+    1. The query of GET /v1/changes gets `kind`: tuning (default), order, all.
+    2. readMachineChanges takes kind. With tuning the SQL leaves rows of kind order out; the loop's findings are tunings. With order it gives the orders alone and no findings.
+    3. The verdict of an order stays in the model as it is (ChangeView is a strict word list), so no reader breaks.
+    4. The Console asks for all, because the undo of an order (undoOf in lib/changes.ts) hangs on it. The count and the filter by verdict there leave orders out; an order's row shows "stands" or "ended" from endedAt in place of a verdict.
+    5. bottleneck.ts passes all and shows what it shows today.
+    6. `factory read changes` answers tunings; `--kind order` the rest. Verb doc example with the flag; generate.
+  acceptance: |-
+    `factory read changes --days 14 --format json` holds no entry of kind order (today 131) and `--kind order` holds them.
+    Tests: the default, order, all; a loop finding is in the default; the undo of a standing order still shows in the Console; the counter of waiting changes is that of tunings.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The rows stay in one table: the queue's undo and the hours of a limit read them.
+  not: |-
+    The words of the verdicts. How orders are written.

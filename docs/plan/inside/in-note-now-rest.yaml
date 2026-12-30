@@ -1,0 +1,26 @@
+title: "Notes to a working lead have no waiting rule any more"
+repo: software-factory
+needs: [{row: in-note-now, days: 2}]
+prio: 6
+facts:
+  why: |-
+    in-note-now shortened the hold to 30 seconds to see whether text typed into a running turn does harm. If it does none, the hold is a rule with a setting, a timer and a second try that only delay the owner's words.
+  what: |-
+    apps/server/src/app/leads-note.ts:283-299, apps/server/src/adapters/hc/terminals.ts:313-387 (type), apps/server/src/adapters/leads/settings.ts, apps/server/src/app/leads.ts:80, apps/server/src/compose-leads.ts:233, scripts/env-file.sh:20, docs/settings.md, docs/guide/reference/settings.md, docs/capacity-and-leads.md, apps/server/test/leads/world.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. Run the two queries of in-note-now's ship note over its two days, for notes of the owner and of the supervising session only: in-note-noise lands in those days and takes other notes away. Go on when the median is at most 45 seconds and at most 1 in 50 forced notes was followed by a turn that broke within two minutes, counted against the same share of turns without a note.
+    2. If the second figure is higher, change nothing, ship the figures as the result and keep the setting at 30 seconds.
+    3. Else pass `force: true` for a lead at work on the first try, and take out `forceNoteAfterMs` and FACTORY_FORCE_NOTE_MS everywhere, env-file.sh's list and both pages too.
+    4. Keep: the claim before typing, the sent mark, the retry when the terminal is dead or cannot be read, the idle screen rule with its own setting, and the refusal to type into a blocked terminal.
+  acceptance: |-
+    - The ship note has both figures and the choice they led to.
+    - After step 2 the row is done with the figures alone; the lines below hold only after step 3.
+    - New test: a note to a working lead is typed on the first try. Red today.
+    - New test: a dead terminal keeps the claim and the note is typed once after it is back.
+    - `git grep FACTORY_FORCE_NOTE_MS` finds nothing outside docs/plan.
+    - `make check-fast` passes. A day live: the median from note to typed is at most 15 seconds.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+  not: |-
+    Notes to waiting and watching leads. The order of several notes.

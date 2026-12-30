@@ -1,0 +1,29 @@
+title: "A call that asks for JSON and succeeds answers only JSON"
+repo: software-factory
+seat: {role: 'strong', why: "the output rule every later command row builds on"}
+prio: 9
+facts:
+  why: |-
+    Agents run commands in a shell that merges both output streams. A read that waited out a deploy writes "server restarting (deploy), waiting" to stderr and then its JSON to stdout, so the merged answer does not parse. The parser then stops at 'Unexpected identifier "server"', and every notice of a corrected flag does the same.
+  what: |-
+    apps/cli/src/operation.ts (runOperation, request), apps/cli/src/run.ts (dispatch, alias notice, error catch), apps/cli/src/restart-wait.ts, apps/cli/src/queue-next.ts, apps/cli/src/queue-places.ts, apps/cli/src/filing.ts (the notice functions, unchanged in words). Tests: apps/cli/test/restart-wait.test.ts, apps/cli/test/run.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. In run.ts, when `--format json` or `--json` was typed, give the operation an `err` that holds its lines in a list. With no format typed nothing changes, although JSON is the default there.
+    2. On success drop the held lines of the kinds wait (restart-wait.ts), alias and corrected flag of a read. They carry nothing the caller must act on.
+    3. On success of a call that writes (any method but GET), put the held notices into the printed object as the key `notices`, a list of {kind, message, fix}. Leave the key out when there is none. An answer that is no object prints as today and its notices go to stderr.
+    4. For a read whose notice says that something is missing from the answer (state filter, `--all`), use the same key `notices`.
+    5. On failure write the held lines first, then the error line, all to stderr. Exit codes stay. On SIGTERM or SIGINT write them too, before the exit: a wait may last ten minutes, and a call its shell stops must still say that it waited.
+    6. Pass `queue next` and `queue places` through the same step.
+  acceptance: |-
+    - New test: `issue show 1 --format json` against a server that refuses the first two connections: stderr is empty, stdout parses. Red today: stderr has the wait line.
+    - New test: `issue list --attempt 1 --format json` succeeds with empty stderr; the same without `--format` prints its notice as today.
+    - New test: a write with a notice (`issue defer`) and `--format json` has `notices[0].message` and empty stderr.
+    - New test: a call stopped with SIGTERM while it waits has the wait line on stderr.
+    - New test: a call that waits and then fails has the wait line, then one error line, on stderr.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - It takes the place of Issue 12971 (cancelled), which asked for a fix of `issue show` alone. The cause is the merged stream, so the cure is for every command.
+  not: |-
+    The words of any notice, plain output, exit codes, `factory hook`, `factory land` and `factory slot run`, which stream their progress to stderr.

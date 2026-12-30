@@ -1,0 +1,25 @@
+title: "The status bar asks once a minute"
+repo: software-factory
+prio: 7
+facts:
+  why: |-
+    Herdr's bar runs five reads every 15 seconds, about 28,500 requests a day and 323 KB a round, to draw a few counts. Nothing it shows needs an answer that fresh.
+  what: |-
+    integrations/herdr/jk-glance/main.js:12-20 (head comment), 42 (POLL_MS), 52-53 (STALE_MS), 751 (the tip), integrations/herdr/jk-glance.test.ts:1022, integrations/herdr/README.md:56 and 66.
+    Read at da89da3be4.
+  change: |-
+    1. POLL_MS from 15000 to 60000. FLOW_MS stays.
+    2. STALE_MS from 2 to 3 minutes, or one missed poll would dim the bar. The tip says 3 min, and so do the head comment and the README.
+    3. Every "15 s" and "15 seconds" in the head comment and the README becomes 60.
+    4. The first poll at the start of the mod stays, so a fresh bar is not empty for a minute.
+  acceptance: |-
+    - jk-glance.test.ts: POLL_MS is 60000; the test '2 min without a good poll dims' becomes 3 min: fresh at 180,000 ms, stale at 180,001. Red today.
+    - `rg -n "15 s|15000|2 min" integrations/herdr/jk-glance/main.js integrations/herdr/README.md` finds nothing about this poll.
+    - A day after the mod is loaded, by the server's spans: 5 asks a minute of the five reads from one bar, 7,200 a day, under the target of 7,500 (about 28,500 before). The flow read once a minute is counted apart, as before.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The interval alone reaches the target, so no new route.
+    - The mark of a new lead's tab and the load chip read the same poll: they may come up to a minute late.
+  not: |-
+    What the bar shows, the five reads, `/v1/flow`, a smaller answer for the bar.

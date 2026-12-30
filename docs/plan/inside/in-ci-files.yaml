@@ -1,23 +1,20 @@
-title: "The two slowest test files run in parts beside each other"
+title: "The Herdr Core contract test leaves CI's longest job"
 kind: chore
 facts:
   why: |-
-    One file runs in one worker, so the longest file is the floor of its shard. In scripts/unit-shard-weights.json apps/cli/test/land-ahead.test.ts is 270 seconds and plan-put.test.ts 234, of 3,426 in 2 shards. unit (2/2) also carries the Herdr Core contract test, although it is the longer job.
+    unit (2/2) is the longer of the two unit jobs and also carries the Herdr Core contract test, 48 seconds that no shard plan counts. The scenarios jobs end earlier.
   what: |-
-    apps/cli/test/land-ahead.test.ts, plan-put.test.ts, two new support files beside them, scripts/unit-shard-weights.json, .github/workflows/ci.yml, docs/operations.md (the terminal port's contract, the job list).
+    .github/workflows/ci.yml (the matrix, 138 and 143 to 145; the step of line 164), docs/operations.md (320, "The terminal port's contract").
   change: |-
-    1. Move the helpers at the top of land-ahead.test.ts (lead(), ledger() and the rest used by more than one describe) to land-ahead-support.ts, unchanged. Split the tests by today's describe blocks into land-ahead.test.ts (on top of the land ahead), land-ahead-batch.test.ts, land-ahead-next.test.ts (the next batch) and land-ahead-red.test.ts (the land that fixes a red default branch).
-    2. The same for plan-put: plan-put-support.ts, plan-put.test.ts (one plan) and plan-put-folder.test.ts (--folder). If a part still weighs over 80 seconds, cut it once more between two tests.
-    3. Each part keeps the "// heavy:" and "// scans:" lines and the setDefaultTimeout of its origin. landing.paths matches apps/cli/test/land*; add the plan-put parts only if plan-put.test.ts is named somewhere by its exact name.
-    4. No test changes its title or body. Each part makes its own temporary folders, as today.
-    5. Weights: time every part once in a slot, scaled so that the parts of a file sum to its old weight; the old total of the suite stays.
-    6. ci.yml: hc: 'true' moves from unit (2/2) to the scenarios job with the smallest sum in tests/scenarios/shard-weights.json. operations.md names that job.
+    1. Take the scenarios job with the smallest sum: bun scripts/shard.ts scenarios i/3 prints a job's files, tests/scenarios/shard-weights.json has their seconds. A tie: the last one.
+    2. ci.yml: hc: 'true' moves from the entry unit (2/2) to that entry. The step "terminal contract on Herdr Core" stays as it is: it asks matrix.hc. If a comment names the job, correct it.
+    3. operations.md names that job in place of unit (2/2) for the contract. Its list of jobs stays.
   acceptance: |-
-    The list of test titles of the two old files equals the list of the new ones: same count, none twice (put the count in the pull request).
-    bun scripts/shard.ts --check is green. No part has a weight over 80 (270 and 234 today).
-    scripts/test/shard.test.ts green; the contract step runs once in the pull request's own CI run, in the scenarios job.
+    In the pull request's own CI run the contract step runs once, in the scenarios job, and is green (today it is in unit (2/2)).
+    Over the next 10 green pull request runs unit (2/2) is about 48 seconds shorter at the median, and no scenarios job is the slowest job of the run more often than before.
+    make check passes, since a CI job changes.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
-    Files, not a setting: bun runs the tests of one file one after another, and these tests change the folder and the environment.
+    The two slowest test files stay whole: with two shards of four workers each worker carries about 428 seconds, so a file of 270 sets no floor.
   not: |-
-    The other files over 80 seconds (in-ci-files-rest). Making a test faster. More shards. land.ts and the plan-put code.
+    Splitting test files. More shards (in-ci-shards). The contract test itself.

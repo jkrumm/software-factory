@@ -1,32 +1,27 @@
 title: "A chat's agent reads what really holds each waiting step"
 repo: software-factory
-after: ['#12990']
+after: ['#12990', 'in-rhythm']
 paths:
   - apps/server/src/read/thread-state.ts
   - apps/server/src/read/step-waits.ts
-  - apps/server/src/app/threads.ts
-  - apps/server/src/adapters/postgres/thread-store.ts
   - apps/server/src/main.ts
 facts:
   why: |-
-    A chat told him steps were "free to start" while the host held them for 3.5 hours. readThreadState reads with queue: null, and host, account and pace holds have no root in the graph, so they fall through to "free to start". In chat 110, 14 of 25 messages are picture cards; they fill the ten "last messages" and push his words out.
+    A chat told him steps were "free to start" while the host held them for 3.5 hours. readThreadState reads with queue: null, and host, account and pace holds have no root in the graph, so they fall through to "free to start".
   what: |-
-    apps/server/src: read/thread-state.ts, new read/step-waits.ts, app/threads.ts (statePage), adapters/postgres/thread-store.ts (settled), main.ts (state.read). Tests: apps/server/test/read/thread-state.test.ts, threads.test.ts. docs/architecture.md "Chats".
+    apps/server/src: read/thread-state.ts, new read/step-waits.ts, main.ts (state.read). Test: apps/server/test/read/thread-state.test.ts. docs/architecture.md "Chats".
   change: |-
-    1. main.ts state.read: hand in queue: await queueReasons().catch(() => null), the entries of queueView (null when unread), and consoleUrl from checkpointSettings.line.consoleUrl (FACTORY_CONSOLE_URL, set already). No new setting, no address in a file.
+    1. main.ts state.read: hand in queue: await queueReasons().catch(() => null), the entries of queueView (null when unread).
     2. read/thread-state.ts: pass that queue to graphOptions and readPlanRoadmap.
     3. New read/step-waits.ts takes over waitsOf and returns {waits, blocked, free, since, kind}. An Issue queued or settling with root null: queue null gives "queued, reason unread"; a reason gives "ready since <whenWords>, held by <reasonOf word>, <queueEndsWords>" with kind from holdKindOf and blocked true; no reason gives "next in line" and free true; an unread one is neither blocked nor free. Only an unfiled row with no root stays "free to start". Nodes with a root keep their words. others[].free counts the field free, never a string.
     4. since of a queued step: the latest of its last change into queued (issue_events), planning_edges.satisfied_at and closed_at of its closed after_issue. One SQL for all ids.
     5. Per product of the chat one line, new key prefix queue: (add it to STATE_KEYS and the sections): places in force (placesInForce, read as plan-roadmap.ts does), agents at work, queued Issues and the first five in order with the word that holds each. Work projects are in none.
-    6. settled(): leave out rows with card set, kind note, and a rhythm's look whose answer begins "Nothing new", and that answer (RHYTHM_IDS, NOTHING_NEW, case ignored); a look with another answer stays, with it. statePage is its one caller.
-    7. statePage: the notes line says "written <whenWords>"; when store.acts(thread) has later acts, "<n> acts since". The head line gives the Console's address; none set: nothing.
   acceptance: |-
     - New test in thread-state.test.ts: a queued step with the queue reason load reads "held by the host" and is not counted free (today "free to start"); unread queue reads "reason unread".
-    - New test: 14 cards after ten talk messages leave all ten in the page (today none).
-    - New tests: notes age with two acts after it; the queue line names places and order; a second take with no change prints "No change since your last take".
+    - New tests: the queue line names places and order; a second take with no change prints "No change since your last take".
     - Live: factory thread doctor software-factory --case 6 and --case 8 name what holds a step, as GET /v1/queue does.
     - `make check-fast`
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
   not: |-
-    Rights on the queue (Issue 12989). Queue and pace lines in chats (Issue 12990). Waking a chat (in-held). PACKET_MAX and the roadmap's reads stay; no callers outside this repo read the page.
+    The last messages, the age of the notes and the Console's address on that page (in-packet-talk). Rights on the queue (Issue 12989). Queue and pace lines in chats (Issue 12990). Waking a chat (in-held). PACKET_MAX and the roadmap's reads stay; no callers outside this repo read the page.

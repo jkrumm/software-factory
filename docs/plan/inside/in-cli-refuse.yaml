@@ -1,0 +1,25 @@
+title: "A refused command says which field is wrong and what to run"
+repo: software-factory
+after: [in-cli-quiet]
+prio: 7
+facts:
+  why: |-
+    A refusal of a request reads "the body does not match the contract: Expected string"; which field it was stands only in `details`, and 46 % of refusals carry no command. Agents then open help and try again. And `issue list --project X` is refused, though it has one obvious meaning.
+  what: |-
+    apps/server/src/api/app.ts:262-284 (VALIDATION) with fieldsOf at 147, apps/cli/src/operation.ts:662-684 (the error's fix), apps/cli/src/corrections.ts:44-85 (correctFlags). Tests: apps/cli/test/run.test.ts, apps/cli/test/arguments.test.ts, the validation test in apps/server/test.
+    Read at da89da3be4.
+  change: |-
+    1. In app.ts, when fieldsOf gives names, the sentence begins with them: `the field prio of the body is wrong: <summary>`; several: `the fields a, b and c of the body are wrong: <summary>`, at most three. The word body, query or params is error.type as today. Without a field the sentence stays. Code, status, `details.fields` and the line for a filing stay.
+    2. In operation.ts, for the code `invalid_request` where the operation's own `fix` gives nothing, `fix` is `factory <noun> <verb> --help`.
+    3. In correctFlags, for `issue.list` alone, read `--project X` as `--repo X` when no `--repo` is typed, with the notice `--project X read as --repo X`.
+  acceptance: |-
+    - New server test: a body with a wrong `prio` answers a sentence that has the word `prio`. Red today.
+    - New CLI test: an `invalid_request` answer prints the verb's help as `fix`; an operation with a fix of its own keeps it. Red today: `fix` is empty.
+    - New CLI test: `issue list --project x` and `--project=x` send `repo=x`; with `--repo` typed too it is refused as today. Red today: unknown option.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The help and no guessed command: agents run `fix` as it is, and a guess would write a value nobody meant.
+    - No new aliases: wrong guesses are under 1 % of calls.
+  not: |-
+    Exit codes and error codes. Retired words. New verbs.

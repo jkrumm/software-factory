@@ -1,0 +1,23 @@
+title: "One bump Issue per app and week, however the release asks"
+repo: software-factory
+facts:
+  why: |-
+    558 bump Issues in the 14 days to 29 December, about 190 of them cancelled. Two file them: the library's release script and the daily loop. On 29 December 00:24 the release titles changed from "Bump basalt-ui to X" to "basalt-ui X". The loop looks for /^bump basalt/i, no longer sees them, and filed a second bump for three apps at 06:28. Its rule of 7 days counts only its own bumps.
+  what: |-
+    apps/server/src/app/loops/basalt-bumps.ts (BUMP_TITLE, basaltBumpPass), app/loops/basalt-drift.ts (line 142), read/basalt-issues.ts (basaltUiBumpsReader), domains/basalt/bumps.ts (bumpSheet line 360), domains/basalt/ports.ts, compose-store.ts; tests in apps/server/test/basalt.
+    Helpers: kernel/bump-title.ts bumpOf, releaseBumpOf and filedSource in bumps.ts.
+  change: |-
+    1. Keep BUMP_TITLE and add bumpOf(title): an open Issue of the app that matches either, with a bumped package of basalt-ui, basalt-server or basalt-config, holds the app, whoever filed it. bumpOf alone would lose "Bump basalt-ui, basalt-config" and "Bump basalt-ui to the latest 3.x release".
+    2. An open bump the library's own release filed (releaseBumpOf not null) is amended to the newer target like the loop's own and gets the ledger rows, unless any such bump is working or watching: then it holds the app and nothing is filed or amended. It counts as carrying its package already, so the 7 days never take that package out of its sheet; if the steps lack it for another reason, it holds. A bump filed by a person holds as today.
+    3. basaltUiBumpsReader also counts a release bump of basalt-ui that shipped: per app the newest of the ledger time and the time of its shipped event.
+    4. The sheet carries what the release script knows: ownAsks, the Issues of the library closed by a release between the pin and the target whose filer is agent:<project> or a plan row of that project. The library's CHANGELOG at the tag, which the loop reads already, names them as `<!-- upstream: 12011 -->` under the release's heading; one query by those numbers gives the filers. The sheet's change says "Use each of these, or say why not: <numbers>". None: no line.
+    5. The sheet tells the lead to run `./node_modules/.bin/basalt-ui doctor` after the bump and to end each waiver it names as fixed.
+    6. The daily pass, the 7 days for basalt-ui and one bump a day per app stay.
+  acceptance: |-
+    Tests: an open "basalt-ui 3.70.0" of the release is amended to 3.71.0 and no second Issue is filed; while it is working nothing is filed; a release bump shipped 3 days ago holds basalt-ui and not basalt-server; an ask of the app fixed in the range stands in the sheet, another app's does not; a person's bump holds, also under the two titles of step 1; an open release bump with basalt-ui shipped 3 days ago and basalt-server behind is amended to both.
+    By SQL over 7 days after it is live: the loop filed no bump beside another open one of the same package (three times on 29 December). Two of the release, one at work and one waiting, are bump-replace.ts's rule and stay.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The 7 days are the owner's rule of 25 December 2026 and stay. The daily number falls only with in-bumps-ui.
+  not: |-
+    The release script (in-bumps-ui). Major versions. Leads that bump on their own.

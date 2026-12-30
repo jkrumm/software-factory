@@ -1,0 +1,24 @@
+title: "Inside a plan the step most others wait for starts first"
+repo: software-factory
+facts:
+  why: |-
+    Between two ready steps of one plan the queue looks at size, wait and number, never at what waits behind. On 29 December 20 of 32 hand-made `queue next` entries gave the reason "others wait for this". One late step of the plan clear held 12 others for half a day.
+  what: |-
+    apps/server/src/domains/planning/queue.ts (orderQueue line 201, sooner, throughputKey), app/capacity-admit.ts (snapshotOf 380, the call at 699), apps/server/test/planning/queue.test.ts and test/capacity/queue-order.test.ts, docs/architecture.md "Queue order" (lines 582-596).
+    planRows() and filedRows() of the planning store give the rows and their Issues; rowStatuses in domains/planning/plan.ts shows how a ref is resolved.
+  change: |-
+    1. Most steps behind have no Issue yet: a row is filed only when what it waits for has closed. So count rows, not Issues. New pure function stepsBehind(rows, filed, states): per open Issue of a row the number of distinct rows of the same plan, filed or not, that are not done and wait for it through after or needs, directly or through others. A row whose Issue is closed counts nothing. Safe against cycles. snapshotOf makes it once per snapshot; orderQueue takes it as an optional map `behind` (absent: today's order).
+    2. pull(issue) = min(behind, 8) + whole steps of AGEING_STEP_MS it has waited. Six hours count like one step behind.
+    3. Each group is sorted as today. Then only the places that steps of one plan hold in it are exchanged among themselves: loopBehind, then the higher pull, then throughputKey, then the lower number. So the order stays total, and an Issue without a plan or of another plan keeps its place: never compare pull across plans, or new steps would starve upkeep.
+    4. Fixes and landings (rank 0) are not exchanged. Groups, `queue next` and the interleaving of projects stay.
+    5. The queue's words on screens stay.
+    6. Update the words over orderQueue and "Queue order".
+  acceptance: |-
+    Tests: of two ready steps of one plan and one size the one with three behind it goes first although its number is higher; a chain a-b-c of which only a has an Issue counts 2 for a; a done row counts nothing; a leaf that waited 24 hours goes before a new step with three behind it; a cycle ends; an Issue without a plan between two steps of one plan keeps its place, whatever waits behind them; a landing keeps its place; an owner prio still wins.
+    A replay test on a fixed graph of 71 steps gives the same order at every call.
+    Seven days after: entries of `queue next` whose why names waiting work, from 20 on 29 December to under 3 a day (machine_changes, kind order).
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    The cap of 8 keeps one hub from standing in front for ever. Same plan only: an edge across plans already lifts the rank (effectiveRanks).
+  not: |-
+    Order between plans or projects. Critical path by minutes. Any refusal.

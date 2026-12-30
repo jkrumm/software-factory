@@ -1,6 +1,6 @@
 title: "Whole test suites an agent starts may leave the mini too"
 repo: software-factory
-after: [in-e2e-one, in-ci-aside-gate]
+after: [in-e2e-one]
 gates:
   - { date: 2027-01-02T12:00:00Z }
 prio: 5

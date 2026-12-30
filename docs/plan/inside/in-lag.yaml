@@ -21,4 +21,4 @@ facts:
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
   not: |-
-    horizon itself, nowCursor and changesAfter: they use the index already. The event `beat` and its field lagMs keep their form. Removing old changes: row in-prune.
+    horizon itself, nowCursor and changesAfter: they use the index already. The event `beat` and its field lagMs keep their form. Old changes stay: 89 MB, and with this index their number costs nothing.

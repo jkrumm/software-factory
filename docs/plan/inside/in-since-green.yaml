@@ -1,6 +1,8 @@
 title: "The fast check tests only what changed since it was last green"
 repo: software-factory
-after: [in-e2e-one, in-ci-shards]
+after: [in-ci-shards, in-slot-test, in-host-cores]
+gates:
+  - { date: 2027-01-05T12:00:00Z }
 prio: 8
 facts:
   why: |-
@@ -26,6 +28,7 @@ facts:
     - make check, since the Makefile changes.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
+    - It waits until in-arm-second, in-host-cores (which follows it) and in-slot-test are judged: all move the hours of the fast check.
     - CI runs every test, so a test missed here is found before the merge.
   not: |-
     The static and quick checks. Other repos. Answers kept per tree by `factory slot run`.

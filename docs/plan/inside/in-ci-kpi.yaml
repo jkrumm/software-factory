@@ -1,25 +1,22 @@
 title: "The factory files an Issue itself when CI gets slower"
 kind: feature
-after: [in-ci-reds]
 facts:
   why: |-
-    The median green pull request run of ci.yml went from 5.4 minutes on 25 December to 10.5 on the 28th, and no Issue came from it. factory read ci shows the median (greenPr) but nothing compares it, and false reds are in no figure. The throughput loop judges slot minutes and never a CI run.
+    The median green pull request run of ci.yml went from 5.4 minutes on 25 December to 10.5 on the 28th, and no Issue came from it. factory read ci shows the median (greenPr) but nothing compares it. The throughput loop judges slot minutes and never a CI run.
   what: |-
-    packages/contract/src/ci.ts (CiWindowFigures), apps/server/src/read/ci-window.ts, apps/cli/src/filing.ts (plain output of read ci); apps/server/src/domains/improve/throughput.ts (THROUGHPUT_KPIS, rankCandidates, figureOf, improvementTitle), read/throughput-loop.ts (WindowFacts), domains/improve/next-cure.ts, apps/console/src/lib/throughput.ts (KPI_WORDS); tests test/loops/throughput.test.ts and those of read ci; docs/throughput-loop.md.
+    apps/server/src/domains/improve/throughput.ts (THROUGHPUT_KPIS, rankCandidates, figureOf, improvementTitle), read/throughput-loop.ts (WindowFacts), domains/improve/next-cure.ts, apps/console/src/lib/throughput.ts (KPI_WORDS); test/loops/throughput.test.ts; docs/throughput-loop.md.
   change: |-
-    1. read ci: each window gains falseReds, the runs whose earlier attempt failed and whose later attempt of the same run_id ended success, and falseRedShare of all pull request runs; null where attempts were not read. Plain output adds "false reds N (P %)".
-    2. A new figure ci_gate_minutes, per project: the median minutes of green pull request runs of the project's ci workflow over 7 days, against the 7 days before. Runs whose matrix was skipped (proven, plan files) are left out of both, as greenPr leaves them out.
-    3. A candidate when both weeks have at least 20 such runs, the new median is at least 1.5 times the old one and at least 2 minutes higher. Target: the old median. It is ranked by the minutes lost, (new - old) x runs, beside the others; the loop's own limits on how many Issues it files stay.
-    4. Its Issue names the two medians, the slowest job of each week with its minutes (slowest_job), the median runner wait of each week, and points to docs/ci-patterns.md. A rise that is runner wait alone (wait grew by as much as the median) says so in the first line.
-    5. next-cure.ts files it under ci. KPI_WORDS gets plain words, "minutes until CI answers". Judged by the ledger as every figure: 3 days after the ship over those 3 days (figureOf gives their median, null under 20 runs), down is better.
-    6. The throughput epoch (config/throughput.json) holds: no run before it counts.
+    1. A new figure ci_gate_minutes, per project: the median minutes of green pull request runs of the project's ci workflow over 7 days, against the 7 days before. Runs whose matrix was skipped (proven, plan files) are left out of both, as greenPr leaves them out. No run before the throughput epoch (config/throughput.json) counts.
+    2. A candidate when both weeks have at least 20 such runs, the new median is at least 1.5 times the old one and at least 2 minutes higher. Target: the old median. It is ranked by the minutes lost, (new - old) x runs, beside the others; the loop's own limits on how many Issues it files stay.
+    3. Its Issue names the two medians, the slowest job of each week with its minutes (slowest_job), the median runner wait of each week, and points to docs/ci-patterns.md. A rise that is runner wait alone (wait grew by as much as the median) says so in the first line.
+    4. next-cure.ts files it under ci. KPI_WORDS gets plain words, "minutes until CI answers".
+    5. Judged by the ledger as every figure: 3 days after the ship over those 3 days (figureOf gives their median, null under 20 runs), down is better.
   acceptance: |-
-    throughput.test.ts: 6 to 9.5 minutes with 30 runs each files one Issue; 6 to 8.5 none; 19 runs none; a second pass files no second; wait-only rise says so; the finding's status is moved when the median is back, unmeasured under 20 runs.
-    read ci test: attempt 1 red, attempt 2 green counts one false red; a run still red counts none; an old answer's fields are unchanged.
-    Live: factory read ci --format json for software-factory has falseReds (absent today; 55 in the 7 days to 30 December).
+    throughput.test.ts: 6 to 9.5 minutes with 30 runs each files one Issue (none today); 6 to 8.5 none; 19 runs none; a second pass files no second; wait-only rise says so; the finding's status is moved when the median is back, unmeasured under 20 runs.
+    make check-fast passes.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
     Weeks, not days: single days of 11.0 (23 December) and 9.5 (20 December) came and went by themselves, so a day's figure would file noise.
-    The median itself is there already; only the comparison and the false reds are new.
+    The median itself is there already; only the comparison is new.
   not: |-
-    A new page or chart. Alerts to the owner. False reds as a candidate of their own: the Throughput Manager wakes on the tests (in-ci-aside).
+    A new page or chart. Alerts to the owner. Reds that went green on a rerun: in-ci-reds-read counts them.

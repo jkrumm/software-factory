@@ -1,0 +1,27 @@
+title: "The roadmap answers a page, not half a megabyte"
+repo: software-factory
+prio: 6
+facts:
+  why: |-
+    `factory read plan-roadmap --format json` is 523 KB; 338 KB of it are the single steps of every plan. An agent that asks where the plans stand needs the plans, not each step. The pages do need the steps: a plan's card and its bar draw them.
+  what: |-
+    packages/contract/src/plan-roadmap.ts (PlanRoadmapEntry.steps, PlanRoadmapModel), apps/server/src/api/read-models.ts:1322-1336, apps/cli/src/filing.ts:487-490, packages/contract/src/verb-docs-lead.ts, integrations/hermes/fleet/SKILL.md:90. Readers that need the steps: apps/console/src/components/talk/plan-card.tsx, apps/console/src/components/product/sections.tsx, packages/contract/src/view-spec.ts:98, scripts/page-loads.ts:26 and the server's own users of readPlanRoadmap.
+    Read at e19efd4f4f.
+  change: |-
+    1. Add the query `view` to the route: `full` or `short`. Absent means full, so a page that is open during the deploy, a stored view and every other reader keep their answer.
+    2. short leaves `steps` out of every entry and leaves out `folded.items`. It is cut from the same kept answer: no second read, no second kept copy.
+    3. Give it its own model PlanRoadmapShort in the contract, made from PlanRoadmapModel with `omit`. The route's response is the union with PlanRoadmapModel first: with the short one first zod takes it for a full answer too and strips the steps the Console draws.
+    4. `factory read plan-roadmap` sends `view=short` unless `--view full` is typed. planRoadmapPlain reads neither field; add a test that says so.
+    5. The help says in one line that `--view full` has each step.
+    6. Run `bun apps/cli/scripts/generate.ts`.
+  acceptance: |-
+    - New server test: without `view` the answer equals today's, steps included after the response is parsed; with `view=short` no entry has `steps`. Red today: the query is ignored.
+    - New CLI test: the call without a flag sends `view=short`.
+    - Live: `factory read plan-roadmap --format json | wc -c` is at most 200,000. Today 523,000.
+    - The Hermes skill's fields (name, outcome, built, buildTotal, now, recent) are in the short answer: test on its model.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - Short is the command's default, not the route's. The memo wanted it as the route's, which would break the Console's cards and any page still open.
+  not: |-
+    The Console, the stream, `plan-graph`, the time the read takes: that is Issue 12955's.

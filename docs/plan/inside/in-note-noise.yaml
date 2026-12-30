@@ -1,0 +1,27 @@
+title: "A lead is not interrupted by notes that ask nothing of it"
+repo: software-factory
+lane: spine
+after: [in-note-now]
+prio: 7
+facts:
+  why: |-
+    Three kinds of notes are typed into a working lead and change nothing: its own note, "the default branch is red", and "up again" of an alert. Of 30 that were read, none changed what the lead did; each costs it a turn. The red branch matters only at the merge, and there the guard refuses without naming who fixes it.
+  what: |-
+    apps/server/src/domains/work/events.ts:142-152 (payload of noted), apps/server/src/domains/work/table.ts:221-234 (noteWorking, noteWatching), apps/server/src/app/intake-pollers.ts:38-68, apps/server/src/app/leads-note.ts:113-118, apps/cli/src/land.ts:3365-3410 (guard, guardHere), apps/cli/test/land.test.ts, apps/server/test/leads/domain.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. Add `silent: z.literal(true).optional()` to the payload of `noted`: recorded, typed to no lead.
+    2. noteWorking and noteWatching give no effect for `silent`, `recovered` and `partial`. Today noteWorking types a `recovered` one.
+    3. noteRedBranch sets `silent: true`. Its text stays.
+    4. In leads-note.ts leave out of the text every record of the range whose `filer.session` is the lead's own Claude session (`view.claudeSession`) or its key. When nothing is left, answer done without a claim. A record that ends a wait is never left out.
+    5. In land.ts, when the guard refuses and the default branch's last finished CI run is red, read the lead's own Issue with `factory issue show` (as filedTitle does) and take the newest note that starts with `the default branch`. Print after the refusal: `the fix: issue_N`, and `hint` says to wait for it with `factory issue defer`. A note whose Issue is closed by now does not count. No such note: print `factory issue list --repo <repo>` as the way to find the fix, never that nobody is on it: only a lead that had an open pull request when the branch turned red was noted. Do this in guard() and guardHere().
+  acceptance: |-
+    - New tests: a working lead with a red-branch note, with an "up again" note and with its own note gets no text; the Issue still lists all three. Red today: all three are typed.
+    - New test: its own note and one of the owner in one range type only the owner's.
+    - New land test: the refusal on a red branch names the Issue. Red today: it says "fix master first".
+    - `make check-fast` passes. Three days live: typed notes with these three origins are 0.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - It lands within the two days in which in-note-now measures typed notes, and changes which notes are typed. in-note-now-rest therefore compares notes of the owner and of the supervising session only; this row touches none of those.
+  not: |-
+    scripts/merge-guard.ts, which knows no Issue. Alerts that go down, notes of members and other leads, the wake of a waiting Issue.

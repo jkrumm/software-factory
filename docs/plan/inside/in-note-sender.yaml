@@ -1,0 +1,27 @@
+title: "A lead sees whether a note is his own words or a session steering it"
+repo: software-factory
+lane: spine
+after: [in-lead-ship, in-note-noise]
+prio: 7
+facts:
+  why: |-
+    Every note of the owner's token, of the orchestrator and of Hermes reaches a lead as "a note from the owner". In three days 91 were a supervising session's and 26 were his. A lead that must weigh two notes cannot tell which he wrote. Both bind; only the name is wrong.
+  what: |-
+    apps/server/src/domains/leads/note.ts:32-40 (item) and 130 (noteText), apps/server/src/domains/leads/brief.ts:29 (STANDING_ORDERS) and 389-405 (notes before the start), apps/server/src/app/leads-start.ts (`fromOwner`), docs/decisions.md:37-40 (NL26), docs/capacity-and-leads.md:66. Tests: apps/server/test/leads/domain.test.ts, apps/server/test/leads/start.test.ts.
+    Read at e19efd4f4f.
+  change: |-
+    1. Add `senderOf(record)` to note.ts. `his`: actor `owner` without `filer.session` and without `via`, and `owner:hermes`, who passes on his words. `steer`: actor `orchestrator`, or `owner` with `via: orchestrator` or a `filer.session`. `data`: every other.
+    2. item() writes `a note from the owner: "..."` for his and `a steer from the session that supervises this work, for the owner; follow it like a note of his: "..."` for steer. "follow it" must be in the typed text: a lead that started before the deploy has orders that bind it to "a note from the owner" alone. Data stays fenced as today.
+    3. STANDING_ORDERS says in the same sentence that both bind, and that his own words win where the two differ.
+    4. The brief's list of earlier notes names each by the same function; its heading says "Notes that bind you".
+    5. NL26 in docs/decisions.md and docs/capacity-and-leads.md: the binding stays, the name is the sender's.
+  acceptance: |-
+    - New tests for senderOf: his from the Console, an owner's token inside a session, orchestrator, Hermes, member, chat, another lead.
+    - New test: a steer is not called a note from the owner, in the typed note and in the brief. Red today.
+    - Replay in the pull request, by subagents of the lead's session on the subscription, never an API key: ten stored notes (five of each kind), old text and new, half of the steers under the old standing orders. The new text is followed in at least as many as the old.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - NL26 of docs/decisions.md is changed in its wording only: what binds a lead is the same.
+  not: |-
+    Rights, who may note, the token's actor. The Console's words for a note. A note of another agent (it stays data).

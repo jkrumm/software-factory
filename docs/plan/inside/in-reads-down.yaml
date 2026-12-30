@@ -1,0 +1,27 @@
+title: "Reads nobody asks for are gone"
+repo: software-factory
+after: [cl-end-reads, in-spans]
+seat: {role: lead, moveUp: true}
+prio: 4
+facts:
+  why: |-
+    The API has 132 GET routes. One has no caller in the source and no request in 14 days, six more were asked 2 to 18 times in 14 days, and this plan adds reads. Each costs a contract, a policy row, a test and a line in the help.
+  what: |-
+    The routes: `rg -n "rule\('GET'" apps/server/src/api/policy.ts` and the GET operations of apps/cli/src/generated/operations.ts. Per route: apps/server/src/api, its reader in apps/server/src/read, its shape in packages/contract/src, packages/contract/src/verb-docs-*.ts, apps/cli/src/filing.ts, apps/cli/src/retired.ts:8 (RETIRED), its tests, docs.
+  change: |-
+    1. Table for the pull request, a line per GET route: requests in 14 days by factory.caller and factory.client (server spans, `agw hdx query clickstack_table`), without client `test` and without your own; commands typed, from the sessions' transcripts; places that name route or verb, by `rg` in this repo (apps/console, integrations, scripts, team, config) and in the checkouts of dotfiles, hermes-agent and vps.
+    2. A route stays when a page, script, skill, hook, charter or loop names it, or the policy needs it for health, deploy or sign-in; or when it was asked 20 times or more. Every other goes. So `overview` stays while Herdr's bar reads it.
+    3. For each that goes delete route, policy row, reader, shape, verb doc, plain form and tests that nothing else uses. Where another read has the answer, RETIRED names that command for the old verb.
+    4. Still over 120: list the next ten by requests with their one caller in the ship note, and delete none of them.
+    5. Run `bun apps/cli/scripts/generate.ts`.
+  acceptance: |-
+    - GET routes in the API document: 120 or fewer, from 132, or the list of step 4 says what holds each. The pull request has the table.
+    - For each removed route and verb `rg` finds no caller in this repo, dotfiles, hermes-agent and vps.
+    - New CLI test: each removed verb answers with the command that has its answer.
+    - A day live: no 404 on a removed route from any caller but a test.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - A rule and a search, no fixed list: cl-end-reads and this plan change the routes before it starts.
+  not: |-
+    Write routes. Merging reads that are in use. Changes in dotfiles, hermes-agent or vps: a route one of them names stays.

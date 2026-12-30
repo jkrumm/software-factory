@@ -1,29 +1,26 @@
-title: "The design hook lets an edit pass once its skill is loaded"
+title: "The design hook no longer refuses an edit, it only names the skill"
 repo: basalt-ui
 kind: bug
 prio: 8
 facts:
   why: |-
-    The hook refuses a session's first edit of a screen file so the design skill is read first. 16 of 21 such refusals hit an agent that had loaded the skill already: the hook never looks. Each costs a repeated edit and a turn.
+    The hook refuses a session's first edit of a screen file so the design skill is read first. 16 of 21 such refusals hit an agent that had loaded the skill already. Each costs a repeated edit and a turn.
   what: |-
-    packages/basalt-ui/agent/templates/hook.mjs.tpl (route, tell, end) (the file of that name under test/fixtures/sync/pkg is an old miniature on purpose: leave it). Tests: packages/basalt-ui/src/cli/sync/hook-routing.test.ts, packages/basalt-ui/src/cli/lint/hook.test.ts. A change note as the repo's AGENTS.md asks.
+    packages/basalt-ui/agent/templates/hook.mjs.tpl (tell 50, end 68, route 180, hint 214) (the file of that name under test/fixtures/sync/pkg is an old miniature on purpose: leave it). Tests: packages/basalt-ui/src/cli/sync/hook-routing.test.ts (152 to 188), packages/basalt-ui/src/cli/lint/hook.test.ts (294 to 311). A changie fragment as the repo's AGENTS.md asks.
     Read at fe57dbad85, version 3.81.0.
   change: |-
-    1. Add `loaded(names)`: false for a helper (input.agent_id is set: the transcript is its parent's, and the helper has not read the skill), and unless input.transcript_path is a string naming a readable file. Read it as text and answer true when every name has a match of `Base directory for this skill: ` followed by any characters except a quote or a backslash, then `/<name>`, then a quote or a backslash. Claude Code writes that line for a skill loaded by its tool and for one loaded inside a script; both were seen in transcripts of version 2.1.358. Any error answers false.
-    2. In route(), before each tell(), on pre-edit and on post-edit (else the post-edit of the same edit says "load it" and its marker lets a later chart edit pass): collect the skills the note would name (basalt-landing; basalt-site; basalt-design, with basalt-charts and basalt-site when `more` names them). When loaded(those) is true, skip that tell().
-    3. When it is skipped do not write tell()'s marker, so a later edit that needs another skill is still judged. Write marker(install, 'loaded ' + names) instead and ask it first: the next edit then reads no transcript.
-    4. Read the file at most once per run of the hook, and only when tell()'s own marker is not there yet. The marker 'refused' ends route() before that, as today.
-    5. Exit codes and output stay: 0 lets the edit pass, 2 refuses it.
+    1. hint(at) returns at once unless the event is post-edit. So a pre-edit queues no note, and the note goes out after the first edit of a screen file, as it does today for a later one.
+    2. Delete what only the refusal used: in route() the marker 'refused' and its early return; in end() the branch for pre-edit; the set `noted`; in tell() the pre-edit cases.
+    3. Rewrite the file's head comment: the skill hint rides on post-edit, once per session and install, and refuses nothing.
+    4. The refusals of the bin stay (managed files, the guard before an edit), with their exit code 2.
+    5. After it lands, release it as the repo's docs/release.md says.
   acceptance: |-
-    - New test: pre-edit of a .tsx with a transcript that holds the line for basalt-design exits 0 with no text. Red today: exit 2.
-    - New test: the same with a chart in the file and only basalt-design loaded exits 2 and names basalt-charts.
-    - New test: after that first pass the post-edit says nothing, and a later edit with a chart is refused once. An edit with agent_id set exits 2.
-    - New test: a transcript that only lists the skills, a missing file, and no transcript_path each exit 2 as today.
-    - A transcript of 15 MB is judged in under 200 ms (measure once, put the figure in the pull request).
+    - hook-routing.test.ts, "the hint comes before the first edit" becomes "the hint comes after the first edit": a first pre-edit of a .tsx exits 0 with no text (exit 2 today); the post-edit then names basalt-design, and basalt-charts for a file with a chart; a second post-edit says nothing.
+    - hook.test.ts: the pre-edit in a worktree and in the main checkout exits 0; the finding after the edit still exits 2 and carries the note once.
+    - The doctor's probe of the routing note passes unchanged: it fires post-edit.
     - The repo's check passes, and the release that carries it is out.
   decided: |-
     This plan's, from the lens memos of 30 December 2026.
-    - A skill named in a list or a brief is not a loaded one: only the line of its own text counts.
-    - A skill loaded in the same script as the edit may still be refused once: its line is written after the script.
+    - An agent that has read the skill already gets one more line after its first edit. That costs no turn, and nobody has to find out what a session has loaded.
   not: |-
-    Lint of an edit, the guard on managed files, the other post-edit notes. OpenCode and Pi: they give no transcript, so nothing changes there. The sentence in the factory's brief: in-lead-hook-brief.
+    Lint of an edit, the guard on managed files, the words of the note. The sentence in the factory's brief: in-lead-hook-brief.

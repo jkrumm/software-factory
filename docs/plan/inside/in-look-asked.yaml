@@ -1,0 +1,23 @@
+title: "The chat that holds a plan is asked to look at the pages that just went live"
+repo: software-factory
+after: [in-news-plan, in-charter]
+facts:
+  why: |-
+    13 of 30 shipped pages needed a second change, found by the owner or by chance. The one who knows what was meant is the chat that holds the plan. Nothing asks it to look: the message on finished steps only says what landed.
+  what: |-
+    apps/server/src/domains/threads/orders.ts (beside shipLine), apps/server/src/adapters/postgres/thread-store.ts (shipsOfIssues) and apps/server/src/app/thread-wakes.ts (builtOf), all from in-news and in-news-plan. Tests beside theirs.
+  change: |-
+    1. shipsOfIssues also gives the ship's `seenBy`.
+    2. New pure function lookAsk(steps, ref) in orders.ts: of the steps of one message those whose ship names a look address (no loopback one) and whose seenBy is him, others or missing; the newest five. None: an empty text.
+    3. Its text is one sentence and one line a page: "Look at these before you answer him: at phone width open the app's first page and tap your way to each, then open its address at 1800 wide; is one not right, file one repair for all of it with `factory issue new --plan <ref>`." Then `- <title> (<issue>): <result>; wide: <address>`.
+    4. builtOf puts it under its list of steps. The message stays one, and its id and the count told.ts reads stay. So none of these lines may begin with "- done:".
+  acceptance: |-
+    - New tests: a message with one page and one library step asks for the page alone; seven pages give the newest five; a loopback address, a ship without one and a step seen by nobody ask for nothing; the told sentence counts the steps as before. Red today: no such text.
+    - Replay in the pull request, by subagents of the lead's session on the subscription, no API: the message with three real past ships of the plan clear, 4 runs. Each reaches the page by tapping at phone width, uses the address only for the wide look, and files one repair for a page with a planted fault.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - The words name the page and the change, because the charter says: reach a change by tapping, never by its address.
+    - Nothing is stored: a repair Issue in the plan is the record that a page was not right.
+  not: |-
+    A verb or a table for the look. A look by the lead that shipped. Holding the next step until the look is done. The charter (in-charter).

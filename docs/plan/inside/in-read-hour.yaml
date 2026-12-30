@@ -1,0 +1,25 @@
+title: "What each machine did in the last hour is one command"
+repo: software-factory
+prio: 7
+facts:
+  why: |-
+    The supervising session wrote 1,497 SQL queries in the measured days, about 19 an active hour. Steps by machine and CPU were among the seven it typed 49 times each. `read machine-use` answers them, but its shortest span is 24 hours.
+  what: |-
+    packages/contract/src/read-models.ts:1798 (MACHINE_USE_HOURS), apps/server/src/api/read-models.ts:1123-1145 (the route and its summary), packages/contract/src/verb-docs-lead.ts:744, apps/server/test/read-models/machine-use.test.ts.
+    read/machine-use.ts takes any number of hours already (machineUseReader 203, seriesOf 307) and keeps its runs by span.
+    Read at da89da3be4.
+  change: |-
+    1. MACHINE_USE_HOURS becomes ['1', '24', '168', '336']. The default stays 168.
+    2. The route's summary says "over 1, 24, 168 or 336 hours".
+    3. The verb's example becomes `factory read machine-use --hours 1 --format plain`.
+    4. Run `bun apps/cli/scripts/generate.ts`.
+  acceptance: |-
+    - New test in machine-use.test.ts: with `hours: 1` a run that ended 30 minutes ago is counted and one that ended 90 minutes ago is not; the series is by the hour.
+    - New test: the route takes `hours=1` (422 today) and still refuses `hours=2`.
+    - Live: `factory read machine-use --hours 1 --format json` answers in under 500 ms.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the lens memos of 30 December 2026.
+    - No new read: `read ci` and `read limits` take short spans already.
+  not: |-
+    `read ci`, `read limits`, `read throughput`, the Console's three spans, a plain form.

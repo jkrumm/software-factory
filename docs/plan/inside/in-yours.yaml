@@ -7,10 +7,11 @@ after: [in-kinds]
 paths: [apps/server/src/api/read-models.ts]
 facts:
   why: |-
-    Every page asks for needs and for yours, and each computes the whole list by itself: readNeeds is the costliest named part of the server (3,903 s in 24 hours). yours took 2,874 s of the day over 27,630 asks, 561 ms at the 95th percentile.
+    Every page asks for needs and for yours, and each computes the whole list by itself: 509 and 259 ms in the median, some 80 asks an hour each, in a night hour without the two old tabs that distorted 29 December.
   what: |-
     apps/server/src/api/read-models.ts: needsRun (450) and yoursRun (469). New test apps/server/test/read-models/yours-from-needs.test.ts. Read at fd197b2adc; row in-kinds has since added movedBy to both runs.
   change: |-
+    0. Read how in-kinds ended (`factory plan show software-factory/inside` names its Issue). Closed as dropped: build nothing and close this one as dropped too (`factory issue close --outcome dropped`), with the figure from its note.
     1. New scopedRun, a sharedRun with the keys `needs|poll` and `needs|fresh`: it holds what needsRun does today up to and with requestPart('needs.read', readNeeds(...)), with the same options (longWaitMs, timed, seatTable, epoch, queue, roadmap), and returns the ScopedNeeds unredacted. Options: keepMs 15_000, no staleMs, keeps polled.keeps, movedBy KEPT_READS.needs.
     2. needsRun awaits scopedRun and answers NeedsModel.parse(needsModel(scoped, { redact })). yoursRun awaits scopedRun and answers YoursModel.parse(await readYours(deps.sql, scoped, deps.blobs)). Each passes its own mode on: a key that ends in |poll asks needs|poll, any other needs|fresh.
     3. Both keep the options row in-kinds left them (staleMs 60_000, movedBy).
