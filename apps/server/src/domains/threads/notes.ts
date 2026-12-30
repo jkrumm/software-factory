@@ -1,4 +1,11 @@
-import { NOTE_HEADINGS, THREAD_NOTES_FIRST_CUT, THREAD_NOTES_MAX, THREAD_TITLE_CUT } from '@software-factory/contract'
+import {
+  NOTE_HEADINGS,
+  THREAD_AGENT_TITLE_MAX,
+  THREAD_AGENT_TITLE_RULE,
+  THREAD_NOTES_FIRST_CUT,
+  THREAD_NOTES_MAX,
+  THREAD_TITLE_CUT,
+} from '@software-factory/contract'
 
 /**
  * The one page of a chat: Markdown under five headings. Code holds the frame (the headings, the length, who a decision
@@ -48,11 +55,26 @@ export function notesRefusal(text: string): string | null {
     : null
 }
 
-export function titleRefusal(title: string): string | null {
+/** A name as its words, so `Planning-Poker: x` begins with `planning-poker`. */
+const wordsOf = (name: string): string =>
+  name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join(' ')
+
+/** `agent`: the chat's own agent writes it, and these are the names of its product. */
+export function titleRefusal(title: string, agent?: { products: readonly (string | null)[] }): string | null {
   if (title.trim() === '' || title.includes('\n')) return 'a title is one line'
   if (title.includes('\0') || !title.isWellFormed()) return 'the title holds a NUL or a lone surrogate'
   const length = Array.from(title.trim()).length
-  return length > THREAD_TITLE_CUT ? `the title is ${length} characters: it takes at most ${THREAD_TITLE_CUT}` : null
+  if (!agent) {
+    return length > THREAD_TITLE_CUT ? `the title is ${length} characters: it takes at most ${THREAD_TITLE_CUT}` : null
+  }
+  if (length > THREAD_AGENT_TITLE_MAX) return `the title is ${length} characters: ${THREAD_AGENT_TITLE_RULE}`
+  const words = `${wordsOf(title)} `
+  const product = agent.products.find((name) => name && words.startsWith(`${wordsOf(name)} `))
+  return product ? `the title begins with ${product}: ${THREAD_AGENT_TITLE_RULE}` : null
 }
 
 const MESSAGE_REF = /(?:#|\bmessage )(\d+)\b/gi

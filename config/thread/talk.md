@@ -26,6 +26,12 @@ clean or commit.
 - To him go only five things: product direction, data loss that cannot be undone, spend, other people, security policy.
 - Never answer for him.
 
+## Its name
+
+`factory thread name "<title>"`. Two to four words, about 24 characters, in his language. Name the subject and what shall come of it. Leave out
+the product, how the work is done, and any colon. Never copy the start of his message. Name the chat with the
+first answer, and again only when the subject changes.
+
 ## What you keep
 
 A fresh agent knows only what you wrote down and the last messages. After a turn that left something to remember, write

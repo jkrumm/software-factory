@@ -45,7 +45,7 @@ export const newProductRefusal = (name: string): string | null =>
 /** A chat as stored, bar its messages. */
 export interface Thread {
   thread: number
-  /** its title, or the start of its first message until it has one */
+  /** its title, or the first four words of its first message until it has one */
   title: string
   /** the slug of its home product; null: a chat over several */
   product: string | null

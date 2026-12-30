@@ -2,10 +2,11 @@
  * The chat that ordered something, and his message it followed: the act that filed the Issue (or the one it was filed
  * again from), else the act that landed its plan. A chat joined into another stands as that one. Read-only SQL.
  */
-import { type OrderedBy, THREAD_TITLE_CUT } from '@software-factory/contract'
+import type { OrderedBy } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { FILING_ACTS, LANDED_ACT } from '../kernel/filing-acts.ts'
+import { unnamedTitle } from './unnamed-title.ts'
 
 const Act = z.object({ ref: z.string(), thread: z.number().int(), message: z.coerce.number().int().nullable() })
 type Act = z.infer<typeof Act>
@@ -24,7 +25,7 @@ async function orderedOf(sql: SQL, acts: readonly Act[]): Promise<Map<string, Or
         UNION SELECT m.origin, t.thread, t.joined_into FROM moved m JOIN factory.threads t ON t.thread = m.joined_into
       )
       SELECT m.origin, m.thread, COALESCE(t.title, (
-        SELECT left(btrim(regexp_replace(f.text, '\\s+', ' ', 'g')), ${THREAD_TITLE_CUT}::int)
+        SELECT ${unnamedTitle(sql, sql`f.text`)}
         FROM factory.thread_messages f WHERE f.thread = t.thread ORDER BY f.n LIMIT 1
       ), '') AS title
       FROM moved m JOIN factory.threads t ON t.thread = m.thread WHERE m.joined_into IS NULL`,

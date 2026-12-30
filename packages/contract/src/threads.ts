@@ -138,6 +138,10 @@ export type ThreadNoteAuthor = (typeof THREAD_NOTE_AUTHORS)[number]
 
 /** How much of a chat's first message stands for its title until it has one, and the most a given title holds. */
 export const THREAD_TITLE_CUT = 60
+/** The most a title of the chat's own agent holds; anyone else's holds `THREAD_TITLE_CUT`. */
+export const THREAD_AGENT_TITLE_MAX = 32
+/** The rule a title of the agent is refused with, and `factory thread name --help` says. */
+export const THREAD_AGENT_TITLE_RULE = `its agent names a chat in two to four words, at most ${THREAD_AGENT_TITLE_MAX} characters, not beginning with the product's name`
 
 /** How many answers a question may give to tap. */
 export const THREAD_OPTIONS_MIN = 2
@@ -320,7 +324,7 @@ export const ThreadOpenBody = z
 const chatShape = {
   /** the chat's number */
   thread: z.number().int(),
-  /** its title, or the start of its first message until it has one */
+  /** its title, or the first four words of its first message until it has one */
   title: z.string(),
   /** its home product's slug; null: a chat over several products */
   product: z.string().nullable(),
@@ -1207,8 +1211,10 @@ export const ThreadPassedView = z
 
 export const ThreadNameBody = z
   .strictObject({
-    /** at most ${THREAD_TITLE_CUT} characters */
-    /** null: no name of its own, the first message's words again */
+    /**
+     * at most ${THREAD_TITLE_CUT} characters, the agent's own at most ${THREAD_AGENT_TITLE_MAX}; null: no name of its own,
+     * the first message's first four words again
+     */
     title: z.string().min(1).nullable(),
   })
   .meta({ id: 'ThreadNameBody' })

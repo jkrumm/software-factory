@@ -1614,13 +1614,18 @@ export function threads(deps: ThreadsDeps) {
       title: string
       notes: string
       plans: readonly string[]
+      /** the chat's own agent opens it: its title rule holds */
+      agent: boolean
     }): Promise<Result<ThreadPage, ThreadError | PortError>> => {
       if (listed.length === 0) return err({ kind: 'no_product', product: input.product })
       return run<ThreadPage>(async (store, offOf, stores, _reposOf, rightsRepo) => {
         const title = input.title.trim()
         // nobody wrote a message here, so no line under Decided can be his
         const { text } = checkDecided(withHeadings(input.notes), new Set(), '')
-        const refusal = idRefusal(input.id) ?? titleRefusal(title) ?? notesRefusal(text)
+        const refusal =
+          idRefusal(input.id) ??
+          titleRefusal(title, input.agent ? { products: [input.product] } : undefined) ??
+          notesRefusal(text)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         const off = offOf({ product: input.product, products: [input.product] })
         if (off) return err({ kind: 'no_product', product: off.product })
@@ -2165,11 +2170,15 @@ export function threads(deps: ThreadsDeps) {
         : ok(done.value)
     },
 
-    /** gives the chat its title, null: the one of its first message again; `was` puts it back */
-    name: (number: number, title: string | null) =>
+    /**
+     * Gives the chat its title, null: the one of its first message again; `was` puts it back. `agent`: the chat's own
+     * agent names it.
+     */
+    name: (number: number, title: string | null, by: { agent: boolean }) =>
       inThread<{ thread: number; title: string; was: string | null }>(number, async (store, chat) => {
         if (chat.standing) return err({ kind: 'move', detail: standingRefusal('renamed') })
-        const refusal = title === null ? null : titleRefusal(title)
+        const agent = by.agent ? { products: [chat.product, chat.newProduct] } : undefined
+        const refusal = title === null ? null : titleRefusal(title, agent)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
         await store.lock(number)
         const was = await store.name(number, title?.trim() ?? null)
