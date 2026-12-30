@@ -1,5 +1,14 @@
 import { expect, test } from 'bun:test'
-import { headSentence, shadeOf, shownRows, stuckWords, type TableRow, workRow } from '../src/lib/products-table.ts'
+import {
+  headSentence,
+  shadeOf,
+  shownRows,
+  stuckWords,
+  type TableRow,
+  type TableSources,
+  tableRows,
+  workRow,
+} from '../src/lib/products-table.ts'
 
 const row = (name: string, over: Partial<TableRow> = {}): TableRow => ({
   key: name,
@@ -57,4 +66,26 @@ test('the shade of an hour: none, one, two to three, four or more', () => {
 test('the work repos are one row of figures, and no read of them is no row', () => {
   expect(workRow(undefined)).toBeNull()
   expect(workRow(null)).toBeNull()
+})
+
+test('the next plan is one with a step left; a built one is named only alone, as being proven', () => {
+  const entry = (name: string, built: number) => ({
+    plan: name,
+    name,
+    product: 'basalt',
+    phase: 'building',
+    built,
+    buildTotal: 4,
+    steps: [],
+  })
+  const head = { key: 'basalt', name: 'basalt', repos: [], nextPlan: null, counts: {}, hours: {}, findings: 0, his: 0 }
+  const planOf = (...entries: ReturnType<typeof entry>[]) =>
+    tableRows({ heads: [head], roadmap: { entries }, down: new Set() } as unknown as TableSources)[0]?.plan
+
+  expect(planOf(entry('whole', 4), entry('half', 2), entry('later', 0))).toMatchObject({
+    name: 'half',
+    proving: false,
+    more: 1,
+  })
+  expect(planOf(entry('whole', 4))).toMatchObject({ name: 'whole', proving: true, end: null, more: 0 })
 })
