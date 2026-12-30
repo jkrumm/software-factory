@@ -1,0 +1,40 @@
+{
+  "signals": [
+    {
+      "id": "signal_01",
+      "source": "agent:software-factory",
+      "kind": "request",
+      "origin": "factory",
+      "trust": "agent",
+      "repo": "software-factory",
+      "title": "Fix the check",
+      "text": "facts",
+      "link": null,
+      "receivedAt": "2026-12-29T09:00:00.000Z",
+      "state": "held",
+      "issue": null,
+      "dismissedReason": null,
+      "dismissedBy": null,
+      "screenNote": null,
+      "redacted": false
+    },
+    {
+      "id": "signal_02",
+      "source": "kuma",
+      "kind": "alert",
+      "origin": "infrastructure",
+      "trust": "machine",
+      "repo": null,
+      "title": "Mail is down",
+      "text": "down",
+      "link": null,
+      "receivedAt": "2026-12-29T09:30:00.000Z",
+      "state": "filed",
+      "issue": "issue_5251",
+      "dismissedReason": null,
+      "dismissedBy": null,
+      "screenNote": null,
+      "redacted": false
+    }
+  ]
+}

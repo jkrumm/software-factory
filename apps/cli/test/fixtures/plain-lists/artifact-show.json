@@ -1,0 +1,120 @@
+{
+  "artifact": {
+    "id": "artifact_01a2",
+    "issueId": "issue_5128",
+    "repo": null,
+    "links": [],
+    "kind": "spec",
+    "title": "Build plan for the lists",
+    "format": "markdown",
+    "author": "lead",
+    "createdAt": "2026-12-29T10:00:00.000Z",
+    "commentsBy": null,
+    "retiredAt": null,
+    "collectionId": null,
+    "issueClosed": null,
+    "issueRepo": null,
+    "changedSinceSeen": null,
+    "revisionCount": 2,
+    "latestRevisionAt": "2026-12-29T11:00:00.000Z",
+    "openComments": 2,
+    "readAt": null,
+    "openedAt": null,
+    "readRevision": null,
+    "forOwner": false,
+    "writer": null,
+    "plans": [],
+    "product": null,
+    "revisions": [
+      {
+        "writer": null,
+        "n": 1,
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bytes": 120,
+        "note": null,
+        "createdAt": "2026-12-29T10:00:00.000Z"
+      },
+      {
+        "writer": null,
+        "n": 2,
+        "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "bytes": 200,
+        "note": "Added the forms",
+        "createdAt": "2026-12-29T11:00:00.000Z"
+      }
+    ]
+  },
+  "chat": null,
+  "plans": [],
+  "newer": null,
+  "revision": 2,
+  "content": "# Build plan\n\nThe lists print one line an entry.\n",
+  "imageHosts": [],
+  "pictures": [],
+  "annotations": [
+    {
+      "id": "annotation_a1",
+      "revision": 2,
+      "quote": "one line an entry",
+      "path": null,
+      "occurrence": null,
+      "prefix": null,
+      "suffix": null,
+      "image": null,
+      "comment": "Keep the id first.",
+      "author": "owner",
+      "at": "2026-12-29T12:00:00.000Z",
+      "editedAt": null,
+      "disposition": {
+        "disposition": "applied",
+        "note": "Done",
+        "at": "2026-12-29T13:00:00.000Z"
+      },
+      "now": {
+        "quote": "one line an entry",
+        "occurrence": null,
+        "prefix": null,
+        "suffix": null,
+        "path": null,
+        "how": "same"
+      },
+      "was": null,
+      "state": null
+    },
+    {
+      "id": "annotation_b2",
+      "revision": 2,
+      "quote": "times as whenWords writes them",
+      "path": null,
+      "occurrence": null,
+      "prefix": null,
+      "suffix": null,
+      "image": null,
+      "comment": "Say which zone.",
+      "author": "owner",
+      "at": "2026-12-29T12:00:00.000Z",
+      "editedAt": null,
+      "disposition": null,
+      "now": {
+        "quote": "times as whenWords writes them",
+        "occurrence": null,
+        "prefix": null,
+        "suffix": null,
+        "path": null,
+        "how": "same"
+      },
+      "was": null,
+      "state": null
+    }
+  ],
+  "unanchored": [],
+  "verdicts": [
+    {
+      "revision": 1,
+      "verdict": "with_notes",
+      "note": "Good start.",
+      "at": "2026-12-29T10:30:00.000Z",
+      "by": "owner"
+    }
+  ]
+}

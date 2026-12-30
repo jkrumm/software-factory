@@ -1,6 +1,8 @@
 title: "Queue, Errands, signals and documents read as lines, not one JSON line"
 repo: software-factory
 prio: 6
+issue: 13113
+outcome: done
 facts:
   why: |-
     With `--format plain` several reads print a list as one line of JSON: the general fallback in apps/cli/src/output.ts:21-24. An agent then asks again as JSON and cuts it with jq. The five here were called at least 350 times in the measured days, `artifact show` 199 times and `queue order` 111 times.

@@ -331,7 +331,7 @@ export function insightsPlain(data: unknown): string {
 }
 
 /** The text folded to one line and cut at `max` characters, by character: the server's read/plain.ts cuts at a word instead. */
-const cut = (text: string, max = 100): string => {
+export const cut = (text: string, max = 100): string => {
   const flat = text.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat
 }
@@ -449,7 +449,7 @@ export function queuePlain(data: unknown, flags: Invocation['flags']): string {
   ].join('\n')
 }
 
-const numbered = (id: string): string => (id.startsWith('issue_') ? `#${id.slice(6)}` : id.replace(/^row:/, ''))
+export const numbered = (id: string): string => (id.startsWith('issue_') ? `#${id.slice(6)}` : id.replace(/^row:/, ''))
 
 /**
  * `read ready --format plain`: the counts, the ready Issues in queue order, then with `--explain` one line per root with
