@@ -53,6 +53,8 @@ export interface FakeMachine {
   name: string
   target: string
   state: 'connected' | 'unreachable'
+  /** too slow for the 3 s the plain list gives a machine: named `connected`, its terminals left out */
+  slow?: boolean
 }
 
 export interface FakeHcState {

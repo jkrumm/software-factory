@@ -198,6 +198,8 @@ export async function bootRemoteWorld(): Promise<void> {
       'case "$1 $2" in',
       '"ps -aq") name=$(echo "$4" | tr -d "^/$" | cut -d= -f2); [ ! -f "$name" ] || echo "$name" ;;',
       '"ps --filter") cat given ;;',
+      // the layout keys of the containers that run
+      '"ps --no-trunc") for f in factory-lead-*; do [ -f "$f" ] && case "$f" in *.top) ;; *) echo "${f#factory-lead-}" ;; esac; done; true ;;', // oxlint-disable-line no-template-curly-in-string -- shell, not JS
       '"rm -f") rm "$3" ;;',
       // a container's processes stand beside it
       '"top "*) [ -f "$2" ] || { echo "No such container: $2" >&2; exit 1; }; cat "$2.top" ;;',

@@ -233,7 +233,10 @@ closing take the same calls (`adapters/hc/terminals.ts`, option `hosts`; the mac
 - **The line** (`adapters/remote/lead-lines.ts`, port `LeadLines`): the attempt's socket on the mini and its forward to the host.
   Every tick opens the missing ones before the hook lines are read, so a restarted server hears its leads again; a finished attempt has none.
 - **Unknown is not gone.** While the link or the machine does not answer, a lookup by key fails or leaves the key out
-  (`Terminals.findMany`), and no pass ends, resumes or counts anything on that.
+  (`Terminals.findMany`), and no pass ends, resumes or counts anything on that. herdr-core's list gives a machine 3 s and then
+  leaves its terminals out without a word, so a lead with no live terminal there counts as absent only once its container
+  was asked for over the link and is not running, and never on the first look since the link came up (the first after a server
+  start too). That pass alone calls such a lead lost: a note that finds no terminal there waits.
 - **A ship or a hand-over** from the socket waits until the mini has fetched the branch; a failed fetch answers 503.
 - **Sleep and wake.** A waiting lead is dormant by the same rule as on the mini, read off `docker top` over the link
   (`Terminals.contained`, without `docker-init`; unread, nothing is ended). Quiesce and close remove the container before

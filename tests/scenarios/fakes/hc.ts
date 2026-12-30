@@ -46,8 +46,8 @@ async function handle(request: Request): Promise<unknown> {
       case 'terminal.list': {
         const all = p.all === true
         const machines = state.machines ?? []
-        // a machine that is not connected is named, its terminals are left out
-        const away = machines.filter((m) => m.state !== 'connected').map((m) => `${m.name}/`)
+        // a machine that is not connected (or slow) is named, its terminals are left out
+        const away = machines.filter((m) => m.state !== 'connected' || m.slow).map((m) => `${m.name}/`)
         const found = Object.values(state.terminals).filter(
           (t) =>
             (all || t.state === 'live') &&

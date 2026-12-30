@@ -98,6 +98,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   const { attempt, from, version } = effect.payload
   const name = leadKey(issue, attempt)
 
+  let onLeadHost = false
   const looked = await deps.uow.run<Look, never>(async ({ work, leads }) => {
     const loaded = await loadIssue(work, issue)
     if (!loaded || loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt) return ok({ done: true })
@@ -111,6 +112,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
     const existing = await leads.delivery(deliveryKey)
     if (existing?.typedAt) return ok({ done: true })
     if (hostDown(deps, row.host)) return ok({ done: false, away: true })
+    onLeadHost = row.host !== null
     const view = deriveSession(await leads.hookFacts(name))
     const idleSince = view.state === 'idle' ? view.idleSince : null
     if (existing) {
@@ -170,6 +172,12 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   const shellOnly = !live && found.value.some((terminal) => terminal.live)
   // A dormant lead has no process by design; the wake starts its session again, below.
   if (!live && !dormant && !shellOnly) {
+    // The core's list may leave a slow host's terminals out. Only the follow pass calls such a lead lost: it asks for the
+    // container and passes over the first look of a link.
+    if (onLeadHost) {
+      const held = portError('refused', 'no terminal of the lead is listed on its host; it hears the note when one is')
+      return err({ ...held, retryAfterMs: WAKE_RETRY_MS })
+    }
     return leadGone(deps, issue, attempt, 'its terminal was gone when a note arrived')
   }
 

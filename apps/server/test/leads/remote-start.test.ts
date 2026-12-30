@@ -307,6 +307,43 @@ describe('a lead that runs on a lead host', () => {
     expect(await followLeads(deps)).toBe(1)
   })
 
+  test('a lead whose container runs stays, whatever the core lists', async () => {
+    const issue = await placed()
+    expect(await start(issue)).toEqual(ok(undefined))
+    writeFileSync(container(`${issueNumber(issue)}-1`), '')
+    w.clock.advance(60 * 60_000)
+    // the core leaves a slow machine's terminals out and still names it connected
+    await withState(statePath, (hc) => {
+      for (const machine of hc.machines ?? []) machine.slow = true
+    })
+    expect(await followLeads(deps)).toBe(0)
+    expect(await followLeads(deps)).toBe(0)
+    // a note that arrives now ends nobody either
+    const noted = await w.event(issue, 'note', { kind: 'noted', payload: { text: 'more' }, actor: 'owner' })
+    const { version } = (noted as { issue: { version: number } }).issue
+    const effect = noteEffect(issue, 1, version, version)
+    if (effect.kind !== 'note_lead') throw new Error('not a note')
+    expect(await noteLead(deps, { ...effect, issueId: issue })).toMatchObject({ ok: false })
+    // nor does a Stop or a screen read take the omitted terminal for none
+    expect(await deps.terminals.find(leadKey(issue, 1))).toMatchObject({ ok: false, error: { kind: 'gone' } })
+    expect(await rowOf(issue)).toMatchObject({ goneAt: null })
+    rmSync(container(`${issueNumber(issue)}-1`))
+    expect(await followLeads(deps)).toBe(1)
+  })
+
+  test('the first look after a server start ends no lead', async () => {
+    const issue = await placed()
+    expect(await start(issue)).toEqual(ok(undefined))
+    await withState(statePath, (state) => {
+      state.terminals = {}
+    })
+    w.clock.advance(60 * 60_000)
+    await lines.stop()
+    serve()
+    expect(await followLeads(deps)).toBe(0)
+    expect(await followLeads(deps)).toBe(1)
+  })
+
   test('a session goes on under another account in the same checkout', async () => {
     const issue = await placed()
     expect(await start(issue)).toEqual(ok(undefined))
