@@ -102,6 +102,21 @@ test('a project of two products answers the first of the products file, not the 
   expect(ProductModel.parse((await get('/v1/products/lib')).body).key).toBe('pair')
 })
 
+test("a product's name stands before another product's project of that name", async () => {
+  const productsFile = join(dir, 'namesake.json')
+  const products = [
+    { key: 'pond', name: 'Pond', repos: ['app'] },
+    { key: 'other', name: 'App', repos: ['lib'] },
+  ]
+  await writeFile(productsFile, JSON.stringify({ products }))
+  const namesake = productPageRoutes(
+    { sql: db.sql, productsFile, now: () => NOW, queueReasons: async () => new Map() },
+    undefined,
+  )
+  const response = await namesake.handle(new Request('http://factory/v1/products/app'))
+  expect(ProductModel.parse(await response.json()).key).toBe('other')
+})
+
 test("an unknown word is a 404 with the nearest keys, and says a project's name works", async () => {
   const { status, body } = await get('/v1/products/pairs')
   expect(status).toBe(404)

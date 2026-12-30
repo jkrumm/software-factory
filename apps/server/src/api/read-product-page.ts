@@ -57,17 +57,20 @@ const unknownProduct = (found: ProductBoard, key: string, hint = ''): Response =
 }
 
 /**
- * The product a word names, as `productsOf` matches it: by its key, else its name, else the name of one of its
- * projects, each without regard to case. A project of two products answers the first of the products file.
+ * The product a word names: by its key, else its name, else the name of one of its projects, each without regard to
+ * case. A project of two products answers the first of the products file (`productsOf`).
  */
 async function productAsked(found: ProductBoard, word: string, productsPath: string) {
   const projects = found.products.flatMap((one) => one.repos.map((name) => ({ name, repo: '', work: false })))
   const products = productsOf(await readProductsFile(productsPath), { order: [], of: () => 'Other' }, projects)
   const wanted = word.toLowerCase()
   const project = projects.find((one) => one.name.toLowerCase() === wanted)
-  const onBoard = (name: string | undefined) => found.products.find((one) => one.name === name)
-  // `named` also answers a project's own name, which is no product where the file lists the project
-  return onBoard(products.named(word)) ?? onBoard(project && products.productOf(project.name))
+  // the board's own keys and names: `products.named` would let a project's name stand before a product's
+  return (
+    found.products.find((one) => one.key.toLowerCase() === wanted) ??
+    found.products.find((one) => one.name.toLowerCase() === wanted) ??
+    found.products.find((one) => project && one.name === products.productOf(project.name))
+  )
 }
 
 /** Every read the board is made of, then the board. */
