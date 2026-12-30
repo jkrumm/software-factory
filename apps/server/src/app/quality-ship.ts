@@ -84,6 +84,8 @@ export interface ShipDeps {
   pictures: Pictures
   /** reads the deployed version for a project that deploys with `make`: a ship the deployed version does not hold is refused */
   proof: Proof
+  /** the Console's address: a `look` given as a path is one of its pages */
+  consoleUrl: string
   /** the server stopping: nothing the proof runs outlives it */
   signal: AbortSignal
   /** the names of the Issue's alerts that are down now; unset: none is read and no ship is held for an alert */
@@ -145,6 +147,20 @@ export interface ShipAnswer {
   pictureLeftOut?: string
   /** why the `seenBy` the call carried is not on the ship */
   seenByLeftOut?: string
+}
+
+/** The one repo whose pages the server knows the address of: its own Console's. */
+const CONSOLE_REPO = 'software-factory'
+
+/**
+ * The ship with its `look` as a whole address: a path is completed with the Console's for this server's own repo, and
+ * refused for any other, whose page under that address would be a wrong link.
+ */
+function lookAddressed(consoleUrl: string, input: ShipInput, issueRepo: string): Result<ShipInput, string> {
+  if (!input.look?.startsWith('/')) return ok(input)
+  if (repoNameOf(input.repo ?? issueRepo) !== CONSOLE_REPO)
+    return err(`ship refused: give the whole address: only ${CONSOLE_REPO}'s pages may be named by their path`)
+  return ok({ ...input, look: new URL(input.look, consoleUrl).href })
 }
 
 const seenWord = (word: string | undefined): SeenBy | undefined => SEEN_BY.find((one) => one === word)
@@ -656,28 +672,28 @@ async function shipKey(work: WorkStore, input: ShipInput): Promise<Key> {
  */
 export async function shipIssue(
   deps: ShipDeps,
-  input: ShipInput,
+  given: ShipInput,
 ): Promise<Result<ShipAnswer, IssueWriteError | PortError>> {
   const loaded = await deps.uow.run(async ({ work, quality }) => {
-    const history = await work.history(input.issueId)
-    if (!history) return err<IssueWriteError>({ kind: 'unknown_issue', issueId: input.issueId })
-    const issue = replay(input.issueId, history)
-    const eventKey = await shipKey(work, input)
-    const view = await quality.view(input.issueId)
+    const history = await work.history(given.issueId)
+    if (!history) return err<IssueWriteError>({ kind: 'unknown_issue', issueId: given.issueId })
+    const issue = replay(given.issueId, history)
+    const eventKey = await shipKey(work, given)
+    const view = await quality.view(given.issueId)
     const stored = view.ships.find((ship) => ship.eventKey === eventKey)?.evidence.find((one) => one.kind === 'commits')
     return ok({
       eventKey,
       issue,
       accepted: await quality.shipAccepted(eventKey),
       storedCommits: stored?.kind === 'commits' ? stored.payload : null,
-      specOwed: issue.checkpoint === 'gate' && !(await quality.specSubmitted(input.issueId)),
-      annotationsOwed: await quality.undisposedAnnotations(input.issueId),
-      marksOwed: await quality.undisposedMarks(input.issueId),
+      specOwed: issue.checkpoint === 'gate' && !(await quality.specSubmitted(given.issueId)),
+      annotationsOwed: await quality.undisposedAnnotations(given.issueId),
+      marksOwed: await quality.undisposedMarks(given.issueId),
       afterCiRegression: regressedOnCi(view.watches),
       afterAlert: afterAlertRegression(history, view.watches, view.ships),
       filedAt: history[0]?.at ?? null,
       upkeep:
-        (await quality.onlyUpkeepFindings(input.issueId)) ||
+        (await quality.onlyUpkeepFindings(given.issueId)) ||
         // a library's own release files its bump with no loop finding: its title and filing source say what it is
         releaseBumpOf(issue.title, filedSource(history[0]?.payload)) !== null,
     })
@@ -696,6 +712,10 @@ export async function shipIssue(
     filedAt,
     upkeep,
   } = loaded.value
+
+  const addressed = lookAddressed(deps.consoleUrl, given, issue.repo)
+  if (!addressed.ok) return ok({ result: 'refused', detail: addressed.error, issue, evidence: [] })
+  const input = addressed.value
 
   if (accepted) {
     // The lines a repeat fills in are held to the same runs as the first ship's: its stored commits say which workflows it touched.

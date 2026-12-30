@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { listedVerbs, VERB_CALLERS, VERB_DOCS, verbIndex } from '@software-factory/contract'
-import { buildBrief } from '../../src/domains/leads/brief.ts'
+import { buildBrief, SHOWN_AT_SHIP } from '../../src/domains/leads/brief.ts'
 import { issueId } from '../../src/kernel/ids.ts'
 
 // The brief's verbs are the contract's index of the lead's caller class: nothing typed, and no order to read help first.
@@ -50,16 +50,23 @@ describe("the brief's verbs", () => {
     const brief = buildBrief(fixed)
     const section = brief.slice(brief.indexOf('# Verbs'), brief.indexOf('# This Issue'))
     expect(section).toContain(index)
-    expect(section).toContain('--met "Check passed" --not-met')
+    expect(section).toContain('--met "Check passed" --result ')
     expect(section).toContain('land --log ')
     expect(section).toContain('arrive as notes')
     expect(section).toContain('read from stdin')
   })
 
+  test("the index line of 'issue ship' names each flag the brief's section on the ship names", () => {
+    const line = index.split('\n').find((one) => one.trim().startsWith('issue ship ')) ?? ''
+    const flags = [...new Set(SHOWN_AT_SHIP.match(/--[a-z][a-z-]*/g))]
+    expect(flags.length).toBeGreaterThanOrEqual(6)
+    expect(flags.filter((flag) => !line.includes(flag))).toEqual([])
+  })
+
   test('no order to read help before a call, and no typed background wording for land', () => {
     expect(full).not.toContain("Before a verb's first call")
     expect(full).not.toMatch(/read `factory [^`]*--help/)
-    expect(full).toContain('`--help` is for a refusal')
+    expect(full).toContain('A refused call names its fix.')
     expect(full).not.toContain('in the background with its exit code')
   })
 
