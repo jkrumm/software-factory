@@ -106,7 +106,7 @@ function Name({ row }: { row: TableRow }) {
   )
 }
 
-/** The first open plan: its name and how far it is; the marks where they fit in one line, else one length. */
+/** The next plan: its name and how far it is; the marks where they fit in one line, else one length. */
 function Plan({ plan, roadmap }: { plan: NextPlan | null; roadmap: PlanRoadmapModel | undefined }) {
   if (plan === null) return null
   const { built, total } = plan
@@ -157,7 +157,7 @@ interface Props {
 
 function Row({ row, hours, most, focus, roadmap, now, liveUnread }: { row: TableRow } & Omit<Props, 'rows' | 'split'>) {
   const day = <ProductDay row={row} hours={hours} most={most} focus={focus} />
-  const end = row.plan?.end ? planEnd(row.plan.end, now) : null
+  const end = row.plan?.proving ? 'being proven' : row.plan?.end ? planEnd(row.plan.end, now) : null
   return (
     <li
       data-testid="products-row"

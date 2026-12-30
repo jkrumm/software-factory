@@ -28,9 +28,11 @@ export interface NextPlan {
   /** the steps built and all of them; null: a plan for later, not started */
   built: number | null
   total: number | null
+  /** every step is built, so it has no end to name: what is left is its proof */
+  proving: boolean
   /** where the plan ends, as the plans read says it */
   end: { now: PlanRoadmapModel['entries'][number]['now']; end: PlanRoadmapModel['entries'][number]['end'] } | null
-  /** the other open plans of the product */
+  /** the other plans of the product with a step left */
   more: number
 }
 
@@ -80,15 +82,22 @@ function lastsWords(head: ProductHead, queues: ReadonlyMap<string, ProjectQueue>
   return head.lastsHours === null ? '' : hoursWords(head.lastsHours)
 }
 
-/** The first open plan in the order the product's page draws them; else the first one for later. */
+/**
+ * The first open plan with a step left, in the order the product's page draws them; only built ones left: the first of
+ * them; none open: the first one for later.
+ */
 function planOf(head: ProductHead, roadmap: PlanRoadmapModel | undefined): NextPlan | null {
   const open = roadmap?.entries.filter((entry) => entry.product === head.name && entry.phase !== 'done') ?? []
-  const [first] = movingFirst(open, open)
-  if (first) {
-    const { plan, name, built, buildTotal, now, end } = first
-    return { plan, name, built, total: buildTotal, end: { now, end }, more: open.length - 1 }
+  const ordered = movingFirst(open, open)
+  const unbuilt = ordered.filter((entry) => entry.built < entry.buildTotal)
+  const named = unbuilt[0] ?? ordered[0]
+  if (named) {
+    const { plan, name, built, buildTotal, now, end } = named
+    const proving = unbuilt.length === 0
+    const more = Math.max(unbuilt.length - 1, 0)
+    return { plan, name, built, total: buildTotal, proving, end: proving ? null : { now, end }, more }
   }
-  return head.nextPlan ? { ...head.nextPlan, built: null, total: null, end: null, more: 0 } : null
+  return head.nextPlan ? { ...head.nextPlan, built: null, total: null, proving: false, end: null, more: 0 } : null
 }
 
 const newest = (times: readonly (string | null)[]): string | null =>
