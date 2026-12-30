@@ -6,6 +6,7 @@ import { Link } from '@tanstack/react-router'
 import { notify } from 'basalt-ui'
 import { Composer } from 'basalt-ui/ai'
 import { useRef, useState } from 'react'
+import { Said } from '@/components/kit/said'
 import { useOutbox } from '@/components/talk/outbox'
 import { latestMessage, onHold } from '@/lib/agent'
 import { goOn, sendSessionNote, sendThreadMessage, stopLead } from '@/lib/api'
@@ -115,9 +116,9 @@ export function LeadBox({
         }}
       />
       {message ? (
-        <output aria-label="Your message" className="flex min-w-0 flex-wrap gap-x-3 text-sm text-muted-foreground">
-          <span className="min-w-0 wrap-anywhere">“{message.text}”</span>
-          <span className="shrink-0 tabular-nums">{message.state}</span>
+        <output aria-label="Your message" className="flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
+          <Said key={message.text} words={`“${message.text}”`} />
+          <span className="tabular-nums">{message.state}</span>
         </output>
       ) : null}
     </div>
