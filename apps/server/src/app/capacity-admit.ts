@@ -76,6 +76,8 @@ import { key } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { isWorkRepo, openProjectsOf } from '../read/work.ts'
 import { recordIn } from './issues.ts'
+import type { RunsAway, RunsAwayReader } from './capacity-runs-away.ts'
+import { freeHost, type ProbedHost, runsAway } from '../domains/capacity/runs-away.ts'
 import { laterPlansOf } from './plan-later.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { chainEdges, satisfyEdges } from './planning-pass.ts'
@@ -91,6 +93,9 @@ export interface CapacityDeps extends PlanningDeps {
   host: HostReader
   /** the projects' own doctors; absent: no project is asked whether this host can run it */
   doctor?: DoctorReader
+  /** the repos' away shares, and the step hosts as their newest probe answered; absent: no lead runs away (`runs-away.ts`) */
+  runsAway?: RunsAwayReader
+  stepHosts?: () => readonly ProbedHost[]
   accounts: AccountSource
   /** the accounts' read model and the mode override, from `packages/accounts` (`GET /v1/accounts`) */
   desk: AccountDesk
@@ -122,6 +127,8 @@ export interface HostInputs {
   loadTrip?: LoadTrip
   /** the host's test line now; absent or null: unread, it keeps nobody out */
   tests?: TestLine | null
+  /** per repo the share of step CPU that ran off the mini, and the step hosts now; absent: no lead runs away */
+  away?: RunsAway
   notes: string[]
 }
 
@@ -185,6 +192,8 @@ export interface QueueEntry {
   wantsPlace?: boolean
   /** it is let in on a lent place, beyond its repo's `leads:` (`queue lend`) */
   lent?: boolean
+  /** let in above the lead aim: the step host its tests run on */
+  beside?: string
 }
 
 interface Snapshot {
@@ -276,6 +285,7 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
       stepMs: await capacity.stepMedianMs(new Date(now.getTime() - STEP_WINDOW_MS)),
       sizes: await capacity.worktreeSizes(),
       leadAim: (await capacity.leadAim())?.target ?? 0,
+      away: await deps.runsAway?.(capacity, deps.stepHosts?.() ?? [], now),
     }),
   )
   if (!facts.ok)
@@ -305,6 +315,7 @@ export async function readHost(deps: CapacityDeps): Promise<HostInputs> {
     leadAim: { target: facts.ok ? facts.value.leadAim : 0 },
     loadTrip: facts.ok ? loadTrip(facts.value.recent, deps.limits.loadCeiling, now, load.ok ? load.value : null) : null,
     tests: facts.ok ? { ...testLineOf(facts.value.slots, now), stepMs: facts.value.stepMs } : null,
+    ...(facts.ok && facts.value.away ? { away: facts.value.away } : {}),
     notes,
   }
 }
@@ -735,6 +746,17 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
     null,
   )
 
+  /** The step host the project's tests run on, when its work runs away and one is free now. */
+  const besideOf = (project: StoredProject): string | null =>
+    host.away && runsAway(host.away.shares.get(project.repo)) ? freeHost(host.away.hosts, project.name, snap.now) : null
+
+  /** The host a candidate let in above the lead aim runs its tests on; null: it was let in within the aim. */
+  const startedBeside = (issue: OpenIssue, project: StoredProject): string | null => {
+    const { beside, leadAim } = inputsFor(issue, project)
+    if (!beside || !leadAim) return null
+    return leadAim.running + (leadAim.woken ?? 0) + (leadAim.waiting ?? 0) >= leadAim.target ? beside : null
+  }
+
   /**
    * The admission rules for `issue` against the claims as they stand now; changes nothing. `hostless` leaves out the
    * rules that read the host's room: boot, load, memory, disk, the test line and the lead aim. A project's red doctor
@@ -776,6 +798,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       owed: owed.filter((o) => o.project === project.name).map((o) => claimantOf(o.id, o, o.since)),
       candidate: claimantOf(issue.id, issue),
       runsNoTests: project.name === DRILL_PROJECT,
+      beside: besideOf(project),
       boot:
         host.uptimeMs === null
           ? null
@@ -884,6 +907,8 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
       return wantsPlace(issue, project) ? { ...refused, wantsPlace: true } : refused
     }
+    // before its own claim counts among the running
+    const beside = startedBeside(issue, project)
     claims.push({
       issue: issue.id,
       repo: project.repo,
@@ -895,7 +920,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
     loaded.add(verdict.account.account)
     ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
     lastAdmittedAt = snap.now
-    return { ...base, reason: null, account: verdict.account.account }
+    return { ...base, reason: null, account: verdict.account.account, ...(beside ? { beside } : {}) }
   })
 
   /**
@@ -938,6 +963,8 @@ export interface Admitted {
   attempt: number
   account: string
   repo: string
+  /** started above the lead aim: the step host its tests run on */
+  beside?: string
 }
 
 export interface PassResult {
@@ -1013,7 +1040,13 @@ async function admitOne(
       assignedAt: now,
     })
     return ok<Step>({
-      admitted: { issue: next.issue, attempt, account: next.account, repo: next.repo },
+      admitted: {
+        issue: next.issue,
+        attempt,
+        account: next.account,
+        repo: next.repo,
+        ...(next.beside ? { beside: next.beside } : {}),
+      },
       skipped: null,
       queue,
       ...(next.project === null ? {} : { project: next.project }),

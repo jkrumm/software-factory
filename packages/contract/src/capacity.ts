@@ -60,12 +60,13 @@ export const QUEUE_REASON_MEANS: Record<StoredQueueKind, string> = {
   load: 'the host load is over its ceiling',
   memory: 'the host is short of memory: swapouts or swap in use are over their ceiling',
   disk: "the repo's worktree, build output included, is learned to take more than the free disk less the headroom",
-  tests: 'the test line is long: more steps wait for a slot than run, for longer than a step takes',
+  tests:
+    'the test line is long: more steps wait for a slot than run, for longer than a step takes (not for a repo whose tests run on another host that is free)',
   lane: "the repo's lane (a resource in `lanes:`) has its leads running",
   claim: 'the repo has all the places its `leads:` or, below it, its places count allows',
   window: "every account's 5-hour or weekly window is used up until its reset",
   cap: 'history: only intervals stored before 2026-12-01 carry it',
-  aim: 'as many leads run as the lead aim allows by the test line, the load, memory and the test slots, or two just started (its pace)',
+  aim: 'as many leads run as the lead aim allows by the test line, the load, memory and the test slots (four more for a repo whose tests run on another host that is free), or two just started (its pace)',
 }
 
 export const QueueReason = z.object({

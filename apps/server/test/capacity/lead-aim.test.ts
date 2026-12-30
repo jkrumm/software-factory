@@ -5,6 +5,9 @@ import {
   checkAdmission,
   type TestLine,
 } from '../../src/domains/capacity/admission.ts'
+import { type AwayHost, awayShare, freeHost, runsAway } from '../../src/domains/capacity/runs-away.ts'
+import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
+import type { RemoteReading } from '../../src/domains/capacity/remote.ts'
 import { freeMibOf, headroomMib } from '../../src/domains/capacity/costs.ts'
 import { slotAimPass } from '../../src/app/capacity-aim.ts'
 import { startWorld, value } from '../planning/support.ts'
@@ -117,6 +120,91 @@ describe('the lead aim in admission', () => {
   })
 })
 
+describe('a lead whose tests run on another host', () => {
+  const beside = 'runner'
+
+  test('passes a long test line, a lead without such a host does not', () => {
+    expect(verdict({ beside, tests: LONG_LINE }).admit).toBe(true)
+    expect(verdict({ tests: LONG_LINE }).admit).toBe(false)
+  })
+
+  test('passes the lead aim by four, never five', () => {
+    expect(verdict({ beside, leadAim: { target: 14, running: 17 } }).admit).toBe(true)
+    const fifth = verdict({ beside, leadAim: { target: 14, running: 18 } })
+    if (fifth.admit) throw new Error('expected a refusal')
+    expect(fifth.refusal.kind).toBe('aim')
+    expect(fifth.refusal.message).toContain('4 more for a repo whose tests run elsewhere')
+    expect(verdict({ leadAim: { target: 14, running: 14 } }).admit).toBe(false)
+  })
+
+  test('does not pass a woken lead that waits for a place', () => {
+    expect(verdict({ beside, leadAim: { target: 14, running: 15, woken: 1 } }).admit).toBe(false)
+  })
+
+  test('is held by the memory reading and a tripped load as any other', () => {
+    const memory = { swapoutMbPer300s: 4000, swapUsedPct: 3.5 }
+    expect(verdict({ beside, memory }).admit).toBe(false)
+    expect(verdict({ beside, loadTrip: { tripped: true, loads: [50, 50, 50, 50, 50] } }).admit).toBe(false)
+  })
+
+  const run = (repo: string, host: string | null, cpuSeconds: number, runs: number) => ({
+    repo,
+    host,
+    cpuSeconds,
+    runs,
+  })
+
+  test('the share is the step CPU off the mini, unknown under twenty measured runs', () => {
+    const shares = awayShare([
+      run('a', null, 30, 10),
+      run('a', 'vps', 70, 10),
+      run('b', 'vps', 100, 19),
+      run('c', 'mini', 100, 40),
+    ])
+    expect([shares.get('a'), shares.get('b'), shares.get('c')]).toEqual([0.7, null, 0])
+    expect([runsAway(0.5), runsAway(0.49), runsAway(null)]).toEqual([true, false, false])
+  })
+
+  const reading = (over: Partial<RemoteReading> = {}): RemoteReading => ({
+    at: at(-1),
+    cores: 12,
+    load1: 1,
+    ramMib: 32_768,
+    availableMib: 20_000,
+    diskSizeBytes: 100,
+    diskUsedBytes: 10,
+    memoryPressure: 0,
+    ioPressure: 0,
+    ...over,
+  })
+  const host = (over: Partial<AwayHost> = {}): AwayHost => ({
+    name: 'runner',
+    projects: ['app'],
+    answer: { reading: reading() },
+    holding: 0,
+    pressure: pressureThreshold(null),
+    ...over,
+  })
+  const hosts = (over: Partial<RemoteReading> = {}, offer?: { serving: boolean; offered: number; why: string }) => [
+    host({ answer: { reading: reading(over), offer } }),
+  ]
+
+  test('a host counts while it takes the project, serves, answered within two minutes and has four cores free', () => {
+    expect(freeHost(hosts(), 'app', AT)).toBe('runner')
+    expect(freeHost(hosts(), 'other', AT)).toBeNull()
+    expect(freeHost(hosts({ at: at(-3) }), 'app', AT)).toBeNull()
+    expect(freeHost(hosts({ cpuBusyMeanPct: 75 }), 'app', AT)).toBeNull()
+    expect(freeHost(hosts({ load1: 9 }), 'app', AT)).toBeNull()
+    expect(freeHost(hosts({}, { serving: false, offered: 0, why: 'away' }), 'app', AT)).toBeNull()
+    expect(freeHost([host({ answer: null })], 'app', AT)).toBeNull()
+    // as placement refuses a step: held after runs that never started, every offered slot taken, production squeezed
+    expect(freeHost([host({ heldWhy: 'held' })], 'app', AT)).toBeNull()
+    const taken = { reading: reading(), offer: { serving: true, offered: 2, why: 'offers 2' } }
+    expect(freeHost([host({ answer: taken, holding: 2 })], 'app', AT)).toBeNull()
+    expect(freeHost(hosts({ memoryPressure: 99, ioPressure: 0 }), 'app', AT)).toBeNull()
+  })
+})
+
 describe('the lead aim', () => {
   const signals = (over: Partial<LeadAimSignals> = {}): LeadAimSignals => ({
     at: AT,
@@ -147,6 +235,10 @@ describe('the lead aim', () => {
     // 19 now allowed, 18 run: not binding, nothing more is added until the 19th runs
     expect(leadAimStep({ target: 19, since: at(-3) }, signals({ running: 18 })).state.target).toBe(19)
     expect(leadAimStep({ target: 19, since: at(-3) }, signals({ running: 19 })).state.target).toBe(20)
+  })
+
+  test('leads that passed the count never raise it when trouble steps it down', () => {
+    expect(leadAimStep(clear(14), signals({ tests: LONG_LINE, running: 18 })).state.target).toBe(14)
   })
 
   test('one clear minute or nobody waiting for the aim adds nothing', () => {

@@ -4,6 +4,16 @@ import { hostLabel, isAppleStep, isStepHost, WAITER_TTL_MS } from '../../kernel/
 export const SLOT_LEASE_MS = 30_000
 export { WAITER_TTL_MS }
 
+/** A waiter that asked lately, or a holder whose lease runs. */
+export const rowAlive = (row: SlotRow, now: Date): boolean =>
+  row.slot === null
+    ? row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS
+    : (row.leasedUntil?.getTime() ?? 0) >= now.getTime()
+
+/** The live holders of slots on step hosts: what a host is running or has had placed on it. */
+export const liveAwayHolders = (rows: readonly SlotRow[], now: Date): SlotRow[] =>
+  rows.filter((row) => isStepHost(row.host) && row.slot !== null && rowAlive(row, now))
+
 export interface SlotRow {
   id: string
   name: string

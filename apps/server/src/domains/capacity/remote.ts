@@ -265,6 +265,48 @@ export const refusalWords = (kind: RemoteRefusal, host: string): string => {
 }
 
 /**
+ * Why a host that answered takes no step at all now, whatever the step: held, not serving, every offered slot taken, or
+ * production under pressure. Null: it takes steps. Shared by placement (`decideRemote`) and by admission (`runs-away.ts`).
+ */
+export function hostRefusal(input: {
+  reading: RemoteReading
+  /** the steps running or placed on it */
+  holding: number
+  pressure: PressureThreshold
+  label: string
+  offer?: RemoteOffer | undefined
+  heldWhy?: string | undefined
+}): { grant: false; why: string; kind: RemoteRefusal } | null {
+  const { reading, label } = input
+  if (input.heldWhy !== undefined) return { grant: false, kind: 'held', why: input.heldWhy }
+  // a host that says it does not serve takes none; one that serves takes no more than it offers (steps running go on)
+  if (input.offer && !input.offer.serving)
+    return { grant: false, kind: 'away', why: `${label} is not serving steps: ${input.offer.why}` }
+  if (input.offer && input.holding >= input.offer.offered)
+    return {
+      grant: false,
+      kind: 'offered',
+      why: `${label} offers ${input.offer.offered} slots and ${input.holding} are taken`,
+    }
+  // the tripwire fails closed: a host whose production pressure cannot be read takes no step
+  if (reading.memoryPressure === null || reading.ioPressure === null)
+    return { grant: false, kind: 'pressure', why: `${label}'s production pressure (system.slice PSI) is not readable` }
+  const squeezed = (
+    [
+      ['memory', reading.memoryPressure, input.pressure.memory],
+      ['io', reading.ioPressure, input.pressure.io],
+    ] as const
+  ).find(([, pct, line]) => typeof pct === 'number' && pct > line)
+  if (squeezed)
+    return {
+      grant: false,
+      kind: 'pressure',
+      why: `production on ${label} is stalled on ${squeezed[0]} (${squeezed[1]} % of the last 10 s, over ${squeezed[2]} %)`,
+    }
+  return null
+}
+
+/**
  * Whether the VPS has room for `step` now, by its reading. Memory: the step's peak fits in what is available after what
  * the running steps will still take and the headroom (the mini's rule: 2 GiB or 8 % of RAM). What a running step holds
  * is already gone from the available figure, so it counts its peak less that (its whole peak when unread). Cores: the step's learned cores fit in the idle ones (cores
@@ -292,31 +334,8 @@ export function decideRemote(input: {
   const age = now.getTime() - reading.at.getTime()
   if (age > REMOTE_READING_MAX_AGE_MS)
     return { grant: false, kind: 'probe', why: `${label} has not answered its probe for ${Math.round(age / 1000)} s` }
-  if (input.heldWhy !== undefined) return { grant: false, kind: 'held', why: input.heldWhy }
-  // a host that says it does not serve takes none; one that serves takes no more than it offers (steps running go on)
-  if (input.offer && !input.offer.serving)
-    return { grant: false, kind: 'away', why: `${label} is not serving steps: ${input.offer.why}` }
-  if (input.offer && input.holders.length >= input.offer.offered)
-    return {
-      grant: false,
-      kind: 'offered',
-      why: `${label} offers ${input.offer.offered} slots and ${input.holders.length} are taken`,
-    }
-  // the tripwire fails closed: a host whose production pressure cannot be read takes no step
-  if (reading.memoryPressure === null || reading.ioPressure === null)
-    return { grant: false, kind: 'pressure', why: `${label}'s production pressure (system.slice PSI) is not readable` }
-  const squeezed = (
-    [
-      ['memory', reading.memoryPressure, input.pressure.memory],
-      ['io', reading.ioPressure, input.pressure.io],
-    ] as const
-  ).find(([, pct, line]) => typeof pct === 'number' && pct > line)
-  if (squeezed)
-    return {
-      grant: false,
-      kind: 'pressure',
-      why: `production on ${label} is stalled on ${squeezed[0]} (${squeezed[1]} % of the last 10 s, over ${squeezed[2]} %)`,
-    }
+  const closed = hostRefusal({ ...input, reading, holding: input.holders.length, label })
+  if (closed) return closed
   const copy = input.copyExists ? 0 : COPY_BYTES
   const usedPct = ((reading.diskUsedBytes + copy) / reading.diskSizeBytes) * 100
   // a host that says what it offers (the MacBook) has its docker disk to itself and no alert on it
@@ -511,7 +530,7 @@ const GRANT_LAG_MS = 120_000
  * threads waiting for a core too, so it reads busier than the cores are). With one: the cores less their mean busy share,
  * less the learned cores of each holder granted in the last `GRANT_LAG_MS`, which the mean does not hold yet.
  */
-function idleCores(input: { reading: RemoteReading; holders: readonly RemoteHolder[]; now: Date }): number {
+export function idleCores(input: { reading: RemoteReading; holders: readonly RemoteHolder[]; now: Date }): number {
   const { reading, holders, now } = input
   if (reading.cpuBusyMeanPct === undefined) return reading.cores - reading.load1
   const starting = holders.reduce((sum, holder) => {

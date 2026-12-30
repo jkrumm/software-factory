@@ -18,7 +18,7 @@ import {
   stepNameOf,
   stepPrior,
 } from '../domains/capacity/costs.ts'
-import { holdWords, hostHold, type HostStartFault } from '../kernel/host-hold.ts'
+import { heldHostWhy, type HostStartFault } from '../kernel/host-hold.ts'
 import {
   DEFAULT_SWAPOUT_CEILING_MB,
   describeTrip,
@@ -90,6 +90,8 @@ import {
   DEFAULT_STEP_CORES,
   releaseSlot,
   SLOT_LEASE_MS,
+  liveAwayHolders,
+  rowAlive,
   type SlotRow,
   type SlotView,
   type PeakFrom,
@@ -444,10 +446,7 @@ export async function touchSlot(
     await capacity.lock()
     const now = deps.clock.now()
     const stored = await capacity.slots()
-    const alive = (row: SlotRow): boolean =>
-      row.slot === null
-        ? row.seenAt.getTime() >= now.getTime() - WAITER_TTL_MS
-        : (row.leasedUntil?.getTime() ?? 0) >= now.getTime()
+    const alive = (row: SlotRow): boolean => rowAlive(row, now)
     // A holder its host failed goes back to the mini's line at its old place; one that renews keeps its slot.
     const failed = (row: SlotRow): boolean => isStepHost(row.host) && input.notOn?.includes(row.host) === true
     const all = stored.map((row) =>
@@ -466,7 +465,7 @@ export async function touchSlot(
         : row,
     )
     const awayRows = all.filter((row) => away(row) && alive(row))
-    const awayHolders = awayRows.filter((row) => row.slot !== null)
+    const awayHolders = liveAwayHolders(all, now)
     const holdersOn = (host: string): SlotRow[] => awayHolders.filter((row) => row.host === host)
     // A lease that lapsed while the step ran (the server was away) is taken back on its host, as the mini's rule does:
     // from its stored row, or, once another caller's save dropped that row, from the slot the caller says it runs in.
@@ -896,9 +895,7 @@ export async function touchSlot(
     const heldWhy = async (name: string): Promise<string | undefined> => {
       if (input.holding === true || input.pin === name) return undefined
       faults ??= await capacity.hostStartFaults()
-      const hold = hostHold(faults, name)
-      if (hold === null || (now >= hold.until && holdersOn(name).length === 0)) return undefined
-      return holdWords(hold, hostLabel(name), now)
+      return heldHostWhy(faults, { host: name, holding: holdersOn(name).length, now })
     }
     const lookAt = async (option: Option) => {
       const { host, name } = option
