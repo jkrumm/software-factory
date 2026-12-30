@@ -2,6 +2,7 @@ import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect, useState } from 'react'
 import { fetchArtifactSearch, fetchLibrary } from '@/lib/api'
+import { newDocuments } from '@/lib/library'
 import { streamFed } from './client.ts'
 
 const libraryQuery = (product: string, past: boolean) =>
@@ -16,6 +17,13 @@ const libraryQuery = (product: string, past: boolean) =>
 /** The documents in one order; a change of product keeps the last list on screen until the next is there. */
 export function useLibrary(product: string, enabled = true) {
   return useQuery({ ...libraryQuery(product, false), placeholderData: keepPreviousData, enabled })
+}
+
+/** How many documents are new, for the rail; `unread` when nobody could read them, null before the first answer. */
+export function useNewDocuments(enabled: boolean): number | 'unread' | null {
+  const { data, isError } = useQuery({ ...libraryQuery('', false), select: newDocuments, enabled })
+  if (data !== undefined) return data
+  return isError ? 'unread' : null
 }
 
 /** The past documents by month, read only once he unfolds them. */

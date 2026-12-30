@@ -122,6 +122,33 @@ test("a chat's path says its product, and each part leads up", async ({ page }) 
   await expect(page).toHaveURL(/\/factory#projects$/)
 })
 
+test('the Documents row says how many are new', async ({ page }) => {
+  await page.route('**/v1/library*', async (route) => {
+    const response = await route.fetch()
+    const model = (await response.json()) as { asks: object[]; current: object[] }
+    model.current = []
+    model.asks = ['one', 'two'].map((id) => ({
+      id,
+      title: id,
+      kind: 'study',
+      sentence: '',
+      minutes: 1,
+      at: new Date().toISOString(),
+      mark: 'new',
+      openedAt: null,
+      writer: null,
+      plans: [],
+      product: null,
+      writtenFor: null,
+      pages: 1,
+    }))
+    await route.fulfill({ response, json: model })
+  })
+  await page.goto('/')
+  await shellReady(page)
+  await expect(page.locator('[data-slot="shell-rail"]').getByRole('link', { name: /Documents/ })).toContainText('2 new')
+})
+
 test('the list on /chats marks what is new and at work, and keys move through it', async ({ page }) => {
   const works = await seed({ title: 'Rail list at work', works: true })
   const asks = await seed({ title: 'Rail list asks', question: 'Archived rows too?' })
