@@ -221,6 +221,26 @@ describe('the step host trim', () => {
     ])
   })
 
+  // issue 13847: docker refuses a held volume, so trying one only wrote an error
+  test('a volume a container holds is neither removed nor reported', () => {
+    slot('basalt-ui', 1, 1)
+    const docker = [
+      'echo "$@" >> "$HOME/docker.log"',
+      'case "$1 $2" in',
+      '  "ps -aq") [ "$4" != volume=held ] || echo c1 ;;',
+      '  "volume ls") echo held; echo gone ;;',
+      '  "volume inspect") echo basalt-ui/2 ;;',
+      '  "volume rm") [ "$3" != held ] || exit 1 ;;',
+      'esac',
+    ].join('\n')
+    const result = run(docker, trim({ volumes: true }))
+    expect(result.code).toBe(0)
+    const calls = readFileSync(join(home, 'docker.log'), 'utf8')
+    expect(calls).toContain('volume rm gone')
+    expect(calls).not.toContain('volume rm held')
+    expect(result.out).not.toContain('not removed')
+  })
+
   test('removes a cache entry no install read for the age, whole, and keeps a read one', () => {
     const fresh = entry('internmap@1.0.1@@@1', 2)
     const stale = entry('left-pad@1.3.0@@@1', 20)
