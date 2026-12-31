@@ -36,6 +36,8 @@ const Env = z.object({
   FACTORY_CI_CAP_JOBS: whole(1, 1000).optional(),
   /** the step hosts as a one-line JSON list of {name, target, platform? (one or a list, preferred first), slowdown?, projects, docker?, kind?, leads?: {atMost, projects, accounts, seats?, silenceMinutes?}}, where `projects` `["*"]` is every followed project but a work one; unset: every step runs on the mini */
   FACTORY_STEP_HOSTS: z.string().optional(),
+  /** the InstaBox API key of the `rented` step host (`.env.server.tpl`); unset: that host serves nothing */
+  FACTORY_INSTABOX_KEY: z.string().optional(),
   /** the projects whose steps off the mini run in the worktree's warm box, space- or comma-separated, or `*` for every followed project but a work one (as `FACTORY_STEP_HOSTS`); unset: none */
   FACTORY_STEP_BOX_PROJECTS: z.string().optional(),
   /** the directory of host-local project files (`<repo-name>.yaml`), read for a repo whose default branch has no project.yaml; default `$HOME/.config/software-factory/projects` */
@@ -94,6 +96,10 @@ export interface PlanningSettings {
   slotPassMs: number
   /** the hosts that run steps off the mini, with the projects admitted to each; empty: every step runs on the mini */
   stepHosts: readonly StepHostConfig[]
+  /** `FACTORY_INSTABOX_KEY`; null: unset */
+  instaboxKey: string | null
+  /** where the rented host's ssh access is written, under `.ssh` */
+  home: string
   /** the hosted CI jobs at once the account allows (`FACTORY_CI_CAP_JOBS`) */
   ciCapJobs: number
   /** `FACTORY_STEP_BOX_PROJECTS`: their grants off the mini say `box` */
@@ -131,11 +137,16 @@ const StepHosts = z
         .string()
         .regex(/^(unix|tcp|ssh):\/\/[A-Za-z0-9@._:/-]{1,280}$/, 'a unix://, tcp:// or ssh:// docker endpoint')
         .optional(),
-      kind: z.enum(['server', 'runner-mode']).optional(),
+      kind: z.enum(['server', 'runner-mode', 'rented']).optional(),
       leads: Leads.optional(),
     }),
   )
   .max(16)
+  .refine(
+    (hosts) => hosts.every((h) => h.kind !== 'rented' || (h.leads === undefined && h.docker === undefined)),
+    'a rented host takes no lead and no docker endpoint',
+  )
+  .refine((hosts) => hosts.filter((h) => h.kind === 'rented').length <= 1, 'one rented host: there is one machine')
   .refine((hosts) => new Set(hosts.map((h) => h.name)).size === hosts.length, 'two hosts of one name')
   // slot numbers, project copies and the removal of orphaned containers are per name: one docker takes one name
   .refine(
@@ -214,6 +225,8 @@ export function planningSettings(
     slotsMax: e.FACTORY_SLOTS_MAX,
     slotPassMs: 10 * 60_000,
     stepHosts: stepHostsOf(e),
+    instaboxKey: e.FACTORY_INSTABOX_KEY?.trim() || null,
+    home: env.HOME || homedir(),
     ciCapJobs: e.FACTORY_CI_CAP_JOBS ?? DEFAULT_CI_CAP_JOBS,
     stepBoxProjects: (e.FACTORY_STEP_BOX_PROJECTS ?? '').split(/[\s,]+/).filter((p) => p !== ''),
     tenantBudgetMib: DEFAULT_TENANT_BUDGET_MIB,

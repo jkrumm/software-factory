@@ -17,6 +17,7 @@ const NEVER: Record<string, string> = {
   FACTORY_IRIS_CALLER_TOKEN: 'secret (.env.server.tpl)',
   FACTORY_READ_TOKEN: 'secret (.env.tpl)',
   FACTORY_GITHUB_TOKEN: 'secret (.env.tpl)',
+  FACTORY_INSTABOX_KEY: 'secret (.env.server.tpl)',
   FACTORY_DB_PASSWORD: 'secret (.env.tpl); launch.sh builds DATABASE_URL from it',
   FACTORY_UPTIME_TOKEN: 'secret (.env.server.tpl)',
   FACTORY_OTEL_KEY: 'secret, no longer read: the scrub list keeps it out of a child (adapters/secret-env.ts)',

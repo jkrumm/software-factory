@@ -8,6 +8,9 @@ import { deskAccountSource, packageAccountDesk } from './adapters/planning/accou
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { boxReaper } from './adapters/remote/boxes.ts'
+import { instaboxApi } from './adapters/remote/instabox-api.ts'
+import { rentedAccess } from './adapters/remote/instabox-ssh.ts'
+import { rentedProbe } from './adapters/remote/rented.ts'
 import { linkCut } from './adapters/loops/stall-switch.ts'
 import { controlPathOf, type SshHostLink, sshHostLink } from './adapters/remote/link.ts'
 import type { HostLinks } from './kernel/host-link.ts'
@@ -298,21 +301,37 @@ export function composePlanning(input: {
     host,
     mergeWindows: mergeLine,
     boxProjects: settings.stepBoxProjects,
-    remote: settings.stepHosts.map((entry) => ({
-      ...entry,
-      probe: sshProbe({
+    remote: settings.stepHosts.map((entry) => {
+      const log = (line: string) => reportLine('error', `steps: ${line}`, 'steps.probe_failed', { ref: entry.name })
+      const state = (line: string) => reportLine('warn', `steps: ${line}`, 'steps.state', { ref: entry.name })
+      const inner = sshProbe({
         name: entry.name,
         target: entry.target,
         docker: entry.docker,
-        kind: entry.kind,
-        log: (line) => reportLine('error', `steps: ${line}`, 'steps.probe_failed', { ref: entry.name }),
+        // the rented machine is asked over ssh as a server is, without the passes that are the VPS's own
+        kind: entry.kind === 'rented' ? 'server' : entry.kind,
+        log,
         removed: (line) => localLine('warn', `steps: ${line}`),
-        state: (line) => reportLine('warn', `steps: ${line}`, 'steps.state', { ref: entry.name }),
-        closedOf: closedIssues,
-        endedLeadsOf: endedLeads,
-        holdLeadSave: (end) => holdLeadSave(entry.name, end),
-      }),
-    })),
+        state,
+        ...(entry.kind === 'rented'
+          ? {}
+          : {
+              closedOf: closedIssues,
+              endedLeadsOf: endedLeads,
+              holdLeadSave: (end: LeadEnd) => holdLeadSave(entry.name, end),
+            }),
+      })
+      if (entry.kind !== 'rented') return { ...entry, probe: inner }
+      const probe = rentedProbe({
+        name: entry.name,
+        inner,
+        api: settings.instaboxKey === null ? null : instaboxApi({ key: settings.instaboxKey }),
+        access: rentedAccess({ home: settings.home, alias: entry.target }),
+        log,
+        state,
+      })
+      return { ...entry, probe }
+    }),
   }
 
   const links = new Map<string, SshHostLink>()
@@ -330,19 +349,22 @@ export function composePlanning(input: {
     else say(link.error.detail)
   }
 
-  const boxes = slots.remote.map((entry) =>
-    boxReaper({
-      name: entry.name ?? LEGACY_HOST,
-      target: entry.target,
-      root: entry.kind === 'runner-mode' ? stepRootOf(entry.kind) : STEP_ROOT,
-      kind: entry.kind ?? 'server',
-      docker: () => entry.probe.peek?.()?.docker ?? entry.docker,
-      memoryLine: () => memoryLineOf(entry.name ?? LEGACY_HOST),
-      worktreeExists: existsSync,
-      log: (line) => localLine('warn', `steps: ${line}`),
-      warn: (line) => reportLine('warn', `steps: ${line}`, 'steps.box', { ref: entry.name }),
-    }),
-  )
+  // a rented host takes no warm box: reaping one would keep it from pausing
+  const boxes = slots.remote
+    .filter((entry) => entry.kind !== 'rented')
+    .map((entry) =>
+      boxReaper({
+        name: entry.name ?? LEGACY_HOST,
+        target: entry.target,
+        root: entry.kind === 'runner-mode' ? stepRootOf(entry.kind) : STEP_ROOT,
+        kind: entry.kind ?? 'server',
+        docker: () => entry.probe.peek?.()?.docker ?? entry.docker,
+        memoryLine: () => memoryLineOf(entry.name ?? LEGACY_HOST),
+        worktreeExists: existsSync,
+        log: (line) => localLine('warn', `steps: ${line}`),
+        warn: (line) => reportLine('warn', `steps: ${line}`, 'steps.box', { ref: entry.name }),
+      }),
+    )
 
   /**
    * A project by its name, or by a path inside a source root (realpath, the trust boundary): the name the queue keeps its
@@ -577,7 +599,7 @@ export function composePlanning(input: {
         slots.remote.map(async (entry): Promise<StepHostReading> => {
           const answer = (await entry.probe.look?.()) ?? null
           // the MacBook's pressure is 0 or 100: it has no line of its own
-          const memoryPressureLine = entry.kind === 'server' ? await memoryLineOf(entry.name) : 0
+          const memoryPressureLine = entry.kind === 'runner-mode' ? 0 : await memoryLineOf(entry.name)
           const link = links.get(entry.name)?.state() ?? null
           return { name: entry.name, kind: entry.kind, answer, memoryPressureLine, leads: entry.leads, link }
         }),

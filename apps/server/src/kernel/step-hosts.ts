@@ -21,13 +21,17 @@ export interface StepHostConfig {
   /**
    * `server`: a machine that is always there (the VPS). `runner-mode`: the MacBook, whose `runner-mode status` says whether it
    * serves and how many steps it takes, and whose steps run in its colima `steps` VM (`adapters/remote/runner-mode.ts`).
+   * `rented`: a rented InstaBox machine that pauses itself, asked through its provider's API (`adapters/remote/rented.ts`).
    */
   kind: StepHostKind
   /** null: it takes no lead */
   leads: HostLeads | null
 }
 
-export type StepHostKind = 'server' | 'runner-mode'
+export type StepHostKind = 'server' | 'runner-mode' | 'rented'
+
+/** The one machine of the rented host, at its provider. */
+export const RENTED_MACHINE = 'factory-steps'
 
 /**
  * That a host also takes leads, and how many of which (`docs/plan/lh/plan.md`). `atMost` 0 is the off switch: no new lead,

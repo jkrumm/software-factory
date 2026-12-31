@@ -455,6 +455,19 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   the home's `exp<n>` directories alone. A MacBook that closes, leaves or stops its VM mid-step drops the ssh (255, with a keepalive of 30 s) or its
   docker, and a red step on a host that does not answer is a host failure: the step goes back to the line with the host in `notOn`.
   `factory read capacity-loop` shows each host's steps running now, and for this one whether it serves and what it offers.
+- **InstaBox** (`kind: rented`, `adapters/remote/rented.ts`): a rented Linux machine that pauses itself after 30 idle minutes,
+  on the free plan, so it takes no lead, no docker endpoint and no warm box, and there is one. The server finds it by the name
+  `factory-steps` through the provider's API (`FACTORY_INSTABOX_KEY`), which never wakes it: paused by idling counts as
+  available, since the step's ssh resumes it; a cooldown, a stop or a pause by hand counts as away, with the reason. It takes
+  one step at a time, none while its CPU use over the last 15 minutes is above one core or its last hour is near full load,
+  and none 15 minutes before its run ends. ssh goes through the alias `factory-instabox` in `~/.ssh/factory-instabox/`
+  (the machine id is the ssh user, so it stands there alone; the operator's ssh config includes that folder's `config`), with a
+  certificate of 24 hours the server renews while the machine runs. A machine that pauses or leaves mid-step drops the ssh, and
+  the step goes back to the line. It is a third party's machine: `projects` names public repos one by one, never `*`, and no
+  secret or agent goes there. Make it, or make it again, with
+  `secrets-run run --env-file=.env.server.tpl -- bun scripts/instabox-setup.ts`: the `agent-browser` template, docker's data
+  under `/data`, and a timer that restarts a docker which booted with fewer CPUs than the machine has. It creates nothing
+  while the account holds another machine.
 - **Native steps** (`steps.<name>.native: true` with `needs: [mac]`, `apps/cli/src/native-step.ts`): the step runs on the
   MacBook's macOS itself, in no container, and on no other host. Nothing goes there until a step says so. The tree travels
   as for a container step into `~/.factory-steps/native`, and every run gets a fresh copy, its own `HOME`, `TMPDIR` and
