@@ -5,7 +5,7 @@ import { Facts, Section } from 'basalt-ui/page'
 import { ChainGroup, Decided, LeftOver } from '@/components/change/parts'
 import { durationWords } from '@/components/kit/step-rail'
 import type { ChangeEntry } from '@/lib/change-entry'
-import { filedFacts, leftOver, saidOf, shippedOf } from '@/lib/change-page'
+import { leftOver, saidOf, shippedOf } from '@/lib/change-page'
 import { originWords } from '@/lib/issue'
 import { chainAround, sizeLetter } from '@/lib/issue-page'
 import { planPage } from '@/lib/plan-page'
@@ -135,7 +135,8 @@ export function ChangeSide({
   const ship = shippedOf(issue)
   const left = leftOver(ship)
   const decided = ship?.decided ?? []
-  const why = issue.why ?? (filedFacts(issue).why.join(' ') || null)
+  // the server's sentence or none: the filed text holds ids and stamps
+  const why = issue.why
   return (
     <aside
       aria-label="About this change"
