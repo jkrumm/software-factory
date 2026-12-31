@@ -1369,7 +1369,7 @@ async function slotRun(
         const factoryImage =
           ran === 'fault' && diskFullOn === undefined && grant.dockerfile === null && grant.native !== true
         await release()
-        const calls = factoryImage ? ownImageCalls(input.command, repoRoot ?? cwd) : []
+        const calls = factoryImage ? ownImageCalls(repoRoot ?? cwd) : []
         const hint =
           calls.length === 0
             ? ''
