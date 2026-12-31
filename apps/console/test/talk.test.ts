@@ -399,6 +399,42 @@ describe('his comments on a document in the talk', () => {
   })
 })
 
+describe('acts of its own idea', () => {
+  const act = (minute: number, target = `issue_${minute}`) =>
+    ({
+      act: 'issue.note',
+      target,
+      at: new Date(Date.UTC(2026, 11, 27, 10, minute)).toISOString(),
+    }) as unknown as ThreadView['own'][number]
+  const shape = (items: ReturnType<typeof talkItems>) =>
+    items.map((item) => (item.kind === 'act' ? item.acts.length : item.kind))
+  const message = {
+    n: 1,
+    id: 'msg:1',
+    kind: 'message',
+    to: null,
+    state: 'answered',
+    author: 'owner',
+    acts: [],
+    storedAt: '2026-12-27T10:02:30.000Z',
+    text: 'And now?',
+  } as unknown as ThreadView['messages'][number]
+
+  test('four in a row are one line with four acts', () => {
+    expect(shape(talkItems([], [act(0), act(1), act(2), act(3)], []))).toEqual([4])
+  })
+
+  test('a message or a line across the talk between them splits them', () => {
+    const own = [act(1), act(2), act(3), act(4)]
+    expect(shape(talkItems([message], own, []))).toEqual([2, 'message', 2])
+    expect(shape(talkItems([], own, [], { tidied: [Date.UTC(2026, 11, 27, 10, 2, 30)] }))).toEqual([2, 'tidied', 2])
+  })
+
+  test('one eleven minutes after the first of a line begins its own', () => {
+    expect(shape(talkItems([], [act(0), act(10), act(11)], []))).toEqual([2, 1])
+  })
+})
+
 describe('the lines of an ending', () => {
   test('a heading with nothing is left out, and so is an old copy of an answer', () => {
     const answer = '**All nine.**\nMessage #119 named every open plan.'
