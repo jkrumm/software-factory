@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { apiErrorMemory } from '../../src/app/leads-api-errors.ts'
+import { noteSession } from '../../src/app/issue-owner.ts'
 import { finalizeLead } from '../../src/app/leads-finalize.ts'
 import { HOST_RESTARTED, noteLead } from '../../src/app/leads-note.ts'
 import { quiesceLeads } from '../../src/app/leads-quiesce.ts'
@@ -104,6 +105,27 @@ describe('note_lead', () => {
       expect((await noteLead(w.deps, asEffect(effect, 'note_lead', issue))).ok).toBe(true)
     }
     expect(w.terminals.typed).toHaveLength(0)
+  })
+
+  test('a session note is typed also when the lead it names sent it, once for one call id', async () => {
+    const { issue } = await withNote()
+    const session = `lead-${issueNumber(issue)}-1`
+    const send = () =>
+      noteSession(w.deps, {
+        session,
+        text: 'your request was approved',
+        actor: 'factory',
+        call: 'a',
+        filer: { session },
+      })
+    const first = await send()
+    expect(first.ok && (await send()).ok).toBe(true)
+    if (!first.ok) throw new Error(first.error.kind)
+    const [effect] = first.value.noted.effects
+    if (!effect) throw new Error('no effect planned')
+    expect((await noteLead(w.deps, asEffect(effect, 'note_lead', issue))).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(1)
+    expect(w.terminals.typed[0]?.text).toContain('your request was approved')
   })
 
   test("of its own note and the owner's in one range only the owner's is typed", async () => {

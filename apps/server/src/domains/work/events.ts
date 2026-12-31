@@ -152,6 +152,8 @@ export const PAYLOADS = {
     /** the factory's own order to a lead on a drained host: told as an order, and in no later brief */
     drain: z.literal(true).optional(),
     via: z.enum(['orchestrator']).optional(),
+    /** a `session note`: it asks for typing, so the lead it names hears it also when that lead's own session sent it */
+    toSession: z.literal(true).optional(),
     back: text.optional(),
     /** every alert of the Issue reads up again: recorded, and typed to no working or watching lead, since it asks for no act */
     recovered: z.literal(true).optional(),
