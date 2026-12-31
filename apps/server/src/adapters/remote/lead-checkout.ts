@@ -688,7 +688,16 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     giveBack: (checkout) => guarded(checkout, () => giveBack(checkout)),
     // a removal waits for a step twin being made or read, and they wait for it
     remove: (checkout) => guarded(checkout, () => stepGuarded(checkout, () => remove(checkout))),
-    dropStepTwin: (checkout) => guarded(checkout, () => stepGuarded(checkout, () => dropStepTwin(checkout))),
+    // a step that runs works in the copy: refused, so the finalize asks again once it ended
+    dropStepTwin: (checkout) =>
+      guarded(checkout, () =>
+        stepGuarded(checkout, async () => {
+          if (await requestRuns(checkout.issue, checkout.attempt, 'any')) {
+            throw new Failed('a request of it runs', 'refused')
+          }
+          await dropStepTwin(checkout)
+        }),
+      ),
     stepTwin: (checkout, sha) => guarded(checkout, () => stepTwin(checkout, sha), '-step'),
     stepReturns: (checkout, returns) => guarded(checkout, () => stepReturns(checkout, returns), '-step'),
     upSince: (host) => {

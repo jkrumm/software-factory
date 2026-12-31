@@ -188,6 +188,10 @@ describe('a lead host checkout', () => {
     // a silent host is not asked: the copy on the mini goes on its own
     stepCopy()
     down = true
+    requestRuns = true
+    expect((await port.dropStepTwin(attempt(8))).ok).toBe(false)
+    expect(existsSync(steps)).toBe(true)
+    requestRuns = false
     expect((await port.dropStepTwin(attempt(8))).ok).toBe(true)
     down = false
     expect(existsSync(steps)).toBe(false)
