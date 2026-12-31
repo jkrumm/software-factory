@@ -67,6 +67,7 @@ const verdictOfStatus = (status: FindingRow['status'] | undefined): string | nul
 
 const RunAttemptRow = z.object({ id: z.string(), run_attempt: z.number() })
 const IdRow = z.object({ id: z.string() })
+const SpansRow = z.object({ job_spans: z.array(z.array(z.string())) })
 const RedRunRow = z.object({ repo: z.string(), id: z.string(), run_attempt: z.number() })
 const StoredCiRunRow = z.object({
   id: z.string(),
@@ -97,6 +98,12 @@ const LoopPassRow = z.object({ loop: z.enum(LOOP_NAMES), last_pass_at: z.date() 
 const ProjectIssueRow = z.object({ project: z.string(), issue_id: z.string() })
 
 /** The tables of the loops that watch the factory itself (host samples, the CI ledger, friction and loop passes, the findings ledger), on the transaction's connection. */
+/** `spans` less one for each equal span in `held`: two jobs of one matrix may share their times, so this counts. */
+function newSpans(spans: readonly unknown[], held: readonly string[][]): unknown[] {
+  const left = Map.groupBy(held, (span) => JSON.stringify(span))
+  return spans.filter((span) => left.get(JSON.stringify(span))?.pop() === undefined)
+}
+
 export function postgresImproveStore(tx: SQL): ImproveStore {
   return {
     async lastFrictionPassAt() {
@@ -321,13 +328,22 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
         await tx`UPDATE factory.ci_runs SET jobs_read_at = ${at} WHERE repo = ${repo} AND run_id = ${runId} AND run_attempt = (SELECT max(run_attempt) FROM factory.ci_runs WHERE repo = ${repo} AND run_id = ${runId})`
         return
       }
+      // a rerun lists the jobs it did not run again with their first times: a span an earlier attempt holds is not stored twice
+      const earlier: unknown[] = await tx`
+        SELECT job_spans FROM factory.ci_runs
+        WHERE repo = ${repo} AND run_id = ${runId} AND job_spans IS NOT NULL
+          AND run_attempt < (SELECT max(run_attempt) FROM factory.ci_runs WHERE repo = ${repo} AND run_id = ${runId})`
+      const spans = newSpans(
+        stats.spans,
+        earlier.flatMap((raw) => SpansRow.parse(raw).job_spans),
+      )
       await tx`
         UPDATE factory.ci_runs SET jobs_read_at = ${at}, job_count = ${stats.jobs},
           job_minutes = ${stats.jobMinutes}, first_job_started_at = ${stats.firstStartedAt},
           runner_wait_seconds = ${stats.longestWaitSeconds}, self_hosted = ${stats.selfHosted},
           stood_in = ${stats.stoodIn},
           slowest_job = ${stats.slowestJob?.name ?? null}, slowest_job_minutes = ${stats.slowestJob?.minutes ?? null},
-          job_spans = ${JSON.stringify(stats.spans)}::text::jsonb, jobs = ${JSON.stringify(stats.jobTimes)}::text::jsonb
+          job_spans = ${JSON.stringify(spans)}::text::jsonb, jobs = ${JSON.stringify(stats.jobTimes)}::text::jsonb
         WHERE repo = ${repo} AND run_id = ${runId} AND run_attempt = (SELECT max(run_attempt) FROM factory.ci_runs WHERE repo = ${repo} AND run_id = ${runId})`
     },
 
