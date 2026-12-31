@@ -339,7 +339,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
   nothing: `factory project check` warns (never refuses, and the hygiene pass files nothing for it), and the project's
   page and `factory project show` say "CI after the push, no gate". A red result is filed by the watch above.
 - **A lock script sees the landing.** `factory land` sets `FACTORY_LANDING` (`window` or `line`) on the check it runs itself, while it holds the merge window or proves its head in line; a repo's lock script may let that run go first. A check a lead starts by hand has no value.
-- **Slots.** The slot name is the step (`software-factory check-fast` beside `software-factory check`), so the ledger
+- **Slots.** The slot name is the step (`software-factory check-fast` beside `software-factory unit`), so the ledger
   learns the fast tier's peak apart from the whole gate's.
 - **Test results.** `factory slot run` sets `FACTORY_JUNIT_DIR` (a fresh directory) for the command and posts the `*.xml` JUnit
   files left there beside the step's cost: that is how the flaky tests and the failed-run minutes per project are measured
@@ -357,7 +357,7 @@ checks: { fast: make check-fast, full: make check, ci: true }
 
   A test is its file, suite and name. One that passed on a retry within a run is stored as `flaky` and counts as flake, not as
   a pass; without retry elements a flake shows only as a pass and a fail at one commit.
-  Make expands the variable before the slot starts, so put the flags on a target that runs inside the `check` slot, or run it as
+  Make expands the variable before the slot starts, so put the flags on a target that runs inside a slot, or run it as
   `factory slot run -- make <target>`. Another project's Makefile is its own repo's to adopt.
 - **Budgets.** `budgets: { fast: 90s, peak: 2GiB, fail: 10% }` (each key optional) bounds what a project's checks may cost: `fast` the median of a day's steps whose name ends in the last word of `checks.fast` (its target or script, of a `&&` chain only the last step's; an unnamed `factory slot run -- npm run <script>` records that word) (`<repo> check-changed` or `make check-changed` for `make check-changed`; without `checks:`, its `make check` runs: the check its leads run; seven days of recorded steps with none of those runs is a signal that nothing is measured, so a Makefile that slots only inner steps also slots the whole gate), `peak` the largest peak memory of one step (any slot name, declared under `steps:` or not; one that is no check counts once two sessions ran it within a week; a step the factory mutes, `MUTED_STEPS` in `throughput-loop.ts`, never counts), `fail` the share of a day's steps that exited non-zero (steps of a lead branch before its merge left out; over on two days in a row). A breach is a signal on the project's repo the day it happens and again only after the figure was back inside (`docs/architecture.md`, `selfwatch`; `docs/throughput-loop.md`); `peak` is also the target of the throughput loop's memory finding. `documents: { docs/architecture.md: 60KiB }` (`KiB` or `MiB`) names documents with a byte budget: the weekly and daily hygiene passes' `context` probe files a file over its size, or a path git does not track, with the AGENTS.md budgets' finding. It refuses no change.
 - `factory project show` prints `checks` (`null` for none). Another project's `checks:` is its own repo's to adopt: the

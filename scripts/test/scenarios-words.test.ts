@@ -42,7 +42,7 @@ describe('make test-scenarios takes the slot scenarios outside CI and a held slo
     const lines = await calls()
     expect(lines).toHaveLength(1)
     expect(lines[0]).toMatch(
-      /^slot run --name software-factory scenarios -- \S+ --no-print-directory test-scenarios SHARD=1\/3 UNIT_BAIL=--bail$/,
+      /^slot run --name software-factory scenarios -- \S+ --no-print-directory test-scenarios FACTORY_SLOT_ACTIVE=1 SHARD=1\/3 UNIT_BAIL=--bail$/,
     )
   })
 
@@ -50,7 +50,7 @@ describe('make test-scenarios takes the slot scenarios outside CI and a held slo
     expect(await makeTarget(['test-scenarios'])).toBe(0)
     expect(await calls()).toEqual([
       expect.stringMatching(
-        /^slot run --name software-factory scenarios -- \S+ --no-print-directory test-scenarios UNIT_BAIL=--bail$/,
+        /^slot run --name software-factory scenarios -- \S+ --no-print-directory test-scenarios FACTORY_SLOT_ACTIVE=1 UNIT_BAIL=--bail$/,
       ),
     ])
   })

@@ -33,7 +33,7 @@ help:
 # Tests start a private Postgres cluster (initdb) in a temp dir: PG_BIN_DIR points at the binaries when they are not on PATH.
 check:
 	@$(MAKE) --no-print-directory check-static
-	@$(call slot,check) $(MAKE) --no-print-directory check-steps
+	@$(MAKE) --no-print-directory check-steps
 
 # The lead's check after each change (project.yaml `checks.fast`): its own slot name, so the ledger learns its peak apart from the whole gate's.
 # Two parts: the home part below formats the worktree (bun fmt), then runs check-quick (seconds, and no
@@ -62,8 +62,9 @@ check-fast:
 	@bash scripts/unit-since.sh keep
 	@bash scripts/tablet-touch.sh make
 
-# One lease on a test slot for the test steps (a lead sees "queued for a test slot" and waits, it does not poll the load);
-# they run inside that lease (FACTORY_SLOT_ACTIVE) and do not queue again. check-static runs before it, outside any slot.
+# The suites of `make check`, one after the other, each as its own step (`unit`, `scenarios`, `e2e`, all `remote: true`): each asks
+# for a test slot of its own, so placement may send it off the mini. No lease around them, or none could leave. A lead sees
+# "queued for a test slot" and waits, it does not poll the load. check-static runs before them, outside any slot.
 check-steps:
 	@$(MAKE) --no-print-directory test
 	@$(MAKE) --no-print-directory e2e
@@ -183,8 +184,6 @@ guide-check:
 # learn a step's peak by its exact name, so a name per directory would never carry a peak from one lead to the next.
 SLOT_PROJECT = software-factory
 slot = $(if $(shell command -v factory 2>/dev/null),factory slot run --name "$(SLOT_PROJECT) $(1)" --,)
-# The unit tests are a step of their own (project.yaml `steps.unit`): they start their own Postgres and touch nothing of the host.
-SLOT_UNIT = $(call slot,unit)
 
 # `factory slot run` sets FACTORY_JUNIT_DIR for the command it runs and posts the *.xml files left there beside the step's cost
 # (test results per run: flaky tests, failed-run minutes). Unset (CI, a run without a slot): no JUnit file.
@@ -195,10 +194,15 @@ test: test-unit test-scenarios
 # UNIT_SHARD=1/3 runs the files scripts/shard.ts plans for the first of three shards (CI's matrix; seconds per file in
 # scripts/unit-shard-weights.json). Bun's own --shard cuts by file count, and one half held the slow factory land tests. Unset,
 # all of them. UNIT_SHARD=none leaves the unit tests of `check-fast` out (CI's `static` job, whose unit tests are jobs of the matrix).
+# Outside CI and a held slot the target takes the slot `unit` (project.yaml `steps.unit`, remote: the tests start their own
+# Postgres) and runs this same target inside it, so the run there writes its JUnit file. The inner call carries the mark itself:
+# a `slot run` that got no slot sets none, and the target would call back.
 test-unit:
-	@echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), shard $(UNIT_SHARD)))"
-	@$(if $(UNIT_SHARD),files=$$(bun scripts/shard.ts unit $(UNIT_SHARD)) || exit 1;) \
-	  $(SLOT_UNIT) bun test $(LOCAL_BAIL) $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),$$files,./apps ./packages ./scripts ./integrations)
+	@if [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
+	  factory slot run --name "$(SLOT_PROJECT) unit" -- $(MAKE) --no-print-directory test-unit FACTORY_SLOT_ACTIVE=1 $(if $(UNIT_SHARD),UNIT_SHARD='$(UNIT_SHARD)') UNIT_BAIL='$(UNIT_BAIL)'; \
+	else echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), shard $(UNIT_SHARD)))"; \
+	  $(if $(UNIT_SHARD),files=$$(bun scripts/shard.ts unit $(UNIT_SHARD)) || exit 1;) \
+	  bun test $(LOCAL_BAIL) $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),$$files,./apps ./packages ./scripts ./integrations); fi
 
 # The unit tests of what the branch changed (bun follows the imports from each changed file; committed and uncommitted
 # changes against the merge base with origin/master). CHECK_FAST_ALL=1 (CI's `static` job) runs every unit test.
@@ -238,7 +242,7 @@ test-unit-changed-run:
 # `scenarios` (project.yaml `steps.scenarios`, remote) and runs this same target inside it; a step host has no `factory`, so it runs the script.
 test-scenarios:
 	@if [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
-	  factory slot run --name "$(SLOT_PROJECT) scenarios" -- $(MAKE) --no-print-directory test-scenarios $(if $(SHARD),SHARD='$(SHARD)') UNIT_BAIL='$(UNIT_BAIL)'; \
+	  factory slot run --name "$(SLOT_PROJECT) scenarios" -- $(MAKE) --no-print-directory test-scenarios FACTORY_SLOT_ACTIVE=1 $(if $(SHARD),SHARD='$(SHARD)') UNIT_BAIL='$(UNIT_BAIL)'; \
 	else echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"; \
 	  env PARALLEL='$(UNIT_PARALLEL)' BAIL='$(LOCAL_BAIL)' FACTORY_JUNIT_DIR="$$FACTORY_JUNIT_DIR" bash scripts/test-scenarios.sh $(SHARD); fi
 
@@ -263,7 +267,7 @@ e2e:
 	@$(if $(E2E_FILES),sh scripts/e2e-tmp-line.sh $(foreach f,$(E2E_FILES),tests/e2e/$(if $(findstring wide/,$(f)),wide/)$(notdir $(f))*))
 	@if [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
 	  if [ -n "$(E2E_FILES)" ] && [ -z "$(E2E_SHARD)" ]; then factory slot run --name "$(SLOT_PROJECT) e2e-files" -- $(MAKE) --no-print-directory e2e-files E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD) $(if $(E2E_WORKERS),E2E_WORKERS='$(E2E_WORKERS)'); \
-	  else factory slot run --name "$(SLOT_PROJECT) e2e" -- $(MAKE) --no-print-directory e2e E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD) $(if $(E2E_WORKERS),E2E_WORKERS='$(E2E_WORKERS)'); fi; \
+	  else factory slot run --name "$(SLOT_PROJECT) e2e" -- $(MAKE) --no-print-directory e2e FACTORY_SLOT_ACTIVE=1 E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD) $(if $(E2E_WORKERS),E2E_WORKERS='$(E2E_WORKERS)'); fi; \
 	else $(MAKE) --no-print-directory e2e-files E2E_SHARD='$(E2E_SHARD)' E2E_FILES='$(E2E_FILES)' $(E2E_TEST_WORD) $(if $(E2E_WORKERS),E2E_WORKERS='$(E2E_WORKERS)'); fi
 
 # Takes no slot: its caller holds one (`make e2e`, the step `e2e-files` or `e2e` on a step host, or CI's job).

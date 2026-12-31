@@ -88,7 +88,7 @@ describe('make e2e outside CI and a held slot takes one slot', () => {
     const calls = (await readFile(log, 'utf8')).trim().split('\n')
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatch(
-      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e E2E_SHARD= E2E_FILES=$/,
+      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e FACTORY_SLOT_ACTIVE=1 E2E_SHARD= E2E_FILES=$/,
     )
   })
 
@@ -104,14 +104,14 @@ describe('make e2e outside CI and a held slot takes one slot', () => {
   test('a shard without files is the slot e2e too, with the shard', async () => {
     expect(await makeE2e(['e2e', 'E2E_SHARD=2/4'], {})).toBe(0)
     expect(await readFile(log, 'utf8')).toMatch(
-      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e E2E_SHARD=2\/4 E2E_FILES=\n$/,
+      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e FACTORY_SLOT_ACTIVE=1 E2E_SHARD=2\/4 E2E_FILES=\n$/,
     )
   })
 
   test('files with a shard are the slot e2e, and the run inside it is the shard of those files', async () => {
     expect(await makeE2e(['e2e', 'E2E_FILES=work', 'E2E_SHARD=1/4'], {})).toBe(0)
     expect(await readFile(log, 'utf8')).toMatch(
-      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e E2E_SHARD=1\/4 E2E_FILES=work\n$/,
+      /^slot run --name software-factory e2e -- \S+ --no-print-directory e2e FACTORY_SLOT_ACTIVE=1 E2E_SHARD=1\/4 E2E_FILES=work\n$/,
     )
   })
 })

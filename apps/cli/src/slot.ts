@@ -702,7 +702,7 @@ async function slotRun(
     )
     if (ran !== null) return ran
   }
-  // Inside a slot already (the whole `make check` runs in one): the steps below it are that slot's, they do not queue again.
+  // Inside a slot already (a whole check somebody wrapped): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') {
     if (!input.quick) await sayHeld(input.name ?? unnamedStep(program, args), input.command, io)
     return runHeld(program, args, io)
