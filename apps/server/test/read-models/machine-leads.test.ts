@@ -53,7 +53,7 @@ const read = () =>
 let filed = 0
 async function issue(): Promise<string> {
   const id = `issue_${++filed}`
-  await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, 'open-app', 'working', 1)`
+  await sql`INSERT INTO factory.issues (id, repo, state, version, attempt) VALUES (${id}, 'open-app', 'working', 1, 1)`
   return id
 }
 
@@ -103,6 +103,19 @@ test('an attempt whose terminals are closed, or that is finalized, is on no mach
     postgresLeadStore(tx).runningOn('claude', { issue: 'issue_0' as never, attempt: 0 }),
   )
   expect(counted).toBe(1)
+})
+
+test('an attempt of a queued Issue, or one a later attempt replaced, is on no machine', async () => {
+  const queued = await issue()
+  await attempt(queued, 'vps', null)
+  await sql`UPDATE factory.issues SET state = 'queued' WHERE id = ${queued}`
+  const replaced = await issue()
+  await attempt(replaced, 'vps', null)
+  await sql`UPDATE factory.issues SET attempt = 2 WHERE id = ${replaced}`
+  await sql`UPDATE factory.lead_attempts SET started_at = ${NOW}`
+  const model = MachinesModel.parse(await read())
+  expect(model.machines[1]?.leads?.issues).toEqual([])
+  expect(model.machines[1]?.leadSeats).toEqual({ running: 0, atMost: 2 })
 })
 
 test('each machine counts its running leads against its ceiling', async () => {
