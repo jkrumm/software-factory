@@ -1,4 +1,5 @@
 import type { ControlsSlot } from 'basalt-ui/controls'
+import { usePhone } from 'basalt-ui/page'
 import type { ReactNode } from 'react'
 import { useHours } from '@/components/overview/hours'
 import { PageHead, type Tools } from '@/components/page'
@@ -37,6 +38,7 @@ export function RoomHead({
   children?: ReactNode
 }) {
   const [hours] = useHours()
+  const phone = usePhone()
   useScreenReading(reading)
   const carried = at || hours ? { ...(at ? { at } : {}), ...hours } : undefined
   // the Overview keeps its window beside its sentence: it has no tool row unless a room hands it one
@@ -50,7 +52,11 @@ export function RoomHead({
         }
   return (
     <>
-      <PageHead title={viewTitle(here.to, here.name)} {...(tools ? { tools } : {})}>
+      <PageHead
+        title={viewTitle(here.to, here.name)}
+        line={here.to === '/' && !tools && !phone}
+        {...(tools ? { tools } : {})}
+      >
         {answer}
       </PageHead>
       {note ? <p className="pb-4 text-sm text-muted-foreground">{note}</p> : null}

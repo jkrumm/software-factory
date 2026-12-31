@@ -1,5 +1,5 @@
 import type { LimitHourView } from '@software-factory/contract'
-import { CartesianChart, type FocusScope, rect, text } from 'basalt-ui/charts'
+import { CartesianChart, chartLabels, type FocusScope, rect, text } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
 import { alpha, BASALT } from 'basalt-ui/tokens'
 import { type ReactNode, useMemo } from 'react'
@@ -25,8 +25,8 @@ const NAMED_HEIGHT = 40
 
 const hueOf = (state: Exclude<BandState, 'none'>): string => `var(--basalt-limit-${LIMIT_HUES[state]})`
 const tintOf = (color: string): string => `color-mix(in srgb, ${color} 30%, transparent)`
-/** A letter of the words in a stretch is about this wide, px. */
-const LETTER_PX = 6.5
+/** The words of a stretch stand this far inside its left edge, px. */
+const WORDS_INSET = 4
 
 interface BandProps {
   clock: ClockModel
@@ -83,7 +83,8 @@ function wordsIn(run: BandBucket[], width: number): string {
   const hours = hoursOf(run)
   const { label, short } = BAND_LABELS[first.state]
   const fits = [hours > 1 ? `${label}, ${hours} h` : label, label, short]
-  return fits.find((words) => words.length * LETTER_PX + 8 <= width) ?? ''
+  // measured, never guessed by the letter: an hour at 1800 is a few px wider than its longest short word
+  return fits.find((words) => chartLabels.width(words, { size: BASALT.text.micro }) + WORDS_INSET <= width) ?? ''
 }
 
 function Strip({
@@ -161,7 +162,7 @@ function Strip({
                   y: () => 0.6,
                   text: (label) => label.words,
                   anchor: 'start',
-                  dx: 4,
+                  dx: WORDS_INSET,
                   fill: BASALT.ink,
                   fontSize: BASALT.text.micro,
                 }),

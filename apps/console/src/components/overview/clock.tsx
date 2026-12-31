@@ -3,7 +3,6 @@ import { useControl } from 'basalt-ui'
 import { cn, vars } from 'basalt-ui/core/cn'
 import {
   CartesianChart,
-  ChartCard,
   type ChartPlot,
   type ChartRange,
   link,
@@ -13,9 +12,10 @@ import {
   useFocusScope,
 } from 'basalt-ui/charts'
 import { alpha, BASALT, groupTokens } from 'basalt-ui/tokens'
-import { Section } from 'basalt-ui/page'
+import { Heading, Section } from 'basalt-ui/page'
 import { useHotkey } from 'basalt-ui/shell'
 import { Button } from 'basalt-ui/ui/button'
+import { Card } from 'basalt-ui/ui/card'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Status, Swatch } from 'basalt-ui/ui/status'
 import { CaretDownIcon } from '@phosphor-icons/react'
@@ -404,206 +404,201 @@ export function ClockChart({
         press.current = { touch: false, marked: null, set: false }
       }}
     >
-      <ChartCard
-        title={TITLES[clock.window]}
-        headingLevel={2}
-        flat
-        // as tall as its lanes, not a share of its width
-        height="fill"
-        chart={() => (
-          <div className="flex min-w-0 flex-col">
-            {/* one line in the head: what is pointed at, else the dates ahead by name */}
-            <div className="flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
-              <p data-testid="overview-hour">
-                {/* a stretch has its figures in the head: the line says only what is pointed at */}
-                {focus.readout(at !== '' || compact ? clockLine(clock, at) : '', wordsAt)}
-                {!compact && kept && focus.index === null && kept.shipped > 0 ? (
-                  <>
-                    {' '}
-                    <Link
-                      {...listed(kept)}
-                      className="inline-flex min-h-6 items-center rounded-sm underline focus-ring pointer-coarse:min-h-11"
-                    >
-                      See what shipped
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-              {!compact && !hours && focus.index === null && at === '' && clock.next.length > 0 ? (
-                <ul data-testid="overview-next" aria-label="Dates ahead" className="flex flex-wrap gap-x-4 gap-y-1">
-                  <li>Next:</li>
-                  {clock.next.map((date) => (
-                    <li key={`${date.at.toISOString()} ${date.words}`}>
-                      {date.needsHim ? <Status tone="warn">{date.words}</Status> : date.words}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-            <div className="flex min-w-0 flex-col">
-              {phone && !compact ? null : (
-                <Lane beside={beside}>
-                  <Part name="changes" reading={changes} height={28}>
-                    {(views, { old: stale }) => (
-                      <div className={cn(stale && 'grayscale')}>
-                        <ChangePoints changes={views} clock={clock} gutter={gutter} beside={beside} mark={mark?.id} />
-                      </div>
-                    )}
-                  </Part>
-                </Lane>
-              )}
-              {panes.map(({ key, scale, top, series, format }, index) => (
-                <Fragment key={key}>
-                  <Lane beside={beside} value={<NowValue pane={key} clock={clock} />}>
-                    <div className="relative min-w-0" data-clock={key}>
-                      {beside ? (
-                        <p className={LANE_NAME}>
-                          {PANE_TITLES[key]}
-                          {key === 'load' ? <span className="block">of its limit</span> : null}
-                          {key === 'shipped' && hasUsual ? <span className="block">dashed: the usual day</span> : null}
-                        </p>
-                      ) : null}
-                      {key === 'shipped' && falling ? (
-                        <span
-                          aria-hidden
-                          key={falling.seq}
-                          data-testid="shipped-fall"
-                          className="overview-fall pointer-events-none absolute top-0 size-2 rounded-sm bg-foreground"
-                          style={vars({
-                            '--fall-x': `calc(${gutter}px + (100% - ${gutter}px) * ${(+falling.at - +start) / (+end - +start)} - 4px)`,
-                            '--fall': `${PANE_HEIGHT.shipped - 40}px`,
-                          })}
-                        />
-                      ) : null}
-                      <CartesianChart
-                        label={`${PANE_TITLES[key]}, ${words}`}
-                        height={PANE_HEIGHT[key]}
-                        data={points}
-                        x={{
-                          value: (point) => point.from,
-                          end: (point) => point.until,
-                          domain: [start, end],
-                          format: (x) => {
-                            const point = points.find((candidate) => +candidate.from === +x)
-                            return point ? bucketName(point, bucket) : hhmm(+x)
-                          },
-                          ...(index < panes.length - 1
-                            ? { ticks: [] }
-                            : { ticks, tickFormat: (x: Date) => tickWords(x, axis) }),
-                        }}
-                        y={{
-                          // beside the plot the lane is named in the name column, over the products; else above the plot
-                          ...(beside ? {} : { title: PANE_TITLES[key] }),
-                          gutter,
-                          domain: [0, top],
-                          ticks: scale,
-                          format,
-                        }}
-                        series={series}
-                        // the axis names the one series of its pane
-                        naming="legend"
-                        cursor={CURSOR}
-                        focus={scope}
-                        // one hover for every lane: the line over them says the hour
-                        tooltip={false}
-                        {...(range ? { range } : {})}
-                        {...(selection ? { selection } : {})}
-                        // the hour he pointed at last keeps a thin rule
-                        refLines={[
-                          ...(held
-                            ? [
-                                {
-                                  value: new Date((+held.from + +held.to) / 2),
-                                  axis: 'x' as const,
-                                  color: SERIES.faint,
-                                },
-                              ]
-                            : []),
-                          // the limit itself
-                          ...(key === 'load' ? [{ value: 1, color: SERIES.warn, dashed: true }] : []),
-                        ]}
-                        zones={old ? [{ axis: 'x', ...unknown, fill: alpha(BASALT.inkMuted, 0.06) }] : []}
-                        marks={(plot: ChartPlot<ClockPoint>) =>
-                          old
-                            ? [
-                                link(
-                                  hatch(unknown, { start, end, width: plot.plotWidth, height: plot.plotHeight, top }),
-                                  {
-                                    x1: (s) => s.x1,
-                                    y1: (s) => s.y1,
-                                    x2: (s) => s.x2,
-                                    y2: (s) => s.y2,
-                                    stroke: alpha(BASALT.inkMuted, 0.35),
-                                  },
-                                ),
-                                // a zone drops or moves a label its stretch is too narrow for, so the words end at the plot's edge
-                                ...(index === 0
-                                  ? [
-                                      text([{ x: end, y: top }], {
-                                        x: (label) => label.x,
-                                        y: (label) => label.y,
-                                        text: () => 'not known',
-                                        anchor: 'end',
-                                        dx: -4,
-                                        dy: 12,
-                                        fill: BASALT.ink,
-                                        fontSize: BASALT.text.micro,
-                                      }),
-                                    ]
-                                  : []),
-                              ]
-                            : []
-                        }
-                      />
-                    </div>
-                  </Lane>
-                  {/* no column beside a phone's lane: the machines' lines take their key under it */}
-                  {key === 'load' && phone && !compact ? (
-                    <div className="text-xs tabular-nums" data-testid="overview-load-key">
-                      <NowValue pane={key} clock={clock} />
-                    </div>
-                  ) : null}
-                  {index === 0 ? (
-                    <Lane beside={beside}>
-                      <BandPane
-                        clock={clock}
-                        limits={limits}
-                        cursor={CURSOR}
-                        focus={scope}
-                        gutter={gutter}
-                        beside={beside}
-                        selection={selection}
-                        name={beside ? <p className={LANE_NAME}>Held back by</p> : null}
-                      />
-                    </Lane>
-                  ) : null}
-                </Fragment>
-              ))}
-              {clock.loadUnread && !compact && !folded ? (
-                <p data-testid="overview-load-unread" className="text-xs text-muted-foreground">
-                  Load: not read
-                </p>
-              ) : null}
-            </div>
-            {folded ? (
-              <Button size="sm" variant="secondary" className="w-fit" onClick={() => setMore(true)}>
-                <CaretDownIcon />
-                More: load and queued
-              </Button>
-            ) : null}
-            {/* the products stand on the lanes' own time axis, in the one card */}
-            {under && (
-              <Products
-                reading={under.products}
-                readArgs={under.readArgs}
-                scope={scope}
-                phone={phone}
-                plans={under.plans}
-              />
-            )}
+      <Card className="min-w-0">
+        {/* one row: the title over the lane names, then from the plot's left edge what is pointed at, else the dates ahead */}
+        <div className={cn('flex min-w-0', beside ? 'items-start' : 'flex-col gap-2')}>
+          {/* as wide as the lane names (NAME_WIDTH), so the rest begins where the plot does */}
+          <div className={cn('shrink-0', beside && 'w-40')}>
+            <Heading level={2}>{TITLES[clock.window]}</Heading>
           </div>
+          <div className="flex min-h-5 min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums">
+            {/* empty it takes no room: the dates then begin at the plot's edge */}
+            <p data-testid="overview-hour" className="empty:hidden">
+              {/* a stretch has its figures in the head: the line says only what is pointed at */}
+              {focus.readout(at !== '' || compact ? clockLine(clock, at) : '', wordsAt)}
+              {!compact && kept && focus.index === null && kept.shipped > 0 ? (
+                <>
+                  {' '}
+                  <Link
+                    {...listed(kept)}
+                    className="inline-flex min-h-6 items-center rounded-sm underline focus-ring pointer-coarse:min-h-11"
+                  >
+                    See what shipped
+                  </Link>
+                </>
+              ) : null}
+            </p>
+            {!compact && !hours && focus.index === null && at === '' && clock.next.length > 0 ? (
+              <ul data-testid="overview-next" aria-label="Dates ahead" className="flex flex-wrap gap-x-4 gap-y-1">
+                <li>Next:</li>
+                {clock.next.map((date) => (
+                  <li key={`${date.at.toISOString()} ${date.words}`}>
+                    {date.needsHim ? <Status tone="warn">{date.words}</Status> : date.words}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex min-w-0 flex-col">
+          {phone && !compact ? null : (
+            <Lane beside={beside}>
+              <Part name="changes" reading={changes} height={28}>
+                {(views, { old: stale }) => (
+                  <div className={cn(stale && 'grayscale')}>
+                    <ChangePoints changes={views} clock={clock} gutter={gutter} beside={beside} mark={mark?.id} />
+                  </div>
+                )}
+              </Part>
+            </Lane>
+          )}
+          {panes.map(({ key, scale, top, series, format }, index) => (
+            <Fragment key={key}>
+              <Lane beside={beside} value={<NowValue pane={key} clock={clock} />}>
+                <div className="relative min-w-0" data-clock={key}>
+                  {beside ? (
+                    <p className={LANE_NAME}>
+                      {PANE_TITLES[key]}
+                      {key === 'load' ? <span className="block">of its limit</span> : null}
+                      {key === 'shipped' && hasUsual ? <span className="block">dashed: the usual day</span> : null}
+                    </p>
+                  ) : null}
+                  {key === 'shipped' && falling ? (
+                    <span
+                      aria-hidden
+                      key={falling.seq}
+                      data-testid="shipped-fall"
+                      className="overview-fall pointer-events-none absolute top-0 size-2 rounded-sm bg-foreground"
+                      style={vars({
+                        '--fall-x': `calc(${gutter}px + (100% - ${gutter}px) * ${(+falling.at - +start) / (+end - +start)} - 4px)`,
+                        '--fall': `${PANE_HEIGHT.shipped - 40}px`,
+                      })}
+                    />
+                  ) : null}
+                  <CartesianChart
+                    label={`${PANE_TITLES[key]}, ${words}`}
+                    height={PANE_HEIGHT[key]}
+                    data={points}
+                    x={{
+                      value: (point) => point.from,
+                      end: (point) => point.until,
+                      domain: [start, end],
+                      format: (x) => {
+                        const point = points.find((candidate) => +candidate.from === +x)
+                        return point ? bucketName(point, bucket) : hhmm(+x)
+                      },
+                      ...(index < panes.length - 1
+                        ? { ticks: [] }
+                        : { ticks, tickFormat: (x: Date) => tickWords(x, axis) }),
+                    }}
+                    y={{
+                      // beside the plot the lane is named in the name column, over the products; else above the plot
+                      ...(beside ? {} : { title: PANE_TITLES[key] }),
+                      gutter,
+                      domain: [0, top],
+                      ticks: scale,
+                      format,
+                    }}
+                    series={series}
+                    // the axis names the one series of its pane
+                    naming="legend"
+                    cursor={CURSOR}
+                    focus={scope}
+                    // one hover for every lane: the line over them says the hour
+                    tooltip={false}
+                    {...(range ? { range } : {})}
+                    {...(selection ? { selection } : {})}
+                    // the hour he pointed at last keeps a thin rule
+                    refLines={[
+                      ...(held
+                        ? [
+                            {
+                              value: new Date((+held.from + +held.to) / 2),
+                              axis: 'x' as const,
+                              color: SERIES.faint,
+                            },
+                          ]
+                        : []),
+                      // the limit itself
+                      ...(key === 'load' ? [{ value: 1, color: SERIES.warn, dashed: true }] : []),
+                    ]}
+                    zones={old ? [{ axis: 'x', ...unknown, fill: alpha(BASALT.inkMuted, 0.06) }] : []}
+                    marks={(plot: ChartPlot<ClockPoint>) =>
+                      old
+                        ? [
+                            link(hatch(unknown, { start, end, width: plot.plotWidth, height: plot.plotHeight, top }), {
+                              x1: (s) => s.x1,
+                              y1: (s) => s.y1,
+                              x2: (s) => s.x2,
+                              y2: (s) => s.y2,
+                              stroke: alpha(BASALT.inkMuted, 0.35),
+                            }),
+                            // a zone drops or moves a label its stretch is too narrow for, so the words end at the plot's edge
+                            ...(index === 0
+                              ? [
+                                  text([{ x: end, y: top }], {
+                                    x: (label) => label.x,
+                                    y: (label) => label.y,
+                                    text: () => 'not known',
+                                    anchor: 'end',
+                                    dx: -4,
+                                    dy: 12,
+                                    fill: BASALT.ink,
+                                    fontSize: BASALT.text.micro,
+                                  }),
+                                ]
+                              : []),
+                          ]
+                        : []
+                    }
+                  />
+                </div>
+              </Lane>
+              {/* no column beside a phone's lane: the machines' lines take their key under it */}
+              {key === 'load' && phone && !compact ? (
+                <div className="text-xs tabular-nums" data-testid="overview-load-key">
+                  <NowValue pane={key} clock={clock} />
+                </div>
+              ) : null}
+              {index === 0 ? (
+                <Lane beside={beside}>
+                  <BandPane
+                    clock={clock}
+                    limits={limits}
+                    cursor={CURSOR}
+                    focus={scope}
+                    gutter={gutter}
+                    beside={beside}
+                    selection={selection}
+                    name={beside ? <p className={LANE_NAME}>Held back by</p> : null}
+                  />
+                </Lane>
+              ) : null}
+            </Fragment>
+          ))}
+          {clock.loadUnread && !compact && !folded ? (
+            <p data-testid="overview-load-unread" className="text-xs text-muted-foreground">
+              Load: not read
+            </p>
+          ) : null}
+        </div>
+        {folded ? (
+          <Button size="sm" variant="secondary" className="w-fit" onClick={() => setMore(true)}>
+            <CaretDownIcon />
+            More: load and queued
+          </Button>
+        ) : null}
+        {/* the products stand on the lanes' own time axis, in the one card */}
+        {under && (
+          <Products
+            reading={under.products}
+            readArgs={under.readArgs}
+            scope={scope}
+            phone={phone}
+            plans={under.plans}
+          />
         )}
-      />
+      </Card>
       {/* the small clock and the phone's have no room beside them: a run too narrow for its word is named here */}
       {compact || phone ? (
         <div className="max-w-sm">

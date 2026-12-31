@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import type { NowModel } from '@software-factory/contract'
 import { expect, suiteNow, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
@@ -260,6 +260,36 @@ test('the head, what is his and the belt stand on the first screen of a small de
   expect(picture?.height).toBe(92)
 })
 
+test('the head is one line of 56 px, and Next stands on the title line at the plot’s left edge', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  // a verdict with no act of its own: the head's one line, as on a day he is here
+  await serveNow(page, () => nowFixture({ limit: limitFixture() }))
+  await page.goto('/')
+  await drawn(page)
+  const boxOf = async (at: Locator) => {
+    const found = await at.boundingBox()
+    if (!found) throw new Error('not drawn')
+    return found
+  }
+  const box = (testId: string) => boxOf(page.getByTestId(testId))
+  const clock = page.getByTestId('overview-clock')
+  const title = await boxOf(clock.getByRole('heading', { name: 'The last 24 hours' }))
+  const next = await box('overview-next')
+  const grid = await boxOf(
+    clock
+      .getByRole('group', { name: /^Shipped/ })
+      .locator('.ts-chart__grid')
+      .first(),
+  )
+  expect(Math.abs(next.y + next.height / 2 - (title.y + title.height / 2))).toBeLessThan(4)
+  // the pane's own box holds the lane names too: the plot begins where its grid lines do
+  expect(Math.abs(next.x - grid.x)).toBeLessThan(2)
+  const head = await box('page-head')
+  const header = await boxOf(page.getByRole('banner').first())
+  // from the header to the first section
+  expect(Math.round(head.y + head.height - (header.y + header.height))).toBe(56)
+})
+
 test('the belt is one well of 64 px at a desk, with a day of agents on it', async ({ page }) => {
   await page.setViewportSize({ width: 1800, height: 1200 })
   await serveNow(page, {}, { stations: { building: 10, checking: 19, landing: 12 }, proving: 1, aside: 0 })
@@ -285,8 +315,9 @@ test('the phone reads the sentence, what is his, the belt and then the clock', a
   expect(tops).toEqual(tops.toSorted((a, b) => a - b))
   expect(new Set(tops).size).toBe(4)
   // the clock is whole, axis and all
-  await hour(page).scrollIntoViewIfNeeded()
-  await expect(hour(page)).toBeInViewport({ ratio: 1 })
+  const title = page.getByTestId('overview-clock').getByRole('heading', { name: 'The last 24 hours' })
+  await title.scrollIntoViewIfNeeded()
+  await expect(title).toBeInViewport({ ratio: 1 })
   // a glyph box may end a fraction of a pixel outside the card
   await expect(axisHour(page)).toBeInViewport({ ratio: 0.95 })
   // behind More the load lines come with their key: no column beside a phone's lane names the machines
