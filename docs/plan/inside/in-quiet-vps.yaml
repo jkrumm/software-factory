@@ -9,7 +9,7 @@ facts:
     observability/dashboards/software-factory-capacity.json (delete), observability/services.yaml (the entry software-factory), docs/observability.md (the paragraph that begins "The factory (repo software-factory" and any mention of the dashboard).
   change: |-
     1. Delete the dashboard file and delete the dashboard in HyperDX with make -s hyperdx-delete ENV=prod KIND=dashboard NAME='Software factory capacity' (apply has no delete), so the lint finds no drift.
-    2. services.yaml: the entry keeps signals traces, logs and metrics. Its notes name process.uptime and the event loop's lag as the metrics and drop the sentences on gauges and the dashboard. Set budget.metrics to three times the rows a day after in-quiet-gauges is live, taken as one full hour times 24, not waited a day for; say the measured number in the note.
+    2. services.yaml: the entry keeps signals traces, logs and metrics. Its notes name process.uptime as the metric and drop the sentences on gauges and the dashboard. Set budget.metrics to three times the rows a day after in-quiet-gauges is live, taken as one full hour times 24, not waited a day for; say the measured number in the note.
     3. docs/observability.md: cut the paragraph to what is still sent, and point to factory read capacity-loop for the figures.
   acceptance: |-
     rg -n "software-factory-capacity|factory\.queue\.issues" observability docs scripts finds the dashboard, the registry and the docs today and nothing after (docs/plan left out).
