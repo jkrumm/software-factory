@@ -46,7 +46,7 @@ import {
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { keptByWords } from './command-home.ts'
-import { declaredRemote, ownSlotsCheck, relayStepOf } from './own-slots.ts'
+import { declaredRemote, ownImageCalls, ownSlotsCheck, relayStepOf } from './own-slots.ts'
 import { callerCwd } from './caller-cwd.ts'
 import { remoteLeadIn } from './lead-remote.ts'
 import { type Relayed, remoteStepVerb } from './lead-step.ts'
@@ -1097,7 +1097,7 @@ async function slotRun(
       }
       if (!limited && !stopped && couldNotStart({ ...result, tests })) {
         io.err(
-          `factory: placement fault: "${name}" could not start on ${label} (exit ${result.exitCode}); back in the mini's line\n`,
+          `factory: placement fault: "${name}" could not start on ${label} (exit ${result.exitCode})${offMini ? '' : "; back in the mini's line"}\n`,
         )
         return 'fault'
       }
@@ -1349,11 +1349,12 @@ async function slotRun(
     // oxlint-disable-next-line eslint/no-unmodified-loop-condition -- cwd is a const; the loop tests it only to narrow the type for runAway
     while (outcome === 'granted' && remoteGrant !== null && remoteHost !== null && cwd !== undefined) {
       const host: StepHost = remoteHost
+      const grant: RemoteGrant = remoteGrant
       // from when the caller (re)joined the line: a run lost on an earlier host was no wait
       const firstRed = confirming
       const ran = await runAway({
         host,
-        grant: remoteGrant,
+        grant,
         cwd,
         waitedMs: Date.now() - lineSince,
         confirms: firstRed,
@@ -1364,8 +1365,15 @@ async function slotRun(
       }
       // a host that could not take or start it leaves no proof; a lost host is one another may still make up for
       if (offMini && ran !== 'lost') {
+        // the factory's image has no Docker and no browser
+        const factoryImage = ran === 'fault' && diskFullOn === undefined && grant.dockerfile === null
         await release()
-        return notOffMini(`${hostName(host)} could not run it`)
+        const calls = factoryImage ? ownImageCalls(input.command, cwd) : []
+        const hint =
+          calls.length === 0
+            ? ''
+            : `. It ran in the factory's image, which has no Docker. Call the step that has the repo's own image, as factory slot run --off-mini -- <call>: ${calls.join(' | ')}`
+        return notOffMini(`${hostName(host)} could not run it${hint}`)
       }
       if (ran !== 'home') io.err(`factory: "${name}" left ${hostName(host)}; back in the line\n`)
       // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here. A first red may

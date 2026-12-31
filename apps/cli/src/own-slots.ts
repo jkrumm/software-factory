@@ -122,6 +122,30 @@ export function relayStepOf(
   return { kind: 'yes', step: only, vars, carry, returns }
 }
 
+/**
+ * The `make` calls of the steps that run off the mini in an image of the repo's own (`dockerfile`), for a command that could
+ * not start in the factory's image (no Docker, no browser). Empty where the command's target is one of them, and where
+ * `project.yaml` is absent or cannot be read: it only words a hint.
+ */
+export function ownImageCalls(command: readonly string[], root: string): string[] {
+  let steps: z.output<typeof ProjectSteps>['steps']
+  try {
+    const file = z
+      .object({ steps: ProjectSteps.nullish() })
+      .parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8')))
+    steps = file.steps?.steps ?? {}
+  } catch {
+    return []
+  }
+  const targets = new Set(
+    Object.entries(steps)
+      .filter(([, step]) => step.dockerfile !== undefined && step.remote !== false)
+      .map(([name, step]) => step.make ?? name),
+  )
+  if (command[0] === 'make' && command.some((word) => targets.has(word))) return []
+  return [...targets].map((target) => `make ${target}`)
+}
+
 export type OwnSlots = { kind: 'no' } | { kind: 'yes' } | { kind: 'unread'; why: string }
 
 /**
