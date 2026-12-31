@@ -1,7 +1,9 @@
 title: "Tests and CI by product show which one is slow and at which job"
 name: "CI by product"
 repo: "software-factory"
-after: ["dn-limits"]
+after: [ "dn-limits" ]
+issue: 13527
+outcome: done
 facts:
   why: |-
     The owner on the plan: "it might be interesting to drill down by project to find slow CI runners or so". The figures exist (factory read ci) and no page shows them.
