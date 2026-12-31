@@ -118,10 +118,8 @@ import { fileRoles } from './adapters/leads/roles.ts'
 import { composeIntake } from './compose-intake.ts'
 import { loadUptimeEnv } from './adapters/uptime/settings.ts'
 import { uptimePoller } from './adapters/uptime/poller.ts'
-import { registerCapacityGauges } from './adapters/otel/gauges.ts'
-import { loadOtelEnv, type OtelEnv } from './adapters/otel/settings.ts'
+import { loadOtelEnv } from './adapters/otel/settings.ts'
 import { otelSink } from './adapters/otel/sink.ts'
-import { readCapacityGauges } from './read/capacity-gauges.ts'
 import { selfPaced } from './adapters/intake/schedule.ts'
 import { installStampedConsole } from './adapters/otel/console.ts'
 import { REMOTE_TRANSCRIPTS_DIR } from './kernel/lead-layout.ts'
@@ -224,7 +222,6 @@ const lifecycle = createLifecycle({
 interface Booted {
   env: Environment
   settings: Settings
-  otelEnv: OtelEnv
   sql: ReturnType<typeof connect>
   lock: ProcessLock
   /** true once the database no longer lists this server as the lock's holder: the stop then waits for nothing */
@@ -239,7 +236,7 @@ async function main(env: Environment): Promise<void> {
     installStampedConsole()
     return { settings: loadSettings(env), otelEnv: loadOtelEnv(env) }
   })
-  // Logs, spans and the capacity figures to ClickStack (docs/operations.md "Logs and traces"), started first so a failed
+  // Logs, spans and metrics to ClickStack (docs/operations.md "Logs and traces"), started first so a failed
   // boot is recorded too. Without FACTORY_OTEL_ENDPOINT nothing is built.
   await lifecycle.boot('telemetry', () => {
     const telemetry = startTelemetry({
@@ -288,13 +285,13 @@ async function main(env: Environment): Promise<void> {
   const migratedAtS = process.uptime()
 
   await lifecycle.boot('composition', () =>
-    serve({ env, settings, otelEnv, sql, lock, lockLost: () => lockLost, lockedAtS, migratedAtS }),
+    serve({ env, settings, sql, lock, lockLost: () => lockLost, lockedAtS, migratedAtS }),
   )
 }
 
 /** The composition, the listeners, the loops and the drain's steps. */
 async function serve(booted: Booted): Promise<void> {
-  const { env, settings, otelEnv, sql, lock, lockLost, lockedAtS, migratedAtS } = booted
+  const { env, settings, sql, lock, lockLost, lockedAtS, migratedAtS } = booted
   // The composition: each domain's store on the transaction's connection, the ports the use cases get.
   const uow = composeUow(sql)
   // A test moves this clock to reach a date a real one would take 30 days to (settings refuse it outside test mode).
@@ -758,13 +755,6 @@ async function serve(booted: Booted): Promise<void> {
     fetch: githubSpend.fetchFor('ci'),
   })
   const draining = new AbortController()
-  // The capacity figures beside the host and CI series: a collection that fails is one log line and touches no loop.
-  if (otelEnv.endpoint)
-    registerCapacityGauges({
-      read: () => readCapacityGauges(sql, { now: clock.now(), windowMs: otelEnv.windowMs }),
-      stepHosts: planningEnv.stepHosts.map((host) => host.name),
-      closing: () => draining.signal.aborted,
-    })
   // apart from the blobs, which are backed up
   const pictures = filePictures(join(factoryDataDir(env, { home: leadSettings.home }), 'ships'))
   const shipping = {
