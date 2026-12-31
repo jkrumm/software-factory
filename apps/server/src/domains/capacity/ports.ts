@@ -134,8 +134,8 @@ export interface CapacityStore {
   addCure(cure: { issue: IssueId; kind: string; project: string | null; by: string; at: Date }): Promise<boolean>
   /** ends the Issue's open entry; says which entry it ended, null: none was open */
   endNext(issue: IssueId, how: NextEnd, at: Date): Promise<NextEntry | null>
-  /** opens again, and returns, each entry the start of an attempt ended that has since ended in `moved_up` */
-  reopenMovedUp(): Promise<NextEntry[]>
+  /** opens again, and returns, each entry the start of an attempt ended that has since ended in `moved_up` or `moved_host` */
+  reopenMoved(): Promise<NextEntry[]>
 
   /** the step host the attempt's lead runs on (null: the mini) and its worktree as the mini names it; both null for no such attempt */
   leadPlace(issue: IssueId, attempt: number): Promise<{ host: string | null; worktree: string | null }>

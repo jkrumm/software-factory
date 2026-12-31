@@ -144,6 +144,58 @@ describe('queue next', () => {
     expect(value(await next.list())).toEqual([])
   })
 
+  test.each([
+    ['to_mini', 'lead'],
+    ['account', 'factory'],
+    ['drain', 'factory'],
+    ['host_lost', 'factory'],
+  ] as const)('a lead moved off its machine or account (%s) gives the place back', async (why, actor) => {
+    await sized('small')
+    const issue = (await sized('small')) as IssueId
+    const next = queueNext(world.deps)
+    value(await next.add({ issue, why: 'the owner waits', by: 'owner' }))
+    expect(await admitted()).toEqual([issue])
+    await world.send(issue, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1', seat })
+    const moved = { attempt: 1, why, detail: 'it goes on elsewhere' }
+    expect(await world.send(issue, 'moved_host', 'moved_host', moved, actor)).toBe('queued')
+
+    await finalized()
+    expect((await orderOf())[0]).toBe(issue)
+    expect(value(await next.list())).toEqual([])
+  })
+
+  test('a move does not reopen an entry he undid', async () => {
+    const undone = (await sized('small')) as IssueId
+    const next = queueNext(world.deps)
+    value(await next.add({ issue: undone, why: 'x', by: 'owner' }))
+    value(await next.undo(undone))
+    expect(await admitted()).toEqual([undone])
+    await world.send(undone, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1', seat })
+    await world.send(undone, 'moved_host', 'moved_host', { attempt: 1, why: 'drain', detail: 'x' })
+    value(await setQueueState(world.deps, { project: 'solo', state: 'drain', by: 'owner', paused: false }))
+    await admitted()
+    expect(value(await next.list())).toEqual([])
+  })
+
+  test('a move does not reopen an entry spent on an earlier attempt', async () => {
+    const spent = (await sized('small')) as IssueId
+    const next = queueNext(world.deps)
+    value(await next.add({ issue: spent, why: 'x', by: 'owner' }))
+    expect(await admitted()).toEqual([spent])
+    await world.send(spent, 'lead_started', 'lead_started', { attempt: 1, terminal: 't1', seat })
+    expect(await world.send(spent, 'lead_gone', 'lead_gone', { attempt: 1, detail: 'its terminal ended' })).toBe(
+      'queued',
+    )
+    await finalized()
+    world.clock.set(new Date(world.clock.now().getTime() + HOUR))
+    expect(await admitted()).toEqual([spent])
+    await world.send(spent, 'lead_started_2', 'lead_started', { attempt: 2, terminal: 't2' })
+    await world.send(spent, 'moved_host', 'moved_host', { attempt: 2, why: 'drain', detail: 'x' })
+    value(await setQueueState(world.deps, { project: 'solo', state: 'drain', by: 'owner', paused: false }))
+    await admitted()
+    expect(value(await next.list())).toEqual([])
+  })
+
   test('an Issue a lead has started is refused, waiting or not', async () => {
     const issue = (await sized('small')) as IssueId
     value(await admissionPass(world.deps))
