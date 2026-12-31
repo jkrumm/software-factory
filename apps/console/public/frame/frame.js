@@ -74,8 +74,8 @@ img[data-factory-wide], svg[data-factory-wide], video[data-factory-wide] { heigh
   /** The dark values of src/styles/tokens.css (test/frame.test.ts keeps them equal). */
   const DARK_BASE_CSS = `
 :root {
-  --fd-bg: #0f0f11; --fd-panel: #17171a; --fd-subtle: #232327; --fd-border: color-mix(in srgb, #ededf0 10%, transparent);
-  --fd-ink: #ededf0; --fd-faint: #8f8f96; --fd-accent: #a2c3f0;
+  --fd-bg: #27272a; --fd-panel: #323235; --fd-subtle: #38383b; --fd-border: color-mix(in srgb, #e5e5e9 9%, transparent);
+  --fd-ink: #e5e5e9; --fd-faint: #a1a1a5; --fd-accent: #a2c3f0;
 }
 html, body { background-color: var(--fd-bg) !important; color: var(--fd-ink) !important; }
 a { color: var(--fd-accent); }

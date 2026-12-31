@@ -6,7 +6,7 @@ import type { SeededArtifacts } from './seed-artifacts.ts'
 
 const seeded = (): SeededArtifacts => JSON.parse(process.env.E2E_ARTIFACTS ?? '{}') as SeededArtifacts
 
-const DARK_PAGE = 'rgb(15, 15, 17)'
+const DARK_PAGE = 'rgb(39, 39, 42)'
 
 async function setTheme(page: Page, theme: 'light' | 'dark') {
   await page.keyboard.press('ControlOrMeta+K')
@@ -52,7 +52,7 @@ test.describe('an HTML artifact in a wide frame', () => {
     expect(await theme(frame)).toBe('dark')
     // its own light grey callout is swapped for a dark surface, its dark text lifted
     expect(await css(frame, '#note', 'backgroundColor')).not.toBe('rgb(246, 248, 250)')
-    expect(await css(frame, '#first-p', 'color')).toBe('rgb(237, 237, 240)')
+    expect(await css(frame, '#first-p', 'color')).toBe('rgb(229, 229, 233)')
 
     await setTheme(page, 'light')
     await expect.poll(() => theme(frame)).toBe('light')
