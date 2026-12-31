@@ -52,6 +52,7 @@ import { callerCwd } from './caller-cwd.ts'
 import { remoteLeadIn } from './lead-remote.ts'
 import { type Relayed, remoteStepVerb } from './lead-step.ts'
 import { answeredByRun, commandKeyOf } from './green.ts'
+import { HOLDER_ENV, type Holder, holderAbove, noteWait, queuedMs } from './slot-holder.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
 
@@ -655,6 +656,8 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * count; `FACTORY_SLOT_MEMORY_MIB`, 16 GiB) is stopped the same way and exits 137.
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
+ * **A slot call under another one's command** (`slot-holder.ts`): an Apple step under an Apple holder runs in its
+ * class, and a nested call's wait in the line is not counted against the run limit above it.
  * **A lead's check that takes its own slots** (`checks.ownSlots`, `own-slots.ts`) runs as it is, so each of its steps queues and is
  * placed on its own.
  * **A step already run on the same tree answers at once:** the same step, command, environment and directory on the
@@ -730,9 +733,19 @@ async function slotRun(
     }
   }
 
+  const name = (input.name ?? unnamedStep(program, args)).slice(0, MAX_SLOT_NAME)
+  const seen = await holderAbove({ env: io.env })
+  if (seen.kind === 'unread')
+    io.err(`factory: the slot run above this call cannot be read (${seen.why}); this call queues as its own\n`)
+  const above = seen.kind === 'held' ? seen.holder : null
+  // the Apple class is one at a time: a step under its own holder would wait for it until the holder is killed
+  if (above?.apple && !offMini && APPLE_STEP.test(name)) {
+    io.err(`factory: "${name}" runs in the Apple slot its caller already holds\n`)
+    return runHeld(program, args, { ...io, env: { ...io.env, FACTORY_SLOT_ACTIVE: '1' } })
+  }
+
   const endpoint = endpointOf(io.env)
   const { token, failure } = await credentialOf(io.env)
-  const name = (input.name ?? unnamedStep(program, args)).slice(0, MAX_SLOT_NAME)
   // an Apple step is one at a time on the host (its simulators and signing keychain): the quick lane does not hold that
   const quick = input.quick && !APPLE_STEP.test(name)
   if (input.quick && !quick)
@@ -1288,8 +1301,10 @@ async function slotRun(
   }
   // Where the command leaves its JUnit files (the repos' check targets write them there: docs/project.md "Check tiers").
   let junitDir: string | undefined
+  // Where the slot calls under this run's command note their waits; the outermost holder's folder, when there is one above.
+  let ownWaits: string | undefined
   try {
-    const take = async () => {
+    const line = async () => {
       if (quick) {
         const got = await acquireQuick({
           take: lane.take,
@@ -1316,6 +1331,15 @@ async function slotRun(
         },
         stopped: () => stopped !== undefined,
       })
+    }
+    // a wait in the line under another slot run's command does not count against that run's limit
+    const take = async (): Promise<Awaited<ReturnType<typeof line>>> => {
+      const waited = above === null ? undefined : noteWait({ dir: above.waits, warn: (line) => io.err(line) })
+      try {
+        return await line()
+      } finally {
+        waited?.()
+      }
     }
     let outcome = await take()
     if (outcome === 'relay' && relayable && away) {
@@ -1470,6 +1494,19 @@ async function slotRun(
     }
     // a signal (the caller's, or another part's red) during the reads above found no command to reach: none is started
     if (stopped) return 128 + (constants.signals[stopped] ?? 1)
+    let holder: Holder | undefined
+    if (holding || localHeld) {
+      let waits = above?.waits
+      if (waits === undefined) {
+        try {
+          waits = ownWaits = await mkdtemp(join(tmpdir(), 'factory-waits-'))
+        } catch (error) {
+          io.err(`factory: no folder for nested waits (${String(error)}); the command runs without them\n`)
+        }
+      }
+      if (waits !== undefined)
+        holder = { pid: process.pid, apple: APPLE_STEP.test(name) || above?.apple === true, waits }
+    }
     io.err(`factory: "${name}" runs on ${ranOn}\n`)
     try {
       child = Bun.spawn([program, ...args], {
@@ -1484,6 +1521,7 @@ async function slotRun(
                 FACTORY_SLOT_ACTIVE: '1',
                 ...wrappedMake(program, args, io.env),
                 ...(junitDir === undefined ? {} : { FACTORY_JUNIT_DIR: junitDir }),
+                ...(holder === undefined ? {} : { [HOLDER_ENV]: JSON.stringify(holder) }),
               }
             : io.env,
         ),
@@ -1561,8 +1599,18 @@ async function slotRun(
         )
       : undefined
     const limitMs = quickHeld ? quickLimitMs(envLimit) : (grantedRunMs ?? envLimit ?? DEFAULT_SLOT_RUN_MS)
-    const limitTimer = setTimeout(() => {
+    // the run limit leaves out the time a nested slot call stood in the line: it is re-armed by what it waited
+    let limitTimer: ReturnType<typeof setTimeout>
+    const expire = (): void => {
       if (overMib !== undefined) return
+      const now = Date.now()
+      const nested = holder === undefined ? { ms: 0 } : queuedMs({ dir: holder.waits, since: startedAt, now })
+      if ('unread' in nested) io.err(`factory: the nested waits cannot be read (${nested.unread}); none is left out\n`)
+      const left = startedAt + limitMs + ('ms' in nested ? nested.ms : 0) - now
+      if (left > 0) {
+        limitTimer = setTimeout(expire, left)
+        return
+      }
       limited = true
       io.err(
         quickHeld
@@ -1570,7 +1618,8 @@ async function slotRun(
           : `factory: the command ran past the test-slot run limit of ${describeLimit(limitMs)} (FACTORY_SLOT_RUN_MS, or slots.run in project.yaml); killed its process tree\n`,
       )
       kill()
-    }, limitMs)
+    }
+    limitTimer = setTimeout(expire, limitMs)
     try {
       await child.exited
       commandOver = true
@@ -1654,6 +1703,7 @@ async function slotRun(
   } finally {
     for (const signal of signals) process.off(signal, onSignal)
     if (junitDir !== undefined) await rm(junitDir, { recursive: true, force: true }).catch(() => undefined)
+    if (ownWaits !== undefined) await rm(ownWaits, { recursive: true, force: true }).catch(() => undefined)
     local.release()
     lane.release()
     await release()
