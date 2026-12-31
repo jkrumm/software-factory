@@ -94,12 +94,12 @@ const htmlText = (html: string): string =>
 
 const PREVIEW_CHARS = 400
 
-/** Cut to about 400 characters at a word, with an ellipsis. */
-function cutAtWord(text: string): string {
-  if (text.length <= PREVIEW_CHARS) return text
-  const head = text.slice(0, PREVIEW_CHARS)
+/** Cut to `most` characters (a preview's about 400) at a word, with an ellipsis. */
+export function cutAtWord(text: string, most: number = PREVIEW_CHARS): string {
+  if (text.length <= most) return text
+  const head = text.slice(0, most)
   const space = head.lastIndexOf(' ')
-  return `${(space > PREVIEW_CHARS / 2 ? head.slice(0, space) : head).replace(/[\s,;:.-]+$/, '')}…`
+  return `${(space > most / 2 ? head.slice(0, space) : head).replace(/[\s,;:.-]+$/, '')}…`
 }
 
 /** The inner HTML of the element opened by `open`, which ends at `from` in `html`; nested elements of the same tag are counted. */

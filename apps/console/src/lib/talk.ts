@@ -436,18 +436,33 @@ export const plainLine = (text: string): string =>
     .replaceAll(/\s+/g, ' ')
     .trim()
 
-/** The one sentence a question's card asks: its last line when that is a question, else all of it, plain. */
-export const questionLine = (text: string): string => {
-  const last = text.trim().split('\n').at(-1) ?? ''
-  return plainLine(last.trim().endsWith('?') ? last : text)
-}
+const ASKS = /\?["'”’)\]]*$/
+const sentencesOf = new Intl.Segmenter('en', { granularity: 'sentence' })
 
-/** The one line of why a question card shows: what the text says before its closing question; none without one. */
-export const questionReason = (text: string): string | undefined => {
-  const lines = text.trim().split('\n')
-  if (lines.length < 2 || !lines.at(-1)?.trim().endsWith('?')) return undefined
-  const reason = plainLine(lines.slice(0, -1).join(' '))
-  return reason === '' ? undefined : reason.length > 160 ? `${reason.slice(0, 159).trimEnd()}…` : reason
+/** Every sentence of the agent's Markdown, plain; a line or a list item ends one, with or without a mark. */
+const sentences = (lines: readonly string[]): string[] =>
+  lines.flatMap((line) =>
+    [...sentencesOf.segment(plainLine(line.replace(/^\s*\d+[.)]\s+/, '')))]
+      .map(({ segment }) => segment.trim())
+      .filter((sentence) => sentence !== ''),
+  )
+
+/**
+ * What a question's card says: the sentence it asks, and all the rest as why. A text that ends asking asks its closing
+ * questions; else the first sentence that asks, else the first sentence.
+ */
+export function questionParts(text: string): { question: string; why: string | undefined } {
+  const all = sentences(text.trim().split('\n'))
+  const closes = ASKS.test(all.at(-1) ?? '')
+  const from = closes
+    ? all.findLastIndex((sentence) => !ASKS.test(sentence)) + 1
+    : Math.max(
+        0,
+        all.findIndex((sentence) => ASKS.test(sentence)),
+      )
+  const to = closes ? all.length : from + 1
+  const why = all.toSpliced(from, to - from).join(' ')
+  return { question: all.slice(from, to).join(' '), why: why === '' ? undefined : why }
 }
 
 /** Where a result of an ending opens. */

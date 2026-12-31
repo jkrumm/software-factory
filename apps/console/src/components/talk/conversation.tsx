@@ -38,8 +38,7 @@ import {
   type LookFor,
   type TalkItem,
   type Under,
-  questionLine,
-  plainLine,
+  questionParts,
   type Asked,
 } from '@/lib/talk'
 import type { TurnWork } from '@/lib/work-lines'
@@ -220,7 +219,7 @@ function OwnChatMenu({ thread, n }: { thread: number; n: number }) {
 function AskedHere({ message, asked }: { message: ChatMessage; asked: Asked | undefined }) {
   const open = asked?.open === true
   // the card over the box says a question of one sentence: here stays one quiet line
-  if (open && questionLine(message.text) === plainLine(message.text))
+  if (open && questionParts(message.text).why === undefined)
     return <p className="text-sm text-muted-foreground">Asked you</p>
   const picked = asked?.picked ?? null
   return (
