@@ -474,7 +474,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   with `PATH` alone, so the step may also use a `TemporaryDirectory.XXXXXX` in the user's own temp dir, which it cannot list.
   The command line tools go before `/usr/bin` on `PATH` (Apple's shims keep the shut temp dir; a `mktemp` shim answers from
   `TMPDIR`) and `TOOLCHAIN_DIR` points SwiftLint's SourceKit at them. The repo's own part: `swift … --disable-sandbox`
-  (a sandbox cannot nest), and socket paths under `FACTORY_SOCKET_DIR`. An `xcrun: error: couldn't create cache file`
+  (a sandbox cannot nest), and socket paths under `FACTORY_SOCKET_DIR`. `CFFIXED_USER_HOME` gives Foundation the step's
+  home. LaunchServices ignores it and keeps its quarantine database in the user's home, which holds the user's downloads and
+  stays shut: a file still gets its quarantine attribute, but its type and agent name do not read back, so a test of those
+  skips in a step. An `xcrun: error: couldn't create cache file`
   line is noise.
 - **Docker's disk** is what counts on a host with volumes: the probe reads `df /var/lib/docker` inside the steps VM, never
   the Mac's volume (the VPS: the home's, the same disk). Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS

@@ -190,6 +190,8 @@ export function nativeScript(input: {
   const clean = [
     'env -i',
     'HOME="$R/home"',
+    // Foundation asks the user database for the home, not HOME: this names the step's own to it
+    'CFFIXED_USER_HOME="$R/home"',
     'TMPDIR="$R/tmp"',
     // Foundation and clang ignore TMPDIR; this moves what they use instead
     `DIRHELPER_USER_DIR_SUFFIX=${suffix}`,
