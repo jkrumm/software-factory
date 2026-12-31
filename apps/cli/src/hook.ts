@@ -18,7 +18,10 @@ import {
   tryLock,
 } from '@software-factory/contract/spool'
 
-/** How long a hook waits for another hook of its session before it writes a key that cannot collide. */
+/**
+ * How long a hook waits for another hook of its session before it writes a key that cannot collide.
+ * `FACTORY_HOOK_LOCK_MS` sets another wait: on a loaded host a test of overlapping hooks needs one they never outwait.
+ */
 const LOCK_BUDGET_MS = 200
 
 /** The post to the server may take this long and no longer. */
@@ -304,8 +307,9 @@ async function spool(input: {
   session: string
   mapped: { kind: SpoolLine['kind']; payload?: Record<string, unknown> }
   now: number
+  lockBudgetMs: number
 }): Promise<SpoolLine | undefined> {
-  const { dir, file, session, mapped } = input
+  const { dir, file, session, mapped, lockBudgetMs } = input
   let line: SpoolLine | undefined
   try {
     // Counting the spool and appending are one step: two overlapping hooks of a session must not write the same key.
@@ -313,7 +317,7 @@ async function spool(input: {
     let release: Awaited<ReturnType<typeof tryLock>>
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      release = await tryLock(file, LOCK_BUDGET_MS)
+      release = await tryLock(file, lockBudgetMs)
     } catch {
       // handled by the append
     }
@@ -385,7 +389,8 @@ export async function runHook(event: string, io: HookIo): Promise<string | undef
   // No place to spool is no place to lose an event to a stray relative path.
   if (!dir) return undefined
   const file = `${dir.replace(/\/+$/, '')}/${spoolFileName(session)}`
-  const line = await spool({ dir, file, session, mapped, now: io.now() })
+  const lockBudgetMs = Number(io.env.FACTORY_HOOK_LOCK_MS) || LOCK_BUDGET_MS
+  const line = await spool({ dir, file, session, mapped, now: io.now(), lockBudgetMs })
 
   const reread = compactedLead(event, input, session)
   if (reread) io.out?.(`${reread}\n`)
