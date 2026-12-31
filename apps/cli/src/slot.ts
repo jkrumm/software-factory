@@ -47,7 +47,7 @@ import {
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { keptByWords } from './command-home.ts'
-import { declaredRemote, ownImageCalls, ownSlotsCheck, relayStepOf } from './own-slots.ts'
+import { declaredRemote, declaresNative, ownImageCalls, ownSlotsCheck, relayStepOf } from './own-slots.ts'
 import { callerCwd } from './caller-cwd.ts'
 import { remoteLeadIn } from './lead-remote.ts'
 import { type Relayed, remoteStepVerb } from './lead-step.ts'
@@ -793,6 +793,8 @@ async function slotRun(
     io.err(`factory: the command reads a secret, and none leaves the mini; it runs on the mini\n`)
   // the server cannot see package.json: the bun a step that names none runs with off the mini; no worktree names none
   const repoBun = repoBunOf(repoRoot)
+  // the tree travels, so its own word says whether it runs under the native sandbox
+  const native = repoRoot !== null && declaresNative(repoRoot)
   // a hold for one branch's red is judged by the branch the step runs on
   const branch = cwd === undefined ? null : await git(cwd, ['symbolic-ref', '--short', '-q', 'HEAD'])
   const keptHome = (): string | null => {
@@ -860,7 +862,7 @@ async function slotRun(
     // Set once the command runs: a lease that lapsed meanwhile is taken back, not queued for.
     holding: meter || runningRemote ? true : undefined,
     // `FACTORY_SLOT_REMOTE=0` keeps every step of this call on the mini; the server records why a run never left
-    ...(keptHome() === null ? { remote: true, native: true } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
+    ...(keptHome() === null ? { remote: true, native } : { stays: keptHome()?.slice(0, MAX_STAYS) }),
     // an install leaves the mini only for a warm box, where its node_modules stay
     installs: installs ? true : undefined,
     // `stays` then says why, should the mini be the one that confirms

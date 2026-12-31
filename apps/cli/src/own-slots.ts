@@ -59,6 +59,19 @@ function projectSteps(root: string): z.output<typeof ProjectSteps>['steps'] {
   return file.steps?.steps ?? {}
 }
 
+/**
+ * Whether the tree at `root` says it can run a step natively (`native: true`). The server reads the rule from the main
+ * checkout, so a branch cut before the repo declared it would run a Makefile without the sandbox's flags on the MacBook.
+ * False where `project.yaml` is absent or cannot be read.
+ */
+export function declaresNative(root: string): boolean {
+  try {
+    return Object.values(projectSteps(root)).some((step) => step.native === true)
+  } catch {
+    return false
+  }
+}
+
 export type MiniStep =
   | { kind: 'no' }
   | { kind: 'yes'; step: string; vars: string[]; carry: string[]; returns: string[] }

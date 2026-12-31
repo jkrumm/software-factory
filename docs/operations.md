@@ -478,7 +478,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `secrets-run run --env-file=.env.server.tpl -- bun scripts/instabox-setup.ts`: the `agent-browser` template, `rsync`, docker's and containerd's data
   under `/data`, and a timer that restarts a docker which booted with fewer CPUs than the machine has. It creates nothing
   while the account holds another machine.
-- **Native steps** (`steps.<name>.native: true` with `needs: [mac]`, `apps/cli/src/native-step.ts`): the step runs on the
+- **Native steps** (`steps.<name>.native: true` with `needs: [mac]`, `apps/cli/src/native-step.ts`; the server reads the
+  rule from the main checkout, but grants it only to a tree whose own `project.yaml` declares a native step, so a branch
+  older than that declaration stays on the mini until it is rebased): the step runs on the
   MacBook's macOS itself, in no container, and on no other host. Nothing goes there until a step says so. The tree travels
   as for a container step into `~/.factory-steps/native`, and every run gets a fresh copy, its own `HOME`, `TMPDIR` and
   JUnit directory, and a cache per project (emptied over 5 GiB). `sandbox-exec` lets the step write those (and the folders of "Swift in a native step" below) alone, read

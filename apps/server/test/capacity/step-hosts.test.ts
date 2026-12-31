@@ -506,6 +506,14 @@ describe('a list of step hosts', () => {
       expect(value(await step({ id: 'd' })).granted).toBe(false)
     })
 
+    test('a tree that declares no native step gets no native grant, and the wait line says why', async () => {
+      probed = { laptop: laptop(true) }
+      await fillMini()
+      const refused = value(await step({ native: false }))
+      expect(refused.granted).toBe(false)
+      expect(JSON.stringify(refused)).toContain('declares no native step')
+    })
+
     test('an away MacBook gives it back to the mini', async () => {
       probed = { laptop: laptop(false) }
       expect(value(await step({ native: true }))).toMatchObject({ granted: true, host: 'mini' })
