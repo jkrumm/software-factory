@@ -7,6 +7,8 @@ import {
   CHATS_SHOWN_MAX,
   CHAT_HEAD_MAX,
   CHAT_SENTENCE_MAX,
+  ENDED_CHAT_DAYS,
+  isTalk,
   NOTHING_NEW,
   RHYTHM_IDS,
   type ChatState,
@@ -359,7 +361,7 @@ export function chatsOf(input: {
   ended?: number | undefined
   /** the zone the times in a line are written in; the host's */
   zone?: string | undefined
-}): Pick<ThreadsView, 'rest'> & { threads: Omit<ThreadListItemView, 'seat'>[] } {
+}): Pick<ThreadsView, 'rest' | 'talks'> & { threads: Omit<ThreadListItemView, 'seat'>[] } {
   const { now, ended, zone } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats
@@ -403,7 +405,13 @@ export function chatsOf(input: {
   const rest = new Map<string | null, number>()
   for (const item of threads)
     if (!item.shown && item.state !== 'ended') rest.set(item.product, (rest.get(item.product) ?? 0) + 1)
-  return { threads, rest: [...rest].map(([product, chats]) => ({ product, chats })) }
+  // the page of "Just talk" reads with `ENDED_CHAT_DAYS`, the rail without: it counts from here what it has no row for
+  const talks = input.chats.filter(
+    ({ chat, new: unseen }) =>
+      isTalk(chat) &&
+      (chat.endedAt === null || unseen || now.getTime() - chat.endedAt.getTime() <= ENDED_CHAT_DAYS * DAY_MS),
+  ).length
+  return { threads, talks, rest: [...rest].map(([product, chats]) => ({ product, chats })) }
 }
 
 const At = z.date().nullable()

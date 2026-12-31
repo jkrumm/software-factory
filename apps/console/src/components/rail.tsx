@@ -14,7 +14,7 @@ import { useKept } from '@/lib/held'
 import { chatOfPath } from '@/lib/iris'
 import { ALL_PRODUCTS } from '@/lib/path'
 import { planCount } from '@/lib/plan-roadmap'
-import { type RailList, type RailListed, railList } from '@/lib/rail-list'
+import { type RailList, type RailListed, railList, SEVERAL } from '@/lib/rail-list'
 import { useEnded } from '@/queries/ended'
 import { atWorkQuery, useDownProducts } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
@@ -115,6 +115,7 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
       work?.agents.filter((agent) => agent.product === name || agent.product === key).length ?? null
     return railList({
       threads: threads?.threads ?? [],
+      talks: threads?.talks ?? 0,
       on: threads?.on ?? [],
       products:
         products?.map(({ key, name, pinned, broken, lastAgentEndedAt }) => ({
@@ -195,9 +196,7 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
         },
         rows: [
           ...held.talk.map(row),
-          ...(held.earlier > 0
-            ? [{ id: 'earlier', title: `${held.earlier} earlier`, href: navTarget(linkOptions({ to: '/chats' })) }]
-            : []),
+          ...(held.earlier > 0 ? [{ id: 'earlier', title: `${held.earlier} earlier`, href: chatHref('talk') }] : []),
         ],
       },
     ],
@@ -226,10 +225,15 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
                 : navTarget(linkOptions({ to: '/products/$name', params: { name: key } })),
             current: key !== null && here === `/products/${key}`,
             ...(head.sign ? { sign: head.sign } : {}),
-            add: {
-              label: `New chat for ${head.name}`,
-              onPress: newChat(key === null ? { new: true } : { for: key }),
-            },
+            // several products is no one thing a new chat could be for
+            ...(id === SEVERAL
+              ? {}
+              : {
+                  add: {
+                    label: `New chat for ${head.name}`,
+                    onPress: newChat(key === null ? { new: true } : { for: key }),
+                  },
+                }),
             ...(key === null
               ? {}
               : {

@@ -738,3 +738,39 @@ describe('what he keeps', () => {
     expect((await one(thread)).pinned).toBe(false)
   })
 })
+
+test('talks counts what the page of Just talk lists: open, unseen and ended within its days, no other chat', async () => {
+  const days = (n: number) => ago(n * 24 * 60)
+  const talk = (endedAt: Date | null, unread = false, products: string[] = []) =>
+    ({
+      chat: { thread: 1, product: null, products, newProduct: null, endedAt, madeAt: days(500), standing: false },
+      new: unread,
+    }) as unknown as ChatFacts
+  const facts = await readChatFacts(db.sql, [], async () => new Map())
+  const count = (chats: ChatFacts[]) =>
+    chatsOf({
+      now: NOW,
+      chats: chats.map((one) => ({
+        ...one,
+        plans: [],
+        workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
+        endWhy: null,
+        endWords: null,
+        question: null,
+        workAsk: null,
+        workWait: null,
+        held: null,
+        openSince: null,
+        session: null,
+        unread: null,
+        pinned: false,
+        lastAt: null,
+        hisAt: null,
+        openedAt: null,
+      })),
+      ended: 365,
+    }).talks
+  expect(facts).toEqual([])
+  expect(count([talk(null), talk(days(300)), talk(days(400), true)])).toBe(3)
+  expect(count([talk(days(400)), talk(null, false, ['iris', 'mixed'])])).toBe(0)
+})

@@ -35,7 +35,10 @@ export function TalkPage() {
   return (
     <Page>
       <PageHead title={JUST_TALK}>
-        <Answer sentence={JUST_TALK} />
+        {/* over the column below, as drawn */}
+        <div className="mx-auto w-full max-w-180">
+          <Answer sentence={JUST_TALK} />
+        </div>
       </PageHead>
       <div className="mx-auto flex w-full max-w-180 min-w-0 flex-col gap-4">
         <NewChat open placeholder="Ask, think, look something up" />
