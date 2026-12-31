@@ -15,6 +15,7 @@ import { queueQuery } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
 import { useProjectIndex } from '@/queries/projects'
 import { agentOver } from '@/lib/agent'
+import { productOfDocument } from '@/lib/artifacts'
 import { useEndedThreads, useThreads } from '@/queries/threads'
 
 /** An installed app has no tabs to open one in. */
@@ -61,6 +62,7 @@ function useChangeActs(number: number | null): ThingActs {
       issue: issue.ref,
       number: issue.id,
       title: issue.title,
+      repo: issue.repoName,
       state: issue.state,
       waitReason: issue.reason,
       outcome: issue.outcome,
@@ -144,6 +146,7 @@ function useDocumentActs(id: string | null): ThingActs {
       id,
       title: artifact.title,
       revision,
+      product: productOfDocument(artifact),
       installed: installed(),
     }),
   }
@@ -171,6 +174,7 @@ function usePlanActs(ref: string | null): ThingActs {
     acts: planActs({
       plan: id,
       name: found?.name ?? folder,
+      product: product?.key ?? name,
       path: to.replace('$name', params.name).replace('$plan', params.plan),
       // a plan with every step shipped has nothing to stop
       hold: entry === undefined ? null : entry.paused ? 'go-on' : entry.built < entry.buildTotal ? 'stop' : null,
@@ -195,6 +199,7 @@ function useMatterActs(id: string | null): ThingActs {
     acts: matterActs({
       id: matter.id,
       title: matter.act,
+      product: matter.product,
       later: laterAble
         ? [
             { id: 'later-tomorrow', label: 'Not now: tomorrow', body: until('Tomorrow') },

@@ -71,8 +71,15 @@ export const messageBody = ({ id, text, plan, answers, files, about, points }: P
   ...(points === undefined ? {} : { points }),
 })
 
-/** A chat's number, or `new` for the box that begins one. */
-export type Box = number | 'new'
+/** A chat's number, `new` for the box that begins one, or `new:<slug>` for what an act put for one product. */
+export type Box = number | 'new' | `new:${string}`
+
+/** The box an act writes a new chat into: its product's own, so no other product's page box shows it. */
+export const newBoxOf = (product: string | null | undefined): Box => (product ? `new:${product}` : 'new')
+
+/** The product a new chat's box belongs to; null for the shared one and for a chat. */
+export const productOfBox = (box: Box): string | null =>
+  typeof box === 'string' && box.startsWith('new:') ? box.slice('new:'.length) : null
 
 /** What this device still has to send from a box, what is typed in it and not sent, and where he stands in the chat. */
 export const outboxStore = (box: Box) =>

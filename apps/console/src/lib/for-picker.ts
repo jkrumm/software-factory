@@ -110,3 +110,10 @@ export function forWords(chosen: readonly string[], on: readonly ForProduct[]): 
 /** The product a page he came from shows, by the repo it is about. */
 export const productOfRepo = (repo: string | null | undefined, on: readonly ForProduct[]): string | null =>
   on.find((one) => repo !== null && repo !== undefined && one.repos.includes(repo))?.product ?? null
+
+/** The product with chats a page or a thing names by its key, a repo of it or its name; null: none has chats. */
+export const productNamed = (named: string | null | undefined, on: readonly ForProduct[]): string | null =>
+  on.find((one) => one.product === named)?.product ??
+  productOfRepo(named, on) ??
+  on.find((one) => one.name === named)?.product ??
+  null

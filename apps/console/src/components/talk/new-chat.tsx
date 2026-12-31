@@ -1,8 +1,8 @@
 import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { notify, persisted } from 'basalt-ui'
+import { notify, persisted, useControl } from 'basalt-ui'
 import { Button } from 'basalt-ui/ui/button'
-import { useState, type Ref } from 'react'
+import { useState, type ComponentProps, type Ref } from 'react'
 import * as z from 'zod'
 import type { ThreadAbout } from '@software-factory/contract'
 import { WritingBox } from '@/components/talk/box'
@@ -10,41 +10,72 @@ import { ForPicker } from '@/components/talk/for-picker'
 import { useModelPicker } from '@/components/talk/model-picker'
 import { useOutbox } from '@/components/talk/outbox'
 import { startThread } from '@/lib/api'
-import { chipLine, withChip } from '@/lib/about'
+import { aboutStore, chipLine, withChip } from '@/lib/about'
 import { ModelChoice, modelNote } from '@/lib/chat-model'
 import { forBody } from '@/lib/for-choice'
-import { newNameOf, productOfRepo, usedLast } from '@/lib/for-picker'
-import { draftStore, useDraftAdded } from '@/lib/talk'
+import { newNameOf, productNamed, usedLast } from '@/lib/for-picker'
+import { type Box, draftStore, newBoxOf, outboxStore, pictureStore, useDraftAdded } from '@/lib/talk'
 import { nowQuery } from '@/queries/now'
 import { threadKey, useThreads } from '@/queries/threads'
 
+/** The shared box keeps its keys; a product's own box has its own. */
+const keptAs = (name: string, box: Box) => (box === 'new' ? `talk:${name}:draft` : `talk:${name}:draft:${box}`)
+
 /** What he chose for the chat he is writing: it stays with its draft. */
-const chosenFor = persisted('talk:for:draft', {
-  version: 1,
-  initial: null as string[] | null,
-  schema: z.array(z.string()).nullable(),
-})
+const chosenStore = (box: Box) =>
+  persisted(keptAs('for', box), {
+    version: 1,
+    initial: null as string[] | null,
+    schema: z.array(z.string()).nullable(),
+  })
 
 /** What he chose to answer it, kept with its draft as the choice of "For" is. */
-const modelFor = persisted('talk:model:draft', {
-  version: 1,
-  initial: null as ModelChoice | null,
-  schema: ModelChoice.nullable(),
-})
+const modelStore = (box: Box) =>
+  persisted(keptAs('model', box), {
+    version: 1,
+    initial: null as ModelChoice | null,
+    schema: ModelChoice.nullable(),
+  })
 
 /**
- * The box that begins a chat, with what it is for: one draft, wherever it stands. Sending opens the chat.
+ * The product's own box while it holds something, else the shared one. Once on the product's own it stays there, so
+ * words he deletes do not swap the draft under him.
+ */
+function useNewBox(product: string | null): Box {
+  const own = newBoxOf(product)
+  const [draft] = useControl(draftStore(own))
+  const [about] = useControl(aboutStore(own))
+  const [pictures] = useControl(pictureStore(own))
+  const [pending] = useControl(outboxStore(own))
+  const holds = draft !== '' || about.length > 0 || pictures.length > 0 || pending.length > 0
+  const [stayed, setStayed] = useState<Box | null>(null)
+  if (holds && stayed !== own) setStayed(own)
+  return holds || stayed === own ? own : 'new'
+}
+
+/**
+ * The box that begins a chat, with what it is for. What he writes is one draft wherever the box stands; what an act put
+ * for a product stands only in that product's boxes. Sending opens the chat.
  * `of`: the product he came from or looks at, by its slug, name or repo. `about`: the thing on the page, which goes
  * with the message. `open`: the page that is for writing shows it tall; elsewhere it rests on one line.
  */
-export function NewChat({
-  of,
+export function NewChat({ of, ...props }: Omit<ComponentProps<typeof NewChatBox>, 'box'>) {
+  const on = useThreads().data?.on ?? []
+  const guess = productNamed(of, on)
+  const box = useNewBox(guess)
+  return <NewChatBox key={box} {...props} box={box} of={guess} />
+}
+
+function NewChatBox({
+  box,
+  of: guess,
   about: thing,
   open = false,
   fold = !open,
   placeholder = 'One sentence is enough',
   ref,
 }: {
+  box: Box
   of?: string | null | undefined
   about?: string | undefined
   open?: boolean
@@ -59,9 +90,11 @@ export function NewChat({
   const threads = useThreads()
   const on = threads.data?.on ?? []
   const fresh = threads.data?.newProducts ?? []
-  const draft = draftStore('new')
+  const draft = draftStore(box)
+  const chosenFor = chosenStore(box)
+  const modelFor = modelStore(box)
   const [kept] = useState(() => draft.get())
-  const added = useDraftAdded('new')
+  const added = useDraftAdded(box)
   // a choice with nothing written is not kept: the page he comes from next says it better
   const [picked, setPicked] = useState(() => (draft.get() === '' ? null : chosenFor.get()))
   // a new product stands while he writes about it, and as a guess only while a chat still has it open
@@ -69,9 +102,6 @@ export function NewChat({
     const name = newNameOf(slug)
     return name === null ? on.some((one) => one.product === slug) : picked !== null || fresh.includes(name)
   }
-  // the page names its product by slug, by a repo of it or by its name
-  const guess =
-    on.find((one) => one.product === of)?.product ?? productOfRepo(of, on) ?? on.find((one) => one.name === of)?.product
   const chosen = (picked ?? (guess ? [guess] : [])).filter(stands)
   const now = useQuery(nowQuery('24h'))
   const [answers, setAnswers] = useState(() => (draft.get() === '' ? null : modelFor.get()))
@@ -90,7 +120,7 @@ export function NewChat({
   }
   /** What is shown stays with the draft, a guess too; with nothing written there is nothing to stay with. */
   const keepFor = (text: string, slugs: string[]) => chosenFor.set(text === '' || on.length === 0 ? null : slugs)
-  const { pending, refused, unreachable, put, drop } = useOutbox('new', async (one) => {
+  const { pending, refused, unreachable, put, drop } = useOutbox(box, async (one) => {
     const chat = await startThread({
       id: one.id,
       text: one.text,
@@ -110,7 +140,7 @@ export function NewChat({
     <div ref={ref} className="flex min-w-0 flex-col gap-2" data-testid="new-chat">
       <WritingBox
         key={added}
-        box="new"
+        box={box}
         aria-label="New chat"
         placeholder={placeholder}
         defaultValue={added === 0 ? kept : draft.get()}

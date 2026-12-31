@@ -29,6 +29,7 @@ const change: ChangeFacts = {
   look: 'https://example.com',
   beside: 4,
   installed: false,
+  repo: 'argo',
 }
 const chat: ChatFacts = {
   thread: 3,
@@ -189,7 +190,8 @@ test('a link to a change, a chat or a product has a menu; a part of its page or 
 })
 
 test('a plan stops and goes on by a write the Console listener takes, each with its way back', () => {
-  const facts = { plan: 'argo/sites', name: 'Sites', path: '/products/argo/plans/sites', installed: false }
+  const path = '/products/argo/plans/sites'
+  const facts = { plan: 'argo/sites', name: 'Sites', path, product: 'argo', installed: false }
   for (const hold of ['stop', 'go-on'] as const) {
     const [first] = planActs({ ...facts, hold })
     if (first?.does.kind !== 'write') throw new Error('not a write')
@@ -200,4 +202,11 @@ test('a plan stops and goes on by a write the Console listener takes, each with 
     }
   }
   expect(planActs({ ...facts, hold: null }).map((act) => act.id)).not.toContain('stop-work')
+})
+
+test('"Ask about it" says whose thing it asks about, so what it puts stays with that product', () => {
+  for (const list of [changeActs(change), chatActs(chat), productActs(product)]) {
+    const ask = list.find((act) => act.id === 'ask')
+    expect(ask?.does).toMatchObject({ way: { go: 'ask', product: 'argo' } })
+  }
 })

@@ -19,6 +19,7 @@ import { asActions } from '@/components/acts/as-actions'
 import { useActs } from '@/components/acts/context'
 import { AboutDocument } from '@/components/library/live-line'
 import { documentActs } from '@/lib/acts'
+import { productOfDocument } from '@/lib/artifacts'
 import type { TocItem } from '@/lib/artifact'
 import { issueNumber } from '@/lib/policy'
 import { planPage } from '@/lib/plan-page'
@@ -68,6 +69,7 @@ export function DocumentMenu({
     id: artifact.id,
     title: artifact.title,
     revision,
+    product: productOfDocument(artifact),
     installed: window.matchMedia('(display-mode: standalone)').matches,
   }).filter((act) => act.id !== 'open' && act.id !== 'mark-read')
   const thing = { kind: 'document', id: artifact.id } as const

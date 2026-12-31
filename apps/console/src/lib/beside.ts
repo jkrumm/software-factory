@@ -8,6 +8,7 @@ import {
   talkControls,
 } from './filters.ts'
 import { chatOfPath } from './iris.ts'
+import type { Box } from './talk.ts'
 import { workListControls } from './work-list-table.ts'
 import { type Room, ROOMS } from './rooms.ts'
 
@@ -79,6 +80,6 @@ export const chatSearch = (search: Search): Search =>
 /**
  * The page a chip leads back to instead of the address it was made at: the room alone, when it was made beside a chat
  * and goes into another box. Null: the address is kept. */
-export function chipPage(pathname: string, box: number | 'new'): RoomPage | null {
+export function chipPage(pathname: string, box: Box): RoomPage | null {
   return besideRoom(pathname) && chatOfPath(pathname) !== box ? pageAt(pathname) : null
 }
