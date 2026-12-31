@@ -502,8 +502,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   stays shut: a file still gets its quarantine attribute, but its type and agent name do not read back, so a test of those
   skips in a step. An `xcrun: error: couldn't create cache file`
   line is noise.
-- **Docker's disk** is what counts on a host with volumes: the probe reads `df /var/lib/docker` inside the steps VM, never
-  the Mac's volume (the VPS: the home's, the same disk). Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS
+- **Docker's disk** is read on a host with volumes by `df /var/lib/docker` inside the steps VM (the VPS: the home's, the
+  same disk). The MacBook has a second line on the Mac's own data volume, where the VM's disk file and `~/.factory-steps`
+  lie: under 50 GB free (`MAC_DISK_MIN_FREE_BYTES`) it takes no step and `step-host:<name>` stands at once; an unread figure
+  holds nothing and `read machines` says it was not read. Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS
   already stops at 85 %), `factory read machines` says why and the health line `step-host:<name>` stands at once. A red off
   the mini whose output says `ENOSPC`, `no space left on device` or `EDQUOT` (a runner's test result line aside: a test
   may be named so) is a placement fault: it runs on the mini,
@@ -516,7 +518,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   goes with it, neither size rule takes a project's last copy, and over 75 % of docker's disk copies go least recently used first
   whatever their age, after the images and the build cache, until the disk is under the line. Over that line it is also trimmed
   while steps run: a copy whose volume a container holds or whose `.run` is 15 minutes old or younger stays, and the bun cache
-  and the bare repositories are left until no step runs. The bun
+  and the bare repositories are left until no step runs. A trim that ran beside no step leaves `~/.factory-steps/.trimmed`;
+  once that stamp is 22 h old the MacBook takes no new step, its running ones end and the trim runs (at most 30 minutes of
+  that, then again after 3 h: `trim-due.ts`). Every MacBook trim ends with `fstrim` in the steps VM, which gives the freed
+  blocks back to the disk file (95 GiB to 54 GiB on 31 Dec 2026; the VM's own timer runs weekly). The bun
   cache is kept under 12 GiB, and what an install left in its `.tmp` goes after an hour. It walks the step directory once. At the
   end it runs `git gc` (prune age a day, low priority) on one bare repository over 20 packs or 500 MiB, each at most once a day. It is the only packing there: every
   step's prepare turns git's own maintenance off in the bare repository, which would replace packs under a running step. Of

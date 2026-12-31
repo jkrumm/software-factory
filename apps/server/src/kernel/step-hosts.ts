@@ -104,6 +104,17 @@ export function admits(
 /** Over this share of its docker disk a step host takes no step, and it is a health line. */
 export const DISK_FULL_PCT = 92
 
+/** Under this much free space on its own data volume a MacBook takes no step: its owner works on that disk too. */
+export const MAC_DISK_MIN_FREE_BYTES = 50 * 1000 ** 3
+
+/** Why a MacBook's own disk keeps every step away; null: it has room, is no MacBook, or the figure was not read. */
+export const macDiskWhy = (reading: { macDiskFreeBytes?: number | null }): string | null => {
+  const free = reading.macDiskFreeBytes
+  return free == null || free >= MAC_DISK_MIN_FREE_BYTES
+    ? null
+    : `its own disk has ${Math.floor(free / 1000 ** 3)} GB free, under ${MAC_DISK_MIN_FREE_BYTES / 1000 ** 3} GB: it takes no step`
+}
+
 /**
  * A step host's load ceiling, per core: over it threads wait for real whatever the busy mean says, so placement sends no
  * step beside a running one (`decideRemote`), and the machine reads call the host constrained.
@@ -173,11 +184,15 @@ export const diskPctOf = (reading: { diskUsedBytes: number; diskSizeBytes: numbe
   (reading.diskUsedBytes / reading.diskSizeBytes) * 100
 
 /** Why a host's disk keeps every step away, as `read machines` says it; null: it has room. */
-export const diskFullWhy = (reading: { diskUsedBytes: number; diskSizeBytes: number }): string | null => {
+export const diskFullWhy = (reading: {
+  diskUsedBytes: number
+  diskSizeBytes: number
+  macDiskFreeBytes?: number | null
+}): string | null => {
   const pct = diskPctOf(reading)
   return pct > DISK_FULL_PCT
     ? `its docker disk is ${Math.round(pct)} % full, over ${DISK_FULL_PCT} %: it takes no step`
-    : null
+    : macDiskWhy(reading)
 }
 
 /** A waiter for a test slot that has not asked again within this long has given up and no longer holds up the ones behind it. */

@@ -84,6 +84,16 @@ import { NATIVE_DIR } from '../../kernel/step-hosts.ts'
 
 const KIB_PER_GIB = 1024 * 1024
 
+/** Under a MacBook's step directory: written by each trim that ran beside no step, so it left nothing out. */
+export const TRIM_STAMP = '.trimmed'
+
+/**
+ * A MacBook's trim ends by handing the blocks its steps VM freed back to the Mac: the disk file grows with every write and
+ * shrinks only on a discard, which the VM's own timer runs weekly and only if it is up then (95 GiB on the Mac for 52 GB
+ * held, 31 Dec 2026). On exit, so a trim that left early for a running step gives back too; fstrim is safe beside steps.
+ */
+const GIVE_BACK_ON_EXIT = `trap 'sync; colima ssh -p steps -- sudo -n fstrim /var/lib/docker </dev/null || echo "trim: the steps VM did not give its freed blocks back"' EXIT`
+
 /** The longest one `git gc` runs (where the host has `timeout`), inside the trim's own process timeout. */
 const GC_SECONDS = 900
 
@@ -577,7 +587,7 @@ export function trimScript(input: {
   const summary = `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB${volumes ? ', $shared' : ''}"`
   return [
     'cd "$HOME" || exit 0',
-    FLUSH_ON_EXIT,
+    volumes ? GIVE_BACK_ON_EXIT : FLUSH_ON_EXIT,
     ...scratch,
     `[ -d ${root} ] || exit 0`,
     // before anything is removed: whether the disk is over its line decides what a running step stops
@@ -668,6 +678,7 @@ export function trimScript(input: {
     // last: the longest part, and nothing above depends on it. A running step reads the packs
     'if [ "$beside" = 0 ]; then',
     ...gcLines(root, native),
+    ...(volumes ? [`touch ${root}/${TRIM_STAMP}`] : []),
     'fi',
   ].join('\n')
 }

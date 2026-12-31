@@ -14,6 +14,7 @@ import {
   idleCores,
   LEGACY_HOST,
   type MacReading,
+  macDiskWhy,
   macIdleCores,
   REMOTE_READING_MAX_AGE_MS,
   type RemoteOffer,
@@ -49,6 +50,8 @@ export interface RemoteReading {
   cpuBusyMeanPct?: number
   /** a MacBook alone: the Mac's own figures; null: they could not be read; absent: any other host */
   mac?: MacReading | null
+  /** a MacBook alone: the free bytes of the Mac's own data volume; null: not read; absent: any other host */
+  macDiskFreeBytes?: number | null
   /** swap in use, MiB; absent: not read */
   swapUsedMib?: number
   /** the host's swap, MiB; absent: not read, counted as none */
@@ -392,6 +395,8 @@ export function decideRemote(input: {
       kind: 'disk',
       why: `${label} disk would be ${Math.round(usedPct)} % full, over its ceiling of ${ceiling} %`,
     }
+  const macDisk = macDiskWhy(reading)
+  if (macDisk !== null) return { grant: false, kind: 'disk', why: `${label}: ${macDisk}` }
   const held = input.holders.reduce((sum, h) => sum + Math.max(0, h.peakMib - (h.heldMib ?? 0)), 0)
   const room = reading.availableMib - headroomMib(reading.ramMib)
   if (step.peakMib + held > room)
