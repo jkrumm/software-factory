@@ -466,6 +466,19 @@ describe('the probe of the MacBook', () => {
     expect((await h.ask())?.offer?.offered).toBe(4)
   })
 
+  test('a trim beside steps during the drain does not stand for the whole one', async () => {
+    const full = VM_OUT.replace('994662584320 583527256064', '100000000000 80000000000')
+    const h = harness(JSON.stringify(status()), `${full}\ntrimmed never`)
+    const trims = () => h.calls.filter((c) => c.includes('unregister()')).length
+    await h.ask()
+    await Bun.sleep(20)
+    expect(trims()).toBe(1)
+    h.setVm(`${full.replace('step 11-abc 1764590000', '')}\ntrimmed never`)
+    await h.ask()
+    await Bun.sleep(20)
+    expect(trims()).toBe(2)
+  })
+
   test('its retention leaves the home alone, works on the step root, and uses the VM socket', async () => {
     const h = harness(JSON.stringify(status()), VM_OUT.replace('step 11-abc 1764590000', ''))
     await h.ask()

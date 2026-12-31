@@ -278,6 +278,8 @@ export function sshProbe(input: {
   const busy = busyWindow()
   const macBusy = busyWindow()
   let trimmedAt = 0
+  // when the last trim began that saw no step running
+  let idleTrimAt = 0
   let trimming = false
   // the trims a MacBook's lost connection cut in a row
   let trimsCut = 0
@@ -526,14 +528,18 @@ export function sshProbe(input: {
     if (!over) trimmedOver = false
     const since = now().getTime() - trimmedAt
     const soon = (wanted || (over && !trimmedOver)) && since >= TRIM_SOON_MS
-    // a host emptied for its trim is trimmed as soon as its last step ended, however lately one was put off
-    const drained = drainFrom !== null && trimmedAt < drainFrom
+    // a host emptied for its trim is trimmed as soon as its last step ended. A trim beside steps leaves no stamp, so it
+    // does not count; one the script itself put off (a step began under it) is asked again after `TRIM_SOON_MS`
+    const idle = parsed.steps.length === 0
+    const drained =
+      drainFrom !== null && idle && (idleTrimAt < drainFrom || now().getTime() - idleTrimAt >= TRIM_SOON_MS)
     // a server is trimmed beside its steps (the script leaves what they read), a host with volumes only over its line: a
     // busy day has no quiet moment, and the VPS's warm boxes never end all at once (`trim.ts`)
     const clear = kind === 'server' || parsed.steps.length === 0 || (kind === 'runner-mode' && over)
-    if (!trimming && clear && (soon || since >= TRIM_EVERY_MS || (drained && parsed.steps.length === 0))) {
+    if (!trimming && clear && (soon || since >= TRIM_EVERY_MS || drained)) {
       trimming = true
       trimmedAt = now().getTime()
+      if (idle) idleTrimAt = trimmedAt
       trimmedOver = over
       wanted = false
       void trim(docker).finally(() => {
