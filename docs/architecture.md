@@ -416,7 +416,7 @@ docs-check` fails when it is stale):
 | `ci-ledger` | 15 min | none |
 | `host` | 1 min | none |
 | `reaper` | 5 min | none |
-| `errands` | 1 h | `factory-errand`, `factory-errand-needed` |
+| `errands` | 1 h | `factory-errand` |
 | `reviews` | 15 min | none |
 | `desk` | 15 min | `factory-errand` |
 | `throughput` | 24 h | `factory-throughput` |
