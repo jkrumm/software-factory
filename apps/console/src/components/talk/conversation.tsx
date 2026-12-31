@@ -31,6 +31,7 @@ import {
   commentsWords,
   heldWords,
   isStuck,
+  messageAnchor,
   orderWords,
   planStand,
   stateWords,
@@ -312,7 +313,12 @@ function Turn({
   const { told } = message
   if (message.kind === 'note')
     return (
-      <div data-testid="talk-message" data-n={message.n} data-shot="talk-message-note">
+      <div
+        data-testid="talk-message"
+        data-n={message.n}
+        data-anchor={messageAnchor(message.n)}
+        data-shot="talk-message-note"
+      >
         <TraceLine message={message} />
       </div>
     )
@@ -343,6 +349,7 @@ function Turn({
       className="flex min-w-0 flex-col gap-2"
       data-testid="talk-message"
       data-n={message.n}
+      data-anchor={messageAnchor(message.n)}
       data-shot={`talk-message-${message.state}`}
     >
       {told !== undefined ? (
@@ -499,7 +506,7 @@ function Comments({
   return (
     <div className="flex min-w-0 flex-col gap-2">
       {[...item.messages, ...item.notes].map((message) => (
-        <span key={message.id} data-testid="talk-message" data-n={message.n} />
+        <span key={message.id} data-testid="talk-message" data-n={message.n} data-anchor={messageAnchor(message.n)} />
       ))}
       <Message from="user">
         <Link
@@ -649,7 +656,12 @@ export function Talk({
   talk,
   documents,
   figure,
+  newFrom,
+  newLabel,
 }: {
+  /** the message the line of what is new stands over, and its words */
+  newFrom?: string | undefined
+  newLabel?: string | undefined
   /** what the chat measures, drawn after the newest of the talk */
   figure?: ReactNode
   /** the chat's documents, for the revision a comment's answer stands in */
@@ -700,6 +712,7 @@ export function Talk({
         items={items}
         defaultPlace={place}
         {...(linked === undefined ? {} : { linkedId: linked })}
+        {...(newFrom === undefined || newLabel === undefined ? {} : { newFrom, newLabel })}
         onPlaceChange={onPlace}
         className="min-h-0 flex-1"
       >

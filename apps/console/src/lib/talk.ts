@@ -137,6 +137,31 @@ export const placeStore = (thread: number) =>
     schema: z.object({ id: z.string(), offset: z.number(), n: z.number().optional() }).nullable(),
   })
 
+/**
+ * What this visit of a chat found new: the last message he had read and the newest there was, taken from the visit's
+ * first fetched answer. `stood`: the line was drawn once. Kept until he leaves; a reload keeps it, a closed tab does not.
+ */
+export const visitStore = (thread: number) =>
+  persisted(`talk-visit:${thread}`, {
+    version: 1,
+    initial: null as Visit | null,
+    schema: z.object({ readN: z.number(), upto: z.number(), stood: z.boolean() }).nullable(),
+    storage: sessionStorage,
+  })
+export type Visit = { readN: number; upto: number; stood: boolean }
+
+/**
+ * Run once per page load. A full load that is no reload left the chat without an unmount, so its mark would stand on
+ * the next visit: all marks of the tab go.
+ */
+export function endLeftVisits(): void {
+  const [load] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
+  if (load?.type === 'reload') return
+  // clearOwner reaches the storage of the stores defined so far, so one is defined first
+  visitStore(0)
+  persisted.clearOwner('talk-visit')
+}
+
 /** Where he reads a chat, and the number of the message there or before it: what a read has to reach back to. */
 export type KeptPlace = { id: string; offset: number; n?: number | undefined }
 
@@ -160,6 +185,28 @@ export function placeIn(items: readonly TalkItem[], place: { id: string; offset:
     .find((one) => one !== undefined)
   return after === undefined ? place : { ...place, n: after - 1 }
 }
+
+/**
+ * The first message of the talk, as it is drawn, that the agent said since he last read it: an answer, a question or
+ * news. None in a chat he never read, nor for what arrived during the visit.
+ */
+export function firstNew(items: readonly TalkItem[], { readN, upto }: Visit): Message | null {
+  if (readN === 0) return null
+  const drawn = items.flatMap((item) =>
+    item.kind === 'message'
+      ? [item.message, ...item.replies]
+      : item.kind === 'comments'
+        ? [...item.messages, ...item.notes]
+        : [],
+  )
+  const fresh = drawn.find(
+    (m) => m.n > readN && m.n <= upto && m.author !== 'owner' && ['answer', 'question', 'news'].includes(m.kind),
+  )
+  return fresh ?? null
+}
+
+/** A message's mark in the talk, for the line of what is new. */
+export const messageAnchor = (n: number): string => `message:${n}`
 
 /** A refusal of a send that the same send again would get too; null for a failure that passes. */
 export function refusalOf(error: unknown): string | null {
@@ -1037,6 +1084,9 @@ const builtAt = (at: string, now: number): string => {
   const then = new Date(at)
   return format.date(then) === format.date(new Date(now)) ? clock(at) : dayWords(then.getTime())
 }
+
+/** What the line over the new messages says: since the time today, else the day, of the first one. */
+export const newSinceWords = (at: string, now: number): string => `New since ${builtAt(at, now)}`
 
 /** The titles of the steps a step still waits for, the one the narrow list nests it under first. */
 function blockers(graph: PlanGraphModel, id: string): string[] {

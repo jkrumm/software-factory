@@ -370,6 +370,8 @@ export interface ThreadPage {
   agent: (AgentNow & { session: string }) | null
   /** his choice of tier and effort, and what the live session holds of it */
   seat: { chosen: ChatSeat | null; session: SeatedSession | null }
+  /** the last message he has read, 0 for none */
+  readN: number
 }
 
 /** A chat's rhythm as a read gives it. */
@@ -539,6 +541,7 @@ async function pageOf(
     own: acts.filter((act) => act.message === null),
     renewals: (await store.renewals(thread.thread)).filter(inPage),
     more,
+    readN: await store.readUpTo(thread.thread),
     plans: await plansHeld(stores, thread.thread),
     rhythm: await rhythmRead(store, thread.thread, now),
   }

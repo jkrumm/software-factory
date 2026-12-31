@@ -90,6 +90,11 @@ are stepped through, "1 of 2"; 1 to 4 pick, Enter sends. The chat's own question
 the same card. The talk keeps what was asked where it says more than the card. Once it is answered, or he wrote instead, the talk keeps the question with its answers as a read-only list, the tapped one marked.
 The same card stands in the matter of Yours and under the head of the change.
 
+**Coming back.** Question: where was I, and what came since? A chat left at its end opens at the first new answer, 16 px
+under the top, below a line "New since 09:05" (the time is that message's, a day's name once it is not today's). A chat
+left further up opens at his line, and the button says "3 new" and leads to the first. A link to a message wins. The line
+stays until he leaves the chat, over a reload too; a chat never read draws none.
+
 **The Results tab.** Question: what did this chat ship that I can look at? Answer at rest: the newest picture as wide
 as the side, with its title, "Open the real page" (a new tab; the page is never framed) and since when it is live; two
 smaller pictures; the ships without a picture as rows; then the documents. A press opens one result in place, with "All

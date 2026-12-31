@@ -106,6 +106,9 @@ test('a chat he left opens where he read it, and one left at its end opens at it
   // left at its end, it opens at its end, with what arrived
   await scroller.getByText(`Question 20`, { exact: true }).hover()
   const latest = page.locator('[data-slot="ai-conversation-latest"] button')
+  // what arrived is new to him: the button leads to the first of it, then to the end
+  await latest.click()
+  await expect(scroller.getByText('Answer 61, part 0: a slot was free.')).toBeInViewport()
   await latest.click()
   await expect(latest).toBeHidden()
   await go(other, 12)

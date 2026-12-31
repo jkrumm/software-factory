@@ -9,6 +9,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { fetchMachine } from '@/lib/api'
 import { isDetail } from '@/lib/details'
+import { endLeftVisits } from '@/lib/talk'
 import { createLive } from '@/lib/live'
 import { startMarksSwitch } from '@/lib/marks-switch'
 import { markRecovered } from '@/lib/restart'
@@ -27,6 +28,7 @@ import { router } from './router'
 import './styles/index.css'
 
 initTheme()
+endLeftVisits()
 restoreKeptScroll()
 startUpdates()
 startMarksSwitch()

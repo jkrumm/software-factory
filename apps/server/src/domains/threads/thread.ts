@@ -727,6 +727,8 @@ export interface ThreadStore {
   read(thread: number, n: number, at: Date): Promise<ThreadMarks>
   /** moves the read mark back to before the newest message of the agent's side, so the chat is new again */
   unread(thread: number): Promise<ThreadMarks>
+  /** the last message he has read, 0 for none */
+  readUpTo(thread: number): Promise<number>
   /** pins at `at` or unpins (null); a pinned chat keeps the time it was first pinned */
   pin(thread: number, at: Date | null): Promise<ThreadMarks>
   /** marks every unanswered message as stopped by him; answers their numbers */

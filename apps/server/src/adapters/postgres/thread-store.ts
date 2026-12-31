@@ -51,6 +51,8 @@ const ThreadRow = z.object({
   standing: z.boolean(),
 })
 
+const ReadUpToRow = z.object({ read_n: z.coerce.number().int() })
+
 const FoundRow = z.object({
   found_in: z.enum(FOUND_IN),
   n: z.coerce.number().int().nullable(),
@@ -1182,6 +1184,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
           WHERE t.thread = ${thread}
           RETURNING t.thread, t.read_n, t.pinned_at IS NOT NULL AS pinned`,
       )
+    },
+
+    async readUpTo(thread) {
+      const rows: unknown[] = await tx`SELECT read_n FROM factory.threads WHERE thread = ${thread}`
+      return ReadUpToRow.parse(rows[0]).read_n
     },
 
     async unread(thread) {

@@ -893,6 +893,8 @@ export const ThreadView = z
     more: z.boolean(),
     /** kept in the list; read here since the list drops an ended chat once read */
     pinned: z.boolean(),
+    /** the last message he had read when this was read, 0 for none: the page takes what is new since from it */
+    readN: z.number().int().optional(),
   })
   .meta({ id: 'ThreadView' })
 export type ThreadView = z.infer<typeof ThreadView>
