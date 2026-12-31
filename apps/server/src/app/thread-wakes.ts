@@ -155,7 +155,14 @@ export function threadWakes(deps: ThreadWakesDeps) {
       const { reopenedAt } = await threads.ending(chat.thread)
       const since = reopenedAt && reopenedAt > ORDERS_SINCE ? reopenedAt : ORDERS_SINCE
       let stored = false
-      for (const news of orderNews(order, since)) {
+      for (const first of orderNews(order, since)) {
+        // a set that is over is stored once, with what its ships say at that pass; a stored one reads no ship again
+        const ships =
+          first.id.includes(':over:') && (await threads.byId(first.id)) === null
+            ? await threads.shipsOfIssues(order.issues.map((one) => one.issue))
+            : null
+        const news =
+          ships === null ? first : (orderNews(order, since, ships).find((one) => one.id === first.id) ?? first)
         const added = await say(threads, {
           ...news,
           thread: chat.thread,

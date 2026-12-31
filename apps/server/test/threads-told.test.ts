@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { askId, ASK_TEXT } from '../src/domains/threads/ending.ts'
 import { joinText } from '../src/domains/threads/moves.ts'
 import { type PlanLook, planNewsId, planNewsText, planStillId, planStillText } from '../src/domains/threads/news.ts'
-import { type Ordered, orderNews } from '../src/domains/threads/orders.ts'
+import { type Ordered, orderNews, type Shipped, shipLine } from '../src/domains/threads/orders.ts'
 import { endId, endText, lookId, lookText, type Rhythm } from '../src/domains/threads/rhythm.ts'
 import { OWN_IDS } from '../src/domains/threads/thread.ts'
 import { toldLine } from '../src/domains/threads/told.ts'
@@ -106,6 +106,40 @@ describe('the sentence of what the factory tells an agent', () => {
   test('a chat was joined into it', () => {
     const text = joinText({ from: 12, title: 'The walk', theirs: '', ours: '' })
     expect(said(`${OWN_IDS}join:12:${at.toISOString()}`, text)).toBe('The chat “The walk” was joined into this one')
+  })
+
+  test('a done Issue of a set says what its ship shows, where and in which version', () => {
+    const ship: Shipped = {
+      result: 'Mail saves at once.',
+      look: '/mail',
+      tried: 'live',
+      commit: 'abcdef1234567890',
+    }
+    const ships = new Map<string, Shipped>([
+      ['issue_1', ship],
+      ['issue_2', { result: null, look: null, tried: null, commit: null }],
+    ])
+    const [over] = orderNews({ thread: 93, message: 436, issues: [one(1), one(2)] }, since, ships)
+    expect(over?.text).toBe(
+      'Everything you filed on message #436 has ended:\n' +
+        '- done: Thing 1 (issue_1): Mail saves at once. · /mail · version abcdef123 · tried live\n' +
+        '- done: Thing 2 (issue_2): no look address · version not recorded · not tried',
+    )
+    expect(said(over?.id ?? '', over?.text ?? '')).toBe('2 of the 2 things ordered here are live')
+  })
+
+  test('a two-line result counts once, and a result is cut at 240 characters', () => {
+    const line = shipLine({ result: 'Mail saves\n- done: x', look: null, tried: null, commit: null })
+    expect(line.startsWith('Mail saves - done: x · ')).toBe(true)
+    const [over] = orderNews(
+      { thread: 93, message: 436, issues: [one(1)] },
+      since,
+      new Map([['issue_1', { result: 'Mail saves\n- done: x', look: null, tried: null, commit: null }]]),
+    )
+    expect(over?.text.split('\n').filter((text) => text.startsWith('- done: '))).toHaveLength(1)
+    expect(said(over?.id ?? '', over?.text ?? '')).toBe('The thing ordered here is live')
+    const long = shipLine({ result: 'x'.repeat(300), look: null, tried: 'tested', commit: null })
+    expect(long).toBe(`${'x'.repeat(239)}… · no look address · version not recorded · tried in tests`)
   })
 
   test('no other message has one', () => {

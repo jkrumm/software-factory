@@ -3,6 +3,7 @@ import { CHAT_MODEL } from './support/chat-model.ts'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
+import type { ThreadUow } from '../src/app/thread-hooks.ts'
 import { threadWakes } from '../src/app/thread-wakes.ts'
 import { threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
@@ -457,6 +458,60 @@ describe('what a chat ordered', () => {
     expect(await told(thread)).toEqual([
       `Everything you filed on message #${n} has ended:\n- done: issue_1 (issue_1)\n- done: issue_2 (issue_2)\n- done: issue_3 (issue_3)`,
     ])
+  })
+
+  test('a set over tells what its ship shows, once: a later ship changes nothing it said', async () => {
+    const { thread, n } = await ordered('issue_1')
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES ('ship_ev_1', 'issue_1', 'ship_key_1', 'shipped',
+        ${{ result: 'Mail saves at once.', look: '/mail', tried: 'live' }}, 'lead', ${END}, 'applied', 1, 'closed')`
+    await db.sql`INSERT INTO factory.quality_ships (id, issue_id, attempt, event_key, at, result, reported, live_seen_at, live_seen_by, live_commit)
+      VALUES ('quality_ship_1', 'issue_1', 1, 'ship_key_1', ${END}, 'accepted', ${['abcdef1234567890']}, ${END}, 'watch', 'abcdef1234567890')`
+    await close('issue_1')
+    expect(await woken()).toEqual([thread])
+    const said = `Everything you filed on message #${n} has ended:\n- done: issue_1 (issue_1): Mail saves at once. · /mail · version abcdef123 · tried live`
+    expect(await told(thread)).toEqual([said])
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES ('ship_ev_2', 'issue_1', 'ship_key_2', 'shipped',
+        ${{ result: 'Changed it.', look: null, tried: 'tested' }}, 'lead', ${END}, 'applied', 2, 'closed')`
+    await woken()
+    expect(await told(thread)).toEqual([said])
+  })
+
+  test('a second pass over a set that is over reads no ship', async () => {
+    const { thread } = await ordered('issue_1')
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES ('ship_ev_1', 'issue_1', 'ship_key_1', 'shipped',
+        ${{ result: 'Mail saves at once.', look: '/mail', tried: 'live' }}, 'lead', ${END}, 'applied', 1, 'closed')`
+    await close('issue_1')
+    const uow = composeUow(db.sql)
+    let shipReads = 0
+    const counted: ThreadUow = {
+      ...uow,
+      run: (fn) =>
+        uow.run((ctx) =>
+          fn({
+            ...ctx,
+            threads: {
+              ...ctx.threads,
+              shipsOfIssues: (issues) => {
+                shipReads++
+                return ctx.threads.shipsOfIssues(issues)
+              },
+            },
+          }),
+        ),
+    }
+    const wakeNow = () =>
+      threadWakes({ clock, uow: counted, chats: chats().every, news: async () => [], questions: async () => [] })
+    pass(61_000)
+    value(await wakeNow().tick())
+    expect(shipReads).toBe(1)
+    expect(await told(thread)).toHaveLength(1)
+    pass(61_000)
+    value(await wakeNow().tick())
+    expect(shipReads).toBe(1)
+    expect(await told(thread)).toHaveLength(1)
   })
 
   test('one closed without its result, or waiting for him, is told at once and once', async () => {

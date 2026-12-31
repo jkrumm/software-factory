@@ -40,8 +40,39 @@ const how = (one: Ordered): string =>
   hasResult(one) ? 'done' : one.outcome === 'cancelled' ? 'taken back' : 'not done'
 const named = (one: Ordered): string => `${one.title} (${one.issue})`
 
-/** What is to say about one set now; `since`: an end before it is no news. */
-export function orderNews({ message, issues }: Order, since: Date): { id: Key; text: string }[] {
+/** What a ship of an Issue says: its words, its look address, how it was tried, and the commit its newest live proof saw. */
+export interface Shipped {
+  result: string | null
+  look: string | null
+  tried: 'live' | 'tested' | null
+  commit: string | null
+}
+
+const RESULT_CUT = 240
+
+/** One ship as the words of a news line, joined with ` · `. Every run of white space is one space, so no line of it starts another line. Pure. */
+export function shipLine(ship: Shipped): string {
+  const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
+  const result = ship.result === null ? '' : flat(ship.result)
+  const look = ship.look === null ? '' : flat(ship.look)
+  const words = [
+    result === '' ? null : result.length > RESULT_CUT ? `${result.slice(0, RESULT_CUT - 1)}…` : result,
+    look === '' ? 'no look address' : look,
+    ship.commit ? `version ${ship.commit.slice(0, 9)}` : 'version not recorded',
+    ship.tried === 'live' ? 'tried live' : ship.tried === 'tested' ? 'tried in tests' : 'not tried',
+  ]
+  return words.filter((word): word is string => word !== null).join(' · ')
+}
+
+/**
+ * What is to say about one set now; `since`: an end before it is no news. `ships`: by Issue, what each shipped says; a done
+ * line stands behind its ship's words when there is one.
+ */
+export function orderNews(
+  { message, issues }: Order,
+  since: Date,
+  ships: ReadonlyMap<string, Shipped> = new Map(),
+): { id: Key; text: string }[] {
   const fresh = (one: Ordered): boolean => one.closedAt !== null && one.closedAt > since
   const id = (...parts: string[]): Key => `${ORDER_IDS}${message}:${parts.join(':')}` as Key
   if (issues.every((one) => one.closedAt !== null)) {
@@ -54,7 +85,10 @@ export function orderNews({ message, issues }: Order, since: Date): { id: Key; t
           .join(),
       )
       .digest('hex')
-    const lines = issues.map((one) => `- ${how(one)}: ${named(one)}`)
+    const lines = issues.map((one) => {
+      const ship = hasResult(one) ? ships.get(one.issue) : undefined
+      return `- ${how(one)}: ${named(one)}${ship ? `: ${shipLine(ship)}` : ''}`
+    })
     return [
       { id: id('over', set), text: [`Everything you filed on message #${message} has ended:`, ...lines].join('\n') },
     ]

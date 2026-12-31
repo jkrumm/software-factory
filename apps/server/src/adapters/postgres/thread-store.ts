@@ -1,7 +1,7 @@
 import { chatIssues } from './chat-issues.ts'
 import { chainOf, joinedChats, standing } from './joined-chats.ts'
 import { PLAN_IDS } from '../../domains/threads/news.ts'
-import type { Order } from '../../domains/threads/orders.ts'
+import type { Order, Shipped } from '../../domains/threads/orders.ts'
 import { questionsOfIssues } from '../../read/questions.ts'
 import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
 import {
@@ -326,6 +326,13 @@ const HoldingRow = z.object({
 })
 
 const IssueIdRow = z.object({ id: z.string() })
+const ShipWordsRow = z.object({
+  id: z.string(),
+  result: z.string().nullable(),
+  look: z.string().nullable(),
+  tried: z.string().nullable(),
+})
+const ShipCommitRow = z.object({ id: z.string(), commit: z.string().nullable() })
 
 const RhythmRow = z.object({
   thread: z.number().int(),
@@ -1102,6 +1109,41 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         SELECT 1 FROM factory.issue_events
         WHERE issue_id = ${issue} AND kind = 'shipped' AND result = 'applied' LIMIT 1`
       return rows.length > 0
+    },
+
+    async shipsOfIssues(issues) {
+      if (issues.length === 0) return new Map<string, Shipped>()
+      const words: unknown[] = await tx`
+        SELECT DISTINCT ON (e.issue_id) e.issue_id AS id, e.payload->>'result' AS result,
+          e.payload->>'look' AS look, e.payload->>'tried' AS tried
+        FROM factory.issue_events e
+        WHERE e.issue_id IN ${tx([...issues])} AND e.kind = 'shipped' AND e.result = 'applied'
+        ORDER BY e.issue_id, e.at DESC`
+      const seen: unknown[] = await tx`
+        SELECT DISTINCT ON (q.issue_id) q.issue_id AS id, q.live_commit AS commit
+        FROM factory.quality_ships q
+        WHERE q.issue_id IN ${tx([...issues])} AND q.live_seen_at IS NOT NULL
+        ORDER BY q.issue_id, q.at DESC`
+      const commits = new Map(
+        seen.map((raw) => {
+          const row = ShipCommitRow.parse(raw)
+          return [row.id, row.commit] as const
+        }),
+      )
+      return new Map(
+        words.map((raw): [string, Shipped] => {
+          const row = ShipWordsRow.parse(raw)
+          return [
+            row.id,
+            {
+              result: row.result,
+              look: row.look,
+              tried: row.tried === 'live' || row.tried === 'tested' ? row.tried : null,
+              commit: commits.get(row.id) ?? null,
+            },
+          ]
+        }),
+      )
     },
 
     async shippedWithPicture(plan, since) {
