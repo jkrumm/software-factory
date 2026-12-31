@@ -58,7 +58,10 @@ export async function holderAbove({
 /** The turn lock a holder of the Apple class makes for the steps under it. */
 export const turnOf = (waits: string): string => join(waits, `apple-${process.pid}.lock`)
 
-/** Waits for the turn and takes it; the holder's run limit ends a wait that never does. */
+/**
+ * Waits for the turn and takes it. This wait is no line wait and counts against the holder's run limit: it is the holder's
+ * own step running, and leaving it out would let a hung one with another behind it run for ever.
+ */
 export async function takeTurn({
   lock,
   pollMs,

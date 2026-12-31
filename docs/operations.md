@@ -288,7 +288,7 @@ steps run one at a time there too.
 
 **A slot call under another one's command** (`apps/cli/src/slot-holder.ts`, told in `FACTORY_SLOT_HOLDER`). A lead's hook
 wraps `make check-apple` in a step whose name ends in `-apple`, and `basalt-apple-slot` inside asks for the class again:
-such a call, a descendant of the holder, runs in the holder's class, one at a time (a turn lock per holder). A nested call that does stand in the line (an Apple
+such a call, a descendant of the holder, runs in the holder's class, one at a time (a turn lock per holder; the wait for that turn counts against the limit, or a hung step with another behind it would never be stopped). A nested call that does stand in the line (an Apple
 step inside an ordinary slot, as under `make check`) is not counted against the run limit above it: the limit leaves out
 the time waited, at most the wait itself (45 min, then exit 75).
 
