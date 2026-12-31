@@ -8,13 +8,9 @@ const Env = z.object({
   FACTORY_OTEL_EVERY_MS: z.coerce.number().int().min(5_000).default(60_000),
 })
 
-/** The trailing window the counted figures (slot waits, placements) cover: the host's swapout window, five minutes. */
-const WINDOW_MS = 300_000
-
 export interface OtelEnv {
   endpoint: string | null
   everyMs: number
-  windowMs: number
 }
 
 /** The metrics export's settings from the environment; throws one message naming every bad key. */
@@ -26,6 +22,5 @@ export function loadOtelEnv(env: Environment): OtelEnv {
   return {
     endpoint: e.FACTORY_OTEL_ENDPOINT?.replace(/\/+$/, '') ?? null,
     everyMs: e.FACTORY_OTEL_EVERY_MS,
-    windowMs: WINDOW_MS,
   }
 }

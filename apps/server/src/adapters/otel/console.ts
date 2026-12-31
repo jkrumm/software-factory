@@ -1,8 +1,6 @@
 import { format } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { isQuiet, logEvent, quietly, telemetryOn } from '../../kernel/telemetry.ts'
-
-export { quietly }
+import { isQuiet, logEvent, telemetryOn } from '../../kernel/telemetry.ts'
 
 /**
  * Puts an ISO time in front of every line of what the process writes. A chunk need not end in a newline, so the stamper

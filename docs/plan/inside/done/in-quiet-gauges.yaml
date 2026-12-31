@@ -1,5 +1,7 @@
 title: "The server stops sending eight capacity figures nobody reads"
 kind: chore
+issue: 13061
+outcome: done
 facts:
   why: |-
     Every minute the server reads the database for eight gauges (factory.queue.issues, factory.slot.waits, .wait.ms, .wait.p90.ms, factory.step.placements, factory.seats.used, factory.host.load, .load.ceiling) and sends them to ClickStack. They copy what factory read capacity-loop and factory read throughput say. No alert uses them: vps/observability/alerts names none, and dotfiles and hermes-agent hold no mention. One dashboard draws them, which in-quiet-vps removes.
