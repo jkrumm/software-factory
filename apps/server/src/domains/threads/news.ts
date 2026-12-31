@@ -1,6 +1,8 @@
 import { whenWords } from '@software-factory/contract'
 import type { Measurement, PlanClosingCard } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
+import { type Shipped, shipLine } from './orders.ts'
+import type { PlanClosed } from './thread.ts'
 
 /**
  * The news of a chat's plan: it is over, or it waits and its holder is `stopped`, or one step of it has stood still for an
@@ -77,9 +79,58 @@ function cardLines(card: PlanClosingCard): string[] {
   ]
 }
 
-export function planNewsText(look: PlanLook): string {
+/** `done`: the lines of steps that closed since the plan's news was last told, above an over plan's closing card. */
+export function planNewsText(look: PlanLook, done: readonly string[] = []): string {
   const since = look.since ? ` since ${whenWords(look.since)}` : ''
   const head = `Plan ${look.name} (${look.ref}) is ${look.state === 'over' ? 'over' : 'stopped'}${since}.`
   const rows = look.rows.map((row) => `- ${row.key ?? row.title}: ${row.title}${row.why ? `: ${row.why}` : ''}`)
-  return [head, ...rows, ...(look.card ? cardLines(look.card) : [])].join('\n')
+  return [head, ...rows, ...done, ...(look.card ? cardLines(look.card) : [])].join('\n')
+}
+
+/**
+ * The steps of a plan that closed and are not told yet: one message lists them as done, and an over plan's closing card takes
+ * the same lines above it. A step's ship says its words, its look address and how it was tried (\`shipLine\`).
+ */
+
+/** What marks a built message's id; the time after it is the end of the window the message tells. */
+export const BUILT_MARK = ':built:'
+/** What marks an over plan's message: its id's time is the end of the window it tells too. */
+export const OVER_MARK = ':over:'
+/** Steps that closed before this day are not told: a plan's steps closed before the news began are seen, not told. */
+export const BUILT_SINCE = new Date('2026-12-31T00:00:00Z')
+/** How many steps a message names; the rest are counted. */
+const DONE_LINES = 20
+const LOOPBACK = /^(?:https?:\/\/)?(?:localhost(?![\w.-])|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])/i
+
+/** Whether a ship's look address is one the owner can open: a look address that is not a loopback one. */
+export function hasLookAddress(ship: Shipped): boolean {
+  const look = ship.look?.trim() ?? ''
+  return look !== '' && !LOOPBACK.test(look)
+}
+
+/** The id of the message that tells the steps closed up to \`to\`. */
+export const builtId = (ref: string, to: Date): Key => `${PLAN_IDS}${ref}:built:${to.toISOString()}` as Key
+
+/** The end of the window a built message tells: the time in its id. */
+export const builtAt = (id: string): Date => new Date(/:(?:built|over):(.+)$/.exec(id)?.[1] ?? '')
+
+/** The lines of steps done: each with its ship's words, the first 20, then how many more. */
+export function doneLines(closed: readonly PlanClosed[], ships: ReadonlyMap<string, Shipped>): string[] {
+  const lines = closed.slice(0, DONE_LINES).map((one) => {
+    const ship = ships.get(one.issue)
+    return `- done: ${one.title} (${one.issue})${ship ? `: ${shipLine(ship)}` : ''}`
+  })
+  const more = closed.length - DONE_LINES
+  return more > 0 ? [...lines, `- and ${more} more`] : lines
+}
+
+/** The text of a built message: the steps done since the last word, each a line. */
+export function builtText(
+  look: Pick<PlanLook, 'ref' | 'name'>,
+  closed: readonly PlanClosed[],
+  ships: ReadonlyMap<string, Shipped>,
+): string {
+  const n = closed.length
+  const head = `Plan ${look.name} (${look.ref}): ${n} ${n === 1 ? 'step is' : 'steps are'} done since the last word:`
+  return [head, ...doneLines(closed, ships)].join('\n')
 }

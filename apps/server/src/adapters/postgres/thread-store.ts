@@ -1,6 +1,6 @@
 import { chatIssues } from './chat-issues.ts'
 import { chainOf, joinedChats, standing } from './joined-chats.ts'
-import { PLAN_IDS } from '../../domains/threads/news.ts'
+import { BUILT_MARK, OVER_MARK, PLAN_IDS } from '../../domains/threads/news.ts'
 import type { Order, Shipped } from '../../domains/threads/orders.ts'
 import { questionsOfIssues } from '../../read/questions.ts'
 import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
@@ -329,6 +329,9 @@ const HoldingRow = z.object({
 })
 
 const IssueIdRow = z.object({ id: z.string() })
+const ClosedRow = z.object({ issue: z.string(), title: z.string(), at: z.date() })
+const BuiltRow = z.object({ id: z.string(), plan: z.string(), stored_at: z.date() })
+const LastBuiltRow = z.object({ at: z.date().nullable() })
 const ShipWordsRow = z.object({
   id: z.string(),
   result: z.string().nullable(),
@@ -486,6 +489,50 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         SELECT id, thread, project || '/' || plan AS ref, seen, since FROM factory.thread_plans
         WHERE until IS NULL ${narrow} ORDER BY id`
       return rows.map((raw) => HoldingRow.parse(raw))
+    },
+
+    async closedOfPlan(thread, ref, from, to) {
+      // the Issues the chat filed on a message of his, and the chats joined into it, with what replaced each (as \`orders\` reads them)
+      const acted = tx`
+        SELECT a.thread, a.message, a.target FROM factory.thread_acts a
+        WHERE a.thread IN (SELECT thread FROM joined) AND a.act IN ${tx([...FILING_ACTS])} AND a.message IS NOT NULL`
+      const rows: unknown[] = await tx`
+        WITH RECURSIVE ${joinedChats(tx, thread)}, ${chainOf(tx, acted)}
+        SELECT i.id AS issue, COALESCE((SELECT f.payload->>'title' FROM factory.issue_events f
+          WHERE f.issue_id = i.id AND f.kind = 'filed' AND f.result = 'applied' LIMIT 1), i.id) AS title,
+          i.closed_at AS at
+        FROM ${issuePlanRows(tx)}
+        JOIN factory.issues i ON i.id = issue_plan.issue_id
+        WHERE issue_plan.plan = ${ref} AND i.outcome IN ('done', 'healed')
+          AND i.closed_at >= ${from} AND i.closed_at < ${to}
+          AND NOT EXISTS (SELECT 1 FROM chain c WHERE c.issue = i.id)
+        ORDER BY i.closed_at, i.id`
+      return rows.map((raw) => {
+        const row = ClosedRow.parse(raw)
+        return { issue: row.issue, title: row.title, closedAt: row.at }
+      })
+    },
+
+    async builtNews(thread) {
+      const newest: unknown[] = await tx`
+        SELECT DISTINCT ON (plan) id, plan, stored_at FROM factory.thread_messages
+        WHERE thread = ${thread} AND starts_with(id, ${PLAN_IDS}) AND (strpos(id, ${BUILT_MARK}) > 0 OR strpos(id, ${OVER_MARK}) > 0)
+        ORDER BY plan, n DESC`
+      const open: unknown[] = await tx`
+        SELECT 1 FROM factory.thread_messages
+        WHERE thread = ${thread} AND starts_with(id, ${PLAN_IDS}) AND strpos(id, ${BUILT_MARK}) > 0
+          AND answered_at IS NULL LIMIT 1`
+      const latest: unknown[] = await tx`
+        SELECT max(stored_at) AS at FROM factory.thread_messages
+        WHERE thread = ${thread} AND starts_with(id, ${PLAN_IDS}) AND strpos(id, ${BUILT_MARK}) > 0`
+      return {
+        newest: newest.map((raw) => {
+          const row = BuiltRow.parse(raw)
+          return { plan: row.plan, id: row.id, storedAt: row.stored_at }
+        }),
+        lastBuiltAt: LastBuiltRow.parse(latest[0]).at,
+        unanswered: open.length > 0,
+      }
     },
 
     async sawPlan(id, seen) {

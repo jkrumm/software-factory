@@ -1770,3 +1770,177 @@ describe('a chat marked as new', () => {
     expect(await isNew()).toBe(false)
   })
 })
+
+// --- the steps of a plan that are done are told ------------------------------------------------------------------------
+
+describe('the steps of a plan that are done are told', () => {
+  /** the plan's steps close from here: after the day the news begins, and after the chat holds the plan */
+  let t0 = new Date('2026-12-31T12:00:00Z')
+  const minutes = (m: number) => new Date(t0.getTime() + m * 60_000)
+  /** a read of the plans at minute m from t0; the plans are read a minute apart, so the reads are too */
+  const tick = async (m: number) => {
+    now = minutes(m)
+    return value(await wakes.tick())
+  }
+  const built = async (thread: number) => (await news(thread)).filter((one) => one.id.includes(':built:'))
+  const closed = async (id: string, at: Date, opts: { look?: string; plan?: string } = {}) => {
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, closed_at, plan, version)
+      VALUES (${id}, 'argo', 'closed', 'done', ${at}, ${opts.plan ?? 'argo/talk'}, 1)`
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, actor, result, version, to_state, payload, at)
+      VALUES (${`filed_${id}`}, ${id}, ${`filed:${id}`}, 'filed', 'owner', 'applied', 1, 'queued', ${{ title: `Step of ${id}` }}, ${at})`
+    if (opts.look === undefined) return
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, actor, result, version, to_state, payload, at)
+      VALUES (${`ship_${id}`}, ${id}, ${`ship-${id}`}, 'shipped', 'lead', 'applied', 2, 'watching', ${{ result: 'Mail saves at once.', look: opts.look }}, ${at})`
+  }
+  /** a chat that holds the talk plan, with the plan's steps to close from now */
+  const holdingTalk = async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    looks = [look('talk', 'other')]
+    t0 = now
+    return thread
+  }
+
+  beforeEach(() => {
+    looks = []
+    reads = 0
+    wakes = wakesOf()
+    now = new Date('2026-12-31T12:00:00Z')
+  })
+
+  test('three steps closed in 40 minutes are one message an hour after the first; the next three hours after that', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_901', minutes(0))
+    await closed('issue_902', minutes(20))
+    await closed('issue_903', minutes(40))
+    expect(await tick(19)).toEqual([])
+    expect(await tick(20)).toEqual([])
+    expect(await tick(59)).toEqual([])
+    expect(await tick(60)).toEqual([thread])
+    const [first, ...more] = await built(thread)
+    expect(more).toEqual([])
+    expect(first).toMatchObject({ plan: 'argo/talk', id: `plan:argo/talk:built:${minutes(59).toISOString()}` })
+    expect(first?.text).toBe(
+      'Plan talk (argo/talk): 3 steps are done since the last word:\n' +
+        '- done: Step of issue_901 (issue_901)\n' +
+        '- done: Step of issue_902 (issue_902)\n' +
+        '- done: Step of issue_903 (issue_903)',
+    )
+    await answers(thread)
+    await closed('issue_904', minutes(61))
+    expect(await tick(239)).toEqual([])
+    expect(await tick(240)).toEqual([thread])
+    const second = (await built(thread))[1]
+    expect(second?.text).toBe(
+      'Plan talk (argo/talk): 1 step is done since the last word:\n- done: Step of issue_904 (issue_904)',
+    )
+  })
+
+  test('with a look address on one of its ships it comes 20 minutes after the first close, and the next one an hour after the last', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_911', minutes(0), { look: '/mail' })
+    await closed('issue_912', minutes(20), { look: '/set' })
+    expect(await tick(19)).toEqual([])
+    expect(await tick(20)).toEqual([thread])
+    const [first] = await built(thread)
+    expect(first?.text).toContain('- done: Step of issue_911 (issue_911): Mail saves at once. · /mail')
+    expect(first?.text).not.toContain('issue_912')
+    // not while the message is unanswered
+    expect(await tick(85)).toEqual([])
+    await answers(thread)
+    expect(await tick(86)).toEqual([thread])
+    expect(await built(thread)).toHaveLength(2)
+  })
+
+  test('a loopback look address changes nothing: the hour after the first close', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_921', minutes(0), { look: 'http://127.0.0.1:4000/mail' })
+    expect(await tick(20)).toEqual([])
+    expect(await tick(59)).toEqual([])
+    expect(await tick(60)).toEqual([thread])
+  })
+
+  test('an Issue the chat filed on a message of his is not in its steps', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_931', minutes(0))
+    await closed('issue_932', minutes(0))
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, message, at)
+      VALUES (${thread}, 'issue.new', 'issue_931', (SELECT min(n) FROM factory.thread_messages WHERE thread = ${thread}), ${t0})`
+    // the Issue the chat filed is news of its order, which wakes it too: the steps' message is the one checked here
+    await tick(60)
+    const [first] = await built(thread)
+    expect(first?.text).toBe(
+      'Plan talk (argo/talk): 1 step is done since the last word:\n- done: Step of issue_932 (issue_932)',
+    )
+  })
+
+  test('a plan that is over makes one message, its steps done above the card', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_941', minutes(0))
+    expect(await tick(1)).toEqual([])
+    looks = [look('talk', 'over')]
+    expect(await tick(10)).toEqual([thread])
+    expect(await built(thread)).toEqual([])
+    const over = (await news(thread)).filter((one) => one.id.includes(':over:'))
+    expect(over).toHaveLength(1)
+    expect(over[0]?.text).toContain('- done: Step of issue_941 (issue_941)')
+    expect(await tick(20)).toEqual([])
+  })
+
+  test('at 02:00 it comes as by day', async () => {
+    now = new Date(2027, 0, 2, 2, 0)
+    const thread = await holdingTalk()
+    await closed('issue_951', minutes(0))
+    expect(await tick(60)).toEqual([thread])
+    expect(await built(thread)).toHaveLength(1)
+  })
+
+  test('a step told above an over plan is not told again when the plan reopens', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_961', minutes(0))
+    looks = [look('talk', 'over')]
+    expect(await tick(10)).toEqual([thread])
+    looks = [look('talk', 'other')]
+    await closed('issue_962', minutes(30))
+    expect(await tick(90)).toEqual([thread])
+    const [first, ...more] = await built(thread)
+    expect(more).toEqual([])
+    expect(first?.text).toBe(
+      'Plan talk (argo/talk): 1 step is done since the last word:\n- done: Step of issue_962 (issue_962)',
+    )
+  })
+
+  test('an Issue that replaced one the chat filed on a message of his is not in its steps', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_971', minutes(0))
+    await closed('issue_972', minutes(0))
+    await closed('issue_973', minutes(0))
+    await db.sql`INSERT INTO factory.thread_acts (thread, act, target, message, at)
+      VALUES (${thread}, 'issue.new', 'issue_971', (SELECT min(n) FROM factory.thread_messages WHERE thread = ${thread}), ${t0})`
+    await db.sql`INSERT INTO factory.planning_edges (issue_id, after_issue, kind, created_at)
+      VALUES ('issue_972', 'issue_971', 'supersedes', ${t0})`
+    await tick(60)
+    const [first] = await built(thread)
+    expect(first?.text).toBe(
+      'Plan talk (argo/talk): 1 step is done since the last word:\n- done: Step of issue_973 (issue_973)',
+    )
+  })
+
+  test('a built message still counts when an over message of its plan came after it', async () => {
+    const thread = await holdingTalk()
+    await closed('issue_981', minutes(0))
+    expect(await tick(60)).toEqual([thread])
+    await answers(thread)
+    looks = [look('talk', 'over')]
+    expect(await tick(70)).toEqual([thread])
+    looks = [look('talk', 'other')]
+    await closed('issue_982', minutes(75))
+    // the chat's last built message is 140 minutes old here: a gap of three hours is not yet
+    expect(await tick(200)).toEqual([])
+    expect(await tick(240)).toEqual([thread])
+    const [, second] = await built(thread)
+    expect(second?.text).toBe(
+      'Plan talk (argo/talk): 1 step is done since the last word:\n- done: Step of issue_982 (issue_982)',
+    )
+  })
+})

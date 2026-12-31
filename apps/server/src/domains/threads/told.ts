@@ -34,7 +34,16 @@ function orderWords({ id, text }: Pick<ThreadMessage, 'id' | 'text'>): string {
     : 'One thing ordered here ended without its result'
 }
 
+/** The count of a built message's head: a done step may be a reading, so it is never called live. */
+function builtWords({ text }: Pick<ThreadMessage, 'text'>): string {
+  const match = /^Plan (.+) \([^()\s]+\): (\d+) steps? (?:is|are) done/.exec(text)
+  if (match === null) return 'Steps of the plan are done'
+  const [, name, count] = match
+  return count === '1' ? `1 step of the plan ${name} is done` : `${count} steps of the plan ${name} are done`
+}
+
 function planWords({ id, text }: Pick<ThreadMessage, 'id' | 'text'>): string {
+  if (id.includes(':built:')) return builtWords({ text })
   if (id.includes(':held:')) {
     const held = /^Plan (.+?) \([^()\s]+\/[^()\s]+\): /.exec(text)?.[1]
     return `A step of ${held === undefined ? 'the plan' : `the plan ${held}`} stands still`

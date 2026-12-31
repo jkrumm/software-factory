@@ -545,6 +545,20 @@ export interface HeldPlan {
 }
 
 /** A plan an open chat holds, with what the pass last saw of it. */
+/** An Issue of a plan that closed done or healed, with its title. */
+export interface PlanClosed {
+  issue: string
+  title: string
+  closedAt: Date
+}
+
+/** A chat's built news: the newest built or over message of each plan, when the chat's newest built message was stored, and whether one still waits for an answer. */
+export interface BuiltNews {
+  newest: { plan: string; id: string; storedAt: Date }[]
+  lastBuiltAt: Date | null
+  unanswered: boolean
+}
+
 export interface PlanHolding {
   id: string
   thread: number
@@ -625,6 +639,10 @@ export interface ThreadStore {
   /** every plan a chat holds now; `thread` narrows to one */
   holdings(thread?: number): Promise<PlanHolding[]>
   sawPlan(id: string, seen: string): Promise<void>
+  /** the Issues of a plan (\`<project>/<plan>\`) closed done or healed in [from, to), oldest first, without those the chat filed on a message of his */
+  closedOfPlan(thread: number, ref: string, from: Date, to: Date): Promise<PlanClosed[]>
+  /** the newest built or over message of each plan of a chat, the newest built message's time, and whether a built one is unanswered */
+  builtNews(thread: number): Promise<BuiltNews>
   /** an ended chat is open again */
   reopen(thread: number, at: Date): Promise<void>
   rhythm(thread: number): Promise<StoredRhythm | null>
