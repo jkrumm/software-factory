@@ -12,6 +12,12 @@ import type { Fact } from '../../src/read/kpis-seats.ts'
 /** The cycle figures count Issues that shipped; the figures beside them say what the median hides. */
 let db: TestCluster
 let sql: SQL
+const statementTimeout = async (tx: SQL): Promise<string> => {
+  const rows: { v: string }[] = await tx`SELECT current_setting('statement_timeout') AS v`
+  const value = rows[0]?.v
+  if (value === undefined) throw new Error('statement_timeout cannot be read')
+  return value
+}
 const NOW = new Date('2026-11-07T12:00:00Z')
 const H = 3_600_000
 const ago = (hours: number): Date => new Date(NOW.getTime() - hours * H)
@@ -88,6 +94,23 @@ describe('the cycle counts shipped Issues only', () => {
     )
     const card = project.find((p) => p.repo === 'app')
     expect([runs?.count, failed?.count, runs?.n]).toEqual([card?.ci.runs, card?.ci.failedRuns, card?.closedIssues])
+  })
+
+  test('the CI parts are read when the cycle read runs inside a caller transaction', async () => {
+    const cycle = await sql.begin(async (tx) => {
+      const model = KpiModel.parse(await readKpis(tx, { now: NOW, days: 7 }))
+      return model.kpis.find((k) => k.key === 'cycle_p50')
+    })
+    expect(cycle?.beside.find((p) => p.key === 'ci_runs:app')).toMatchObject({ count: 2, n: 5 })
+  })
+
+  test('a read inside a caller transaction gives the caller its statement timeout back', async () => {
+    const [before, after] = await sql.begin(async (tx) => {
+      const start = await statementTimeout(tx)
+      await readKpis(tx, { now: NOW, days: 7 })
+      return [start, await statementTimeout(tx)]
+    })
+    expect(after).toBe(before)
   })
 
   test('a dropped Issue changes no cycle figure', async () => {
