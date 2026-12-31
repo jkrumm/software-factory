@@ -30,6 +30,20 @@ if ! grep -q '/data/docker' /etc/docker/daemon.json 2>/dev/null; then
   echo '{"data-root":"/data/docker"}' | sudo tee /etc/docker/daemon.json >/dev/null
   sudo rm -rf /var/lib/docker
 fi
+# images and containers live in containerd's store, on the small root disk whatever docker's data-root says
+sudo mkdir -p /data/containerd /etc/systemd/system/containerd.service.d
+printf '[Unit]\\nRequiresMountsFor=/data\\n' | sudo tee /etc/systemd/system/containerd.service.d/data.conf >/dev/null
+if ! grep -q '^root = "/data/containerd"' /etc/containerd/config.toml; then
+  ! grep -q '^root' /etc/containerd/config.toml || { echo 'containerd has another root: set it by hand' >&2; exit 1; }
+  sudo systemctl stop docker.socket docker.service containerd.service
+  # docker's records of images in the old store would name content that is gone
+  sudo rm -rf /var/lib/containerd /data/docker
+  sudo mkdir -p /data/docker
+  # last: an interrupted run leaves no root line, so the next one wipes again
+  sudo sed -i '1i root = "/data/containerd"' /etc/containerd/config.toml
+  sudo systemctl daemon-reload
+  sudo systemctl start containerd.service
+fi
 sudo tee /etc/systemd/system/factory-docker-cpus.service >/dev/null <<'UNIT'
 [Unit]
 Description=Restart docker when it sees fewer CPUs than the machine has
