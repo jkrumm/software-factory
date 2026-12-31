@@ -532,7 +532,7 @@ export const FlowMapModel = z
     ),
     /** the station with the most stuck changes, when three or more are; else null */
     jam: z.enum(FLOW_MAP_STATIONS).nullable(),
-    /** the last 50 steps from one station to the next, oldest first; a work repo's are not among them */
+    /** the last 50 steps from one station to the next, oldest first, a change's run of checks as one; a work repo's are not among them */
     moves: z.array(
       z.strictObject({
         issue: z.string(),
@@ -546,6 +546,8 @@ export const FlowMapModel = z
         minutes: z.number().min(0).nullable(),
         /** why it went back; null: the step goes on, or the record says no reason (or the reason names a work repo) */
         why: z.string().nullable(),
+        /** a run of moves between building and checking, as its newest one: its checks and the minutes it covers */
+        checked: z.strictObject({ count: z.number().int().min(1), minutes: z.number().min(0) }).optional(),
       }),
     ),
     /** what came back in the window */
