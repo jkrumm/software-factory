@@ -1,7 +1,9 @@
 title: "A change shows its agents first: watch it, or read what it said"
 name: "Agents of a change"
 repo: "software-factory"
-after: ["dn-cut-pages"]
+after: [ "dn-cut-pages" ]
+issue: 13439
+outcome: done
 facts:
   why: |-
     An agent stands far down the page of its change, and the panel of a change has no link to its agent.

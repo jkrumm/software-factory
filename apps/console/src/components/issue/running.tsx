@@ -2,9 +2,7 @@ import type { ReadIssueDetail } from '@software-factory/contract'
 import { leadActs, LeadBox, type LeadControls } from '@/components/agent/act'
 import { AgentPart } from '@/components/agent/part'
 import { actIcon } from '@/components/acts/as-actions'
-import { useActs } from '@/components/acts/context'
 import { ThingMore } from '@/components/acts/thing-more'
-import { useThingActs } from '@/components/acts/use-thing-acts'
 import { StationLine } from '@/components/change/parts'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { Answer, headActs } from '@/components/page'
@@ -15,13 +13,24 @@ import { type TabKey, waitedWords, waitingOnYou } from '@/lib/issue-page'
 import { issueNumber } from '@/lib/needs'
 import { moreSaid } from '@/lib/change-page'
 import { AgentWork } from './agent'
+import { Agents } from './agents'
 import { badges } from './badges'
 import { Asked } from './header'
+import { SaidLine } from './said-line'
 import { HowBuilt } from './how'
 import { ChangeFolds, EndedAgent } from './main'
 import { ChangeSide } from './side'
 
-/** A running change's name, its station and, to hand, Stop (or Go on) and asking about it. */
+const BOX = 'lead-box'
+
+/** Puts him in the box at the foot, which opens as it is focused. */
+const writeToIt = () => {
+  const box = document.querySelector<HTMLTextAreaElement>(`#${BOX} textarea`)
+  box?.focus()
+  box?.scrollIntoView({ block: 'nearest' })
+}
+
+/** A running change's name, its station and, to hand, writing to its agent with Stop and Go on beside it. */
 export function RunningHead({
   issue,
   entry,
@@ -34,9 +43,6 @@ export function RunningHead({
   controls: LeadControls
 }) {
   const thing = { kind: 'change', number: issue.id } as const
-  const { acts } = useThingActs(thing)
-  const { run } = useActs()
-  const ask = acts?.find((act) => act.id === 'ask' && act.grey === undefined)
   const his = waitingOnYou(issue)
   const station = entry.station !== null && entry.station < STATIONS.length ? entry.station : null
   const here = entry.facts.find((fact) => fact.label === 'Here')?.value ?? null
@@ -46,8 +52,9 @@ export function RunningHead({
       sentence={issue.title}
       more={<ThingMore thing={thing} label="Change actions" />}
       actions={headActs([
-        ...leadActs(issue, controls),
-        ...(ask ? [{ id: ask.id, label: ask.label, icon: actIcon(ask.id), run: () => run(ask, thing) }] : []),
+        { id: 'write', label: 'Write to its agent', icon: actIcon('write'), primary: true, run: writeToIt },
+        // apart from the blue button: Stop, then Go on while his word holds it
+        ...leadActs(issue, controls).map((act) => ({ ...act, primary: false })),
       ])}
       facts={[
         line ? (
@@ -94,13 +101,18 @@ export function RunningMain({
     <>
       <div className="flex flex-col gap-8 @wide:flex-row @wide:items-start">
         <div className="flex min-w-0 flex-col gap-6 @wide:flex-1">
+          {/* on a phone its agents stand first; where there is room they head the side */}
+          <div className="@wide:hidden">
+            <Agents issue={issue} />
+          </div>
           {said ? <p className="max-w-prose text-sm wrap-anywhere">{said}</p> : null}
+          <SaidLine said={entry.said} />
           <Asked issue={issue} />
           {issue.shown?.picture ? <ShipPictures large pictures={[{ issue: issue.ref, title: issue.title }]} /> : null}
+          <AgentPart issue={issue} session={session} jump={agent === session} />
           <HowBuilt id={Number(issueNumber(issue.ref))} open>
-            {past ? <EndedAgent issue={issue} session={past} now={now} withoutFigures /> : null}
+            {past ? <EndedAgent issue={issue} session={past} now={now} withoutFigures jump /> : null}
           </HowBuilt>
-          <AgentPart issue={issue} session={session} />
         </div>
         <ChangeSide issue={issue} entry={entry} now={now} running>
           <div className="flex min-w-0 flex-col">
@@ -109,7 +121,7 @@ export function RunningMain({
           </div>
         </ChangeSide>
       </div>
-      <div className="sticky bottom-0 z-bar w-full bg-surface pt-4 pb-2">
+      <div id={BOX} className="sticky bottom-0 z-bar w-full bg-surface pt-4 pb-2">
         <LeadBox issue={issue} session={session} controls={controls} />
       </div>
     </>

@@ -218,3 +218,20 @@ test("an agent's address is its change's page", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(`/issues/${working()}\\?agent=${session()}$`))
   await expect(page.getByRole('textbox', { name: 'Write to its agent' })).toBeVisible()
 })
+
+test('a change shows its agents first: watched from its panel, and the words are on the first screen of a phone', async ({
+  page,
+}) => {
+  await hear(says('Reading the export code.'))
+  await page.goto(`/?peek=issues/${working()}`)
+  await page.getByRole('link', { name: 'Watch it' }).click()
+  await expect(page).toHaveURL(new RegExp(`/issues/${working()}\\?agent=${session()}$`))
+  await expect(story(page)).toBeInViewport()
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/issues/${working()}`)
+  await expect(page.getByRole('link', { name: 'Watch it' })).toBeInViewport()
+  await expect(page.getByRole('heading', { name: /^Its agent/ })).toBeInViewport()
+  await page.getByRole('button', { name: 'Write to its agent' }).click()
+  await expect(page.getByRole('textbox', { name: 'Write to its agent' })).toBeFocused()
+})

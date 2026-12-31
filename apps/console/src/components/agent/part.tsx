@@ -6,7 +6,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { Card } from 'basalt-ui/ui/card'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import { Swatch } from 'basalt-ui/ui/status'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loading } from '@/components/loading'
 import { LAMP } from '@/components/project/parts'
 import { agentOver, changedFiles, clockTime, lastSentenceOf, type Present, presentStep } from '@/lib/agent'
@@ -24,13 +24,27 @@ type View = 'says' | 'files' | 'screen'
  * A change's agent on the change's page: what it says, the files it changes and its screen; once it ended, what it said
  * and the files it touched. `session` is one attempt's (`lead-<issue>-<attempt>`).
  */
-export function AgentPart({ issue, session }: { issue: ReadIssueDetail; session: string }) {
+export function AgentPart({
+  issue,
+  session,
+  jump,
+}: {
+  issue: ReadIssueDetail
+  session: string
+  /** the address names this attempt: it comes into view once it is read */
+  jump?: boolean | undefined
+}) {
   const now = useNow(1_000)
   const over = agentOver(issue, session)
   const story = useStory(session, !over)
   const spans = useSpans(issue.id)
   const card = issue.sessions.find((one) => one.id === session)
   const seat = issue.ranOn ?? issue.leadSeat
+  const box = useRef<HTMLDivElement>(null)
+  const read = story.data !== undefined
+  useEffect(() => {
+    if (jump && read) box.current?.scrollIntoView({ block: 'start' })
+  }, [jump, read])
   if (!card) return null
   if (!story.data)
     return story.error ? (
@@ -49,14 +63,16 @@ export function AgentPart({ issue, session }: { issue: ReadIssueDetail; session:
         card,
       })
   return (
-    <Shown
-      key={session}
-      story={story.data}
-      session={session}
-      over={over}
-      present={present}
-      seat={seat ? `${seat.tier.charAt(0).toUpperCase()}${seat.tier.slice(1)}, ${seat.effort}` : null}
-    />
+    <div ref={box} id={`agent-${session}`} className="min-w-0 scroll-mt-16">
+      <Shown
+        key={session}
+        story={story.data}
+        session={session}
+        over={over}
+        present={present}
+        seat={seat ? `${seat.tier.charAt(0).toUpperCase()}${seat.tier.slice(1)}, ${seat.effort}` : null}
+      />
+    </div>
   )
 }
 

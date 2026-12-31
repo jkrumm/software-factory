@@ -5,6 +5,8 @@ import { cn } from 'basalt-ui/core/cn'
 import { Facts, Heading } from 'basalt-ui/page'
 import { ChainGroup, Decided, Stations } from '@/components/change/parts'
 import { Asked } from '@/components/issue/header'
+import { SaidLine } from '@/components/issue/said-line'
+import { Agents, hasAgents } from '@/components/issue/agents'
 import { IssueGap } from '@/components/issue/view'
 import { ItsWay } from '@/components/issue/way'
 import { Fold } from '@/components/kit/fold'
@@ -99,16 +101,12 @@ export function ChangeEntry({ id }: { id: string }) {
       {entry.station === null || entry.station >= STATIONS.length ? null : <Stations at={entry.station} />}
       {unread ? <p className={cn('text-sm', TONE_TEXT.warn)}>Its station could not be read</p> : null}
       <Asked issue={issue} />
-      {entry.said ? (
-        <div className="flex flex-col gap-1">
-          <p>{entry.said.words}</p>
-          <p className="text-xs text-muted-foreground">{`Its agent, ${entry.said.at}`}</p>
-        </div>
-      ) : null}
+      <SaidLine said={entry.said} />
+      <Agents issue={issue} />
       {issue.shown?.picture ? <ShipPictures pictures={[{ issue: issue.ref, title: issue.title }]} /> : null}
       {/* one column of labels, as drawn: the list takes two from the regular width on */}
       <div className="max-w-96">
-        <Facts rows={entry.facts} />
+        <Facts rows={hasAgents(issue) ? entry.facts.filter((fact) => fact.label !== 'Agent') : entry.facts} />
       </div>
       {issue.orderedBy ? (
         <Link to="/chats/$id" params={{ id: String(issue.orderedBy.thread) }} className="text-sm underline">
