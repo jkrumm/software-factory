@@ -370,13 +370,23 @@ job of `ci.yml` saves master's entry after a push that changed `package.json` or
 mostly skipped there.
 
 The run is green only when every job is, which is all `merge-guard` reads. On a push to the default branch the jobs
-may be skipped: `proven` (`scripts/ci-proven.ts`, one job of a few seconds, on a pull request too, where it names the scope only) finds the merged
+may be skipped: `proven` (`scripts/ci-proven.ts`, one job of a few seconds, on a pull request too) finds the merged
 pull request of the pushed commit and stands on the head's green `pull_request` run (or, where the head has no judged run of
 its own, on the newest judged `pull_request` run of this repo's own branches on the same tree) when the commit has exactly that
 head's tree, the head contains the commit's first parent and master's last judged run of the workflow is green. The run is
 then a `success` of `ci.yml` with `proven` green and the matrix skipped, and the job summary names the run it stands
 on. Any doubt (a direct push, another tree, a head with no green run, a red master, a lookup that failed) runs the full
 gate, so a fix of a red master is proven on master itself. `merge-guard`, the Watch and the intake read the run as before.
+
+**A pull request head with a proven tree runs no matrix.** On a pull request `proven` stands on the newest green run of this
+repo that ran the whole matrix on exactly the head's tree, when the head contains the base branch's tip (a rebase or amend
+that changed no file). A run that itself stood on another, or ran `static` alone, is passed over, on a push as well, so
+proofs never chain. A red run newer than it on that tree, or a failed lookup, runs everything.
+
+**A change no scenario reaches runs no scenario.** A pull request whose diff is only `apps/console`, `tests/e2e` and `docs`
+(not `docs/plan.md` or `docs/project.md`, which the CLI imports) starts the three `scenarios` jobs and runs no step in
+them: they end green in seconds under their own names. The demo scenario builds the Console, which the e2e jobs do too. A
+push runs them.
 
 `static` is its own job. The matrix (`unit`, `scenarios`, `e2e`) is one `fail-fast` matrix, so its first red job cancels the rest of the matrix and the run ends `failure`. A red `static` does not cancel the matrix: the matrix jobs beside it run to their end. A `gh run
 cancel` from a step would end it `cancelled`, which `merge-guard` skips as superseded and so hides a red head or
