@@ -2,6 +2,7 @@ import {
   ErrorBody,
   ISSUE_ID_META,
   ReadHealthList,
+  ISSUE_LIST_MAX_LIMIT,
   ReadIssueCards,
   ReadIssueDetail,
   ReadIssueSet,
@@ -58,7 +59,7 @@ export const readRoutes = (
   const issuesRun = sharedRun(async (key: string) => {
     if (!read) return null
     const ask = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as Parameters<ReadApi['issues']>[0]
-    return ReadIssueCards.parse({ issues: await read.issues(ask) })
+    return ReadIssueCards.parse(await read.issues(ask))
   }, polled)
   const issueRun = sharedRun(
     async (key: string, signal) => {
@@ -111,7 +112,7 @@ export const readRoutes = (
         {
           query: z.object({
             state: z.enum(['open', 'closed', 'all']).optional(),
-            limit: z.coerce.number().int().min(1).max(500).optional(),
+            limit: z.coerce.number().int().min(1).max(ISSUE_LIST_MAX_LIMIT).optional(),
             repo: z.string().min(1).max(200).optional(),
             'filer-session': z.string().min(1).max(128).optional(),
             'filed-by': z.string().min(1).max(60).optional(),

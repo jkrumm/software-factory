@@ -96,9 +96,9 @@ describe('a call that asks for JSON and succeeds answers only JSON', () => {
   })
 
   test('a corrected flag of a read is not told; with no format typed it is', async () => {
-    answer = { status: 200, body: { issues: [] } }
+    answer = { status: 200, body: { issues: [], total: 0, omitted: 0 } }
     const asked = await cli(['issue', 'list', '--attempt', '1', '--format', 'json'])
-    expect(asked).toEqual({ code: 0, out: '{"issues":[]}\n', err: '' })
+    expect(asked).toEqual({ code: 0, out: '{"issues":[],"total":0,"omitted":0}\n', err: '' })
     const typedNone = await cli(['issue', 'list', '--attempt', '1'])
     expect(JSON.parse(typedNone.err).notice.message).toBe('--attempt 1 dropped: issue list takes no attempt')
   })
@@ -109,7 +109,7 @@ describe('a call that asks for JSON and succeeds answers only JSON', () => {
   })
 
   test('a read whose answer lacks what was asked for carries the notice', async () => {
-    answer = { status: 200, body: { issues: [] } }
+    answer = { status: 200, body: { issues: [], total: 0, omitted: 0 } }
     for (const [flags, words] of [
       [['--state', 'running'], '--state running read as --state open'],
       [['--all'], '--all lifts the plain cap only'],
@@ -121,6 +121,25 @@ describe('a call that asks for JSON and succeeds answers only JSON', () => {
       expect(notices[0]).toEqual({ kind: 'correction', message: expect.any(String), fix: expect.any(String) })
       expect(notices[0].message).toStartWith(words)
     }
+  })
+
+  test('a list cut by its limit says how many rows are missing and how to get them', async () => {
+    answer = { status: 200, body: { issues: [], total: 293, omitted: 293 } }
+    const json = await cli(['issue', 'list', '--state', 'open', '--format', 'json'])
+    expect(json).toMatchObject({ code: 0, err: '' })
+    expect(JSON.parse(json.out)).toMatchObject({
+      total: 293,
+      omitted: 293,
+      notices: [{ fix: 'factory issue list --state open --format json --limit 293' }],
+    })
+    const plain = await cli(['issue', 'list', '--limit', '5', '--format', 'plain'])
+    expect(JSON.parse(plain.err).notice.fix).toBe('factory issue list --format plain --limit 293 --all')
+
+    answer = { status: 200, body: { issues: [], total: 900, omitted: 400 } }
+    const capped = await cli(['issue', 'list', '--limit', '500', '--format', 'json'])
+    const [notice] = JSON.parse(capped.out).notices
+    expect(notice.fix).toBe('')
+    expect(notice.message).toContain('--repo')
   })
 
   test('a write carries its notices, one entry each, and no key without one', async () => {

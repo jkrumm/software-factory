@@ -790,7 +790,7 @@ describe('an error line carries a fix', () => {
   /** The stub's answer for a command's verb: an empty list of what it lists, else the current one. */
   const bodyOf = (words: readonly string[]): { status: number; body: unknown } => {
     const verb = words.slice(0, 2).join(' ')
-    if (verb === 'issue list') return { status: 200, body: { issues: [] } }
+    if (verb === 'issue list') return { status: 200, body: { issues: [], total: 0, omitted: 0 } }
     if (verb === 'signal list') return { status: 200, body: { signals: [] } }
     if (verb === 'read sessions') return { status: 200, body: { sessions: [], next: null } }
     if (verb === 'read chain')
@@ -868,7 +868,7 @@ describe('an error line carries a fix', () => {
   })
 
   test('issue list reads --project X as --repo X, with and without =, and says so', async () => {
-    answer = { status: 200, body: { issues: [] } }
+    answer = { status: 200, body: { issues: [], total: 0, omitted: 0 } }
     for (const flags of [['--project', 'shutterflow'], ['--project=shutterflow']]) {
       const result = await cli(['issue', 'list', ...flags])
       expect(result.code).toBe(0)
@@ -975,7 +975,7 @@ const noticesOf = (err: string) =>
 
 describe('clear intent is corrected, not refused', () => {
   test('--json on a verb is --format json', async () => {
-    answer = { status: 200, body: { issues: [] } }
+    answer = { status: 200, body: { issues: [], total: 0, omitted: 0 } }
     const corrected = await cli(['issue', 'list', '--json'])
     const plain = await cli(['issue', 'list', '--format', 'json'])
     expect(corrected).toEqual(plain)
@@ -989,7 +989,7 @@ describe('clear intent is corrected, not refused', () => {
   })
 
   test('--attempt on a read is dropped, with or without =', async () => {
-    answer = { status: 200, body: { issues: [] } }
+    answer = { status: 200, body: { issues: [], total: 0, omitted: 0 } }
     const plain = await cli(['issue', 'list'])
     for (const given of [['--attempt', '3'], ['--attempt=3']]) {
       const result = await cli(['issue', 'list', ...given])
@@ -1021,7 +1021,7 @@ describe('clear intent is corrected, not refused', () => {
     expect(seen?.url).not.toContain('state=')
     expect(noticesOf(all.err)).toHaveLength(1)
     expect(noticesOf(all.err)[0].fix).toBe('factory signal list')
-    answer = { status: 200, body: { issues: [] } }
+    answer = { status: 200, body: { issues: [], total: 0, omitted: 0 } }
     for (const word of ['queued', 'running', 'waiting', 'active']) {
       const result = await cli(['issue', 'list', '--state', word, '--limit', '5'])
       expect(result.code).toBe(0)

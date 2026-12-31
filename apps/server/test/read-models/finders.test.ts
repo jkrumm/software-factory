@@ -265,5 +265,5 @@ test('an Issue a loop filed lists under filed-by with that loop, and no other do
     uptime: () => null,
   })
   const cards = await reader.issues({ redact: false, scope: 'all', filedBy: 'hygiene' })
-  expect(cards.map((card) => [card.ref, card.filedBy])).toEqual([['issue_900', 'hygiene']])
+  expect(cards.issues.map((card) => [card.ref, card.filedBy])).toEqual([['issue_900', 'hygiene']])
 })

@@ -2,6 +2,8 @@ import {
   AskLimits,
   DECISION_LIMITS,
   FILING,
+  ISSUE_LIST_DEFAULT_LIMIT,
+  ISSUE_LIST_MAX_LIMIT,
   type AwayLetterView,
   type LetterModel,
   PLAN_LIMITS,
@@ -10,10 +12,11 @@ import {
   SPEC_VISIBLE_MAX,
   statedAcceptance,
   type ChangeReply,
+  type ReadIssueCards,
 } from '@software-factory/contract'
 import { noticeLine } from './exit.ts'
 import { commandLine, shellWord } from './fix.ts'
-import type { FixContext, OperationExtension } from './operation.ts'
+import type { FixContext, NoticeCall, OperationExtension } from './operation.ts'
 import {
   artifactListPlain,
   artifactSearchPlain,
@@ -117,6 +120,24 @@ const raiseNotice = (data: unknown): string => cardNoticeLine(data) + wordsNotic
 function wordsNoticeLine(data: unknown): string {
   const { wordsNotice } = data as { wordsNotice?: string }
   return wordsNotice ? noticeLine({ kind: 'correction', message: wordsNotice, fix: '' }) : ''
+}
+
+/** A list its `--limit` cut says how many rows are missing, with the call that returns them. */
+function omittedIssuesNotice(data: unknown, call: NoticeCall): string {
+  const { total, omitted } = data as ReadIssueCards
+  if (omitted === 0) return ''
+  const limit = Math.min(total, ISSUE_LIST_MAX_LIMIT)
+  const given = call.order.flatMap((one) => (one.flag === 'limit' ? [] : [`--${one.flag}`, one.value]))
+  // plain output is cut at 8 KB without --all, and a longer list would be
+  const whole = call.all || call.format === 'plain' ? ['--all'] : []
+  const more = limit > total - omitted
+  const beyond =
+    total > ISSUE_LIST_MAX_LIMIT ? `; at most ${ISSUE_LIST_MAX_LIMIT} rows come back, --repo narrows the rest` : ''
+  return noticeLine({
+    kind: 'correction',
+    message: `${omitted} of ${total} Issues are left out by --limit${beyond}`,
+    fix: more ? commandLine('factory', ['issue', 'list', ...given, '--limit', String(limit), ...whole]) : '',
+  })
 }
 
 /** The server's line on a name that was missing, or stored other than as given. */
@@ -468,7 +489,12 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'errand.check': {
     help: "Runs the Errand's own command now (`--done-when`, else `--check`) instead of waiting for the desk pass. A `--done-when` closes it on exit 0 (`outcome: closed`) and keeps it on 1..125 (`needed`). With a `--check`, exit 1..125 of a check that has exited 0 before closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a bare reachability probe is read the other way (passing closes it); a check that could not run says why (`unrunnable`), and one whose command was not found, or that exits non-zero having never exited 0, is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with neither answers `no_check`; one closed already answers `already_closed`.",
   },
-  'issue.list': { plain: issueListPlain, narrow: '--repo or --limit' },
+  'issue.list': {
+    plain: issueListPlain,
+    narrow: '--repo or --limit',
+    notice: omittedIssuesNotice,
+    help: `--limit is ${ISSUE_LIST_DEFAULT_LIMIT} rows unless set, at most ${ISSUE_LIST_MAX_LIMIT}; the answer has \`total\` and \`omitted\`. --all lifts the 8 KB cut of plain output, it adds no rows.`,
+  },
   'read.flow': { plain: flowPlain, narrow: '--repo' },
   'read.needs': { plain: needsPlain },
   'read.yours': { plain: yoursPlain },

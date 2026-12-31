@@ -498,7 +498,19 @@ export const ReadIssueSet = z
   .meta({ id: 'ReadIssueSet' })
 export type ReadIssueSet = z.infer<typeof ReadIssueSet>
 
-export const ReadIssueCards = z.object({ issues: z.array(ReadIssueCard) }).meta({ id: 'ReadIssueCards' })
+/** The rows `GET /v1/issues` answers without a `limit`, and the most it takes. */
+export const ISSUE_LIST_DEFAULT_LIMIT = 100
+export const ISSUE_LIST_MAX_LIMIT = 500
+
+export const ReadIssueCards = z
+  .object({
+    issues: z.array(ReadIssueCard),
+    /** how many Issues the same filters match, before `limit` */
+    total: z.number().int().min(0),
+    /** how many of them `limit` left out of `issues` */
+    omitted: z.number().int().min(0),
+  })
+  .meta({ id: 'ReadIssueCards' })
 export type ReadIssueCards = z.infer<typeof ReadIssueCards>
 
 /** `next` is the `before` of the following page of the newest-first list (an ISO instant); null when there is none. */

@@ -53,10 +53,6 @@ import {
 import { readLeadSeats } from './seats.ts'
 import type { IssueUsage } from './usage.ts'
 
-/** The default list length of `/v1/issues`, and its ceiling. */
-export const DEFAULT_LIMIT = 100
-export const MAX_LIMIT = 500
-
 export type IssueScope = 'open' | 'closed' | 'all'
 
 interface IssueRow {
@@ -151,7 +147,7 @@ interface ListFilter {
   filedBy?: string
 }
 
-async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
+const listWhere = (sql: SQL, input: ListFilter) => {
   const scope =
     input.scope === 'open' ? sql`i.state <> 'closed'` : input.scope === 'closed' ? sql`i.state = 'closed'` : sql`true`
   // The card's `repoName` is the last path segment of the stored repo; filter before the limit.
@@ -162,8 +158,12 @@ async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
   const filer =
     input.filerSession === undefined ? sql`true` : sql`f.payload->'filer'->>'session' = ${input.filerSession}::text`
   const filedBy = input.filedBy === undefined ? sql`true` : sql`${filedByOf(sql)} = ${input.filedBy}::text`
+  return sql`${scope} AND ${repo} AND ${filer} AND ${filedBy}`
+}
+
+async function listRows(sql: SQL, input: ListFilter): Promise<IssueRow[]> {
   const rows: IssueRow[] = await sql`
-    SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE ${scope} AND ${repo} AND ${filer} AND ${filedBy}
+    SELECT ${ISSUE_COLUMNS(sql)} ${ISSUE_JOINS(sql)} WHERE ${listWhere(sql, input)}
     ORDER BY ${UPDATED_AT(sql)} DESC, i.id DESC LIMIT ${input.limit}`
   return rows
 }
@@ -413,6 +413,13 @@ async function build(
     ),
     leads,
   }
+}
+
+/** How many Issues the list's filters match, whatever its `limit`. */
+export async function countCards(sql: SQL, input: ListFilter): Promise<number> {
+  const rows: { total: number }[] = await sql`
+    SELECT count(*)::int AS total ${ISSUE_JOINS(sql)} WHERE ${listWhere(sql, input)}`
+  return rows[0]?.total ?? 0
 }
 
 /** `GET /v1/issues`: the newest activity first. */
