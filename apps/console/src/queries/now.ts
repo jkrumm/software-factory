@@ -840,10 +840,9 @@ export function useBottleneckReading(at: string) {
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: model })), note }
 }
 
-/** A step host's name on screen: only the places' reading says which key is the MacBook. */
-export function useHostWords() {
-  const places = useQuery(placesQuery).data?.places ?? []
-  return (host: string) => places.find((place) => place.key === host)?.name ?? host
+/** The places, for a step host's name on screen: only they say which key is the MacBook. */
+export function usePlaceNames() {
+  return useQuery(placesQuery).data?.places ?? []
 }
 
 /** CI by product; `repo` adds that product's jobs and test steps, `''` is the table alone. */
