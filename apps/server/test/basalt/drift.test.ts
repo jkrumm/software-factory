@@ -100,6 +100,7 @@ function lab(): Lab {
       },
       filed: async () => ok([]),
       uiBumped: async () => ok({}),
+      filers: async () => ok([]),
       file: async (input) => ok({ issue: `issue_${input.repo}`, filed: true, open: true }),
       amend: async () => ok(undefined),
       record: async () => ok(undefined),

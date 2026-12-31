@@ -1,5 +1,7 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { bumpOf } from '../kernel/bump-title.ts'
+import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
 import { PLAN_EVENT_KINDS, planStatus } from '../kernel/plan-status.ts'
 import { readLater } from './plan-later.ts'
 import { askingOf, waitsOnOwner } from './waits-on-owner.ts'
@@ -13,6 +15,8 @@ export interface OpenBasaltIssue {
   since: Date
   /** the key of its filing event: whose filing it was */
   filedKey?: string
+  /** the signal source that filed it; null for any other filing */
+  source?: string | null
   /** waits for the owner: a wait of his, or an open Decision, Errand or owner gate */
   waitingOnOwner?: boolean
 }
@@ -25,6 +29,7 @@ const Row = z.object({
   since: z.date(),
   key: z.string(),
   wait_reason: z.string().nullable(),
+  source: z.string().nullable(),
 })
 
 /** The open Issues of the named projects (a read across the work domain's tables, so it lives here and writes nothing). */
@@ -33,6 +38,7 @@ export function basaltIssuesReader(tx: SQL) {
     if (projects.length === 0) return []
     const rows: unknown[] = await tx`
       SELECT i.id, i.repo, i.state, i.wait_reason, COALESCE(e.payload->>'title', '') AS title, e.key,
+             e.payload->'filer'->>'source' AS source,
              (SELECT max(x.at) FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied') AS since
       FROM factory.issues i
       JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
@@ -44,18 +50,21 @@ export function basaltIssuesReader(tx: SQL) {
       parsed.map((row) => row.id),
     )
     return parsed.map((row) => {
-      const { id, repo: project, state, title, since, key: filedKey } = row
+      const { id, repo: project, state, title, since, key: filedKey, source } = row
       const waitingOnOwner = waitsOnOwner({ state, waitReason: row.wait_reason, asking: asking.has(id) })
-      return { id, project, state, title, since, filedKey, waitingOnOwner }
+      return { id, project, state, title, since, filedKey, source, waitingOnOwner }
     })
   }
 }
 
 const UiBump = z.object({ repo: z.string(), at: z.date() })
 
+const ShippedBump = z.object({ repo: z.string(), title: z.string(), at: z.date() })
+
 /**
- * By consumer, when the bump finder last recorded a basalt-ui target. The ledger row's own time, never the Issue's: an
- * amend can add basalt-ui to a bump filed days before.
+ * By consumer, when basalt-ui last moved: the newest of the time the bump finder recorded a basalt-ui target and the
+ * time a bump of it that its release filed shipped. The ledger row's own time, never the Issue's: an amend can add
+ * basalt-ui to a bump filed days before.
  */
 export function basaltUiBumpsReader(tx: SQL) {
   return async (): Promise<Record<string, Date>> => {
@@ -63,7 +72,49 @@ export function basaltUiBumpsReader(tx: SQL) {
       SELECT repo, max(filed_at) AS at FROM factory.loop_findings
       WHERE loop = 'basalt' AND key LIKE 'basalt-bump:basalt-ui@%'
       GROUP BY repo`
-    return Object.fromEntries(rows.map((raw) => UiBump.parse(raw)).map((row) => [row.repo, row.at]))
+    const shipped: unknown[] = await tx`
+      SELECT i.repo, e.payload->>'title' AS title, max(s.at) AS at
+      FROM factory.issues i
+      JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'filed' AND e.version = 1
+      JOIN factory.issue_events s ON s.issue_id = i.id AND s.kind = 'shipped' AND s.result = 'applied'
+      WHERE e.payload->'filer'->>'source' = 'agent:basalt-ui'
+      GROUP BY i.id, e.payload`
+    const released = shipped
+      .map((raw) => ShippedBump.parse(raw))
+      .filter((row) => {
+        const bump = bumpOf(row.title)
+        return bump?.pkg === 'basalt-ui' && bump.version !== null
+      })
+    const newest: Record<string, Date> = {}
+    for (const { repo, at } of [...rows.map((raw) => UiBump.parse(raw)), ...released]) {
+      const held = newest[repo]
+      if (!held || at > held) newest[repo] = at
+    }
+    return newest
+  }
+}
+
+/** Who filed an Issue, from its `filed` event: a signal source, a plan row (`project:key`), or neither. */
+export interface IssueFiler {
+  number: number
+  source: string | null
+  plan: string | null
+}
+
+const FilerRow = z.object({ id: z.string(), source: z.string().nullable(), plan: z.string().nullable() })
+
+export function basaltFilersReader(tx: SQL) {
+  return async (numbers: readonly number[]): Promise<IssueFiler[]> => {
+    if (numbers.length === 0) return []
+    const ids = numbers.map((n) => issueId(n))
+    const rows: unknown[] = await tx`
+      SELECT e.issue_id AS id, e.payload->'filer'->>'source' AS source, e.payload->'filer'->>'plan' AS plan
+      FROM factory.issue_events e
+      WHERE e.issue_id = ANY(${tx.array(ids, 'TEXT')}) AND e.kind = 'filed' AND e.version = 1`
+    return rows.map((raw) => {
+      const { id, source, plan } = FilerRow.parse(raw)
+      return { number: issueNumber(id as IssueId), source, plan }
+    })
   }
 }
 

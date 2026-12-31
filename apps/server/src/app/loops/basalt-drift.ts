@@ -41,7 +41,7 @@ import type { LoopReads, LoopStore } from './stores.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
-import type { OpenBasaltIssue } from '../../read/basalt-issues.ts'
+import type { IssueFiler, OpenBasaltIssue } from '../../read/basalt-issues.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** A project of the factory: its name, the repo text intake files on, and whether it is a work repo (no `project.yaml` of its own, or `work: true`). */
@@ -90,6 +90,7 @@ export interface BasaltDriftWiring {
     basaltIssues: (projects: readonly string[]) => Promise<OpenBasaltIssue[]>
     basaltRows: (projects: readonly string[]) => Promise<{ project: string; text: string }[]>
     basaltUiBumps: () => Promise<Record<string, Date>>
+    basaltFilers: (numbers: readonly number[]) => Promise<IssueFiler[]>
     basaltTrials: (limit: number) => Promise<{ week: number; blob: string | null }[]>
     team: TeamStore
     loops: LoopStore
@@ -140,6 +141,7 @@ export const bumpDepsOf = ({
   sources,
   filed: () => uow.run(async ({ loopReads }) => ok((await loopReads.classIssues('basalt'))[BUMP_FINDER] ?? [])),
   uiBumped: () => uow.run(async ({ basaltUiBumps }) => ok(await basaltUiBumps())),
+  filers: (numbers) => uow.run(async ({ basaltFilers }) => ok(await basaltFilers(numbers))),
   file: (input) => fileOwn(filing, { ...BUMP_SEAT }, input),
   amend: async ({ issue, facts, reason, call }) => {
     const amended = await amendIssue(filing, { issueId: issue as IssueId, facts, reason, call, actor: 'factory' })

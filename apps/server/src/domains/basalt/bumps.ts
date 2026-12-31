@@ -287,6 +287,27 @@ const sections = (markdown: string): { heading: string; body: string }[] =>
       return { heading, body: rest.join('\n').trim() }
     })
 
+/** The Issues the CHANGELOG's releases in the step name as closed, `<!-- upstream: 12011 -->` under each heading. */
+export function upstreamIssues(changelog: string, step: Pick<Step, 'from' | 'to'>): number[] {
+  const found = sections(changelog).flatMap(({ heading, body }) => {
+    const version = /^\[?(\d+\.\d+\.\d+)/.exec(heading)?.[1]
+    if (!version || !between(version, step.from, step.to)) return []
+    const marks = [...body.matchAll(/<!--\s*upstream:([^>]*?)-->/g)]
+    return marks.flatMap((mark) => (mark[1]?.match(/\d+/g) ?? []).map(Number))
+  })
+  return [...new Set(found)]
+}
+
+/** Of those Issues, what the consumer asked for: filed by its agents or by a plan row of its project. */
+export const ownAsksOf = (
+  project: string,
+  filers: readonly { number: number; source: string | null; plan: string | null }[],
+): number[] =>
+  filers
+    .filter((f) => f.source === `agent:${project}` || f.plan?.startsWith(`${project}:`))
+    .map((f) => f.number)
+    .toSorted((a, b) => a - b)
+
 /** The `### Breaking` entries of the CHANGELOG releases in the step. */
 export function breakingEntries(changelog: string, step: Pick<Step, 'from' | 'to'>): string[] {
   return sections(changelog).flatMap(({ heading, body }) => {
@@ -361,6 +382,7 @@ export function bumpSheet(
   behind: Behind,
   releases: ReadonlyMap<Library, ReleaseNotes>,
   profiles: readonly string[],
+  ownAsks: readonly number[] = [],
 ): BumpSheet {
   const moves = behind.steps.map((s) => `${s.library} ${s.from} -> ${s.to}`).join(', ')
   const budget = QUOTE_BUDGET / behind.steps.length
@@ -368,6 +390,10 @@ export function bumpSheet(
   const recheck = ui
     ? `After bumping basalt-ui, run \`./node_modules/.bin/basalt-ui migrate --from ${ui.from} --profile ${profiles.join('|') || '<profile>'} --json\` in each app directory with its own profile, as the repo's AGENTS.md says: it names the rows the app touches.`
     : ''
+  const doctor = ui
+    ? 'After the bump, run `./node_modules/.bin/basalt-ui doctor` and end each waiver it names as fixed.'
+    : ''
+  const asked = ownAsks.length > 0 ? `Use each of these, or say why not: ${ownAsks.join(', ')}` : ''
   return {
     title: `Bump ${behind.steps.map((s) => s.library).join(', ')}`,
     name: behind.steps.length === 1 ? `Bump ${behind.steps[0]?.library}` : 'Bump the basalt libraries',
@@ -377,6 +403,8 @@ export function bumpSheet(
       change: [
         `Pin exactly: ${moves}.`,
         recheck,
+        doctor,
+        asked,
         ...behind.steps.map((s) => {
           const release = releases.get(s.library)
           return release ? quoted(s, release, profiles, budget) : ''
