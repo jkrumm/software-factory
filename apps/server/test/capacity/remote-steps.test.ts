@@ -63,7 +63,11 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
     await world.stop()
   })
   // one world for both: a grant of a warm box is the same grant and one word
-  describe.each([false, true])('box: %p', (box) => {
+  describe.each<[string, string[], boolean]>([
+    ['off', [], false],
+    ['named', ['p'], true],
+    ['every own', ['*'], true],
+  ])('box: %s', (_label, boxList, box) => {
     beforeEach(async () => {
       await world.reset()
       world.clock.set(AT)
@@ -84,7 +88,7 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       cores: 12,
       loadCeiling: 36,
       remote: { target: 'step-host', projects, probe: { latest: () => probed } },
-      boxProjects: box ? ['p'] : [],
+      boxProjects: boxList,
     })
     /** the mini's one slot taken by another project's step */
     const fillMini = async () =>
