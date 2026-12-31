@@ -353,4 +353,15 @@ describe('CI minutes per shipped change', () => {
     ]
     expect(await w.pass()).toBe(0)
   })
+
+  test('grown by under 30 runner minutes in the day wakes nothing', async () => {
+    const w = world()
+    w.facts.ciCost = [
+      { repo: 'a', ships: 6, perShip: 1.5, median: 1 },
+      { repo: 'b', ships: 6, perShip: 11.9, median: 7 },
+    ]
+    expect(await w.pass()).toBe(0)
+    w.facts.ciCost = [{ repo: 'c', ships: 6, perShip: 13, median: 7 }]
+    expect(await w.pass()).toBe(1)
+  })
 })
