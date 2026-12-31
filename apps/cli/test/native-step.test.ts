@@ -201,6 +201,33 @@ describe('a native step', () => {
   }, 60_000)
 })
 
+describe('the macOS SDK of a native step', () => {
+  /** A step host that says it is a Mac: its tools are scripts here, and its xcrun answers as given. */
+  async function onMac(xcrun: string) {
+    const at = world()
+    const bin = dirOf('mac')
+    const tools = dirOf('CommandLineTools')
+    const sdk = dirOf('sdk')
+    script(join(bin, 'uname'), 'echo Darwin')
+    script(join(bin, 'xcode-select'), `echo ${tools}`)
+    script(join(bin, 'getconf'), 'mkdir -p "$HOME/darwin" && echo "$HOME/darwin"')
+    script(join(bin, 'xcrun'), xcrun.replace('SDK', sdk))
+    const ssh = script(join(bin, 'ssh'), `export PATH="${bin}:$PATH"; exec ${at.ssh} "$@"`)
+    return { sdk, ...(await run({ ...at, ssh }, ['sh', '-c', 'echo "sdk=$SDKROOT"'])) }
+  }
+
+  test('is named to the step, which sets none itself', async () => {
+    const { sdk, result } = await onMac('echo SDK')
+    expect(result.output.join('\n')).toContain(`sdk=${sdk}`)
+  }, 60_000)
+
+  test('a failed lookup fails the step and says so', async () => {
+    const { result } = await onMac('exit 1')
+    expect(result.hostFailed).toBe(true)
+    expect(result.output.join('\n')).toContain('xcrun names no macOS SDK')
+  }, 60_000)
+})
+
 describe('the sandbox of a native step', () => {
   test('reads nothing of the home and reaches no network without needs: [network]', () => {
     expect(sandboxProfile(false)).toContain('(deny file-read* (subpath "/Users") (subpath "/Volumes")')
