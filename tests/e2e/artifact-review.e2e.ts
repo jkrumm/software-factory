@@ -191,9 +191,10 @@ test('on a load a card is first seen where it stays', async ({ page, apiUrl }) =
     }
     requestAnimationFrame(look)
   })()`)
-  // the web fonts arrive late, as on a cold load: they move the text under a card that was placed before them
+  // the web fonts arrive late, as on a cold load: they move the text under a card that was placed before them, and later
+  // than a second, so a card that shows before it has its place is seen too
   await page.route(/\.woff2/, async (route) => {
-    await new Promise((done) => setTimeout(done, 700))
+    await new Promise((done) => setTimeout(done, 1500))
     await route.continue()
   })
   await page.goto(`/artifacts/${review}`)
