@@ -352,6 +352,7 @@ export {
   Signal,
   SignalAck,
   SignalDismissed,
+  SIGNAL_LIST_MAX,
   SignalList,
   SignalRequest,
   storable,

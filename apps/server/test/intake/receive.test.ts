@@ -2133,6 +2133,18 @@ describe("a person's or an agent's signal", () => {
 })
 
 describe('quarantine', () => {
+  test('a list cut at 200 counts every signal of its state', async () => {
+    done(await intake.receive(outside('Button is broken')))
+    await db.sql`
+      INSERT INTO factory.intake_signals (id, source, kind, origin, trust, repo, title, text, fingerprint, state, received_at)
+      SELECT 'copy_' || n, source, kind, origin, trust, repo, title, text, fingerprint || n, state, received_at
+      FROM factory.intake_signals, generate_series(1, 200) AS n`
+    for (const state of ['held', null] as const) {
+      const listed = await intake.list(state)
+      expect(listed.ok && [listed.value.rows.length, listed.value.total]).toEqual([200, 201])
+    }
+  })
+
   const outside = (title: string): Received => ({
     signal: alertSignal({
       source: 'feedback:argo',
@@ -2158,7 +2170,7 @@ describe('quarantine', () => {
     expect(await issues()).toEqual([])
 
     const listed = await intake.list('held')
-    expect(listed.ok && listed.value.map((row) => row.id)).toEqual([held.signal as string])
+    expect(listed.ok && listed.value.rows.map((row) => row.id)).toEqual([held.signal as string])
 
     expect(await intake.promote(held.signal as string, {})).toMatchObject({ ok: false, error: { kind: 'no_repo' } })
     expect(await intake.promote(held.signal as string, { repo: 'nowhere' })).toMatchObject({
@@ -2238,9 +2250,9 @@ describe('quarantine', () => {
       },
     ])
     const held2 = await intake.list('held')
-    expect(held2.ok && held2.value).toEqual([])
+    expect(held2.ok && held2.value.rows).toEqual([])
     const dismissed = await intake.list('dismissed')
-    expect(dismissed.ok && dismissed.value[0]?.dismissal).toMatchObject({ reason: 'spam', by: 'owner' })
+    expect(dismissed.ok && dismissed.value.rows[0]?.dismissal).toMatchObject({ reason: 'spam', by: 'owner' })
     expect(await intake.dismiss(id, { reason: 'again' })).toMatchObject({ ok: false, error: { kind: 'not_held' } })
     expect(await intake.promote(id, { repo: 'argo' })).toMatchObject({ ok: false, error: { kind: 'not_held' } })
     expect(await issues()).toEqual([])
@@ -2351,7 +2363,7 @@ describe('quarantine', () => {
     ])
     expect(await issues()).toEqual([])
     const listed = await intake.list('held')
-    expect(listed.ok && listed.value).toEqual([])
+    expect(listed.ok && listed.value.rows).toEqual([])
   })
 })
 
@@ -2905,8 +2917,8 @@ describe('the token decides the trust, the claimed from only lowers it', () => {
     expect(envelopeOfRequest(request('agent:argo'), 'agent')).toMatchObject({
       value: { fingerprint: fingerprintOf('argo', 'Fix the footer') },
     })
-    const stored = (await intake.list(null)) as { ok: true; value: { received: Received }[] }
-    const kept = stored.value[0]?.received.signal.text ?? ''
+    const stored = (await intake.list(null)) as { ok: true; value: { rows: { received: Received }[] } }
+    const kept = stored.value.rows[0]?.received.signal.text ?? ''
     expect(kept).toBe(lines.join('\n'))
     expect(Object.keys(textFacts(kept))).toEqual(['why', 'what', 'change', 'acceptance', 'decided', 'not'])
     const origin = await composeUow(db.sql).run(async (s) => ok(await s.leads.originOf(filed.issue as IssueId)))
@@ -2938,7 +2950,7 @@ describe('the token decides the trust, the claimed from only lowers it', () => {
   test('filing as owner under the agent token stores nothing', async () => {
     const refused = await intake.file(request('owner:hermes', { repo: 'chat' }), 'agent')
     expect(refused).toMatchObject({ ok: false, error: { kind: 'trust_refused' } })
-    expect(await intake.list(null)).toEqual({ ok: true, value: [] })
+    expect(await intake.list(null)).toEqual({ ok: true, value: { rows: [], total: 0 } })
   })
 
   test('a signal filed under the agent token is taken as an agent signal, not held as an outsider', async () => {
@@ -2946,7 +2958,7 @@ describe('the token decides the trust, the claimed from only lowers it', () => {
       await intake.file(request('agent:argo', { repo: null, title: 'The deploy has no rollback' }), 'agent'),
     )
     expect(filed.outcome).toBe('filed')
-    expect(await intake.list('held')).toEqual({ ok: true, value: [] })
+    expect(await intake.list('held')).toEqual({ ok: true, value: { rows: [], total: 0 } })
   })
 })
 
@@ -3078,7 +3090,7 @@ describe("a lead's finding for a work repo", () => {
     ])
     const [row] = await db.sql`SELECT state, repo, trust, source FROM factory.intake_signals WHERE id = ${filed.signal}`
     expect(row).toEqual({ state: 'filed', repo: 'chat', trust: 'agent', source: 'agent:argo' })
-    expect(await intake.list('held')).toEqual({ ok: true, value: [] })
+    expect(await intake.list('held')).toEqual({ ok: true, value: { rows: [], total: 0 } })
   })
 
   test('a second with the same finding joins the Issue; a replay is the same effect', async () => {
@@ -3110,7 +3122,7 @@ describe("a lead's finding for a work repo", () => {
     expect(await dropped('agent:vps', 'issue_1')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
     expect(await dropped('agent:argo', 'issue_99')).toMatchObject({ outcome: 'dropped', detail: 'work_repo' })
     expect(await issues()).toHaveLength(1)
-    expect(await intake.list('held')).toEqual({ ok: true, value: [] })
+    expect(await intake.list('held')).toEqual({ ok: true, value: { rows: [], total: 0 } })
   })
 
   test('outside text and a machine source are refused as before', async () => {

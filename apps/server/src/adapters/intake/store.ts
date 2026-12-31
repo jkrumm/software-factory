@@ -200,10 +200,13 @@ export function postgresIntakeStore(tx: SQL): IntakeStore {
     },
 
     async signals(state, limit) {
+      // the window count is of the same snapshot as the rows, and no row means none matched
       const rows: Row[] = state
-        ? await tx`SELECT * FROM factory.intake_signals WHERE state = ${state} ORDER BY received_at, id LIMIT ${limit}`
-        : await tx`SELECT * FROM factory.intake_signals ORDER BY received_at DESC, id LIMIT ${limit}`
-      return rows.map(signalOf)
+        ? await tx`
+            SELECT *, count(*) OVER () AS total FROM factory.intake_signals
+            WHERE state = ${state} ORDER BY received_at, id LIMIT ${limit}`
+        : await tx`SELECT *, count(*) OVER () AS total FROM factory.intake_signals ORDER BY received_at DESC, id LIMIT ${limit}`
+      return { rows: rows.map(signalOf), total: rows[0] ? int(rows[0].total) : 0 }
     },
 
     async heldFromAgents(limit) {

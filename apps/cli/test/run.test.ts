@@ -791,7 +791,7 @@ describe('an error line carries a fix', () => {
   const bodyOf = (words: readonly string[]): { status: number; body: unknown } => {
     const verb = words.slice(0, 2).join(' ')
     if (verb === 'issue list') return { status: 200, body: { issues: [], total: 0, omitted: 0 } }
-    if (verb === 'signal list') return { status: 200, body: { signals: [] } }
+    if (verb === 'signal list') return { status: 200, body: { signals: [], total: 0, omitted: 0 } }
     if (verb === 'read sessions') return { status: 200, body: { sessions: [], next: null } }
     if (verb === 'read chain')
       return { status: 200, body: { at: '2026-12-07T00:00:00.000Z', nodes: [], edges: [], blocking: {} } }
@@ -1015,7 +1015,7 @@ describe('clear intent is corrected, not refused', () => {
   })
 
   test('--state all on a list without it is dropped; queued reads as open and says so', async () => {
-    answer = { status: 200, body: { signals: [] } }
+    answer = { status: 200, body: { signals: [], total: 0, omitted: 0 } }
     const all = await cli(['signal', 'list', '--state', 'all'])
     expect(all.code).toBe(0)
     expect(seen?.url).not.toContain('state=')
@@ -1033,6 +1033,23 @@ describe('clear intent is corrected, not refused', () => {
     // a state the list has is no correction
     await cli(['issue', 'list', '--state', 'all'])
     expect(seen?.url).toContain('state=all')
+  })
+
+  test('a cut signal list carries one notice, a whole one none', async () => {
+    answer = { status: 200, body: { signals: [], total: 201, omitted: 1 } }
+    const open = await cli(['signal', 'list'])
+    expect(noticesOf(open.err).map((notice) => notice.message)).toEqual([
+      '1 of 201 signals are left out: the list holds at most 200; --state narrows it',
+    ])
+    const held = await cli(['signal', 'list', '--state', 'held'])
+    expect(noticesOf(held.err).map((notice) => notice.message)).toEqual([
+      '1 of 201 signals are left out: the list holds at most 200',
+    ])
+    const json = await cli(['signal', 'list', '--format', 'json'])
+    expect(JSON.parse(json.out)).toMatchObject({ total: 201, omitted: 1, notices: [{ kind: 'correction' }] })
+    expect(json.err).toBe('')
+    answer = { status: 200, body: { signals: [], total: 200, omitted: 0 } }
+    expect((await cli(['signal', 'list'])).err).toBe('')
   })
 
   test('an Issue id after read sessions is --issue, N or issue_N', async () => {

@@ -192,9 +192,13 @@ export const intakeRoutes = (api: IntakeApi) =>
     .get(
       '/v1/signals',
       async ({ query, request }) =>
-        answer(await api.list(query.state ?? null), (rows) => {
+        answer(await api.list(query.state ?? null), ({ rows, total }) => {
           const signals = rows.map(storedOf)
-          return SignalList.parse({ signals: callerOf(request) === 'read' ? redactSignals(signals) : signals })
+          return SignalList.parse({
+            signals: callerOf(request) === 'read' ? redactSignals(signals) : signals,
+            total,
+            omitted: total - signals.length,
+          })
         }),
       {
         query: z.object({ state: z.enum(SIGNAL_STATES).optional() }),

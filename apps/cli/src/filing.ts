@@ -7,13 +7,16 @@ import {
   type AwayLetterView,
   type LetterModel,
   PLAN_LIMITS,
+  SIGNAL_LIST_MAX,
   SIGNAL_TEXT_GUIDE,
+  type SignalList,
   SPEC_BUILD_LINES,
   SPEC_VISIBLE_MAX,
   statedAcceptance,
   type ChangeReply,
   type ReadIssueCards,
 } from '@software-factory/contract'
+import type * as z from 'zod'
 import { noticeLine } from './exit.ts'
 import { commandLine, shellWord } from './fix.ts'
 import type { FixContext, NoticeCall, OperationExtension } from './operation.ts'
@@ -137,6 +140,18 @@ function omittedIssuesNotice(data: unknown, call: NoticeCall): string {
     kind: 'correction',
     message: `${omitted} of ${total} Issues are left out by --limit${beyond}`,
     fix: more ? commandLine('factory', ['issue', 'list', ...given, '--limit', String(limit), ...whole]) : '',
+  })
+}
+
+/** A signal list the server cut says how many rows are missing; --state is its only filter, and it has no cursor. */
+function omittedSignalsNotice(data: unknown, call: NoticeCall): string {
+  const { total, omitted } = data as z.infer<typeof SignalList>
+  if (omitted === 0) return ''
+  const narrows = call.order.some((one) => one.flag === 'state') ? '' : '; --state narrows it'
+  return noticeLine({
+    kind: 'correction',
+    message: `${omitted} of ${total} signals are left out: the list holds at most ${SIGNAL_LIST_MAX}${narrows}`,
+    fix: '',
   })
 }
 
@@ -414,7 +429,12 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'artifact.show': { plain: artifactShowPlain },
   'queue.order': { plain: queueOrderPlain, notice: queueOrderNotice },
   'errand.list': { plain: errandListPlain, narrow: '--issue or --open' },
-  'signal.list': { plain: signalListPlain, narrow: '--state' },
+  'signal.list': {
+    plain: signalListPlain,
+    narrow: '--state',
+    notice: omittedSignalsNotice,
+    help: `At most ${SIGNAL_LIST_MAX} rows come back; the answer has \`total\` and \`omitted\`, and --state narrows it.`,
+  },
   'word.list': { plain: wordListPlain, narrow: '--limit' },
   'word.show': {
     help: 'A write names a memo by `FACTORY_MEMO` and its sentences by `--sentences 3` or `--sentences 3-5` (default: the whole memo). A range whose next sentence takes it back or changes it is widened by that sentence. A line that starts with `>` is quoted material, never his words.',

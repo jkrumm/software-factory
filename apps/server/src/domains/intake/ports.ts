@@ -154,7 +154,8 @@ export interface IntakeStore {
     id: string,
     patch: { state: SignalState; issueId: IssueId | null; repo?: string | null; dismissal?: Dismissal },
   ): Promise<void>
-  signals(state: SignalState | null, limit: number): Promise<SignalRow[]>
+  /** `total` counts every signal of that state, past `limit` too */
+  signals(state: SignalState | null, limit: number): Promise<{ rows: SignalRow[]; total: number }>
   /** quarantined signals an agent sent that are no alert, oldest first: a lead's findings, whichever repo they name */
   heldFromAgents(limit: number): Promise<SignalRow[]>
   /** quarantined signals whose retry is due, oldest first; every screening decides, and a failed call is tried again with no end */

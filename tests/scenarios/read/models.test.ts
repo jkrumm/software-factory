@@ -128,7 +128,12 @@ test('kpis and friction count the two Issues; the read token may read them; a ba
 test('signals under the read token carry no text of an outside signal', async () => {
   const response = await fetch(`${server.url}/v1/signals?state=held`, { headers: bearer('read') })
   expect(response.status).toBe(200)
-  const body = (await response.json()) as { signals: { id: string; text: string; redacted: boolean }[] }
+  const body = (await response.json()) as {
+    signals: { id: string; text: string; redacted: boolean }[]
+    total: number
+    omitted: number
+  }
+  expect([body.total, body.omitted]).toEqual([body.signals.length, 0])
   expect(body.signals.find((s) => s.id === 'signal_scn')).toMatchObject({ text: '', redacted: true })
   const owner = (await (
     await fetch(`${server.url}/v1/signals?state=held`, { headers: bearer('owner') })
