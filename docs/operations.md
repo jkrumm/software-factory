@@ -882,6 +882,19 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A 
 - **Signing an account in** is done once per account, on the host: `~/factory-leads/kit/<sha>/login.sh <account>`. It needs the
   docker network `factory-leads`.
 
+### Setting and switching off
+
+Leads are set in the `leads` object of a step host's entry in `FACTORY_STEP_HOSTS` (`~/.config/factory/env` on the mini; the
+fields are in `docs/guide/reference/settings.md`). The server reads it at boot, so a change takes `make deploy`.
+
+- **Set:** raise `atMost` or add to `projects` once `factory lead check-room --host <name>` is green. `factory read machines`
+  shows the ceiling, the leads counted and the link.
+- **Switch off:** `atMost` 0 and a deploy. No new lead starts there; running and sleeping ones finish where they are.
+- **Empty it now:** `factory host drain <name> --reason <why>` (the owner's or orchestrator's token): no new lead or step, and
+  each lead moves to the mini at its turn end. `factory host return <name>` returns it. A drained host takes no drill lead either.
+- **Stop for load:** beside production, `atMost` 0, a drain and a signal with the figures once the leads cost the mini over 0.2
+  cores (ssh, link and `hc` together), hold over 10 GiB on the host together, or production latency there visibly rises.
+
 ## The data directory's size
 
 `~/.local/share/factory` is capped at 7 GiB by the owner's disk budget (dotfiles `config/mini/disk-budget.yaml`). What holds
