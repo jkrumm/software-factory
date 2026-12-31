@@ -1,5 +1,7 @@
 title: "Three rules find where chats let him down, once a day"
 repo: software-factory
+issue: 13125
+outcome: done
 facts:
   why: |-
     Nothing looks at how his chats go. Moving the queue was refused to chats ten times on four days. One call was refused between 155 and 197 times a day for three days. 8 of his 27 messages in ten days waited over five minutes for an answer. The insights he already gets come from six fixed rules, none about use.
