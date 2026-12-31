@@ -1,6 +1,6 @@
 import { mkdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
-import { send } from '@software-factory/client'
+import { fetchPatient, sendPatient } from '@software-factory/client'
 import {
   ErrorBody,
   RELAY_PROGRAMS,
@@ -15,6 +15,7 @@ import { endpointOf } from './endpoint.ts'
 import { FactoryError, kindForStatus, usage } from './exit.ts'
 import { remoteLeadIn, remoteVerifyVerb } from './lead-remote.ts'
 import type { Io } from './operation.ts'
+import { restartPatience } from './restart-wait.ts'
 
 /**
  * `factory relay <program> -- <argv>`: a lead on another machine runs a program on the mini, over its socket. What the
@@ -182,17 +183,23 @@ export async function relayVerb(argv: readonly string[], io: Io): Promise<number
   })
   if (!body.success) throw usage('relay: the program name, the arguments or stdin are not ones it takes', USAGE)
 
+  // a restart of the server closes the lead's forward until its first lead pass: a refused socket is waited out
+  const patience = restartPatience(io.env, (text) => io.err(text))
   let answer: unknown
   if (STREAMED.has(program)) {
     let response: Response
     try {
-      response = await fetch(`${base.replace(/\/+$/, '')}/v1/relay`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body.data),
-        signal: AbortSignal.timeout(RELAY_TIMEOUT_MS + STREAM_MORE_MS),
-        unix,
-      })
+      response = await fetchPatient(
+        `${base.replace(/\/+$/, '')}/v1/relay`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body.data),
+          signal: AbortSignal.timeout(RELAY_TIMEOUT_MS + STREAM_MORE_MS),
+          unix,
+        },
+        patience,
+      )
     } catch (error) {
       throw new FactoryError(
         'network',
@@ -204,15 +211,19 @@ export async function relayVerb(argv: readonly string[], io: Io): Promise<number
     answer = await response.json().catch(() => null)
     if (response.status !== 200) throw refusedBy(response.status, answer)
   } else {
-    const sent = await send({
-      base,
-      unix,
-      method: 'POST',
-      path: '/v1/relay',
-      body: body.data,
-      timeoutMs: RELAY_TIMEOUT_MS,
-    })
-    // never asked again: the program may have run
+    const sent = await sendPatient(
+      {
+        base,
+        unix,
+        method: 'POST',
+        path: '/v1/relay',
+        body: body.data,
+        timeoutMs: RELAY_TIMEOUT_MS,
+        replayable: false,
+      },
+      patience,
+    )
+    // only a refused connection was asked again: past that the program may have run
     if (!sent.reached) throw new FactoryError('network', `no answer from the server: ${sent.reason}`)
     if (sent.status !== 200) throw refusedBy(sent.status, sent.json)
     answer = sent.json

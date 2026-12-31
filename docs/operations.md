@@ -847,6 +847,9 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A 
   - `docker`, `ssh`, `secrets-run`, `playwright-cli`, `shared-chrome`, `launchctl`: refused.
   - **A refusal** is one line naming `factory lead to-mini`, and `factory.lead_attempts.relay_missed` counts it by program:
     `SELECT key, sum(value::int) FROM factory.lead_attempts, jsonb_each_text(relay_missed) GROUP BY key ORDER BY 2 DESC`.
+- **A restart of the server** closes a lead's forward: its socket is refused until the first lead pass after the start opens
+  it again (about 2 s for the restart and up to one tick, 10 s). `factory relay` waits a refused socket out as every verb
+  does (90 s, `FACTORY_RESTART_WAIT_MS`); it never asks again once the request may have arrived.
 - **agw in a lead** runs on the mini: `agw` is a shim that pushes HEAD (for `review`) and calls `factory relay agw`. The
   server runs review, web, research, `prose-gate`, the hdx reads and `otel`, and refuses the rest; they run in the attempt's
   twin, a review with the attempt's account, so it sees pushed commits alone. `--input` is refused too. A prepare marks its job dir with the Issue (`factory-relay.json`), and only that Issue's lead

@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from 'bun:test'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -62,11 +63,11 @@ afterAll(async () => {
   rmSync(base, { recursive: true, force: true })
 })
 
-async function factory(argv: string[], stdin = '') {
+async function factory(argv: string[], stdin = '', at = socket) {
   let out = ''
   let err = ''
   const exit = await run(argv, {
-    env: { FACTORY_API_SOCKET: socket, TMPDIR: tmp },
+    env: { FACTORY_API_SOCKET: at, TMPDIR: tmp },
     out: (text) => (out += text),
     err: (text) => (err += text),
     stdin: async () => stdin,
@@ -99,6 +100,38 @@ describe('factory relay', () => {
     asked.length = 0
     await factory(['relay', 'agw', '--', 'review', 'submit', 'rv_abc', '--commit'], 'the reply')
     expect(asked).toEqual([{ program: 'agw', argv: ['review', 'submit', 'rv_abc', '--commit'], stdin: 'the reply' }])
+  })
+
+  test('a call made while the server restarts is answered, not refused', async () => {
+    const plain: RelayAnswer = { exit: 0, stdout: 'reviewed\n', stderr: '' }
+    // gh is read as a stream; a refusal of one is a plain answer, which is what this server gives both
+    for (const program of ['agw', 'gh']) {
+      // what a closed forward leaves on a lead host: the socket file, with nothing behind it
+      const at = join(base, `restart-${program}.sock`)
+      const serve = `Bun.serve({ unix: ${JSON.stringify(at)}, fetch: () => new Response() }); process.kill(process.pid, 9)`
+      Bun.spawnSync([process.execPath, '-e', serve])
+      expect(existsSync(at)).toBe(true)
+      let posts = 0
+      let back: ReturnType<typeof Bun.serve> | undefined
+      const restarted = setTimeout(() => {
+        rmSync(at)
+        back = Bun.serve({
+          unix: at,
+          fetch: () => {
+            posts++
+            return Response.json(plain)
+          },
+        })
+      }, 700)
+      try {
+        const ran = await factory(['relay', program, '--', 'run', 'list'], '', at)
+        expect(ran).toEqual({ exit: 0, out: 'reviewed\n', err: 'server restarting (deploy), waiting\n' })
+        expect(posts).toBe(1)
+      } finally {
+        clearTimeout(restarted)
+        await back?.stop(true)
+      }
+    }
   })
 
   test('the agw shim pushes before a review, and only then', async () => {
