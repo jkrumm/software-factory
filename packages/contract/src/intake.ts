@@ -271,7 +271,18 @@ export const StoredSignal = z
   .meta({ id: 'StoredSignal' })
 export type StoredSignal = z.infer<typeof StoredSignal>
 
-export const SignalList = z.object({ signals: z.array(StoredSignal) }).meta({ id: 'SignalList' })
+/** The most rows `GET /v1/signals` answers. */
+export const SIGNAL_LIST_MAX = 200
+
+export const SignalList = z
+  .object({
+    signals: z.array(StoredSignal),
+    /** how many signals the same filter matches, before the cut */
+    total: z.number().int().min(0),
+    /** how many of them the cut left out of `signals` */
+    omitted: z.number().int().min(0),
+  })
+  .meta({ id: 'SignalList' })
 
 /** `POST /signals/{id}/promote`: the owner (or the Judge) lets a quarantined signal become work. */
 export const PromoteRequest = z

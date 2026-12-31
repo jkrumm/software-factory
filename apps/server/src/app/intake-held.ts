@@ -1,4 +1,9 @@
-import { type DismissRequest, type PromoteRequest, type SignalDismissed } from '@software-factory/contract'
+import {
+  type DismissRequest,
+  type PromoteRequest,
+  SIGNAL_LIST_MAX,
+  type SignalDismissed,
+} from '@software-factory/contract'
 import { type Received, type RepoSignals, type Triaged } from '../domains/intake/model.ts'
 import { type IssueId } from '../kernel/ids.ts'
 import { type SignalRow, type SignalState } from '../domains/intake/ports.ts'
@@ -224,8 +229,8 @@ export function createHeld(d: { deps: IntakeDeps; routes: Routes; ledger: Ledger
     })
   }
 
-  function list(state: SignalState | null): Out<SignalRow[]> {
-    return uow.run(async (s) => ok(await s.intake.signals(state, 200)))
+  function list(state: SignalState | null): Out<{ rows: SignalRow[]; total: number }> {
+    return uow.run(async (s) => ok(await s.intake.signals(state, SIGNAL_LIST_MAX)))
   }
 
   return { promote, dismiss, turnAway, join, list }
