@@ -12,11 +12,10 @@ import {
 } from '../../domains/capacity/rented.ts'
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
 import { hostLabel, REMOTE_READING_MAX_AGE_MS, RENTED_MACHINE, type RemoteOffer } from '../../kernel/step-hosts.ts'
+import { askedProbe } from './asked.ts'
 import type { InstaboxApi } from './instabox-api.ts'
 import type { RentedAccess } from './instabox-ssh.ts'
 
-/** How often the provider is asked at most. */
-const PROBE_EVERY_MS = 30_000
 /** How often a resume for a new certificate is asked for at most. */
 const RESUME_EVERY_MS = 300_000
 /** How long ssh still asks after the last step left: the retention runs only on a machine with no step running. */
@@ -38,13 +37,9 @@ export function rentedProbe(input: {
 }): RemoteHostProbe {
   const now = input.now ?? (() => new Date())
   const label = hostLabel(input.name)
-  let answer: RemoteProbeAnswer | null = null
-  let askedAt = 0
   let resumedAt = 0
   let steppedAt = 0
-  let running: Promise<void> | null = null
   let failed = false
-  let held: { ids: readonly string[]; at: number } | null = null
   // the figures of the last samples that had them, for the reading of a paused machine
   let disk: { size: number; used: number } | null = null
 
@@ -155,40 +150,16 @@ export function rentedProbe(input: {
     return fresh ? { ...asked, offer } : made
   }
 
-  const refresh = async (live: ReadonlySet<string> | null): Promise<void> => {
-    const next = await read(live)
-    if (next === null) {
-      failed = true
-      return
-    }
-    if (failed) input.state?.(`${label}: InstaBox answers again`)
-    failed = false
-    answer = next
-  }
-  const ask = (live: ReadonlySet<string> | null): RemoteProbeAnswer | null => {
-    const t = now().getTime()
-    if (running === null && t - askedAt >= PROBE_EVERY_MS) {
-      askedAt = t
-      running = refresh(live === null ? null : new Set(live))
-        .catch((error: unknown) => input.log?.(`${label}: probe failed: ${String(error)}`))
-        .finally(() => {
-          running = null
-        })
-    }
-    return answer
-  }
-  return {
-    latest(live) {
-      if (live !== null) held = { ids: [...live], at: now().getTime() }
-      return ask(live)
+  const asked = askedProbe({
+    label,
+    now,
+    log: input.log,
+    async refresh(live, keep) {
+      const next = await read(live)
+      keep(next)
+      if (next !== null && failed) input.state?.(`${label}: InstaBox answers again`)
+      failed = next === null
     },
-    peek: () => answer,
-    trim: () => input.inner.trim?.(),
-    async look() {
-      ask(held && now().getTime() - held.at < PROBE_EVERY_MS ? new Set(held.ids) : null)
-      const old = answer === null || now().getTime() - answer.reading.at.getTime() > REMOTE_READING_MAX_AGE_MS
-      if (old && !failed) await running
-      return answer
-    },
-  }
+  })
+  return { latest: asked.latest, peek: asked.peek, look: asked.look, trim: () => input.inner.trim?.() }
 }

@@ -359,6 +359,10 @@ describe('the settings', () => {
     expect(settings.instaboxKey).toBe('key')
   })
 
+  test('refuse every followed project on it', () => {
+    expect(() => planningSettings(hosts({ kind: 'rented', projects: ['*'] }))).toThrow('names its projects one by one')
+  })
+
   test('refuse a lead or a docker endpoint on it', () => {
     expect(() => planningSettings(hosts({ kind: 'rented', docker: 'unix:///var/run/docker.sock' }))).toThrow(
       'a rented host takes no lead',

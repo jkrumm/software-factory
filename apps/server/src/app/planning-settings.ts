@@ -6,6 +6,7 @@ import { LEAD_PACE_STARTS } from '../domains/capacity/admission.ts'
 import { parseEnv, type Environment } from '../kernel/env.ts'
 import { DEFAULT_CI_CAP_JOBS } from '../kernel/hosted-ci.ts'
 import {
+  EVERY_OWN_PROJECT,
   DEFAULT_SILENCE_MINUTES,
   DEFAULT_SLOWDOWN,
   RESERVED_HOST_NAMES,
@@ -145,6 +146,11 @@ const StepHosts = z
   .refine(
     (hosts) => hosts.every((h) => h.kind !== 'rented' || (h.leads === undefined && h.docker === undefined)),
     'a rented host takes no lead and no docker endpoint',
+  )
+  // a third party's machine gets the repos the owner named, never every one followed
+  .refine(
+    (hosts) => hosts.every((h) => h.kind !== 'rented' || !h.projects.includes(EVERY_OWN_PROJECT)),
+    'a rented host names its projects one by one',
   )
   .refine((hosts) => hosts.filter((h) => h.kind === 'rented').length <= 1, 'one rented host: there is one machine')
   .refine((hosts) => new Set(hosts.map((h) => h.name)).size === hosts.length, 'two hosts of one name')
