@@ -309,6 +309,56 @@ test.describe('on a phone', () => {
   })
 })
 
+/** A long question with four answers: the sentence that asks stands alone, and the answers are in sight. */
+const LONG_TEXT =
+  'Which plan shall I pause? I recommend Dense Console. Nothing is paused yet. It has 14 steps open, all about how the Console looks and reads. Waiting costs convenience, and nothing breaks. The other two plans with work under way improve how the factory runs, and that work would get its places. The price: the last two steps of Clear Console wait for it and would stand still too. A pause holds the steps that have not started. Those already in work finish, and you can resume at any time.'
+
+const LONG_ANSWERS = [
+  { answer: 'Dense Console', means: '14 open Console steps wait, and the last two of Clear Console with them' },
+  { answer: 'Under the hood', means: '29 open steps wait: chat news, CI reads and faster pages' },
+  { answer: 'Lead hosts', means: '18 open steps wait: agents on the VPS and other machines come later' },
+  { answer: 'None', means: 'Everything goes on as it is' },
+]
+
+async function askingAtLength(title: string): Promise<number> {
+  return await withSql(async (sql) => {
+    const thread = await makeChat(sql, title, new Date())
+    await addMessage(sql, thread, {
+      id: `thread:say:${title}`,
+      kind: 'question',
+      author: 'thread',
+      text: LONG_TEXT,
+      at: new Date(),
+      options: LONG_ANSWERS,
+    })
+    return thread
+  })
+}
+
+for (const viewport of [
+  { width: 390, height: 844 },
+  { width: 1800, height: 1200 },
+]) {
+  test.describe(`at ${viewport.width}`, () => {
+    test.use({ viewport, hasTouch: viewport.width < 600 })
+
+    test('the answers and the button of a long question are in sight', async ({ page }) => {
+      await page.goto(`/chats/${await askingAtLength(`Long ${viewport.width}`)}`)
+      await expect(card(page).getByText('Which plan shall I pause?', { exact: true })).toBeVisible()
+      for (const { answer } of LONG_ANSWERS) {
+        await expect(card(page).locator('label').filter({ hasText: answer }).first()).toBeInViewport({ ratio: 1 })
+      }
+      await expect(card(page).getByRole('button', { name: 'Answer' })).toBeInViewport({ ratio: 1 })
+
+      await expect(card(page).getByText('you can resume at any time')).toHaveCount(0)
+      await card(page).getByRole('radio', { name: 'Lead hosts' }).click()
+      await card(page).getByRole('button', { name: 'Read all of it' }).click()
+      await expect(card(page).getByText('you can resume at any time')).toHaveCount(1)
+      await expect(card(page).getByRole('radio', { name: 'Lead hosts' })).toBeChecked()
+    })
+  })
+}
+
 /** The number of the talk that once was the only one. */
 const oldTalk = async (): Promise<number> =>
   await withSql(async (sql) => {

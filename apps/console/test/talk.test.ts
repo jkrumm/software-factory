@@ -31,7 +31,9 @@ import {
   endingParts,
   toldParts,
   orderWords,
+  questionParts,
 } from '../src/lib/talk.ts'
+import { cutAtWord } from '../src/lib/plain.ts'
 import { format } from '../src/lib/format.ts'
 
 describe('why a message waits', () => {
@@ -512,5 +514,44 @@ describe('what the orders of a turn came to', () => {
     )
     expect(orderWords([act('issue.note'), act('issue.prio')])).toBe('2 acts')
     expect(orderWords([])).toBeNull()
+  })
+})
+
+describe('what a question card asks', () => {
+  test('a question first is asked alone, the rest is why', () => {
+    expect(questionParts('Which plan shall I pause? I recommend the dense one. Nothing is paused yet.')).toEqual({
+      question: 'Which plan shall I pause?',
+      why: 'I recommend the dense one. Nothing is paused yet.',
+    })
+  })
+  test('a closing question is asked, what stands before it is why', () => {
+    expect(questionParts('The cores are busy. Ten jobs improve the factory.\n\nMay the rebuild go first?')).toEqual({
+      question: 'May the rebuild go first?',
+      why: 'The cores are busy. Ten jobs improve the factory.',
+    })
+  })
+  test('without a question mark the first sentence is asked', () => {
+    expect(questionParts('Say which one. Nothing starts before that.')).toEqual({
+      question: 'Say which one.',
+      why: 'Nothing starts before that.',
+    })
+    expect(questionParts('Say which one')).toEqual({ question: 'Say which one', why: undefined })
+  })
+  test('Markdown with bold and a list reads as plain sentences', () => {
+    const text = '**Which way?** Two are open:\n\n1. Keep the order\n- Put [the rebuild](/plans) first'
+    expect(questionParts(text)).toEqual({
+      question: 'Which way?',
+      why: 'Two are open: Keep the order Put the rebuild first',
+    })
+  })
+  test('a one-paragraph message asks only its closing questions', () => {
+    expect(questionParts('Two plans are open. Shall I pick the dense one? Or the other?')).toEqual({
+      question: 'Shall I pick the dense one? Or the other?',
+      why: 'Two plans are open.',
+    })
+  })
+  test('a long why is cut at a word', () => {
+    expect(cutAtWord('All cores are busy, and ten jobs wait.', 22)).toBe('All cores are busy…')
+    expect(cutAtWord('Short.', 22)).toBe('Short.')
   })
 })
