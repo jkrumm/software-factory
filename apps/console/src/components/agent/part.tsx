@@ -7,6 +7,7 @@ import { Card } from 'basalt-ui/ui/card'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import { Swatch } from 'basalt-ui/ui/status'
 import { useEffect, useRef, useState } from 'react'
+import { ClockCounterClockwiseIcon, ListBulletsIcon } from '@phosphor-icons/react'
 import { Loading } from '@/components/loading'
 import { LAMP } from '@/components/project/parts'
 import { agentOver, changedFiles, clockTime, lastSentenceOf, type Present, presentStep } from '@/lib/agent'
@@ -91,9 +92,11 @@ function Shown({
 }) {
   const [view, setView] = useState<View>('says')
   const lines = workLines(story.entries)
+  const [named, setNamed] = useState(false)
   // the older lines stay put while new ones arrive under them
   const [hidden, setHidden] = useState(() => Math.max(0, lines.length - SHOWN))
   const files = changedFiles(story.entries)
+  const nameable = lines.slice(hidden).some((line) => line.kind === 'between' && line.names.length > 0)
   const closing = over ? (lastSentenceOf(story.entries)?.split(/\n\s*\n/)[0] ?? null) : null
   // an older change's words are dropped: what was not kept is left out, never said as none
   if (over && lines.length === 0 && files.length === 0) return null
@@ -130,13 +133,24 @@ function Shown({
           {story.earlier && hidden === 0 ? (
             <p className="text-sm text-muted-foreground">Earlier steps are not shown.</p>
           ) : null}
-          {hidden > 0 ? (
-            <Button variant="ghost" size="sm" className="self-start" onClick={() => setHidden(0)}>
-              {`${hidden} earlier`}
-            </Button>
+          {hidden > 0 || nameable ? (
+            <div className="flex flex-wrap gap-2">
+              {hidden > 0 ? (
+                <Button variant="ghost" size="sm" onClick={() => setHidden(0)}>
+                  <ClockCounterClockwiseIcon aria-hidden="true" />
+                  {`${hidden} earlier`}
+                </Button>
+              ) : null}
+              {nameable ? (
+                <Button variant="ghost" size="sm" aria-expanded={named} onClick={() => setNamed(!named)}>
+                  <ListBulletsIcon aria-hidden="true" />
+                  {named ? 'Hide step names' : 'Step names'}
+                </Button>
+              ) : null}
+            </div>
           ) : null}
           {lines.length > 0 ? (
-            <WorkLines lines={lines.slice(hidden)} />
+            <WorkLines lines={lines.slice(hidden)} named={named} />
           ) : over ? null : (
             <EmptyState tier="line" cause="It has not said anything yet." />
           )}

@@ -69,8 +69,21 @@ const Order = ({ lines }: { lines: string[] }) => (
   </div>
 )
 
-/** The folds of a change beside how it was built: what it was to meet, what happened and the order as filed. */
-export function ChangeFolds({ issue, now, tab }: { issue: Issue; now: number; tab: TabKey | undefined }) {
+/**
+ * The folds of a change beside how it was built: what it was to meet, what happened and the order as filed. A running
+ * change keeps them few: what it is to meet stands in the order, and how its agent worked in History.
+ */
+export function ChangeFolds({
+  issue,
+  now,
+  tab,
+  running,
+}: {
+  issue: Issue
+  now: number
+  tab: TabKey | undefined
+  running?: boolean
+}) {
   const queued = issue.state === 'queued' || issue.state === 'settling'
   const closed = issue.state === 'closed'
   const checked = shippedOf(issue)?.acceptance ?? []
@@ -88,7 +101,7 @@ export function ChangeFolds({ issue, now, tab }: { issue: Issue; now: number; ta
           <Evidence issue={issue} now={now} />
         </Fold>
       ) : null}
-      {!queued && !closed && acceptance.length > 0 ? (
+      {!running && !queued && !closed && acceptance.length > 0 ? (
         <Fold title="Done when" summary={`${acceptance.length} ${acceptance.length === 1 ? 'check' : 'checks'}`}>
           <FiledLines lines={acceptance} />
         </Fold>
@@ -100,11 +113,19 @@ export function ChangeFolds({ issue, now, tab }: { issue: Issue; now: number; ta
           </section>
           {issue.triage.length > 0 ? <Triage issue={issue} now={now} /> : null}
           <Checkpoints issue={issue} now={now} />
+          {running ? <AgentWork issue={issue} now={now} /> : null}
         </div>
       </Fold>
-      {!queued && order.length > 0 ? (
+      {!queued && (order.length > 0 || (running && acceptance.length > 0)) ? (
         <Fold title="The whole order" summary="as it was filed">
-          <Order lines={order} />
+          <div className="flex flex-col gap-6">
+            {order.length > 0 ? <Order lines={order} /> : null}
+            {running && acceptance.length > 0 ? (
+              <Section divided title="Done when" headingLevel={3}>
+                <FiledLines lines={acceptance} />
+              </Section>
+            ) : null}
+          </div>
         </Fold>
       ) : null}
     </>
