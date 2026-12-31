@@ -99,8 +99,10 @@ async function standings(
     })
   for (const done of model.recent) {
     const facts = states.get(done.plan)
-    const built = facts?.built ?? done.shipped
-    const total = facts?.total ?? done.shipped
+    // the count its chat row gives, its build rows; a plan with none counts what it shipped
+    const rows = done.total > 0 ? done : { built: done.shipped, total: done.shipped }
+    const built = facts?.built ?? rows.built
+    const total = facts?.total ?? rows.total
     found.set(done.plan, {
       name: done.name,
       state: 'over',

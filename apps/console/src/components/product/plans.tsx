@@ -13,7 +13,7 @@ import { PageBox } from '@/components/talk/page-box'
 import { format } from '@/lib/format'
 import { openMarks } from '@/lib/mark'
 import { planPage } from '@/lib/plan-page'
-import { shippedPoints } from '@/lib/plan-roadmap'
+import { doneCount, shippedPoints } from '@/lib/plan-roadmap'
 import { broughtWords, plansHead, plansOfProduct, targetsWords } from '@/lib/product-plans'
 import { planEnd } from '@/lib/talk'
 import { usePlanRoadmap } from '@/queries/roadmap'
@@ -152,7 +152,7 @@ function DoneRow({ plan }: { plan: PlanRoadmapDone }) {
       name={plan.name}
       outcome={plan.outcome}
       steps={targets ? <span className="text-sm tabular-nums">{targets} targets met</span> : null}
-      count={plan.shipped}
+      count={doneCount(plan).built}
       next={broughtWords(plan)}
       end={day(plan.at)}
     />
