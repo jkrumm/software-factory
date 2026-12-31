@@ -1,6 +1,8 @@
 title: "The finder that asks to cut failed test minutes ends"
 repo: software-factory
-after: [in-ci-kpi, in-ci-reds]
+after: [ in-ci-kpi, in-ci-reds ]
+issue: 13629
+outcome: done
 facts:
   why: |-
     The throughput loop files "cut the slot-minutes lost to failed test runs" as its most frequent finding: 57 so far, 27 in the last 14 days. After the fix the figure moved 28 times, got worse 17 times and stood still 4 times. A failed run is mostly a red the change itself made, so the figure follows the work, not the fix. in-ci-reds lists the tests that fail; that is what can be repaired.

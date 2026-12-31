@@ -319,10 +319,6 @@ export const ThroughputReviewRequest = z.object({
     )
     .max(50)
     .default([]),
-  failingTests: z
-    .array(z.object({ repo: PlainName, test: ShortText, path: ShortText.optional(), figure: PacketFigure }))
-    .max(50)
-    .default([]),
   /** the top steps of the capacity read */
   steps: z
     .array(z.object({ repo: PlainName, step: ShortText, figure: PacketFigure }))

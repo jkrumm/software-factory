@@ -94,12 +94,13 @@ test('what a finding cures is read from its figure', () => {
   expect(findingCure('queued_minutes', 'memory')?.kind).toBe('memory')
   expect(findingCure('queued_minutes', 'account')?.kind).toBe('accounts')
   expect(findingCure('queued_minutes', 'claim')).toBeNull()
-  for (const kpi of ['kept_home_minutes', 'failed_run_minutes', 'slot_minutes_per_issue'])
+  for (const kpi of ['kept_home_minutes', 'slot_minutes_per_issue'])
     expect(findingCure(kpi, '*')?.kind).toBe('processor')
   for (const kpi of ['step_peak_mib', 'process_growth_mib', 'tenant_class_mib', 'tenant_growth_mib'])
     expect(findingCure(kpi, '*')?.kind).toBe('memory')
   expect(findingCure('ci_gate_minutes', 'ci.yml')?.kind).toBe('ci')
   expect(findingCure('lost_minutes', 'x')).toBeNull()
+  expect(findingCure('failed_run_minutes', '*')).toBeNull()
 })
 
 test('the read names what is next, then built, then shipped, then waiting; the others are the open rest', () => {

@@ -340,23 +340,12 @@
           "repo": "example-app",
           "subject": "*",
           "figure": {
-            "kpi": "failed_run_minutes",
+            "kpi": "slot_minutes_per_issue",
             "value": 42,
-            "unit": "slot-minutes/day"
+            "unit": "slot-minutes"
           },
           "costMinutes": 294,
-          "detail": "failed check runs of the last 7 days"
-        }
-      ],
-      "failingTests": [
-        {
-          "repo": "example-app",
-          "test": "example-app check (4 failed runs, 80 min)",
-          "figure": {
-            "kpi": "failed_run_minutes",
-            "value": 42,
-            "unit": "slot-minutes/day"
-          }
+          "detail": "slot-minutes per closed Issue against the median of the 14 days before"
         }
       ],
       "steps": [
@@ -398,13 +387,13 @@
         {
           "kind": "file",
           "repo": "example-app",
-          "title": "One CI path behind the failed runs of example-app",
-          "facts": "Four failed check runs of 7 days name the same step; the path is read by every run.",
+          "title": "One CI path behind the slot-minutes of example-app",
+          "facts": "The closed Issues of 7 days spend most slot-minutes in one step; the path is read by every run.",
           "figure": {
-            "kpi": "failed_run_minutes",
+            "kpi": "slot_minutes_per_issue",
             "before": 42,
             "target": 21,
-            "unit": "slot-minutes/day",
+            "unit": "slot-minutes",
             "direction": "down"
           },
           "cites": [".github/workflows/ci.yml:12", "factory read capacity-loop --days 7"]

@@ -473,7 +473,6 @@ export async function readWindowFacts(
         failedRuns: 0,
         failedMinutes: 0,
         minutes: 0,
-        failed: [] as StepRun[],
       }
       r.runs++
       r.minutes += minutes
@@ -485,7 +484,6 @@ export async function readWindowFacts(
       if (failed) {
         r.failedRuns++
         r.failedMinutes += minutes
-        r.failed?.push(stepRunOf(row))
       }
       runs.set(row.repo, r)
       const tier = tierOf(row.name)

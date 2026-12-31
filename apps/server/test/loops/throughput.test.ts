@@ -37,7 +37,9 @@ import {
   reviewContent,
   reviewsToday,
   rolloutOf,
+  sentFiguresOf,
   subjectOf,
+  type ReviewItem,
 } from '../../src/domains/improve/throughput-review.ts'
 import type { AgwPort, AgwResult } from '../../src/kernel/agw.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
@@ -143,11 +145,10 @@ describe('the ranking', () => {
     expect(ranked.map((c) => [c.project, c.kpi, c.costMinutes])).toEqual([
       ['software-factory', 'process_growth_mib', 300],
       ['a', 'slot_minutes_per_issue', 150],
-      ['a', 'failed_run_minutes', 80],
       ['a', 'step_peak_mib', 40],
     ])
-    const failed = ranked.find((c) => c.kpi === 'failed_run_minutes')
-    expect(failed).toMatchObject({ value: 11.4, target: 5.7, unit: 'slot-minutes/day' })
+    // the window's 80 failed slot-minutes of `a` are no candidate
+    expect(ranked.map((c) => c.kpi)).not.toContain('failed_run_minutes')
     expect(ranked.find((c) => c.kpi === 'step_peak_mib')).toMatchObject({ value: 3000, target: 2048, subject: 'full' })
   })
 
@@ -442,7 +443,7 @@ describe('a seeded budget breach', () => {
       expect(budgetFindings([fact])[0]?.figure).toBe(60)
     })
 
-    test('a breach is held while the failed-run improvement is open, and after a drop until the share is worse', () => {
+    test('a breach is held after a drop until the share is worse, never by an open throughput improvement', () => {
       const [finding] = budgetFindings([
         { project: 'sf', repo: 'sf', budget: 'fail', limit: '20%', value: '40.5%', over: true, figure: 40.5 },
       ])
@@ -458,37 +459,14 @@ describe('a seeded budget breach', () => {
         filedAt: T0,
         closedAt: T0,
       })
-      const held = (previous?: ClosedFinding, improving = new Map<string, string>()) =>
-        failBreachHeld(finding, { improving, previous })
-      expect(held(undefined, new Map([['sf', 'issue_3386']]))).toContain('issue_3386')
-      expect(held(undefined, new Map([['other', 'issue_1']]))).toBeNull()
+      const held = (previous?: ClosedFinding) => failBreachHeld(finding, previous)
+      expect(held()).toBeNull()
       expect(held(dropped(40.5))).toContain('issue_3469 was dropped at 40.5%')
       expect(held(dropped(30))).toBeNull()
       expect(held(dropped(null))).toBeNull()
       expect(held(dropped(50, 'done'))).toBeNull()
-      expect(
-        failBreachHeld({ ...finding, subject: 'sf:peak' }, { improving: new Map([['sf', 'x']]), previous: undefined }),
-      ).toBeNull()
+      expect(failBreachHeld({ ...finding, subject: 'sf:peak' }, dropped(40.5))).toBeNull()
     })
-  })
-
-  test('the improvements held open are those not shipped and not closed, by project', async () => {
-    const reads = loopReads(db.sql)
-    const issueOf = async (id: string, repo: string, state: string, shipped: boolean) => {
-      await db.sql`
-        INSERT INTO factory.issues (id, repo, state, outcome, version)
-        VALUES (${id}, 'software-factory', ${state}, ${state === 'closed' ? 'dropped' : null}, 1)`
-      await db.sql`
-        INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at)
-        VALUES (${id}, 'throughput', ${repo}, 'failed_run_minutes', 'failed_run_minutes:*', ${T0})`
-      if (shipped) await event(id, 'shipped', T0, { version: 2, to: state })
-    }
-    await issueOf('issue_99001', 'waits', 'queued', false)
-    await issueOf('issue_99002', 'shipped', 'working', true)
-    await issueOf('issue_99003', 'closed', 'closed', false)
-    expect([...(await reads.openImprovements('failed_run_minutes'))]).toEqual([['waits', 'issue_99001']])
-    // these rows are no whole improvements: the daily pass below reads the ledger
-    await db.sql`DELETE FROM factory.loop_findings WHERE issue_id IN ('issue_99001', 'issue_99002', 'issue_99003')`
   })
 
   test('without check tiers the fast budget judges the full gate', async () => {
@@ -618,9 +596,9 @@ describe('the daily pass', () => {
     for (let i = 0; i < 10; i++) {
       await step({ repo: 'alpha', at: ago((i + 1) * 10 * HOUR), ms: 20 * 60_000, exit: i < 4 ? 1 : 0 })
     }
-    // delta: 60 slot-minutes of failed runs five days ago, fixed since: its newest days are clean
-    for (let i = 0; i < 3; i++) await step({ repo: 'delta', at: ago(5 * DAY + i * HOUR), ms: 20 * 60_000, exit: 1 })
-    for (const hours of [5, 30]) await step({ repo: 'delta', at: ago(hours * HOUR), ms: 20 * 60_000 })
+    // delta: a check peaking at 4 GiB five days ago, fixed since: its newest days are within the budget
+    for (let i = 0; i < 5; i++) await step({ repo: 'delta', at: ago(5 * DAY + i * HOUR), ms: 10 * 60_000, peak: 4096 })
+    for (const hours of [5, 30]) await step({ repo: 'delta', at: ago(hours * HOUR), ms: 10 * 60_000, peak: 1000 })
     // beta: a full check peaking at 4 GiB, five runs of 10 minutes: 50 minutes over the default budget of 2 GiB
     for (let i = 0; i < 5; i++) await step({ repo: 'beta', at: ago((i + 1) * 12 * HOUR), ms: 10 * 60_000, peak: 4096 })
     // an Issue of gamma waited three hours for host memory: the wait is the factory's to cut
@@ -639,10 +617,9 @@ describe('the daily pass', () => {
     if (!pass.ok) return
     expect(pass.value.filed.map((f) => [f.project, f.kpi, f.costMinutes])).toEqual([
       ['software-factory', 'queued_minutes', 180],
-      ['alpha', 'failed_run_minutes', 80],
       ['beta', 'step_peak_mib', 50],
     ])
-    expect(throughputSummary(pass.value)).toContain('filed 3')
+    expect(throughputSummary(pass.value)).toContain('filed 2')
     const rows =
       await db.sql`SELECT repo AS project, class AS kpi, figure::float8 AS before, target::float8, verdict, shipped_at, issue_id, unit
         FROM factory.loop_findings WHERE loop = 'throughput' ORDER BY repo`
@@ -654,19 +631,22 @@ describe('the daily pass', () => {
         r.verdict,
       ]),
     ).toEqual([
-      ['alpha', 11.4, 5.7, null],
       ['beta', 4096, 2048, null],
       ['software-factory', 25.7, 12.9, null],
     ])
     expect(rows.every((r: { issue_id: string | null; unit: string }) => r.issue_id !== null && r.unit.length > 0)).toBe(
       true,
     )
-    const alpha = filedBodies.find((b) => b.repo === 'alpha')
-    expect(alpha?.text).toContain('Measured before: 11.4 slot-minutes/day')
-    expect(alpha?.text).toContain('Target: 5.7 slot-minutes/day')
-    expect(alpha?.text).toContain('Query: ')
+    const beta = filedBodies.find((b) => b.repo === 'beta')
+    expect(beta?.text).toContain('Measured before: 4096 MiB')
+    expect(beta?.text).toContain('Target: 2048 MiB')
+    expect(beta?.text).toContain('Query: ')
     // the ledger row carries the figure and no marker is in the text
-    expect(alpha?.text).not.toContain('Retro:')
+    expect(beta?.text).not.toContain('Retro:')
+    // alpha's 80 failed slot-minutes are no finding any more; the one an earlier release filed stays in the ledger
+    await db.sql`INSERT INTO factory.issues (id, repo, state, outcome, version) VALUES ('issue_99101', 'alpha', 'queued', NULL, 1)`
+    await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes, signal_id)
+      VALUES ('issue_99101', 'throughput', 'alpha', 'failed_run_minutes', 'failed_run_minutes:*', ${T0}, 11.4, 5.7, 'down', 'slot-minutes/day', 80, 'sig_99101')`
   })
 
   test('a cost the newest days already left behind is not filed, though it sits in the 7-day total', async () => {
@@ -691,7 +671,7 @@ describe('the daily pass', () => {
   test('a KPI the finder gate has muted files nothing in any project, though its cost ranks', async () => {
     now = T0
     for (let i = 0; i < 10; i++) {
-      await step({ repo: 'omega', at: ago((i + 1) * 10 * HOUR), ms: 20 * 60_000, exit: i < 4 ? 1 : 0 })
+      await step({ repo: 'omega', at: ago((i + 1) * 10 * HOUR), ms: 10 * 60_000, peak: 4096 })
     }
     // three Issues of the KPI closed dropped in other projects: its finder is muted
     for (const n of [801, 802, 803]) {
@@ -700,7 +680,7 @@ describe('the daily pass', () => {
       await event(id, 'filed', ago(5 * DAY), { version: 1, to: 'queued' })
       await event(id, 'closed', ago(DAY), { version: 2, to: 'closed', outcome: 'dropped' })
       await db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, filed_at, figure, target, direction, unit, cost_minutes)
-        VALUES (${id}, 'throughput', 'zeta', 'failed_run_minutes', ${`failed_run_minutes:zeta${n}`}, ${ago(5 * DAY)}, 10, 5, 'down', 'slot-minutes/day', 80)`
+        VALUES (${id}, 'throughput', 'zeta', 'step_peak_mib', ${`step_peak_mib:zeta${n}`}, ${ago(5 * DAY)}, 4000, 2048, 'down', 'MiB', 80)`
     }
     const before = filedBodies.length
     const pass = await throughputPass({
@@ -713,7 +693,10 @@ describe('the daily pass', () => {
     const ranked = rankCandidates(
       await readWindowFacts(db.sql, { from: ago(7 * DAY), to: T0, baseline: false, peakBudgetMib: new Map() }),
     )
-    expect(ranked.map((c) => [c.project, c.kpi])).toContainEqual(['omega', 'failed_run_minutes'])
+    expect(ranked.map((c) => [c.project, c.kpi])).toContainEqual(['omega', 'step_peak_mib'])
+    // the later tests read the step finder unmuted
+    await db.sql`DELETE FROM factory.loop_findings WHERE repo = 'zeta'`
+    await db.sql`DELETE FROM factory.step_costs WHERE repo = 'omega'`
   })
 
   test('the ledger marks a ship, and reads the after three days past it: moved, or flat and filed again', async () => {
@@ -754,7 +737,7 @@ describe('the daily pass', () => {
     const read = await throughputPass(deps())
     expect(read.ok).toBe(true)
     if (!read.ok) return
-    expect(read.value.ledger.map((l) => [l.project, l.status, l.before, l.after])).toEqual([
+    expect(read.value.ledger.map((l) => [l.project, l.status, l.before, l.after]).toSorted()).toEqual([
       ['alpha', 'moved', 11.4, 0],
       ['beta', 'flat', 4096, 4096],
     ])
@@ -1370,14 +1353,14 @@ describe('the Throughput Engineer review', () => {
 
   beforeAll(async () => {
     now = T0
-    // rev-a: 4 of 10 runs failed at 20 minutes, 80 slot-minutes in the week
+    // rev-a: a full check peaking at 3 GiB; 4 of its 10 runs failed at 20 minutes, 80 slot-minutes in the week
     for (let i = 0; i < 10; i++)
-      await step({ repo: 'rev-a', at: ago((i + 1) * 10 * HOUR), ms: 20 * 60_000, exit: i < 4 ? 1 : 0 })
+      await step({ repo: 'rev-a', at: ago((i + 1) * 10 * HOUR), ms: 20 * 60_000, peak: 3072, exit: i < 4 ? 1 : 0 })
     // rev-b: a full check peaking at 4 GiB, five runs of 10 minutes
     for (let i = 0; i < 5; i++) await step({ repo: 'rev-b', at: ago((i + 1) * 12 * HOUR), ms: 10 * 60_000, peak: 4096 })
   })
 
-  test('one call after a nightly pass, with the packet of the ranking, the failed runs and the open checkouts; a second pass the same day asks nothing', async () => {
+  test('one call after a nightly pass, with the packet of the ranking and the open checkouts; a second pass the same day asks nothing', async () => {
     now = T0
     const agw = fake(answering(() => []))
     const pass = await throughputRun(reviewDeps(agw.port))
@@ -1388,11 +1371,8 @@ describe('the Throughput Engineer review', () => {
     expect(call?.key).toStartWith('throughput-review:nightly%3A2026-11-14:')
     const packet = call?.packet
     expect(packet?.repos).toEqual([{ repo: 'rev-a', checkout: '/work/rev-a' }])
-    expect(packet?.candidates.map((c) => [c.repo, c.figure.kpi])).toEqual([['rev-a', 'failed_run_minutes']])
-    expect(packet?.failingTests[0]).toMatchObject({
-      repo: 'rev-a',
-      figure: { kpi: 'failed_run_minutes', unit: 'slot-minutes/day' },
-    })
+    // the failed runs offer nothing
+    expect(packet?.candidates.map((c) => [c.repo, c.figure.kpi])).toEqual([['rev-a', 'step_peak_mib']])
     expect(pass.ok && pass.value.review).toMatchObject({ trigger: 'nightly', asked: true, filed: [] })
     expect(await calls()).toEqual([{ subject: 'nightly:2026-11-14', outcome: 'answered' }])
 
@@ -1669,7 +1649,7 @@ describe('the Throughput Engineer review', () => {
     expect(pass.ok && pass.value.filed).toEqual([])
   })
 
-  test('after a fix the failing and step lists hold what the runs since it rank, whatever the whole window says', () => {
+  test('after a fix the step list holds what the runs since it rank, whatever the whole window says', () => {
     const step = (peakP90Mib: number, overMinutes: number) => ({
       project: 'p',
       tier: 'full',
@@ -1710,39 +1690,72 @@ describe('the Throughput Engineer review', () => {
         followed: new Set(['p']),
       })
 
-    expect(content(new Map()).failingTests).toHaveLength(1)
     const since = window({ days: 1, steps: [step(3000, 40)] })
-    const after = content(
-      new Map([
-        ['p:failed_run_minutes', since],
-        ['p:step_peak_mib', since],
-      ]),
-    )
-    expect(after.failingTests).toEqual([])
+    const after = content(new Map([['p:step_peak_mib', since]]))
     expect(after.steps.map((s) => s.figure.value)).toEqual([3000])
 
-    // runs since the fix that do not rank the figure: failed minutes under 30, a step over budget in two runs
-    const thin = window({ days: 1, runs: [{ ...failed, failedMinutes: 20 }], steps: [{ ...step(3000, 20), runs: 2 }] })
-    const unranked = content(
-      new Map([
-        ['p:failed_run_minutes', thin],
-        ['p:step_peak_mib', thin],
-      ]),
-    )
-    expect([unranked.failingTests, unranked.steps]).toEqual([[], []])
-    // and failed runs since the fix that do rank are listed
-    const ranking = content(new Map([['p:failed_run_minutes', window({ days: 1, runs: [failed] })]]))
-    expect(ranking.failingTests.map((t) => t.figure.value)).toEqual([80])
+    // runs since the fix that do not rank the figure: a step over budget in two runs
+    const thin = window({ days: 1, steps: [{ ...step(3000, 20), runs: 2 }] })
+    expect(content(new Map([['p:step_peak_mib', thin]])).steps).toEqual([])
   })
 
-  test('a held figure’s candidate, failing test, step and improvement are marked as not to investigate', () => {
+  test('a failed-run figure is offered in no list, and an item that names one stands for nothing', () => {
+    const failed = { project: 'p', runs: 9, failedRuns: 4, failedMinutes: 80, minutes: 200 }
+    const content = reviewContent({
+      now: T0,
+      facts: {
+        days: 7,
+        runs: [failed],
+        perIssue: [],
+        steps: [{ project: 'p', tier: 'full', runs: 10, peakP90Mib: 3000, budgetMib: 2048, overMinutes: 40 }],
+        processes: [],
+        waits: [],
+        tenants: { hours: 0, classMib: 0, members: [], day: [] },
+        keptHome: [],
+      },
+      sinceFix: new Map(),
+      ranked: [],
+      rows: [],
+      deploys: [],
+      factory: 'software-factory',
+      followed: new Set(['p']),
+    })
+    expect(content.figures.map((f) => f.kpi)).toEqual(['step_peak_mib'])
+    const item = (kpi: string, before: number, unit: string): ReviewItem => ({
+      kind: 'file',
+      repo: 'p',
+      title: 'one path',
+      facts: 'facts',
+      figure: { kpi, before, target: 1, unit, direction: 'down' },
+      cites: [],
+    })
+    const retired = item('failed_run_minutes', 11.4, 'slot-minutes/day')
+    expect(subjectOf(content, retired)).toBeNull()
+    // a send of an earlier release holds the retired figure: its other figures still name their items
+    const old = {
+      figures: [
+        {
+          project: 'p',
+          kpi: 'failed_run_minutes',
+          subject: '*',
+          unit: 'slot-minutes/day',
+          value: 11.4,
+          costMinutes: 80,
+        },
+        ...content.figures,
+      ],
+    }
+    const sent = sentFiguresOf([old], [retired, item('step_peak_mib', 3000, 'MiB')])
+    expect(sent.figures.map((f) => f.kpi)).toEqual(['step_peak_mib'])
+  })
+
+  test('a held figure’s candidate, step and improvement are marked as not to investigate', () => {
     const failed = {
       project: 'p',
       runs: 9,
       failedRuns: 4,
       failedMinutes: 80,
       minutes: 200,
-      failed: [{ at: T0, name: 'p check', minutes: 20, peakMib: null, exitCode: 1, commit: null, dir: null }],
     }
     const step = (tier: string) => ({
       project: 'p',
@@ -1803,24 +1816,16 @@ describe('the Throughput Engineer review', () => {
       })
     const marked = (rows: FindingRow[]) => {
       const c = content(rows)
-      return [
-        c.candidates.map((x) => x.detail),
-        c.failingTests.map((x) => x.test),
-        c.steps.map((x) => x.step),
-        c.improvements.map((x) => x.title),
-      ].map((texts) => texts.map((text) => text?.startsWith(HELD_MARK)))
+      return [c.candidates.map((x) => x.detail), c.steps.map((x) => x.step), c.improvements.map((x) => x.title)].map(
+        (texts) => texts.map((text) => text?.startsWith(HELD_MARK)),
+      )
     }
 
-    expect(marked([])).toEqual([[false, false], [false], [false, false], []])
+    expect(marked([])).toEqual([[false, false], [false, false], []])
     // a ship that moved the figure holds it for the ranking window, and the improvement itself is in the packet
     const moved: FindingRow = { ...finding('step_peak_mib', 'fast'), status: 'moved', shippedAt: T0, afterAt: T0 }
-    expect(marked([moved])[3]).toEqual([true])
-    expect(marked([finding('step_peak_mib', 'full'), finding('failed_run_minutes', '*')])).toEqual([
-      [true, false],
-      [true],
-      [true, false],
-      [],
-    ])
+    expect(marked([moved])[2]).toEqual([true])
+    expect(marked([finding('step_peak_mib', 'full')])).toEqual([[true, false], [true, false], []])
   })
 
   test('with deploys in the packet the factory keeps a place among eight repos', () => {

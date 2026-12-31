@@ -6,7 +6,7 @@ The loop (`app/loops/throughput.ts`, `domains/improve/throughput.ts`, `read/thro
 capacity most over the last 7 days, in minutes, and files the largest cost per project as a signal. It files nothing against the owner's settings
 (`leads:`, a lane's cap, the switch, a priority; NL57). The candidates:
 
-- `failed_run_minutes`: slot-minutes of failed `factory slot run` steps. `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before and at least 30 minutes above it over the window's Issues; a figure that prints as the median files nothing. It counts only steps whose name the baseline holds on 3 days; when the others are a quarter or more of the repo's slot-minutes, the finding names them with their minutes.
+- `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before and at least 30 minutes above it over the window's Issues; a figure that prints as the median files nothing. It counts only steps whose name the baseline holds on 3 days; when the others are a quarter or more of the repo's slot-minutes, the finding names them with their minutes.
   A step counts only once its repo recorded that step name on 3 days of the baseline; a repo that records `check-fast` (a whole fast check in one slot,
   what `budgets.fast` measures) takes its median over only the days that recorded one. The ledger's after counts what its before counted.
 - `step_peak_mib`: a step tier whose p90 peak is over the project's `budgets.peak` (2 GiB when unset); runs on a maintenance branch (neither `master`/`main` nor a `factory/` branch) are left out; a step other than a `fast` or `full` check counts only once its runs (by name) come from two sessions (a lead's `factory/<issue>-<attempt>` branch is its Issue's one session). The `budgets.peak` breach counts the same steps (two sessions within 7 days) and names the peaking run's step, host, branch, commit and time; `read throughput`'s `slot.peakStep` names the one behind `slot.peakMib`, which counts every step.
@@ -25,11 +25,13 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
   in 7 days, filed on the factory (`QUEUE_PROJECT`, whose code repairs them) with the products hit. Each cause holds only itself: it neither waits for that project's open
   improvement nor blocks one; the 3-day rule below applies to it too.
 
+- `failed_run_minutes` ended on 31 December 2026 (`LEDGER_KPIS` keeps it): a failed run is mostly a red the change itself made, so the figure followed the work, not the fix. Its stored findings are still read, titled and judged.
+
 - `ci_gate_minutes` (subject = the workflow file): files a finding when a workflow's green CI runs got clearly slower week over week. It compares median minutes over 7 days with the 7 before (`read/ci-gate.ts`, `factory.ci_runs`). Push-shipped projects count each workflow file's push runs; projects with a `via: pr` ship rule count pull request runs of `ciWorkflow`; never both. Runs that stood in for a head's green run, or predate the counting epoch, don't count. A finding needs 20 green runs each week and a new median at least 1.5 times and 2 minutes above the old; cost is the rise times the newest week's runs, target the old median. The Issue names both medians and each week's usual slowest job and median runner wait, saying first when the wait grew by as much as the median. The after is the 3-day post-ship median, `unmeasured` under 20 runs.
 
-`failed_run_minutes`, `step_peak_mib` and `kept_home_minutes` count single runs. After a fix shipped (`lastFixes`; for a step peak also the Issue of a
+`step_peak_mib` and `kept_home_minutes` count single runs. After a fix shipped (`lastFixes`; for a step peak also the Issue of a
 `budgets.peak` breach) only the runs since then count, in the ranking and in every list of the review's packet, and a step tier needs 3
-(`countedSince`). A `failed_run_minutes`, `slot_minutes_per_issue`, `queued_minutes` or `kept_home_minutes` cost under 30 minutes is not a finding (a step peak needs 1 minute of runs over its budget), nor is any cost the newest 3 days already left behind (a step peak whose tier has no run in them, while the project ran other steps, is left behind too); at most 5 a pass (`kernel/signal-budget.ts`);
+(`countedSince`). A `slot_minutes_per_issue`, `queued_minutes` or `kept_home_minutes` cost under 30 minutes is not a finding (a step peak needs 1 minute of runs over its budget), nor is any cost the newest 3 days already left behind (a step peak whose tier has no run in them, while the project ran other steps, is left behind too); at most 5 a pass (`kernel/signal-budget.ts`);
 a project holds one open improvement. The signal carries the measured before, a target (half a time figure; the median for the per-Issue ratio; the
 peak budget for a step), and the query that reads it again.
 
@@ -39,11 +41,11 @@ before its ship; one that did not is ranked again at once, naming the earlier at
 
 **The Throughput Engineer's review** (`throughputReview`, `domains/improve/throughput-review.ts`). After each nightly pass, and once after a start that follows a
 deploy which changed the lead brief, a program or a hook (`ROLLOUT_PATHS`; the paths come from the git history of the factory's checkout up to `FACTORY_VERSION`),
-the loop builds a packet in code (the ranking, the failed runs, the step peaks over their budget, the improvements the ledger read lately and the deploys since the last
+the loop builds a packet in code (the ranking, the step peaks over their budget, the improvements the ledger read lately and the deploys since the last
 answer) and asks `agw factory-throughput` (`WORKFLOWS.throughputReview`) for at most five items. A call is claimed in `loop_calls` (loop `throughput-review`, subject
 `nightly:<day>` or `rollout:<commit>`), so a replay asks nothing twice, and at most 12 a day. Each item goes through the finder gate and intake like the pass's own improvements and
 is written to the ledger with its figure and direction (a figure is one of the packet, so the ledger can read it again 3 days after the ship). A `file` or `next-lever` item on a held subject (`heldSubjects`, what the ranking leaves out)
-is filed as nothing, and the packet marks that subject's candidate, failing tests, step and improvements (`HELD_MARK`); a `revert-ask` or `mute-finder` files an Issue to the repo it names and nothing is reverted or muted.
+is filed as nothing, and the packet marks that subject's candidate, step and improvements (`HELD_MARK`); a `revert-ask` or `mute-finder` files an Issue to the repo it names and nothing is reverted or muted.
 The cost cap of one call cannot be sent: the CLI reads the packet from stdin only, and agw's `maxCostUsd` is a top-level property of a run's input.
 
 **Changes by hand** (`factory.machine_changes`): an agent or the owner that turns a pace, a limit or a setting records it with `factory change add` and judges it with `factory change judge`.
