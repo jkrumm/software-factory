@@ -20,6 +20,9 @@ const heads = async (apiUrl: string) => (await api<ProductsModel>(apiUrl, '/v1/p
 
 const figure = (n: number | null): string => (n === null ? '–' : n === 0 ? '' : n.toLocaleString('en-US'))
 
+/** A cell's figure; the words of its link for a screen reader follow it. */
+const counted = (n: number | null): RegExp => new RegExp(`^${figure(n)}( |$)`)
+
 test.use({ viewport: { width: 1800, height: 1200 } })
 
 test("each product has a row whose figures are its head's", async ({ page, apiUrl }) => {
@@ -28,17 +31,46 @@ test("each product has a row whose figures are its head's", async ({ page, apiUr
   for (const head of products) {
     const line = row(page, head.name)
     await expect(line.locator('[data-column="shipped"]')).toContainText(figure(head.counts.shipped))
-    await expect(line.locator('[data-column="at-work"]')).toHaveText(figure(head.counts.atWork))
-    await expect(line.locator('[data-column="queued"]')).toHaveText(figure(head.counts.queued))
-    await expect(line.locator('[data-column="upkeep"]')).toHaveText(figure(head.findings))
+    await expect(line.locator('[data-column="at-work"]')).toHaveText(counted(head.counts.atWork))
+    await expect(line.locator('[data-column="queued"]')).toHaveText(counted(head.counts.queued))
+    await expect(line.locator('[data-column="chats"]')).toHaveText(counted(head.chats.open))
   }
 })
 
-test('a row is 40 high, with a sign or without', async ({ page }) => {
+test('the head counts who has agents at work, and a number opens what it counts', async ({ page, apiUrl }) => {
+  await open(page)
+  const products = await heads(apiUrl)
+  const busy = products.filter((head) => (head.counts.atWork ?? 0) > 0)
+  await expect(page.getByTestId('products-answer')).toContainText(`${busy.length} of ${products.length} products`)
+  const [head] = busy
+  if (!head) throw new Error('the seed has no product at work')
+  await row(page, head.name).locator('[data-column="at-work"] a').click()
+  await expect(page).toHaveURL(new RegExp(`/products/${head.key}/work\\?station=`))
+})
+
+test('what has no column is on the row hover', async ({ page, apiUrl }) => {
+  await open(page)
+  const tidy = (await heads(apiUrl)).find((head) => head.findings > 0)
+  if (!tidy) throw new Error('the seed has no product with a finding')
+  await row(page, tidy.name).getByRole('link', { name: tidy.name, exact: true }).hover()
+  await expect(page.getByText('To tidy up')).toBeVisible()
+})
+
+test('a quiet product says so on its own page, with a way to its ended agents', async ({ page, apiUrl }) => {
+  const quiet = (await heads(apiUrl)).find((head) => head.counts.shipped === 0 && head.counts.atWork === 0)
+  if (!quiet) throw new Error('the seed has no quiet product')
+  await page.goto(`/products/${quiet.key}`)
+  await shellReady(page)
+  await expect(page.getByText('Nothing moved in 24 hours.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ended agents' }).last()).toBeVisible()
+})
+
+// 36 px and its rule, where a sign's two words under the name fill the row
+test('a row is at most 37 high, with a sign or without, so 23 of them end above 1,100 px', async ({ page }) => {
   await open(page)
   const heights = await rows(page).evaluateAll((all) => all.map((row) => row.getBoundingClientRect().height))
   expect(heights.length).toBeGreaterThan(0)
-  expect(Math.max(...heights)).toBeLessThanOrEqual(40)
+  expect(Math.max(...heights)).toBeLessThanOrEqual(37)
 })
 
 test('what is his leads, and what is typed or picked narrows the rows and stands in the address', async ({

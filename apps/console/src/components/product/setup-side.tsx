@@ -2,6 +2,7 @@ import type { ProjectHygieneModel, ProjectPageModel } from '@software-factory/co
 import { Link } from '@tanstack/react-router'
 import { ChatCircleIcon, CheckIcon, DotsThreeIcon } from '@phosphor-icons/react'
 import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { type ReactNode } from 'react'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from 'basalt-ui/ui/context-menu'
@@ -166,17 +167,21 @@ export function SetupSide({
   repo,
   chat,
   now,
+  top,
 }: {
   page: ProjectPageModel
   hygiene: ProjectHygieneModel
   repo: string
   chat: string | null
   now: number
+  /** what stands first, above the findings */
+  top?: ReactNode
 }) {
   const { production } = page
   const findings = [...hygiene.findings].sort((a, b) => a.since.localeCompare(b.since))
   return (
     <div className="@container grid min-w-0 content-start gap-8">
+      {top}
       {productionProblems(production).length > 0 ? (
         <Section title="Open in production">
           <Problems production={production} now={now} />

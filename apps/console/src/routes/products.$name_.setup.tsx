@@ -5,6 +5,7 @@ import { Answer, Page, PageHead, Missing } from '@/components/page'
 import { productTabs } from '@/components/product/product-tabs'
 import { PRODUCTS } from '@/lib/path'
 import { SetupAnswer, SetupBody } from '@/components/product/setup-view'
+import { SetupPace } from '@/components/product/setup-pace'
 import { failureNote } from '@/lib/api'
 import { chatTargetOf, keyOfProduct, productAt } from '@/lib/product'
 import { warm } from '@/queries/client'
@@ -66,6 +67,7 @@ function ProductSetup() {
           repo={part}
           repos={repos}
           chat={target?.on ? target.slug : null}
+          top={<SetupPace productKey={key} />}
           // oxlint-disable-next-line basalt/router-search -- the one key of this route, no basalt-ui gap
           onPart={(next) => void navigate({ search: { repo: next }, replace: true })}
         />

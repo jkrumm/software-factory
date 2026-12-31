@@ -282,8 +282,8 @@
   }
 }
 
-/* The table of products (components/products/table.tsx): the columns a container of 800 px has no room for. A plan is
-   its name from 900 px, with its marks and its end from 1200 px. */
+/* The table of products (components/products/table.tsx): the next plan stands from 900 px, a sign's words under the name
+   from 1200 px. */
 /* Only hides: unlayered, a `display` that showed a column would beat the utility that lays it out. */
 @container (width < 56rem) {
   .products-plan {

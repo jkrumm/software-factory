@@ -2,6 +2,7 @@ import { Loading } from '@/components/loading'
 import { useNow } from 'basalt-ui'
 import { ControlHome } from 'basalt-ui/controls'
 import { Segmented } from 'basalt-ui/ui/segmented'
+import { type ReactNode } from 'react'
 import { Ago } from '@/components/issue/ago'
 import { Answer, Missing } from '@/components/page'
 import { failureNote } from '@/lib/api'
@@ -55,12 +56,15 @@ export function SetupBody({
   repos,
   chat,
   onPart,
+  top,
 }: {
   repo: string
   /** the product's repos, for the switch between them; one or none draws no switch */
   repos?: readonly string[]
   chat: string | null
   onPart?: (repo: string) => void
+  /** what stands first beside the form */
+  top?: ReactNode
 }) {
   const page = useProjectPage(repo)
   const setup = useProjectSetup(repo)
@@ -91,7 +95,7 @@ export function SetupBody({
           chat={spoken}
           aside={
             <div className="flex min-w-0 flex-col gap-4">
-              <SetupSide page={page.data} hygiene={hygiene.data} repo={repo} chat={spoken} now={now} />
+              <SetupSide page={page.data} hygiene={hygiene.data} repo={repo} chat={spoken} now={now} top={top} />
               <Upkeep repo={repo} />
             </div>
           }

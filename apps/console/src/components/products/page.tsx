@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useControl, useNow } from 'basalt-ui'
 import { useChartFocus, useFocusScope } from 'basalt-ui/charts'
 import { filter, filters } from 'basalt-ui/controls'
-import { useMemo } from 'react'
+import { Link } from '@tanstack/react-router'
+import { useMemo, useState } from 'react'
 import { Loading } from '@/components/loading'
 import { Answer, EmptyState, Missing, Page, PageHead } from '@/components/page'
 import { ShadeKey } from '@/components/products/hours'
@@ -10,8 +11,10 @@ import { ProductsList } from '@/components/products/table'
 import { failureNote } from '@/lib/api'
 import { productsFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
-import { headSentence, HOURS, shownRows, stuckWords, tableRows } from '@/lib/products-table'
+import { headFigures, headSentence, type Held, holdOrder, HOURS, shownRows, tableRows } from '@/lib/products-table'
 import { hhmm } from '@/lib/sealed'
+import { listOf } from '@/lib/shipped'
+import { LINK } from '@/components/project/parts'
 import { atWorkQuery, nowQuery } from '@/queries/now'
 import { useProductHeads, useProductsLive } from '@/queries/products'
 import { useProjectIndex } from '@/queries/projects'
@@ -21,7 +24,8 @@ const HOUR_MS = 3_600_000
 
 /**
  * All products in one table (`docs/design/products.md`): what each shipped by the hour and how many agents worked on
- * it, what moves, what waits and what is his. Every figure of a product is its head's, so it equals its own page.
+ * it, what moves, what waits and what is his. Every figure of a product is its head's, so it equals its own page. The
+ * order of a first whole reading holds while the page is open.
  */
 export function ProductsPage() {
   const heads = useProductHeads()
@@ -65,7 +69,12 @@ export function ProductsPage() {
   })
   const focus = useChartFocus(scope)
 
-  const { rows, split } = shownRows(all, { q, only, order })
+  const [held, setHeld] = useState<Held | null>(null)
+  // a first order waits for who is broken, else a broken product would not lead for as long as the page is open
+  const settled = model !== undefined && !atWork.isPending && !factory.isPending
+  if (settled && held?.order !== order) setHeld(holdOrder(all, order))
+  const { rows, split } = shownRows(all, { q, only }, held?.order === order ? held : holdOrder(all, order))
+  const figures = headFigures(all, broken !== undefined)
   const unread = [
     index.isError && !index.data ? 'The projects were not read.' : null,
     roadmap.isError && !roadmap.data ? 'The plans were not read.' : null,
@@ -85,8 +94,21 @@ export function ProductsPage() {
       >
         {model ? (
           <Answer
-            sentence={headSentence(all, broken !== undefined)}
-            facts={[atWork.data ? stuckWords(all) : null, ...unread]}
+            sentence={headSentence(all)}
+            facts={[
+              figures.yours > 0 ? (
+                <Link key="yours" to="/yours" className={LINK}>
+                  {figures.yours} {figures.yours === 1 ? 'waits' : 'wait'} for you
+                </Link>
+              ) : (
+                'nothing waits for you'
+              ),
+              figures.broken,
+              <Link key="shipped" {...listOf({ window: '24h' })} className={LINK}>
+                {format.number(figures.shipped)} shipped in 24 hours
+              </Link>,
+              ...unread,
+            ]}
             testId="products-answer"
           />
         ) : heads.isError ? null : (
@@ -95,14 +117,6 @@ export function ProductsPage() {
       </PageHead>
       {model ? (
         <div className="flex min-w-0 flex-col gap-2">
-          <p className="flex min-h-5 flex-wrap justify-end gap-x-4 text-xs text-muted-foreground tabular-nums">
-            {focus.readout(<ShadeKey />, (hour) => (
-              <span>
-                {format.time(hour.from.getTime(), { hour: '2-digit', minute: '2-digit' })}:{' '}
-                {format.number(hour.shipped)} shipped by all products
-              </span>
-            ))}
-          </p>
           {rows.length === 0 ? (
             <EmptyState tier="line" cause="No product matches these filters." />
           ) : (
@@ -112,9 +126,18 @@ export function ProductsPage() {
               hours={hours}
               most={Math.max(1, ...all.flatMap((row) => row.shipped))}
               focus={scope}
-              roadmap={roadmap.data}
+              key24={focus.readout(<ShadeKey />, (hour) => (
+                <span>
+                  {format.time(hour.from.getTime(), { hour: '2-digit', minute: '2-digit' })}:{' '}
+                  {format.number(hour.shipped)} shipped
+                </span>
+              ))}
               now={now}
-              liveUnread={live.isError && !live.data}
+              unread={{
+                lasts: index.isError && !index.data,
+                plan: roadmap.isError && !roadmap.data,
+                live: live.isError && !live.data,
+              }}
             />
           )}
         </div>

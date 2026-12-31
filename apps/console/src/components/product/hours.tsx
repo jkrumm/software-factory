@@ -1,11 +1,13 @@
 import { NOW_WORDS, type ProductModel, STATE_LABELS } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
+import { navTarget } from 'basalt-ui/router'
 import { CartesianChart, ChartCard, type SlotSeries, useChartFocus, useFocusScope } from 'basalt-ui/charts'
 import { EmptyState, Section } from 'basalt-ui/page'
 import { useMemo } from 'react'
 import { useHeldHour } from '@/components/held-hour'
 import { SERIES } from '@/components/kit/series'
 import { LINK } from '@/components/project/parts'
+import { format } from '@/lib/format'
 import { clockTicks, mean, scaleTicks } from '@/lib/now'
 import { productPoints } from '@/lib/product'
 import { hhmm, tickWords } from '@/lib/sealed'
@@ -39,6 +41,9 @@ const seriesOf = ({ key, label }: (typeof LANES)[number]): SlotSeries<Point> =>
 const read = (point: Point): string =>
   `${hhmm(+point.from)}: ${point.shipped} shipped, ${mean(point.atWork)} ${NOW_WORDS.atWork.word}, ${mean(point.queued)} ${NOW_WORDS.queued.word}`
 
+const lastShipWords = (at: string | null): string =>
+  at === null ? 'No ship in the last month.' : `Last ship ${format.date(Date.parse(at), 'day', { month: 'long' })}.`
+
 /** Shipped, agents at work and queued of one product on one time axis, one slot an hour. */
 export function ProductHours({ product }: { product: ProductModel }) {
   const points = useMemo(() => productPoints(product), [product])
@@ -53,11 +58,18 @@ export function ProductHours({ product }: { product: ProductModel }) {
         <EmptyState tier="line" cause="Not read. Reload the page to try again." />
       </Section>
     )
-  // a day in which nothing moved is one line, not three flat lanes
-  if (points.every((point) => point.shipped === 0 && point.atWork === 0 && point.queued === 0))
+  // a day in which nothing moved is one line, not flat lanes
+  if (product.counts.shipped === 0 && points.every((point) => point.shipped === 0 && point.atWork === 0))
     return (
       <Section title="The last 24 hours">
-        <EmptyState tier="line" cause="Nothing moved." />
+        <EmptyState
+          tier="line"
+          cause={`Nothing moved in 24 hours. ${lastShipWords(product.lastShippedAt)}`}
+          action={{
+            label: 'Ended agents',
+            href: navTarget(linkOptions({ to: '/work/ended', search: { product: product.name } })),
+          }}
+        />
       </Section>
     )
   const ticks = clockTicks({ start: first.from, end: last.to, bucket: 'hour' })
