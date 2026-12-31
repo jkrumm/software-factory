@@ -126,6 +126,7 @@ function lab(): Lab {
     sources,
     filed: async () => ok(issues.map((i) => ({ ...i }))),
     uiBumped: async () => ok({ ...uiAt }),
+    filers: async () => ok([]),
     file: async (input) => {
       const before = keys.get(input.key)
       if (before) {
@@ -340,6 +341,137 @@ describe('5 December', () => {
   })
 })
 
+describe("the release's own bump", () => {
+  const released = (over: Partial<OpenBasaltIssue> = {}): OpenBasaltIssue => ({
+    id: 'issue_90',
+    project: 'argo',
+    state: 'queued',
+    title: 'basalt-ui 3.13.0',
+    since: AT,
+    source: 'agent:basalt-ui',
+    ...over,
+  })
+  const argo = (l: Lab, open: OpenBasaltIssue, newest = '3.14.0') =>
+    basaltBumpPass(l.deps, { projects, parts: parts(newest), open: [open] })
+
+  test('an open one is amended to the newer target and no second Issue is filed', async () => {
+    const l = lab()
+    const pass = await argo(l, released())
+    expect(pass).toMatchObject({ amended: ['argo'], held: [] })
+    expect(pass.filed).not.toContain('argo')
+    expect(l.amended[0]).toMatchObject({ issue: 'issue_90' })
+    expect(l.amended[0]?.facts.change).toContain('basalt-ui 3.12.0 -> 3.14.0')
+    expect(l.issues.find((i) => i.issue === 'issue_90')?.keys).toEqual(['basalt-bump:basalt-ui@3.14.0'])
+  })
+
+  test('one at work or watched holds the consumer', async () => {
+    for (const state of ['working', 'watching']) {
+      const pass = await argo(lab(), released({ state }))
+      expect(pass).toMatchObject({ held: ['argo'], amended: [] })
+      expect(pass.filed).not.toContain('argo')
+    }
+  })
+
+  test('one without its package among the steps holds: an amend would take it out', async () => {
+    const pass = await argo(lab(), released({ title: 'basalt-server 1.2.0', source: 'agent:basalt-server' }))
+    expect(pass).toMatchObject({ held: ['argo'], amended: [] })
+  })
+
+  test('the 7 days never take its own package out, and another release bump keeps its package', async () => {
+    const l = lab()
+    const both = (open: OpenBasaltIssue[]) =>
+      basaltBumpPass(
+        { ...l.deps, uiBumped: async () => ok({ argo: new Date(AT.getTime() - 3 * 24 * 3_600_000) }) },
+        {
+          projects: [...projects, { name: 'basalt-server', repo: 'basalt-server' }],
+          parts: {
+            npm: { 'basalt-ui': '3.13.0', 'basalt-server': '1.6.0' },
+            pins: { argo: { 'basalt-ui': '3.12.0', 'basalt-server': '1.5.0' } },
+          },
+          open,
+        },
+      )
+    expect(await both([released()])).toMatchObject({ amended: ['argo'] })
+    expect(l.amended[0]?.facts.change).toContain('basalt-ui 3.12.0 -> 3.13.0, basalt-server 1.5.0 -> 1.6.0')
+    const server = released({ id: 'issue_91', title: 'basalt-server 1.6.0', source: 'agent:basalt-server' })
+    l.issues.length = 0
+    await both([released(), server])
+    expect(l.amended.at(-1)).toMatchObject({ issue: 'issue_91', title: 'Bump basalt-server' })
+  })
+
+  test('shipped 3 days ago it holds basalt-ui and not basalt-server', async () => {
+    const l = lab()
+    const pass = await basaltBumpPass(
+      { ...l.deps, uiBumped: async () => ok({ argo: new Date(AT.getTime() - 3 * 24 * 3_600_000) }) },
+      {
+        projects: [...projects, { name: 'basalt-server', repo: 'basalt-server' }],
+        parts: {
+          npm: { 'basalt-ui': '3.13.0', 'basalt-server': '1.6.0' },
+          pins: { argo: { 'basalt-ui': '3.12.0', 'basalt-server': '1.5.0' } },
+        },
+        open: [],
+      },
+    )
+    expect(pass.filed).toEqual(['argo'])
+    expect(l.filed[0]?.title).toBe('Bump basalt-server')
+  })
+
+  test("a person's bump holds, under the other two titles too", async () => {
+    for (const title of [
+      'Bump basalt-ui, basalt-config',
+      'Bump basalt-ui to the latest 3.x release',
+      'basalt-ui 3.13.0',
+    ]) {
+      const pass = await argo(lab(), released({ title, source: null }))
+      expect(pass).toMatchObject({ held: ['argo'], amended: [] })
+    }
+  })
+
+  test("a person's bump holds beside a release's one, also once that one is in the ledger", async () => {
+    const l = lab()
+    const server = released({ title: 'basalt-server 1.6.0', source: 'agent:basalt-server' })
+    const hand = released({ id: 'issue_91', title: 'Bump basalt-ui', source: null })
+    const both = () => basaltBumpPass(l.deps, { projects, parts: parts('3.14.0'), open: [server, hand] })
+    expect(await both()).toMatchObject({ held: ['argo'], amended: [] })
+    await l.deps.record({ issue: server.id, project: 'argo', keys: ['basalt-bump:basalt-server@1.6.0'] })
+    expect(await both()).toMatchObject({ held: ['argo'], amended: [] })
+  })
+
+  test('the newest release bump is the one amended, by number and not by the text of the id', async () => {
+    const l = lab()
+    await basaltBumpPass(l.deps, {
+      projects,
+      parts: parts('3.14.0'),
+      // as the reader gives them: issue_13110 sorts before issue_2864
+      open: [released({ id: 'issue_13110' }), released({ id: 'issue_2864' })],
+    })
+    expect(l.amended.map((a) => a.issue)).toEqual(['issue_13110'])
+  })
+
+  test("the sheet names the app's own asks of the range, and asks for doctor", async () => {
+    const l = lab()
+    const notes = `## 3.13.0\n\n* A. <!-- upstream: 12, 13 -->\n* B. <!-- upstream: 14 -->\n\n## 3.12.0\n\n* C. <!-- upstream: 15 -->\n`
+    await run({
+      ...l,
+      deps: {
+        ...l.deps,
+        sources: { ...sources, release: async () => ok({ areas: [], notes }) },
+        filers: async (numbers) =>
+          ok(
+            numbers.map((number) => ({
+              number,
+              source: number === 12 ? 'agent:argo' : number === 14 ? 'agent:iris' : null,
+              plan: number === 13 ? 'argo:photos' : null,
+            })),
+          ),
+      },
+    })
+    const change = l.filed.find((f) => f.repo === 'argo')?.facts.change
+    expect(change).toContain('Use each of these, or say why not: 12, 13')
+    expect(change).toContain('basalt-ui doctor')
+  })
+})
+
 describe('what a bump quotes', () => {
   const MIGRATING = `# Migrating
 
@@ -450,6 +582,24 @@ describe('the filing path on Postgres', () => {
     await world.db.sql`DELETE FROM factory.planning_filed_rows`
   })
 
+  test("a release's shipped bump counts for the 7 days, and filers are read from the filing", async () => {
+    const uow = composeUow(world.db.sql)
+    const release = await world.file({ repo: 'iris', title: 'basalt-ui 3.13.0' })
+    await world.db.sql`
+      UPDATE factory.issue_events SET payload = payload || ${{ filer: { source: 'agent:basalt-ui', plan: 'iris:row' } }}
+      WHERE issue_id = ${release} AND kind = 'filed'`
+    await world.db.sql`
+      INSERT INTO factory.issue_events (id, issue_id, version, at, kind, actor, result, to_state, payload, key)
+      SELECT 'shipped_' || issue_id, issue_id, version + 100, ${AT}, 'shipped', 'lead', 'applied', 'watching', '{}', 'shipped_' || issue_id
+      FROM factory.issue_events WHERE issue_id = ${release} AND kind = 'filed'`
+    const deps = bumpDepsOf({ uow, clock: world.clock, sources: sources as never, filing: {} as NewIssueDeps })
+    expect(value(await deps.uiBumped()).iris).toEqual(AT)
+    expect(value(await deps.filers([Number(release.slice('issue_'.length))]))).toMatchObject([
+      { source: 'agent:basalt-ui', plan: 'iris:row' },
+    ])
+    await world.db.sql`DELETE FROM factory.issue_events WHERE issue_id = ${release} AND kind = 'shipped'`
+  })
+
   test('files a Haiku chore of the factory under the finder, amends it to a newer release, and files no second one', async () => {
     const uow = composeUow(world.db.sql)
     const filing = {
@@ -479,6 +629,7 @@ describe('the filing path on Postgres', () => {
       ['argo', null, ['basalt-bump:basalt-ui@3.13.0', 'basalt-bump:basalt-ui@3.14.0']],
     ])
     expect(Object.keys(value(await deps.uiBumped()))).toEqual(['argo'])
+    expect(value(await deps.filers([999_999]))).toEqual([])
     const id = issues[0]?.issue as IssueId
     const history = value(await uow.run(async ({ work }) => ok(await work.history(id)))) ?? []
     expect(history[0]).toMatchObject({

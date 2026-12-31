@@ -5,24 +5,32 @@ import {
   type BumpSheet,
   type Claim,
   libraryProject,
+  ownAsksOf,
   planBumps,
+  releaseBumpOf,
+  upstreamIssues,
   type ReleaseNotes,
 } from '../../domains/basalt/bumps.ts'
-import { dayOf, type DriftParts, type Library } from '../../domains/basalt/drift.ts'
+import { dayOf, type DriftParts, type Library, LIBRARIES } from '../../domains/basalt/drift.ts'
 import type { BumpSources } from '../../domains/basalt/ports.ts'
 import type { FinderIssue } from '../../domains/improve/finders.ts'
+import { LEAD_ACTIVE_ISSUE_STATES } from '@software-factory/contract'
+import { bumpOf } from '../../kernel/bump-title.ts'
 import type { Clock } from '../../kernel/clock.ts'
+import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { key } from '../../kernel/keys.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
-import type { OpenBasaltIssue } from '../../read/basalt-issues.ts'
+import type { IssueFiler, OpenBasaltIssue } from '../../read/basalt-issues.ts'
 
 export interface BumpDeps {
   clock: Clock
   sources: BumpSources
   /** every Issue the finder filed, with the targets it carries as its keys; `outcome` null while it is open */
   filed(): Promise<Result<FinderIssue[], PortError>>
-  /** by consumer, when a basalt-ui target was last recorded on one of its bumps */
+  /** by consumer, when a basalt-ui target was last recorded on one of its bumps, or a release's bump of it shipped */
   uiBumped(): Promise<Result<Record<string, Date>, PortError>>
+  /** who filed each of these Issues */
+  filers(numbers: readonly number[]): Promise<Result<IssueFiler[], PortError>>
   /** `filed` false: the key was filed before; `open` is then whether that Issue still takes work */
   file(
     input: BumpSheet & { repo: string; key: string },
@@ -35,7 +43,7 @@ export interface BumpDeps {
 export interface BumpPass {
   filed: string[]
   amended: string[]
-  /** behind, but a bump filed by hand is open: no second one */
+  /** behind, but an open bump holds it (one filed by hand, or a release's at work): no second one */
   held: string[]
   /** consumers a major behind (the Maintainer's weekly Decision batch reads `planBumps` of the stored parts) */
   majors: number
@@ -53,13 +61,19 @@ const UI_GAP_MS = 7 * 24 * 3_600_000
 /** A bump Issue by its title, whoever filed it. */
 const BUMP_TITLE = /^bump basalt/i
 
+const isBump = (title: string): boolean =>
+  BUMP_TITLE.test(title) || LIBRARIES.some((library) => library === bumpOf(title)?.pkg)
+
+const atWork = (state: string): boolean => (LEAD_ACTIVE_ISSUE_STATES as readonly string[]).includes(state)
+
 const why = (what: string, error: PortError): string => `${what}: ${error.kind}: ${error.detail}`.slice(0, 300)
 
 /**
  * One bump Issue per consumer at most a day, to the newest release within its major; basalt-ui at most once a week. An
- * open one of the finder is amended to a newer target and never doubled, but one that waits for the owner holds nothing:
- * a fresh one carries the newest (of basalt-ui, once the week is over). A target an Issue of the finder carried once is
- * not asked again, however it closed. One consumer's failure is a problem of the pass, and the next day asks again.
+ * open one of the finder or of the library's own release is amended to a newer target and never doubled, but one that
+ * waits for the owner holds nothing: a fresh one carries the newest (of basalt-ui, once the week is over). A release's
+ * bump at work or watched holds the consumer, as one filed by a person does. A target an Issue of the finder carried
+ * once is not asked again, however it closed. One consumer's failure is a problem of the pass, and the next day asks again.
  */
 export async function basaltBumpPass(
   deps: BumpDeps,
@@ -99,18 +113,32 @@ export async function basaltBumpPass(
     const mineOpen = mine
       .filter((i) => i.outcome === null && !parked.has(i.issue))
       .sort((a, b) => b.filedAt.getTime() - a.filedAt.getTime())[0]
-    let open = mineOpen?.issue
-    if (!open) {
-      const other = input.open.find(
-        (i) => i.project === project && !ours.has(i.id) && !parked.has(i.id) && BUMP_TITLE.test(i.title),
-      )
-      // the loop's own filing whose ledger row was lost is taken back; a bump filed by hand holds the consumer
-      if (other && !other.filedKey?.startsWith(key('request', filingKey(project, '')))) {
-        pass.held.push(project)
-        continue
-      }
-      open = other?.id
+    const theirs = input.open.filter((i) => i.project === project && !parked.has(i.id))
+    // oldest first by number: the reader's order is the text of the ids
+    const released = theirs
+      .flatMap((i) => {
+        const bump = releaseBumpOf(i.title, i.source ?? null)
+        return bump ? [{ id: i.id, state: i.state, pkg: bump.pkg }] : []
+      })
+      .toSorted((a, b) => issueNumber(a.id as IssueId) - issueNumber(b.id as IssueId))
+    if (released.some((r) => atWork(r.state))) {
+      pass.held.push(project)
+      continue
     }
+    const releasedIds = new Set(released.map((r) => r.id))
+    const other = theirs.find((i) => !ours.has(i.id) && !releasedIds.has(i.id) && isBump(i.title))
+    // the loop's own filing whose ledger row was lost is taken back; a bump filed by hand holds the consumer, unless
+    // the loop's own filing is open beside it (a release's bump is not that: it may be amended into the ledger)
+    const lost = other?.filedKey?.startsWith(key('request', filingKey(project, '')))
+    if (other && !lost && (!mineOpen || releasedIds.has(mineOpen.issue))) {
+      pass.held.push(project)
+      continue
+    }
+    const open = mineOpen?.issue ?? released.at(-1)?.id ?? (lost ? other?.id : undefined)
+    // the release's bump being amended carries its package already; another one of a release holds its own
+    const carried = released.find((r) => r.id === open)?.pkg
+    // an older one of the same package is the release's to replace: it takes nothing out of this one
+    const elsewhere = new Set(released.filter((r) => r.id !== open && r.pkg !== carried).map((r) => r.pkg))
     // shipped and watched: its lead is done with the pins, the newer release is the next day's Issue
     if (open && input.open.find((i) => i.id === open)?.state === 'watching') continue
     // only what no Issue carried before, and what the open one stands for already
@@ -120,14 +148,20 @@ export async function basaltBumpPass(
     const gapFrom = dayOf(new Date(deps.clock.now().getTime() - UI_GAP_MS))
     const carriesUi = (keys: readonly string[]) => keys.some((k) => k.startsWith(bumpKey('basalt-ui', '')))
     const lastUi = uiBumped.value[project]
-    const uiHeld = !carriesUi([...own]) && lastUi !== undefined && dayOf(lastUi) > gapFrom
+    const uiHeld = carried !== 'basalt-ui' && !carriesUi([...own]) && lastUi !== undefined && dayOf(lastUi) > gapFrom
     behind = {
       project,
       steps: behind.steps.filter(
         (s) =>
           !(uiHeld && s.library === 'basalt-ui') &&
+          !elsewhere.has(s.library) &&
           (!asked.has(bumpKey(s.library, s.to)) || own.has(bumpKey(s.library, s.to))),
       ),
+    }
+    // an amend never takes a release bump's own package out of its sheet
+    if (carried && !behind.steps.some((s) => s.library === carried)) {
+      pass.held.push(project)
+      continue
     }
     if (behind.steps.length === 0) continue
     const keys = behind.steps.map((s) => bumpKey(s.library, s.to))
@@ -154,9 +188,15 @@ export async function basaltBumpPass(
       pass.problems.push(why(`${project}: profiles`, profiles.error))
       continue
     }
+    const closed = behind.steps.flatMap((s) => upstreamIssues(notes.get(s.library)?.notes ?? '', s))
+    const filers = await deps.filers(closed)
+    if (!filers.ok) {
+      pass.problems.push(why(`${project}: filers of the released asks`, filers.error))
+      continue
+    }
     let sheet: BumpSheet
     try {
-      sheet = bumpSheet(behind, notes, profiles.value)
+      sheet = bumpSheet(behind, notes, profiles.value, ownAsksOf(project, filers.value))
     } catch (error) {
       pass.problems.push(`${project}: migration rows not readable: ${String(error)}`.slice(0, 300))
       continue

@@ -21,7 +21,7 @@ function lab(at: string, paused = false) {
     handoffs: async () => [],
     latest: async () => ok(null),
     record: async () => ok(undefined),
-    bumps: { clock, filed: async () => ok([]), uiBumped: async () => ok({}) },
+    bumps: { clock, filed: async () => ok([]), uiBumped: async () => ok({}), filers: async () => ok([]) },
     sources: {
       newest: async () => ok('1.0.0'),
       consumer: async () => ok({ pins: {}, basaltHead: null, waivers: { total: 0, withUpstream: 0 } }),
