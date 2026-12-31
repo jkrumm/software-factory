@@ -67,11 +67,12 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
       data-limit={limit || undefined}
       className={cn(
         'relative flex min-w-0 items-center gap-3 px-2 py-1 pointer-coarse:min-h-11',
-        row && '@regular:flex-col @regular:items-stretch @regular:gap-1',
-        // Proving stands apart and Not known is narrow: as wide as their words, the others share the rest
-        row && (id === 'proving' || id === 'unknown' ? '@regular:flex-initial' : '@regular:flex-1'),
-        // Queued holds a mark a change and its causes
-        row && queued && '@regular:flex-3',
+        // the name over its number, the marks beside the number: the well stays 64 px with two rows of marks
+        row && '@regular:flex-row @regular:flex-wrap @regular:content-start @regular:gap-x-2 @regular:gap-y-0',
+        // Proving stands apart and Not known is narrow: as wide as their words, the others take room by what they hold
+        row && (id === 'proving' || id === 'unknown' ? '@regular:flex-initial' : '@regular:flex-auto'),
+        // Queued holds its bar and its split
+        row && queued && '@regular:min-w-48',
         'rounded-md border-2',
         limit ? 'border-foreground/60' : 'border-transparent',
       )}
@@ -79,12 +80,15 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
       <div
         className={cn(
           'flex w-32 shrink-0 flex-wrap items-baseline justify-between gap-x-1',
-          row && '@regular:w-auto @regular:flex-col @regular:items-start',
+          row && '@regular:contents',
         )}
       >
         <Link
           {...stationLink(id, station.window)}
-          className="inline-flex min-h-6 min-w-0 items-center rounded-sm text-xs text-muted-foreground after:absolute after:inset-0 focus-ring"
+          className={cn(
+            'inline-flex min-h-6 min-w-0 items-center rounded-sm text-xs text-muted-foreground after:absolute after:inset-0 focus-ring',
+            row && '@regular:min-h-4 @regular:basis-full @regular:leading-4 @regular:whitespace-nowrap',
+          )}
         >
           {station.name}
         </Link>
@@ -99,7 +103,7 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
           {count ?? '–'}
         </span>
       </div>
-      <div className="flex min-h-3 min-w-0 flex-1 flex-col gap-1">
+      <div className={cn('flex min-h-3 min-w-0 flex-1 flex-col gap-1', row && '@regular:gap-0')}>
         {bar ? (
           <div aria-hidden data-testid="belt-bar">
             <Meter bare sentence={share.words} value={share.value} max={Math.max(share.max ?? 0, 1)} />
@@ -111,7 +115,7 @@ function Cell(props: { station: Station; agents: number; old: boolean; roving: R
         {bar && !queued ? <p className="text-xs text-muted-foreground">of {agents} at work</p> : null}
         {queued && split !== null ? (
           <p className="text-xs text-muted-foreground tabular-nums">
-            <Link {...workAt('can_start')} className={CAN_START}>
+            <Link {...workAt('can_start')} className={cn(CAN_START, row && '@regular:min-h-5')}>
               {split}
             </Link>
           </p>

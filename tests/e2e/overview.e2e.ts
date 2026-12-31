@@ -260,6 +260,15 @@ test('the head, what is his and the belt stand on the first screen of a small de
   expect(picture?.height).toBe(92)
 })
 
+test('the belt is one well of 64 px at a desk, with a day of agents on it', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await serveNow(page, {}, { stations: { building: 10, checking: 19, landing: 12 }, proving: 1, aside: 0 })
+  await page.goto('/')
+  await networkQuiet(page)
+  await expect(page.locator('[data-station="checking"] [data-square]')).toHaveCount(19)
+  expect((await page.getByTestId('overview-belt').boundingBox())?.height).toBeLessThanOrEqual(64)
+})
+
 test('the phone reads the sentence, what is his, the belt and then the clock', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await serveNow(page)
