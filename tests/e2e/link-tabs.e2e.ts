@@ -43,11 +43,11 @@ test('on a phone the link tabs scroll with the open one shown, under a head with
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/factory')
+  await page.goto('/results/fast')
   const tabs = page.getByRole('navigation', { name: 'Results', exact: true })
-  await expect(tabs.getByRole('link', { name: 'Figures' })).toHaveAttribute('aria-current', 'page')
+  await expect(tabs.getByRole('link', { name: 'How fast' })).toHaveAttribute('aria-current', 'page')
   // the last of the views stands past the edge until the row moves to it
-  await expect(tabs.getByRole('link', { name: 'Figures' })).toBeInViewport({ ratio: 1 })
+  await expect(tabs.getByRole('link', { name: 'How fast' })).toBeInViewport({ ratio: 1 })
   // the page's name comes before the head's sentence, though the sentence stands above the band
   await expect(page.locator('h1, h2').first()).toHaveJSProperty('tagName', 'H1')
   await expect.poll(() => under(page)).toBe(16)

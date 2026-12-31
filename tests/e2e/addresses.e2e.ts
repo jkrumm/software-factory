@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { MOVED_SAID_UNTIL } from '../../apps/console/src/lib/moved.ts'
 import { PLACES } from '../../apps/console/src/lib/views.ts'
 import { expect, test } from './fixtures.ts'
 import { nav } from './shell-support.ts'
@@ -23,8 +24,10 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/flow?state=checking', '/work?station=proving', 'List'],
   ['/work?state=waiting', '/work?station=aside', 'List'],
   ['/work?as=held', '/work?station=cannot', 'List'],
-  ['/chain', '/work/chain', 'Chain'],
-  ['/chain?project=argo', '/work/chain?product=argo', 'Chain'],
+  ['/chain', '/work', 'List'],
+  ['/chain?project=argo', '/work?product=argo', 'List'],
+  ['/work/chain?product=argo', '/work?product=argo', 'List'],
+  ['/work?as=chain', '/work', 'List'],
   ['/?project=argo', '/work?product=argo', 'List'],
   ['/shipped?window=7d&seenBy=him', '/results?window=7d&seenBy=him', 'What came out'],
   ['/look', '/results', 'What came out'],
@@ -37,8 +40,11 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/results/changes?verdict=worse', '/results/fast?open=changes&verdict=worse', 'How fast'],
   ['/changes/act-1', '/results/changes/act-1', null],
   ['/pulse', '/results/fast', 'How fast'],
-  ['/capacity?hours=7d', '/factory?hours=7d', 'Figures'],
-  ['/throughput?hours=336', '/factory?hours=14d', 'Figures'],
+  ['/factory', '/limits', 'Machines'],
+  ['/factory?hours=14d', '/limits', 'Machines'],
+  ['/factory#projects', '/products', null],
+  ['/capacity?hours=7d', '/limits', 'Machines'],
+  ['/throughput?hours=336', '/limits', 'Machines'],
   ['/targets?days=30', '/results/fast?days=30d&open=targets', 'How fast'],
   ['/improve?days=30', '/results/fast?days=30d&open=targets', 'How fast'],
   ['/projects', '/products', null],
@@ -112,8 +118,20 @@ test('a change and a document keep their address, as page and as panel', async (
   }
   // an open panel comes along to the new address
   await page.goto(`/chain?peek=issues/${issue()}`)
-  await expect(page).toHaveURL(/\/work\/chain\?/)
+  await expect(page).toHaveURL(/\/work\?/)
   await expect(page.locator('[data-slot="peek"]')).toBeVisible()
+})
+
+test('the address of a tab that went says what moved, for one week', async ({ page }) => {
+  const line = page.getByText(/^Figures is gone: /)
+  await page.clock.setFixedTime(MOVED_SAID_UNTIL - 1)
+  await page.goto('/factory')
+  await expect(line).toBeVisible()
+  await page.clock.setFixedTime(MOVED_SAID_UNTIL)
+  await page.goto('/factory')
+  await expect(page).toHaveURL(/\/limits$/)
+  await expect(nav(page)).toBeVisible()
+  await expect(line).toHaveCount(0)
 })
 
 test('the tabs of a place walk its views, and Back walks them too', async ({ page }) => {

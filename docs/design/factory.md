@@ -1,32 +1,23 @@
-# Figures (`/factory`)
+# Where Figures and Chain went
 
-**Who and question.** The owner, at 1800 by 1200 and on a phone: what holds the factory back, and is it getting better
-against its targets? His account controls are on the Subscriptions page (`docs/design/subscriptions.md`).
+The tabs Figures (`/factory`) and Chain (`/work/chain`) are gone. Their old addresses lead to the new homes and, until
+7 January 2027, say in one line what moved (`lib/old-addresses.ts`).
 
-**Answer at rest.** The subscriptions' answer (the Subscriptions page's heading) at the top, with the likely limit in one line under Machines.
-Whether the factory gets better against its targets is on "How fast" (`fast.md`).
-
-**Surface.** One column of three sections, each with its own phase:
-1. Subscriptions: that heading, a link to the Subscriptions page.
-2. Machines: one sentence with each machine's share of the test work and the likely limit in a line, then three parts
-   over the window (24 h, 7 d, 14 d, in the section's head): who does the work (a row a machine, with its leads where it takes them; the MacBook says in use,
-   idle, away or off), CPU hours by machine stacked over time with a strip per other machine for when it was away, and
-   what stays on the mini by cause, each with its largest steps in a fold. Every part calls a machine by the owner's word
-   (mini, VPS, MacBook; `lib/machine-names.ts`), an unknown one by its own name. At the foot of the page, after Team, closed
-   folds (`MachineDetails`) hold the host over time (with the mini's CPU and memory together), the queue over time, the
-   queue's reasons, the cost and the capacity loop.
-3. Team: each standing member and the line its last shift ended on.
-
-No figure of pace appears anywhere on the page.
-
-**Data lines.** Machines: row = machine; leads running of its ceiling, steps running of slots, CPU hours, red runs of the window (the shares are the sentence's). The chart: row = hour or day; CPU hours per
-machine, which add up.
-
-**States.** Each section takes its own query's phase; a slow read holds up no other part. A detail with no rows says why.
-
-**Old addresses.** `/capacity`, `/throughput` redirect here with their filters
-(`tests/e2e/shell.e2e.ts`).
-
-## What the line says
-
-**Team.** The lamp is lit only while a shift runs. A grey line ended with nothing done. The week's spend shows once it passes 80 % of the member's budget.
+| Block | Home |
+|-|-|
+| Subscriptions' answer | `/limits/subscriptions` |
+| Likely limit | Overview and `/limits` |
+| Machines: load, leads, who waits | `/limits` and each machine's page |
+| The mini's processor, memory and memory pressure | `/limits/machines/mini` |
+| Why work stayed on the mini | `/limits/machines/mini` |
+| Team, each member's last act and budget | Flow (`/work/flow`), the standing agents |
+| Upkeep findings (the improvements ledger) | a product's Setup |
+| Shares of test work, CPU hours by machine and by cause | command line: `factory read machine-use` |
+| Swap, load, largest processes, memory by class, tenant and project | command line: `factory read throughput` |
+| Queue over time, queue cost by reason, lead time split | command line: `factory read throughput` |
+| Project scorecard, steps by host, remote steps | command line: `factory read throughput` |
+| Capacity loop, peak memory by step, shared-file edges | command line: `factory read capacity-loop` |
+| Judges, finders, seats | command line: `factory read judgments`, `finders`, `seats` |
+| Chain: who waits on whom | a change ("Waits on", "Blocks") and a plan's page ("Order") |
+| Chain: the schedule of dated rows | Work, cause "Waits for a date", soonest first; a row not filed yet on its plan's page |
+| Chain: the drawing | a document's `ChainView` block |

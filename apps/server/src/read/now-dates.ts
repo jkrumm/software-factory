@@ -97,7 +97,7 @@ export function datesOf({ now, aheadMs, zone, accounts, github, gates, dated }: 
             kind: 'github' as const,
             words: 'GitHub reads again',
             needsHim: false,
-            target: '/factory',
+            target: '/limits/machines/github-reads',
           },
         ]
       : []),

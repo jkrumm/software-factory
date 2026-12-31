@@ -1,4 +1,5 @@
 import { listStateOf } from './flow.ts'
+import { MOVED_SAID_UNTIL } from './moved.ts'
 import { CAUSES } from './work-list.ts'
 import { workSearchOf } from './work.ts'
 import { AT_STATIONS } from './work-url.ts'
@@ -9,6 +10,23 @@ interface Lead {
   to: string
   search: Search
   hash?: string
+  /** one line saying what moved, while the move is new (`MOVED_SAID_UNTIL`) */
+  moved?: string
+}
+
+/** The tabs Chain and Figures went on 31 December 2026: for a week their addresses say where the parts are. */
+
+const FIGURES_MOVED = 'Figures is gone: machines are now under Limits, the team on Flow, upkeep on a product’s Setup.'
+const PROJECTS_MOVED = 'Figures is gone: projects are now under Products.'
+const CHAIN_MOVED = 'Chain is gone: a change’s page says what it waits on, and Work lists changes that wait for a date.'
+
+/** The addresses of the two tabs, the older ones that led to them too. The machines' window has no control any more. */
+const TABS: Readonly<Record<string, { to: string; moved: string }>> = {
+  '/factory': { to: '/limits', moved: FIGURES_MOVED },
+  '/capacity': { to: '/limits', moved: FIGURES_MOVED },
+  '/throughput': { to: '/limits', moved: FIGURES_MOVED },
+  '/work/chain': { to: '/work', moved: CHAIN_MOVED },
+  '/chain': { to: '/work', moved: CHAIN_MOVED },
 }
 
 /**
@@ -33,8 +51,6 @@ const MOVED: Readonly<Record<string, string>> = {
   '/subscriptions': '/limits/subscriptions',
   '/accounts': '/limits/subscriptions',
   '/library': '/documents',
-  '/capacity': '/factory',
-  '/throughput': '/factory',
   '/kit': '/',
 }
 
@@ -59,9 +75,21 @@ const FOLDED: Readonly<Record<string, string>> = {
 const OLD_FLOW = ['project', 'origin', 'state', 'class', 'q']
 
 /** The new address of an old one; null for an address that is not old. */
-export function leadsTo(pathname: string, search: Search): Lead | null {
+export function leadsTo(pathname: string, search: Search, hash = '', now = Date.now()): Lead | null {
   const path = pathname.replace(/\/+$/, '')
-  if (path === '/chain') return { to: '/work/chain', search }
+  // the projects that stood on Figures are the products
+  if (path === '/factory' && hash === 'projects')
+    return { to: '/products', search: {}, ...(now < MOVED_SAID_UNTIL ? { moved: PROJECTS_MOVED } : {}) }
+  const tab = Object.hasOwn(TABS, path) ? TABS[path] : undefined
+  if (tab) {
+    const { hours: _hours, series: _series, ...rest } = search
+    return { to: tab.to, search: rest, ...(now < MOVED_SAID_UNTIL ? { moved: tab.moved } : {}) }
+  }
+  // the drawing was a shape of the list once: its filters stay
+  if (path === '/work' && search.as === 'chain') {
+    const { as: _as, ...rest } = search
+    return { to: '/work', search: rest, ...(now < MOVED_SAID_UNTIL ? { moved: CHAIN_MOVED } : {}) }
+  }
   if (TABLE.includes(path)) {
     const { who, kind: _kind, project: _project, all: _all, ...rest } = search
     return { to: '/documents', search: { ...rest, ...(who === 'agent' ? { kind: 'agents' } : {}) } }

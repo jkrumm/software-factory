@@ -4,11 +4,6 @@ import type { ChainEdge, ChainModel, ChainNode } from '@software-factory/contrac
 import type { LozengeState } from '@/components/kit/lozenge'
 import { capital, countLabel, standingState } from '@/lib/standing'
 
-export interface ChainFilters {
-  /** the nodes the list's filters keep; absent: all of them */
-  own?: (node: ChainNode) => boolean
-}
-
 /** What the screen draws: the nodes that have an edge (under the filter), the edges between them, and how many nodes have none. */
 export interface ChainView {
   nodes: ChainNode[]
@@ -31,22 +26,16 @@ export function blockersOf(edges: ChainEdge[], done: ReadonlySet<string>): Map<s
   return blockers
 }
 
-/**
- * The chain under a filter: its own nodes and every node an edge joins them to, so an edge across the filter stays
- * readable. A node without an edge is counted, not drawn.
- */
-export function chainOf(data: Pick<ChainModel, 'nodes' | 'edges'>, filters: ChainFilters = {}): ChainView {
+/** The nodes an edge joins and their edges. A node without an edge is counted, not drawn. */
+export function chainOf(data: Pick<ChainModel, 'nodes' | 'edges'>): ChainView {
   const linked = new Set(data.edges.flatMap((edge) => [edge.from, edge.to]))
   const ids = new Set(data.nodes.map((node) => node.id))
   const edges = data.edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to))
-  const own = filters.own ?? (() => true)
-  const wanted = new Set(data.nodes.filter(own).map((node) => node.id))
-  const kept = filters.own ? edges.filter((edge) => wanted.has(edge.from) || wanted.has(edge.to)) : edges
-  const shown = new Set(kept.flatMap((edge) => [edge.from, edge.to]))
+  const shown = new Set(edges.flatMap((edge) => [edge.from, edge.to]))
   return {
     nodes: data.nodes.filter((node) => shown.has(node.id)),
-    edges: kept,
-    isolated: data.nodes.filter((node) => own(node) && !linked.has(node.id) && !node.notBefore).length,
+    edges,
+    isolated: data.nodes.filter((node) => !linked.has(node.id) && !node.notBefore).length,
   }
 }
 

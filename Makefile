@@ -288,7 +288,7 @@ e2e-walks:
 # test that holds only for some hours of the day fails here. The instants stay real, so the server, its seeded rows and the
 # pages agree (a page clock fixed ahead of or behind them reads fresh figures as old). Not per pull request (three runs of
 # CI minutes): once a night on master (.github/workflows/e2e-clock.yml). An Etc/GMT zone's sign is inverted: Etc/GMT-2 is UTC+2.
-E2E_CLOCK_FILES ?= overview.e2e.ts subscriptions.e2e.ts agent.e2e.ts chain.e2e.ts old.e2e.ts
+E2E_CLOCK_FILES ?= overview.e2e.ts subscriptions.e2e.ts agent.e2e.ts old.e2e.ts
 E2E_CLOCK_HOURS ?= 0 6 23
 e2e-clock:
 	@for h in $(E2E_CLOCK_HOURS); do \

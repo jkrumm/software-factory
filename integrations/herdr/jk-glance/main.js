@@ -547,7 +547,7 @@ function consoleLink(base, kind, item) {
   if (kind === 'project') return `${b}/work?project=${encodeURIComponent(String(item ?? ''))}`
   if (kind === 'shipped') return `${b}/work?project=${encodeURIComponent(String(item ?? ''))}&as=done`
   if (kind === 'issue') return Number.isInteger(item) ? `${b}/issues/${item}` : `${b}/work/flow`
-  if (kind === 'chain') return `${b}/work?as=chain`
+  if (kind === 'chain') return `${b}/work`
   // quarantined signals are matters of Yours
   if (kind === 'intake') return `${b}/yours`
   if (kind === 'health') return HEALTH_PATH ? `${b}${HEALTH_PATH}` : null

@@ -3,7 +3,6 @@ apps/console/src/lib/talk.ts working  # "Working for 40 s": what a chat's agent 
 apps/console/src/lib/accounts.ts paused  # an account's mode, not a count of Issues
 apps/console/src/lib/issue.ts paused  # a session's state ("Paused" for a waiting session), not a count of Issues
 apps/console/src/lib/needs.ts paused  # "Paused 2 days ago": the owner's own pause of an Issue, shown as set by him, not a count
-apps/console/src/lib/pulse-page.ts waiting  # the Pulse's states, "Waiting" the words of the concept the owner read (docs/language.md "Where work stands")
 apps/cli/src/plain-forms.ts ready  # `read ready` heads with ready and blocked, the words of the verb and of plan row ch-ready-explain
 apps/console/src/components/pulse/building.tsx waiting  # "Waiting" is a plan state (docs/language.md "Plan state"), not the stored Issue state
 apps/console/src/components/pulse/done.tsx waiting  # "Waiting" is a plan state (docs/language.md "Plan state"), not the stored Issue state

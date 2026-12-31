@@ -12,7 +12,7 @@ the section bar holds five places and no More: Overview, Yours, New chat (on an 
 microphone), Chats and Find. The header holds the page's path (`lib/path.ts`) and the live status
 (`components/header/status.tsx`). No top line, no pace and no build fact is in the frame (the commit is on `GET /health`,
 the start time on `GET /v1/host`). The live status draws the three accounts and the three machines and opens their panel
-(`docs/design/status.md`); the longer figures are on the Figures and Subscriptions pages.
+(`docs/design/status.md`); the longer figures are on the Limits pages.
 
 **Places and views** (`lib/views.ts`, drawn by `components/views.tsx`): each view of a place is an address and a tab. A page that moves
 gets one row in `lib/old-addresses.ts` and no route file: the root route (`routes/__root.tsx`) asks that table first, and
@@ -20,7 +20,7 @@ gets one row in `lib/old-addresses.ts` and no route file: the root route (`route
 
 **Page bar and filters** (`components/page.tsx`, `lib/filters.ts`): a screen's filters are URL fields declared once with
 `defineControls` and drawn by its `PageBar`: Work's
-list, state, reason, project and origin, Reading's reader, kind, project and "Show all", the Figures page's windows. A project or origin choice comes from the
+list, state, reason, project and origin, Reading's reader, kind, project and "Show all". A project or origin choice comes from the
 data, so its field is a string drawn by `lib/pick-control.tsx`. The old window numbers (`?days=30`, `?hours=168`) still open.
 
 **Palette** (`Mod+K`, basalt-ui's `CommandPalette` filled by `components/palette.tsx`, local matching in `src/lib/palette.ts`,
@@ -78,39 +78,19 @@ filters (`?station=cannot&product=argo`, also `cause=`, `seat=`, `q=`; `src/lib/
 device. The addresses of the retired tabs, of Queued and of At work redirect with their filters (`src/lib/old-addresses.ts`,
 `src/lib/work-url.ts`). [docs/design/work.md](../../docs/design/work.md) holds the design.
 
-**Chain** (`/work/chain`; `/chain` redirects there). The dependencies between Issues and plan rows across projects from
-`GET /v1/chain` with basalt-ui's `ChainView` (`basalt-ui docs ChainView`; its layout is the kit's own: left to right, a
-blocker left of the node that waits for it), its own chunk so the list does not carry it. A node is the title, a line with
-an Issue's number, the project and the letters of its seat once started, and the state as a word; a plan row has no number and reads
-Planned. An Issue node opens the Issue in the peek, a plan row its project. An edge from an open blocker is solid warn, from
-a closed one dashed, and the legend names both. Zoom, pan, the trace of a node and the nested list on a narrow container
-are the part's. Nodes with no edge and no date are not drawn: the note over the graph counts them. The list's filters pick
-the Issues, and every node an edge joins them to stays, so an edge across projects stays readable. With no edge the graph
-part says so in one line.
+**The chain drawing** (`components/chain`, the logic in `src/lib/chain.ts`) stands only in a document's `ChainView` block
+(`components/view/chain-view.tsx`): basalt-ui's `ChainView` over `read chain`, its own chunk, with the schedule of dated
+plan rows under it. What a change waits on is on the change, and dated changes are Work's cause "Waits for a date".
 
-**Schedule** (`components/chain/schedule.tsx`, the logic in `scheduleOf` in `src/lib/chain.ts`): every plan row with a
-`notBefore` under the project filter, with or without an edge, as a marker on a time axis from now to the last date inside 120
-days (at least 7 days), its gridlines and labels from `chartLabels.axis` on UTC days, in mono, a "Now" mark at the left. Each row has a chip
-(title, project, date, "in 6 days"); a chip that would cover a later date's dot sits above that chip, so every dot's stem reaches its own chip; the axis thins its labels to the container's width, and the first one is left out when it would touch "Now"; a row whose date has passed and is still not filed
-is pinned at Now as "due"; a row past the horizon is in the "Later" cell at the right end with its date. The picture is
-`aria-hidden`; a visually hidden table lists the same rows for a screen reader. Below the regular width the band is a list of the same chips.
-`tests/e2e/chain.e2e.ts` compares the page with the API on a seeded chain across two projects (`seed-chain.ts`, whose plan dates
-are computed from the seed time).
-
-## Subscriptions and Figures
+## Subscriptions
 
 `/limits/subscriptions` (`routes/limits.subscriptions.tsx`) says whether the accounts last: a heading for now
 with what goes unused under it, the pool chart, one row per account, the offers that run and what ends by itself (`components/capacity/`, the words in `lib/subscriptions.ts` and
 `lib/accounts.ts`; `GET /v1/accounts`). The URL holds the open account (`?account=`); plan `docs/design/subscriptions.md`.
+It holds no rule: every verdict is the server's or `packages/accounts`'. The four intents (Fill first, Hold for a model,
+Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two of the listener's writes.
 
-`/factory` (`routes/factory.tsx`)
-holds that sentence as a link and the Machines section (`components/factory/machines.tsx`, `lib/capacity.ts`) beside
-Projects and Team. It reads `GET /v1/machines`, `/v1/pulse`, `/v1/throughput`, `/v1/accounts` and the series reads.
-Neither page holds a rule: every verdict is the server's or `packages/accounts`'. The URL holds the window (`?hours=`). The
-four intents (Fill first, Hold for a model, Pause, Back to normal) are `POST` and `DELETE /v1/accounts/:id/mode`, two
-of the listener's writes. The closed fold "Queue over time" (`components/capacity/time-chart.tsx`, a chunk of
-its own) reads `GET /v1/flow` and `/v1/flow/trend`: `?series=shipped|running|waiting|notStarted` and a window of its own,
-`?w.trend.window=24h|7d|30d`. The page's layout is in `DESIGN.md` and its plan in `docs/design/factory.md`.
+What the Figures page drew, and where it is now: [docs/design/factory.md](../../docs/design/factory.md).
 
 ## How fast: targets and friction
 
@@ -119,7 +99,7 @@ the label, an ⓘ and "Last 7 days against the 7 before"; its figure is `formatK
 `history[length - 2]` in the unit's words, toned by the target (higher is better for `at_least`, lower for `at_most`, toward
 the range for `between`, neutral for a trend or no target); its sub line shows only a miss, the distance to the target in words (a met target, a KPI with no figure and one with no target yet say so in the ⓘ, the last with its `targetSource`: why there is none and when one is due); its ⓘ holds the glossary word, one plain sentence (`MEANING`: what the figure is and which way is good), what is counted, the parts of a breakdown and the figures read beside it; it has no chart (a compact band); its footer is the target alone; what was counted is in the ⓘ (a rate names its absolute count first, "58 / 1263", and the ⓘ says it in words). A KPI
 with no figure (`measured` false: nothing counted in the window, fewer than three samples under a share or a duration, or the source is not there) shows "Not measured" and
-says why in its ⓘ (`Kpi.reason`); it is never a zero. The ⓘ words are the KPI's `definition`, one entry per part (`Kpi.parts`: queued time by reason, time by state, regressions by cause) in the KPI's unit, then the figures read beside it (`Kpi.beside`: the asks, the Spec rate, the working share, the dollars per Issue), each in its own unit. Friction is a ranked list of the kinds that counted anything, most first: the top two in words with a bar, the count and the change against the window just before (`FrictionCount.previous`), the rest in a `Fold`. Capacity (Issues closed, the load ceiling, the test slot wait, the steps by peak memory, the edges) is in the Machines section, from `/v1/capacity-loop`. Every other number comes from `/v1/kpis`; the page only subtracts. The
+says why in its ⓘ (`Kpi.reason`); it is never a zero. The ⓘ words are the KPI's `definition`, one entry per part (`Kpi.parts`: queued time by reason, time by state, regressions by cause) in the KPI's unit, then the figures read beside it (`Kpi.beside`: the asks, the Spec rate, the working share, the dollars per Issue), each in its own unit. Friction is a ranked list of the kinds that counted anything, most first: the top two in words with a bar, the count and the change against the window just before (`FrictionCount.previous`), the rest in a `Fold`. Capacity (Issues closed, the load ceiling, the test slot wait, peak memory, the edges) is `factory read capacity-loop`. Every other number comes from `/v1/kpis`; the page only subtracts. The
 words and the arithmetic are `src/lib/improve.ts`, unit-tested in `test/improve.test.ts`; `tests/e2e/improve.e2e.ts` compares
 every card with the API at 7 and 30 days.
 
@@ -202,9 +182,9 @@ the server as he types (`queries/find.ts`); Yours reads the open Issues' cards f
 holds the loading state, the update and the hover guarantees and shoots every one.
 
 The stream does not invalidate everything. Changes that arrive within 250 ms of each other (at most 1 s after the first of a
-burst) invalidate, once, the lists and the pages they can alter; the aggregates (on `/factory`: KPIs, friction, finding
-classes; on Figures: the queue over time) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
-first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks: the entry holds the shell and every route's screen but two: `/_reading/artifacts/$id` (the Markdown renderer) and `/work` (`ChainView`, basalt's table, board and chain) are split routes, each a chunk of its own. The libraries are chunks loaded beside the entry: TanStack, Base UI and floating-ui as `vendor`, basalt-ui's scripts as `basalt` (with them the entry passed the precache limit), React, the icon set and the Markdown stack as `react`, `icons` and `markdown`, and the zod schemas as a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`). All of them are precached by the service worker, and `scripts/chunk-budget.ts` (run by `build`) fails when a file has less than 400 KiB under the 2 MiB limit. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
+burst) invalidate, once, the lists and the pages they can alter; the aggregates (KPIs, friction, finding
+classes) wait for a 2 s pause (at most 10 s). Accounts and machine are not in the stream and only poll. The
+first `hello` of a page joins the boot's requests (`cancelRefetch: false`) instead of cancelling and repeating them. Chunks: the entry holds the shell and every route's screen but two: `/_reading/artifacts/$id` (the Markdown renderer) and `/work` (`ChainView`, basalt's table and board) are split routes, each a chunk of its own. The libraries are chunks loaded beside the entry: TanStack, Base UI and floating-ui as `vendor`, basalt-ui's scripts as `basalt` (with them the entry passed the precache limit), React, the icon set and the Markdown stack as `react`, `icons` and `markdown`, and the zod schemas as a `zod` chunk loaded first (it sets zod's jitless mode before any schema is built, see `src/lib/zod-csp.ts`). All of them are precached by the service worker, and `scripts/chunk-budget.ts` (run by `build`) fails when a file has less than 400 KiB under the 2 MiB limit. A list is virtualised only where it can grow to hundreds (none today); the lists hold a handful of rows.
 Keys must not carry a timestamp that moves with each answer, or the row is rebuilt on every refetch.
 
 ## Tokens

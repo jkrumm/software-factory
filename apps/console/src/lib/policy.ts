@@ -122,7 +122,7 @@ type Key = readonly unknown[]
 export type KeyPredicate = (key: Key) => boolean
 
 /** Slower-moving figures over windows of history: they refetch on the longer debounce. */
-export const AGGREGATE_ROOTS = ['kpis', 'friction', 'agents', 'flow-trend', 'project-hygiene']
+export const AGGREGATE_ROOTS = ['kpis', 'friction', 'agents', 'project-hygiene']
 /** The roots a change reads at once, on purpose. A root with no pace in `live.ts` must stand here. */
 export const UNPACED: ReadonlySet<string> = new Set([
   // one thing he has open: its page shows the change that moved it
@@ -136,7 +136,6 @@ export const UNPACED: ReadonlySet<string> = new Set([
   'ship-went',
   'fix-follow',
   // lists and figures of one page or panel, read only while that is open
-  'flow',
   'chain',
   'left',
   'flow-list',
@@ -159,17 +158,15 @@ export const UNPACED: ReadonlySet<string> = new Set([
   // the host's and the accounts' readings, which change once a minute or less
   'host',
   'macbook-mode',
-  'machines',
   'machine-use',
   'ci-products',
   'accounts',
   'thread-tiers',
   // the slow tier: the binding debounces these longer
-  'capacity-loop',
   ...AGGREGATE_ROOTS,
 ])
 
-/** What `needs`, `flow`, `chain` and `pulse` read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */
+/** What `needs`, `chain` and `pulse` read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */
 const LISTED_KINDS = new Set(['issue', 'decision', 'artifact', 'errand', 'signal'])
 
 const ISSUE_ID = /^(?:issue_)?([1-9][0-9]*)$/
@@ -255,7 +252,6 @@ const BY_ROOT: Record<string, RootRule> = {
   // the stream carries it (`at-work-push.ts`): no change reads it again, a gap does
   'at-work': debouncedRoot,
   'look-at': listsAffected,
-  flow: listsAffected,
   'issue-cards': (change) => change.kind === 'issue' || !isKnownKind(change.kind),
   chain: either(listsAffected, on('queue')),
   pulse: listsAffected,
@@ -272,7 +268,6 @@ const BY_ROOT: Record<string, RootRule> = {
   places: either(machines, on('agent')),
   host: machines,
   'macbook-mode': machines,
-  machines,
   'machine-use': machines,
   // the CI ledger writes no change of its own: a ship is the nearest one
   'ci-products': on('issue'),
@@ -321,7 +316,6 @@ const BY_ROOT: Record<string, RootRule> = {
     (key[1] === 'thread' && change.kind === 'thread' && !isAgentHook(change)) ||
     !isKnownKind(change.kind),
   'artifact-collections': anyChange,
-  'capacity-loop': anyChange,
   ...Object.fromEntries(AGGREGATE_ROOTS.map((root) => [root, anyChange])),
 }
 

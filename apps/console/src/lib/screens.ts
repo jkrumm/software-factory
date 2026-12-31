@@ -12,7 +12,6 @@ export const SCREENS = [
   { to: '/limits', label: 'Limits', key: 'H', nav: true },
   { to: '/documents', label: 'Documents', key: 'L', nav: true },
   { to: '/chats', label: 'Chats', key: 'T', nav: true },
-  { to: '/factory', label: 'Figures', key: 'F', nav: false },
   { to: '/limits/subscriptions', label: 'Subscriptions', key: 'S', nav: false },
 ] as const satisfies ReadonlyArray<{
   to: string

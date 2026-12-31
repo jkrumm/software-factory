@@ -25,7 +25,7 @@ export const productPath = (key: string, name: string): readonly PathPart[] => [
 ]
 
 export const WORK: PathPart = { label: 'Work', href: navTarget(linkOptions({ to: '/work' })) }
-export const RESULTS: PathPart = { label: 'Results', href: navTarget(linkOptions({ to: '/results' })) }
+
 export const DOCUMENTS: PathPart = { label: 'Documents', href: navTarget(linkOptions({ to: '/documents' })) }
 
 // the window's title is the path too, and the shell writes it: the page on screen says what stands above it

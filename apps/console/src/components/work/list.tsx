@@ -8,14 +8,12 @@ import { navTarget } from 'basalt-ui/router'
 import { useDataTable, useTableViews } from 'basalt-ui/table'
 import { Meter } from 'basalt-ui/ui/meter'
 import type { ReactNode } from 'react'
-import { WorkChain } from '@/components/chain/view'
 import { useHours } from '@/components/overview/hours'
 import { ReadAt } from '@/components/overview/part'
 import { Answer, Page, PageHead } from '@/components/page'
 import { usePeekedIssue } from '@/components/peek/use-peeked'
 import { viewTabs } from '@/components/views'
 import { SIGNS } from '@/components/work/marks'
-import type { ChainFilters } from '@/lib/chain'
 import { useRoomSize } from '@/lib/pane'
 import { useScreenReading } from '@/lib/screen-reading'
 import { AT_WORK_STATIONS, NOW_WORDS, type ProductModel, STATE_LABELS } from '@software-factory/contract'
@@ -25,9 +23,7 @@ import { PageBox } from '@/components/talk/page-box'
 import { listOf } from '@/lib/shipped'
 import {
   cannotGroups,
-  chainPicks,
   type Known,
-  type Reads,
   type CannotGroup,
   STATION_LABELS,
   STATIONS,
@@ -36,11 +32,7 @@ import {
   workSentence,
 } from '@/lib/work-list'
 import { workListColumns, workListControls } from '@/lib/work-list-table'
-import { useScreen, useScreenNote } from '@/lib/screen'
-import { workRows } from '@/lib/work'
 import { type PartRead, useWhy, useWorkList } from '@/queries/now'
-import { useProductOf } from '@/queries/products'
-import { useChain, useFlow } from '@/queries/work'
 
 /** A link in running text, 44 px for a thumb. */
 const TEXT_LINK =
@@ -170,50 +162,6 @@ function Cause({ group, open, placed }: { group: CannotGroup; open: string | nul
   )
 }
 
-/**
- * The chain of the changes the filters keep. A plan row is no change and has a repo alone, so it stays only while the
- * product is all that narrows.
- */
-function Chain({
-  items,
-  filtered,
-  reads,
-  retry,
-}: {
-  items: readonly WorkItem[]
-  filtered: boolean
-  reads: Reads
-  retry: () => void
-}) {
-  const chain = useChain()
-  const screen = useScreen(chain)
-  const note = useScreenNote(screen, chain.error)
-  const flow = useFlow()
-  const [state] = useControl(workListControls.field.table)
-  const now = useNow(30_000)
-  const states = new Map((flow.data ? workRows(flow.data, now, true) : []).map((row) => [row.id, row.state]))
-  const products = state.request.filters.find((one) => one.id === 'product')?.values ?? []
-  const productOf = useProductOf()
-  const productsOnly = state.request.q === '' && state.request.filters.every((one) => one.id === 'product')
-  const ids = new Set(items.map((item) => `issue_${item.number}`))
-  const filters: ChainFilters = filtered ? { own: chainPicks({ ids, productsOnly, products, productOf }) } : {}
-  // a filter picks its changes from the list's reads: until they answer, the drawing has nothing to say
-  const failed =
-    screen === 'failed'
-      ? { message: note ?? '', retry: () => void chain.refetch() }
-      : filtered && reads.state === 'failed'
-        ? { message: reads.message, retry }
-        : undefined
-  return (
-    <WorkChain
-      data={filtered && reads.state !== 'answered' ? undefined : chain.data}
-      filters={filters}
-      states={states}
-      failed={failed}
-    />
-  )
-}
-
 /** Who is at it and what can start: the line under the head's sentence; null until both are read. */
 function atWorkWords({ items, counts }: ReturnType<typeof useWorkList>, known: Known): string | null {
   if (!known.agents || counts === null) return null
@@ -235,7 +183,7 @@ function productFacts(items: readonly WorkItem[], known: Known): string | null {
  * Work as one list in the order of its stations, with what cannot start yet beside it (`docs/design/work.md`). The
  * filters, the search and the saved views are a table's, which draws nothing: the rows are `RowList`'s.
  */
-export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; product?: ProductModel }) {
+export function WorkList({ product }: { product?: ProductModel }) {
   const all = useWorkList()
   // a product's Work tab is the same list over its changes alone: the factory's own queue figures say nothing of it
   const read = product
@@ -250,9 +198,7 @@ export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; 
   useScreenReading(read.queue)
   const [hours] = useHours()
   const bar = useViewHead(product, 'Work')
-  const tabs = product
-    ? productTabs(product.key, 'work')
-    : viewTabs(view === 'list' ? '/work' : '/work/chain', hours ? { ...hours } : undefined)
+  const tabs = product ? productTabs(product.key, 'work') : viewTabs('/work', hours ? { ...hours } : undefined)
   const why = useWhy()
   const [state] = useControl(workListControls.field.table)
   const size = useRoomSize()
@@ -324,63 +270,57 @@ export function WorkList({ view = 'list', product }: { view?: 'list' | 'chain'; 
       <div className="flex min-w-0 flex-col gap-4">
         {views.tabs?.render()}
         {views.chips}
-        {view === 'chain' ? (
-          <Chain items={rows} filtered={filtered} reads={read.reads} retry={read.retry} />
-        ) : (
-          <>
-            {filtered && read.reads.state === 'answered' && groups.length === 0 && cannot === 0 ? (
-              <EmptyState tier="line" cause="No change matches these filters." />
+        {filtered && read.reads.state === 'answered' && groups.length === 0 && cannot === 0 ? (
+          <EmptyState tier="line" cause="No change matches these filters." />
+        ) : null}
+        <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>
+          <Part name="work" read={read.agents} hidden={!listShown} {...(wide ? { className: 'col-span-2' } : {})}>
+            {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
+            {/* by station, not by head: one that asks him still can start */}
+            {!filtered && !rows.some((item) => item.station === 'can_start') && counts !== null ? (
+              <EmptyState tier="line" cause="Nothing can start now." />
             ) : null}
-            <div className={cn('grid min-w-0 grid-cols-1 items-start gap-8', wide && 'grid-cols-3')}>
-              <Part name="work" read={read.agents} hidden={!listShown} {...(wide ? { className: 'col-span-2' } : {})}>
-                {groups.length > 0 ? <RowList size={32} label="Changes" groups={groups} active={open} /> : null}
-                {/* by station, not by head: one that asks him still can start */}
-                {!filtered && !rows.some((item) => item.station === 'can_start') && counts !== null ? (
-                  <EmptyState tier="line" cause="Nothing can start now." />
-                ) : null}
-                {!filtered && read.shipped !== null ? (
-                  <p className="flex flex-wrap items-baseline gap-2 text-sm">
-                    <span className="font-semibold">Shipped</span>
-                    <span className="tabular-nums">{read.shipped} in 24 hours</span>
-                    <Link
-                      {...(product ? listOf({ window: '24h', product: product.name }) : { to: '/results' as const })}
-                      className={TEXT_LINK}
-                    >
-                      Results
-                    </Link>
-                  </p>
-                ) : null}
-              </Part>
-              <Part name="queued" read={read.queue} hidden={!sideShown}>
-                {read.unread ? (
-                  <div data-testid="queue-unread">
-                    <EmptyState
-                      tier="line"
-                      cause="Nothing to show since the restart. The list returns when the factory looks again."
-                    />
-                  </div>
-                ) : (
-                  <Section
-                    title={
-                      filtered || counts === null
-                        ? 'Cannot start yet'
-                        : `${STATE_LABELS.queued} ${counts.queued}, ${counts.cannotYet} cannot start yet`
-                    }
-                    {...(!filtered && before !== undefined ? { summary: `${Math.round(before)} a day ago` } : {})}
-                  >
-                    <div className="flex min-w-0 flex-col gap-4">
-                      {causes.length === 0 ? (
-                        <EmptyState tier="line" cause="Nothing waits to start." />
-                      ) : (
-                        causes.map((group) => <Cause key={group.cause} group={group} open={open} placed={!product} />)
-                      )}
-                    </div>
-                  </Section>
-                )}
-              </Part>
-            </div>
-          </>
-        )}
+            {!filtered && read.shipped !== null ? (
+              <p className="flex flex-wrap items-baseline gap-2 text-sm">
+                <span className="font-semibold">Shipped</span>
+                <span className="tabular-nums">{read.shipped} in 24 hours</span>
+                <Link
+                  {...(product ? listOf({ window: '24h', product: product.name }) : { to: '/results' as const })}
+                  className={TEXT_LINK}
+                >
+                  Results
+                </Link>
+              </p>
+            ) : null}
+          </Part>
+          <Part name="queued" read={read.queue} hidden={!sideShown}>
+            {read.unread ? (
+              <div data-testid="queue-unread">
+                <EmptyState
+                  tier="line"
+                  cause="Nothing to show since the restart. The list returns when the factory looks again."
+                />
+              </div>
+            ) : (
+              <Section
+                title={
+                  filtered || counts === null
+                    ? 'Cannot start yet'
+                    : `${STATE_LABELS.queued} ${counts.queued}, ${counts.cannotYet} cannot start yet`
+                }
+                {...(!filtered && before !== undefined ? { summary: `${Math.round(before)} a day ago` } : {})}
+              >
+                <div className="flex min-w-0 flex-col gap-4">
+                  {causes.length === 0 ? (
+                    <EmptyState tier="line" cause="Nothing waits to start." />
+                  ) : (
+                    causes.map((group) => <Cause key={group.cause} group={group} open={open} placed={!product} />)
+                  )}
+                </div>
+              </Section>
+            )}
+          </Part>
+        </div>
         {views.panel}
       </div>
       {product ? <PageBox hint="Say what should happen next" about={product.name} of={product.name} /> : null}

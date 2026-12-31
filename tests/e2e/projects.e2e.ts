@@ -157,6 +157,9 @@ test('the setup is one form of the settings that matter, the rest and the file f
   await expect(page.getByLabel('project.yaml, defaults filled in')).toContainText('apiVersion: factory/v2')
   const findings = page.getByRole('list', { name: 'Findings' }).getByRole('listitem')
   await expect(findings).toHaveCount(argo.findings.length)
+  // what the upkeep loop filed for this repo, and no other repo's
+  const upkeep = page.getByRole('region', { name: 'Upkeep findings' })
+  await expect(upkeep.getByRole('listitem')).toHaveCount(2)
   await expect(page.getByRole('list', { name: 'Open in production' }).getByRole('listitem')).toHaveCount(2)
   await expect(page.getByRole('table', { name: 'Alarms that watch it' })).toContainText('argo web')
   await page.getByRole('button', { name: /^Landing/ }).click()

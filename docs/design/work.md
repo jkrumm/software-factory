@@ -35,7 +35,7 @@ show yet. A work repo's changes read "Other work" for callers who may not see th
 
 ## Ended
 
-`/work/ended`, the tab beside List, Flow and Chain (`components/work/ended.tsx`, `lib/ended.ts`).
+`/work/ended`, the tab beside List and Flow (`components/work/ended.tsx`, `lib/ended.ts`).
 
 **Who and question.** The owner: which agents ended, did their changes ship, and where is the one he remembers by a word.
 

@@ -10,6 +10,7 @@ import { setupHeadline } from '@/lib/setup'
 import { useProjectHygiene, useProjectPage, useProjectSetup } from '@/queries/projects'
 import { SetupForm } from './setup-form'
 import { SetupSide } from './setup-side'
+import { Upkeep } from './upkeep'
 
 /** How the repo stands: production and checks in a sentence, when it was checked and what closed last. */
 export function SetupAnswer({ repo, name }: { repo: string; name: string }) {
@@ -88,7 +89,12 @@ export function SetupBody({
           repo={repo}
           work={page.data.work}
           chat={spoken}
-          aside={<SetupSide page={page.data} hygiene={hygiene.data} repo={repo} chat={spoken} now={now} />}
+          aside={
+            <div className="flex min-w-0 flex-col gap-4">
+              <SetupSide page={page.data} hygiene={hygiene.data} repo={repo} chat={spoken} now={now} />
+              <Upkeep repo={repo} />
+            </div>
+          }
         />
       ) : failed ? (
         <Missing

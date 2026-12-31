@@ -70,7 +70,6 @@ const SCREENS = [
   { name: 'overview', path: '/' },
   { name: 'fast', path: '/results/fast' },
   { name: 'work', path: '/work' },
-  { name: 'factory', path: '/factory' },
   { name: 'artifact', path: () => `/artifacts/${JSON.parse(process.env.E2E_ARTIFACTS ?? '{}').shotReport}` },
   { name: 'issue', path: () => `/issues/${JSON.parse(process.env.E2E_HISTORY ?? '{}').rich.replace('issue_', '')}` },
 ] as const

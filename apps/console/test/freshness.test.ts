@@ -78,12 +78,12 @@ describe('stale reads', () => {
     const reads = [
       { key: ['needs'], updatedAt: 0, intervalMs: 15_000, refreshing: false },
       { key: ['machine'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: false },
-      { key: ['flow'], updatedAt: NOW - 300_000, intervalMs: 60_000, refreshing: false },
+      { key: ['needs'], updatedAt: NOW - 300_000, intervalMs: 60_000, refreshing: false },
       { key: ['project-page', 'a'], updatedAt: NOW - 200_000, intervalMs: 60_000, refreshing: false },
       { key: ['project-page', 'b'], updatedAt: NOW - 100_000, intervalMs: 60_000, refreshing: false },
     ]
     const stale = staleReads(reads, NOW)
-    expect(stale.map((read) => read.label)).toEqual(['Pulse', 'Project', 'Host load'])
+    expect(stale.map((read) => read.label)).toEqual(['Yours', 'Project', 'Host load'])
   })
 })
 

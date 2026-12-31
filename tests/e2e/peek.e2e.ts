@@ -223,22 +223,23 @@ test('on the Issue page itself a link goes to the page, no peek opens', async ({
   await expect(panel(page)).toBeHidden()
 })
 
-test('from the chain view, a node opens the Issue in the peek; closing it is a step back', async ({ page }) => {
-  await page.goto('/yours')
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: /^Work/ }).click()
-  await page.getByRole('navigation', { name: 'Work' }).getByRole('link', { name: 'Chain' }).click()
+test("a document's chain graph opens a node's Issue in the peek", async ({ page, apiUrl }) => {
+  const spec = { version: 1, title: 'What waits', blocks: [{ block: 'ChainView', chain: { read: 'read.chain' } }] }
+  const made = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title: 'What waits',
+    content: JSON.stringify(spec),
+    contentFormat: 'view',
+  })
+  await page.goto(`/artifacts/${made.artifact.id}`)
   const node = page.locator('[data-slot="chain-node"][data-id^="issue_"]').first()
   await expect(node).toBeVisible()
   const title = (await node.locator('[data-slot="chain-title"]').innerText()).trim()
   await node.getByRole('button').click()
   await expect(panel(page).getByRole('heading', { level: 1, name: title })).toBeVisible()
-  await expect(page.locator('[data-slot="chain-view"]')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
-  await expect(page).toHaveURL(/\/work\/chain$/)
-  // the peek's history entry went with it: one more step back leaves the Chain for the list it was opened from
-  await page.goBack()
-  await expect(page).toHaveURL(/\/work$/)
+  await expect(page).toHaveURL(new RegExp(`/artifacts/${made.artifact.id}$`))
 })
 
 test('an artifact opens in the peek with its document and comments', async ({ page }) => {

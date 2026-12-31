@@ -135,10 +135,10 @@ test.describe('the palette', () => {
       await expect(dialog(page).getByRole('option', { name: new RegExp(`^${name}`) })).toHaveCount(1)
     // the commands stand behind the words: typed, not listed
     await expect(dialog(page).getByText('Recently active')).toHaveCount(0)
-    await dialog(page).getByRole('combobox').fill('go to figures')
-    const figures = dialog(page).getByRole('option', { name: /Go to Figures/ })
-    await expect(figures).toContainText('G F')
-    await expect(figures).toHaveCount(1)
+    await dialog(page).getByRole('combobox').fill('go to subscriptions')
+    const screen = dialog(page).getByRole('option', { name: /Go to Subscriptions/ })
+    await expect(screen).toContainText('G S')
+    await expect(screen).toHaveCount(1)
   })
 
   test('a thing in view: its acts stand first, then what he opened, the places and what to do', async ({
@@ -420,9 +420,9 @@ test.describe('the palette', () => {
   test('says so while Find is away, and still opens its own commands', async ({ page }) => {
     await page.route('**/v1/find?*', (route) => route.abort())
     await page.goto('/yours')
-    await open(page, 'figures')
+    await open(page, 'subscriptions')
     await expect(option(page, 'Find does not answer')).toBeVisible()
-    await option(page, 'Figures').first().click()
-    await expect(page).toHaveURL(/\/factory$/)
+    await option(page, 'Subscriptions').first().click()
+    await expect(page).toHaveURL(/\/limits\/subscriptions$/)
   })
 })

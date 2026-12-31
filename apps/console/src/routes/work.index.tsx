@@ -7,6 +7,6 @@ export const Route = createFileRoute('/work/')({
   /** `/work?station=landing&product=…` is a filtered view anyone can link. */
   validateSearch: workListControls.validateSearch,
   search: { middlewares: workListControls.middlewares },
-  beforeLoad: ({ location }) => leadOnToWork(location.search as Record<string, unknown>, '/work'),
+  beforeLoad: ({ location }) => leadOnToWork(location.search as Record<string, unknown>),
   component: () => <WorkList />,
 })

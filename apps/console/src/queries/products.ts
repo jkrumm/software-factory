@@ -49,11 +49,6 @@ export function useProductsLive(enabled = true) {
 const rowProduct = (live: ProductsLiveModel | undefined, repo: string): string =>
   live ? (productOfRepo(live, repo) ?? OTHER_WORK) : repo
 
-export function useProductOf(): (repo: string) => string {
-  const live = useQuery(productsLiveQuery)
-  return (repo) => rowProduct(live.data, repo)
-}
-
 /** The same names outside a component, for an address that still names repos; `null` when they were not read. */
 export async function productsNamed(): Promise<((repo: string) => string) | null> {
   const live = await queryClient.query(productsLiveQuery).catch(() => null)

@@ -1,52 +1,25 @@
 import { Loading } from '@/components/loading'
 import type { ChainModel } from '@software-factory/contract'
-import { QueryState, EmptyState } from 'basalt-ui/page'
+import { EmptyState } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { lazy, Suspense, useMemo, useState } from 'react'
 import { Schedule } from '@/components/chain/schedule'
 import { SeatLegend } from '@/components/work/seat-legend'
-import { chainOf, type ChainFilters, isolatedNote } from '@/lib/chain'
+import { chainOf, isolatedNote } from '@/lib/chain'
 import { collapseOf, toggled } from '@/lib/chain-collapse'
-import type { WorkState } from '@/lib/work'
 
 // the graph is its own chunk: the list and the board do not carry it
 const ChainGraph = lazy(() => import('@/components/chain/graph'))
 
-/**
- * Who waits on whom among the Issues and plan rows the list's filters keep (`filters.own`), with the nodes they are
- * joined to, and under it the rows that wait for a date.
- */
-export function WorkChain({
-  data,
-  filters,
-  states,
-  failed,
-}: {
-  data: Pick<ChainModel, 'nodes' | 'edges'> | undefined
-  filters: ChainFilters
-  states: ReadonlyMap<string, WorkState>
-  /** a read the chain is drawn from failed with nothing cached */
-  failed?: { message: string; retry: () => void } | undefined
-}) {
+/** Who waits on whom among the Issues and plan rows, and under it the rows that wait for a date. */
+export function WorkChain({ data }: { data: Pick<ChainModel, 'nodes' | 'edges'> }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set())
   const open = (id: string) => setExpanded((now) => toggled(now, id))
-  const whole = useMemo(() => (data ? chainOf(data, filters) : null), [data, filters])
-  const view = useMemo(() => (whole ? collapseOf(whole, expanded) : null), [whole, expanded])
-  if (failed)
-    return (
-      <QueryState
-        label="the chain"
-        phase={{
-          tag: 'error',
-          message: failed.message,
-          retry: failed.retry,
-        }}
-      />
-    )
-  if (!data || !whole || !view) return <Loading what="the chain" rows={12} />
+  const whole = useMemo(() => chainOf(data), [data])
+  const view = useMemo(() => collapseOf(whole, expanded), [whole, expanded])
 
   const waiting = whole.edges.filter((edge) => !edge.closed).length
-  const scheduled = data.nodes.filter((node) => node.notBefore && (!filters.own || filters.own(node)))
+  const scheduled = data.nodes.filter((node) => node.notBefore)
   const folded =
     view.groups.length > 0
       ? `. ${view.folded} of ${whole.nodes.length} nodes are folded into ${view.groups.length} groups`
@@ -73,17 +46,10 @@ export function WorkChain({
         ) : null}
       </div>
       {whole.edges.length === 0 ? (
-        <EmptyState
-          tier="line"
-          cause={
-            filters.own
-              ? 'No Issue or plan row of this filter waits or is waited for.'
-              : 'Issues and plan rows that wait for another show here, blocker to dependent.'
-          }
-        />
+        <EmptyState tier="line" cause="Issues and plan rows that wait for another show here, blocker to dependent." />
       ) : (
         <Suspense fallback={<Loading what="the chain" rows={12} />}>
-          <ChainGraph view={view} states={states} onOpen={open} />
+          <ChainGraph view={view} onOpen={open} />
         </Suspense>
       )}
       {scheduled.length > 0 ? <Schedule nodes={scheduled} /> : null}

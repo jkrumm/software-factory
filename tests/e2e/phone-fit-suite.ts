@@ -148,8 +148,6 @@ const liveShaped = async (page: Page) => {
 }
 
 const PATHS = [
-  '/factory',
-  '/factory?hours=168',
   '/limits/subscriptions',
   '/limits',
   '/limits/machines/mini',
@@ -166,7 +164,6 @@ const PATHS = [
   '/work',
   '/work?station=cannot',
   '/work/ended',
-  '/work/chain',
   '/documents',
   '/chats',
   '/chats/talk',
@@ -267,7 +264,7 @@ export function phoneFitSuite(name: keyof typeof VIEWPORTS) {
   })
 }
 
-/** The places that stay. How fast and Figures, and those Yours and Documents replace, are held to the fit alone. */
+/** The places that stay. How fast, and those Yours and Documents replace, are held to the fit alone. */
 const places = () => {
   const chats = JSON.parse(process.env.E2E_CHATS ?? '{}') as SeededChat
   const { rich, working } = JSON.parse(process.env.E2E_HISTORY ?? '{}') as SeededHistory

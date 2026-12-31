@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ReadingRouteImport } from './routes/_reading'
-import { Route as FactoryRouteImport } from './routes/factory'
 import { Route as FindRouteImport } from './routes/find'
 import { Route as YoursRouteImport } from './routes/yours'
 import { Route as AgentsIdRouteImport } from './routes/agents.$id'
@@ -28,7 +27,6 @@ import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
 import { Route as ResultsIndexRouteImport } from './routes/results.index'
 import { Route as ResultsFastRouteImport } from './routes/results.fast'
 import { Route as WorkIndexRouteImport } from './routes/work.index'
-import { Route as WorkChainRouteImport } from './routes/work.chain'
 import { Route as WorkEndedRouteImport } from './routes/work.ended'
 import { Route as WorkFlowRouteImport } from './routes/work.flow'
 import { Route as YoursSittingRouteImport } from './routes/yours_.sitting'
@@ -65,11 +63,6 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const ReadingRoute = ReadingRouteImport.update({
   id: '/_reading',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FactoryRoute = FactoryRouteImport.update({
-  id: '/factory',
-  path: '/factory',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FindRoute = FindRouteImport.update({
@@ -150,11 +143,6 @@ const ResultsFastRoute = ResultsFastRouteImport.update({
 const WorkIndexRoute = WorkIndexRouteImport.update({
   id: '/work/',
   path: '/work/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WorkChainRoute = WorkChainRouteImport.update({
-  id: '/work/chain',
-  path: '/work/chain',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WorkEndedRoute = WorkEndedRouteImport.update({
@@ -301,7 +289,6 @@ const ProductsNamePlansPlanRoute = ProductsNamePlansPlanRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
@@ -312,7 +299,6 @@ export interface FileRoutesByFullPath {
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/results/fast': typeof ResultsFastRoute
-  '/work/chain': typeof WorkChainRoute
   '/work/ended': typeof WorkEndedRoute
   '/work/flow': typeof WorkFlowRoute
   '/yours/sitting': typeof YoursSittingRoute
@@ -350,7 +336,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
@@ -360,7 +345,6 @@ export interface FileRoutesByTo {
   '/limits/subscriptions': typeof LimitsSubscriptionsRoute
   '/products/$name': typeof ProductsNameRoute
   '/results/fast': typeof ResultsFastRoute
-  '/work/chain': typeof WorkChainRoute
   '/work/ended': typeof WorkEndedRoute
   '/work/flow': typeof WorkFlowRoute
   '/yours/sitting': typeof YoursSittingRoute
@@ -400,7 +384,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_reading': typeof ReadingRouteWithChildren
-  '/factory': typeof FactoryRoute
   '/find': typeof FindRoute
   '/yours': typeof YoursRoute
   '/agents/$id': typeof AgentsIdRoute
@@ -411,7 +394,6 @@ export interface FileRoutesById {
   '/products/$name': typeof ProductsNameRoute
   '/projects/$name': typeof ProjectsNameRouteWithChildren
   '/results/fast': typeof ResultsFastRoute
-  '/work/chain': typeof WorkChainRoute
   '/work/ended': typeof WorkEndedRoute
   '/work/flow': typeof WorkFlowRoute
   '/yours_/sitting': typeof YoursSittingRoute
@@ -451,7 +433,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/factory'
     | '/find'
     | '/yours'
     | '/agents/$id'
@@ -462,7 +443,6 @@ export interface FileRouteTypes {
     | '/products/$name'
     | '/projects/$name'
     | '/results/fast'
-    | '/work/chain'
     | '/work/ended'
     | '/work/flow'
     | '/yours/sitting'
@@ -500,7 +480,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/factory'
     | '/find'
     | '/yours'
     | '/agents/$id'
@@ -510,7 +489,6 @@ export interface FileRouteTypes {
     | '/limits/subscriptions'
     | '/products/$name'
     | '/results/fast'
-    | '/work/chain'
     | '/work/ended'
     | '/work/flow'
     | '/yours/sitting'
@@ -549,7 +527,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_reading'
-    | '/factory'
     | '/find'
     | '/yours'
     | '/agents/$id'
@@ -560,7 +537,6 @@ export interface FileRouteTypes {
     | '/products/$name'
     | '/projects/$name'
     | '/results/fast'
-    | '/work/chain'
     | '/work/ended'
     | '/work/flow'
     | '/yours_/sitting'
@@ -600,7 +576,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ReadingRoute: typeof ReadingRouteWithChildren
-  FactoryRoute: typeof FactoryRoute
   FindRoute: typeof FindRoute
   YoursRoute: typeof YoursRoute
   AgentsIdRoute: typeof AgentsIdRoute
@@ -611,7 +586,6 @@ export interface RootRouteChildren {
   ProductsNameRoute: typeof ProductsNameRoute
   ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
   ResultsFastRoute: typeof ResultsFastRoute
-  WorkChainRoute: typeof WorkChainRoute
   WorkEndedRoute: typeof WorkEndedRoute
   WorkFlowRoute: typeof WorkFlowRoute
   YoursSittingRoute: typeof YoursSittingRoute
@@ -644,13 +618,6 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof ReadingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/factory': {
-      id: '/factory'
-      path: '/factory'
-      fullPath: '/factory'
-      preLoaderRoute: typeof FactoryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/find': {
@@ -763,13 +730,6 @@ declare module '@tanstack/react-router' {
       path: '/work'
       fullPath: '/work/'
       preLoaderRoute: typeof WorkIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/work/chain': {
-      id: '/work/chain'
-      path: '/work/chain'
-      fullPath: '/work/chain'
-      preLoaderRoute: typeof WorkChainRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/work/ended': {
@@ -1038,7 +998,6 @@ const ProjectsNameRouteWithChildren = ProjectsNameRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ReadingRoute: ReadingRouteWithChildren,
-  FactoryRoute: FactoryRoute,
   FindRoute: FindRoute,
   YoursRoute: YoursRoute,
   AgentsIdRoute: AgentsIdRoute,
@@ -1049,7 +1008,6 @@ const rootRouteChildren: RootRouteChildren = {
   ProductsNameRoute: ProductsNameRoute,
   ProjectsNameRoute: ProjectsNameRouteWithChildren,
   ResultsFastRoute: ResultsFastRoute,
-  WorkChainRoute: WorkChainRoute,
   WorkEndedRoute: WorkEndedRoute,
   WorkFlowRoute: WorkFlowRoute,
   YoursSittingRoute: YoursSittingRoute,
