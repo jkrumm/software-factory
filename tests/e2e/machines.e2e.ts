@@ -2,7 +2,7 @@ import { expect, test } from './fixtures.ts'
 import { bottleneckFixture, serveLimit } from './limit-fixture.ts'
 import { placesFixture, servePlaces } from './places-fixture.ts'
 
-test('the page says which machine is full, what runs there and who waits, the fullest first', async ({ page }) => {
+test('the page says which machine is full, what runs there and who waits', async ({ page }) => {
   await servePlaces(page)
   await serveLimit(page, () => bottleneckFixture('processor'))
   await page.goto('/limits')
@@ -39,6 +39,26 @@ test('a machine full below its load says why where the figure stands', async ({ 
   })
   await page.goto('/limits')
   await expect(page.getByTestId('place-mini')).toContainText('All 4 slots are busy')
+})
+
+test('four columns stand in one row and their charts at one height', async ({ page }) => {
+  const model = placesFixture()
+  const vps = model.places.find((p) => p.key === 'vps')
+  if (!vps) throw new Error('the fixture has no VPS')
+  await servePlaces(page, {
+    ...model,
+    places: [
+      // the mini says words for its figure, the VPS and InstaBox a percent
+      ...model.places.map((p) => (p.key === 'mini' ? { ...p, used: 3, reason: 'work stands in line' } : p)),
+      { ...vps, key: 'instabox', name: 'InstaBox' },
+    ],
+  })
+  await page.goto('/limits')
+  const charts = page.getByRole('img', { name: /share of its limit/ })
+  await expect(charts).toHaveCount(4)
+  await expect(page.getByTestId('place-mini')).toContainText('Work stands in line')
+  const tops = await charts.evaluateAll((all) => all.map((one) => Math.round(one.getBoundingClientRect().top)))
+  expect(new Set(tops).size).toBe(1)
 })
 
 test('GitHub becomes a column over 80 %', async ({ page }) => {

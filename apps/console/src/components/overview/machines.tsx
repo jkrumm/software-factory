@@ -25,7 +25,7 @@ const LANE_LEGEND = [
   { key: 'checks', label: 'Checks', color: SERIES.ink, swatch: 'solid' as const },
 ]
 
-/** One block per machine with the fullest first, then GitHub's jobs and reads in small. */
+/** One block per machine, each in its own place, then GitHub's jobs and reads in small. */
 export function Machines({
   reading,
   uses,
@@ -44,7 +44,12 @@ export function Machines({
       <Part name="places" reading={reading} height={480} className="@container" stamp={false}>
         {(view) => (
           <div className="flex min-w-0 flex-col gap-4">
-            <div className="grid min-w-0 grid-cols-1 items-start gap-x-8 gap-y-8 @wide:grid-cols-3">
+            <div
+              className={cn(
+                'grid min-w-0 grid-cols-1 items-start gap-x-6 gap-y-8',
+                view.machines.length > 3 ? '@regular:grid-cols-2 @wide:grid-cols-4' : '@wide:grid-cols-3',
+              )}
+            >
               {view.machines.map((block) => (
                 <Block key={block.key} block={block} at={at} onAt={onAt}>
                   {block.key === 'mini' ? (
@@ -126,15 +131,16 @@ function Block({
   const counted = !small || load.share !== null
   const note = [block.memory, why === null ? block.reason : null].filter((words) => words !== null).join(' · ')
   const rest: ReactNode = (
-    <>
+    <div className="flex min-w-0 flex-col gap-3 self-start">
       <Hours block={block} at={at} onAt={onAt} small={small} lanes />
       <Runs title="Runs now" lines={block.running} more={block.runningMore} />
       <Runs title="Waits" why={block.waitingWhy} lines={block.waiting} more={block.waitingMore} />
       {children}
-    </>
+    </div>
   )
   return (
-    <div data-testid={`place-${block.key}`} className="flex min-w-0 flex-col gap-3">
+    // head, figure and the rest sit on rows shared by the columns, so the charts start at one height
+    <div data-testid={`place-${block.key}`} className="row-span-3 grid min-w-0 grid-rows-subgrid gap-y-3">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <Heading level={small ? 3 : 2}>
           <Link
@@ -148,8 +154,10 @@ function Block({
         </Heading>
         {counted ? <PlaceStatus block={block} /> : null}
       </div>
-      <div className={cn('min-w-0 flex-col gap-1', counted ? 'flex' : 'hidden')}>
-        <p className="flex flex-wrap items-baseline gap-x-2 tabular-nums">
+      {/* an uncounted column keeps the row: its neighbours share it */}
+      <div className={cn('min-w-0 flex-col gap-1', counted ? 'flex' : 'invisible flex h-0')}>
+        {/* one height for a percent and for words, which stand smaller */}
+        <p className="flex min-h-9 flex-wrap items-baseline gap-x-2 tabular-nums">
           <span className={cn('font-semibold', small || why !== null ? 'text-lg' : 'text-display')}>
             {why === null ? load.words : capital(why)}
           </span>
@@ -162,7 +170,7 @@ function Block({
         <Collapsible>
           <CollapsibleTrigger variant="row">Hours and work</CollapsibleTrigger>
           <CollapsibleContent>
-            <div className="flex min-w-0 flex-col gap-3 pt-2">{rest}</div>
+            <div className="pt-2">{rest}</div>
           </CollapsibleContent>
         </Collapsible>
       ) : (

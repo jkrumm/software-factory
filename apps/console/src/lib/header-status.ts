@@ -1,5 +1,5 @@
 import type { PlacesModel, Place } from '@software-factory/contract'
-import { METER_END, whole } from './places.ts'
+import { machinesInOrder, METER_END, whole } from './places.ts'
 import type { SubscriptionRow } from './subscriptions.ts'
 
 // The signs at the top right as pure functions over `GET /v1/accounts` and `GET /v1/places`.
@@ -62,14 +62,6 @@ export function quietWord(words: string): string {
 
 export const signName = (place: Pick<Place, 'name' | 'key'>): string =>
   place.name === 'MacBook' ? 'Mac' : place.key === 'mini' ? 'mini' : place.name
-
-/** The mini, the MacBook, then the others by name. */
-export const machinesInOrder = (model: PlacesModel): Place[] => {
-  const rank = (p: Place) => (p.key === 'mini' ? 0 : p.name === 'MacBook' ? 1 : 2)
-  return model.places
-    .filter((p) => p.kind === 'machine')
-    .toSorted((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
-}
 
 /** The load against its limit, percent; a machine that does not answer keeps the last hour it was read. */
 export function loadPercent(place: Place): number | null {
