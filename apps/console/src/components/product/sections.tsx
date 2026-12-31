@@ -17,6 +17,7 @@ import { ChatRow } from '@/components/talk/chat-rail'
 import { STATION_NAMES } from '@/lib/at-work'
 import { yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
+import { isStrip, STRIP_FIT } from '@/lib/picture'
 import { changeId, openMarks, SQUARE_STATE } from '@/lib/mark'
 import {
   AT_WORK_SHOWN,
@@ -57,6 +58,7 @@ function unread(title: string, query: { data: unknown; isError: boolean }, heigh
 
 function Picture({ line, now }: { line: ProductShip; now: number }) {
   const [failed, setFailed] = useState(false)
+  const [strip, setStrip] = useState(false)
   const number = numberOf(line.issue)
   return (
     <li className="min-w-0">
@@ -75,7 +77,11 @@ function Picture({ line, now }: { line: ProductShip; now: number }) {
             alt=""
             loading="lazy"
             onError={() => setFailed(true)}
-            className="aspect-video w-full rounded-md border border-border object-cover object-top"
+            onLoad={({ currentTarget }) => setStrip(isStrip(currentTarget))}
+            className={cn(
+              'aspect-video w-full rounded-md border border-border',
+              strip ? STRIP_FIT : 'object-cover object-top',
+            )}
           />
         )}
         <span className="line-clamp-2 text-sm wrap-anywhere">{line.title}</span>

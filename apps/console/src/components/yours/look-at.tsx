@@ -27,6 +27,7 @@ import { Ago } from '@/components/issue/ago'
 import { useAwaySince } from '@/lib/away'
 import type { Reading } from '@/lib/sealed'
 import { webAddress } from '@/lib/shipped'
+import { isStrip, STRIP_FIT } from '@/lib/picture'
 
 const KIND_ICON: Record<LookAtEntry['kind'], Icon> = {
   answer: CheckCircleIcon,
@@ -43,10 +44,11 @@ const CUT_SCALE = 0.6
 
 /**
  * The part of a picture that fits the box, drawn at `CUT_SCALE` of its own size and filled to the box's width, never
- * shrunk to show the whole frame.
+ * shrunk to show the whole frame; a very wide one is shown whole instead (`isStrip`).
  */
 function Cut({ src, tall, onError }: { src: string; tall?: boolean | undefined; onError: () => void }) {
   const [width, setWidth] = useState<number | null>(null)
+  const [strip, setStrip] = useState(false)
   return (
     <span
       className={cn('block w-full overflow-hidden rounded-md border border-border bg-muted', tall ? 'h-40' : 'h-23')}
@@ -56,9 +58,12 @@ function Cut({ src, tall, onError }: { src: string; tall?: boolean | undefined; 
         alt=""
         loading="lazy"
         onError={onError}
-        onLoad={(event) => setWidth(event.currentTarget.naturalWidth * CUT_SCALE)}
-        {...(width === null ? {} : { style: { width } })}
-        className="min-w-full max-w-none"
+        onLoad={({ currentTarget }) => {
+          setStrip(isStrip(currentTarget))
+          setWidth(currentTarget.naturalWidth * CUT_SCALE)
+        }}
+        {...(strip || width === null ? {} : { style: { width } })}
+        className={strip ? cn('size-full', STRIP_FIT) : 'min-w-full max-w-none'}
       />
     </span>
   )

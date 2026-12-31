@@ -6,7 +6,7 @@ import { Pressable } from 'basalt-ui/ui/button'
 import { Card, CardLink } from 'basalt-ui/ui/card'
 import { Lightbox } from 'basalt-ui/ui/lightbox'
 import { useState } from 'react'
-import { pictureSrc } from '@/lib/picture'
+import { isStrip, pictureSrc, STRIP_FIT } from '@/lib/picture'
 
 /**
  * What the agent puts in the talk to be looked at: a document with its minutes, a shipped Issue with its picture, or a
@@ -17,22 +17,24 @@ type Shown = NonNullable<ThreadView['messages'][number]['shown']>
 
 const TRIED = { live: 'Tried live', tested: 'Tested, not tried live' } as const
 
-/** A picture in a card: never wider than the card, a portrait one whole, and one that cannot be read says so. */
+/** A picture in a card: never wider than the card, a portrait or a very wide one whole, and one that cannot be read says so. */
 function Shot({ src, alt, opens = false }: { src: string; alt: string; opens?: boolean }) {
   const [failed, setFailed] = useState(false)
-  const [upright, setUpright] = useState(false)
+  const [shape, setShape] = useState<'upright' | 'strip' | null>(null)
   if (failed) return <p className="text-sm text-muted-foreground">The picture could not be read.</p>
   return (
     <img
       src={src}
       alt={alt}
       onError={() => setFailed(true)}
-      onLoad={({ currentTarget: it }) => setUpright(it.naturalHeight >= it.naturalWidth)}
+      onLoad={({ currentTarget: it }) =>
+        setShape(it.naturalHeight >= it.naturalWidth ? 'upright' : isStrip(it) ? 'strip' : null)
+      }
       // a box of a fixed shape, so one that loads late moves no line he reads: a landscape picture fills it from its
-      // top, a square or portrait one would lose most of itself that way and is contained
+      // top, a square, portrait or very wide one would lose most of itself that way and is contained
       className={cn(
         'aspect-video w-full max-w-full rounded-md',
-        upright ? 'bg-muted object-contain' : 'object-cover object-top',
+        shape === 'upright' ? 'bg-muted object-contain' : shape === 'strip' ? STRIP_FIT : 'object-cover object-top',
         opens && 'transition-opacity group-hover:opacity-80',
       )}
     />

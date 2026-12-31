@@ -35,4 +35,13 @@ export async function shrink(file: Blob): Promise<string> {
 /** The base64 of a data URL, as the upload takes it. */
 export const base64Of = (dataUrl: string): string => dataUrl.slice(dataUrl.indexOf(',') + 1)
 
+/**
+ * The one rule for a ship's picture in a box of a fixed shape: one wider than 3:1 cut to fill it would show an empty
+ * piece of its middle, so it stands whole on the muted ground, never drawn larger than its own pixels.
+ */
+export const isStrip = (picture: { naturalWidth: number; naturalHeight: number }): boolean =>
+  picture.naturalWidth > 3 * picture.naturalHeight
+
+export const STRIP_FIT = 'bg-muted object-scale-down'
+
 export const pictureSrc = (sha: string): string => `/v1/threads/files/${sha}`

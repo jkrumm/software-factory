@@ -240,6 +240,8 @@ click, and keeps the working screen where it was.
 - A meter is graphite; it takes the warn tone from 75 % and the bad tone from 90 % of its ceiling, and no series colour
   otherwise. Colour in the chrome is state only.
 - No coloured left bar on a card, a block or a quote. No gradient, no glow, no emoji.
+- A ship's picture in a box of a fixed shape is cut from its top; one wider than 3:1 stands whole on the muted ground
+  instead, never drawn larger than its own pixels (`isStrip`, `lib/picture.ts`).
 - Colour carries state only through the tone map; text is never in a series colour. Load the `dataviz` skill before any
   chart; every chart has a hover tooltip and a table or numbers beside it. Raw colours fail
   `apps/console/test/no-raw-colour.test.ts`.
