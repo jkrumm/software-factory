@@ -45,7 +45,7 @@ export const atWorkReader = (deps: AtWorkDeps | undefined) => {
     },
     { keepMs: AT_WORK_FRESH_MS, keeps: polled.keeps },
   )
-  return Object.assign(run, { samples })
+  return Object.assign(run, { samples, lockMarks: deps?.mergeStandings?.lockMarks })
 }
 
 export type AtWorkReader = ReturnType<typeof atWorkReader>

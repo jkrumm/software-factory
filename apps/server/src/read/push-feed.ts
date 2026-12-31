@@ -17,6 +17,8 @@ export function pushFeed<T, S, P>(options: {
   /** told of every change that moves the answer before the read, so no answer from before it is served */
   heard: (at: number) => void
   moves: (change: ReadChange) => boolean
+  /** asked at every poll: something that writes no change, and moves the answer, happened since it was last asked */
+  stirred?: (() => boolean) | undefined
   /** a burst of changes is one read: the next one starts no sooner than this after the last */
   gapMs: number
   /** what a frame says of `value` after `before` was sent (null: nothing moved), and what was sent with it */
@@ -55,6 +57,10 @@ export function pushFeed<T, S, P>(options: {
         if (!options.moves(change)) continue
         dirty = true
         options.heard(Date.parse(change.at))
+      }
+      if (options.stirred?.()) {
+        dirty = true
+        options.heard(now())
       }
       // taken first: a frame not yet taken is never written over, and the next read starts in this same poll
       const out = ready

@@ -38,6 +38,7 @@ function feed() {
   let now = 0
   let reads = 0
   let broken = false
+  let held = ''
   const at = atWorkFeed({
     read: () => {
       reads += 1
@@ -45,6 +46,7 @@ function feed() {
     },
     heard: () => undefined,
     now: () => now,
+    lockMarks: () => held,
   })
   /** what the stream sends for these changes: the read they start, then the next poll */
   const after = async (...changes: ReadChange[]) => {
@@ -57,6 +59,7 @@ function feed() {
     after,
     set: (next: AtWork) => (answer = next),
     fail: () => (broken = true),
+    lock: (next: string) => (held = next),
     reads: () => reads,
   }
 }
@@ -90,6 +93,20 @@ describe('the agents at work on the stream', () => {
     const stream = feed()
     expect(await stream.after(change('place'), change('plan'), change('thread'))).toBeNull()
     expect(stream.reads()).toBe(0)
+  })
+
+  test('a lock taken or dropped is read with no change on the stream', async () => {
+    const stream = feed()
+    await stream.after(change('agent'))
+    stream.set(work([agent('issue_1', { station: 'going_live' }), agent('issue_2')]))
+    stream.lock('suite.lock=12')
+    expect(await stream.after()).toMatchObject({ agents: [{ issue: 'issue_1', station: 'going_live' }] })
+    expect(await stream.after()).toBeNull()
+    expect(stream.reads()).toBe(2)
+
+    stream.set(work([agent('issue_1'), agent('issue_2')]))
+    stream.lock('')
+    expect(await stream.after()).toMatchObject({ agents: [{ issue: 'issue_1', station: 'building' }] })
   })
 
   test('a failed read is said, and the next answer is whole again', async () => {

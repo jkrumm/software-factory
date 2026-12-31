@@ -1,3 +1,4 @@
+import { readdirSync, readlinkSync } from 'node:fs'
 import { lstat, readdir, readFile, readlink, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
@@ -66,6 +67,27 @@ async function callersHolding(dir: string, suffix = MERGE_LOCK_SUFFIX): Promise<
     }),
   )
   return callers.flat()
+}
+
+/** Every lock under `dir` with the caller it names; empty where there is none. */
+function lockMarksOf(dir: string): string {
+  // what could not be read is its own mark, never the mark of no lock
+  const unread = (error: unknown) => (missing(error) ? '' : `unreadable ${(error as NodeJS.ErrnoException).code}`)
+  try {
+    return readdirSync(dir)
+      .filter((name) => name.endsWith(DEPLOY_LOCK_SUFFIX))
+      .sort()
+      .map((name) => {
+        try {
+          return `${name}=${readlinkSync(join(dir, name))}`
+        } catch (error) {
+          return unread(error)
+        }
+      })
+      .join()
+  } catch (error) {
+    return unread(error)
+  }
 }
 
 /**
@@ -184,6 +206,7 @@ export function hostMergeLine(options: { dir: string; lsofBin: string; psBin: st
   const earliest = (callers: readonly Caller[]): Date | null =>
     callers.flatMap((caller) => caller.at ?? []).sort((a, b) => a.getTime() - b.getTime())[0] ?? null
   return {
+    lockMarks: () => lockMarksOf(options.dir),
     waiting: (worktree) => anyIn(callersInLine, [worktree]),
     holding: (worktrees) => anyIn(callersHolding, worktrees),
     standing: async (worktree) => {
