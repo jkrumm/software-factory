@@ -154,7 +154,12 @@ describe('insights from the usage schema', () => {
     await sql`INSERT INTO usage.session_window_share VALUES ('a', 1, 1.5, 4), ('a', 2, 0.5, 1), ('a', 4, 2, 2)`
     expect((await detail('issue_1')).insights.windowPoints).toBe(4)
     const list = await read.issues({ scope: 'all', redact: false })
-    expect(list.find((card) => card.id === 1)?.insights).toMatchObject({ cost: 3.5, windowPoints: null })
+    expect(list.issues.find((card) => card.id === 1)?.insights).toMatchObject({ cost: 3.5, windowPoints: null })
+    expect(list.omitted).toBe(0)
+    const cut = await read.issues({ scope: 'all', redact: false, limit: 1 })
+    expect(cut.issues).toHaveLength(1)
+    expect(cut).toMatchObject({ total: list.total, omitted: list.total - 1 })
+    expect(list.total).toBeGreaterThan(1)
   })
 
   test('a column the role cannot read leaves the Issue partial, never failing the read', async () => {

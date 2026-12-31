@@ -155,7 +155,15 @@ export interface OperationExtension {
   /** the last line of plain output, appended after the cut so a long answer keeps it; empty adds none */
   foot?: (data: unknown) => string
   /** a line on stderr after a 2xx answer, or in the key `notices` of JSON that was asked for; empty says nothing */
-  notice?: (data: unknown) => string
+  notice?: (data: unknown, call: NoticeCall) => string
+}
+
+/** The call an answer's notice is about, for the command line its fix gives. */
+export interface NoticeCall {
+  /** the typed flags that have a value, in order */
+  order: readonly { flag: string; value: string }[]
+  format: 'json' | 'plain'
+  all: boolean
 }
 
 /** What a refusal knows when its fix is built. */
@@ -667,7 +675,11 @@ export async function runOperation(op: Operation, invocation: Invocation, io: Io
     }
     // A held notice is part of the printed object, so it is said first; on stderr it follows the answer.
     if (!io.held) print()
-    const notice = extensionOf(op)?.notice?.(parsed.data)
+    const notice = extensionOf(op)?.notice?.(parsed.data, {
+      order: invocation.order ?? [],
+      format: invocation.format,
+      all: invocation.flags.all === true,
+    })
     if (notice) sayNotice(io, `${notice}\n`)
     // `--all` lifts the plain cap and nothing else: a list that keeps its own `--state all` is told so.
     const stateAll = op.queryBounds?.some((bound) => bound.name === 'state' && bound.values?.includes('all'))

@@ -16,7 +16,7 @@ const newApp = () => {
     issues: async ({ redact, limit }: { redact: boolean; limit?: number }) => {
       runs.push({ redact, limit })
       await Bun.sleep(30)
-      return []
+      return { issues: [], total: 0, omitted: 0 }
     },
   } as unknown as ReadApi
   const app = createApp({

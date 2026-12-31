@@ -38,7 +38,7 @@ beforeAll(async () => {
       if (request.headers.get('authorization') !== `Bearer ${OWNER}`) {
         return Response.json({ error: 'a bearer token is required', code: 'unauthorized' }, { status: 401 })
       }
-      if (url.pathname === '/v1/issues') return Response.json({ issues: [] })
+      if (url.pathname === '/v1/issues') return Response.json({ issues: [], total: 0, omitted: 0 })
       return Response.json({ issue: 'issue_1', id: 'issue_1', state: 'open', filed: true })
     },
   })

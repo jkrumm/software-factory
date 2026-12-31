@@ -174,7 +174,11 @@ describe('a 110 KB chain over the CLI', () => {
 
 describe('--all on a list that has --state all', () => {
   test('is told it lifts the cap only', async () => {
-    const server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => Response.json({ issues: [] }) })
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: () => Response.json({ issues: [], total: 0, omitted: 0 }),
+    })
     let err = ''
     let code: number
     try {

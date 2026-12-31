@@ -1,10 +1,12 @@
 import {
   drainLapsed,
   holdKindOf,
+  ISSUE_LIST_DEFAULT_LIMIT,
+  ISSUE_LIST_MAX_LIMIT,
   READ_API_VERSION,
   type ReadAccountQuota,
   type ReadHealthLine,
-  type ReadIssueCard,
+  type ReadIssueCards,
   type ReadIssueDetail,
   type ReadIssueSet,
   type ReadOverview,
@@ -19,7 +21,7 @@ import { readAccounts } from './accounts.ts'
 import { readAsks } from './asks.ts'
 import { stoppingSql } from './bounded.ts'
 import { countYours } from './needs.ts'
-import { DEFAULT_LIMIT, issueDetail, issueDetails, type IssueScope, listCards, MAX_LIMIT } from './issues.ts'
+import { countCards, issueDetail, issueDetails, type IssueScope, listCards } from './issues.ts'
 import type { QueueReasons } from './flow.ts'
 import { type LineSources, readHealthLines } from './lines.ts'
 import { redactHealth, redactIssueCard, redactIssueDetail, redactOverview, redactSessionCard } from './surface.ts'
@@ -55,14 +57,15 @@ export interface SessionPage {
   next: string | null
 }
 
-const clampLimit = (limit: number | undefined): number => Math.min(Math.max(limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT)
+const clampLimit = (limit: number | undefined): number =>
+  Math.min(Math.max(limit ?? ISSUE_LIST_DEFAULT_LIMIT, 1), ISSUE_LIST_MAX_LIMIT)
 
 /** The read API as the routes use it: every answer is built here, whole, from the stored facts. */
 export interface ReadApi {
   overview(input: Surface): Promise<ReadOverview>
   issues(
     input: Surface & { scope: IssueScope; limit?: number; repo?: string; filerSession?: string; filedBy?: string },
-  ): Promise<ReadIssueCard[]>
+  ): Promise<ReadIssueCards>
   /** `issue_12` or `12`; null when there is no such Issue or the text is no Issue; `signal` aborted, no further query is sent */
   issue(input: Surface & { id: string; signal?: AbortSignal }): Promise<ReadIssueDetail | null>
   /** several Issues in the order asked (`issue_<n>`), each with its running lead's last sentence; `signal` as of `issue` */
@@ -127,7 +130,7 @@ export function createReader(deps: ReadDeps): ReadApi {
       readAsks(sql, now),
       countYours(sql, now),
       readHealthLines(sql, { now, accounts, sources: deps }),
-      listCards(deps, { scope: 'open', limit: MAX_LIMIT, quota, queue: queueOnce, redact }),
+      listCards(deps, { scope: 'open', limit: ISSUE_LIST_MAX_LIMIT, quota, queue: queueOnce, redact }),
       sql`SELECT project, state, until FROM factory.capacity_queue_states` as Promise<
         { project: string; state: 'run' | 'drain'; until: Date | null }[]
       >,
@@ -190,17 +193,17 @@ export function createReader(deps: ReadDeps): ReadApi {
     sessions,
 
     async issues({ redact, scope, limit, repo, filerSession, filedBy }) {
-      const cards = await listCards(deps, {
+      const filter = {
         scope,
         limit: clampLimit(limit),
         ...(repo === undefined ? {} : { repo }),
         ...(filerSession === undefined ? {} : { filerSession }),
         ...(filedBy === undefined ? {} : { filedBy }),
-        quota: await quotaOf(),
-        queue: queueOf,
-        redact,
-      })
-      return redact ? cards.map(redactIssueCard) : cards
+      }
+      const cards = await listCards(deps, { ...filter, quota: await quotaOf(), queue: queueOf, redact })
+      // a short list is all of it: only a full one asks the database for the number behind it
+      const total = cards.length < filter.limit ? cards.length : Math.max(cards.length, await countCards(sql, filter))
+      return { issues: redact ? cards.map(redactIssueCard) : cards, total, omitted: total - cards.length }
     },
 
     async issue({ redact, id, signal }) {
