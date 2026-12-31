@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { revivers } from '../../support/revivers.ts'
 import { calmAim, calmHost, fileIncident, fileIssue } from '../flow.ts'
 import { factory, type ServerProcess, startServer, startWorld, type World } from '../harness.ts'
 import {
@@ -117,26 +118,40 @@ export async function startLab(options: {
   await accounts(options.accounts ?? [{ id: 'me' }])
   await memory({ swapUsedMb: 1024 })
 
-  const server = await startServer(world, {
-    env: {
-      FACTORY_REPO_ROOTS: root,
-      // a lost terminal is noticed at the next pass
-      FACTORY_GRACE_MS: '0',
-      ...options.env,
-    },
-  })
-
-  const flow = { world, server, slotAim: options.slotAim }
+  const env = {
+    FACTORY_REPO_ROOTS: root,
+    // a lost terminal is noticed at the next pass
+    FACTORY_GRACE_MS: '0',
+    ...options.env,
+  }
+  const flow = { world, server: await startServer(world, { env }), slotAim: options.slotAim }
+  // Before each test: a server that does not answer 200 (a test's timeout killed it, or it still drains from that) is
+  // replaced on its port. One the test stopped with stop() stays down.
+  const revive = async () => {
+    const { url, port, proc, stopRequested } = flow.server
+    if (stopRequested) return
+    const up = await fetch(`${url}/health`).then(
+      (response) => response.status === 200,
+      () => false,
+    )
+    if (up) return
+    proc.kill('SIGKILL')
+    await flow.server.exited()
+    flow.server = await startServer(world, { env: { ...env, PORT: String(port) } })
+  }
+  revivers.add(revive)
   await calmAim(world, options.slotAim)
 
   return {
     world,
-    server,
+    get server() {
+      return flow.server
+    },
     root,
     cli: async (args, env = {}) => {
       await renewSamples(world.bin)
       if (args[0] === 'capacity') await calmHost(world, options.slotAim)
-      const result = await factory(world, args, { FACTORY_URL: server.url, ...env })
+      const result = await factory(world, args, { FACTORY_URL: flow.server.url, ...env })
       let json: unknown = null
       try {
         json = result.out.trim() ? JSON.parse(result.out) : null
@@ -179,7 +194,8 @@ export async function startLab(options: {
       if (options.leads) await git(path, 'push', '-q', 'origin', 'main')
     },
     stop: async () => {
-      await server.stop()
+      revivers.delete(revive)
+      await flow.server.stop()
       await world.stop()
       await rm(base, { recursive: true, force: true })
     },

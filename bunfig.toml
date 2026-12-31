@@ -7,5 +7,6 @@ minimumReleaseAge = 259200
 minimumReleaseAgeExcludes = ["basalt-config", "basalt-server", "basalt-ui", "basalt-ui-draw", "basalt-ui-obsidian"]
 
 [test]
-# The load-scaled test timeout and the guard of the live account state, for a bare `bun test` too.
-preload = ["./tests/support/test-timeout.ts", "./tests/support/state-guard.ts"]
+# The load-scaled test timeout, the guard of the live account state and the restart of a server a timeout killed, for a
+# bare `bun test` too.
+preload = ["./tests/support/test-timeout.ts", "./tests/support/state-guard.ts", "./tests/support/revive-servers.ts"]

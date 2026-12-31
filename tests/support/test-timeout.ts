@@ -8,7 +8,10 @@ import { plugin } from 'bun'
 import { loadScale } from './load-scale.ts'
 
 // The limit stretches with the host's load per core (up to 6x): at load 40 a test that takes 3 s idle takes minutes (Issue 719).
-const timeoutMs = Number(process.env.TEST_TIMEOUT_MS) || Math.round(30_000 * loadScale())
+// CI has a floor of 3x: a file's limit is read as it loads, when a fresh runner's 1-minute load still reads idle, and a slow
+// runner ran every scenario 3-4x longer than usual (Issue 13648).
+const floor = process.env.CI ? 3 : 1
+const timeoutMs = Number(process.env.TEST_TIMEOUT_MS) || Math.round(30_000 * Math.max(floor, loadScale()))
 
 plugin({
   name: 'test-timeout',

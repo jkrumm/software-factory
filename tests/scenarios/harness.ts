@@ -56,6 +56,8 @@ export interface ServerProcess {
   /** the exit code, once the process has ended and everything it wrote is in `output()` */
   exited(): Promise<number>
   stop(): Promise<number>
+  /** `stop()` was called: the end of the process was asked for */
+  stopRequested: boolean
 }
 
 export async function startWorld(): Promise<World> {
@@ -163,7 +165,7 @@ export async function startServer(
   world: World,
   options: { env?: Record<string, string>; ready?: boolean; clockOffsetMs?: number } = {},
 ): Promise<ServerProcess> {
-  const port = await freePort()
+  const port = Number(options.env?.PORT) || (await freePort())
   const proc = Bun.spawn([process.execPath, SERVER_MAIN], {
     cwd: ROOT,
     env: worldEnv(world, {
@@ -206,7 +208,9 @@ export async function startServer(
       await drained
       return code
     },
+    stopRequested: false,
     stop: async () => {
+      server.stopRequested = true
       if (proc.exitCode === null) proc.kill('SIGTERM')
       return server.exited()
     },
