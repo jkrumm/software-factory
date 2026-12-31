@@ -1,3 +1,13 @@
+/** Whether a process with this pid exists, one of another user's included (EPERM). */
+export function alivePid(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
 /** One line of `ps -Ao pid=,ppid=,rss=,time=`. */
 export interface PsRow {
   pid: number

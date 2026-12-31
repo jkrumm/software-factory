@@ -21,7 +21,7 @@ import { type Endpoint, endpointOf } from './endpoint.ts'
 import { type Io } from './operation.ts'
 import { collectJunit } from './junit.ts'
 import { footprintMibOf, footprintReader } from './footprint.ts'
-import { cpuOfRun, lastTree, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
+import { alivePid, cpuOfRun, lastTree, readProcesses, treeMeter, treeOf as processTreeOf } from './process-tree.ts'
 import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
@@ -148,15 +148,6 @@ const groupAlive = (pid: number): boolean => {
     return true
   } catch {
     return false
-  }
-}
-
-const alivePid = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 

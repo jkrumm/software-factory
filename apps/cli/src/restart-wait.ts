@@ -2,6 +2,7 @@ import { lstatSync, readlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Patience, WaitCause } from '@software-factory/client'
+import { alivePid } from './process-tree.ts'
 
 /** How long a call waits for a server that is away: a restart of the one process is 10 to 60 s (`FACTORY_RESTART_WAIT_MS`). */
 export const RESTART_WAIT_MS = 90_000
@@ -16,15 +17,6 @@ const milliseconds = (value: string | undefined, fallback: number): number => {
   return value !== undefined && value !== '' && Number.isFinite(n) && n >= 0 ? n : fallback
 }
 
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
-
 /**
  * Whether `scripts/deploy.sh` runs on this host: its lock under the data directory is a symlink to a live pid (the same
  * test as the server's `/health` `deploying`, apps/server/src/read/deploy-window.ts, which the CLI cannot import). A client
@@ -36,7 +28,7 @@ export function deployRunning(env: Env): boolean {
   const lock = join(dataDir, 'deploy.lock')
   try {
     const pid = Number(readlinkSync(lock))
-    return Number.isInteger(pid) && pid > 0 && alive(pid) && lstatSync(lock).isSymbolicLink()
+    return Number.isInteger(pid) && pid > 0 && alivePid(pid) && lstatSync(lock).isSymbolicLink()
   } catch {
     return false
   }

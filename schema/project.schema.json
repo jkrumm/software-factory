@@ -377,7 +377,7 @@
       "type": "object",
       "properties": {
         "run": {
-          "description": "how long one `factory slot run` of this repo may hold a test slot before it is stopped (at least 1m, at most 6h; unset: 30m)",
+          "description": "how long one `factory slot run` of this repo may hold a test slot before it is stopped, the time its nested slot calls stood in the line left out (at least 1m, at most 6h; unset: 30m)",
           "consumer": "test slots (apps/server/src/app/capacity-slots.ts)",
           "type": "string",
           "pattern": "^(\\d+)(s|m|h|d)$"

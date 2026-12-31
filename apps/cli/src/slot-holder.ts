@@ -9,7 +9,7 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { readProcesses } from './process-tree.ts'
+import { alivePid, readProcesses } from './process-tree.ts'
 
 export const HOLDER_ENV = 'FACTORY_SLOT_HOLDER'
 
@@ -66,15 +66,6 @@ export function noteWait({ dir, warn }: { dir: string; warn: (line: string) => v
   return () => write(`${from} ${Date.now()}`)
 }
 
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
-
 /**
  * For how long of `since`..`now` some nested call waited: waits that overlap count once, the open wait of a dead process
  * not at all. `unread`: the notes cannot be read, with why.
@@ -94,7 +85,7 @@ export function queuedMs({
       const [from, to] = readFileSync(join(dir, name), 'utf8').split(' ').map(Number)
       // a note caught between its creation and its text
       if (!from) continue
-      const end = to ?? (alive(Number.parseInt(name, 10)) ? now : from)
+      const end = to ?? (alivePid(Number.parseInt(name, 10)) ? now : from)
       waits.push([Math.max(from, since), Math.min(end, now)])
     }
   } catch (error) {
