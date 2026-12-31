@@ -53,6 +53,30 @@ function endedJob({ status, conclusion, steps }: z.output<typeof Job>): string |
   return steps.some((step) => step.conclusion === 'cancelled') ? 'cancelled' : 'success'
 }
 
+const RUN_URL = /\/actions\/runs\/(\d+)\//
+
+const HeadRuns = z.looseObject({
+  workflow_runs: z.array(
+    z.looseObject({ id: z.number().int(), workflow_id: z.number().int(), conclusion: z.string().nullish() }),
+  ),
+})
+
+const ProvingRuns = z.looseObject({
+  workflow_runs: z.array(
+    z.looseObject({
+      head_sha: z.string().min(1),
+      html_url: z.string().nullish(),
+      head_commit: z.looseObject({ tree_id: z.string().min(1) }).nullish(),
+    }),
+  ),
+})
+
+/** A commit's checks as they judge it, and the workflows whose run of it was cancelled and not run again. */
+interface Judged {
+  lines: CiLine[]
+  cancelled: number[]
+}
+
 const RunWorkflow = z.looseObject({ workflow_id: z.number().int(), event: z.string().optional() })
 
 const Repository = z.looseObject({ default_branch: z.string().min(1) })
@@ -109,10 +133,7 @@ export function githubCi(options: GithubCiOptions): Ci {
   const commitReads = commitChecks({ api, read: readOrThrow, log: (slug, line) => log(`github ci: ${slug} ${line}`) })
 
   /** The commit's checks; `fromActions` says its check runs were refused, so only Actions' own jobs are among them. */
-  async function checksOf(
-    slug: string,
-    sha: string,
-  ): Promise<Result<{ lines: CiLine[]; fromActions: boolean }, PortError>> {
+  async function checksOf(slug: string, sha: string): Promise<Result<Judged & { fromActions: boolean }, PortError>> {
     const answered = await asResult(async () => ({
       checks: await commitReads.runsOf(slug, sha),
       combined: await commitReads.statusesOf(slug, sha),
@@ -138,7 +159,51 @@ export function githubCi(options: GithubCiOptions): Ci {
         }
       }),
     ]
-    return ok({ lines: await byJobSteps(slug, lines), fromActions: checks.fromActions })
+    const judged = await withoutCancelled(slug, sha, await byJobSteps(slug, lines))
+    return judged.ok ? ok({ ...judged.value, fromActions: checks.fromActions }) : judged
+  }
+
+  /**
+   * A cancelled run judges nothing: a job that runs after the others fails only because they were cancelled (an
+   * aggregate job, after `factory land` cancels the run of a head it merged on a proof). Its jobs that did not pass
+   * count as cancelled, and are dropped where a newer run of the same workflow replaced it. A run list that could not be
+   * read is an error, since a red line may be a cancelled run's; a token that is refused it for good keeps every line,
+   * so that a real red is never lost.
+   */
+  async function withoutCancelled(slug: string, sha: string, lines: CiLine[]): Promise<Result<Judged, PortError>> {
+    const runOf = (line: CiLine) => Number(line.url?.match(RUN_URL)?.[1])
+    const doubtful = (line: CiLine) => line.conclusion === 'cancelled' || conclusionVerdict(line.conclusion) === 'red'
+    if (!lines.some((line) => doubtful(line) && runOf(line))) return ok({ lines, cancelled: [] })
+    const listed = await read(
+      `${api}/repos/${slug}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=${PAGE_SIZE}`,
+      HeadRuns,
+    )
+    if (!listed.ok) {
+      if (listed.error.kind !== 'refused') return listed
+      log(`github ci: ${slug} the runs of ${sha} were not read: ${listed.error.detail}`)
+      return ok({ lines, cancelled: [] })
+    }
+    const runs = listed.value.workflow_runs
+    const replaced = new Set<number>()
+    const dead = new Map<number, number>()
+    for (const run of runs) {
+      if (run.conclusion !== 'cancelled') continue
+      const again = runs.some(
+        (one) => one.workflow_id === run.workflow_id && one.id > run.id && one.conclusion !== 'cancelled',
+      )
+      if (again) replaced.add(run.id)
+      else dead.set(run.id, run.workflow_id)
+    }
+    return ok({
+      lines: lines
+        .filter((line) => !replaced.has(runOf(line)))
+        .map((line) =>
+          dead.has(runOf(line)) && conclusionVerdict(line.conclusion) !== 'green'
+            ? { ...line, status: 'completed', conclusion: 'cancelled' }
+            : line,
+        ),
+      cancelled: [...new Set(dead.values())],
+    })
   }
 
   /**
@@ -162,19 +227,74 @@ export function githubCi(options: GithubCiOptions): Ci {
     )
   }
 
-  async function stateOf(slug: string, sha: string, head?: string): Promise<Result<CiState, PortError>> {
+  async function judge(
+    slug: string,
+    sha: string,
+    head?: string,
+  ): Promise<Result<{ state: CiState; cancelled: number[] }, PortError>> {
     const checks = await checksOf(slug, sha)
     if (!checks.ok) return checks
-    const { lines, fromActions } = checks.value
+    const { lines, fromActions, cancelled } = checks.value
     const ofHead = head ? await checksOf(slug, head) : null
     const stood = ofHead?.ok ? standingOnHead(lines, ofHead.value.lines) : null
     const byHead = stood ? { byHead: { proven: stood.proven, shown: lines.length } } : {}
     // "no check ran" would claim more than was read: another service's check runs are unseen here
     if (fromActions && lines.length === 0) {
       const reason = 'no Actions job or commit status (check runs were refused)'
-      return ok({ status: 'missing', url: null, reason, ...byHead })
+      return ok({ state: { status: 'missing', url: null, reason, ...byHead }, cancelled })
     }
-    return ok({ ...ciStateOf(stood?.lines ?? lines), ...byHead })
+    return ok({ state: { ...ciStateOf(stood?.lines ?? lines), ...byHead }, cancelled })
+  }
+
+  async function stateOf(slug: string, sha: string, head?: string): Promise<Result<CiState, PortError>> {
+    const judged = await judge(slug, sha, head)
+    return judged.ok ? ok(judged.value.state) : judged
+  }
+
+  /**
+   * The green run that proved the tree of a head whose own run was cancelled: of each cancelled workflow, a successful
+   * run among the newest on a commit with exactly that tree. Null where one of them has none.
+   */
+  async function provenByTree(
+    slug: string,
+    head: string,
+    workflows: number[],
+  ): Promise<Result<CiState | null, PortError>> {
+    const commit = await read(`${api}/repos/${slug}/commits/${encodeURIComponent(head)}`, Tree)
+    if (!commit.ok) return commit
+    const tree = commit.value.commit.tree.sha
+    let proof: CiState | null = null
+    for (const workflow of workflows) {
+      const listed = await read(
+        `${api}/repos/${slug}/actions/workflows/${workflow}/runs?status=success&per_page=${PAGE_SIZE}`,
+        ProvingRuns,
+      )
+      if (!listed.ok) return listed
+      const run = listed.value.workflow_runs.find((one) => one.head_commit?.tree_id === tree)
+      if (!run) return ok(null)
+      const reason = `the run on ${run.head_sha.slice(0, 7)}, same tree, proved it`
+      proof = { status: 'green', url: run.html_url ?? null, reason }
+    }
+    return ok(proof)
+  }
+
+  /**
+   * CI of a merged pull request's head. A head whose run was cancelled is read by the run that proved its tree, else by
+   * the merged commit's own checks (a batch's proof is on a tree that holds later lands too).
+   */
+  async function headState(slug: string, head: string, mergedSha?: string | null): Promise<Result<CiState, PortError>> {
+    const own = await judge(slug, head)
+    if (!own.ok) return own
+    const { state, cancelled } = own.value
+    if (state.status !== 'missing' || cancelled.length === 0) return ok(state)
+    const proof = await provenByTree(slug, head, cancelled)
+    if (proof.ok && proof.value) return ok(proof.value)
+    const merged = mergedSha ? await stateOf(slug, mergedSha) : null
+    if (merged?.ok && merged.value.status !== 'missing') return merged
+    // a read that failed is no verdict: the ship records `unknown` with it, never "nothing judged it"
+    if (!proof.ok) return proof
+    if (merged && !merged.ok) return merged
+    return ok({ status: 'missing', url: null, reason: "the head's run was cancelled and no other run judged it" })
   }
 
   /** Whether two commits have the same tree; undefined where one of them could not be read. */
@@ -288,7 +408,7 @@ export function githubCi(options: GithubCiOptions): Ci {
         if (!pulls.ok) return pulls
         const pull = pulls.value.find((one) => one.merged_at)
         if (!pull) continue
-        const state = await stateOf(slug.value, pull.head.sha)
+        const state = await headState(slug.value, pull.head.sha, mergedSha)
         if (!state.ok) return state
         const same = mergedSha ? await sameTree(slug.value, mergedSha, pull.head.sha) : undefined
         return ok({
@@ -387,7 +507,8 @@ export function githubCi(options: GithubCiOptions): Ci {
       for (const candidate of asked) {
         if (read.some((one) => one.sha === candidate)) continue
         const cleared = await ask(candidate)
-        if (!cleared.ok || cleared.value) return cleared
+        if (!cleared.ok) unread = cleared.error
+        else if (cleared.value) return cleared
       }
       return unread ? err(unread) : ok(null)
     },
@@ -398,13 +519,14 @@ export function githubCi(options: GithubCiOptions): Ci {
       if (!slug.ok) return slug
       const later = await containing(slug.value, sha, base)
       if (!later.ok) return later
+      let unread: PortError | null = null
       for (const candidate of later.value.slice(0, OLDEST_ASKED)) {
         if (Date.now() >= until) return err(portError('timeout', 'the later commits were not all read in time'))
         const lines = await checksOf(slug.value, candidate)
-        if (!lines.ok) return lines
-        if (ciStateOf(lines.value.lines).status === 'green') return ok(candidate)
+        if (!lines.ok) unread = lines.error
+        else if (ciStateOf(lines.value.lines).status === 'green') return ok(candidate)
       }
-      return ok(null)
+      return unread ? err(unread) : ok(null)
     },
   }
 }

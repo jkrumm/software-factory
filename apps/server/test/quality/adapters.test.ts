@@ -370,6 +370,100 @@ test('github CI: the merged pull request of the named commits and the conclusion
   expect(seen.some((path) => path.includes('c3'))).toBe(false)
 })
 
+test('github CI: a head whose run was cancelled is read by the run of its tree, else by the merged commit, never red', async () => {
+  const repo = await withOrigin('git@github.com:o/app.git')
+  const check = (name: string, conclusion: string, run: number) => ({
+    name,
+    head_sha: 'h9',
+    status: 'completed',
+    conclusion,
+    html_url: `https://github.com/o/app/actions/runs/${run}/job/1`,
+  })
+  const routes = (provingTree: string, merged: unknown[]) => ({
+    '/repos/o/app/commits/c1/pulls': [{ number: 9, merged_at: '2026-01-01T00:00:00Z', head: { sha: 'h9' } }],
+    '/repos/o/app/commits/h9/check-runs': {
+      total_count: 3,
+      check_runs: [check('plan', 'success', 5), check('unit', 'cancelled', 5), check('ci', 'failure', 5)],
+    },
+    '/repos/o/app/commits/h9/status': { sha: 'h9', statuses: [] },
+    '/repos/o/app/actions/runs': { workflow_runs: [{ id: 5, workflow_id: 7, conclusion: 'cancelled' }] },
+    '/repos/o/app/commits/h9': { commit: { tree: { sha: 't9' } } },
+    '/repos/o/app/actions/workflows/7/runs': {
+      workflow_runs: [{ head_sha: 'proved123', html_url: 'https://x/proving', head_commit: { tree_id: provingTree } }],
+    },
+    '/repos/o/app/commits/m9/check-runs': { total_count: merged.length, check_runs: merged },
+    '/repos/o/app/commits/m9/status': { sha: 'm9', statuses: [] },
+    '/repos/o/app/commits/m9': { commit: { tree: { sha: 'other' } } },
+  })
+  const ofShip = async (provingTree: string, merged: unknown[]) => {
+    const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(routes(provingTree, merged)) })
+    const read = await ci.ofShip({ repo: repo.path, commits: ['c1'], mergedSha: 'm9' })
+    return read.ok ? read.value : read.error
+  }
+  expect(await ofShip('t9', [])).toMatchObject({
+    status: 'green',
+    url: 'https://x/proving',
+    reason: 'the run on proved1, same tree, proved it',
+    headSha: 'h9',
+  })
+  expect(await ofShip('t8', [check('ci', 'success', 6)])).toMatchObject({ status: 'green', headSha: 'h9' })
+  expect(await ofShip('t8', [])).toMatchObject({
+    status: 'missing',
+    reason: "the head's run was cancelled and no other run judged it",
+  })
+  // a proof that cannot be read is an error, not a verdict
+  const { '/repos/o/app/actions/workflows/7/runs': _runs, ...unlisted } = routes('t9', [])
+  const down = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: github(unlisted) })
+  expect(await down.ofShip({ repo: repo.path, commits: ['c1'], mergedSha: 'm9' })).toMatchObject({
+    ok: false,
+    error: { detail: 'github 404' },
+  })
+})
+
+test('github CI: one later commit that cannot be read does not end the search for a covering one', async () => {
+  const repo = await withOrigin('git@github.com:o/app.git')
+  const commit = (sha: string, ...parents: string[]) => ({ sha, parents: parents.map((parent) => ({ sha: parent })) })
+  const fetch = github({
+    '/repos/o/app/commits': [commit('c2', 'c1'), commit('c1', 's0'), commit('s0')],
+    '/repos/o/app/commits/c2/check-runs': {
+      check_runs: [{ name: 'ci', head_sha: 'c2', status: 'completed', conclusion: 'success' }],
+    },
+    '/repos/o/app/commits/c2/status': { sha: 'c2', statuses: [] },
+  })
+  const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch, log: () => {} })
+  expect(await ci.coveredBy({ repo: repo.path, sha: 's0' })).toEqual({ ok: true, value: 'c2' })
+})
+
+test('github CI: a run list that cannot be read is an error; one the token may never read leaves the red', async () => {
+  const repo = await withOrigin('git@github.com:o/app.git')
+  const routes = {
+    '/repos/o/app/commits/s1/check-runs': {
+      check_runs: [
+        {
+          name: 'ci',
+          head_sha: 's1',
+          status: 'completed',
+          conclusion: 'failure',
+          html_url: 'https://github.com/o/app/actions/runs/5/job/1',
+        },
+      ],
+    },
+    '/repos/o/app/commits/s1/status': { sha: 's1', statuses: [] },
+  }
+  const ofCommit = (status: number) => {
+    const fetch = (async (input: string | URL | Request) =>
+      String(input).includes('/actions/runs?')
+        ? new Response('no', { status })
+        : github(routes)(input)) as typeof globalThis.fetch
+    return githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch, log: () => {} }).ofCommit({
+      repo: repo.path,
+      sha: 's1',
+    })
+  }
+  expect(await ofCommit(500)).toMatchObject({ ok: false, error: { detail: 'github 500' } })
+  expect(await ofCommit(403)).toMatchObject({ ok: true, value: { status: 'red' } })
+})
+
 test('github CI: the Actions runs of the commits, each with its workflow file without the ref it ran at', async () => {
   const repo = await withOrigin('git@github.com:o/app.git')
   const fetch = github({

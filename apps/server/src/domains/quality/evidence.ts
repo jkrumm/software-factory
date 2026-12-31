@@ -339,7 +339,10 @@ export interface CiLine {
   url: string | null
 }
 
-/** Any red is red (the first failing check named), then any unfinished is running, then at least one success is green. */
+/**
+ * Any red is red (the first failing check named), then any unfinished is running. A check that was cancelled and passed
+ * under no other line of its name leaves the commit unjudged. Then at least one success is green.
+ */
 export function ciStateOf(lines: readonly CiLine[]): CiState {
   const namesOf = (some: readonly CiLine[]) => [...new Set(some.map((line) => line.name))]
   const reds = lines.filter((line) => line.status === 'completed' && conclusionVerdict(line.conclusion) === 'red')
@@ -354,8 +357,10 @@ export function ciStateOf(lines: readonly CiLine[]): CiState {
     const reason = queued ? `${running.name} is queued for a runner` : `${running.name} is still running`
     return { status: 'running', url: running.url, reason, ...(queued ? { queued } : {}), ...open }
   }
-  if (lines.some((line) => conclusionVerdict(line.conclusion) === 'green'))
-    return { status: 'green', url: null, reason: null }
+  const passed = new Set(namesOf(lines.filter((line) => conclusionVerdict(line.conclusion) === 'green')))
+  const cut = lines.find((line) => line.conclusion === 'cancelled' && !passed.has(line.name))
+  if (cut) return { status: 'missing', url: null, reason: `${cut.name} was cancelled` }
+  if (passed.size > 0) return { status: 'green', url: null, reason: null }
   return {
     status: 'missing',
     url: null,
