@@ -245,7 +245,13 @@ export const readRoutes = (
               // an ask with no key in the query below does not compile here
               asks: STREAM_ASKS.filter((ask) => query[ask] === '1'),
               ...(query['at-work'] && atWork
-                ? { atWork: atWorkFeed({ read: () => atWork('at-work|poll'), heard: noteChange }) }
+                ? {
+                    atWork: atWorkFeed({
+                      read: () => atWork('at-work|poll'),
+                      heard: noteChange,
+                      lockMarks: atWork.lockMarks,
+                    }),
+                  }
                 : {}),
               ...(query.now && counts ? { now: nowFeed({ read: () => counts(PUSHED_NOW), heard: noteChange }) } : {}),
               // the stream also ends at the server's stop: it would never answer by itself

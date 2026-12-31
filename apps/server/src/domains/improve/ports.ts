@@ -292,6 +292,8 @@ export interface MergeStanding {
  * deploy lock and since when a land waits for CI.
  */
 export interface MergeStandings {
+  /** a mark of the locks held now, merge and deploy: it differs once a call takes or drops one; cheap, asked at every poll */
+  lockMarks?: () => string
   standings(
     worktrees: readonly string[],
   ): Promise<

@@ -53,9 +53,18 @@ export function atWorkFeed(options: {
   read: () => Promise<AtWork | null>
   heard: (at: number) => void
   now?: () => number
+  /** the deploy and merge locks held now: taking or dropping one starts or stops going live, and writes no change */
+  lockMarks?: (() => string) | undefined
 }): AtWorkFeed {
+  let marks = options.lockMarks?.()
   return pushFeed<AtWork, Sent, AtWorkPush>({
     ...options,
+    stirred: () => {
+      const held = options.lockMarks?.()
+      if (held === marks) return false
+      marks = held
+      return true
+    },
     moves: (change) => MOVES.has(change.kind),
     gapMs: GAP_MS,
     frame: (work, before) => {

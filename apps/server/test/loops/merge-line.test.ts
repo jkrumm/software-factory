@@ -205,6 +205,15 @@ describe('a lead in the merge line is waiting, not idle', () => {
     }
   })
 
+  test('the mark of the locks differs once one is taken or dropped', () => {
+    const lock = join(locks, 'app.lock')
+    const before = hostLine().lockMarks?.()
+    symlinkSync(`${LAND}@${STARTED}`, lock)
+    expect(hostLine().lockMarks?.()).not.toBe(before)
+    rmSync(lock)
+    expect(hostLine().lockMarks?.()).toBe(before)
+  })
+
   test('every worktree is read at once, the deploy lock a call holds with it', async () => {
     const window = join(locks, 'app.merge.lock')
     const deploy = join(locks, 'app.lock')
