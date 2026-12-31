@@ -53,7 +53,7 @@ function Question({ chat }: { chat: ThreadListItemView }): ReactNode {
     <Link
       to="/chats/$id"
       params={{ id: String(chat.thread) }}
-      className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground"
+      className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground pointer-coarse:min-h-11"
       data-testid="chat-question"
     >
       {chat.sentence}
