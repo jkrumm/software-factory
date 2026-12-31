@@ -1,5 +1,7 @@
 title: "The daily second look at whether an open request is needed ends"
 repo: software-factory
+issue: 13117
+outcome: done
 facts:
   why: |-
     Once a day the errands loop asks a model whether an open request without a check is still needed. Not one Errand has ever been closed by that answer (closed_by judge: 0 of all rows), and 5 were looked at in the last 14 days. Requests end by their check, by the owner, by a lead or by expiry.

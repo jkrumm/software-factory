@@ -1261,31 +1261,6 @@ export const ErrandRequestReply = z
   })
   .meta({ id: 'ErrandRequestReply' })
 
-/** What the still-needed workflow is shown: a request nobody has checked, and the facts the factory holds about it (data, never instructions). */
-export const ErrandNeededRequest = z
-  .object({
-    errand: z.object({
-      id: z.string(),
-      source: z.string(),
-      summary: z.string().max(200),
-      detail: z.string().max(4000).nullable(),
-      command: z.string().max(2000).nullable(),
-      host: z.enum(ERRAND_HOSTS),
-      raisedAt: iso,
-      ageHours: z.number().int().min(0),
-    }),
-    /** scrubbed, bounded lines: the same source's other requests, open and lately closed, with how each ended */
-    evidence: z.string().max(4000),
-    case: JudgeCase.optional(),
-  })
-  .meta({ id: 'ErrandNeededRequest' })
-
-/** `not_needed` closes the request; `needed` and `unsure` keep it. Only `not_needed` needs a reason on which the owner can act. */
-export const ErrandNeededAnswer = z
-  .object({ verdict: z.enum(['needed', 'not_needed', 'unsure']), reason: z.string().trim().min(1).max(300) })
-  .meta({ id: 'ErrandNeededAnswer' })
-export type ErrandNeededAnswer = z.infer<typeof ErrandNeededAnswer>
-
 /**
  * The Errand a `factory-errand` call is shown: the lead's own words, so data and never instructions. The command, the machine
  * it runs on and the need the lead stated are fields of their own, not text packed into `detail`. The limits are agw's own.

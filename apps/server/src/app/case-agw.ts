@@ -38,8 +38,6 @@ function subjectOf<N extends WorkflowName>(name: N, request: WorkflowRequest<N>)
     }
     case 'errandScreen':
       return { judge: 'errand', issue: (request as WorkflowRequest<'errandScreen'>).issue.id }
-    case 'errandNeeded':
-      return { judge: 'errandNeeded', errand: (request as WorkflowRequest<'errandNeeded'>).errand.id }
     default:
       return null
   }

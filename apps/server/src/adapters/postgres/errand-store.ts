@@ -71,7 +71,6 @@ const ErrandRow = z.object({
   check_note: z.string().nullable(),
   check_fails: z.number().int(),
   check_needed_at: z.date().nullable(),
-  needed_at: z.date().nullable(),
   run_attempts: z.number().int(),
   run_status: z.enum(RUN_STATUSES).nullable(),
   run_exit: z.number().int().nullable(),
@@ -137,7 +136,6 @@ const errandOf = (raw: unknown): ErrandRecord => {
     checkNote: row.check_note,
     checkFails: row.check_fails,
     checkNeededAt: row.check_needed_at,
-    neededAt: row.needed_at,
     runAttempts: row.run_attempts,
     runStatus: row.run_status,
     runExit: row.run_exit,
@@ -371,10 +369,10 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
       return rows.map((raw) => IdRow.parse(raw).id as ErrandId)
     },
 
-    async requests({ closedSince, limit }) {
+    async requests({ limit }) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.errands
-        WHERE issue_id IS NULL AND (done_at IS NULL OR done_at >= ${closedSince})
+        WHERE issue_id IS NULL AND done_at IS NULL
         ORDER BY raised_at, id LIMIT ${limit}`
       return rows.map(errandOf)
     },
@@ -399,13 +397,6 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
     async clearRun(id) {
       const rows: unknown[] = await tx`
         UPDATE factory.errands SET run_status = NULL, run_exit = NULL, run_at = NULL, run_head = NULL, run_tail = NULL
-        WHERE id = ${id} AND done_at IS NULL RETURNING id`
-      return rows.length === 1
-    },
-
-    async recordNeeded(id, run) {
-      const rows: unknown[] = await tx`
-        UPDATE factory.errands SET needed_at = ${run.at}, check_note = ${run.note}
         WHERE id = ${id} AND done_at IS NULL RETURNING id`
       return rows.length === 1
     },

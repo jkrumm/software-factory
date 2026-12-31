@@ -325,25 +325,6 @@
       "reason": "A sign-in prompt on a device needs a person's hands"
     }
   },
-  "errandNeeded": {
-    "input": {
-      "errand": {
-        "id": "e_8",
-        "source": "agent",
-        "summary": "Rotate the staging API key",
-        "detail": "The key in the portal expires this week.",
-        "command": null,
-        "host": "portal",
-        "raisedAt": "2026-11-17T09:00:00.000Z",
-        "ageHours": 30
-      },
-      "evidence": "e_5 (same source, closed done 2 days ago): Rotate the production API key"
-    },
-    "output": {
-      "verdict": "needed",
-      "reason": "the key is still the old one and the portal step is open"
-    }
-  },
   "throughputReview": {
     "input": {
       "at": "2026-12-09T03:00:00.000Z",

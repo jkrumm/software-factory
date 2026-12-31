@@ -14,10 +14,10 @@ beforeAll(async () => {
 afterAll(() => rm(dir, { recursive: true, force: true }))
 
 /** An answer in the shape the workflow gives; `said` is one whose `reason` tells the runs apart. */
-const said = (reason: string) => ({ verdict: 'needed' as const, reason })
+const said = (reason: string) => ({ verdict: 'pass' as const, reason })
 const request = { question: 'q' } as never
 const callKey = key('test', 'one')
-const run = (options: Parameters<typeof agwPort>[0]) => agwPort(options).run('errandNeeded', request, callKey)
+const run = (options: Parameters<typeof agwPort>[0]) => agwPort(options).run('errandScreen', request, callKey)
 
 async function agw(name: string, script: string): Promise<string> {
   const path = join(dir, name)
@@ -27,7 +27,7 @@ async function agw(name: string, script: string): Promise<string> {
 }
 
 const envelope = (output: unknown, status = 'done') =>
-  JSON.stringify({ runId: 'run-1', workflowId: 'factory-errand-needed', status, output })
+  JSON.stringify({ runId: 'run-1', workflowId: 'factory-errand', status, output })
 
 test('a finished run: the envelope’s output, checked against the schema, with the key and the input as sent', async () => {
   const seen = join(dir, 'seen')
@@ -38,7 +38,7 @@ test('a finished run: the envelope’s output, checked against the schema, with 
   const result = await run({ bin })
   expect(result).toEqual({ ok: true, value: said('yes') })
   const sent = await readFile(seen, 'utf8')
-  expect(sent).toContain('factory-errand-needed --format json --idempotency-key test:one')
+  expect(sent).toContain('factory-errand --format json --idempotency-key test:one')
   expect(sent).toContain('{"question":"q"}')
   // agw refuses a purpose outside 1-64 of [A-Za-z0-9_.-] with a 400: found by the first live call
   expect(sent).toMatch(/purpose=[A-Za-z0-9_.-]{1,64}\n/)
@@ -62,13 +62,13 @@ test('the child holds none of the server’s secrets, keeps the ordinary environ
     }
   }
   expect(await readFile(seen, 'utf8')).toBe(
-    ['', '', '', '', process.env.HOME, process.env.PATH, 'software-factory.factory-errand-needed'].join('|'),
+    ['', '', '', '', process.env.HOME, process.env.PATH, 'software-factory.factory-errand'].join('|'),
   )
 })
 
 describe('a key agw holds for a different input', () => {
   const send = (bin: string, question: string, options?: AgwCallOptions) =>
-    agwPort({ bin }).run('errandNeeded', { question } as never, callKey, options)
+    agwPort({ bin }).run('errandScreen', { question } as never, callKey, options)
 
   test('a retake takes the answer of the run that holds it, finished or still running, and says so', async () => {
     for (const pendingWaits of [0, 2]) {

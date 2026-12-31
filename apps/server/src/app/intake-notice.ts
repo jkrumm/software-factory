@@ -63,7 +63,6 @@ export function createNotices(d: { deps: IntakeDeps }) {
         checkNote: null,
         checkFails: 0,
         checkNeededAt: null,
-        neededAt: null,
         runAttempts: 0,
         runStatus: null,
         runExit: null,

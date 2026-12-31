@@ -98,14 +98,7 @@ test('a worker with four decided answers is listed as too few, after the ranked 
   })
   expect(workers[0]?.worker).toBe('screen')
   expect(workers.findIndex((w) => w.tooFew)).toBe(1)
-  expect(workers.map((w) => w.worker).toSorted()).toEqual([
-    'errand',
-    'errandNeeded',
-    'hygiene',
-    'screen',
-    'steward',
-    'triage',
-  ])
+  expect(workers.map((w) => w.worker).toSorted()).toEqual(['errand', 'hygiene', 'screen', 'steward', 'triage'])
 })
 
 const finding = (

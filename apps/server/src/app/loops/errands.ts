@@ -1,5 +1,4 @@
 import { dayWords } from '@software-factory/contract'
-import type { ErrandNeededAnswer } from '@software-factory/contract'
 import type { CardlessErrand, CheckRunner, ErrandRecord, ErrandStore } from '../../domains/errands/ports.ts'
 import { fieldsOf, missingOf, withScreenCard } from '../../kernel/errand-card.ts'
 import { errandScreenFields } from '../../domains/errands/errand.ts'
@@ -11,14 +10,9 @@ import {
   CHECKS_PER_PASS,
   closedNote,
   errandVerdict,
-  EVIDENCE_DAYS,
-  evidenceLines,
-  NEEDED_AFTER_MS,
-  NEEDED_PER_PASS,
   probeOf,
 } from '../../domains/errands/request.ts'
 import { exitedNeededNote, exitedNote, STILL_NEEDED_NOTE } from '../../kernel/run.ts'
-import { MONITOR_NOTICE_SOURCE } from '../../kernel/hands.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import type { AgwPort } from '../../kernel/agw.ts'
 import { WORKFLOWS } from '../../kernel/workflows.ts'
@@ -41,7 +35,7 @@ export interface CheckDeps {
   /** ends a request by the loop's own finding and tells the Issues that joined it; default: close the row (no one joined) */
   end?: (
     errand: ErrandRecord,
-    how: { kind: 'not_needed' | 'expired'; by: 'check' | 'judge' | 'loop'; why: string },
+    how: { kind: 'not_needed' | 'expired'; by: 'check' | 'loop'; why: string },
   ) => Promise<boolean>
 }
 
@@ -55,14 +49,10 @@ export interface ErrandsPass {
   expired: number
   /** closed because their check, once exit 0, exited 1..125 */
   checkedOut: number
-  /** closed because the still-needed workflow said so */
-  judgedOut: number
   /** checks that exited 0 */
   kept: number
   /** checks that could not answer (missing command, timeout, signal) */
   unrunnable: number
-  /** Errands the still-needed workflow looked at and kept, or could not answer for */
-  looks: number
   /** Errands whose card the screen wrote */
   cards: number
   problems: Problem[]
@@ -72,9 +62,6 @@ type Out<T> = Promise<Result<T, PortError>>
 
 /** Open standalone Errands read in one pass; a queue this long is a problem of its own. */
 const READ_LIMIT = 500
-/** A failed look of the still-needed workflow is tried again after this long, not after a whole day. */
-const NEEDED_RETRY_MS = WORKFLOWS.errandNeeded.retry.backoffMs
-
 /** Words calls in one pass, and tries of one Errand: each is an agent's run. */
 const CARDS_PER_PASS = 5
 const CARD_TRIES = 3
@@ -93,7 +80,7 @@ async function close(
   deps: CheckDeps,
   errand: ErrandRecord,
   kind: 'not_needed' | 'expired',
-  by: 'check' | 'judge' | 'loop',
+  by: 'check' | 'loop',
   why: string,
 ): Promise<boolean> {
   if (deps.end) return deps.end(errand, { kind, by, why })
@@ -180,56 +167,6 @@ export async function runCheck(
     })
 }
 
-/** The still-needed look at an Errand that has no check: the request and the facts the factory holds, one call, outside any transaction. */
-async function lookAt(
-  deps: ErrandsDeps,
-  errand: ErrandRecord,
-  all: readonly ErrandRecord[],
-  pass: ErrandsPass,
-): Promise<void> {
-  const now = deps.clock.now()
-  pass.looks++
-  const siblings = all.filter((other) => other.source === errand.source)
-  const answered = await deps.agw.run(
-    'errandNeeded',
-    {
-      errand: {
-        id: errand.id,
-        source: errand.source ?? 'unknown',
-        summary: scrub(errand.summary).slice(0, 200),
-        detail: errand.detail === null ? null : scrub(errand.detail).slice(0, 4000),
-        command: errand.command === null ? null : scrub(errand.command).slice(0, 2000),
-        host: errand.host ?? 'any',
-        raisedAt: errand.raisedAt.toISOString(),
-        ageHours: Math.max(0, Math.floor((now.getTime() - errand.raisedAt.getTime()) / 3_600_000)),
-      },
-      evidence: evidenceLines(errand.id, siblings, now, (text) => cut(scrub(text), 200)),
-    },
-    WORKFLOWS.errandNeeded.key(errand.id, Math.floor(now.getTime() / NEEDED_AFTER_MS)),
-  )
-  if (!answered.ok) {
-    pass.problems.push(`${errand.id}: ${answered.error.kind}: ${answered.error.detail}`.slice(0, 300))
-    // the look counts as made, early enough that the next one comes in hours, not a day
-    await deps.uow.run(async ({ errands }) =>
-      ok(
-        await errands.recordNeeded(errand.id, {
-          at: new Date(now.getTime() - NEEDED_AFTER_MS + NEEDED_RETRY_MS),
-          note: 'the still-needed look could not be made',
-        }),
-      ),
-    )
-    return
-  }
-  const answer: ErrandNeededAnswer = answered.value
-  if (answer.verdict === 'not_needed') {
-    if (await close(deps, errand, 'not_needed', 'judge', cut(answer.reason))) pass.judgedOut++
-    return
-  }
-  await deps.uow.run(async ({ errands }) =>
-    ok(await errands.recordNeeded(errand.id, { at: now, note: cut(answer.reason) })),
-  )
-}
-
 /**
  * The card of one Errand that reached the owner without it: one `factory-errand` call with `want: words` (nothing is judged),
  * outside any transaction, under a key of its own. A call that comes to nothing costs a try; the Errand stays where it is.
@@ -291,8 +228,7 @@ async function writeCard(deps: ErrandsDeps, { errand, issue }: CardlessErrand, p
  * - with a check and no `doneWhen`: the check runs; exit 0 keeps it, exit 1..125 closes it `not_needed` with the output once
  *   the check has exited 0 before (until then the exit marks it broken), a check that could not run (missing command,
  *   timeout, signal) leaves it open with a note; a bare reachability probe is read the other way (passing closes it);
- * - with no check, after a day and again every day: the `factory-errand-needed` workflow reads the request and what the
- *   factory holds about the source's other requests; only a `not_needed` with a reason closes it (5 looks a pass).
+ * - with no check: it stays open until the owner, a lead or its expiry ends it.
  *
  * Then, over every open Errand that reached the owner, an Issue's too: the card of one that has none (`writeCard`, 5 a pass).
  *
@@ -300,30 +236,19 @@ async function writeCard(deps: ErrandsDeps, { errand, issue }: CardlessErrand, p
  */
 export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
   const now = deps.clock.now()
-  const read = await deps.uow.run(async ({ errands }) =>
-    ok(
-      await errands.requests({
-        closedSince: new Date(now.getTime() - EVIDENCE_DAYS * 86_400_000),
-        limit: READ_LIMIT,
-      }),
-    ),
-  )
+  const read = await deps.uow.run(async ({ errands }) => ok(await errands.requests({ limit: READ_LIMIT })))
   if (!read.ok) return read
-  const all = read.value
-  const open = all.filter((errand) => errand.doneAt === null)
+  const open = read.value
   const pass: ErrandsPass = {
     looked: open.length,
     expired: 0,
     checkedOut: 0,
-    judgedOut: 0,
     kept: 0,
     unrunnable: 0,
-    looks: 0,
     cards: 0,
     problems: [],
   }
   let checks = 0
-  let looks = 0
   for (const errand of open) {
     if (errand.expiresAt !== null && errand.expiresAt.getTime() <= now.getTime()) {
       if (await close(deps, errand, 'expired', 'loop', `it ran past ${dayWords(errand.expiresAt)} unanswered`)) {
@@ -331,19 +256,9 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
       }
       continue
     }
-    if (probeOf(errand) !== null) {
-      if (checks >= CHECKS_PER_PASS) continue
-      checks++
-      await runCheck(deps, errand, pass)
-      continue
-    }
-    const due =
-      now.getTime() - errand.raisedAt.getTime() >= NEEDED_AFTER_MS &&
-      (errand.neededAt === null || now.getTime() - errand.neededAt.getTime() >= NEEDED_AFTER_MS)
-    // a notice of a monitor down ends by the monitor's own `up`, not by a look
-    if (!due || looks >= NEEDED_PER_PASS || errand.source === MONITOR_NOTICE_SOURCE) continue
-    looks++
-    await lookAt(deps, errand, all, pass)
+    if (probeOf(errand) === null || checks >= CHECKS_PER_PASS) continue
+    checks++
+    await runCheck(deps, errand, pass)
   }
   const cardless = await deps.uow.run(async ({ errands }) =>
     ok(await errands.cardlessErrands({ limit: CARDS_PER_PASS, tries: CARD_TRIES })),
@@ -354,7 +269,7 @@ export async function errandsPass(deps: ErrandsDeps): Out<ErrandsPass> {
 }
 
 export const errandsSummary = (pass: ErrandsPass): string =>
-  `${pass.looked} open requests: ${pass.expired} expired, ${pass.checkedOut} closed by their check, ${pass.judgedOut} by the still-needed look, ${pass.cards} cards written, ${pass.kept} kept by a check, ${pass.unrunnable} checks could not run${
+  `${pass.looked} open requests: ${pass.expired} expired, ${pass.checkedOut} closed by their check, ${pass.cards} cards written, ${pass.kept} kept by a check, ${pass.unrunnable} checks could not run${
     pass.problems.length ? `: ${pass.problems.slice(0, 3).map(problemText).join(' | ')}` : ''
   }`
 
@@ -365,8 +280,8 @@ export const ERRANDS_LOOP = declareLoop({
 })
 
 /**
- * The open requests for the owner's hands (no Issue): each one's check runs, the expired close, and one with no check is read
- * once a day by `factory-errand-needed`. Interval only: a new request waits for the next pass.
+ * The open requests for the owner's hands (no Issue): each one's check runs and the expired close. Interval only: a new
+ * request waits for the next pass.
  */
 export const errandsLoop = (wiring: LoopWiring, deps: ErrandsDeps): LoopSpec =>
   passLoop(wiring, {
