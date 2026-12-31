@@ -44,8 +44,13 @@ function placeLoad(place: Place, now: number): PlaceLoad {
   return { ...base, share, words: share > 1 ? `${percent(share)}, over` : percent(share) }
 }
 
-const STATE_ORDER: Record<Place['state'], number> = { full: 0, room: 1, unread: 2, off: 3 }
-const shareOf = (p: Place): number => (p.used === null || !p.limit ? 0 : p.used / p.limit)
+/** The mini, the MacBook, then the others by name: a machine keeps its place, whatever it reads. */
+export const machinesInOrder = (model: PlacesModel): Place[] => {
+  const rank = (p: Place) => (p.key === 'mini' ? 0 : p.name === 'MacBook' ? 1 : 2)
+  return model.places
+    .filter((p) => p.kind === 'machine')
+    .toSorted((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+}
 
 export interface HourPoint {
   /** the address's `at`: the hour's start */
@@ -192,7 +197,7 @@ export function placeBlock(place: Place, now: number): PlaceBlock {
 }
 
 export interface PlacesView {
-  /** the fullest first */
+  /** in the order of `machinesInOrder` */
   machines: PlaceBlock[]
   /** one line on GitHub, and a column for what of it is over 80 % */
   github: { line: string; over: PlaceBlock[] }
@@ -222,8 +227,5 @@ function githubView(places: readonly Place[], now: number): PlacesView['github']
 }
 
 export function placesView(model: PlacesModel, now: number): PlacesView {
-  const machines = model.places
-    .filter((p) => p.kind === 'machine')
-    .toSorted((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || shareOf(b) - shareOf(a))
-  return { machines: machines.map((p) => placeBlock(p, now)), github: githubView(model.places, now) }
+  return { machines: machinesInOrder(model).map((p) => placeBlock(p, now)), github: githubView(model.places, now) }
 }

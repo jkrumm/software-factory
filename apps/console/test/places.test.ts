@@ -12,9 +12,20 @@ describe('the places', () => {
     expect(words.macbook).toStartWith('away')
   })
 
-  test('the fullest machine stands first, and one that takes no work last', () => {
-    const view = placesView(placesFixture(), now())
-    expect(view.machines.map((m) => m.key)).toEqual(['mini', 'vps', 'macbook'])
+  test('a machine keeps its place, whatever it reads', () => {
+    const model = placesFixture()
+    const other = {
+      ...model,
+      places: model.places.map((p, i) => ({
+        ...p,
+        used: i * 30,
+        state: i === 0 ? ('off' as const) : ('full' as const),
+      })),
+    }
+    const order = (of: typeof model) => placesView(of, now()).machines.map((m) => m.key)
+    expect(order(model)).toEqual(['mini', 'macbook', 'vps'])
+    expect(order(other)).toEqual(order(model))
+    const view = placesView(model, now())
     expect(view.github).toEqual({
       line: '25 % of its reads this hour · tests at most 30 of 40 at once in 24 h',
       over: [],

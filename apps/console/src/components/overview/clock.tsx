@@ -34,6 +34,7 @@ import { useHeldHour } from '@/components/held-hour'
 import { CURSOR, NAME_WIDTH, Products, TRAIL_WIDTH } from '@/components/overview/products'
 import { holdHour, releaseHour } from '@/lib/held-hour'
 import { useRoomPhone } from '@/lib/pane'
+import { machineColor, machineSlot } from '@/lib/machines'
 import { overviewFilters } from '@/lib/filters'
 import {
   bucketName,
@@ -111,11 +112,7 @@ const PANE_TITLES: Record<PaneKey, string> = {
 const PHONE_PANES: PaneKey[] = ['shipped', 'atWork']
 const SMALL_PANES: PaneKey[] = ['shipped', 'atWork', 'queued']
 const PANES: PaneKey[] = ['shipped', 'atWork', 'load', 'queued']
-/** A machine keeps its hue in the lane and beside it. */
-const MACHINE_HUES = [tokens.series.console.s1, tokens.series.console.s2, tokens.series.console.s3]
-const hueOfMachine = (i: number) => MACHINE_HUES[i % MACHINE_HUES.length] ?? SERIES.quiet
 const console_ = groupTokens('console', tokens.series.console)
-const DOTS = [console_.s1, console_.s2, console_.s3]
 /** How many changes on the machine the phone lists before the sheet. */
 const CHANGED_ROOM = 3
 
@@ -173,12 +170,13 @@ function seriesOf(key: FigureKey, hasUsual: boolean): SlotSeries<ClockPoint>[] {
 /** One line a machine: its load as a share of its limit. */
 const loadSeries = (machines: ClockModel['machines']): SlotSeries<ClockPoint>[] =>
   machines.map((machine, i) => ({
+    // a machine keeps its hue in the lane and beside it
     mark: 'line',
     curve: 'linear',
     key: `load-${machine.key}`,
     label: machine.name,
     legend: false,
-    color: hueOfMachine(i),
+    color: machineColor(machine.name),
     format: percent,
     y: (point) => point.load[i] ?? null,
   }))
@@ -216,9 +214,9 @@ function NowValue({ pane, clock }: { pane: PaneKey; clock: ClockModel }) {
   if (pane === 'load')
     return (
       <>
-        {clock.machines.map((machine, i) => (
+        {clock.machines.map((machine) => (
           <p key={machine.key} className="flex items-center gap-2">
-            <Swatch color={DOTS[i % DOTS.length] ?? BASALT.inkMuted} className="shrink-0" />
+            <Swatch color={console_[machineSlot(machine.name)]} className="shrink-0" />
             <span className="min-w-0 truncate">{machine.name}</span>
             <span className="ml-auto shrink-0 font-medium">{machine.now === null ? '-' : percent(machine.now)}</span>
           </p>

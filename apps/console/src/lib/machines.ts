@@ -1,4 +1,5 @@
-import type { MiniCause } from '@software-factory/contract'
+import { MACBOOK, type MiniCause, OWNER_WORDS } from '@software-factory/contract'
+import tokens from '../basalt.tokens.ts'
 
 /** The words for what kept work on the mini, in the reader's words. */
 export const CAUSE_WORDS: Record<MiniCause, string> = {
@@ -12,3 +13,15 @@ export const CAUSE_WORDS: Record<MiniCause, string> = {
   mini_free: 'The mini had room',
   other: 'Other reasons',
 }
+
+/** By the word on screen; s4 is left out, as amber means stuck. */
+const SLOTS = new Map([
+  [OWNER_WORDS.mini, 's1'],
+  [OWNER_WORDS.vps, 's2'],
+  [MACBOOK, 's3'],
+  [OWNER_WORDS.instabox, 's5'],
+] as const)
+
+/** The colour slot of a machine: its own wherever it is drawn and whoever is missing. One no rule knows takes s7. */
+export const machineSlot = (word: string) => SLOTS.get(word) ?? 's7'
+export const machineColor = (word: string) => tokens.series.console[machineSlot(word)]
