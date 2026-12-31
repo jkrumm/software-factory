@@ -141,6 +141,26 @@ export const MAIL_PLAN = {
   ],
 } satisfies Parameters<typeof holdPlan>[2]
 
+const LONG_TITLES = [
+  'The answer bar stays above the keyboard while a long mail scrolls behind it',
+  'A spoken answer is shown as text before it is sent and can be corrected by hand',
+  'Attachments of a mail open in place and come back to the same line afterwards',
+  'Sending waits ten seconds and says in one line what it is about to send and to whom',
+  'The next unread mail opens by itself once the answer is on its way, with a way back',
+]
+
+/** A plan as large as the ones he has: 130 steps with long names, one chain in five, for what a short seeded plan never shows. */
+export const LONG_PLAN = {
+  folder: 'phone-long',
+  name: 'Every screen of mail on the phone, each state of it, answered and filed with one thumb',
+  outcome: 'I read, answer and file every mail from the sofa with one thumb and lose no line of it on the way',
+  steps: Array.from({ length: 130 }, (_, i) => ({
+    key: `s${i}`,
+    title: `${LONG_TITLES[i % LONG_TITLES.length]} (${i + 1})`,
+    ...(i % LONG_TITLES.length ? { needs: [`s${i - 1}`] } : {}),
+  })),
+} satisfies Parameters<typeof holdPlan>[2]
+
 /** A closed Issue that shipped, for a built step of a plan. */
 export async function builtIssue(sql: SQL, number: number, title: string, at: Date): Promise<string> {
   const id = `issue_${number}`
@@ -176,8 +196,11 @@ export const shotChips = (now: Date) =>
     },
   ].map((chip) => ({ ...chip, at: now.toISOString(), address: '/' }))
 
-/** The chats the shot round draws the Plan tab with: the drawing's plan, a chat with none and one with 56. */
-export async function seedPlanShots(sql: SQL, now = new Date()): Promise<{ plan: number; none: number; many: number }> {
+/** The chats the shot round draws the Plan tab with: the drawing's plan, a chat with none, one with 56 and one of 130 steps. */
+export async function seedPlanShots(
+  sql: SQL,
+  now = new Date(),
+): Promise<{ plan: number; none: number; many: number; long: number }> {
   const plan = await makeChat(sql, 'Answer mail on the phone', now)
   await addMessage(sql, plan, {
     id: 'shot-mail',
@@ -204,7 +227,9 @@ export async function seedPlanShots(sql: SQL, now = new Date()): Promise<{ plan:
       outcome: `Every screen of the phone view ${i} fits one thumb`,
       steps: MAIL_PLAN.steps.slice(0, 1 + (i % 4)),
     })
-  return { plan, none, many }
+  const long = await makeChat(sql, 'Every screen of mail on the phone', now)
+  await holdPlan(sql, long, LONG_PLAN)
+  return { plan, none, many, long }
 }
 
 /** What the standing chat holds, two days of it. */

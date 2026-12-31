@@ -1,6 +1,6 @@
 import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
-import { dropPlans, holdPlan, MAIL_PLAN, makeChat } from './seed-thread.ts'
+import { dropPlans, holdPlan, LONG_PLAN, MAIL_PLAN, makeChat } from './seed-thread.ts'
 
 /** A plan's own page against the real server: the steps, the order, the menu of its link and the way back. */
 
@@ -63,4 +63,20 @@ test.describe('the page of a plan', () => {
     await page.goto('/products/argo/plans/no-such-plan')
     await expect(page.getByText('No page for this plan')).toBeVisible()
   })
+})
+
+test('a plan of 130 steps with long names fits a phone and the desk', async ({ page }) => {
+  const long = { ...LONG_PLAN, folder: 'long-page' }
+  await withSql(async (sql) => holdPlan(sql, await makeChat(sql, 'A long plan', new Date()), long))
+  try {
+    for (const width of [390, 1800]) {
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(`/products/argo/plans/${long.folder}`)
+      await expect(page.getByText('0 of 130 shipped').first()).toBeVisible()
+      await expect(page.getByTestId('plan-cells')).toBeVisible()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
+  } finally {
+    await withSql((sql) => dropPlans(sql, [long.folder]))
+  }
 })
