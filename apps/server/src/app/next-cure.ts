@@ -7,6 +7,7 @@ import {
   LIMIT_NOW_STALE_MS,
   type LimitNowReply,
   UNSTARTED_ISSUE_STATES,
+  whenWords,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import {
@@ -34,6 +35,7 @@ import { drainPasses } from '../domains/capacity/admission.ts'
 import { WHOLE_QUEUE } from '../domains/capacity/queue-state.ts'
 import { isUrgent } from '../domains/planning/queue.ts'
 import type { CureLines } from '../read/packet-throughput-manager.ts'
+import { readWaitingRepairs } from '../read/team-wake-facts.ts'
 import type { PlanningDeps } from './planning-deps.ts'
 import { putNext } from './queue-next.ts'
 import { namedChange } from '../read/short-name.ts'
@@ -112,7 +114,7 @@ export async function cureIssuesOf(sql: SQL, limit: CureLimit): Promise<Readonly
 
 /**
  * What cures each limit: the open Issues a person tied to it or whose finding says so. When the only ones are held by their
- * queue, the line says why: no repair at work.
+ * queue, the line says why: no repair at work. A limit whose young repair has no verdict ends with that repair.
  */
 export async function cureLines(sql: SQL, now: Date): Promise<CureLines> {
   const facts = await readCureFacts(sql, JUDGED_HOURS)
@@ -120,10 +122,8 @@ export async function cureLines(sql: SQL, now: Date): Promise<CureLines> {
   const rows = await readCureIssues(sql, [...new Set(cures.map((cure) => cure.issue))], now)
   const holds = await holdsOf(sql, rows, now)
   const byId = new Map(rows.map((row) => [row.id, row]))
-  return ({ kind, project }) => {
-    if (kind === 'quiet' || kind === 'idle') return ''
-    if (!isCureLimit(kind)) return ', no repair'
-    const limit: CureLimit = { kind, project }
+  const waiting = await readWaitingRepairs(sql, now)
+  const openWords = (limit: CureLimit): string => {
     const ids = [...new Set(cures.flatMap((cure) => (curesLimit(cure, limit) ? [cure.issue] : [])))]
     const tied = ids.flatMap((id) => {
       const row = byId.get(id)
@@ -135,7 +135,16 @@ export async function cureLines(sql: SQL, now: Date): Promise<CureLines> {
       const why = holds.get(row.id)
       return why ? [`${row.id} ${HELD_WORDS[why]}`] : []
     })
-    return held.length > 0 ? `, no repair at work; ${held.join(', ')}` : ', no repair'
+    return held.length > 0 ? `, no repair at work; ${held.join(', ')}` : ''
+  }
+  return ({ kind, project }) => {
+    if (kind === 'quiet' || kind === 'idle') return ''
+    if (!isCureLimit(kind)) return ', no repair'
+    const limit: CureLimit = { kind, project }
+    // the newest one, which holds the limit longest
+    const young = waiting.findLast((one) => curesLimit(one, limit))
+    const judged = young ? `, repair ${young.repair}, judged from ${whenWords(young.from)}` : ''
+    return `${openWords(limit)}${judged}` || ', no repair'
   }
 }
 

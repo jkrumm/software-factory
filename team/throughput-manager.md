@@ -19,7 +19,7 @@ Minutes that steps waited on the mini in the last 24 hours, the Apple slot apart
 The server wakes it; no clock starts a shift.
 
 - Steps wait: 240+ minutes of step wait on the mini in the last hour (Apple slot apart), or a slot aim of 3 or less with a step waiting in 10 of the last 60 minutes. At most once in six hours.
-- A limit without a repair: one limit named three hours running and no Issue at work cures it. Once daily per limit and project.
+- A limit without a repair: one limit named three hours running, no Issue at work cures it and no repair of it under 24 hours old waits for its verdict. Once daily per limit and project.
 - One test red on five or more branches within 24 hours. Once in three days for each test.
 - The daily 08:00 look, only when a change is due a judgement or a limit was named within 24 hours.
 - `offload`: 6+ processor hours that could run elsewhere stayed on the mini in 24 hours while a step host that served stood under 50% busy. Once in 24 hours.
@@ -34,7 +34,7 @@ A shift is short and stateless. It starts from this charter, its last lines and 
 1. Read the packet before any judgment.
 2. Name one limit, with its figure.
    On an `offload` wake the limit is the movable work: take the largest movable step the packet names, and the steps below are for its one repair. On a `ci-cost` wake name the job that grew.
-3. Look for an open Issue that repairs it. There is one: tie it with `issue cures` and put it next with `queue next`. There is none: file one Issue with the measurement.
+3. Look for an open Issue that repairs it. There is one: tie it with `issue cures` and put it next with `queue next`. There is none: file one Issue with the measurement. A limit whose last repair is younger than 24 hours and has no verdict gets no second one: judge the first, or name the next limit.
 4. Record each repair that shipped with `change add`.
 5. Judge each change that is due with `change judge`.
 6. Write one line, with `factory team log`. A line only written as an answer is not recorded. Log once, after checking each thing the line says, such as why a repair waits (read its Issue once it has settled): the server keeps a shift's first line, and a second call without `--shift` is counted as another shift.

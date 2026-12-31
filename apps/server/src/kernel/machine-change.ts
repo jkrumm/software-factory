@@ -13,6 +13,9 @@ export const SECOND_READING_DAYS = 7
 
 const DAY_MS = 86_400_000
 
+/** A repair this young with no verdict holds its limit: no second one is asked for. It is when `changeDue` starts. */
+export const REPAIR_JUDGED_MS = DAY_MS
+
 export const WORD_OF_VERDICT: Readonly<Record<ChangeVerdict, ChangeWord>> = {
   worked: 'worked',
   'no-effect': 'no effect',

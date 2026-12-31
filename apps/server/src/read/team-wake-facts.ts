@@ -1,7 +1,8 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { isCureLimit, pulseStateOf } from '@software-factory/contract'
-import type { ThroughputFacts } from '../domains/team/throughput-manager-wakes.ts'
+import type { ThroughputFacts, WaitingRepair } from '../domains/team/throughput-manager-wakes.ts'
+import { REPAIR_JUDGED_MS } from '../kernel/machine-change.ts'
 import { boundedRead } from './bounded.ts'
 import { readCi } from './ci-window.ts'
 import { readLimitKinds } from './limit-hours.ts'
@@ -27,6 +28,37 @@ export async function readLastReadyAt(sql: SQL, now: Date): Promise<Date | null>
     .map((raw) => UntilRow.parse(raw))
     .filter((row) => pulseStateOf({ state: 'queued', queueKind: row.kind }) === 'ready')
     .reduce<Date | null>((last, row) => (last === null || row.until > last ? row.until : last), null)
+}
+
+const RepairRow = z.object({ kind: z.string(), project: z.string().nullable(), repair: z.string(), at: z.date() })
+
+/**
+ * The repairs of the 24 hours before `now` with no verdict: a turned setting by its time, and a closed Issue tied to a
+ * limit by its close while no act of it is judged. A stored `waiting` is no verdict, and an order has no figure to judge.
+ */
+export async function readWaitingRepairs(sql: SQL, now: Date): Promise<WaitingRepair[]> {
+  const since = new Date(now.getTime() - REPAIR_JUDGED_MS)
+  const found: unknown[] = await boundedRead(
+    sql,
+    TIMEOUT_MS,
+    async (tx) => tx`
+    SELECT limit_kind AS kind, project, coalesce(issue_id, 'change ' || id) AS repair, at
+    FROM factory.machine_changes
+    WHERE kind = 'tuning' AND limit_kind IS NOT NULL AND (verdict IS NULL OR verdict = 'waiting')
+      AND at > ${since} AND at <= ${now}
+    UNION ALL
+    SELECT c.limit_kind, nullif(c.project, ''), c.issue_id, i.closed_at
+    FROM factory.limit_cures c JOIN factory.issues i ON i.id = c.issue_id
+    WHERE i.state = 'closed' AND i.closed_at > ${since} AND i.closed_at <= ${now}
+      AND NOT EXISTS (SELECT 1 FROM factory.machine_changes m
+        WHERE m.issue_id = c.issue_id AND m.kind = 'tuning' AND m.verdict <> 'waiting')
+    ORDER BY 4, 3`,
+  )
+  return found.flatMap((raw) => {
+    const { kind, project, repair, at } = RepairRow.parse(raw)
+    if (!isCureLimit(kind)) return []
+    return [{ kind, project, repair, from: new Date(at.getTime() + REPAIR_JUDGED_MS) }]
+  })
 }
 
 const RedRow = z.object({

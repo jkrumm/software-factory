@@ -23,6 +23,7 @@ function world() {
     lowAimMinutes: 0,
     hours: [],
     cures: [],
+    waiting: [],
     redTests: [],
     movableHours: 0,
     hosts: [],
@@ -157,6 +158,21 @@ describe('a limit without a repair', () => {
     w.facts.cures = [{ kind: 'merge', project: null }]
     expect(await w.pass()).toBe(0)
     w.facts.cures = [{ kind: 'merge', project: 'two' }]
+    expect(await w.pass()).toBe(1)
+  })
+})
+
+describe('a young repair without a verdict', () => {
+  const repair = { repair: 'issue_1', from: local(8, 9) }
+
+  test('it holds its own limit and project, no other', async () => {
+    const w = world()
+    w.facts.waiting = [{ ...repair, kind: 'merge', project: 'one' }]
+    w.facts.hours = judged(w.clock.now(), 'merge', 'one')
+    expect(await w.pass()).toBe(0)
+    w.facts.hours = judged(w.clock.now(), 'merge', 'two')
+    expect(await w.pass()).toBe(1)
+    w.facts.hours = judged(w.clock.now())
     expect(await w.pass()).toBe(1)
   })
 })
