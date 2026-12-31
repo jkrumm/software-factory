@@ -1,6 +1,7 @@
 import { type ThreadAsked, ThreadOption } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { PROBE_IDS } from '../kernel/probe-ids.ts'
 import { openQuestion } from './chats.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
@@ -34,13 +35,16 @@ export async function readOpenAsk(sql: SQL, thread: number): Promise<ThreadAsked
   return rows[0] === undefined ? null : threadAsked(OpenAsk.parse(rows[0]))
 }
 
-/** The open chats that ask him in their own words (`read/chats.ts` `openQuestion`), each a matter of Yours. */
+/**
+ * The open chats that ask him in their own words (`read/chats.ts` `openQuestion`), each a matter of Yours. A probe chat's
+ * question is the doctor's, not his: it stands on the chat's own page only (`readOpenAsk`).
+ */
 export async function readChatAsks(sql: SQL, productsFile: unknown): Promise<z.infer<typeof ChatAsk>[]> {
   const rows: unknown[] = await sql`
     SELECT t.thread, t.title, t.product, q.n, q.text, q.options, q.stored_at
     FROM factory.threads t
     JOIN LATERAL (${openQuestion(sql)}) q ON true
-    WHERE t.ended_at IS NULL`
+    WHERE t.ended_at IS NULL AND NOT starts_with(t.made_id, ${PROBE_IDS})`
   if (rows.length === 0) return []
   const products = productsOf(productsFile, { order: [], of: () => 'Other' }, await loadProjects(sql))
   return rows.map((raw) => {

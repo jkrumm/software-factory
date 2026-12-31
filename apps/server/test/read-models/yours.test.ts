@@ -7,6 +7,8 @@ import { factoryBoard } from '../../src/app/loops/pin-board.ts'
 import { pinReads } from '../../src/compose-pin.ts'
 import { countYours, matterProducts, needsModel, needsOfProduct, readNeeds } from '../../src/read/needs.ts'
 import { readYours } from '../../src/read/yours.ts'
+import { readOpenAsk } from '../../src/read/yours-chats.ts'
+import { PROBE_IDS } from '../../src/kernel/probe-ids.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -317,6 +319,30 @@ test('a question a chat asks is a matter until he answers it', async () => {
     await sql`INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
       VALUES ('m2', ${thread}, 'owner', 'message', 'The first.', ${at(-1)})`
     expect((await read()).head.count).toBe(0)
+  } finally {
+    await sql`DELETE FROM factory.thread_messages`
+    await sql`DELETE FROM factory.threads`
+  }
+})
+
+test("a probe chat's question is no matter of Yours, and its page still shows it", async () => {
+  const chat = async (madeId: string) => {
+    const [made] = (await sql`INSERT INTO factory.threads (made_id, title, made_at)
+      VALUES (${madeId}, 'Weekly note', ${at(-60)}) RETURNING thread`) as { thread: number }[]
+    const thread = made?.thread ?? 0
+    await sql`INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      VALUES (${`q_${madeId}`}, ${thread}, 'thread', 'question', 'Monday or Friday?', ${at(-10)})`
+    return thread
+  }
+  try {
+    const probe = await chat(`${PROBE_IDS}doctor`)
+    expect((await read()).matters).toEqual([])
+    expect(await countYours(sql, NOW)).toBe(0)
+    expect((await readOpenAsk(sql, probe))?.text).toBe('Monday or Friday?')
+
+    const own = await chat('his')
+    expect((await read()).matters).toMatchObject([{ kind: 'chat', thread: own }])
+    expect(await countYours(sql, NOW)).toBe(1)
   } finally {
     await sql`DELETE FROM factory.thread_messages`
     await sql`DELETE FROM factory.threads`
