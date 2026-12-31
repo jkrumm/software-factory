@@ -614,7 +614,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, onBack, p
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">{documents}</div>
           {margin && !full ? (
             <FrameMargin top={frameView.top}>
-              <MarginMarks {...marks} tops={shownPlaces ?? NO_PLACES} minHeight={frameView.height} />
+              <MarginMarks {...marks} drawn={drawn} tops={shownPlaces ?? NO_PLACES} minHeight={frameView.height} />
             </FrameMargin>
           ) : null}
         </FillWindow>
@@ -627,7 +627,7 @@ function ArtifactViewOf({ id, revision, compare, onPick, at, onAtRead, onBack, p
               <div className="flex min-w-0 flex-1 flex-col">{documents}</div>
               {margin ? (
                 <div className="w-76 shrink-0">
-                  <MarginMarks {...marks} tops={shownPlaces ?? NO_PLACES} />
+                  <MarginMarks {...marks} drawn={drawn} tops={shownPlaces ?? NO_PLACES} />
                 </div>
               ) : null}
             </div>

@@ -176,6 +176,30 @@ test('edit and delete show at once too, and a failed delete comes back with a re
   await page.unroute(slow)
 })
 
+// a card shown before its place is known slides there, and a press on one of its buttons is lost on the way
+test('on a load a card is first seen where it stays', async ({ page, apiUrl }) => {
+  const { review } = seeded()
+  await annotations(apiUrl, review, [['Paragraph 1 on the rollout', 'Placed at once.', 'Weather rollout > Rollout']])
+  // every height the card is seen at in its column, frame by frame from the start (the page above it may still settle)
+  await page.addInitScript(`(() => {
+    window.seenAt = new Set()
+    const look = () => {
+      for (const card of document.querySelectorAll('[data-mark-card]'))
+        if (card.textContent.includes('Placed at once.') && getComputedStyle(card).visibility === 'visible')
+          window.seenAt.add(card.offsetTop)
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })()`)
+  await page.goto(`/artifacts/${review}`)
+  await expect(card(page, 'Placed at once.')).toBeVisible()
+  // as long as the slide takes and more: nothing to wait on where nothing moves
+  await page.evaluate('new Promise((done) => setTimeout(done, 600))')
+  expect(await page.evaluate('window.seenAt.size')).toBe(1)
+  await card(page, 'Placed at once.').scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(OUT, '..', 'look', 'cards-placed.png'), animations: 'disabled' })
+})
+
 test('a click on a highlight opens its comment in edit mode and brings it into view', async ({ page, apiUrl }) => {
   const { review } = seeded()
   // enough comments that the last one is below the fold of the comments column
