@@ -10,9 +10,11 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 - Answer at rest: the largest words, built in code (`read/now-head.ts`, the same in `factory read now`), the first that
   fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and beside it
   the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Limited by the
-  merge line" (its proof, and what the factory does about it, are on Limits); "Nothing holds it back. It has no work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results`, and never change under a pointer.
+  merge line" (its proof, and what the factory does about it, are on Limits); "Nothing holds it back. It has no work."
+  (while a drain of the whole queue holds queued changes: "You stopped new work until 13:31. 242 changes wait." with its
+  reason below, on Limits too; a drain of single products alone keeps the idle words and names them); "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results`, and never change under a pointer.
 - Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an
-  offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock ends at
+  offer's end, the end of a drain of the whole queue, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock ends at
   now and draws no future: one line in its head, "Next: ...", on the title's line from the plot's left edge at a desk, names the next two dates he would plan around (subscriptions,
   offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption), those within half an hour
   as one; amber only where he is needed.

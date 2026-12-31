@@ -19,6 +19,9 @@ import { readCiSpans, readClasses, readLend, readMergeFigures, readPlaces } from
 import { readHourInput, readLimitHour, readLimitHours } from '../read/limit-hours.ts'
 import { readCureFacts } from '../read/limit-cure.ts'
 import { readLimitNow } from '../read/limit-now.ts'
+import { idleWords } from '../read/now-head.ts'
+import { readStopped } from '../read/stopped.ts'
+import { reportLine } from '../kernel/telemetry.ts'
 import { readMachineChanges } from '../read/machine-changes.ts'
 import type { readProductRows } from '../read/product-rows.ts'
 import { overlapOf } from '../read/throughput-account.ts'
@@ -238,6 +241,18 @@ async function lendOf(deps: BottleneckDeps, subject: Subject, now: Date): Promis
   }
 }
 
+/** The idle head's words; a drain that cannot be read is said, never taken for none. */
+async function idleOf(deps: BottleneckDeps, now: Date): Promise<NonNullable<BottleneckModel['idle']>> {
+  // the host's zone is the owner's, as for the head of `/v1/now`
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  try {
+    return idleWords({ stopped: await readStopped(deps.sql, now, (project) => productOf(deps, project)), now, zone })
+  } catch (error) {
+    reportLine('warn', `the limit read has no drain: ${String(error)}`, 'read.now_part_failed', { part: 'drain' })
+    return idleWords({ stopped: null, now, zone })
+  }
+}
+
 /** The room behind the limit (`GET /v1/bottleneck`), of this minute or of `hour`. */
 export async function bottleneck(deps: BottleneckDeps, now: Date, hour: Date | null): Promise<BottleneckModel> {
   const subject = hour ? await past(deps, hour) : await present(deps, now)
@@ -266,6 +281,7 @@ export async function bottleneck(deps: BottleneckDeps, now: Date, hour: Date | n
     project,
     product,
     since: subject.since,
+    ...(kind === 'idle' && !subject.past ? { idle: await idleOf(deps, now) } : {}),
     proof: subject.proof,
     corrected: subject.corrected,
     mini,

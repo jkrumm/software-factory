@@ -47,6 +47,14 @@ test('a free reset is a date only while an account has not used it', () => {
   expect(datesOf(facts({ accounts: accounts([offer(['iu'], { accounts: 1 })]) }))).toEqual([])
 })
 
+test('the end of a drain of the whole queue is a date ahead', () => {
+  expect(datesOf(facts({ drainEnd: ahead(5) }))).toEqual([
+    { at: iso(5), kind: 'drain_end', words: 'new work starts again', needsHim: false, target: '/limits' },
+  ])
+  expect(datesOf(facts({ drainEnd: ahead(30) }))).toEqual([])
+  expect(datesOf(facts({ drainEnd: null }))).toEqual([])
+})
+
 test("GitHub's next hour is a date only while its reads are used up", () => {
   const hour = (used: number) => ({ resetAt: iso(0.5), used, limit: 5000, calls: [] })
   expect(datesOf(facts({ github: [hour(4999)] }))).toEqual([])

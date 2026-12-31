@@ -18,6 +18,8 @@ export interface DateFacts {
   github: readonly GithubHour[]
   /** open owner gates with a default that is still to be taken */
   gates: readonly { due: Date }[]
+  /** when a drain of the whole queue ends; null or absent: none does */
+  drainEnd?: Date | null | undefined
   /** waits of open plans that end on a date */
   dated: readonly {
     ref: string
@@ -86,10 +88,21 @@ function accountDates(accounts: NonNullable<DateFacts['accounts']>): NowDate[] {
   return [...offers, ...resets]
 }
 
-export function datesOf({ now, aheadMs, zone, accounts, github, gates, dated }: DateFacts): NowDate[] {
+export function datesOf({ now, aheadMs, zone, accounts, github, gates, dated, drainEnd }: DateFacts): NowDate[] {
   const spent = github.findLast((hour) => Date.parse(hour.resetAt) > now.getTime() && hour.used >= hour.limit)
   const all: NowDate[] = [
     ...(accounts ? accountDates(accounts) : []),
+    ...(drainEnd
+      ? [
+          {
+            at: drainEnd.toISOString(),
+            kind: 'drain_end' as const,
+            words: 'new work starts again',
+            needsHim: false,
+            target: '/limits',
+          },
+        ]
+      : []),
     ...(spent
       ? [
           {

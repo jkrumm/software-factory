@@ -48,7 +48,9 @@ export function LimitsRoom() {
 function factsOf(model: BottleneckModel, now: number): (string | null)[] {
   const waiting = waitingFor(model)
   return [
-    model.since ? `Since ${timeWords(model.since, now)}` : null,
+    model.idle?.line ?? null,
+    // an idle stretch's start is not the drain's: beside its reason it would read as that
+    model.since && !model.idle?.line ? `Since ${timeWords(model.since, now)}` : null,
     waiting === null ? null : `${waiting} ${waiting === 1 ? 'change waits' : 'changes wait'} for room`,
   ]
 }

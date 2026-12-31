@@ -15,6 +15,7 @@ import { boundedRead } from './bounded.ts'
 import { readGithubBudget } from './github-budget.ts'
 import { type AwayFacts, type HeadFacts, headOf } from './now-head.ts'
 import { datesOf, type DateFacts } from './now-dates.ts'
+import { readStopped } from './stopped.ts'
 import { readOutages } from './outages.ts'
 import { shippedSince } from './ship-split.ts'
 
@@ -130,7 +131,7 @@ export async function readHeadAndDates(
   const { sql } = sources
   // the host's zone is his (`hostTimeZone` of the capacity domain, which `read/` may not import)
   const zone = sources.zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
-  const [away, accounts, github, gates] = await Promise.all([
+  const [away, accounts, github, gates, stopped] = await Promise.all([
     orLog('away', async () => (from && rowOf ? readAway(sql, from, rowOf, broken, plansDone) : null)),
     orLog('accounts', async () => {
       const view = await sources.accounts?.()
@@ -139,7 +140,9 @@ export async function readHeadAndDates(
     }),
     orLog('github', (): Promise<GithubHour[]> => readGithubBudget(sql, now)),
     orLog('gates', () => readGates(sql, now)),
+    orLog('drain', () => readStopped(sql, now, (project) => rowOf?.(project) ?? null)),
   ])
-  const dates = datesOf({ now, aheadMs, zone, accounts, github: github ?? [], gates: gates ?? [], dated })
-  return { head: headOf({ now, zone, away, broken: openNames(broken), limit, dates, stretch }), dates }
+  const drainEnd = stopped?.whole?.until ?? null
+  const dates = datesOf({ now, aheadMs, zone, accounts, github: github ?? [], gates: gates ?? [], dated, drainEnd })
+  return { head: headOf({ now, zone, away, broken: openNames(broken), limit, dates, stretch, stopped }), dates }
 }
