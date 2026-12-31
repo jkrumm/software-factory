@@ -30,7 +30,8 @@
  * no step used for `STEP_IMAGE_IDLE_DAYS` and a repo's own image none used for `REPO_IMAGE_IDLE_DAYS` (docker keeps no
  * last use: each run touches `<root>/.images/<tag>`, and an image without one is first seen now); the build cache over
  * `BUILD_CACHE_GB`, least recently used first, and that is docker's whole build cache (unlabelled: every project's, the VPS's
- * included, as the factory's own cache is its share); and a `node_modules` volume of a platform its copy no longer has. Over
+ * included, as the factory's own cache is its share); and a `node_modules` volume of a platform its copy no longer has.
+ * Over `STEP_IMAGES_CAP_GIB` of step images the longest idle go sooner. Over
  * `DISK_TRIM_PCT` percent of that disk the image ages drop to a day and the cache's ceiling to `PRESSURE_BUILD_CACHE_GB`.
  *
  * The closed-Issue sweep (`scratchScript`, `sweepScript`) comes before this script: the host's `~/vps/scripts/exp-sweep.sh`
@@ -44,11 +45,13 @@
  *
  * Both scripts flush before their ssh session ends (`FLUSH_ON_EXIT`): what they removed and read is dirty in its cgroup.
  *
- * The slot and cache parts do nothing when docker does not answer, or while a step container runs; only a host with volumes
- * over `DISK_TRIM_PCT` is trimmed beside its steps, and then the bun cache (an install may read it) and the bare
- * repositories are left. A running step's copy is kept by its fresh `.run` and its mounted volume. The exp part runs
- * regardless of a running step or an unanswering docker, and uses docker only for the root-owned fallback. A step that starts
- * mid-trim and meets a removed copy fails as a host failure and runs on the mini.
+ * The slot and cache parts do nothing when docker does not answer. While a step container or a box's run is there, a
+ * host folder's copies still go by age alone, the images and the build cache are trimmed (docker keeps what is in use), and
+ * the bun cache (an install may read it), the bare repositories and the size rule are left; a host with volumes is trimmed
+ * beside its steps only over `DISK_TRIM_PCT`. A running step's copy is kept by its fresh `.run` (and its mounted volume).
+ * The VPS's warm boxes are never all idle, so a trim that waited for that never held its budget (issue 13816). The exp part
+ * runs regardless of a running step or an unanswering docker, and uses docker only for the root-owned fallback. A step that
+ * starts mid-trim and meets a removed copy fails as a host failure and runs on the mini.
  */
 import {
   BOX_DIR_LABEL,
@@ -74,6 +77,8 @@ import {
   REPO_IMAGE_IDLE_DAYS,
   ROOT_CAP_GIB,
   STEP_IMAGE_IDLE_DAYS,
+  STEP_IMAGE_SETTLE_MINUTES,
+  STEP_IMAGES_CAP_GIB,
 } from '../../domains/capacity/remote.ts'
 import { NATIVE_DIR } from '../../kernel/step-hosts.ts'
 
@@ -190,6 +195,32 @@ function volumeCacheLines(cacheLoop: readonly string[], root: string): string[] 
 const dfLine = (volumes: boolean): string =>
   `used=$(${volumes ? 'colima ssh -p steps -- df -Pk /var/lib/docker 2>/dev/null' : 'df -Pk .'} | awk 'NR==2 { sub("%", "", $5); print $5 }')`
 
+/** An awk program that sums docker's sizes (`1.366GB`, decimal units), one a line in the first field, as KiB. */
+const SIZES_KIB = [
+  '{',
+  '  unit = $1; sub(/^[-0-9.]+/, "", unit)',
+  '  times = unit == "kB" ? 1e3 : unit == "MB" ? 1e6 : unit == "GB" ? 1e9 : unit == "TB" ? 1e12 : 1',
+  '  if ($1 + 0 > 0) sum += ($1 + 0) * times / 1024',
+  '}',
+  'END { printf "%d", sum }',
+].join('\n')
+
+/** Over the ceiling of the step images, those idle the longest go, one in use or used lately never (`rmi` refuses the first). */
+function imageCapLines(root: string): string[] {
+  return [
+    `listed=$(docker images --filter label=factory.image=step --format '{{.Size}}') || { listed=; echo "trim: step image sizes not read, none removed for the ceiling"; }`,
+    `imgkib=$(printf '%s\\n' "$listed" | awk ${shq(SIZES_KIB)})`,
+    `for tag in $(ls -tr ${root}/.images); do`,
+    `  [ "$imgkib" -gt ${STEP_IMAGES_CAP_GIB * KIB_PER_GIB} ] || break`,
+    `  [ -z "$(find "${root}/.images/$tag" -mmin -${STEP_IMAGE_SETTLE_MINUTES})" ] || continue`,
+    `  size=$(docker images --format '{{.Size}}' "factory-step:$tag" | awk ${shq(SIZES_KIB)})`,
+    '  [ "$size" -gt 0 ] || continue',
+    '  docker rmi "factory-step:$tag" >/dev/null 2>&1 || continue',
+    `  rm -f "${root}/.images/$tag"; images=$((images + 1)); imgkib=$((imgkib - size))`,
+    'done',
+  ]
+}
+
 /**
  * Adds what each slot copy's `node_modules` volumes take to `$sizes`, under the copy's path, and their sum to `$volkib`
  * (empty: not readable).
@@ -273,9 +304,10 @@ function imageLines(root: string): string[] {
     '  fi',
     '  if docker rmi "$repo:$tag" >/dev/null 2>&1; then images=$((images + 1)); rm -f "$seen"; else echo "trim: image $repo:$tag was not removed"; fi',
     'done',
+    ...imageCapLines(root),
     '[ "$images" -eq 0 ] || echo "trim: removed $images step images"',
     `limit=${BUILD_CACHE_GB}gb; [ "$tight" = 0 ] || limit=${PRESSURE_BUILD_CACHE_GB}gb`,
-    'if pruned=$(docker builder prune -f --max-used-space "$limit" 2>/dev/null); then',
+    'if pruned=$(docker builder prune -af --max-used-space "$limit" 2>/dev/null); then',
     "  pruned=$(printf '%s\\n' \"$pruned\" | awk '/^Total/ { print $NF }')",
     '  [ -z "$pruned" ] || [ "$pruned" = 0B ] || echo "trim: removed $pruned of build cache"',
     'else',
@@ -374,12 +406,12 @@ function nativeCopyLines(native: string, days: number): string[] {
  * The lead checkouts on a lead host (`<root>/work/<key>`, `kernel/lead-layout.ts`), in two passes around the mini's fetch.
  * `save`: a clone whose attempt has ended (`ended`), with no container holding it, is saved as `<root>/late/<key>/save.bundle`:
  * its HEAD, its uncommitted files and every ref it holds, verified. `remove`: a clone of `keys` (those the mini holds the
- * save of), no container holds and no file changed for `days` in (the object store aside: a save freshens it), is removed. A save that fails and a submodule keep it.
+ * save of), no container holds and no file changed for `minutes` in (the object store aside: a save freshens it), is removed. A save that fails and a submodule keep it.
  * Its out repository stays. Docker not answering removes none; a checkout git cannot read stays, and the line says so.
  */
 export type LeadPass =
-  | { root: string; days: number; phase: 'save'; ended: readonly string[] }
-  | { root: string; days: number; phase: 'remove'; keys: readonly string[] }
+  | { root: string; minutes: number; phase: 'save'; ended: readonly string[] }
+  | { root: string; minutes: number; phase: 'remove'; keys: readonly string[] }
 
 function leadCheckoutLines(input: LeadPass): string[] {
   const keys = input.phase === 'save' ? input.ended : input.keys
@@ -429,11 +461,11 @@ function leadCheckoutLines(input: LeadPass): string[] {
   }
   return [
     ...common,
-    `    [ -z "$(find "$dir" -path "$dir/.git/objects" -prune -o -mtime -${input.days} -print -quit)" ] || continue`,
+    `    [ -z "$(find "$dir" -path "$dir/.git/objects" -prune -o -mmin -${input.minutes} -print -quit)" ] || continue`,
     `    [ -f "$PWD/${late}/$key/save.bundle" ] || { echo "trim: $dir kept, no saved copy"; continue; }`,
     `    if rm -rf "$dir"; then leads=$((leads + 1)); rm -rf "${late}/$key" || echo "trim: ${late}/$key was not removed"; else echo "trim: $dir was not removed"; fi`,
     '  done',
-    `  [ "$leads" -eq 0 ] || echo "trim: removed $leads lead checkouts idle ${input.days} days"`,
+    `  [ "$leads" -eq 0 ] || echo "trim: removed $leads lead checkouts idle ${input.minutes} minutes"`,
     'else',
     '  echo "trim: docker did not answer, no lead checkout removed"',
     'fi',
@@ -515,6 +547,27 @@ export function trimScript(input: {
     '  done',
     'fi',
   ]
+  const sizeLines = [
+    // One walk gives the total and each copy's share: every further walk of the tree takes minutes on a busy host. A
+    // copy's `node_modules` hardlinks the cache, which stays; du counts a file once per call, so the cache first and then
+    // the copies, newest first, gives each copy what its removal frees once the older ones are gone.
+    `set -- ${root}/.cache`,
+    `for run in $(ls -dt ${root}/*/[0-9]*.run 2>/dev/null); do set -- "$@" "\${run%.run}" "$run"; done`,
+    // a copy whose `.run` is gone is never removed here, and still counts
+    `for dir in ${root}/*/[0-9]*; do case "$dir" in *.run) ;; *) [ -d "$dir.run" ] || set -- "$@" "$dir" ;; esac; done`,
+    `sizes=$(du -sk "$@" ${root}/*.git 2>/dev/null)`,
+    ...(volumes ? volumeSizeLines(root) : []),
+    `held=$(printf '%s\\n' "$sizes" | awk '{ sum += $1 } END { print sum + 0 }')`,
+    ...forgetLines(volumes),
+    // oldest first; the paths are `<root>/<project>/<n>.run`, without a space
+    `for run in $(ls -dtr ${root}/*/[0-9]*.run 2>/dev/null); do`,
+    `  [ "$held" -gt ${rootCapKib} ] || break`,
+    '  spare "$run" || continue',
+    '  drop "$run" || continue',
+    '  forget "$run"',
+    'done',
+  ]
+  const summary = `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB${volumes ? ', $shared' : ''}"`
   return [
     'cd "$HOME" || exit 0',
     FLUSH_ON_EXIT,
@@ -544,7 +597,9 @@ export function trimScript(input: {
           '  echo "trim: a step is running, the bun cache and the bare repositories are left"',
           'fi',
         ]
-      : ['[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }']),
+      : [
+          '[ -z "$running" ] || { beside=1; echo "trim: a step is running, copies go by age alone, the bun cache and the bare repositories are left"; }',
+        ]),
     'copies=0; entries=0',
     // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it. The `.run` goes only
     // after its copy is gone: without it no later pass would find the copy
@@ -582,31 +637,23 @@ export function trimScript(input: {
     'done',
     ...(volumes
       ? ['if [ "$beside" = 0 ]; then', ...volumeCacheLines(cacheLoop, root), 'fi', ...orphanVolumeLines(root)]
-      : [`cache=${root}/.cache/bun`, ...cacheLoop]),
-    // One walk gives the total and each copy's share: every further walk of the tree takes minutes on a busy host. A
-    // copy's `node_modules` hardlinks the cache, which stays; du counts a file once per call, so the cache first and then
-    // the copies, newest first, gives each copy what its removal frees once the older ones are gone.
-    `set -- ${root}/.cache`,
-    `for run in $(ls -dt ${root}/*/[0-9]*.run 2>/dev/null); do set -- "$@" "\${run%.run}" "$run"; done`,
-    // a copy whose `.run` is gone is never removed here, and still counts
-    `for dir in ${root}/*/[0-9]*; do case "$dir" in *.run) ;; *) [ -d "$dir.run" ] || set -- "$@" "$dir" ;; esac; done`,
-    `sizes=$(du -sk "$@" ${root}/*.git 2>/dev/null)`,
-    ...(volumes ? volumeSizeLines(root) : []),
-    `held=$(printf '%s\\n' "$sizes" | awk '{ sum += $1 } END { print sum + 0 }')`,
-    ...forgetLines(volumes),
-    // oldest first; the paths are `<root>/<project>/<n>.run`, without a space
-    `for run in $(ls -dtr ${root}/*/[0-9]*.run 2>/dev/null); do`,
-    `  [ "$held" -gt ${rootCapKib} ] || break`,
-    '  spare "$run" || continue',
-    '  drop "$run" || continue',
-    '  forget "$run"',
-    'done',
+      : [`cache=${root}/.cache/bun`, 'if [ "$beside" = 0 ]; then', ...cacheLoop, 'fi']),
+    // the size rule's 15 minutes do not protect a long step's copy in a host folder: it waits for a quiet host
+    ...(volumes ? sizeLines : ['if [ "$beside" = 0 ]; then', ...sizeLines, 'fi']),
     ...imageLines(root),
     ...(volumes ? pressureLines({ root, diskPct }) : []),
     ...(volumes
       ? [`shared="\${volkib:+$volkib KiB of it in copy volumes}"; shared="\${shared:-its copy volumes not counted}"`]
       : []),
-    `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB${volumes ? ', $shared' : ''}"`,
+    ...(volumes
+      ? [summary]
+      : [
+          'if [ "$beside" = 0 ]; then',
+          summary,
+          'else',
+          '  echo "trim: removed $copies idle slot copies, what the step host holds is not read while a step runs"',
+          'fi',
+        ]),
     // last: the longest part, and nothing above depends on it. A running step reads the packs
     'if [ "$beside" = 0 ]; then',
     ...gcLines(root, native),

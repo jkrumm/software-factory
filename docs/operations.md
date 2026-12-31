@@ -498,7 +498,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   the mini whose output says `ENOSPC`, `no space left on device` or `EDQUOT` (a runner's test result line aside: a test
   may be named so) is a placement fault: it runs on the mini,
   benches nothing and asks for a trim.
-- **Retention** (`adapters/remote/trim.ts`, hourly at most, only with no step running, but see below for the MacBook): a slot
+- **Retention** (`adapters/remote/trim.ts`, hourly at most; the VPS and the rented host also beside their steps, the others only with no step
+  running, but see below for the MacBook. Beside a step on a server the bun cache, the bare repositories and the 20 GiB rule
+  are left, since warm boxes are never all idle on the VPS): a slot
   copy idle 7 days goes, one idle a day while the host's disk is over 75 %, and while the step directory is over 20 GiB copies go
   least recently used first. On a host with volumes a copy's `node_modules` volume counts into its size and into the 20 GiB and
   goes with it, neither size rule takes a project's last copy, and over 75 % of docker's disk copies go least recently used first
@@ -509,9 +511,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   end it runs `git gc` (prune age a day, low priority) on one bare repository over 20 packs or 500 MiB, each at most once a day. It is the only packing there: every
   step's prepare turns git's own maintenance off in the bare repository, which would replace packs under a running step. Of
   what carries the factory's label it also removes step images of an older `STEP_IMAGE_REVISION`, this revision's unused for
-  3 days (a bun or a platform) and a repo's own unused for 7 (`<root>/.images/<tag>` is touched by every run), a module
-  volume of a platform its copy no longer has, and build cache over 10 GB, least recently used first, the whole of docker's build cache (unlabelled: on the VPS every project's). Over 75 % of docker's
-  disk the image ages are a day and the cache 5 GB, and the pass runs when the line is crossed (at most every 10 minutes),
+  3 days (a bun or a platform) and a repo's own unused for 7 (`<root>/.images/<tag>` is touched by every run; over 14 GiB of
+  step images, as docker lists their sizes, the longest idle go sooner, never one used in the last hour), a module
+  volume of a platform its copy no longer has, and build cache over 5 GB, least recently used first, the whole of docker's build cache (unlabelled: on the VPS every project's). Over 75 % of docker's
+  disk the image ages are a day and the cache 3 GB, and the pass runs when the line is crossed (at most every 10 minutes),
   not at the next hour. The
   pass is waited for up to 30 minutes, and its last line (what it removed, what the host holds of the ceiling) is logged every time
   in the server's own log, not the telemetry.

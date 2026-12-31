@@ -85,6 +85,16 @@ export const PRESSURE_IDLE_DAYS = 1
 export const ROOT_CAP_GIB = 20
 
 /**
+ * What the factory's step images may take on a step host, in GiB, their sizes summed as docker lists them (a shared base
+ * counts in each). Past it those idle the longest go, though younger than their idle age: every repo's lockfile change
+ * makes a new one, and on the VPS they took 14 GiB of a disk that stops taking leads at 78 % (issue 13816).
+ */
+export const STEP_IMAGES_CAP_GIB = 14
+
+/** An image a step used within this is not removed for the ceiling: its repo is at work. */
+export const STEP_IMAGE_SETTLE_MINUTES = 60
+
+/**
  * A scratch directory `~/exp<issue>` of the VPS's home (a lead's experiment for that Issue: bench logs, bundles, a clone with
  * its `node_modules`; 13 GB at 8 of them, 2026-11-20) in which no file or directory changed for this many days is removed.
  * A lead writes into its directory every few minutes while it works, and nothing in it is the only copy of anything. The
@@ -103,10 +113,10 @@ export const CACHE_CAP_GIB = 12
 
 /**
  * A lead's checkout on a lead host (`factory-leads/work/<key>`) is removed once no container holds it, no file in it changed
- * for this many days, and its attempt has ended (the Issue is closed, or on a later attempt); it is saved first on the host (`leadPassScript` in `trim.ts`: HEAD, uncommitted files and every ref, as `late/<key>/save.bundle`), the mini fetches that save as `refs/factory/late/<key>` (every other ref under `refs/factory/late-all/<key>/`), and a failed save or fetch keeps it; the host's copy goes with the clone. Its out repository stays:
+ * for this long, and its attempt has ended (the Issue is closed, or on a later attempt); it is saved first on the host (`leadPassScript` in `trim.ts`: HEAD, uncommitted files and every ref, as `late/<key>/save.bundle`), the mini fetches that save as `refs/factory/late/<key>` (every other ref under `refs/factory/late-all/<key>/`), and a failed save or fetch keeps it; the host's copy goes with the clone. Its out repository stays:
  * what the lead pushed is the record.
  */
-export const LEAD_IDLE_DAYS = 1
+export const LEAD_IDLE_MINUTES = 120
 
 /**
  * Every step pushes a snapshot nothing references later, so a step host's bare repository grows without a bound (issue
@@ -146,8 +156,8 @@ export const STEP_IMAGE_IDLE_DAYS = 3
 export const REPO_IMAGE_IDLE_DAYS = 7
 
 /** The build cache's ceiling in GB, and the one while the disk is over `DISK_TRIM_PCT`. */
-export const BUILD_CACHE_GB = 10
-export const PRESSURE_BUILD_CACHE_GB = 5
+export const BUILD_CACHE_GB = 5
+export const PRESSURE_BUILD_CACHE_GB = 3
 
 /** The soonest a trim asked for out of turn (a disk that crossed `DISK_TRIM_PCT`, a step that found it full) follows the last. */
 export const TRIM_SOON_MS = 600_000
