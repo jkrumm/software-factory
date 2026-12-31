@@ -1,5 +1,7 @@
 title: "One repair per limit at a time"
 repo: software-factory
+issue: 13123
+outcome: done
 facts:
   why: |-
     The Throughput Manager filed three Issues for one limit in a day (12811, 12912, 12944); the second ended with "no code changed", the third with "docs only". Nobody had judged the first by then: 9 of its 10 recorded changes have no verdict.

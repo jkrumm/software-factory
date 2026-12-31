@@ -40,6 +40,14 @@ const CI_APART_MS = 72 * HOUR_MS
 const LOOK_FROM_HOUR = 8
 const LOOK_TO_HOUR = 10
 
+/** A repair made or shipped under `REPAIR_JUDGED_MS` ago (`kernel/machine-change.ts`) that nobody has judged. */
+export interface WaitingRepair extends CureLimit {
+  /** the Issue, or `change <id>` for an act tied to none */
+  repair: string
+  /** from when a judgement has a day of figures */
+  from: Date
+}
+
 export interface ThroughputFacts {
   /** minutes steps waited on the mini in the last 60, the Apple slot apart */
   waitMinutes: number
@@ -49,6 +57,8 @@ export interface ThroughputFacts {
   hours: readonly { hour: Date; kind: string; project: string | null }[]
   /** what the open Issues cure */
   cures: readonly CureLimit[]
+  /** the repairs that wait for their verdict */
+  waiting: readonly WaitingRepair[]
   /** tests failed or flaky on `RED_BRANCHES` branches or more within 24 hours */
   redTests: readonly { repo: string; suite: string; name: string; branches: number }[]
   /** processor hours of the last 24 that stayed on the mini for a removable cause */
@@ -80,7 +90,10 @@ function stepWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Da
   return [{ wake: key('steps', now.getTime()), reason }]
 }
 
-/** The newest judged hours name one limit running, and no Issue at work cures it. One wake a day per limit and project. */
+/**
+ * The newest judged hours name one limit running, no Issue at work cures it and no young repair of it waits for its
+ * verdict. One wake a day per limit and project.
+ */
 function limitWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
   const last = facts.hours.slice(0, LIMIT_HOURS_RUNNING)
   const [newest] = last
@@ -90,7 +103,8 @@ function limitWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
   const running = last.every(
     (h, i) => h.kind === kind && h.project === project && newest.hour.getTime() - h.hour.getTime() === i * HOUR_MS,
   )
-  if (!running || facts.cures.some((cure) => curesLimit(cure, { kind, project }))) return []
+  const repaired = [...facts.cures, ...facts.waiting].some((cure) => curesLimit(cure, { kind, project }))
+  if (!running || repaired) return []
   return [
     {
       wake: key('limit', kind, project === null ? 'all' : digest(project), localDay(now)),

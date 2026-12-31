@@ -25,7 +25,7 @@ import {
   throughputSweepWakes,
 } from '../../domains/team/throughput-manager-wakes.ts'
 import type { WakeCandidate } from '../../domains/team/wakes.ts'
-import { readCiCostFacts, readStepAndTestFacts } from '../../read/team-wake-facts.ts'
+import { readCiCostFacts, readStepAndTestFacts, readWaitingRepairs } from '../../read/team-wake-facts.ts'
 import { readCureFacts } from '../../read/limit-cure.ts'
 import { readMovableWork } from '../../read/movable-work.ts'
 import type { Clock } from '../../kernel/clock.ts'
@@ -185,6 +185,7 @@ export async function readThroughputFacts(sql: SQL, now: Date): Promise<Throughp
     ...(await readStepAndTestFacts(sql, now, { lowAim: LOW_AIM, redBranches: RED_BRANCHES })),
     hours: (await readCureFacts(sql, LIMIT_HOURS_RUNNING)).hours,
     cures: await openCures(sql, now),
+    waiting: await readWaitingRepairs(sql, now),
   }
 }
 

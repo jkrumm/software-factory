@@ -13,6 +13,9 @@ export const SECOND_READING_DAYS = 7
 
 const DAY_MS = 86_400_000
 
+/** A repair this young with no verdict holds its limit: no second one is asked for. It is when `changeDue` starts. */
+export const REPAIR_JUDGED_MS = DAY_MS
+
 export const WORD_OF_VERDICT: Readonly<Record<ChangeVerdict, ChangeWord>> = {
   worked: 'worked',
   'no-effect': 'no effect',
@@ -42,7 +45,7 @@ export function wordOfAct(act: { verdict: ChangeWord | null; at: Date; kind?: Ac
 
 /** A change of the Throughput Manager's to judge: a day old, so its figure has a day to move. An order has no figure. */
 export function changeDue(act: { verdict: string | null; at: Date; kind?: string }, now: Date): boolean {
-  return act.verdict === null && act.kind !== 'order' && now.getTime() - act.at.getTime() >= DAY_MS
+  return act.verdict === null && act.kind !== 'order' && now.getTime() - act.at.getTime() >= REPAIR_JUDGED_MS
 }
 
 /**

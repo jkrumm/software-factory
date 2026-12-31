@@ -1,3 +1,4 @@
+import { whenWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import {
@@ -494,6 +495,38 @@ describe('the reads, on the database', () => {
       VALUES ('issue_2', 'throughput', 'app', 'kept_home_minutes', 'kept_home_minutes:app', true)`
     expect(await line()).toBe(', cured by issue_2 (queued)')
     expect(await openCures(cluster.sql, now)).toEqual([{ kind: 'processor', project: null }])
+  })
+
+  test('a repair under 24 hours old with no verdict holds its limit and says until when', async () => {
+    const now = local(7, 12)
+    const ago = (hours: number) => new Date(now.getTime() - hours * 3_600_000)
+    for (const hour of [9, 10, 11]) {
+      await cluster.sql`INSERT INTO factory.limit_hours (hour, kind, rule_version) VALUES (${local(7, hour)}, 'memory', 2)`
+    }
+    const wakes = async () =>
+      throughputSweepWakes({ events: [], facts: await readThroughputFacts(cluster.sql, now), now }).length
+    const line = async () => (await cureLines(cluster.sql, now))({ kind: 'memory', project: null })
+
+    await cluster.sql`INSERT INTO factory.machine_changes (key, at, what, by, figure, limit_kind)
+      VALUES ('c1', ${ago(3)}, 'w', 'agent', 'f', 'memory')`
+    expect(await wakes()).toBe(0)
+    expect(await line()).toBe(`, repair change 1, judged from ${whenWords(new Date(now.getTime() + 21 * 3_600_000))}`)
+    await cluster.sql`UPDATE factory.machine_changes SET verdict = 'waiting'`
+    expect(await wakes()).toBe(0)
+    await cluster.sql`UPDATE factory.machine_changes SET verdict = 'no effect'`
+    expect(await wakes()).toBe(1)
+    expect(await line()).toBe(', no repair')
+    await cluster.sql`UPDATE factory.machine_changes SET verdict = NULL, at = ${ago(25)}`
+    expect(await wakes()).toBe(1)
+
+    await issue('issue_1', local(6, 1))
+    await cluster.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done', closed_at = ${ago(3)}`
+    await cluster.sql`INSERT INTO factory.limit_cures (issue_id, limit_kind, project, by, at)
+      VALUES ('issue_1', 'memory', '', 'owner', ${ago(5)})`
+    expect(await wakes()).toBe(0)
+    expect(await line()).toStartWith(', repair issue_1, judged from ')
+    await cluster.sql`UPDATE factory.machine_changes SET issue_id = 'issue_1', verdict = 'worked'`
+    expect(await wakes()).toBe(1)
   })
 
   test('the last ready instant skips held kinds, and is now while one waits for capacity', async () => {
