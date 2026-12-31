@@ -21,6 +21,7 @@ const row = (repo: string, median: number | null, usual: number | null, job: str
 })
 
 const jobs = [
+  ['pages', 0.4],
   ['e2e (2)', 6.4],
   ['unit (1)', 3.9],
   ['scenarios', 3.1],
@@ -50,7 +51,11 @@ function answer(asked: string | null) {
               name,
               runs: 30,
               medianMinutes: median,
-              days: [median, median, null, median * 1.1, median, median * 1.3, median * 1.2],
+              // a job of one day draws no bar
+              days:
+                name === 'pages'
+                  ? [null, null, null, null, null, null, median]
+                  : [median, median, null, median * 1.1, median, median * 1.3, median * 1.2],
             })),
             steps: [
               {
@@ -92,6 +97,9 @@ for (const [size, width, height] of SIZES)
       const panel = page.getByTestId('ci-panel')
       await expect(panel).toContainText('e2e (2)')
       await expect(panel).toContainText('Work repos')
+      await expect(panel).not.toContainText('dotfiles')
+      await panel.getByRole('button', { name: '1 without a green run today' }).click()
+      await expect(panel).toContainText('dotfiles')
       await page.screenshot({ path: `tests/e2e/out/look/ci-table-${size}-${scheme}.png`, animations: 'disabled' })
       await panel.getByText('software-factory', { exact: true }).click()
       await expect(panel).toContainText('e2e (2)')

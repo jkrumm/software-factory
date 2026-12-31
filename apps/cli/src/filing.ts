@@ -565,7 +565,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: donePlain,
   },
   'read.ci-products': {
-    help: 'One row per project from the stored CI runs, work repos as one row: median green pull request run of the last 24 hours, the median of the three days before, red of runs, minutes a shipped change, the usual slowest job. --repo adds its jobs (at most six, 7 days) and its test steps with their median time on each machine. --format plain prints one line per row.',
+    help: 'One row per project from the stored CI runs, work repos as one row: median green pull request run of the last 24 hours (a project with none: its green pushes to master or main, one push as its longest run), the median of the three days before, red of runs, minutes a shipped change, the usual slowest job. --repo adds its jobs (at most six, 7 days) and its test steps with their median time on each machine. --format plain prints one line per row.',
     plain: ciProductsPlain,
   },
   'read.ci': {

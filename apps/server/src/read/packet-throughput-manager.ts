@@ -582,7 +582,9 @@ async function ciSection(
     const line = shown
       .map((row) => `${row.repo} ${n1(row.medianMinutes as number)} (${maybe(row.usualMinutes, n1)})`)
       .join('; ')
-    return [`- green pull request run by product, min, 24 h (3 days before), slowest change first: ${line || 'none'}`]
+    return [
+      `- green run by product (pull requests, else pushes to the default branch), min, 24 h (3 days before), slowest change first: ${line || 'none'}`,
+    ]
   })
   const [products, ci, wait] = await Promise.all([
     byProduct,

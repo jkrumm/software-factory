@@ -1,4 +1,4 @@
-import type { CiProductRow, CiProductsModel, CiProductStep, Place } from '@software-factory/contract'
+import type { CiProductJob, CiProductRow, CiProductsModel, CiProductStep, Place } from '@software-factory/contract'
 import { theMachine } from '@/lib/machine-names'
 import { placeAddress } from '@/lib/place-page'
 
@@ -43,6 +43,12 @@ export const ciRows = (rows: readonly CiProductRow[]): CiRow[] =>
     perShip: row.minutesPerShipped,
     job: row.slowestJob ? `${row.slowestJob.name} ${whole(row.slowestJob.minutes)} min` : '–',
   }))
+
+/** A job's bars by day. One day of figures is no course to draw: a lone bar says nothing the median does not. */
+export const dayPoints = (days: CiProductJob['days']): { value: number | null; label: string }[] =>
+  days.filter((value) => value !== null).length < 2
+    ? []
+    : days.map((value, day) => ({ value, label: `day ${day + 1} of ${days.length}` }))
 
 type NamedPlace = Pick<Place, 'key' | 'name'>
 

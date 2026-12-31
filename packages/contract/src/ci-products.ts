@@ -18,8 +18,9 @@ const count = z.number().int().min(0)
 export const CiProductRow = z.strictObject({
   /** the project's name; `private`: the work repos, as one row */
   repo: z.string(),
+  /** green pull request runs; a repo with none: green pushes to its default branch */
   greenRuns: count,
-  /** of the green pull request runs of the last 24 hours; null: none */
+  /** of those in the last 24 hours, a push counted as its longest run (`read/ci-green.ts`); null: none */
   medianMinutes: z.number().nullable(),
   /** the median of the medians of the three days before; null: none of them had a green run */
   usualMinutes: z.number().nullable(),
