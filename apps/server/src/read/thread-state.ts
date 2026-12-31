@@ -1,21 +1,18 @@
 import { createHash } from 'node:crypto'
-import {
-  PLAN_SHIPPED_OUTCOMES,
-  type PlanNow,
-  hasAgent,
-  pulseStateOf,
-  type PlanGraphNode,
-} from '@software-factory/contract'
+import { PLAN_SHIPPED_OUTCOMES, type PlanNow, type PlanGraphNode, holdKindOf } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { Thread, ThreadMessage, ToldMarks } from '../domains/threads/thread.ts'
+import { projectOf } from '../kernel/project-of.ts'
+import type { QueueReasons } from './flow.ts'
 import type { SlateOf } from './horizon.ts'
 import { readNeeds } from './needs.ts'
 import { readPlanGraph, readPlanGraphShared } from './plan-graph.ts'
-import { readPlanRoadmap } from './plan-roadmap.ts'
-import { productOfStored, productsOf } from './products.ts'
+import { readLeadPlaces, readPlanRoadmap } from './plan-roadmap.ts'
+import { type Products, productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import type { SeatTable } from './seats.ts'
+import { holdWords, isUnstarted, readReadySince, waitsOf } from './step-waits.ts'
 import { plain } from './words.ts'
 
 /**
@@ -34,6 +31,8 @@ const SHIPS = 8
 export const PACKET_MAX = 14_000
 /** what a take prints of the settled messages */
 export const PACKET_MESSAGES = 10
+/** the queued Issues a product's queue line names */
+const QUEUE_FIRST = 5
 /** the things gone named on a later take; more are counted */
 const GONE_MAX = 30
 
@@ -84,6 +83,17 @@ export interface ThreadFacts {
     free?: number
   }[]
   ships: { ref: string; key: string; issue: number | null; title: string; at: Date }[]
+  /** the queue of each of the chat's products */
+  queue?: QueueFact[]
+}
+
+export interface QueueFact {
+  product: string
+  places: number
+  atWork: number
+  queued: number
+  /** the first in queue order, with what holds each */
+  first: { issue: number; holds: string }[]
 }
 
 export interface ThreadStateInput {
@@ -95,6 +105,10 @@ export interface ThreadStateInput {
   productsFile: unknown
   slate: SlateOf
   seatTable?: SeatTable | undefined
+  /** why each queued Issue stays queued; null: unread */
+  queue: QueueReasons | null
+  /** the queued Issues in queue order; null: unread */
+  order: readonly string[] | null
 }
 
 const PlanRow = z.object({ id: z.string(), project: z.string(), name: z.string().nullable(), about: z.unknown() })
@@ -105,24 +119,53 @@ const about = (value: unknown): unknown => (typeof value === 'string' ? JSON.par
 const nameOfKey = (node: Pick<PlanGraphNode, 'key' | 'issue' | 'id'>): string =>
   node.key ?? (node.issue === null ? node.id : `#${node.issue}`)
 
-/** What a root names, as a person reads it: `#12`, or the row's key. */
-const refOf = (ref: string): string =>
-  ref.startsWith('issue_') ? `#${ref.slice('issue_'.length)}` : ref.replace(/^row:[^:]+:/, '')
+const QueuedRow = z.object({ id: z.string(), repo: z.string(), state: z.string() })
 
-function waitsOf(node: PlanGraphNode): { waits: string; blocked: boolean } {
-  if (node.issue !== null && hasAgent(pulseStateOf({ state: node.state, queueKind: null })))
-    return { waits: 'in work', blocked: false }
-  const root = node.root
-  if (root === null) {
-    return { waits: node.state === 'waiting' ? 'waits' : 'free to start', blocked: node.state === 'waiting' }
+/** One line's facts for each of the chat's products; a work project is in none. */
+async function readQueues(
+  sql: SQL,
+  input: ThreadStateInput,
+  projects: Awaited<ReturnType<typeof loadProjects>>,
+  products: Products,
+): Promise<QueueFact[]> {
+  const mine = projects.filter((project) => !project.work && input.inProducts(products.productOf(project.name)))
+  if (mine.length === 0) return []
+  const [places, raw] = await Promise.all([
+    readLeadPlaces(sql, mine, input.now),
+    sql`SELECT id, repo, state FROM factory.issues
+      WHERE state IN ('queued', 'settling', 'working') ORDER BY length(id), id` as Promise<unknown[]>,
+  ])
+  // an Issue of a `name~hash` project stores its path, so its project is resolved, never compared by name
+  const issues = raw.map((row) => {
+    const issue = QueuedRow.parse(row)
+    return { ...issue, project: projectOf(projects, issue.repo)?.name }
+  })
+  const order = new Map((input.order ?? []).map((id, at) => [id, at] as const))
+  const holds = (id: string): string => {
+    if (input.queue === null) return 'reason unread'
+    const kind = holdKindOf(input.queue.get(id))
+    return kind === null ? 'next in line' : holdWords(kind)
   }
-  const since = root.since === null ? '' : `, since ${root.since.slice(0, 10)}`
-  const behind = root.ref === node.id || root.ref === 'hidden' ? '' : ` behind ${refOf(root.ref)}`
-  return { waits: `waits${behind}: ${plain(root.why, 140)}${since}`, blocked: true }
+  return [...Map.groupBy(mine, (project) => products.productOf(project.name))].map(([product, own]) => {
+    const names = new Set<string | undefined>(own.map((project) => project.name))
+    const here = issues.filter((issue) => names.has(issue.project))
+    const queued = here
+      .filter((issue) => issue.state !== 'working')
+      .toSorted((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size))
+    return {
+      product,
+      places: own.reduce((sum, project) => sum + (places.get(project.name) ?? 0), 0),
+      atWork: here.length - queued.length,
+      queued: queued.length,
+      first: queued
+        .slice(0, QUEUE_FIRST)
+        .map((issue) => ({ issue: Number(issue.id.replace('issue_', '')), holds: holds(issue.id) })),
+    }
+  })
 }
 
 export async function readThreadState(sql: SQL, input: ThreadStateInput): Promise<ThreadFacts> {
-  const { now, productsFile, seatTable, inProducts } = input
+  const { now, productsFile, seatTable, inProducts, queue } = input
   const projects = await loadProjects(sql)
   const work = new Set(projects.filter((p) => p.work).map((p) => p.name))
   const open = new Set(projects.filter((p) => !p.work).map((p) => p.name))
@@ -139,7 +182,7 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
 
   const graphOptions = {
     now,
-    queue: null,
+    queue,
     productsFile,
     seatTable,
     groups: { order: [], of: () => 'Other' },
@@ -150,7 +193,7 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
   const [roadmap, graphs, needs] = await Promise.all([
     readPlanRoadmap(sql, {
       now,
-      queue: null,
+      queue,
       productsFile,
       seatTable,
       slate: input.slate,
@@ -192,6 +235,14 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
       ),
     ),
   )
+  // one reading for every step a queue reason may name, the held plans' and the others'
+  const unstarted = [...graphs.flatMap((graph) => graph?.nodes ?? []), ...[...otherRows.values()].flat()].filter(
+    (node) => isUnstarted(node),
+  )
+  const [since, queues] = await Promise.all([
+    readReadySince(sql, [...new Set(unstarted.map((node) => node.id))]),
+    readQueues(sql, input, projects, products),
+  ])
   const facts: PlanFact[] = []
   const ships: ThreadFacts['ships'] = []
   for (const [index, one] of held.entries()) {
@@ -210,7 +261,10 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
       now: listed?.now ?? { state: 'over', holder: null, since: null, until: null, sentence: 'No row is open.' },
       open: nodes
         .filter((node) => !node.closed)
-        .map((node) => ({ key: nameOfKey(node), issue: node.issue, title: node.title, ...waitsOf(node) })),
+        .map((node) => {
+          const { waits, blocked } = waitsOf(node, queue, since)
+          return { key: nameOfKey(node), issue: node.issue, title: node.title, waits, blocked }
+        }),
       dropped: nodes.flatMap((node) => {
         const at = closedAt.get(node.id)
         return at && !SHIPPED.has(node.outcome ?? '') && now.getTime() - at.getTime() <= DROPPED_DAYS * DAY_MS
@@ -250,7 +304,7 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
       }
     }),
     others: others.map((plan) => {
-      const open = (otherRows.get(plan.plan) ?? []).map((node) => ({ node, ...waitsOf(node) }))
+      const open = (otherRows.get(plan.plan) ?? []).map((node) => ({ node, ...waitsOf(node, queue, since) }))
       return {
         ref: plan.plan,
         name: plan.name,
@@ -259,19 +313,21 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
           .filter((row) => row.waits === 'in work')
           .map(({ node }) => ({ key: nameOfKey(node), issue: node.issue, title: node.title })),
         waiting: open.filter((row) => row.blocked).length,
-        free: open.filter((row) => row.waits === 'free to start').length,
+        free: open.filter((row) => row.free).length,
       }
     }),
     ships: ships.toSorted((a, b) => b.at.getTime() - a.at.getTime()).slice(0, SHIPS),
+    queue: queues,
   }
 }
 
 // -- the lines -------------------------------------------------------------------------------------------------------
 
-export type PacketSection = 'plans' | 'needs' | 'chats' | 'others' | 'ships' | 'messages' | 'files'
+export type PacketSection = 'plans' | 'queue' | 'needs' | 'chats' | 'others' | 'ships' | 'messages' | 'files'
 
 const HEADINGS: Readonly<Record<PacketSection, string>> = {
   plans: 'The plans of this chat',
+  queue: 'The queue of these products',
   needs: 'Waiting for him, in these plans and products',
   chats: 'The other open chats',
   others: 'The other plans of these products',
@@ -347,6 +403,14 @@ export function packetLines(input: {
   const { facts, chats, settled, files } = input
   const lines: PacketLine[] = []
   lines.push(...(facts?.plans ?? []).flatMap(planLines))
+  for (const queue of facts?.queue ?? []) {
+    const first = queue.first.map((one) => `#${one.issue} ${one.holds}`).join('; ')
+    lines.push({
+      key: `queue:${queue.product}`,
+      section: 'queue',
+      text: `- ${queue.product}: ${queue.places} places in force, ${queue.atWork} agents at work, ${queue.queued} queued${first ? `. First: ${first}` : ''}`,
+    })
+  }
   for (const need of facts?.needs ?? []) {
     const ends = need.defaultAt === null ? '' : `, decides itself ${day(need.defaultAt)}`
     const issue = need.issue === null ? '' : ` #${need.issue}`
@@ -412,7 +476,7 @@ export const marksOf = (lines: readonly PacketLine[]): ToldMarks =>
   Object.fromEntries(lines.map((line) => [line.key, { hash: hashOf(line.text), label: line.key }]))
 
 /** The keys a reading of the state speaks for: without one, what was told of them stands. */
-const STATE_KEYS = /^(?:plan|row|dropped|need|other|ship):/
+const STATE_KEYS = /^(?:plan|row|dropped|need|other|ship|queue):/
 
 /** The lines that are new or changed, those gone, and what the session holds after them. */
 export function changesOf(
