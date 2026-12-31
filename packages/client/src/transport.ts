@@ -113,6 +113,46 @@ export interface Patience {
 
 export const BACKOFF = { firstMs: 500, maxMs: 5_000 }
 
+/**
+ * `fetch` for an answer read as a stream, asked again only while the connection is refused: nothing was sent, so no
+ * method can run twice. Every other failure throws at once.
+ */
+export async function fetchPatient(
+  url: string,
+  init: RequestInit & { unix?: string },
+  patience: Patience,
+): Promise<Response> {
+  const waiting = waits(patience)
+  for (;;) {
+    try {
+      return await fetch(url, init)
+    } catch (error) {
+      if (!refused(error, init.unix !== undefined) || waiting.spent()) throw error
+    }
+    await waiting.wait({ kind: 'refused' })
+  }
+}
+
+/** The one wait for a server that is away: its limit, its doubling pause, and a line each time the cause changes. */
+function waits(patience: Patience) {
+  const now = patience.now ?? Date.now
+  const sleep = patience.sleep ?? pauseFor
+  const backoff = patience.backoff ?? BACKOFF
+  const started = now()
+  let pause = backoff.firstMs
+  let waited: WaitCause['kind'] | undefined
+  return {
+    /** whether the next pause would pass the limit, asked anew each time */
+    spent: () => now() - started + pause > patience.limitMs(),
+    async wait(cause: WaitCause): Promise<void> {
+      if (cause.kind !== waited) patience.onWait?.(cause)
+      waited = cause.kind
+      await sleep(pause)
+      pause = Math.min(pause * 2, backoff.maxMs)
+    },
+  }
+}
+
 /** How often and how soon a `version_conflict` is asked again: another writer won one race, rarely a second. */
 const CONFLICT_RETRIES = 3
 const CONFLICT_PAUSE_MS = 100
@@ -121,6 +161,8 @@ function versionConflict(answer: Answer): boolean {
   if (!answer.reached || answer.status !== 409) return false
   return (answer.json as { code?: unknown } | null)?.code === 'version_conflict'
 }
+
+const pauseFor = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 const READS: ReadonlySet<string> = new Set(['GET', 'HEAD'])
 
@@ -144,12 +186,8 @@ function waitCauseOf(answer: Answer & { reached: false }): WaitCause {
  * server rolled that call back and says "try again", so it is asked again a few times, shortly after.
  */
 export async function sendPatient(call: Call, patience: Patience): Promise<Answer> {
-  const now = patience.now ?? Date.now
-  const sleep = patience.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
-  const backoff = patience.backoff ?? BACKOFF
-  const started = now()
-  let pause = backoff.firstMs
-  let waited: WaitCause['kind'] | undefined
+  const sleep = patience.sleep ?? pauseFor
+  const waiting = waits(patience)
   const read = READS.has(call.method.toUpperCase())
   const replayable = read || (call.replayable ?? named(call.body))
   const timed = read ? { ...call, timeoutMs: call.timeoutMs ?? READ_TIMEOUT_MS } : call
@@ -164,12 +202,9 @@ export async function sendPatient(call: Call, patience: Patience): Promise<Answe
     }
     if (answer.reached) return answer
     const retriable = answer.nothingSent || replayable
-    if (!retriable || now() - started + pause > patience.limitMs()) return answer
+    if (!retriable || waiting.spent()) return answer
     const cause = waitCauseOf(answer)
     if (read && cause.kind === 'timeout' && ++timeouts > TIMEOUT_RETRIES) return answer
-    if (cause.kind !== waited) patience.onWait?.(cause)
-    waited = cause.kind
-    await sleep(pause)
-    pause = Math.min(pause * 2, backoff.maxMs)
+    await waiting.wait(cause)
   }
 }
