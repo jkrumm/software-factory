@@ -840,6 +840,11 @@ export function useBottleneckReading(at: string) {
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: model })), note }
 }
 
+/** The places, for a step host's name on screen: only they say which key is the MacBook. */
+export function usePlaceNames() {
+  return useQuery(placesQuery).data?.places ?? []
+}
+
 /** CI by product; `repo` adds that product's jobs and test steps, `''` is the table alone. */
 export function useCiProductsReading(repo: string) {
   const at = useNow(CLOCK_MS)
