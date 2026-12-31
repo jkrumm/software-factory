@@ -5,6 +5,7 @@ import {
   PLAN_SHIPPED_OUTCOMES,
   PLAN_VERDICT_WORDS,
   groupedPlans,
+  isTalk,
   PRODUCT_HEALTH,
   REASON_COUNT_WORDS,
   shownPlanGroups,
@@ -1424,7 +1425,7 @@ export const threadListPlain = (data: unknown): string => {
   const lines = threads.map((chat) =>
     [
       chat.thread,
-      chat.products.length === 0 && chat.newProduct === null ? 'no product' : (chat.product ?? 'several products'),
+      isTalk(chat) ? 'no product' : (chat.product ?? chat.newProduct ?? 'several products'),
       chat.state,
       chat.total > 0 ? `${chat.built}/${chat.total}` : '-',
       [chat.new ? 'new' : '', chat.pinned ? 'pinned' : ''].filter(Boolean).join(',') || '-',
