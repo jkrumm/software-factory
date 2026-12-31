@@ -364,7 +364,11 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       const [row] = await tx`
         SELECT count(*)::int AS n FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
         WHERE a.program = ${program} AND a.started_at IS NOT NULL AND a.gone_at IS NULL AND a.dormant_at IS NULL
-          AND i.state <> 'closed' AND NOT (a.issue_id = ${apart?.issue ?? ''} AND a.attempt = ${apart?.attempt ?? 0})`
+          AND i.state <> 'closed' AND NOT (a.issue_id = ${apart?.issue ?? ''} AND a.attempt = ${apart?.attempt ?? 0})
+          AND NOT EXISTS (
+            SELECT 1 FROM factory.lead_finalizations f
+            WHERE f.issue_id = a.issue_id AND f.attempt = a.attempt
+              AND (f.terminals_at IS NOT NULL OR f.done_at IS NOT NULL))`
       return z.object({ n: z.number().int() }).parse(row).n
     },
 

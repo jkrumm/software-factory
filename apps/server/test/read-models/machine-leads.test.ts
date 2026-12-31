@@ -18,6 +18,7 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 beforeEach(async () => {
+  await sql`DELETE FROM factory.lead_finalizations`
   await sql`DELETE FROM factory.lead_attempts`
 })
 
@@ -81,6 +82,27 @@ test('a live attempt on a host is listed there; a gone one and one of a closed I
   })
   const stored = await sql.begin((tx) => postgresLeadStore(tx).attempt(live as never, 1))
   expect(stored?.host).toBe('vps')
+})
+
+test('an attempt whose terminals are closed, or that is finalized, is on no machine', async () => {
+  // moved off the host: the Issue queues again on the same attempt, and nothing sets gone_at
+  const closing = await issue()
+  await attempt(closing, 'vps', null)
+  await sql`INSERT INTO factory.lead_finalizations (issue_id, attempt, claim_at) VALUES (${closing}, 1, ${NOW})`
+  const moved = await issue()
+  await attempt(moved, 'vps', null)
+  await sql`INSERT INTO factory.lead_finalizations (issue_id, attempt, terminals_at) VALUES (${moved}, 1, ${NOW})`
+  const finalized = await issue()
+  await attempt(finalized, 'vps', null)
+  await sql`INSERT INTO factory.lead_finalizations (issue_id, attempt, done_at) VALUES (${finalized}, 1, ${NOW})`
+  await sql`UPDATE factory.lead_attempts SET started_at = ${NOW}, program = 'claude'`
+  const model = MachinesModel.parse(await read())
+  expect(model.machines[1]?.leads?.issues).toEqual([closing])
+  expect(model.machines[1]?.leadSeats).toEqual({ running: 1, atMost: 2 })
+  const counted = await sql.begin((tx) =>
+    postgresLeadStore(tx).runningOn('claude', { issue: 'issue_0' as never, attempt: 0 }),
+  )
+  expect(counted).toBe(1)
 })
 
 test('each machine counts its running leads against its ceiling', async () => {

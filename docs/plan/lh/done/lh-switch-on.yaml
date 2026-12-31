@@ -1,6 +1,6 @@
 title: "Leads run on the VPS: light seats of two projects first, the drill, then 8"
 kind: "chore"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-first-two
   - lh-drill
@@ -8,6 +8,8 @@ needs:
   - lh-parity
   - lh-step-relay
   - lh-drain
+issue: 13536
+outcome: done
 facts:
   why: |-
     The mini is short of CPU and the VPS has room; the two watched leads of lh-first-two have shipped from there; saves, silence and the drill now make a loss of the machine cheap, so more leads may run.
