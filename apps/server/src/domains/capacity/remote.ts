@@ -102,6 +102,13 @@ export const CACHE_IDLE_DAYS = 14
 export const CACHE_CAP_GIB = 12
 
 /**
+ * A lead's checkout on a lead host (`factory-leads/work/<key>`) is removed once no container holds it, no file in it changed
+ * for this many days, and its attempt has ended (the Issue is closed, or on a later attempt); it is saved first on the host (`leadPassScript` in `trim.ts`: HEAD, uncommitted files and every ref, as `late/<key>/save.bundle`), the mini fetches that save as `refs/factory/late/<key>` (every other ref under `refs/factory/late-all/<key>/`), and a failed save or fetch keeps it; the host's copy goes with the clone. Its out repository stays:
+ * what the lead pushed is the record.
+ */
+export const LEAD_IDLE_DAYS = 1
+
+/**
  * Every step pushes a snapshot nothing references later, so a step host's bare repository grows without a bound (issue
  * 10209). One over either line is packed with `git gc`, at most once in `GC_EVERY_DAYS`, one repository a trim.
  */

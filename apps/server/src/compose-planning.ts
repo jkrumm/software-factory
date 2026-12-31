@@ -1,6 +1,8 @@
 import { rootedRepos } from './adapters/git/repos.ts'
 import { existsSync } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { npmRegistry } from './adapters/npm/registry.ts'
 import { deskAccountSource, packageAccountDesk } from './adapters/planning/accounts-source.ts'
 import { gitProjectSource } from './adapters/planning/git-projects.ts'
@@ -9,7 +11,9 @@ import { boxReaper } from './adapters/remote/boxes.ts'
 import { linkCut } from './adapters/loops/stall-switch.ts'
 import { controlPathOf, type SshHostLink, sshHostLink } from './adapters/remote/link.ts'
 import type { HostLinks } from './kernel/host-link.ts'
-import { sshProbe } from './adapters/remote/probe.ts'
+import { type LeadEnd, sshProbe } from './adapters/remote/probe.ts'
+import { gitIn } from './adapters/process.ts'
+import { LEAD_HOST_ROOT, leadLateRef } from './kernel/lead-layout.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
 import type { StepHostSample } from './kernel/host-lines.ts'
 import { DISK_FULL_REASON } from './kernel/host-lines.ts'
@@ -88,6 +92,7 @@ import { sayCure } from './app/limit-cures.ts'
 import { applyReplan, fileReplan } from './app/planning-replan.ts'
 import type { GatePorts } from './domains/planning/gates.ts'
 import { projectOf } from './domains/planning/sync.ts'
+import { loadIssue } from './app/leads.ts'
 import { type IssueId, issueId, issueNumber } from './kernel/ids.ts'
 import { throwIfStopping } from './kernel/pass-stop.ts'
 import { localLine, reportLine } from './kernel/telemetry.ts'
@@ -236,6 +241,52 @@ export function composePlanning(input: {
     if (!states.ok) return []
     return [...states.value].flatMap(([id, state]) => (state === 'closed' ? [issueNumber(id)] : []))
   }
+  // a lead checkout whose attempt has ended: its Issue is closed, or the Issue is on a later attempt; an unreadable one is kept
+  async function endedLeads(keys: readonly string[]): Promise<readonly LeadEnd[]> {
+    const ended = await writes.uow.run(async ({ work }) => {
+      const out: LeadEnd[] = []
+      for (const key of keys) {
+        const [number, attempt] = key.split('-').map(Number)
+        if (number === undefined || attempt === undefined) continue
+        const loaded = await loadIssue(work, issueId(number))
+        if (loaded && (loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt))
+          out.push({ key, repo: loaded.issue.repo })
+      }
+      return ok(out)
+    })
+    if (!ended.ok) throw new Error(String(ended.error))
+    return ended.value
+  }
+  /** The mini fetches the host's save of a checkout into the repo's refs/factory/late; false when it could not. */
+  async function holdLeadSave(host: string, end: LeadEnd): Promise<boolean> {
+    const link = links.get(host)
+    const located = await repos.locate(end.repo)
+    if (!link || !located.ok) return false
+    const dir = await mkdtemp(join(tmpdir(), 'factory-late-'))
+    try {
+      const copied = await link.copy(`${LEAD_HOST_ROOT}/late/${end.key}`, dir, 'from_host', LATE_SAVE_TIMEOUT_MS)
+      if (!copied.ok) return false
+      const ref = leadLateRef(end.key)
+      const fetched = await gitIn(
+        located.value,
+        [
+          'fetch',
+          '-q',
+          '--no-tags',
+          join(dir, 'save.bundle'),
+          `+${ref}:${ref}`,
+          `+refs/*:refs/factory/late-all/${end.key}/*`,
+        ],
+        {
+          timeoutMs: LATE_SAVE_TIMEOUT_MS,
+        },
+      )
+      return fetched.exitCode === 0
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+  const LATE_SAVE_TIMEOUT_MS = 5 * 60_000
   const slots = {
     ...writes,
     slots: settings.slots,
@@ -258,6 +309,8 @@ export function composePlanning(input: {
         removed: (line) => localLine('warn', `steps: ${line}`),
         state: (line) => reportLine('warn', `steps: ${line}`, 'steps.state', { ref: entry.name }),
         closedOf: closedIssues,
+        endedLeadsOf: endedLeads,
+        holdLeadSave: (end) => holdLeadSave(entry.name, end),
       }),
     })),
   }

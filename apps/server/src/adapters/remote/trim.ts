@@ -332,6 +332,86 @@ function gcLines(root: string): string[] {
   ]
 }
 
+/**
+ * The lead checkouts on a lead host (`<root>/work/<key>`, `kernel/lead-layout.ts`), in two passes around the mini's fetch.
+ * `save`: a clone whose attempt has ended (`ended`), with no container holding it, is saved as `<root>/late/<key>/save.bundle`:
+ * its HEAD, its uncommitted files and every ref it holds, verified. `remove`: a clone of `keys` (those the mini holds the
+ * save of), no container holds and no file changed for `days` in (the object store aside: a save freshens it), is removed. A save that fails and a submodule keep it.
+ * Its out repository stays. Docker not answering removes none; a checkout git cannot read stays, and the line says so.
+ */
+export type LeadPass =
+  | { root: string; days: number; phase: 'save'; ended: readonly string[] }
+  | { root: string; days: number; phase: 'remove'; keys: readonly string[] }
+
+function leadCheckoutLines(input: LeadPass): string[] {
+  const keys = input.phase === 'save' ? input.ended : input.keys
+  for (const key of keys) if (!/^\d+-\d+$/.test(key)) throw new Error(`not a lead key: ${key}`)
+  const late = `${input.root}/late`
+  const common = [
+    'leads=0',
+    // a git of ours over the clone's objects and refs: no config of its own, so nothing a lead wrote in one runs here
+    'lateSave() {',
+    '  k=$1; c=$2; late=$3',
+    '  mkdir -p "$late" 2>/dev/null && t=$(mktemp -d "$late/.tmp.XXXXXX" 2>/dev/null) || { echo "trim: $c kept, no late save directory"; return 1; }',
+    '  g="$t/g"; b="$t/b"; x="$t/index"',
+    '  git init -q --bare "$g" && { echo "$c/.git/objects"; [ ! -f "$c/.git/objects/info/alternates" ] || cat "$c/.git/objects/info/alternates"; } > "$g/objects/info/alternates" || { rm -rf "$t"; echo "trim: $c kept, not saved"; return 1; }',
+    '  head=$(git --git-dir="$c/.git" rev-parse --verify -q HEAD) && git --git-dir="$c/.git" for-each-ref --format="update %(refname) %(objectname)" > "$t/refs" && git --git-dir="$g" update-ref --stdin < "$t/refs" || { rm -rf "$t"; echo "trim: $c kept, its refs are not read"; return 1; }',
+    '  if git --git-dir="$c/.git" rev-parse -q --verify refs/stash > /dev/null; then',
+    '    [ -f "$c/.git/logs/refs/stash" ] && [ ! -L "$c/.git/logs/refs/stash" ] && awk \'$2 !~ /^0+$/ { print $2 }\' "$c/.git/logs/refs/stash" > "$t/stash" || { rm -rf "$t"; echo "trim: $c kept, its stash is not read"; return 1; }',
+    '    i=0; while read -r s; do i=$((i + 1)); echo "update refs/late-stash/$k/$i $s"; done < "$t/stash" > "$t/stashrefs"',
+    '    git --git-dir="$g" update-ref --stdin < "$t/stashrefs" || { rm -rf "$t"; echo "trim: $c kept, its stash is not saved"; return 1; }',
+    '  fi',
+    '  GIT_INDEX_FILE="$x" git --git-dir="$g" --work-tree="$c" read-tree "$head" || { rm -rf "$t"; echo "trim: $c kept, its files are not read"; return 1; }',
+    '  links=$(GIT_INDEX_FILE="$x" git --git-dir="$g" ls-files --stage) || { rm -rf "$t"; echo "trim: $c kept, its index is not read"; return 1; }',
+    '  case "$links" in *"160000 "*) rm -rf "$t"; echo "trim: $c holds a submodule, kept"; return 1 ;; esac',
+    '  GIT_INDEX_FILE="$x" git --git-dir="$g" --work-tree="$c" add -A || { rm -rf "$t"; echo "trim: $c kept, its files are not read"; return 1; }',
+    '  links=$(GIT_INDEX_FILE="$x" git --git-dir="$g" ls-files --stage) || { rm -rf "$t"; echo "trim: $c kept, its index is not read"; return 1; }',
+    '  case "$links" in *"160000 "*) rm -rf "$t"; echo "trim: $c holds a submodule, kept"; return 1 ;; esac',
+    '  tree=$(GIT_INDEX_FILE="$x" git --git-dir="$g" write-tree) && snap=$(GIT_AUTHOR_NAME=factory GIT_AUTHOR_EMAIL=factory@localhost GIT_COMMITTER_NAME=factory GIT_COMMITTER_EMAIL=factory@localhost git --git-dir="$g" commit-tree "$tree" -p "$head" -m "factory late save $k") && git --git-dir="$g" update-ref "refs/factory/late/$k" "$snap" && git --git-dir="$g" bundle create "$b" --all && git --git-dir="$g" bundle verify "$b" > /dev/null && mkdir -p "$late/$k" && mv "$b" "$late/$k/save.bundle" || { rm -rf "$t"; echo "trim: $c kept, not saved"; return 1; }',
+    '  rm -rf "$t"',
+    '}',
+    `listed=' ${keys.join(' ')} '`,
+    "if names=$(docker ps -a --format '{{.Names}}'); then",
+    `  for dir in ${input.root}/work/*; do`,
+    '    [ -d "$dir" ] && [ ! -L "$dir" ] || continue',
+    `    key=\${dir##*/}`,
+    '    case " $listed " in *" $key "*) ;; *) continue ;; esac',
+    '    printf \'%s\\n\' "$names" | grep -qx "factory-lead-$key" && continue',
+  ]
+  if (input.phase === 'save') {
+    return [
+      ...common,
+      `    lateSave "$key" "$PWD/$dir" "$PWD/${late}" || continue`,
+      '    echo "saved $key"',
+      '  done',
+      'else',
+      '  echo "trim: docker did not answer, no lead checkout saved"',
+      'fi',
+    ]
+  }
+  return [
+    ...common,
+    `    [ -z "$(find "$dir" -path "$dir/.git/objects" -prune -o -mtime -${input.days} -print -quit)" ] || continue`,
+    `    [ -f "$PWD/${late}/$key/save.bundle" ] || { echo "trim: $dir kept, no saved copy"; continue; }`,
+    `    if rm -rf "$dir"; then leads=$((leads + 1)); rm -rf "${late}/$key" || echo "trim: ${late}/$key was not removed"; else echo "trim: $dir was not removed"; fi`,
+    '  done',
+    `  [ "$leads" -eq 0 ] || echo "trim: removed $leads lead checkouts idle ${input.days} days"`,
+    'else',
+    '  echo "trim: docker did not answer, no lead checkout removed"',
+    'fi',
+  ]
+}
+
+/** The lead host's two passes as a script of their own: `save` before the mini fetches, `remove` after it holds the save. */
+export function leadPassScript(pass: LeadPass, docker = ''): string {
+  return docker + ['cd "$HOME" || exit 0', FLUSH_ON_EXIT, ...leadCheckoutLines(pass)].join('\n')
+}
+
+/** The lead checkouts' keys a lead host's trim may remove: one listed by `leadKeysScript` and named in `ended`. */
+export function leadKeysScript(root: string): string {
+  return [`if [ -d "$HOME"/${root}/work ]; then`, `  ls -1 "$HOME"/${root}/work`, 'fi'].join('\n')
+}
+
 /** The shell script the step host runs (POSIX sh, run from the remote user's home); it prints a `trim:` line per kind of removal, and the probe logs each one. */
 export function trimScript(input: {
   /** the label every step container carries: one running means nothing is removed */
