@@ -6,15 +6,7 @@
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
 import { DISK_TRIM_PCT, LEAD_IDLE_DAYS, TRIM_EVERY_MS, TRIM_SOON_MS } from '../../domains/capacity/remote.ts'
-import {
-  diskPctOf,
-  hostLabel,
-  LEGACY_HOST,
-  REMOTE_READING_MAX_AGE_MS,
-  type StepHostKind,
-  STEP_ROOT,
-  stepRootOf,
-} from '../../kernel/step-hosts.ts'
+import { diskPctOf, hostLabel, LEGACY_HOST, type StepHostKind, STEP_ROOT, stepRootOf } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import {
   CGROUP_COMMAND,
@@ -26,6 +18,7 @@ import {
   STATUS_COMMAND,
 } from './runner-mode.ts'
 import { LEAD_HOST_ROOT, newestLines } from '../../kernel/lead-layout.ts'
+import { askedProbe } from './asked.ts'
 import { leadKeysScript, leadPassScript, parseScratch, scratchScript, sweepScript, trimScript, viaSh } from './trim.ts'
 
 /** A lead checkout whose attempt ended: the Issue it belongs to repo-wise, for the mini to hold its save under. */
@@ -35,7 +28,6 @@ export interface LeadEnd {
 }
 
 /** How often a host is asked at most. */
-const PROBE_EVERY_MS = 30_000
 /** One probe's process timeout. */
 const PROBE_TIMEOUT_MS = 15_000
 /** A container younger than this may belong to a holder whose first renewal has not come yet. */
@@ -250,13 +242,6 @@ export function sshProbe(input: {
   const ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', input.target]
   const root = kind === 'server' ? STEP_ROOT : stepRootOf(kind)
   const label = hostLabel(input.name ?? LEGACY_HOST)
-  let answer: RemoteProbeAnswer | null = null
-  let askedAt = 0
-  let running: Promise<void> | null = null
-  // whether the last ask of the host got no reading: a read does not wait for a host known not to answer
-  let failed = false
-  // the slot ids of the last slot call, which a read's own ask (`look`) reaps by while they are as new as a probe
-  let held: { ids: readonly string[]; at: number } | null = null
   // the busy shares of the host's last served readings, for the mean the placement reads (`cpuBusyMeanPct`)
   let busyShares: { at: number; pct: number }[] = []
   const busyMeanOf = (at: number, pct: number | undefined): number | undefined => {
@@ -438,8 +423,8 @@ export function sshProbe(input: {
       const parsed = result.exit === 0 ? parseProbe(result.stdout, now()) : null
       // `failed` is still the last ask's here: an outage is one line, and its end another
       if (parsed === null) {
-        if (!failed) input.log?.(`remote probe of ${label} failed ${ended(result)}`)
-      } else if (failed) input.state?.(`remote probe of ${label} answers again`)
+        if (!asked.failed()) input.log?.(`remote probe of ${label} failed ${ended(result)}`)
+      } else if (asked.failed()) input.state?.(`remote probe of ${label} answers again`)
       return parsed === null ? null : withMean(parsed)
     }
     // an offline MacBook is the expected case: its status failure is a warning, not an error record
@@ -476,11 +461,13 @@ export function sshProbe(input: {
       docker: status.vm.docker,
     }
   }
-  const refresh = async (live: ReadonlySet<string> | null): Promise<void> => {
+  const refresh = async (
+    live: ReadonlySet<string> | null,
+    keep: (answer: RemoteProbeAnswer | null) => void,
+  ): Promise<void> => {
     const parsed = await read()
-    failed = parsed === null
+    keep(parsed)
     if (parsed === null) return
-    answer = parsed
     if (parsed.offer?.serving === false) return
     const docker = dockerOf(parsed)
     const over = diskPctOf(parsed.reading) > DISK_TRIM_PCT
@@ -509,33 +496,13 @@ export function sshProbe(input: {
     const remove = `${docker}sync; docker rm -f ${names.join(' ')} >/dev/null 2>&1; true`
     await run([...ssh, kind === 'server' ? remove : viaSh(remove)], PROBE_TIMEOUT_MS, helperEnv())
   }
-  const ask = (live: ReadonlySet<string> | null): RemoteProbeAnswer | null => {
-    const t = now().getTime()
-    if (running === null && t - askedAt >= PROBE_EVERY_MS) {
-      askedAt = t
-      running = refresh(live === null ? null : new Set(live))
-        .catch((error: unknown) => input.log?.(`remote probe of ${label} failed: ${String(error)}`))
-        .finally(() => {
-          running = null
-        })
-    }
-    return answer
-  }
+  const asked = askedProbe({ label, now, log: input.log, refresh })
   return {
-    latest(live) {
-      if (live !== null) held = { ids: [...live], at: now().getTime() }
-      return ask(live)
-    },
-    peek: () => answer,
+    latest: asked.latest,
+    peek: asked.peek,
+    look: asked.look,
     trim() {
       wanted = true
-    },
-    async look() {
-      ask(held && now().getTime() - held.at < PROBE_EVERY_MS ? new Set(held.ids) : null)
-      // nothing asked the host lately: wait for the ask just made, which ends by its own process timeouts
-      const old = answer === null || now().getTime() - answer.reading.at.getTime() > REMOTE_READING_MAX_AGE_MS
-      if (old && !failed) await running
-      return answer
     },
   }
 }

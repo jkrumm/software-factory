@@ -818,7 +818,7 @@ export async function touchSlot(
         stays.push({ name, why: `${hostLabel(name)} is drained` })
         continue
       }
-      const box = inBox(deps.boxProjects, owner)
+      const box = inBox(deps.boxProjects, owner) && host.kind !== 'rented'
       const stated = declaredRemoteStep({ owner, key: mine.key, typed: mine.loose, host, input, box })
       if (stated === null) continue
       if (typeof stated === 'string') {
@@ -1236,7 +1236,7 @@ export async function touchSlot(
       remote: {
         ...(trusted ? { redCounts: true } : {}),
         ...taker.step,
-        ...(inBox(deps.boxProjects, owner) && !taker.step.native ? { box: true } : {}),
+        ...(inBox(deps.boxProjects, owner) && !taker.step.native && taker.host.kind !== 'rented' ? { box: true } : {}),
         repo: bareRepoOf(project, taker.step.root ?? rootOf(taker.host)),
         dir: taker.dir,
         ...(taker.probed?.docker && !taker.step.native ? { docker: taker.probed.docker } : {}),

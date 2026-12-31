@@ -13,5 +13,7 @@ FACTORY_UPTIME_TOKEN=op://common/api/SECRET
 # The capacity figures, spans and logs pushed to ClickStack (adapters/otel/, basalt-server's startTelemetry), off without the endpoint.
 # A literal, not a ref: the host agent's loopback OTLP receiver on this machine (dotfiles docs/host-agent.md). It holds the ClickStack key and a disk queue, so a restart of ClickStack loses nothing; no secret here.
 FACTORY_OTEL_ENDPOINT=http://127.0.0.1:4417
+# The InstaBox API key of the `rented` step host (docs/operations.md "Steps off the mini"), off without a host of that kind.
+FACTORY_INSTABOX_KEY=op://common/instabox/API_KEY
 # The owner's questions on his phone (Iris): the factory's own caller token, off without it and without FACTORY_IRIS_URL (a non-secret setting in ~/.config/factory/env). Must be one of the tokens Iris's IRIS_DEVICE_TOKENS names.
 IRIS_TOKEN=op://mini/software-factory/IRIS_TOKEN

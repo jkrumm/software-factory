@@ -122,7 +122,10 @@ export const GC_EVERY_DAYS = 1
  * box ended at once). Each leaves room before steps are refused: a server's ceiling is `DISK_CEILING_PCT`, where the infra
  * alert pages too, and an offering host's is `DISK_FULL_PCT`.
  */
-export const BOX_DISK_PCT = { server: 82, 'runner-mode': 85 } as const satisfies Record<StepHostKind, number>
+export const BOX_DISK_PCT = { server: 82, 'runner-mode': 85, rented: 82 } as const satisfies Record<
+  StepHostKind,
+  number
+>
 
 /**
  * The boxes the disk line may end in a row without the reading falling below its lowest since it went over: past them
