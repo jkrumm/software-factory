@@ -1,7 +1,9 @@
 title: "All products stand on one page with eight columns"
 name: "All products"
 repo: "software-factory"
-after: ["cl-products","dn-names","dn-ended-days"]
+after: [ "cl-products", "dn-names", "dn-ended-days" ]
+issue: 13674
+outcome: done
 facts:
   why: |-
     The owner is "missing a projects overview". 12953 builds the page; with ten columns and "No agent at work" it would call 20 of 22 products quiet on a day when 17 shipped.
