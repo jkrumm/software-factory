@@ -94,9 +94,11 @@ export const PAYLOADS = {
   /**
    * capacity lets a lead start: the next attempt. `load` is the reading admission decided with (null: none was read); no minute
    * sample shows it, so the self-watch judges a passed gate by this one (old events carry none). `memory` is the same for the
-   * memory rule: the gated reading, whose swapouts are not any minute sample's figure.
+   * memory rule: the gated reading, whose swapouts are not any minute sample's figure. Both are the mini's: `exempt`
+   * names a lead they did not hold, one on a lead host (neither rule) or a queued landing (not the load rule, NL90).
    */
   admitted: z.object({
+    exempt: z.enum(['lead_host', 'landing']).optional(),
     load: z.number().nullable().optional(),
     memory: z.object({ swapoutMbPer300s: z.number(), swapUsedPct: z.number() }).nullable().optional(),
   }),

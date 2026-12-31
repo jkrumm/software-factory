@@ -450,10 +450,14 @@ export interface ImproveReads {
   /** the host's minute samples with their capacity facts since `since`, oldest first (self-watch: load, gates passed) */
   capacityMinutes(since: Date): Promise<CapacityMinute[]>
   /** the leads admitted since `since` (an Issue's applied `admitted` events), oldest first (self-watch: gates passed) */
-  admissions(
-    since: Date,
-  ): Promise<
-    { at: Date; issue: string; load: number | null; memory: { swapoutMbPer300s: number; swapUsedPct: number } | null }[]
+  admissions(since: Date): Promise<
+    {
+      at: Date
+      issue: string
+      load: number | null
+      memory: { swapoutMbPer300s: number; swapUsedPct: number } | null
+      exempt: 'lead_host' | 'landing' | null
+    }[]
   >
   /** the test slots' minutes since `since`, oldest first (self-watch: the slot line) */
   slotMinutes(since: Date): Promise<SlotMinute[]>

@@ -197,6 +197,14 @@ test('gates_passed: a lead admitted between two samples that both read the load 
   ).toEqual([])
 })
 
+test("gates_passed: the mini's rules hold no lead on a lead host, and not the load rule a queued landing", () => {
+  const rows = [3, 2, 1, 0].map((minutes) => minute({ at: ago(minutes), load: 200, swapUsedPct: 80 }))
+  const facts = (exempt: 'lead_host' | 'landing') =>
+    gatesPassedFindings(rows, [{ ...admit(1), exempt }], RULES, NOW)[0]?.facts
+  expect(facts('lead_host')).toBeUndefined()
+  expect(facts('landing')).toEqual(['a lead was admitted while swap was over its ceiling'])
+})
+
 test('gates_passed: the load rule is the tripwire: a lead admitted under a short peak was let in by the rule, only a sustained overshoot is a passed gate', () => {
   // the load over the ceiling for the sample before and the one after, but not five in a row: the tripwire (five in a row) is not tripped, the rule admits (issue 2208)
   const peak = loads([10, 10, 10, 10, 10, 51.6, 51.6, 51.6], 36)

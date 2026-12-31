@@ -227,6 +227,8 @@ export interface QueueEntry {
   beside?: string
   /** let in on a lead host; absent: the mini */
   host?: string
+  /** let in outside rules of the mini (`admitted`); absent: every rule was asked */
+  exempt?: 'lead_host' | 'landing'
 }
 
 interface Snapshot {
@@ -833,6 +835,11 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
   const wokenLandings = wokenRows.filter((row) => row.lightLanding).length
   const landings = lightLandings(snap)
   const queuedLanding = (issue: OpenIssue): boolean => issue.state === 'queued' && landings.has(issue.id)
+  /** which of the mini's rules a lead was not asked: all of them on a lead host, the load rule for a queued landing */
+  const exemption = (issue: OpenIssue, host: string | undefined): Pick<QueueEntry, 'exempt'> => {
+    if (host) return { exempt: 'lead_host' }
+    return queuedLanding(issue) ? { exempt: 'landing' } : {}
+  }
   const roomFor = (issue: OpenIssue, project: StoredProject): Room =>
     queuedLanding(issue) && !overrideOf(snap, project)
       ? { leads: project.project.leads, counted: false }
@@ -1064,6 +1071,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       account: verdict.account.account,
       ...(beside ? { beside } : {}),
       ...(at ? { host: at } : {}),
+      ...exemption(issue, at),
     }
   })
 
@@ -1100,6 +1108,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
         account: verdict.account.account,
         lent: true,
         ...(verdict.host ? { host: verdict.host } : {}),
+        ...exemption(issue, verdict.host),
       }
       return
     }
@@ -1168,7 +1177,11 @@ async function admitOne(
     const recorded = await recordIn(stores.work, deps, {
       issueId: next.issue,
       key: key('admit', next.issue, attempt),
-      event: { kind: 'admitted', payload: { load: host.load, memory: host.memory }, actor: 'factory' },
+      event: {
+        kind: 'admitted',
+        payload: { load: host.load, memory: host.memory, ...(next.exempt ? { exempt: next.exempt } : {}) },
+        actor: 'factory',
+      },
     })
     if (!recorded.ok) return err(portError('refused', JSON.stringify(recorded.error)))
     // The machine said no (the Issue moved since the look): nothing is kept, the next look finds it as it is.
