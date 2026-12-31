@@ -189,9 +189,7 @@ function commentLines({ commentAsks, now }: LetterFacts): string[] {
   if (!first) return []
   const head = commentAsks.length === 1 ? '1 Report asks' : `${commentAsks.length} Reports ask`
   const when =
-    first.by.getTime() > now.getTime()
-      ? `defaults from ${localDay(first.by)} ${clockTime(first.by)}`
-      : 'defaults due'
+    first.by.getTime() > now.getTime() ? `defaults from ${localDay(first.by)} ${clockTime(first.by)}` : 'defaults due'
   return [`Your comments: ${head}, ${when}: ${commentAsks.map((ask) => ask.title).join('; ')}`]
 }
 

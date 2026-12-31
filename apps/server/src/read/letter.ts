@@ -3,7 +3,7 @@ import { isPaused, type LetterModel } from '@software-factory/contract'
 import * as z from 'zod'
 import { postgresLetterStore } from '../adapters/postgres/letter-store.ts'
 import type { LetterNight, QueuePause } from '../domains/team/letter.ts'
-import { quietStart } from '../domains/checkpoints/page.ts'
+import { quietStart } from '../kernel/clock.ts'
 import { liveQueueRows, QueueRow } from './flow.ts'
 
 const WaitingRow = z.object({ waiting: z.number().int() })

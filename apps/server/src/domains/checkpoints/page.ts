@@ -1,5 +1,5 @@
 import { DECISION_LIMITS } from '@software-factory/contract'
-import { nextMorning, OWNER_DAY_HOUR } from '../../kernel/clock.ts'
+import { nextMorning, OWNER_DAY_HOUR, QUIET_FROM } from '../../kernel/clock.ts'
 import { type Key, key } from '../../kernel/keys.ts'
 
 /** What a page carries: a checkpoint (NL20), or the away letter, the one text that replaces the pages while he is away. Work the factory settles never pages. */
@@ -39,14 +39,7 @@ export interface PageAction {
 /** The most buttons one message carries (ntfy's limit). */
 const MAX_ACTIONS = 3
 
-/** The owner's quiet hours, in the host's local time: from this hour until `OWNER_DAY_HOUR`. */
-const QUIET_FROM = 23
-
 /** Whether a page waits: from 23:00 to 07:00 local only an incident's goes out. */
-/** The host-local instant the quiet hours last began, at or before `at`. */
-export const quietStart = (at: Date): Date =>
-  new Date(at.getFullYear(), at.getMonth(), at.getDate() - (at.getHours() < QUIET_FROM ? 1 : 0), QUIET_FROM)
-
 export const isQuiet = (at: Date): boolean => at.getHours() >= QUIET_FROM || at.getHours() < OWNER_DAY_HOUR
 
 /** A Decision pages once, however often its steps replay. */
