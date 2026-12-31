@@ -1,5 +1,6 @@
 // scans: config/thread team
 import { describe, expect, test } from 'bun:test'
+import { THREAD_COMMENT_RULES, THREAD_MARKS_RULES } from '@software-factory/contract'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -112,6 +113,8 @@ describe('config/thread', () => {
   test('each chat charter as a session gets it names only commands its agent may call', () => {
     expect(threadProblemsOf(text)).toEqual([])
     expect(chatProblemsOf(join(ROOT, 'config', 'thread', 'talk.md'))).toEqual([])
+    // what a take prints for marks and comments is read by the same agent
+    expect(threadProblemsOf([THREAD_MARKS_RULES, THREAD_COMMENT_RULES].join('\n'))).toEqual([])
   })
 
   test('a planted command the row refuses fails it, with or without the program name', () => {

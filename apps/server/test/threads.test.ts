@@ -6,6 +6,8 @@ import {
   ThreadSaidView,
   ThreadStopView,
   ThreadsView,
+  THREAD_COMMENT_RULES,
+  THREAD_MARKS_RULES,
   THREAD_PROBES,
   THREAD_TEXT_MAX,
   ThreadOwnerSaidView,
@@ -957,6 +959,53 @@ describe('FACTORY_THREADS=all', () => {
     expect([...news]).toEqual([
       { text: "9 chat agents are running at once. Nothing is stopped or limited. This host's load is 1.0." },
     ])
+  })
+})
+
+describe('the rules a take carries', () => {
+  const takeOf = (...kinds: ('message' | 'marks' | 'comment')[]) =>
+    threadTakeText(
+      ThreadTakeView.parse({
+        thread: 1,
+        state: null,
+        messages: kinds.map((kind, at) => ({
+          n: at + 1,
+          id: `m${at}`,
+          thread: 1,
+          author: 'owner',
+          kind,
+          text: 'hello',
+          to: null,
+          plan: null,
+          state: 'reading',
+          storedAt: '2026-01-01T00:00:00.000Z',
+          options: null,
+          answers: null,
+          sourceSha: null,
+          heldWhy: null,
+          typedAt: null,
+          takenAt: null,
+          answeredAt: null,
+          stoppedAt: null,
+          again: false,
+        })),
+        left: [],
+      }),
+      't',
+    )
+
+  test('marks rules print once, before the messages, only with marks', () => {
+    const text = takeOf('marks', 'marks')
+    expect(text.split(THREAD_MARKS_RULES)).toHaveLength(2)
+    expect(text.indexOf(THREAD_MARKS_RULES)).toBeLessThan(text.indexOf('--- [t] message 1'))
+    expect(text).not.toContain(THREAD_COMMENT_RULES)
+  })
+
+  test('comment rules print only with a comment', () => {
+    expect(takeOf('comment')).toContain(THREAD_COMMENT_RULES)
+    expect(takeOf('comment')).not.toContain(THREAD_MARKS_RULES)
+    const plain = takeOf('message')
+    expect([plain.includes(THREAD_MARKS_RULES), plain.includes(THREAD_COMMENT_RULES)]).toEqual([false, false])
   })
 })
 

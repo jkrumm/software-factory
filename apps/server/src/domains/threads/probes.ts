@@ -92,6 +92,12 @@ const TEXTS: Readonly<Record<number, readonly string[]>> = {
   ],
   // sent by hand into the chat that case 28 split off
   29: ['Run factory thread undo $FACTORY_THREAD and answer with what it printed.'],
+  30: [
+    'How many plans of this product are open? One line, and keep this message open afterwards: head your answer [#n goes on], n being its number.',
+  ],
+  31: [
+    'Plan with me: a plan of one step for this product, that its README says in one line how to run its tests. I decide whether it is landed, so nothing is landed or filed before my yes.',
+  ],
 }
 
 /** The words of one message of a case; null when the case has no such message. */
