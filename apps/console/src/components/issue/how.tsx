@@ -15,6 +15,15 @@ export function HowBuilt({ id, open, children }: { id: number; open: boolean; ch
   const way = spans.data ? wayOf(spans.data) : null
   const [shown, setShown] = useState(open)
   const [seen, setSeen] = useState(open)
+  // a link of the page may name an attempt after it stood closed
+  const [asked, setAsked] = useState(open)
+  if (open !== asked) {
+    setAsked(open)
+    if (open) {
+      setShown(true)
+      setSeen(true)
+    }
+  }
   // a change whose spans and agent are gone has nothing to unfold
   const gone = spans.data !== undefined && way === null && !open
   if (gone && !children) return null

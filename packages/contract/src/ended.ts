@@ -34,6 +34,9 @@ export const EndedModel = z
   .meta({ id: 'EndedModel' })
 export type EndedModel = z.infer<typeof EndedModel>
 
+/** How long an agent's words are kept after its change closed: the server drops them then, and a change's agents say until when. */
+export const LEADS_KEPT_MS = 30 * 24 * 3_600_000
+
 /** How far back `GET /v1/ended/days` reads: an agent's words are kept as long (`LEADS_KEPT_MS`). */
 export const ENDED_DAYS_KEPT = 30
 export const ENDED_PAGE = 50

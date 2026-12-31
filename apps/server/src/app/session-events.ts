@@ -1,4 +1,4 @@
-import type { SessionStory } from '@software-factory/contract'
+import { LEADS_KEPT_MS, type SessionStory } from '@software-factory/contract'
 import { parseLeadKey } from '../domains/leads/names.ts'
 import type { LeadStore, LiveFiles } from '../domains/leads/ports.ts'
 import {
@@ -32,7 +32,6 @@ const SAVE_MS = 60_000
 const PIECE_BYTES = 1024 * 1024
 const PAGE = 500
 const HOUR_MS = 3_600_000
-const LEADS_KEPT_MS = 30 * 24 * HOUR_MS
 const CHATS_KEPT_MS = 90 * 24 * HOUR_MS
 
 type Stores = { leads: LeadStore; threads: ThreadStore; stories: StoryStore }

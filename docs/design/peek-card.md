@@ -15,8 +15,9 @@ bar. The entry is `components/peek/change-entry.tsx` (the model in `lib/change-e
 2. **Name**, then what there is now (the ship's sentence) or why.
 3. **State.** Station words over a six-step bar; "Checking for 41 min, usually 7 min" in the warn tone when stuck; what it
    waits for when queued; who it was made for when shipped.
-4. **What is his** (a question, a yes, a check), then its agent's last sentence with its time, then the picture of a ship.
-5. **Facts.** Product, Plan, Agent, Here, Cost.
+4. **What is his** (a question, a yes, a check), then its agent's last sentence with its time, the Agents block
+   ([issue.md](issue.md); its links open the change's page at that attempt), then the picture of a ship.
+5. **Facts.** Product, Plan, Here, Cost (the agent stands in its block).
 6. **Its chat**, **Decided for you** with "Do it differently", **Waits on** and **Blocks**.
 7. **Folded:** Checked or Done when, How it was built, The whole order, History.
 8. **Foot.** The first act that works is the button; the rest behind "...".

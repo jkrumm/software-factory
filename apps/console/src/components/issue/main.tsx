@@ -17,6 +17,7 @@ import { AgentWork } from './agent'
 import { Checkpoints } from './checkpoints'
 import { Evidence } from './evidence'
 import { Asked } from './header'
+import { SaidLine } from './said-line'
 import { Triage } from './triage'
 import { HowBuilt } from './how'
 
@@ -116,18 +117,21 @@ export function EndedAgent({
   session,
   now,
   withoutFigures,
+  jump,
 }: {
   issue: Issue
   session: string
   now: number
   /** the page shows them already */
   withoutFigures?: boolean
+  /** the address names this attempt */
+  jump?: boolean
 }) {
   return (
     <>
       {/* a shipped change shows it under Checked */}
       {issue.shipping.length > 0 || issue.evidence.length > 0 ? null : <LeftCard of={{ issue: String(issue.id) }} />}
-      <AgentPart issue={issue} session={session} />
+      <AgentPart issue={issue} session={session} jump={jump} />
       {withoutFigures ? null : <AgentWork issue={issue} now={now} />}
     </>
   )
@@ -162,12 +166,7 @@ export function ChangeMain({
       {entry.result ? <p className="max-w-prose text-base">{entry.result}</p> : null}
       {said ? <p className="max-w-prose text-sm wrap-anywhere">{said}</p> : null}
       {station === null ? null : <Stations at={station} />}
-      {entry.said ? (
-        <div className="flex flex-col gap-1">
-          <p>{entry.said.words}</p>
-          <p className="text-xs text-muted-foreground">{`Its agent, ${entry.said.at}`}</p>
-        </div>
-      ) : null}
+      <SaidLine said={entry.said} />
       <Asked issue={issue} />
       {issue.shown?.picture ? <ShipPictures large pictures={[{ issue: issue.ref, title: issue.title }]} /> : null}
       {wait ? <Clock wait={wait} /> : null}
@@ -184,7 +183,7 @@ export function ChangeMain({
       <div className="flex min-w-0 flex-col">
         {built ? (
           <HowBuilt id={Number(issueNumber(issue.ref))} open={tab === 'way' || agent !== undefined}>
-            {session ? <EndedAgent issue={issue} session={session} now={now} /> : null}
+            {session ? <EndedAgent issue={issue} session={session} now={now} jump={agent === session} /> : null}
           </HowBuilt>
         ) : null}
         <ChangeFolds issue={issue} now={now} tab={tab} />

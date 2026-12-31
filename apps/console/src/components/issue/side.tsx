@@ -11,6 +11,7 @@ import { chainAround, sizeLetter } from '@/lib/issue-page'
 import { planPage } from '@/lib/plan-page'
 import { useChain } from '@/queries/work'
 import { Ago } from './ago'
+import { Agents, hasAgents } from './agents'
 import { ProjectChip } from './project-chip'
 import { LINK_CLASS, SourceLink } from './source-link'
 
@@ -67,7 +68,8 @@ function Around({ issue }: { issue: Issue }) {
 function About({ issue, entry, now }: { issue: Issue; entry: ChangeEntry; now: number }) {
   const filed = issue.triage[0]
   const value = (label: string) => entry.facts.find((fact) => fact.label === label)?.value ?? null
-  const agent = value('Agent')
+  // the Agents block says it where there is one
+  const agent = hasAgents(issue) ? null : value('Agent')
   const here = value('Here')
   const cost = value('Cost')
   const took = issue.state === 'closed' && issue.insights.workingMs > 0 ? issue.insights.elapsedMs : null
@@ -144,6 +146,12 @@ export function ChangeSide({
       aria-label="About this change"
       className="flex min-w-0 flex-col gap-8 @wide:w-2/5 @wide:max-w-120 @wide:shrink-0"
     >
+      {/* a running change shows them above its main column while there is no side to head */}
+      {hasAgents(issue) ? (
+        <div className={running ? 'hidden @wide:block' : undefined}>
+          <Agents issue={issue} />
+        </div>
+      ) : null}
       {said.length > 0 ? (
         <Section divided title="What you said">
           <ul className="flex flex-col gap-3 text-sm">
