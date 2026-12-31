@@ -114,6 +114,50 @@ test('nothing to do, and no reading', () => {
   expect(headOf(facts({ limit: null })).title).toBe('Not known')
 })
 
+test('idle with a drain says who stopped new work, until when and how much waits', () => {
+  const idle = limit({ kind: 'idle' })
+  const head = (stopped: HeadFacts['stopped']) => headOf(facts({ limit: idle, stopped }))
+  const whole = { until: new Date('2026-12-26T13:31:00Z'), setBy: 'owner', reason: 'maintenance on the host' }
+  const drained = { whole, products: [], queued: 242 }
+
+  expect(head(drained)).toEqual({
+    kind: 'idle',
+    title: 'You stopped new work until 13:31. 242 changes wait.',
+    line: 'Maintenance on the host.',
+    under: null,
+  })
+  expect(head({ ...drained, whole: { ...whole, until: null, reason: null }, queued: 1 })).toMatchObject({
+    title: 'You stopped new work until you start it again. 1 change waits.',
+    line: null,
+  })
+  expect(head({ ...drained, whole: { ...whole, setBy: 'orchestrator' } }).title).toBe(
+    'The orchestrator stopped new work until 13:31. 242 changes wait.',
+  )
+  expect(head({ ...drained, whole: { ...whole, until: new Date('2026-12-29T09:00:00Z') } }).title).toBe(
+    'You stopped new work until Tue 29 Dec, 09:00. 242 changes wait.',
+  )
+  // the head under another verdict says the same
+  expect(headOf(facts({ limit: idle, stopped: drained, away: night() })).under?.words).toBe(
+    'You stopped new work until 13:31. 242 changes wait.',
+  )
+})
+
+test('a drain of products alone keeps the idle words and names them; with nothing queued nothing changes', () => {
+  const head = (stopped: HeadFacts['stopped']) => headOf(facts({ limit: limit({ kind: 'idle' }), stopped }))
+  const idle = 'Nothing holds it back. It has no work.'
+  expect(head({ whole: null, products: ['Argo', 'Iris'], queued: 3 })).toMatchObject({
+    title: idle,
+    line: 'New work is stopped for Argo and Iris.',
+  })
+  expect(head({ whole: { until: null, setBy: 'owner', reason: 'x' }, products: [], queued: 0 })).toMatchObject({
+    title: idle,
+    line: null,
+  })
+  expect(head({ whole: null, products: [], queued: 0 })).toMatchObject({ title: idle, line: null })
+  // the drains were not read: it is not said that there is no work
+  expect(head(null)).toMatchObject({ title: 'Nothing holds it back.' })
+})
+
 test('one verdict, the first that fits: broken, then the absence, then the limit', () => {
   const all = facts({ away: night(), broken: ['Argo'], dates: [reset] })
   expect(headOf(all)).toMatchObject({ kind: 'broken', title: 'One is broken: Argo', under: { needsHim: true } })

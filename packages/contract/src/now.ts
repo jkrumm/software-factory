@@ -256,6 +256,7 @@ export const NOW_DATE_KINDS = [
   'dated',
   'plan_start',
   'measurement_end',
+  'drain_end',
 ] as const
 export const NOW_DATES = 8
 

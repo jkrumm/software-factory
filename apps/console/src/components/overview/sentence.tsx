@@ -46,9 +46,10 @@ export function Sentence({
   // on a phone the figures take a line of their own: beside the headline they would be cut
   const phone = usePhone()
   const why = useWhy()
-  // an absence says since when, a stretch what it shows; else why so little runs, where no figures stand beside
+  // an absence says since when, a stretch what it shows, an idle factory why new work is stopped; else why so little
+  // runs, where no figures stand beside
   const second = (kind: NowHead['kind'], line: string | null) => {
-    if (kind === 'away' || onNow) return [line]
+    if (kind === 'away' || onNow || (kind === 'idle' && line)) return [line]
     return figures ? [] : [why ?? line]
   }
   return (
@@ -77,7 +78,7 @@ export function Sentence({
             // the head of a held stretch speaks of past hours, never what the Overview says now
             kept: onNow === undefined,
             facts: [
-              ...(!below && !onNow ? [] : second(kind, line)),
+              ...(!below && !onNow && !(kind === 'idle' && line) ? [] : second(kind, line)),
               // the figures of now would read as the figures of past hours
               ...(below ? [now, status] : []),
             ],

@@ -37,6 +37,7 @@ function PanelBody({ at }: { at: string }) {
         {(model) => ({
           sentence: titleOf(model),
           facts: [
+            model.idle?.line ?? null,
             model.hour ? `The hour from ${timeWords(model.hour, now)}` : null,
             WHY_WORDS[model.kind],
             model.hour ? null : why,
@@ -66,8 +67,9 @@ function PanelBody({ at }: { at: string }) {
 }
 
 /** The words of the head, by the kind: a limit that names nothing says it in its own words. */
-export function titleOf({ kind, words, hour }: BottleneckModel): string {
-  if (kind === 'idle') return 'Nothing holds it back. It has no work.'
+export function titleOf({ kind, words, hour, idle }: BottleneckModel): string {
+  // this minute's idle words are the server's, so the Overview and Limits say the same
+  if (kind === 'idle') return idle?.title ?? 'Nothing holds it back. It has no work.'
   if (kind === 'unknown') return 'Not known'
   if (kind === 'other') return hour ? 'No single limit was in the way' : 'No single limit is in the way'
   // a cause is no subject of a sentence ("Starts held back holds it back"), so it is named after the fact

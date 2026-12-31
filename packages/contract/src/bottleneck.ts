@@ -92,6 +92,8 @@ export const BottleneckModel = z
     project: z.string().nullable(),
     product: z.string().nullable(),
     since: z.string().nullable(),
+    /** of this minute's `idle`: the head's sentence and the line under it, as `/v1/now` says them; absent otherwise */
+    idle: z.object({ title: z.string(), line: z.string().nullable() }).optional(),
     proof: z.array(Figure),
     /** both words of a corrected hour */
     corrected: z

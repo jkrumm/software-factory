@@ -93,6 +93,7 @@ const NOT_A_CHANGE: Record<string, readonly string[]> = {
   ],
   'a plan, a product, a page head or a helper of a session': [
     'AboutEntry.title',
+    'BottleneckModel.idle.title',
     'DecisionPlan.title',
     'PlanRoadmapEntry.title',
     'PlanRoadmapModel.folded.items.title',

@@ -120,14 +120,24 @@ export interface QueueDrain {
   project: string
   until: Date | null
   paused: boolean
+  setBy: string | null
+  reason: string | null
 }
+
+const DrainRow = z.object({
+  project: z.string(),
+  paused: z.boolean(),
+  until: z.date().nullable(),
+  setBy: z.string().nullable(),
+  reason: z.string().nullable(),
+})
 
 /** The drains that hold at `now`: a lapsed one holds nothing (`drainLapsed`), a pause is a drain with no end. */
 export async function readQueueDrains(sql: SQL, now: Date): Promise<QueueDrain[]> {
   return boundedRead(sql, TIMEOUT_MS, async (tx) => {
     const rows: unknown[] = await tx`
-      SELECT project, paused, until FROM factory.capacity_queue_states
+      SELECT project, paused, until, set_by AS "setBy", reason FROM factory.capacity_queue_states
       WHERE state = 'drain' AND (until IS NULL OR until > ${now})`
-    return z.array(z.object({ project: z.string(), paused: z.boolean(), until: z.date().nullable() })).parse(rows)
+    return z.array(DrainRow).parse(rows)
   })
 }

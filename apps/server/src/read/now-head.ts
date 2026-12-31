@@ -5,6 +5,7 @@ import {
   type NowDate,
   type NowHead,
   type NowLimit,
+  whenWords,
 } from '@software-factory/contract'
 
 /**
@@ -33,6 +34,14 @@ export interface StretchFacts {
   limit: LimitKind | null
 }
 
+/** What keeps new work from starting: a drain of the whole queue, and the products drained on their own. */
+export interface StoppedFacts {
+  whole: { until: Date | null; setBy: string | null; reason: string | null } | null
+  products: readonly string[]
+  /** the changes no agent has yet */
+  queued: number
+}
+
 export interface HeadFacts {
   now: Date
   zone: string
@@ -44,6 +53,8 @@ export interface HeadFacts {
   broken: AwayFacts['open']
   limit: NowLimit | null
   dates: readonly NowDate[]
+  /** null: not read; absent: nothing is stopped */
+  stopped?: StoppedFacts | null | undefined
 }
 
 const MINUTE_MS = 60_000
@@ -125,12 +136,52 @@ function limitTitle(limit: NowLimit): string {
   return `Limited by ${limit.words}`
 }
 
-function limitHead({ limit, now, zone }: HeadFacts): NowHead {
+const sentence = (words: string): string => `${capital(words.replace(/[\s.;]+$/, ''))}.`
+
+/** Who stopped new work and until when, as a sentence's start. */
+function stoppedBy({ until, setBy }: NonNullable<StoppedFacts['whole']>, now: Date, zone: string): string {
+  const end = until
+    ? until.getTime() - now.getTime() < 24 * HOUR_MS
+      ? hhmm(until, zone)
+      : whenWords(until, { now, timeZone: zone })
+    : null
+  if (setBy === 'orchestrator') return `The orchestrator stopped new work until ${end ?? 'it starts it again'}`
+  if (setBy === null) return end ? `New work is stopped until ${end}` : 'New work is stopped'
+  return `You stopped new work until ${end ?? 'you start it again'}`
+}
+
+/**
+ * What the head says when the limit is that nothing waits for room: a drain of the whole queue is why, where changes are
+ * queued. Overview and Limits both say these words.
+ */
+export function idleWords({
+  stopped,
+  now,
+  zone,
+}: Pick<HeadFacts, 'stopped' | 'now' | 'zone'>): Pick<NowHead, 'title' | 'line'> {
+  if (stopped === null) return { title: 'Nothing holds it back.', line: 'Whether new work is stopped was not read.' }
+  const idle = 'Nothing holds it back. It has no work.'
+  if (stopped?.whole) {
+    const { whole, queued } = stopped
+    if (queued === 0) return { title: idle, line: null }
+    return {
+      title: `${stoppedBy(whole, now, zone)}. ${changes(queued, 'waits', 'wait')}.`,
+      line: whole.reason?.trim() ? sentence(whole.reason.trim()) : null,
+    }
+  }
+  const names = stopped?.products ?? []
+  if (names.length === 0) return { title: idle, line: null }
+  const list = new Intl.ListFormat('en-GB').format(names)
+  return { title: idle, line: `New work is stopped for ${list}.` }
+}
+
+function limitHead(facts: HeadFacts): NowHead {
+  const { limit, now, zone } = facts
   const none = { line: null, under: null }
   if (limit === null) return { kind: 'unknown', title: 'Not known', ...none }
   if (limit.kind === 'unknown')
     return { kind: 'unknown', title: `Not known since ${sinceWords(new Date(limit.since), now, zone)}`, ...none }
-  if (limit.kind === 'idle') return { kind: 'idle', title: 'Nothing holds it back. It has no work.', ...none }
+  if (limit.kind === 'idle') return { kind: 'idle', ...idleWords(facts), under: null }
   return { kind: 'limit', title: limitTitle(limit), line: meaningOf(limit), under: null }
 }
 
