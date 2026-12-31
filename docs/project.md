@@ -210,6 +210,18 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`work: true`**: a repo of another organisation the factory builds in. The read token never sees its words, and it
   hears the owner and the lead of an Issue only.
 
+## A job that must outlive its lead
+
+A job that a lead starts and that must outlive it has to be started detached from the lead. From 5 minutes after the attempt closes, at its next pass (every 5 minutes), the reaper sends SIGTERM, then SIGKILL, to each process that carries its `FACTORY_SESSION` or stands in its removed worktree. A release or upload counts like a forgotten browser, and the repo is told nothing.
+
+A job that is meant to run on is started so:
+
+- **No lead variables:** Spawn the job with `env -u FACTORY_SESSION -u FACTORY_TOKEN -u FACTORY_ROLE` where its starter (a `make` target, say) spawns it, so its children inherit none.
+- **A directory outside the worktree:** Use the main checkout or the job's own data directory, for script, build tree and log too. You need this and the unset variables: macOS shows no environment for `/bin/bash` and other system programs, so their directory alone decides. A program that shows its environment is ended by the variable wherever it stands.
+- **Its own session:** Use a runtime's `detached` spawn (macOS has no `setsid` command), so closing the lead's terminal does not take the job.
+- **A lock and a deadline:** Give the job its own, because nothing else ends it or stops a second one.
+- **A result someone reads later:** Write an exit code to a file, or publish a release. No lead is told when the job ends.
+
 ## The default branch's checks
 
 The GitHub poll reads the checks of the default branch's head for **every project but a work one, by default**, with or

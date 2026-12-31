@@ -62,7 +62,7 @@ Code: [`thresholds.ts`](https://github.com/jkrumm/software-factory/blob/master/p
 Loops and guards that repair what is red.
 
 - `selfwatch` checks the factory itself every few minutes: waits past their exit, a stopped tick, a line that does not move, a process storm. A condition that stays true files its own fix, once.
-- `reaper` ends the processes of closed attempts, and never an unknown one.
+- `reaper` ends the processes of closed attempts, and never an unknown one. A job that must run on is started [without the lead's variables, outside its worktree](https://github.com/jkrumm/software-factory/blob/master/docs/project.md#a-job-that-must-outlive-its-lead).
 - The **watchdog** ends a hung server, launchd's **KeepAlive** starts it again, and the weekly **drill** proves both.
 
 Code: [`selfwatch-model.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/improve/selfwatch-model.ts), [`reaper.ts`](https://github.com/jkrumm/software-factory/blob/master/apps/server/src/domains/leads/reaper.ts).
