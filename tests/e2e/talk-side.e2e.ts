@@ -47,14 +47,13 @@ function change(group: 'done' | 'atWork' | 'asks' | 'waits', over: Record<string
 }
 
 const many = <T>(count: number, make: () => T): T[] => Array.from({ length: count }, make)
+// a long name in a folded group once took the whole width of every row
+const LONG = 'Harbor sync keeps every card of the week view in the order it was moved to'
 const later = (kind: 'agents_at_once' | 'change') => ({
   cause: null,
   waitCause: {
     kind,
-    on:
-      kind === 'change'
-        ? [{ kind: 'change', id: 'issue_1', short: 'Harbor sync', title: 'Harbor sync', product: 'argo' }]
-        : [],
+    on: kind === 'change' ? [{ kind: 'change', id: 'issue_1', short: LONG, title: LONG, product: 'argo' }] : [],
     until: null,
     by: 'machine',
   },
@@ -110,6 +109,12 @@ test('a chat of 173 changes fits its side without a scroll and in few words', as
     ),
   )
   expect(overflow).toBe(0)
+  // every row still draws its name
+  const narrowest = await side(page)
+    .getByRole('list', { name: 'At work', exact: true })
+    .locator('[data-slot="row-list-label"]')
+    .evaluateAll((labels) => Math.min(...labels.map((label) => label.getBoundingClientRect().width)))
+  expect(narrowest).toBeGreaterThan(40)
   const text = await side(page).innerText()
   expect(text.split(/\s+/).filter(Boolean).length).toBeLessThan(150)
   await page.screenshot({ path: 'tests/e2e/out/look/side-173.png' })
