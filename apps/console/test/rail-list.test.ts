@@ -130,10 +130,8 @@ describe('the rail list', () => {
   test('Just talk draws five, the rest is "earlier", what wants him and the chat on screen stay', () => {
     const quiet = Array.from({ length: TALK_CHATS + 2 }, (_, i) => chat(i + 10, null, { openedAt: ago(i + 1) }))
     const asks = chat(30, null, { state: 'asks' })
-    const standing = chat(1, null, { standing: true })
     const old = chat(40, null, { openedAt: ago(48) })
-    const view = railList(input({ threads: [standing, ...quiet, asks, old], current: 16 }))
-    expect(view.standing?.thread).toBe(1)
+    const view = railList(input({ threads: [...quiet, asks, old], current: 16 }))
     expect(view.talk.map((one) => one.thread)).toEqual([10, 11, 12, 16, 30])
     expect(view.earlier).toBe(4)
   })

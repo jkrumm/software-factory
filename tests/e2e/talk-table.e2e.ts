@@ -41,7 +41,7 @@ test('Just talk with a wide table has no text beyond a phone screen', async ({ p
   })
   await addMessage(sql, thread, { id: `thread:answer:${n}`, kind: 'answer', author: 'thread', text: TABLE, at, to: n })
   try {
-    await page.goto('/chats/talk')
+    await page.goto(`/chats/${thread}`)
     await expect(page.locator('[data-slot="markdown-table"]').last()).toBeVisible()
     expect(await page.evaluate(BEYOND)).toEqual([])
   } finally {

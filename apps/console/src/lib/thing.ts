@@ -2,7 +2,7 @@
 export type ThingRef =
   | { kind: 'change'; number: number }
   | { kind: 'chat'; thread: number }
-  /** the standing chat by its own address, `/chats/talk` */
+  /** the page of "Just talk", `/chats/talk` */
   | { kind: 'talk' }
   | { kind: 'product'; slug: string }
   | { kind: 'document'; id: string }

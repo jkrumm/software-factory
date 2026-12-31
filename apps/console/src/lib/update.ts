@@ -98,9 +98,11 @@ function askWaitingWorker(): void {
   registration?.waiting?.postMessage({ type: 'SKIP_WAITING' })
 }
 
-/** Words in a field on screen, or in a store whose panel is closed. */
+const hasValue = (field: Element): boolean => (field as HTMLTextAreaElement).value !== ''
+
+/** Words in a field on screen, or in a store whose panel is closed. A control's hidden form field holds no words. */
 const hasDraft = (): boolean =>
-  wordsHeld() || [...document.querySelectorAll('textarea')].some((field) => field.value !== '')
+  wordsHeld() || [...document.querySelectorAll('textarea:not([aria-hidden="true"])')].some(hasValue)
 
 /** Fields that hold typed words besides a textarea; a checkbox or a range has a value of its own at rest. */
 const TEXT_INPUTS = ['text', 'search', 'email', 'url', 'tel', 'password', 'number']

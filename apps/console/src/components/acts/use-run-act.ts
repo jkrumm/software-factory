@@ -128,7 +128,7 @@ export function useRunAct(openDialog: OpenDialog) {
 
   const newChat = (product: string | null) =>
     // oxlint-disable-next-line basalt/router-search -- `new` and `for` are that route's own validated params, no store field holds them; no basalt-ui gap
-    void navigate({ to: '/chats', search: { new: true, ...(product ? { for: product } : {}) } })
+    void navigate({ to: '/chats', search: { new: true, ...(product === null ? {} : { for: product }) } })
   const openChat = (thread: number) => void navigate({ to: '/chats/$id', params: { id: String(thread) } })
 
   const go = (way: Way, ref: ThingRef) => {

@@ -14,8 +14,8 @@ looking" stand at its end. On a phone the head drops the products, and the rhyth
 should happen?" over the box that begins a chat.
 
 **The box** is one part everywhere. At rest it is one line: "+", "For", the model with its effort, Send; it grows while he
-writes. A new chat's box on `/chats` stands open. In a chat "For" names its product and another pick moves the chat (the
-standing chat has none). While the agent works it says "Add to what it does now". The model menu has one line a tier, the
+writes. A new chat's box on `/chats` stands open. "Just talk" is its first line and stands there when the page names no product:
+no product is guessed. In a chat "For" names its product and another pick moves the chat. While the agent works it says "Add to what it does now". The model menu has one line a tier, the
 effort, the factory's choice marked, and at its foot when a fresh agent goes on with the notes.
 
 The same box stands at the foot of the Overview, a product, a plan, the page of a change no agent works on, Documents and
@@ -25,7 +25,7 @@ so the box stays one line. A room beside a chat has none.
 From 1200 px the talk stands left and a side of 480 px right, with tabs over it: Work, Results and Notes, each only
 where it holds something (Notes once written: `docs/design/chat-notes-agents.md`); with none the talk stands alone,
 centred, 720 px wide. While a change is open Work stands first, else Results. An open document or a room takes more
-width, and there the talk is resizable. Below 1200 Talk is a tab beside them. The talk folds away (button, Mod+.). The standing chat has no tabs of its own (a search hit in its
+width, and there the talk is resizable. Below 1200 Talk is a tab beside them. The talk folds away (button, Mod+.). A talk has no tabs of its own (a search hit in its
 notes opens them), but a room can stand beside it, as beside any chat (`docs/design/room-beside.md`). A hit in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
 
 **The Work tab.** Question: what is being done for this chat, and does anything hang? Answer at rest: the chat's
@@ -138,8 +138,12 @@ Round 1: 1800x1200, 1280x800 and 800x1280 by touch, 390, dark and light, over a 
 
 ## Just talk (`/chats/talk`)
 
-Who: the owner. Question: what were we talking about, and what do I want to say next. Surface: the talk in one column and the box; nothing beside it (no plan, progress, notes or "For").
-Under an answer: "Make this its own chat", on hover or long press, always under the newest. A new day begins with a thin line and its date.
+Who: the owner. Question: what did we talk about, and what do I want to say next. Answer at rest: the box, open, then
+every talk. Surface: a centred column of 720 px: the box, "Find a word" (titles, lines, what was said and notes), then
+Pinned (the talk that once was the only one, first), Today, Yesterday, the last 7 days and the months, a row of 32 px
+each with sign, title, one line and time. One talk is a column of 720 px with no side (no plan, progress or tabs), a
+head like any chat's, and "For" reading "Just talk". Under an answer: "Own chat from here", on hover or long press,
+always under the newest, with no dialog. A new day begins with a thin line and its date.
 
 ## Shot rounds
 

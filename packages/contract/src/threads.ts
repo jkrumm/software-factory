@@ -371,7 +371,7 @@ const chatShape = {
   newProduct: z.string().nullable(),
   madeAt: Iso,
   endedAt: Iso.nullable(),
-  /** marks the first talk, which the page puts first; a talk is any chat with no `products` and no `newProduct` */
+  /** marks the talk that once was the only one, which the page puts first; a talk is any chat with no `products` and no `newProduct` */
   standing: z.boolean(),
 }
 

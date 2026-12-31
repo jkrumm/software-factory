@@ -10,7 +10,8 @@ import { Input } from 'basalt-ui/ui/input'
 import { useState } from 'react'
 import { ForPicker } from '@/components/talk/for-picker'
 import { ApiError, joinThread, moveThread, nameThread, splitThread, undoThread } from '@/lib/api'
-import { usedLast } from '@/lib/for-picker'
+import { isTalk, productOfChat, SEVERAL_PRODUCTS } from '@/lib/chats-page'
+import { JUST_TALK, usedLast } from '@/lib/for-picker'
 import { nowQuery } from '@/queries/now'
 import { threadKey, useEndedThreads, useThreads } from '@/queries/threads'
 
@@ -21,10 +22,9 @@ interface MenuChat {
   thread: number
   title: string
   product: string | null
+  products: readonly string[]
   newProduct: string | null
 }
-
-const SEVERAL = 'Several products'
 
 /** Runs a write and reads the chats again; a refusal is said in the server's words. */
 function useWrite(thread: number) {
@@ -49,19 +49,30 @@ function useWrite(thread: number) {
   }
 }
 
-/** A message begins a chat of its own, and he is taken to it. */
+/** The splits sent and not yet answered: a second press sends none, a try after a failure asks for the same chat. */
+const splits = new Map<string, { id: string; busy: boolean }>()
+
+/** A message begins a chat of its own (from a talk, with all said up to its answer), and he is taken to it. */
 export function useSplit(thread: number) {
   const run = useWrite(thread)
   const navigate = useNavigate()
-  return (n: number) =>
+  return (n: number) => {
+    const key = `${thread}:${n}`
+    const sent = splits.get(key) ?? { id: crypto.randomUUID(), busy: false }
+    if (sent.busy) return
+    splits.set(key, { ...sent, busy: true })
     void run(
-      () => splitThread(thread, { n, id: crypto.randomUUID() }),
-      'Not moved out',
+      () => splitThread(thread, { n, id: sent.id }),
+      'Not split',
       (made) => {
+        splits.delete(key)
         notify('success', { message: 'It goes on in its own chat.' })
         void navigate({ to: '/chats/$id', params: { id: String(made.thread) } })
       },
-    )
+    ).finally(() => {
+      if (splits.has(key)) splits.set(key, { ...sent, busy: false })
+    })
+  }
 }
 
 interface Choice {
@@ -108,10 +119,8 @@ function Choices({ title, empty, choices }: { title: string; empty: string; choi
 function JoinChoices({ chat, close }: { chat: MenuChat; close: () => void }) {
   const view = useThreads().data
   const run = useWrite(chat.thread)
-  const nameOf = (slug: string | null) =>
-    slug === null ? SEVERAL : (view?.on.find((one) => one.product === slug)?.name ?? slug)
-  const open =
-    view?.threads.filter((other) => other.thread !== chat.thread && other.state !== 'ended' && !other.standing) ?? []
+  const on = view?.on ?? []
+  const open = view?.threads.filter((other) => other.thread !== chat.thread && other.state !== 'ended') ?? []
   return (
     <Choices
       title={`Join “${chat.title}” with`}
@@ -119,7 +128,7 @@ function JoinChoices({ chat, close }: { chat: MenuChat; close: () => void }) {
       choices={open.map((other) => ({
         key: String(other.thread),
         name: other.title,
-        more: other.newProduct ?? nameOf(other.product),
+        more: productOfChat(other, on),
         pick: () => {
           close()
           void run(
@@ -143,12 +152,14 @@ export function ChatFor({ chat, startOpen, onDone }: { chat: MenuChat; startOpen
   const now = useQuery(nowQuery('24h')).data
   const run = useWrite(chat.thread)
   const on = view?.on ?? []
-  const move = (chosen: string[]) => {
-    const product = chosen[0] ?? null
-    if (product === chat.product && chat.newProduct === null) return
-    const name = product === null ? SEVERAL : (on.find((one) => one.product === product)?.name ?? product)
+  const talk = isTalk(chat)
+  /** `to` null: a talk, or with `several` a chat over several products, which keeps what it touches */
+  const move = (to: string | null, several = false) => {
+    if (to === chat.product && chat.newProduct === null && (to !== null || talk !== several)) return
+    const name =
+      to !== null ? (on.find((one) => one.product === to)?.name ?? to) : several ? SEVERAL_PRODUCTS : JUST_TALK
     void run(
-      () => moveThread(chat.thread, product),
+      () => moveThread(chat.thread, to, to === null && !several ? { products: [], newProduct: null } : undefined),
       'Not moved',
       (moved) =>
         notify('success', {
@@ -180,9 +191,21 @@ export function ChatFor({ chat, startOpen, onDone }: { chat: MenuChat; startOpen
       fresh={[]}
       now={now?.products}
       value={chat.product === null ? [] : [chat.product]}
-      {...(chat.newProduct === null ? {} : { none: chat.newProduct })}
+      {...(chat.newProduct !== null
+        ? { none: chat.newProduct }
+        : chat.product === null && !talk
+          ? { none: SEVERAL_PRODUCTS }
+          : {})}
+      {...(chat.product === null
+        ? {}
+        : {
+            onSeveral: () => {
+              move(null, true)
+              onDone?.()
+            },
+          })}
       onValueChange={(chosen) => {
-        move(chosen)
+        move(chosen[0] ?? null)
         onDone?.()
       }}
     />
@@ -247,7 +270,8 @@ export function ChatDialog({
   const ended = useEndedThreads(open !== null && listed === undefined)
   const chat = listed ?? ended.data?.threads.find((one) => one.thread === open?.thread)
   if (open === null || chat === undefined) return null
-  const facts = { thread: chat.thread, title: chat.title, product: chat.product, newProduct: chat.newProduct }
+  const { thread, title, product, products, newProduct } = chat
+  const facts = { thread, title, product, products, newProduct }
   return (
     <Dialog open onOpenChange={(next) => (next ? undefined : close())}>
       {open.go === 'join' ? <JoinChoices chat={facts} close={close} /> : null}

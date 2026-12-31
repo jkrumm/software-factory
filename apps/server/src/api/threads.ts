@@ -1150,7 +1150,7 @@ export const threadRoutes = (
         response: { 200: ThreadSplitView, ...errorResponses(404, 409, 422, 503) },
         detail: {
           operationId: 'thread.split',
-          summary: 'a new chat that begins with message n and a copy of the notes',
+          summary: 'a new chat from message n with the notes; from a talk, with all said up to its answer',
         },
       },
     )

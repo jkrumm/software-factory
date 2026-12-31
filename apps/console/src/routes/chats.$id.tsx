@@ -22,7 +22,10 @@ import { ResultTab, SentPoints } from '@/components/talk/result-tab'
 import { ResultsTab } from '@/components/talk/results-tab'
 import { WorkTab } from '@/components/talk/work-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
+import { TalkPage } from '@/components/talk/talk-page'
 import { lastChat } from '@/lib/about'
+import { isTalk, SEVERAL_PRODUCTS } from '@/lib/chats-page'
+import { JUST_TALK } from '@/lib/for-picker'
 import { choiceBefore, modelNote, type ModelChoice } from '@/lib/chat-model'
 import {
   ApiError,
@@ -69,6 +72,7 @@ import { isPlainClick, peekTarget } from '@/lib/peek'
 import { turnsWork } from '@/lib/work-lines'
 import { useStory } from '@/queries/story'
 import {
+  useAllThreads,
   holdFrom,
   threadKey,
   useOlder,
@@ -91,24 +95,33 @@ export const Route = createFileRoute('/chats/$id')({
 })
 
 const CHATS = { label: 'All chats', href: navTarget(linkOptions({ to: '/chats' })) }
+const TALKS = { label: JUST_TALK, href: navTarget(linkOptions({ to: '/chats/$id', params: { id: 'talk' } })) }
 
-/** `/chats/talk`: the standing chat, so that a link or a shortcut needs no number. */
-function TalkPage() {
-  const threads = useThreads().data
-  if (!threads)
-    return (
-      <Page>
-        <PageBar title="Chat" parent={CHATS} />
-        <Loading height={160} />
-      </Page>
-    )
-  const standing = threads.threads.find((chat) => chat.standing)
-  return standing ? <Chat key={standing.thread} thread={standing.thread} /> : <NoChat />
+/**
+ * A room address under `/chats/talk/`, from when the one talk stood there: it leads to that chat's number, or to the
+ * page of the talks where no chat was that one.
+ */
+function OldTalkAddress() {
+  const router = useRouter()
+  const href = useLocation({ select: (location) => location.href })
+  const threads = useAllThreads().data
+  useEffect(() => {
+    if (!threads) return
+    const standing = threads.threads.find((chat) => chat.standing)?.thread
+    router.history.replace(standing === undefined ? '/chats/talk' : href.replace('/chats/talk/', `/chats/${standing}/`))
+  }, [threads, href, router])
+  return (
+    <Page>
+      <PageBar title={JUST_TALK} />
+      <Loading height={160} />
+    </Page>
+  )
 }
 
 function ChatPage() {
   const { id } = Route.useParams()
-  if (id === 'talk') return <TalkPage />
+  const path = useLocation({ select: (location) => location.pathname })
+  if (id === 'talk') return path.replace(/\/$/, '') === '/chats/talk' ? <TalkPage /> : <OldTalkAddress />
   const thread = /^[1-9]\d{0,9}$/.test(id) ? Number(id) : null
   if (thread === null) return <NoChat />
   // another chat is another conversation: its draft, its place and what it still sends are its own
@@ -148,7 +161,8 @@ function Chat({ thread }: { thread: number }) {
   const data = query.data
   // the product it is one of stands above its name, as the path has it; a chat over none stands among all chats
   const owner = data?.product ?? null
-  const above = owner === null ? CHATS : productPath(owner, names?.find((one) => one.product === owner)?.name ?? owner)
+  const none = data !== undefined && isTalk(data) ? TALKS : CHATS
+  const above = owner === null ? none : productPath(owner, names?.find((one) => one.product === owner)?.name ?? owner)
   usePathAbove(above)
   const { pending, refused, unreachable, put, drop } = useOutbox(thread, async (one) => {
     await sendThreadMessage(thread, messageBody(one))
@@ -278,16 +292,16 @@ function Chat({ thread }: { thread: number }) {
   }, [])
   const results = useResults(thread)
   const notes = useThreadNotes(thread).data
-  // the standing chat is the talk alone, whatever the address says of tabs, folds and results
-  const standing = data?.standing === true
+  // a talk stands alone, whatever the address says of tabs, folds and results
+  const ofTalk = data !== undefined && isTalk(data)
   // at the desk only its notes stand over a room of Just talk, which has no other tab of its own
-  const roomShown = room !== null && (behind === 'no' || (standing && wide && tab !== 'notes'))
+  const roomShown = room !== null && (behind === 'no' || (ofTalk && wide && tab !== 'notes'))
   const atWorkRead = useQuery(atWorkQuery)
   const groups = workGroups(data?.work ?? [], atWorkRead.data?.agents ?? [])
   const openWork = groups.atWork.length + groups.canStart.length + groups.cannotStart.length > 0
   const anyWork = openWork || groups.done.length > 0 || (data?.plans.length ?? 0) > 0
   const view = sideView({
-    standing,
+    talk: ofTalk,
     lines: results.data?.lines,
     asked: askedIssue,
     tab,
@@ -304,7 +318,7 @@ function Chat({ thread }: { thread: number }) {
   // a fold is of what stands at the right
   const atRight = roomShown ? 'room' : (side ?? 'talk')
   // a fold wants something at the right
-  const foldable = !alone && (!standing || room !== null)
+  const foldable = !alone && (!ofTalk || room !== null)
   const router = useRouter()
   // one step of history, so Back returns to the talk as it was
   const openOn = (issue: string) =>
@@ -504,18 +518,20 @@ function Chat({ thread }: { thread: number }) {
   }
 
   const addRoom = <AddRoom open={offering} onOpen={setOffering} onPick={(next) => moveRoom({ room: next })} />
-  const head = data.standing ? null : (
+  const head = (
     <ChatHead
       thread={thread}
       chat={data}
       products={
         data.newProduct !== null
           ? `${data.newProduct} · no repo yet`
-          : first === undefined
-            ? 'Several products'
-            : others.length > 1
-              ? `${first} and ${others.length} more`
-              : [first, ...others].join(', ')
+          : ofTalk
+            ? JUST_TALK
+            : first === undefined
+              ? SEVERAL_PRODUCTS
+              : others.length > 1
+                ? `${first} and ${others.length} more`
+                : [first, ...others].join(', ')
       }
       {...(alone ? { acts: addRoom } : {})}
     />
@@ -528,12 +544,12 @@ function Chat({ thread }: { thread: number }) {
         <div
           className="mx-auto flex h-full min-h-0 w-full max-w-180 flex-1 flex-col gap-2 px-3 pb-2"
           // a link to a document opens beside the talk, where something stands beside it
-          {...(data.standing ? { 'data-shot': 'talk' } : { 'data-documents-here': true })}
+          {...(ofTalk ? { 'data-shot': 'talk' } : { 'data-documents-here': true })}
         >
           {/* narrower than the split, the head stands over the tabs */}
           {wide || (tabs.length === 1 && !room) ? head : null}
           <Talk
-            standing={data.standing ? thread : null}
+            talk={ofTalk ? thread : null}
             documents={docs}
             {...(data.figure ? { figure: <ChatFigure figure={data.figure} /> } : {})}
             items={items}
@@ -598,7 +614,7 @@ function Chat({ thread }: { thread: number }) {
                   ? 'Write, and it opens again'
                   : data.agent?.state === 'working'
                     ? 'Add to what it does now'
-                    : data.standing
+                    : ofTalk
                       ? 'Say anything'
                       : `Write to ${data.title}`
               }
@@ -607,21 +623,17 @@ function Chat({ thread }: { thread: number }) {
               collapse
               // an ended chat takes no choice until a message opens it again
               {...(data.endedAt === null ? { model } : {})}
-              // the standing chat cannot be moved
-              {...(data.standing
-                ? {}
-                : {
-                    choices: (
-                      <ChatFor
-                        chat={{
-                          thread,
-                          title: data.title,
-                          product: data.product,
-                          newProduct: data.newProduct,
-                        }}
-                      />
-                    ),
-                  })}
+              choices={
+                <ChatFor
+                  chat={{
+                    thread,
+                    title: data.title,
+                    product: data.product,
+                    products: data.products,
+                    newProduct: data.newProduct,
+                  }}
+                />
+              }
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
               onSend={(text, files, about, plan) => {
                 put({
@@ -799,11 +811,7 @@ function Chat({ thread }: { thread: number }) {
   const narrow = () => (
     <div className="flex h-full min-h-0 flex-col">
       {tabs.length > 1 || room ? head : null}
-      {tabs.length > 1 || room ? (
-        <div className="border-b px-3 py-1">{tabRow(tabs, shownTab)}</div>
-      ) : data.standing ? (
-        <div className="flex justify-end px-3 py-1">{addRoom}</div>
-      ) : null}
+      {tabs.length > 1 || room ? <div className="border-b px-3 py-1">{tabRow(tabs, shownTab)}</div> : null}
       {roomShown ? <RoomPane chat={String(thread)} /> : shownTab === 'talk' ? talk() : pane(shownTab)}
     </div>
   )
@@ -827,10 +835,7 @@ function Chat({ thread }: { thread: number }) {
     return (
       // one tree with and without the side, so the box keeps its focus when a side arrives; the side is 480 wide
       <div className={cn('grid h-full min-h-0', !alone && 'grid-cols-[minmax(0,1fr)_--spacing(120)]')}>
-        <div className="flex min-h-0 min-w-0 flex-col">
-          {alone && data.standing ? <div className="flex justify-end px-3 py-1">{addRoom}</div> : null}
-          {talk()}
-        </div>
+        <div className="flex min-h-0 min-w-0 flex-col">{talk()}</div>
         {alone ? null : <div className="flex min-h-0 min-w-0 flex-col border-l">{sidePane()}</div>}
       </div>
     )

@@ -73,7 +73,7 @@ const stateOf = (chat: ThreadListItemView) => {
 const chatFacts = (chat: ThreadListItemView) => {
   const plan = rowPlan(chat.plans)?.shown
   return {
-    title: chat.standing ? 'Just talk' : chat.title,
+    title: chat.title,
     line: chat.sentence,
     pairs: [
       ...(plan ? [{ label: 'Plan', value: `${plan.name}, ${planCount(plan)}` }] : []),
@@ -98,8 +98,7 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
   // a list nobody could read says so: without it an agent at work or a pin would look like none
   // `blind`: the frame could not read the faults or who works, as its Overview row says
   const unread = blind || (read.isError && !products) || (chats.isError && !threads)
-  const standing = threads?.threads.find((chat) => chat.standing)?.thread ?? null
-  const current = chatOfPath(path, standing)
+  const current = chatOfPath(path)
   const here = useLocation({ select: (location) => location.pathname })
   const now = useNow(MINUTE_MS)
   // the same rows as the head of the Ended page, so both say one count; unread is no count of none
@@ -158,7 +157,7 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
       current: chat.thread === current,
     } as const
   }
-  const newChat = (search: { new: true } | { for: string }) => () => {
+  const newChat = (search: { new: true; for?: string } | { for: string }) => () => {
     void router.navigate({ to: '/chats', search })
   }
   const factsOf = (head: ProductHead) => {
@@ -179,7 +178,6 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
     }
   }
 
-  const talking = held.standing ? (live.get(held.standing.thread) ?? held.standing) : null
   const talkBlock: RailBlock = {
     kind: 'list',
     id: 'chats',
@@ -191,13 +189,9 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
         head: {
           name: 'Just talk',
           href: chatHref('talk'),
-          current: current !== null && current === talking?.thread,
-          ...(talking && (talking.new || talking.state === 'asks' || talking.state === 'stuck')
-            ? { sign: 'new' as const }
-            : {}),
-          work: talking?.state === 'works' ? 1 : 0,
-          add: { label: 'New chat', onPress: newChat({ new: true }) },
-          ...(talking ? { facts: chatFacts(talking) } : {}),
+          current: here === '/chats/talk',
+          // it names no product: the box of the new chat then says "Just talk"
+          add: { label: 'New chat', onPress: newChat({ new: true, for: '' }) },
         },
         rows: [
           ...held.talk.map(row),

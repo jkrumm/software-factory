@@ -1,7 +1,9 @@
 title: "Just talk is a group of as many chats as he likes"
 name: "Several talks"
 repo: "software-factory"
-after: ["dn-rail","dn-cut-talk"]
+after: [ "dn-rail", "dn-cut-talk" ]
+issue: 13523
+outcome: done
 facts:
   why: |-
     Nobody can tell that an empty "For" is allowed, and the box fills in the last product, so a question becomes factory work.

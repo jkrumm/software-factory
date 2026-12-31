@@ -44,8 +44,6 @@ export interface RailProduct {
 }
 
 export interface RailList {
-  /** the chat of "Just talk" itself, which its head is */
-  standing: ThreadListItemView | null
   /** the chats over no product that are listed */
   talk: readonly ThreadListItemView[]
   /** the chats over no product that have no row */
@@ -95,12 +93,7 @@ export function railList({ threads, on, products, current, now, kept }: RailInpu
   }
 
   const loose: ThreadListItemView[] = []
-  let standing: ThreadListItemView | null = null
   for (const chat of threads) {
-    if (chat.standing) {
-      standing = chat
-      continue
-    }
     const open = chat.state !== 'ended'
     if (!open && !listed(chat)) continue
     if (chat.product === null && chat.newProduct === null) {
@@ -139,7 +132,6 @@ export function railList({ threads, on, products, current, now, kept }: RailInpu
     // a product with no listed chat is a head alone: those stand last, so the chats stay high in the rail
     .toSorted((a, b) => Number(a.chats.length === 0) - Number(b.chats.length === 0) || a.name.localeCompare(b.name))
   return {
-    standing,
     talk,
     earlier: loose.length - talk.length,
     products: shown.map((one) => {

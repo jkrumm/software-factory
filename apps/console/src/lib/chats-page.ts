@@ -5,6 +5,8 @@ import {
   type ThreadListItemView,
   type ThreadsView,
 } from '@software-factory/contract'
+import { JUST_TALK } from './for-picker.ts'
+import { format } from './format.ts'
 
 /** The page of all chats (`/chats`): where each stands, in which group, and what its head says. */
 
@@ -29,15 +31,19 @@ export type ChatsTab = (typeof CHATS_TABS)[number]
 /** Ended chats a group draws before the rest stands behind their number. */
 export const ENDED_AT_REST = 6
 
-const SEVERAL = 'Several products'
+export const SEVERAL_PRODUCTS = 'Several products'
 
-/** The name of the product a chat stands under; the chat over no product of its own (Just talk) has none. */
+/** A chat about no product at all, not even one with no repo yet. One over several products has no home either. */
+export const isTalk = (chat: { products: readonly string[]; newProduct: string | null }): boolean =>
+  chat.products.length === 0 && chat.newProduct === null
+
+/** The name of the product a chat stands under; a talk reads "Just talk". */
 export function productOfChat(
-  chat: Pick<ThreadListItemView, 'product' | 'newProduct' | 'standing'>,
+  chat: Pick<ThreadListItemView, 'product' | 'products' | 'newProduct'>,
   on: ThreadsView['on'],
 ): string {
   if (chat.product !== null) return on.find((one) => one.product === chat.product)?.name ?? chat.product
-  return chat.newProduct ?? (chat.standing ? '' : SEVERAL)
+  return chat.newProduct ?? (isTalk(chat) ? JUST_TALK : SEVERAL_PRODUCTS)
 }
 
 export interface ChatsWanted {
@@ -59,7 +65,7 @@ export interface ChatGroup {
 
 const sinceOf = (chat: ThreadListItemView): number => Date.parse(chat.endedAt ?? chat.since)
 
-/** The groups that hold a wanted chat, in their order; inside one the newest first, the standing chat ahead. */
+/** The groups that hold a wanted chat, in their order; inside one the newest first. */
 export function chatGroups(
   { threads, on }: Pick<ThreadsView, 'threads' | 'on'>,
   { tab, places = false, product, words, found }: ChatsWanted,
@@ -74,8 +80,7 @@ export function chatGroups(
       wanted === '' || found.has(chat.thread) || `${chat.title} ${chat.sentence} ${name}`.toLowerCase().includes(wanted)
     )
   })
-  const newest = (chats: readonly ThreadListItemView[]) =>
-    chats.toSorted((a, b) => Number(b.standing) - Number(a.standing) || sinceOf(b) - sinceOf(a))
+  const newest = (chats: readonly ThreadListItemView[]) => chats.toSorted((a, b) => sinceOf(b) - sinceOf(a))
   if (places) return placeGroups(shown, on).map((group) => ({ ...group, chats: newest(group.chats) }))
   const byGroup = Map.groupBy(shown, groupOfChat)
   return CHAT_GROUPS.flatMap((key) => {
@@ -85,20 +90,56 @@ export function chatGroups(
 }
 
 function placeGroups(chats: readonly ThreadListItemView[], on: ThreadsView['on']): ChatGroup[] {
-  const ended = chats.filter((chat) => chat.state === 'ended' && !chat.standing)
+  const ended = chats.filter((chat) => chat.state === 'ended')
   const open = chats.filter((chat) => !ended.includes(chat))
-  const talk = (chat: ThreadListItemView) => chat.standing || (chat.product === null && chat.newProduct === null)
   const byProduct = Map.groupBy(
-    open.filter((chat) => !talk(chat)),
+    open.filter((chat) => !isTalk(chat)),
     (chat) => productOfChat(chat, on),
   )
   return [
-    { key: 'talk', label: 'Just talk', chats: open.filter(talk) },
+    { key: 'talk', label: JUST_TALK, chats: open.filter(isTalk) },
     ...[...byProduct]
       .toSorted(([a], [b]) => a.localeCompare(b, 'en'))
       .map(([name, held]) => ({ key: `product:${name}`, label: name, chats: held })),
     { key: 'ended', label: GROUP_WORDS.ended, chats: ended },
   ].filter((group) => group.chats.length > 0)
+}
+
+/** The day a talk was last active, as the group it stands in. */
+function dayGroup(at: number, now: Date): string {
+  const day = (time: number) => new Date(time).setHours(0, 0, 0, 0)
+  const days = Math.round((day(now.getTime()) - day(at)) / 86_400_000)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return 'Last 7 days'
+  // this year's months stand without the year
+  return format.date(new Date(at), 'month').replace(` ${now.getFullYear()}`, '')
+}
+
+/**
+ * The page of "Just talk": every talk, newest first under Today, Yesterday, the last 7 days and then the months. The
+ * talk that once was the only one, and what he pinned, stand first. A search takes titles, lines and `found`.
+ */
+export function talkGroups(
+  threads: ThreadsView['threads'],
+  { words, found, now }: { words: string; found: ReadonlySet<number>; now: Date },
+): ChatGroup[] {
+  const wanted = words.trim().toLowerCase()
+  const talks = threads
+    .filter(isTalk)
+    .filter(
+      (chat) =>
+        wanted === '' || found.has(chat.thread) || `${chat.title} ${chat.sentence}`.toLowerCase().includes(wanted),
+    )
+    .toSorted((a, b) => Number(b.standing) - Number(a.standing) || sinceOf(b) - sinceOf(a))
+  const groups = Map.groupBy(talks, (chat) => (chat.standing || chat.pinned ? 'Pinned' : dayGroup(sinceOf(chat), now)))
+  const pinned = groups.get('Pinned')
+  groups.delete('Pinned')
+  return [...(pinned ? [['Pinned', pinned] as const] : []), ...groups].map(([label, chats]) => ({
+    key: label,
+    label,
+    chats,
+  }))
 }
 
 /** The products the filter offers: those a chat stands under. */

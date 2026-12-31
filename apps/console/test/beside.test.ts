@@ -3,14 +3,10 @@ import { aloneAddress, BESIDE, besideAddress, chipPage, pageAt } from '../src/li
 import { talkControls } from '../src/lib/filters.ts'
 
 describe('a room beside a chat', () => {
-  test("keeps a chip's address in its own chat, the standing one included, and leads any other box to the room", () => {
-    expect([
-      chipPage('/chats/12/queue', 12, 7),
-      chipPage('/chats/talk/queue', 7, 7),
-      chipPage('/work/queued', 5, 7),
-    ]).toEqual([null, null, null])
-    expect(chipPage('/chats/12/queue', 5, 7)?.room.id).toBe('queue')
-    expect(chipPage('/chats/talk/machines/macbook', 'new', 7)?.place).toBe('macbook')
+  test("keeps a chip's address in its own chat, and leads any other box to the room", () => {
+    expect([chipPage('/chats/12/queue', 12), chipPage('/work/queued', 5)]).toEqual([null, null])
+    expect(chipPage('/chats/12/queue', 5)?.room.id).toBe('queue')
+    expect(chipPage('/chats/12/machines/macbook', 'new')?.place).toBe('macbook')
   })
 
   test('maps a page of a room to its place beside a chat and back, a machine place included', () => {

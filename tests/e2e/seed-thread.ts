@@ -221,9 +221,8 @@ const TALK: readonly { text: string; answer: string }[] = [
   },
 ]
 
-/** The standing chat as the server makes it, with a talk in it; the server finds it by its id and makes no second. */
+/** The talk that once was the only one, with words in it. */
 async function seedTalk(sql: SQL, now: Date): Promise<void> {
-  // the server may have made it already: then that one is written into
   await sql`
     INSERT INTO factory.threads (made_id, title, products, made_at, standing)
     VALUES ('thread:talk', 'Just talk', ARRAY[]::text[], ${new Date(now.getTime() - 50 * 60 * MINUTE_MS)}, true)

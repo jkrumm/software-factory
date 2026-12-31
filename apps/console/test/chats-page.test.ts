@@ -1,6 +1,6 @@
 import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { chatGroups, chatProducts, chatsHead, rowPlan } from '../src/lib/chats-page.ts'
+import { chatGroups, chatProducts, chatsHead, rowPlan, talkGroups } from '../src/lib/chats-page.ts'
 
 const chat = (thread: number, over: Partial<ThreadListItemView> = {}): ThreadListItemView => ({
   thread,
@@ -34,7 +34,7 @@ const all = { tab: 'all' as const, product: '', words: '', found: new Set<number
 
 describe('all chats', () => {
   const threads = [
-    chat(1, { state: 'quiet', standing: true }),
+    chat(1, { state: 'quiet', product: null, products: [] }),
     chat(2, { state: 'stuck' }),
     chat(3, { state: 'asks' }),
     chat(4, { state: 'works' }),
@@ -48,12 +48,12 @@ describe('all chats', () => {
       chats.map((one) => one.thread),
     ])
 
-  test('groups by where each stands, the newest first and the standing chat ahead', () => {
+  test('groups by where each stands, the newest first', () => {
     expect(ids({})).toEqual([
       ['Asks you', [3, 2]],
       ['At work', [4]],
       ['Waits', [5]],
-      ['Quiet', [1, 6]],
+      ['Quiet', [6, 1]],
       ['Ended', [7]],
     ])
   })
@@ -66,7 +66,7 @@ describe('all chats', () => {
         chats.map((one) => one.thread),
       ]),
     ).toEqual([
-      ['Just talk', [1, 8]],
+      ['Just talk', [8, 1]],
       ['Argo', [6, 5, 4, 3, 2]],
       ['Ended', [7]],
     ])
@@ -78,7 +78,32 @@ describe('all chats', () => {
     expect(ids({ product: 'Several products' })).toEqual([['Ended', [7]]])
     expect(ids({ words: 'closed by' })).toEqual([['Ended', [7]]])
     expect(ids({ words: 'passkey', found: new Set([5]) })).toEqual([['Waits', [5]]])
-    expect(chatProducts({ threads, on })).toEqual(['Argo', 'Several products'])
+    expect(chatProducts({ threads, on })).toEqual(['Argo', 'Just talk', 'Several products'])
+  })
+
+  test('the talks stand by the day they were last active, the old only one and pinned ones first', () => {
+    const at = (time: string) => ({ since: time, products: [], product: null })
+    const talks = [
+      chat(1, { ...at('2026-10-01T10:00:00.000Z'), standing: true }),
+      chat(2, at('2026-12-31T08:00:00.000Z')),
+      chat(3, at('2026-12-30T08:00:00.000Z')),
+      chat(4, at('2026-12-27T08:00:00.000Z')),
+      chat(5, at('2026-12-02T08:00:00.000Z')),
+      chat(6, at('2025-11-02T08:00:00.000Z')),
+      chat(7, { ...at('2026-12-31T07:00:00.000Z'), products: ['argo'] }),
+    ]
+    const wanted = { words: '', found: new Set<number>(), now: new Date('2026-12-31T12:00:00.000Z') }
+    expect(talkGroups(talks, wanted).map(({ label, chats }) => [label, chats.map((one) => one.thread)])).toEqual([
+      ['Pinned', [1]],
+      ['Today', [2]],
+      ['Yesterday', [3]],
+      ['Last 7 days', [4]],
+      ['December', [5]],
+      ['November 2025', [6]],
+    ])
+    expect(talkGroups(talks, { ...wanted, words: 'zzzz', found: new Set([5]) }).map((g) => g.label)).toEqual([
+      'December',
+    ])
   })
 
   test('the head says who asks and who works, then the rest', () => {

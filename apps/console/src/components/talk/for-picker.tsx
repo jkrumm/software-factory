@@ -5,7 +5,7 @@ import { Combobox } from 'basalt-ui/ui/combobox'
 import { Status } from 'basalt-ui/ui/status'
 import { useRef, useState } from 'react'
 import { productIcon } from '@/components/talk/product-icon'
-import { forGroups, forWords, newChoice, newNameOf, stateOf, type ForProduct } from '@/lib/for-picker'
+import { forGroups, forWords, newChoice, newNameOf, stateOf, TALK, type ForProduct } from '@/lib/for-picker'
 
 // The one part that asks for a product: basalt-ui's Combobox behind a button, its list in groups with a search field on
 // top. The groups and the search over them are ours (`lib/for-picker`), so the Combobox ranks nothing.
@@ -19,7 +19,7 @@ export interface ForPickerProps {
   fresh: readonly string[]
   /** the state of each product; undefined while not read */
   now: NowModel['products'] | undefined
-  /** the slugs chosen; none or several: a chat over several products. A new product stands alone (`newChoice`) */
+  /** the slugs chosen; none: a talk, several: a chat over several products. A new product stands alone (`newChoice`) */
   value: readonly string[]
   onValueChange: (value: string[]) => void
 }
@@ -43,10 +43,13 @@ export function ForPicker({
   onValueChange,
   onDone,
   none,
+  onSeveral,
 }: ForPickerProps & {
-  /** what the button says with nothing chosen */
+  /** what the button says with nothing chosen where that is no talk */
   none?: string
-  /** one product or all of them: a pick ends it, and the row under the list is the choice of none */
+  /** the row under the list: the chat goes to no one product */
+  onSeveral?: () => void
+  /** one product or none of them: a pick ends it */
   single?: boolean
   /** the list is what he asked for: it opens at once */
   startOpen?: boolean
@@ -86,8 +89,23 @@ export function ForPicker({
     if (!next) onDone?.()
   }
 
+  // with nothing chosen the talk is, unless the button says something else
+  const shown = value.length === 0 && none === undefined ? [TALK] : [...value]
+
   const pick = (next: string | string[] | null) => {
-    const picked = next === null ? [] : [next].flat()
+    const all = next === null ? [] : [next].flat()
+    // "Just talk" is one alone: picked beside products it clears them
+    if (all.includes(TALK) && !shown.includes(TALK)) {
+      onValueChange([])
+      change(false)
+      return
+    }
+    const picked = all.filter((one) => one !== TALK)
+    if (single && picked.length === 0 && all.includes(TALK)) {
+      onValueChange([])
+      change(false)
+      return
+    }
     if (picked.includes(UNNAMED)) {
       stays.current = true
       setNaming(true)
@@ -119,7 +137,7 @@ export function ForPicker({
         className="max-w-90"
         disabled={on.length === 0}
         multiple={several}
-        value={several ? [...value] : (value[0] ?? null)}
+        value={several ? shown : (shown[0] ?? null)}
         onValueChange={pick}
         options={options}
         rank={asListed}
@@ -148,13 +166,13 @@ export function ForPicker({
             </span>
           )
         }}
-        {...(single
+        {...(onSeveral
           ? {
               footer: {
                 label: 'Several products',
                 icon: StackIcon,
                 onSelect: () => {
-                  onValueChange([])
+                  onSeveral()
                   change(false)
                 },
               },

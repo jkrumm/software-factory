@@ -147,7 +147,7 @@ export interface ChangeFacts {
   orderedBy: number | null
   /** where it can be looked at once live */
   look: string | null
-  /** the chat it can stand beside: the one that ordered it, else the standing one; null: none; 'unread': no list yet, 'failed': not read */
+  /** the chat it can stand beside: the one that ordered it, else an open talk; null: none; 'unread': no list yet, 'failed': not read */
   beside: number | 'unread' | 'failed' | null
   installed: boolean
 }
@@ -277,9 +277,20 @@ export function changeActs(change: ChangeFacts): Act[] {
   ]
 }
 
+/** The page of "Just talk" is no one chat: it begins one first. */
+export const talkActs = (installed: boolean): Act[] => [
+  pageWay('fresh-chat', 'New chat', { go: 'new-chat', product: '' }, { key: 'n' }),
+  ...theEnd({
+    path: '/chats/talk',
+    command: 'factory thread list',
+    ask: { label: 'Just talk', value: 'the talks', read: 'thread list', args: [] },
+    installed,
+  }),
+]
+
 export type ChatFacts = Pick<
   ThreadListItemView,
-  'thread' | 'title' | 'state' | 'pinned' | 'product' | 'newProduct' | 'standing' | 'new' | 'endWhy'
+  'thread' | 'title' | 'state' | 'pinned' | 'product' | 'newProduct' | 'new' | 'endWhy'
 > & { installed: boolean }
 
 export interface DocumentFacts {
@@ -326,8 +337,6 @@ export function chatActs(chat: ChatFacts): Act[] {
     ask: { label: title, value: `chat ${thread}`, read: 'thread show', args: [String(thread)] },
     installed: chat.installed,
   })
-  // the standing chat cannot be ended, named, joined or moved: a fresh one is what it offers first
-  if (chat.standing) return [pageWay('fresh-chat', 'New chat', { go: 'new-chat', product: '' }, { key: 'n' }), ...end]
   const pinned = chat.pinned
   const pin: Act = {
     id: pinned ? 'unpin' : 'pin',

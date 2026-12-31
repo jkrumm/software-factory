@@ -56,12 +56,9 @@ export interface Thread {
   newProduct: string | null
   madeAt: Date
   endedAt: Date | null
-  /** marks the first talk, for the page; nothing the factory does depends on it (`isTalk`) */
+  /** marks the talk that once was the only one, which the page puts first; nothing writes it and nothing else depends on it (`isTalk`) */
   standing: boolean
 }
-
-/** The first talk's title. */
-export const TALK_TITLE = 'Just talk'
 
 /**
  * A talk: a chat about no product, not even one that has no repo yet. It starts in the owner's notes, is never asked to
@@ -604,6 +601,11 @@ export interface ThreadStore {
     at: Date
     answeredAt: Date | null
   }): Promise<ThreadMessage | null>
+  /**
+   * Copies what was said in `from`, up to the answer to message `upTo`, into `into`: the factory's own lines stay. A copy
+   * is closed, carries no way it went and leaves `from` as it is.
+   */
+  copyTalk(input: { from: number; into: number; upTo: number; at: Date }): Promise<void>
   /** removes a message nobody has taken yet; false: it was taken, or something of the chat points at it */
   unsay(n: number): Promise<boolean>
   /** closes a message with no answer: it went on in another chat */
@@ -682,7 +684,6 @@ export interface ThreadStore {
     at: Date
     title?: string
     titleBy?: TitleBy
-    standing?: boolean
   }): Promise<number | null>
   thread(thread: number): Promise<Thread | null>
   madeBy(madeId: string): Promise<Thread | null>

@@ -196,7 +196,7 @@ function Acts({ acts, acted }: { acts: readonly ThreadActView[]; acted: Acted })
   })
 }
 
-/** Of the standing chat: its number and its newest answer, so that an answer can become its own chat. */
+/** Of a talk: its number and its newest answer, so that a talk can start from an answer. */
 type Splits = { thread: number; newest: number | null } | null
 /** His message can begin a chat of its own: the factory's own asks and what went on already cannot. */
 const canSplit = (message: ChatMessage): boolean =>
@@ -444,7 +444,7 @@ function Turn({
           />
         )
         // what went on in a chat of its own already stays there
-        return splits && reply.kind === 'answer' && !message.passed ? (
+        return splits && reply.kind === 'answer' && message.author !== 'factory' ? (
           <OwnChat key={reply.id} thread={splits.thread} n={message.n} newest={reply.n === splits.newest}>
             {turn}
           </OwnChat>
@@ -619,7 +619,7 @@ function Item({
   )
 }
 
-/** A day's name; the standing chat rules it off. At a row's foot its margins give it the room it has above a row. */
+/** A day's name; a talk rules it off. At a row's foot its margins give it the room it has above a row. */
 function Day({ day, rule, foot }: { day: string | undefined; rule: boolean; foot?: boolean }) {
   if (day === undefined) return null
   const look = rule ? 'border-t pt-2' : 'text-center'
@@ -647,7 +647,7 @@ export function Talk({
   linked,
   onRetry,
   onDrop,
-  standing,
+  talk,
   documents,
   figure,
 }: {
@@ -658,8 +658,8 @@ export function Talk({
   asked: ReadonlyMap<number, Asked>
   /** the item to go to, set anew for each go */
   linked: string | undefined
-  /** the number of the standing chat; null for any other */
-  standing: number | null
+  /** the number of a talk; null for any other chat */
+  talk: number | null
   items: readonly TalkItem[]
   work: ReadonlyMap<number, TurnWork>
   acted: Acted
@@ -684,7 +684,7 @@ export function Talk({
   const newest = items
     .flatMap((item) => (item.kind === 'message' ? item.replies : []))
     .findLast((reply) => reply.kind === 'answer')?.n
-  const splits = standing === null ? null : { thread: standing, newest: newest ?? null }
+  const splits = talk === null ? null : { thread: talk, newest: newest ?? null }
   return (
     // the line of an empty chat lies over the scroller, which stays mounted: a first message arrives in it as new
     <div className="relative flex min-h-0 flex-1 flex-col">

@@ -29,13 +29,9 @@ describe('the handover to Iris', () => {
     expect(isIPhone('Mozilla/5.0 (Linux; Android 15; Lenovo TB330FU)')).toBeFalse()
     expect(irisRecordUrl(chatOfPath('/chats/12'))).toBe('iris://record?to=factory&chat=12')
     expect(irisRecordUrl(chatOfPath('/chats'))).toBe('iris://record?to=factory')
-    // the standing chat is also at a name
-    expect(irisRecordUrl(chatOfPath('/chats/talk', 7))).toBe('iris://record?to=factory&chat=7')
+    // the page of the talks is no chat
+    expect(chatOfPath('/chats/talk')).toBeNull()
     // a room beside a chat leaves that chat open
-    expect([
-      chatOfPath('/chats/12/queue'),
-      chatOfPath('/chats/12/machines/macbook'),
-      chatOfPath('/chats/talk/flow', 7),
-    ]).toEqual([12, 12, 7])
+    expect([chatOfPath('/chats/12/queue'), chatOfPath('/chats/12/machines/macbook')]).toEqual([12, 12])
   })
 })

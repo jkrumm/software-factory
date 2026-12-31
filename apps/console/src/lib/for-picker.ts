@@ -15,6 +15,10 @@ export interface ForGroup {
   products: ForProduct[]
 }
 
+export const JUST_TALK = 'Just talk'
+/** The first row of the list: a chat about no product. No slug holds a colon. */
+export const TALK = 'talk:'
+
 const USED_LAST = 'Used last'
 const NEW_FROM_YOU = 'New from you'
 const NEW_PRODUCT = 'New product'
@@ -59,7 +63,7 @@ function newGroup(on: readonly ForProduct[], fresh: readonly string[], query: st
 }
 
 /**
- * The groups as listed: used last, the new products of open chats, `on`'s own groups in the order it came, and last
+ * The groups as listed: "Just talk", used last, the new products of open chats, `on`'s own groups in the order it came, and last
  * the row for a new one. With a query only what its name or a repo of it holds, and no "Used last": each product once.
  */
 export function forGroups(
@@ -76,7 +80,10 @@ export function forGroups(
     products: products.filter((one) => matches(one, wanted)),
   }))
   const all = wanted === '' ? [{ label: USED_LAST, products: [...used] }, ...searched] : searched
-  return [...all.filter((group) => group.products.length > 0), ...newGroup(on, fresh, query)]
+  const talk: ForGroup[] = JUST_TALK.toLowerCase().includes(wanted)
+    ? [{ label: '', products: [{ product: TALK, name: JUST_TALK, group: '', repos: [] }] }]
+    : []
+  return [...talk, ...all.filter((group) => group.products.length > 0), ...newGroup(on, fresh, query)]
 }
 
 /** One small word of a product's state; null: not read. */
@@ -96,7 +103,7 @@ export function forWords(chosen: readonly string[], on: readonly ForProduct[]): 
     const name = newNameOf(slug)
     return name === null ? (on.find((one) => one.product === slug)?.name ?? slug) : `New: ${name}`
   })
-  if (names.length === 0) return 'Several products'
+  if (names.length === 0) return JUST_TALK
   return names.length <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 

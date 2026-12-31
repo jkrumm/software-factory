@@ -29,7 +29,7 @@ import type {
 } from '../../domains/threads/thread.ts'
 import { END_IDS } from '../../kernel/end-ids.ts'
 import type { ChatSeat } from '../../domains/threads/model.ts'
-import { ENDED_BY_AGENT, FOUND_IN } from '../../domains/threads/thread.ts'
+import { ENDED_BY_AGENT, FOUND_IN, OWN_IDS } from '../../domains/threads/thread.ts'
 import { FILING_ACTS } from '../../kernel/filing-acts.ts'
 import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.ts'
 import { PROBE_IDS } from '../../domains/threads/probes.ts'
@@ -644,6 +644,30 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return made
     },
 
+    async copyTalk({ from, into, upTo, at }) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.thread_messages m
+        WHERE thread = ${from} AND author <> 'factory' AND ${keptMessage(tx)} AND n <= COALESCE(
+          (SELECT max(a.n) FROM factory.thread_messages a WHERE a.to_n = ${upTo} AND a.kind = 'answer'), ${upTo})
+        ORDER BY n`
+      const copies = new Map<number, number>()
+      for (const of of rows.map(messageOf)) {
+        const made = first(
+          await tx`
+            INSERT INTO factory.thread_messages
+              (id, thread, plan, author, kind, to_n, text, options, via, answers_n, files, about, points, card, stored_at,
+               answered_at)
+            VALUES (${`${OWN_IDS}copy:${into}:${of.n}`}, ${into}, ${of.plan}, ${of.author}, ${of.kind},
+              ${of.to === null ? null : (copies.get(of.to) ?? null)}, ${of.text}, ${of.options}::jsonb, ${of.via}::jsonb,
+              ${of.answers === null ? null : (copies.get(of.answers) ?? null)}, ${of.files.length ? of.files : null}::jsonb,
+              ${of.about.length ? of.about : null}::jsonb, ${of.points}::jsonb, ${of.card}, ${of.storedAt},
+              ${of.answeredAt ?? at})
+            RETURNING *`,
+        )
+        if (made) copies.set(of.n, made.n)
+      }
+    },
+
     async settle(n, at) {
       await tx`UPDATE factory.thread_messages SET answered_at = ${at}, held_why = NULL WHERE n = ${n} AND answered_at IS NULL`
     },
@@ -909,11 +933,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       return rows.map((raw) => NewProductRow.parse(raw).new_product)
     },
 
-    async open({ madeId, product, products, at, title, titleBy, newProduct, standing = false }) {
+    async open({ madeId, product, products, at, title, titleBy, newProduct }) {
       const rows: unknown[] = await tx`
-        INSERT INTO factory.threads (made_id, product, products, made_at, title, title_by, new_product, standing)
+        INSERT INTO factory.threads (made_id, product, products, made_at, title, title_by, new_product)
         VALUES (${madeId}, ${product}, ${tx.array(products, 'TEXT')}, ${at}, ${title ?? null}, ${titleBy ?? null},
-          ${newProduct ?? null}, ${standing})
+          ${newProduct ?? null})
         ON CONFLICT (made_id) DO NOTHING
         RETURNING thread`
       return rows[0] === undefined ? null : ThreadIdRow.parse(rows[0]).thread

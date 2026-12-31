@@ -12,12 +12,12 @@ export const issueNumber = (line: Pick<ShippedLine, 'issue'>): string => line.is
 
 /**
  * What stands beside a chat's talk, in one place for the tabs, the cards and the keys: a tab only where it holds
- * something, so a chat with nothing is the talk alone. The standing chat has only its notes. `lines` undefined: the
+ * something, so a chat with nothing is the talk alone. A talk has only its notes. `lines` undefined: the
  * read is not there, and an address that asks for results keeps the tab. `covers`: Full size lies over the talk, so the
  * talk's keys rest.
  */
 export function sideView(of: {
-  standing: boolean
+  talk: boolean
   lines: readonly ShippedLine[] | undefined
   /** the Issue the address names, else empty */
   asked: string
@@ -32,13 +32,13 @@ export function sideView(of: {
   /** someone wrote into the notes */
   notes: boolean
 }) {
-  const lines = of.standing ? [] : (of.lines ?? [])
+  const lines = of.talk ? [] : (of.lines ?? [])
   const has = {
-    work: !of.standing && of.work !== 'none',
-    result: !of.standing && (lines.length > 0 || of.docs || (of.lines === undefined && of.tab === 'result')),
+    work: !of.talk && of.work !== 'none',
+    result: !of.talk && (lines.length > 0 || of.docs || (of.lines === undefined && of.tab === 'result')),
     // the address may ask for notes nobody has written yet, to write the first
     // Just talk has no tabs of its own: its notes stand only where the address names them
-    notes: of.tab === 'notes' || (!of.standing && of.notes),
+    notes: of.tab === 'notes' || (!of.talk && of.notes),
   }
   const tabs: readonly TalkTab[] = TALK_TABS.filter((one) => one === 'talk' || has[one])
   const shownTab: TalkTab = tabs.includes(of.tab) ? of.tab : 'talk'
