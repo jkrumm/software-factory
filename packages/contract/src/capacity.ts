@@ -476,7 +476,10 @@ export const SlotBody = z
     holding: z.boolean().optional(),
     /** the caller can run its step off the mini (a CLI that knows `RemoteGrant`); absent: the mini only */
     remote: z.boolean().optional(),
-    /** the caller can run a native grant (`RemoteGrant.native`); absent: an older CLI, which gets none */
+    /**
+     * the caller can run a native grant (`RemoteGrant.native`); false: its tree's own `project.yaml` declares no native
+     * step (`declaresNative`); absent: an older CLI. Neither gets one
+     */
     native: z.boolean().optional(),
     /**
      * Why a mini grant is no move off it: without `remote`, why the caller keeps the step there (a path outside the

@@ -1423,6 +1423,8 @@ export function declaredRemoteStep(input: {
   const stays = stayReason({ key, kind, step, pinnedHere: pin === name, hostKind: host.kind ?? 'server' })
   if (stays !== null) return stays
   if (isNativeStep(step)) {
+    if (input.input.native === false)
+      return "this tree's project.yaml declares no native step (older branch: rebase it)"
     if (input.input.native !== true) return 'this CLI cannot run a step natively'
     if (input.input.installs === true)
       return 'an install writes node_modules into its tree, and a native step keeps none'

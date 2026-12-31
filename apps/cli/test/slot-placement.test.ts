@@ -384,6 +384,15 @@ describe('where factory slot run runs a command', () => {
     expect(asked[0]?.repoBun).toBeNull()
   })
 
+  test('a tree offers a native run only where its own project.yaml declares a native step', async () => {
+    await slotRun(['sh', join(repo, 'step.sh')])
+    writeFileSync(join(repo, 'project.yaml'), 'steps:\n  layout-fast: { make: test, needs: [mac] }\n')
+    await slotRun(['sh', join(repo, 'step.sh')])
+    writeFileSync(join(repo, 'project.yaml'), 'steps:\n  layout-fast: { make: test, needs: [mac], native: true }\n')
+    await slotRun(['sh', join(repo, 'step.sh')])
+    expect(asked.map((body) => body.native)).toEqual([false, false, true])
+  })
+
   test('a path inside the worktree travels with it', async () => {
     const run = await slotRun(['sh', join(repo, 'step.sh')])
     expect(run.exitCode).toBe(0)
