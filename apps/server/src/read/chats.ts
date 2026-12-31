@@ -546,14 +546,17 @@ export const keptMessage = (sql: SQL) => {
   return sql`NOT starts_with(m.id, ${cure}::text) AND NOT starts_with(m.id, ${lend}::text) AND NOT starts_with(m.id, ${pace}::text)`
 }
 
+/** Whether `m` is a rhythm's answer of "Nothing new": folded, as the look it answers is (no line of the chat's to read). */
+export const foldedAnswer = (
+  sql: SQL,
+) => sql`(m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
+    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${RHYTHM_IDS}::text)))`
+
 /**
  * Whether a message `m` counts as something of the chat's to read: not a folded "Nothing new" look, and no line or
  * answer of the server's ask to close.
  */
-export const shownMessage = (
-  sql: SQL,
-) => sql`${keptMessage(sql)} AND NOT (m.kind = 'answer' AND starts_with(lower(m.text), lower(${NOTHING_NEW}::text)) AND EXISTS (
-    SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${RHYTHM_IDS}::text)))
+export const shownMessage = (sql: SQL) => sql`${keptMessage(sql)} AND NOT ${foldedAnswer(sql)}
     AND NOT starts_with(m.id, ${END_IDS}::text)
     AND NOT EXISTS (SELECT 1 FROM factory.thread_messages r WHERE r.n = m.to_n AND starts_with(r.id, ${END_IDS}::text))`
 

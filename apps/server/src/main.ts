@@ -644,6 +644,7 @@ async function serve(booted: Booted): Promise<void> {
     kick: () => void runner.runNow('threads'),
     press: (thread) => leads.threads.press(thread),
     state: {
+      consoleUrl: checkpointSettings.line.consoleUrl,
       read: async ({ inProducts, held }) => {
         // one look for the reasons and the order; unread, the page says so
         const entries = await queueView().catch(() => null)

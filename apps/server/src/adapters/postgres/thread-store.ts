@@ -7,6 +7,7 @@ import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
 import {
   Effort,
   Tier,
+  NOTHING_NEW,
   RHYTHM_IDS,
   THREAD_AUTHORS,
   THREAD_KINDS,
@@ -36,7 +37,7 @@ import { MODEL_ERROR_WHY, TERMINAL_WAITS_WHY } from '../../domains/threads/keep.
 import { PROBE_IDS } from '../../kernel/probe-ids.ts'
 import { issuePlanRows } from './issue-plan.ts'
 import { LOCKS } from './locks.ts'
-import { keptMessage, shownMessage } from '../../read/chats.ts'
+import { foldedAnswer, keptMessage, shownMessage } from '../../read/chats.ts'
 import { shortOf } from '../../read/short-name.ts'
 import { unnamedTitle } from '../../read/unnamed-title.ts'
 
@@ -922,12 +923,18 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         WHERE id = ${session}`
     },
 
+    // what a page's talk shows: no picture card, no note, and no rhythm look nor its answer when that answer is "Nothing new"
     async settled(thread, limit) {
       const rows: unknown[] = await tx`
         SELECT * FROM factory.thread_messages m
         WHERE thread = ${thread} AND ${keptMessage(tx)}
-          AND NOT (kind IN ('message', 'marks', 'comment') AND answered_at IS NULL)
-        ORDER BY n DESC LIMIT ${limit}`
+          AND NOT (m.kind IN ('message', 'marks', 'comment') AND m.answered_at IS NULL)
+          AND m.card IS NULL AND m.kind <> 'note'
+          AND NOT (starts_with(m.id, ${RHYTHM_IDS}::text) AND EXISTS (
+            SELECT 1 FROM factory.thread_messages a WHERE a.to_n = m.n AND a.kind = 'answer'
+              AND starts_with(lower(a.text), lower(${NOTHING_NEW}::text))))
+          AND NOT ${foldedAnswer(tx)}
+        ORDER BY m.n DESC LIMIT ${limit}`
       return rows.map(messageOf).reverse()
     },
 
