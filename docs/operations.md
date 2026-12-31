@@ -336,7 +336,10 @@ that needs only the tree goes into `check-quick`.
 Makefile's and a bare one: 30 s, stretched with the host's load per core up to 6x. Bun's default is 5 s and it ignores
 `timeout` in `bunfig.toml`, so bare runs failed on hooks that start Postgres (Issue 3958). A file's `setDefaultTimeout` and a
 test's own timeout still win; `--timeout` does not, `TEST_TIMEOUT_MS=<ms>` does. A run from a subdirectory reads no
-`bunfig.toml` of the root.
+`bunfig.toml` of the root. In CI the limit is at least 90 s, since a file's limit is read while a fresh runner's load
+still reads idle (Issue 13648). Bun's timeout also SIGTERMs every child process of the file (oven-sh/bun#46373), so
+`tests/support/revive-servers.ts`, preloaded too, starts a killed lab server again before the next test; a server a
+test file starts by hand stays down.
 
 **The terminal port's contract.** The real herdr-core and the test stand-in must both pass `test/support/terminal-contract.ts`
 (in `apps/server`), twelve cases stating what the leads rely on of `Terminals`, and a new core version waits for it: CI's
