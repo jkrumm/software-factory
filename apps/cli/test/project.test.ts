@@ -42,8 +42,11 @@ async function repo(name: string, files: Record<string, string>): Promise<string
 
 describe('factory project check', () => {
   test("this repo's own project.yaml passes with no warning", async () => {
-    const { code, out } = await cli(['project', 'check', join(ROOT, 'project.yaml')])
-    expect(out).toBe(`ok: ${join(ROOT, 'project.yaml')}\n`)
+    const { code, out } = await cli(['project', 'check', join(ROOT, 'project.yaml'), '--format', 'json'])
+    const { warnings } = JSON.parse(out) as { warnings: { path: string[]; message: string }[] }
+    // the name is judged against the checkout's directory, which a clone may call anything (a lead's host names it by issue)
+    expect(warnings.filter(({ path }) => path.join('.') !== 'name')).toEqual([])
+    expect(await Bun.file(join(ROOT, 'project.yaml')).text()).toContain('\nname: software-factory\n')
     expect(code).toBe(0)
   })
 
