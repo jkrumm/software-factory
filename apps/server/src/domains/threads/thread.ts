@@ -653,6 +653,8 @@ export interface ThreadStore {
   first(thread: number): Promise<ThreadMessage | null>
   /** whether somebody has written in it: a message, marks or a comment that is not the factory's own */
   spoken(thread: number): Promise<boolean>
+  /** whether the chat has a message on a step that stands still which is unanswered or newer than `since` */
+  heardStill(thread: number, since: Date): Promise<boolean>
   /** the newest version of the page; null: nobody has written one */
   notes(thread: number): Promise<ThreadNotes | null>
   /** stores the next version, on the live session and the newest message */

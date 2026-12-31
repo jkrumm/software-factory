@@ -1,12 +1,14 @@
 title: "A chat is woken when a step of its plan stands still for an hour"
 repo: software-factory
-after: ['in-packet']
+after: [ 'in-packet' ]
 paths:
   - apps/server/src/read/plan-news.ts
   - apps/server/src/domains/threads/news.ts
   - apps/server/src/app/thread-wakes.ts
   - apps/server/src/domains/threads/told.ts
   - apps/server/src/main.ts
+issue: 13619
+outcome: done
 facts:
   why: |-
     A chat that leads a plan hears of it only when the plan is over or stopped (PlanNewsState). A step with many behind it can stand ready for hours and nobody acts: chat 110 has 14 ship cards and no message on its plan's state.

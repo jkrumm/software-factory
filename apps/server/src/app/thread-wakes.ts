@@ -1,6 +1,13 @@
 import { hostTimeZone } from '../domains/capacity/away.ts'
 import { type Order, ORDERS_SINCE, orderNews } from '../domains/threads/orders.ts'
-import { type PlanLook, planNewsId, planNewsText } from '../domains/threads/news.ts'
+import {
+  type PlanLook,
+  type PlanStill,
+  planNewsId,
+  planNewsText,
+  planStillId,
+  planStillText,
+} from '../domains/threads/news.ts'
 import {
   ANSWER_NEWS_MS,
   answeredId,
@@ -27,7 +34,7 @@ import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { ThreadUow } from './thread-hooks.ts'
 
 /**
- * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, what it
+ * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops or a step of it stands still, what it
  * filed on a message of his ends or waits for him, the clock it set, and nothing being open any more, which asks it to close the chat (`thread-ending.ts`). Each is a message of the author `factory` in the chat, so the runner serves it as any other. What was seen or
  * looked at is stored with the message, so a pass that runs twice, or again after a restart, stores one.
  */
@@ -36,6 +43,8 @@ import type { ThreadUow } from './thread-hooks.ts'
 const PLANS_EVERY_MS = 60_000
 /** How often what the chats ordered is read: its news is due within two minutes of the last close. */
 const ORDERS_EVERY_MS = 10_000
+/** How long a chat hears of no further step that stands still. */
+const STILL_QUIET_MS = 3 * 3_600_000
 
 export interface ThreadWakesDeps {
   clock: Clock
@@ -107,6 +116,29 @@ export function threadWakes(deps: ThreadWakesDeps) {
         at,
       })
       if (added && chat.endedAt !== null) await threads.reopen(chat.thread, at)
+      return ok(added !== null)
+    })
+  }
+
+  /**
+   * A step of a held plan that stands still is told once, by night too: it wakes the agent, not him. A chat hears of one
+   * at a time: none while an earlier one is unanswered or three hours old at most.
+   */
+  async function stillOf(chat: Thread, look: PlanLook, still: PlanStill): Promise<Result<boolean>> {
+    if (chat.endedAt !== null || chat.standing) return ok(false)
+    return deps.uow.run(async ({ threads }) => {
+      await threads.lock(chat.thread)
+      if ((await threads.thread(chat.thread))?.endedAt !== null) return ok(false)
+      if (!(await threads.spoken(chat.thread))) return ok(false)
+      const at = deps.clock.now()
+      if (await threads.heardStill(chat.thread, new Date(at.getTime() - STILL_QUIET_MS))) return ok(false)
+      const added = await say(threads, {
+        id: planStillId(look, still),
+        thread: chat.thread,
+        plan: look.ref,
+        text: planStillText(look, still),
+        at,
+      })
       return ok(added !== null)
     })
   }
@@ -232,6 +264,10 @@ export function threadWakes(deps: ThreadWakesDeps) {
       const stored = await planOf(chat, holding, look)
       if (!stored.ok) return stored
       if (stored.value) woken.push(chat.thread)
+      if (!look.still) continue
+      const still = await stillOf(chat, look, look.still)
+      if (!still.ok) return still
+      if (still.value) woken.push(chat.thread)
     }
     for (const holding of holdings) {
       const chat = byNumber.get(holding.thread)
