@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import {
   ghPorts,
   judge,
+  judgePull,
   pullOf,
   report,
   scopeOf,
@@ -57,6 +58,19 @@ const MATRIX = [
   ...[1, 2, 3].map((n) => `scenarios (${n}/3)`),
   ...[1, 2, 3, 4, 5, 6].map((n) => `e2e (${n}/6)`),
 ]
+
+const BASE_SHA = 'f'.repeat(40)
+const PLAN = ['docs/plan/throughput/tp-row.yaml', 'docs/plan/throughput/plan.md']
+
+/** A green master whose newest run is green on BASE_SHA; the change since it is PLAN, and the commit contains it. */
+function scopePorts(over: Partial<ScopePorts> = {}): ScopePorts {
+  return {
+    branchRuns: () => [{ ...green(90), headSha: BASE_SHA }, green(80)],
+    contains: () => true,
+    changed: () => PLAN,
+    ...over,
+  }
+}
 
 describe('judge', () => {
   test('a green run needs every one of the 13 jobs', () => {
@@ -169,6 +183,98 @@ describe('judge', () => {
       const verdict = judge({ ports: ports({ [name]: () => null }), sha: SHA })
       expect(verdict).toMatchObject({ stands: false })
     }
+  })
+})
+
+describe('judgePull', () => {
+  const event = { number: 7, base: PARENT, ref: 'master', head: HEAD, toDefault: true }
+  const earlier = { ...green(60, 'pull_request'), headSha: 'e'.repeat(40), tree: 'T' }
+  const onPull = (over: Partial<ProvenPorts> = {}) =>
+    judgePull({ ports: ports({ pullRuns: () => [earlier], ...over }), pull: event })
+  /** Run 61 stood on an earlier one: it skipped the matrix. */
+  const stood = { ...earlier, id: 61 }
+  const jobsOf = (id: number) => [{ name: 'unit (1/3)', conclusion: id === 61 ? 'skipped' : 'success' }]
+
+  test('a head with the tree of a green whole run, on top of the base tip, stands on it', () => {
+    const asked: string[] = []
+    const verdict = onPull({
+      contains: (head, ancestor) => {
+        asked.push(head, ancestor)
+        return true
+      },
+    })
+    expect(verdict).toEqual({ stands: true, run: earlier, head: earlier.headSha, pull: 7 })
+    expect(asked).toEqual([HEAD, 'master'])
+  })
+
+  test('behind the base, another tree, a red newest run or a failed lookup runs everything', () => {
+    const red = { ...earlier, id: 62, conclusion: 'failure' }
+    for (const over of [
+      { contains: () => false },
+      { contains: () => null },
+      { commit: () => null },
+      { commit: () => ({ tree: 'T2', parents: [] }) },
+      { pullRuns: () => null },
+      { pullRuns: () => [red, earlier] },
+      { jobsOf: () => null },
+      {
+        jobsOf: () => {
+          throw new Error('gh is gone')
+        },
+      },
+    ])
+      expect(onPull(over)).toMatchObject({ stands: false })
+  })
+
+  test('a run that itself stood is passed over for the whole run behind it, and alone proves nothing', () => {
+    expect(onPull({ pullRuns: () => [stood, earlier], jobsOf })).toMatchObject({ stands: true, run: earlier })
+    expect(onPull({ pullRuns: () => [stood], jobsOf })).toMatchObject({ stands: false })
+  })
+
+  test('a push whose head stood on an earlier run stands on that run', () => {
+    const own = { ...green(61, 'pull_request') }
+    const verdict = judge({ ports: ports({ runsOn: () => [own], pullRuns: () => [stood, earlier], jobsOf }), sha: SHA })
+    expect(verdict).toMatchObject({ stands: true, run: earlier })
+  })
+})
+
+describe('the paths no scenario reads', () => {
+  const pull = { base: BASE_SHA, head: HEAD, toDefault: true }
+  const scope = (paths: string[], into = pull) =>
+    scopeOf({ ports: scopePorts({ changed: () => paths }), sha: SHA, pull: into })
+
+  test('a pull request inside the allow-list skips the scenarios, any other path runs them', () => {
+    const inside = ['apps/console/src/a.tsx', 'tests/e2e/work.e2e.ts', 'docs/operations.md', 'docs/guide/index.md']
+    expect(scope(inside)).toMatchObject({ only: '', scenarios: 'skip' })
+    expect(scopeReport(scope(inside)).output).toBe('only=\nscenarios=skip\n')
+    for (const path of ['docs/plan.md', 'docs/project.md', 'apps/server/test/support/x.ts', 'templates/read.yaml'])
+      expect(scope([...inside, path]).scenarios).toBeUndefined()
+    const long = Array.from({ length: 300 }, (_, i) => `apps/console/${i}.ts`)
+    expect(scope(long).scenarios).toBeUndefined()
+    expect(scope([]).scenarios).toBeUndefined()
+  })
+
+  test('a pull request into another branch runs them: no run vouches for what that branch holds', () => {
+    expect(scope(['apps/console/src/a.tsx'], { ...pull, toDefault: false }).scenarios).toBeUndefined()
+  })
+
+  test('a push never skips them', () => {
+    const changed = () => ['apps/console/src/a.tsx']
+    expect(scopeOf({ ports: scopePorts({ changed }), sha: SHA }).scenarios).toBeUndefined()
+  })
+
+  // scans: apps packages
+  test('the code imports from docs only the two files the list leaves in', async () => {
+    const root = join(import.meta.dir, '..', '..')
+    const found =
+      await Bun.$`git -C ${root} grep -ohE "from '(\.\./)+docs/[^']+'" -- apps packages ':!apps/console'`.text()
+    const files = new Set(
+      found
+        .trim()
+        .split('\n')
+        .map((line) => line.replace(/^.*docs\//, 'docs/').slice(0, -1)),
+    )
+    expect([...files].sort()).toEqual(['docs/plan.md', 'docs/project.md'])
   })
 })
 
@@ -375,19 +481,6 @@ exit 1
   })
 })
 
-const BASE_SHA = 'f'.repeat(40)
-const PLAN = ['docs/plan/throughput/tp-row.yaml', 'docs/plan/throughput/plan.md']
-
-/** A green master whose newest run is green on BASE_SHA; the change since it is PLAN, and the commit contains it. */
-function scopePorts(over: Partial<ScopePorts> = {}): ScopePorts {
-  return {
-    branchRuns: () => [{ ...green(90), headSha: BASE_SHA }, green(80)],
-    contains: () => true,
-    changed: () => PLAN,
-    ...over,
-  }
-}
-
 describe('scopeOf', () => {
   test('plan-folder files alone since a green run run the static job alone', () => {
     expect(scopeOf({ ports: scopePorts(), sha: SHA })).toEqual({
@@ -474,7 +567,14 @@ describe('pullOf and scopeReport', () => {
     const path = join(tmpdir(), `pull-event-${process.pid}.json`)
     writeFileSync(path, JSON.stringify({ pull_request: { base: { sha: BASE_SHA }, head: { sha: HEAD } } }))
     try {
-      expect(pullOf(path)).toEqual({ base: BASE_SHA, head: HEAD })
+      expect(pullOf(path)).toBeNull()
+      const named = { number: 7, base: { sha: BASE_SHA, ref: 'master' }, head: { sha: HEAD } }
+      const repository = { default_branch: 'master' }
+      writeFileSync(path, JSON.stringify({ pull_request: named, repository }))
+      const read = { number: 7, base: BASE_SHA, ref: 'master', head: HEAD }
+      expect(pullOf(path)).toEqual({ ...read, toDefault: true })
+      writeFileSync(path, JSON.stringify({ pull_request: named, repository: { default_branch: 'main' } }))
+      expect(pullOf(path)).toEqual({ ...read, toDefault: false })
     } finally {
       rmSync(path, { force: true })
     }

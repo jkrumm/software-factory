@@ -29,6 +29,8 @@ concurrency:
 # the head contains the commit's first parent. The matrix is then skipped, the run is still a `success` of this workflow
 # for `merge-guard`, the Watch and the intake, and the job summary names the run it stands on. Any doubt (a direct push,
 # another tree, a head with no green run, a red master, a lookup that failed) leaves the output empty and the matrix runs.
+# A pull request head stands the same way on an earlier green run of exactly its tree, when it contains the base
+# branch's tip (a rebase or an amend that changed no file). Only a run of the whole matrix is stood on, so proofs never chain.
 # A member of a batch of lands below its top (NL89) has no run on its tree: it stands on the top's run when the top's
 # green head carries its exact tree and a later master commit has the top's tree, waiting up to 3 minutes for that one.
 # The same job names the matrix's scope (`only`, scripts/ci-proven.ts): a change that is plan-folder files alone (the
@@ -36,6 +38,8 @@ concurrency:
 # `isPlanFolderOnly` of packages/contract/src/plan-only.ts) runs the job `static` alone, the rest of the matrix is skipped.
 # Plan files turned master red twice on the test jobs they do not touch; the static job holds format, scans and the plan
 # check. Any other change, a red or unfinished last run, or a failed lookup runs the full matrix.
+# A pull request into the default branch whose diff no scenario reaches (`scenarios`) starts the three scenarios jobs and runs no step in them: they
+# end green in seconds under their own names, which `factory land` and the step-host proof read.
 jobs:
   proven:
     runs-on: ubuntu-latest
@@ -50,6 +54,7 @@ jobs:
     outputs:
       run: ${{ steps.judge.outputs.run }}
       only: ${{ steps.judge.outputs.only }}
+      scenarios: ${{ steps.judge.outputs.scenarios }}
     steps:
       # Only the script, the two contract files it reads and package.json (the Bun pin): no install, no history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -132,6 +137,8 @@ jobs:
     # A plan-folder change (`only: static`) runs `static` alone: the matrix is skipped.
     if: ${{ !cancelled() && needs.proven.outputs.run == '' && needs.proven.outputs.only != 'static' }}
     runs-on: ubuntu-latest
+    env:
+      SKIP: ${{ matrix.scenarios == 'true' && needs.proven.outputs.scenarios == 'skip' }}
     strategy:
       fail-fast: true
       matrix:
@@ -143,9 +150,9 @@ jobs:
           # scripts/unit-shard-weights.json for the unit tests, shard-weights.json beside the others): bun and Playwright cut by
           # count, and one scenarios shard of three ran 265 s against 167 and 191. The e2e suite runs as six shards: the slowest
           # job decides the run, and it was a browser shard or a unit shard.
-          - { name: scenarios (1/3), make: test-scenarios SHARD=1/3 }
-          - { name: scenarios (2/3), make: test-scenarios SHARD=2/3 }
-          - { name: scenarios (3/3), make: test-scenarios SHARD=3/3, hc: 'true' }
+          - { name: scenarios (1/3), make: test-scenarios SHARD=1/3, scenarios: 'true' }
+          - { name: scenarios (2/3), make: test-scenarios SHARD=2/3, scenarios: 'true' }
+          - { name: scenarios (3/3), make: test-scenarios SHARD=3/3, scenarios: 'true', hc: 'true' }
           - { name: e2e (1/6), make: e2e E2E_SHARD=1/6, playwright: 'true', workers: '2' }
           - { name: e2e (2/6), make: e2e E2E_SHARD=2/6, playwright: 'true', workers: '2' }
           - { name: e2e (3/6), make: e2e E2E_SHARD=3/6, playwright: 'true', workers: '2' }
@@ -156,10 +163,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 1
+        if: env.SKIP != 'true'
       - uses: ./.github/actions/setup
+        if: env.SKIP != 'true'
         with:
           playwright: ${{ matrix.playwright || 'false' }}
       - run: make ${{ matrix.make }}
+        if: env.SKIP != 'true'
         env:
           # Empty on every job but e2e: the Playwright config reads an empty string as unset.
           E2E_WORKERS: ${{ matrix.workers }}
@@ -167,7 +177,7 @@ jobs:
       # /tmp). The version here is the one the mini may run: raise it, with the sha256 from
       # https://releases.herdr.dev/core/latest.json, and update the mini only once this step is green.
       - name: terminal contract on Herdr Core 0.1.23
-        if: matrix.hc == 'true'
+        if: matrix.hc == 'true' && env.SKIP != 'true'
         timeout-minutes: 5
         env:
           HC_URL: https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
