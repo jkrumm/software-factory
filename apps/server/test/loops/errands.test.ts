@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { ErrandNeededAnswer } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { fakeAgw } from '../support/agw.ts'
@@ -21,7 +20,7 @@ import { readSince } from '../../src/read/since.ts'
 
 /**
  * The `errands` loop over a real Postgres: a request's check closes it or keeps it, an expiry closes it, a key replaces an
- * older request, and a request with no check is read by the still-needed workflow. Every closure shows once in the band
+ * older request, and a request with no check stays until one of those ends it. Every closure shows once in the band
  * "Errands closed without you". The ports (the shell, the workflow) are fakes that assert they are never called inside a
  * transaction.
  */
@@ -32,8 +31,7 @@ const DAY = 24 * HOUR
 let deps: CheckpointDeps
 let checks: Record<string, CheckRun>
 let checkCalls: string[]
-let needed: (id: string) => Result<ErrandNeededAnswer>
-let neededCalls: { id: string; evidence: string }[]
+let cardCalls: number
 
 const runner: CheckRunner = {
   run: (command) => {
@@ -43,11 +41,10 @@ const runner: CheckRunner = {
   },
 }
 const judge = fakeAgw({
-  errandScreen: () => Promise.resolve(ok({ verdict: 'pass', reason: 'words only', card: {}, missing: ['minutes'] })),
-  errandNeeded: (request) => {
+  errandScreen: () => {
     expect(deps.uow.inTransaction()).toBe(false)
-    neededCalls.push({ id: request.errand.id, evidence: request.evidence })
-    return Promise.resolve(needed(request.errand.id))
+    cardCalls++
+    return Promise.resolve(ok({ verdict: 'pass', reason: 'words only', card: {}, missing: ['minutes'] }))
   },
 })
 
@@ -61,8 +58,7 @@ beforeEach(async () => {
   clock.set(new Date('2026-11-13T08:00:00Z'))
   checks = {}
   checkCalls = []
-  neededCalls = []
-  needed = () => ok({ verdict: 'needed', reason: 'it still stands' })
+  cardCalls = 0
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
     work: postgresWorkStore(tx),
     checkpoints: postgresCheckpointStore(tx),
@@ -296,58 +292,16 @@ describe('the expiry', () => {
   })
 })
 
-describe('the still-needed look at a request with no check', () => {
-  test('waits a day, then reads the request and the same source’s other requests; `not_needed` with a reason closes it', async () => {
-    const old = await request({ text: 'Reseed the cache (Issue 178)', expires: 'never' })
-    const newer = await request({ text: 'Renew FACTORY_ORCHESTRATOR_TOKEN', expires: 'never' })
-    expect(await pass()).toMatchObject({ looks: 0 })
-    clock.set(new Date(clock.now().getTime() + 25 * HOUR))
-    needed = (id) =>
-      id === old.errand.id
-        ? ok({ verdict: 'not_needed', reason: 'the later reseal covers it' })
-        : ok({ verdict: 'needed', reason: 'a token reseal is still pending' })
-    const result = await pass()
-    expect(result).toMatchObject({ looks: 2, judgedOut: 1 })
-    expect(neededCalls.map((call) => call.id).sort()).toEqual([old.errand.id, newer.errand.id].sort())
-    expect(neededCalls.find((call) => call.id === old.errand.id)?.evidence).toContain(
-      'Renew FACTORY_ORCHESTRATOR_TOKEN',
-    )
-    expect(await errandRow(old.errand.id)).toMatchObject({
-      closed_kind: 'not_needed',
-      closed_by: 'judge',
-      done_note: 'No longer needed: the later reseal covers it',
-    })
-    expect(await errandRow(newer.errand.id)).toMatchObject({
-      done_at: null,
-      check_note: 'a token reseal is still pending',
-    })
-    // looked at again only after another day
-    await pass()
-    expect(neededCalls).toHaveLength(2)
-    clock.set(new Date(clock.now().getTime() + 25 * HOUR))
-    await pass()
-    expect(neededCalls).toHaveLength(3)
-  })
-
-  test('a request with a check is never read by the workflow, and an unsure or failed look keeps it', async () => {
-    await request({ text: 'Has a check', check: 'still', expires: 'never' })
-    const plain = await request({ text: 'No check', expires: 'never' })
-    clock.set(new Date(clock.now().getTime() + 25 * HOUR))
-    needed = () => ok({ verdict: 'unsure', reason: 'cannot tell' })
-    await pass()
-    expect(neededCalls.map((call) => call.id)).toEqual([plain.errand.id])
-    expect(await errandRow(plain.errand.id)).toMatchObject({ done_at: null })
-
-    needed = () => err(portError('timeout', 'agw did not answer'))
-    clock.set(new Date(clock.now().getTime() + 25 * HOUR))
-    const failed = await pass()
-    expect(failed.problems[0]).toContain('agw did not answer')
-    expect(await errandRow(plain.errand.id)).toMatchObject({ done_at: null })
-    // a failed look is made again within hours, not a day
-    clock.set(new Date(clock.now().getTime() + 7 * HOUR))
-    neededCalls.length = 0
-    await pass()
-    expect(neededCalls).toHaveLength(1)
+describe('a request with no check', () => {
+  test('3 days old, it makes no agw call once it has its card, and stays open', async () => {
+    const made = await request({ text: 'Renew the cache', expires: 'never' })
+    // the first pass writes its card
+    expect(await pass()).toMatchObject({ cards: 1 })
+    clock.set(new Date(clock.now().getTime() + 3 * DAY))
+    cardCalls = 0
+    expect(await pass()).toMatchObject({ looked: 1, expired: 0, checkedOut: 0, cards: 0 })
+    expect(cardCalls).toBe(0)
+    expect(await errandRow(made.errand.id)).toMatchObject({ done_at: null, closed_kind: null })
   })
 })
 

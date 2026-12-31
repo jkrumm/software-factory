@@ -259,8 +259,6 @@ export {
   ErrandExchange,
   ErrandList,
   ErrandReply,
-  ErrandNeededAnswer,
-  ErrandNeededRequest,
   ErrandRequestBody,
   ErrandRequestReply,
   ErrandScreenAnswer,

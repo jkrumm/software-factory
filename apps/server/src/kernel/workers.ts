@@ -17,7 +17,8 @@ import { WORKFLOWS } from './workflows.ts'
 /** The cases listed per worker: the newest answers that did not stand. */
 export const WORKER_CASES = 5
 
-type WorkerKey = RetroWorker['worker']
+/** `errandNeeded` is in the ledger for what it answered, but nothing calls its workflow: no prompt left to rank. */
+type WorkerKey = Exclude<RetroWorker['worker'], 'errandNeeded'>
 
 /** `agent`: the prompt is `agents/<workflow>/AGENTS.md`; otherwise a capability, `packages/capabilities/src/capabilities/<workflow>.ts`. */
 const WORKERS = {
@@ -25,7 +26,6 @@ const WORKERS = {
   triage: { workflow: WORKFLOWS.amend.agw, agent: false },
   screen: { workflow: WORKFLOWS.screen.agw, agent: false },
   errand: { workflow: WORKFLOWS.errandScreen.agw, agent: true },
-  errandNeeded: { workflow: WORKFLOWS.errandNeeded.agw, agent: false },
   hygiene: { workflow: WORKFLOWS.hygiene.agw, agent: true },
 } as const satisfies Record<WorkerKey, { workflow: string; agent: boolean }>
 
@@ -117,15 +117,19 @@ function worker(
   }
 }
 
-const ledgerWorker = (ledger: JudgmentLedger): RetroWorker =>
-  worker(ledger.judge, ledger.label, {
-    answers: ledger.answers,
-    decided: ledger.decided,
-    stood: ledger.stood,
-    didNotStand: ledger.didNotStand,
-    cases: ledger.newest.slice(0, WORKER_CASES),
-    verdicts: null,
-  })
+const ledgerWorkers = (ledger: JudgmentLedger): RetroWorker[] =>
+  ledger.judge === 'errandNeeded'
+    ? []
+    : [
+        worker(ledger.judge, ledger.label, {
+          answers: ledger.answers,
+          decided: ledger.decided,
+          stood: ledger.stood,
+          didNotStand: ledger.didNotStand,
+          cases: ledger.newest.slice(0, WORKER_CASES),
+          verdicts: null,
+        }),
+      ]
 
 /**
  * Every worker with its figures, the ranked ones first (the most answers that did not stand, by share), then those with too few
@@ -133,7 +137,7 @@ const ledgerWorker = (ledger: JudgmentLedger): RetroWorker =>
  */
 export function workersOf(judgments: JudgmentsModel, hygiene: RetroWorker): RetroWorker[] {
   const share = (w: RetroWorker): number => w.share ?? 0
-  return [...judgments.judges.map(ledgerWorker), hygiene].toSorted(
+  return [...judgments.judges.flatMap(ledgerWorkers), hygiene].toSorted(
     (a, b) =>
       Number(a.tooFew) - Number(b.tooFew) ||
       share(b) - share(a) ||

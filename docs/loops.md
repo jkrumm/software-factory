@@ -37,8 +37,7 @@ What each loop decides and files (the rules are in the named docblocks):
   (`integrations/claude-code/bin/gh`, put on PATH by `factory hook session-start`): at gh's own 3 s one watcher spends the whole hour.
 - `screen` (`app/loops/screen.ts`): up to 10 quarantined signals a pass, one `factory-screen` call each outside any transaction; a failed call holds the
   signal with a backoff of `min(10 min * 2^n, 6 h)`.
-- `errands` (`app/loops/errands.ts`): hourly over open requests: `expired` past `expires_at`, a `check` run for up to 20 a pass, and from 24 h old
-  `factory-errand-needed` (only `not_needed` with a reason closes it, by `judge`).
+- `errands` (`app/loops/errands.ts`): hourly over open requests: `expired` past `expires_at` and a `check` run for up to 20 a pass.
 - `reviews` (`app/loops/reviews.ts`): every 15 min over `external` waits (`gh pr view`, `glab mr view`); a failed read changes nothing.
 - `desk` (`app/loops/desk.ts`, `domains/errands/desk.ts`): every 15 min, asks whether the desk pass is due (the owner back after 2 h, the MacBook answering
   again, the Console's button, 6 h since the last), then runs checks, pushes the commands of incidents (every one on his button),

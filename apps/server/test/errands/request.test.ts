@@ -3,7 +3,6 @@ import {
   checkVerdict,
   isReachabilityProbe,
   DEFAULT_EXPIRY_MS,
-  evidenceLines,
   hostOf,
   readExpiry,
   readRequest,
@@ -115,57 +114,4 @@ describe('a reachability probe', () => {
       expect([other, isReachabilityProbe(other)]).toEqual([other, false])
     }
   })
-})
-
-test('the evidence lists the same source’s other requests with how each ended, and leaves the asked one out', () => {
-  const lines = evidenceLines(
-    'errand_1',
-    [
-      {
-        id: 'errand_1',
-        summary: 'self',
-        raisedAt: NOW,
-        doneAt: null,
-        closedKind: null,
-        closedBy: null,
-        doneNote: null,
-      },
-      {
-        id: 'errand_2',
-        summary: 'Renew the cache',
-        raisedAt: new Date(NOW.getTime() - 50 * 3_600_000),
-        doneAt: new Date(NOW.getTime() - 2 * 3_600_000),
-        closedKind: 'done',
-        closedBy: 'owner',
-        doneNote: 'resealed',
-      },
-    ],
-    NOW,
-    (text) => text,
-  )
-  expect(lines).toBe('raised 50 h ago, closed 2 h ago as done by owner (resealed): Renew the cache')
-  expect(evidenceLines('errand_1', [], NOW, (t) => t)).toContain('No other request')
-})
-
-test('an answered request reads as answered in the evidence, not as no longer needed', () => {
-  const answered = evidenceLines(
-    'errand_1',
-    [
-      {
-        id: 'errand_2',
-        summary: 'Renew the cache',
-        raisedAt: new Date(NOW.getTime() - 50 * 3_600_000),
-        doneAt: new Date(NOW.getTime() - 2 * 3_600_000),
-        closedKind: 'not_needed',
-        closedBy: 'owner',
-        doneNote: 'I will do it myself',
-        answered: true,
-      },
-    ],
-    NOW,
-    (text) => text,
-  )
-  expect(answered).toBe('raised 50 h ago, closed 2 h ago as answered by owner (I will do it myself): Renew the cache')
-  expect(answered).not.toContain('no longer needed')
-  expect(answered).not.toContain('not_needed')
 })

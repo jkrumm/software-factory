@@ -1,6 +1,4 @@
 import {
-  ErrandNeededAnswer,
-  ErrandNeededRequest,
   ErrandScreenAnswer,
   ErrandScreenRequest,
   HygieneAnswer,
@@ -80,15 +78,6 @@ export const WORKFLOWS = {
     keyed: ['factory-errand'],
     failsWhenUnavailable: false,
     retry: SCREEN_RETRY,
-  }),
-  /** whether an open Errand is still needed: asked daily, a failure again after six hours */
-  errandNeeded: workflow({
-    agw: 'factory-errand-needed',
-    request: ErrandNeededRequest,
-    answer: ErrandNeededAnswer,
-    keyed: ['factory-errand-needed'],
-    failsWhenUnavailable: false,
-    retry: { tries: Number.POSITIVE_INFINITY, backoffMs: 6 * HOUR },
   }),
   /** what a stalled Issue needs when the rules do not say */
   steward: workflow({

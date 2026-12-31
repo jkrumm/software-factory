@@ -254,53 +254,8 @@ export const CHECKS_PER_PASS = 20
 /** A check that could not run this many passes in a row is said so on the Errand. */
 export const CHECK_FAILS_NOTED = 3
 
-/** The still-needed workflow looks at an Errand with no check after this long, and again after the same. */
-export const NEEDED_AFTER_MS = 24 * 3_600_000
-export const NEEDED_PER_PASS = 5
-
 /** What a loop closure leaves as the Errand's note. */
 export const closedNote = (kind: 'not_needed' | 'expired' | 'superseded', why: string): string => {
   const head = kind === 'not_needed' ? 'No longer needed' : kind === 'expired' ? 'Expired' : 'Superseded'
   return why === '' ? head : `${head}: ${why}`
 }
-
-/** A request as the still-needed look reads another one of the same source. */
-export interface RequestFacts {
-  id: string
-  summary: string
-  raisedAt: Date
-  doneAt: Date | null
-  closedKind: string | null
-  closedBy: string | null
-  doneNote: string | null
-  /** the owner answered it instead of doing it: stored as `not_needed`, so it reads as answered, not as no longer needed */
-  answered?: boolean
-}
-
-const EVIDENCE_MAX = 3500
-const EVIDENCE_LINE = 280
-
-/** What the factory holds about the same source's other requests: each with its age and how it ended, newest last. The model is told it is data. */
-export function evidenceLines(
-  own: string,
-  others: readonly RequestFacts[],
-  now: Date,
-  clean: (text: string) => string,
-): string {
-  const hours = (from: Date): number => Math.max(0, Math.round((now.getTime() - from.getTime()) / 3_600_000))
-  const lines = others
-    .filter((other) => other.id !== own)
-    .map((other) => {
-      const state = other.doneAt
-        ? `closed ${hours(other.doneAt)} h ago as ${other.answered ? 'answered' : (other.closedKind ?? 'done')} by ${other.closedBy ?? 'unknown'}${other.doneNote ? ` (${clean(other.doneNote)})` : ''}`
-        : 'open'
-      return `raised ${hours(other.raisedAt)} h ago, ${state}: ${clean(other.summary)}`.slice(0, EVIDENCE_LINE)
-    })
-  while (lines.length > 1 && lines.join('\n').length > EVIDENCE_MAX) lines.shift()
-  return lines.length === 0
-    ? 'No other request from this source in the last 14 days.'
-    : lines.join('\n').slice(0, EVIDENCE_MAX)
-}
-
-/** The days a closed request still counts as evidence. */
-export const EVIDENCE_DAYS = 14

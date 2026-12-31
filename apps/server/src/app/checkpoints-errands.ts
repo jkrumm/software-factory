@@ -572,14 +572,13 @@ export async function assignNeeds(deps: CheckpointLoopDeps, limit = PASS_LIMIT):
 }
 
 /**
- * A request (no Issue raised it) ends by a loop's own finding: its check says it is not needed, it expired, or the
- * still-needed look said so. Every Issue that joined it hears the end in the same transaction. False when it closed under
+ * A request (no Issue raised it) ends by a loop's own finding: its check says it is not needed, or it expired. Every Issue that joined it hears the end in the same transaction. False when it closed under
  * the call.
  */
 export async function endRequest(
   deps: CheckpointLoopDeps,
   id: ErrandId,
-  how: { kind: 'not_needed' | 'expired'; by: 'check' | 'judge' | 'loop'; why: string },
+  how: { kind: 'not_needed' | 'expired'; by: 'check' | 'loop'; why: string },
 ): Step<boolean> {
   return deps.uow.run<boolean, CheckpointError>(async (stores) => {
     const errand = await stores.errands.lockErrand(id)

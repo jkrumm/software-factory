@@ -1752,7 +1752,7 @@ describe('an Errand that needs only his yes', () => {
         uow: deps.uow,
         clock,
         checks: deps.checks,
-        agw: fakeAgw({ errandNeeded: () => Promise.resolve(err(portError('gone', 'no look'))) }),
+        agw: fakeAgw({}),
         end: async (errand, how) => {
           const ended = await endRequest(deps, errand.id, how)
           return ended.ok && ended.value

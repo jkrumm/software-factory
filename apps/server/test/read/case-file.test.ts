@@ -170,7 +170,6 @@ function requests(repo: string, w: World): Record<WorkflowName, unknown> {
     amend: { ...fixture.triage.amendInput, repo },
     screen: { ...fixture.screen.input, signal: { ...fixture.screen.input.signal, repo } },
     errandScreen: { ...unplaced(fixture.errand.input), issue: { ...fixture.errand.input.issue, id: w.subject, repo } },
-    errandNeeded: { ...fixture.errandNeeded.input, errand: { ...fixture.errandNeeded.input.errand, id: w.errand } },
     hygiene: fixture.hygiene.input,
     telemetryReview: fixture.telemetryReview.input,
     throughputReview: fixture.throughputReview.input,
@@ -192,7 +191,7 @@ async function sendAll(repo: string, w: World) {
   return sent
 }
 
-const ISSUE_SCOPED: WorkflowName[] = ['steward', 'settle', 'errandScreen', 'errandNeeded']
+const ISSUE_SCOPED: WorkflowName[] = ['steward', 'settle', 'errandScreen']
 const REPO_SCOPED: WorkflowName[] = ['amend', 'screen']
 
 describe('the case file', () => {

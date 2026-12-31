@@ -64,7 +64,6 @@ const NOT_A_CHANGE: Record<string, readonly string[]> = {
     'TelemetryFinding.title',
   ],
   'a packet or an answer of a model call': [
-    'ErrandNeededRequest.case.open.title',
     'ErrandScreenRequest.issue.title',
     'PacketModel.sections.title',
     'ScreenRequest.signal.title',

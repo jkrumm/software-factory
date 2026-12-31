@@ -48,8 +48,6 @@ export interface ErrandRecord {
   checkFails: number
   /** the first time the check exited 0: only from then on does a non-zero exit close the Errand; null until it has */
   checkNeededAt: Date | null
-  /** the last look of the still-needed workflow */
-  neededAt: Date | null
   /** the last pushed run that came back unsuccessful, and how many have (`run.ts`); the output as its first and last lines */
   runAttempts: number
   runStatus: RunStatus | null
@@ -192,8 +190,8 @@ export interface ErrandStore {
   ): Promise<boolean>
   /** closes the open Errands that hold this request key as superseded; their ids */
   supersedeRequests(requestKey: string, by: ErrandId, at: Date): Promise<ErrandId[]>
-  /** the standalone Errands that are open or were closed at `closedSince` or later, oldest first */
-  requests(input: { closedSince: Date; limit: number }): Promise<ErrandRecord[]>
+  /** the open standalone Errands, oldest first */
+  requests(input: { limit: number }): Promise<ErrandRecord[]>
   /**
    * a run of the Errand's command that left it open, and what it came to (`done`: it exited 0 and the check still says it is needed;
    * only the unsuccessful ones count in `runAttempts`); false when it is done already
@@ -209,8 +207,6 @@ export interface ErrandStore {
    * exited 0 (the first such time is kept, `checkNeededAt`)
    */
   recordCheck(id: ErrandId, run: { at: Date; note: string; fails: number; needed?: boolean }): Promise<boolean>
-  /** the still-needed workflow looked and kept it */
-  recordNeeded(id: ErrandId, run: { at: Date; note: string }): Promise<boolean>
   /** the desk pass pushed the Errand's command to the MacBook; false when it is done already */
   recordPush(id: ErrandId, at: Date): Promise<boolean>
   /**

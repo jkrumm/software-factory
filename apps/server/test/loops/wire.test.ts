@@ -37,7 +37,6 @@ const AGW_FIXTURE = join(
 /** The example request and answer of every entry of `WORKFLOWS`, from the fixture. */
 const EXAMPLES = {
   errandScreen: { request: fixture.errand.input, answer: fixture.errand.output },
-  errandNeeded: { request: fixture.errandNeeded.input, answer: fixture.errandNeeded.output },
   steward: { request: fixture.steward.input, answer: fixture.steward.output },
   settle: { request: fixture.triage.settleInput, answer: fixture.triage.settleOutput },
   amend: { request: fixture.triage.amendInput, answer: fixture.triage.amendOutput },
@@ -126,7 +125,6 @@ test.skipIf(!existsSync(AGW_FIXTURE))(
 test('the table sends agw the names it always has, and every key starts with its entry’s prefix', () => {
   expect(Object.fromEntries(names.map((name) => [name, WORKFLOWS[name].agw]))).toEqual({
     errandScreen: 'factory-errand',
-    errandNeeded: 'factory-errand-needed',
     steward: 'factory-steward',
     settle: 'factory-triage',
     amend: 'factory-triage',
