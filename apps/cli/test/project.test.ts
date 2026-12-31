@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { $ } from 'bun'
 import { run } from '../src/run.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
@@ -44,6 +45,24 @@ describe('factory project check', () => {
   test("this repo's own project.yaml passes with no warning", async () => {
     const { code, out } = await cli(['project', 'check', join(ROOT, 'project.yaml')])
     expect(out).toBe(`ok: ${join(ROOT, 'project.yaml')}\n`)
+    expect(code).toBe(0)
+  })
+
+  test('a checkout named by its issue is named by its origin remote: no name warning', async () => {
+    const file = await repo('13081-1', {
+      'project.yaml': [
+        'apiVersion: factory/v2',
+        'name: software-factory',
+        'ship: [{ via: push }, { via: pr }]',
+        'checks: { fast: make check-fast, ci: true }',
+        '',
+      ].join('\n'),
+      Makefile: 'check-fast check:\n',
+    })
+    await $`git init -q`.cwd(dirname(file)).quiet()
+    await $`git remote add origin https://example.com/acme/software-factory.git`.cwd(dirname(file)).quiet()
+    const { code, out } = await cli(['project', 'check', file])
+    expect(out).toBe(`ok: ${file}\n`)
     expect(code).toBe(0)
   })
 

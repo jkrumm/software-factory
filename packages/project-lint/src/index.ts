@@ -225,6 +225,25 @@ async function mainCheckout(directory: string): Promise<string> {
   return path.endsWith('.git') ? path.slice(0, -'.git'.length) : directory
 }
 
+/** The repo's name as its origin remote spells it (`…/software-factory.git` is `software-factory`); null without an origin. */
+async function originName(directory: string): Promise<string | null> {
+  const url = await new Promise<string>((resolve) => {
+    execFile(
+      'git',
+      ['-C', directory, '--no-optional-locks', 'config', '--get', 'remote.origin.url'],
+      { encoding: 'utf8', timeout: 5000 },
+      (error, stdout) => resolve(error ? '' : stdout.trim()),
+    )
+  })
+  const name =
+    url
+      .replace(/[/:]+$/, '')
+      .split(/[/:]/)
+      .pop()
+      ?.replace(/\.git$/, '') ?? ''
+  return name === '' ? null : name
+}
+
 /** The comment at the end of a line, if the line has one before no quote opens (the values this reads are plain scalars). */
 const hasComment = (line: string): boolean => /(^|\s)#/.test(line)
 
@@ -404,10 +423,12 @@ export async function checkProject(
   if (members.problems.length > 0) return { problems: members.problems, warnings: [] }
   warnings.push(...members.warnings)
   if (repo !== null) {
-    // asked once: the repo's own name, and the directory its sibling repos sit in, are both the main checkout's
+    // asked once: the repo's own name, and the directory its sibling repos sit in, are both the main checkout's.
+    // A clone may sit in any directory (a lead's is named by its issue), so the name its origin remote gives counts too.
     const main = await mainCheckout(repo)
     const name = basename(main)
-    if (parsed.data.name !== name) {
+    const origin = await originName(main)
+    if (parsed.data.name !== name && parsed.data.name !== origin) {
       warnings.push(at(['name'], `name is "${parsed.data.name}", the repo is "${name}": the factory refuses the file`))
     }
     const makefile = await io.readFile(join(repo, 'Makefile')).catch(() => null)

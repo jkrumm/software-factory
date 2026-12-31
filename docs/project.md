@@ -12,7 +12,7 @@ file" below.
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/jkrumm/software-factory/master/schema/project.schema.json
 apiVersion: factory/v2
-name: my-repo # the repo's directory name
+name: my-repo # the repo's directory name; a clone in another directory is checked by its origin remote's name
 deploy:
   mode: make # `make deploy` releases it; the Watch runs `make verify`
   targets:
@@ -32,7 +32,7 @@ the next reader learns why the value is not the default.
 
 - `factory project check [file]` checks a file offline (default `project.yaml`, `-` is stdin). An error names its line
   and column and exits 2; the factory would refuse that file and keep the last valid one. A warning exits 0 and names:
-  a retired key, a `make <target>` the Makefile beside the file lacks, a check script its `package.json` lacks, a `name` that is not the repo's directory, and a
+  a retired key, a `make <target>` the Makefile beside the file lacks, a check script its `package.json` lacks, a `name` that is neither the repo's directory nor its origin remote's name (only the check takes the origin name; the factory reads a checkout by its directory), and a
   comment that cites a document that does not exist. Three more name what the file leaves unsaid or contradicts: a
   `doctor` target the Makefile defines but `doctor` does not name; a `verify` target the Makefile defines while the
   mode deploys and no `deploy.targets` entry says `verify: make verify`; `deploy.targets` listed under `deploy.mode:
