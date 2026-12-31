@@ -8,6 +8,9 @@ import type { ActKind, ChangeValue, ChangeVerdict, ChangeWord } from '@software-
 /** After this many days an act with a figure and no verdict reads never measured; `change judge` still takes one. */
 const UNJUDGED_DAYS = 7
 
+/** An act judged worked is read once more this many days after that verdict. */
+export const SECOND_READING_DAYS = 7
+
 const DAY_MS = 86_400_000
 
 export const WORD_OF_VERDICT: Readonly<Record<ChangeVerdict, ChangeWord>> = {
@@ -40,6 +43,24 @@ export function wordOfAct(act: { verdict: ChangeWord | null; at: Date; kind?: Ac
 /** A change of the Throughput Manager's to judge: a day old, so its figure has a day to move. An order has no figure. */
 export function changeDue(act: { verdict: string | null; at: Date; kind?: string }, now: Date): boolean {
   return act.verdict === null && act.kind !== 'order' && now.getTime() - act.at.getTime() >= DAY_MS
+}
+
+/**
+ * An act judged worked `SECOND_READING_DAYS` ago and read only once: a gain can go again. Not an imported one, whose
+ * verdict was copied from the old log. Whatever is judged while this holds is the second reading.
+ */
+export function secondReadingDue(
+  act: { verdict: string | null; judgedAt: Date | null; firstJudgedAt: Date | null; source: string | null; kind?: string },
+  now: Date,
+): boolean {
+  return (
+    act.verdict === 'worked' &&
+    act.firstJudgedAt === null &&
+    act.source !== 'import' &&
+    act.kind !== 'order' &&
+    act.judgedAt !== null &&
+    now.getTime() - act.judgedAt.getTime() >= SECOND_READING_DAYS * DAY_MS
+  )
 }
 
 const PLAIN_NUMBER = /^(-?\d+(?:\.\d+)?)\s*(%|[A-Za-z]+(?:\/[A-Za-z]+)?)?$/

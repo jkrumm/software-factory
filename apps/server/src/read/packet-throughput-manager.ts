@@ -1,7 +1,7 @@
 import type { LimitKind } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { changeDue } from '../kernel/machine-change.ts'
+import { changeDue, SECOND_READING_DAYS, secondReadingDue } from '../kernel/machine-change.ts'
 import { isAppleStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { readCi } from './ci-window.ts'
@@ -617,34 +617,81 @@ const Change = z.object({
   before: z.unknown(),
   kind: z.string(),
   verdict: z.string().nullable(),
+  after: z.unknown(),
+  judged_at: z.date().nullable(),
+  first_after: z.unknown(),
+  first_judged_at: z.date().nullable(),
+  source: z.string().nullable(),
 })
-const Before = z.object({ text: z.string() }).nullable()
+const Figure = z.object({ text: z.string() }).nullable()
 
-/** The changes due a judgement, oldest first: what the packet lists and the daily look is taken for. */
+const figureText = (stored: unknown): string =>
+  Figure.parse(typeof stored === 'string' ? JSON.parse(stored) : stored)?.text ?? 'not recorded'
+
+/**
+ * The changes due a judgement, first or second reading, oldest first: what the packet lists and the daily look is taken
+ * for. A reading left undone for 30 days drops out.
+ */
 export async function readDueChanges(sql: SQL, now: Date) {
   const found = await rows(
     sql,
     Change,
     (tx) => tx`
-    SELECT id, at, what, project, issue_id, figure, before, kind, verdict FROM factory.machine_changes
-    WHERE verdict IS NULL AND at > ${ago(now, 30 * DAY_MS)} AND at <= ${now} ORDER BY at`,
+    SELECT id, at, what, project, issue_id, figure, before, kind, verdict, after, judged_at, first_after,
+      first_judged_at, source
+    FROM factory.machine_changes
+    WHERE at <= ${now} AND (
+      (verdict IS NULL AND at > ${ago(now, 30 * DAY_MS)})
+      OR (verdict = 'worked' AND first_judged_at IS NULL AND judged_at > ${ago(now, (30 + SECOND_READING_DAYS) * DAY_MS)})
+    )
+    ORDER BY at`,
   )
-  return found.filter((change) => changeDue(change, now))
+  return found.filter(
+    (change) =>
+      changeDue(change, now) ||
+      secondReadingDue({ ...change, judgedAt: change.judged_at, firstJudgedAt: change.first_judged_at }, now),
+  )
 }
+
+/** The second readings of the last seven days that found the gain gone. */
+const readLostChanges = (sql: SQL, now: Date) =>
+  rows(
+    sql,
+    Change,
+    (tx) => tx`
+    SELECT id, at, what, project, issue_id, figure, before, kind, verdict, after, judged_at, first_after,
+      first_judged_at, source
+    FROM factory.machine_changes
+    WHERE first_judged_at IS NOT NULL AND verdict IN ('no effect', 'worse')
+      AND judged_at > ${ago(now, SECOND_READING_DAYS * DAY_MS)} AND judged_at <= ${now}
+    ORDER BY judged_at DESC`,
+  )
 
 async function changeSection(sql: SQL, input: Input): Promise<string[]> {
   const { now, repos } = input
-  const due = await readDueChanges(sql, now)
-  if (due.length === 0) return ['- none']
-  return [
-    ...due.slice(0, MAX_CHANGES).map((c) => {
-      const before = Before.parse(typeof c.before === 'string' ? JSON.parse(c.before) : c.before)
-      const words = `${c.what} ${c.figure} ${before?.text ?? ''}`
-      const private_ = (c.project !== null && !repos.open(c.project)) || hidden(input, words)
-      const said = private_ ? WITHHELD : `${c.what}; ${c.figure}, before ${before?.text ?? 'not recorded'}`
-      return `- change ${c.id}, ${stamp(c.at)}${c.issue_id ? ` ${c.issue_id}` : ''}: ${said}`
+  const [lost, due] = await Promise.all([readLostChanges(sql, now), readDueChanges(sql, now)])
+  if (lost.length + due.length === 0) return ['- none']
+  const head = (c: z.infer<typeof Change>): string =>
+    `- change ${c.id}, ${stamp(c.at)}${c.issue_id ? ` ${c.issue_id}` : ''}`
+  const said = (c: z.infer<typeof Change>, figures: string): string => {
+    const words = `${c.what} ${c.figure} ${figures}`
+    const private_ = (c.project !== null && !repos.open(c.project)) || hidden(input, words)
+    return private_ ? WITHHELD : `${c.what}; ${c.figure}, ${figures}`
+  }
+  const lines = [
+    ...lost.map((c) => {
+      const figures = `worked at ${figureText(c.first_after)}, now ${figureText(c.after)}`
+      return `${head(c)}: read again, ${c.verdict}: ${said(c, figures)}`
     }),
-    ...(due.length > MAX_CHANGES ? [`- ${due.length - MAX_CHANGES} more`] : []),
+    ...due.map((c) => {
+      if (c.verdict === null) return `${head(c)}: ${said(c, `before ${figureText(c.before)}`)}`
+      const figures = `before ${figureText(c.before)}, worked at ${figureText(c.after)}`
+      return `${head(c)}: judge again, is it still so: ${said(c, figures)}`
+    }),
+  ]
+  return [
+    ...lines.slice(0, MAX_CHANGES),
+    ...(lines.length > MAX_CHANGES ? [`- ${lines.length - MAX_CHANGES} more`] : []),
   ]
 }
 

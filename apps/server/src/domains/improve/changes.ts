@@ -17,6 +17,10 @@ export interface MachineChange {
   after: ChangeValue | null
   verdict: ChangeWord | null
   judgedAt: Date | null
+  /** the first reading, once a second one was written; null before */
+  firstVerdict: ChangeWord | null
+  firstAfter: ChangeValue | null
+  firstJudgedAt: Date | null
   source: string | null
   /** `order`: an entry of `queue next`, with no figure; `tuning`: every other act */
   kind: ActKind
@@ -24,7 +28,10 @@ export interface MachineChange {
   endedAt: Date | null
 }
 
-export type NewChange = Omit<MachineChange, 'id' | 'after' | 'verdict' | 'judgedAt' | 'kind' | 'endedAt'> & {
+export type NewChange = Omit<
+  MachineChange,
+  'id' | 'after' | 'verdict' | 'judgedAt' | 'firstVerdict' | 'firstAfter' | 'firstJudgedAt' | 'kind' | 'endedAt'
+> & {
   /** absent: `tuning` */
   kind?: ActKind
 }
@@ -35,7 +42,11 @@ export interface ChangeStore {
   byKey(key: string): Promise<MachineChange | null>
   /** locks the row for the transaction */
   byId(id: number): Promise<MachineChange | null>
-  judge(id: number, verdict: ChangeWord, after: ChangeValue | null, at: Date): Promise<MachineChange | null>
+  /** `keepFirst`: the reading stored so far moves to `first…` */
+  judge(
+    id: number,
+    reading: { verdict: ChangeWord; after: ChangeValue | null; at: Date; keepFirst: boolean },
+  ): Promise<MachineChange | null>
   /** ends the order of this key; `verdict` null leaves it unjudged */
   end(key: string, at: Date, verdict: ChangeWord | null): Promise<void>
   /** ends every standing order of this source, bar one whose words start with `keep`: a new one replaces it */

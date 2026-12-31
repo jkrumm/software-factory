@@ -21,6 +21,9 @@ const ActRow = z.object({
   verdict: z.enum(CHANGE_WORDS).nullable(),
   judged_at: z.date().nullable(),
   source: z.string().nullable(),
+  first_verdict: z.enum(CHANGE_WORDS).nullable(),
+  first_after: ChangeValue.nullable(),
+  first_judged_at: z.date().nullable(),
   kind: z.enum(ACT_KINDS),
   ended_at: z.date().nullable(),
 })
@@ -80,6 +83,10 @@ export async function readMachineChanges(sql: SQL, options: { now: Date; days: n
       endedAt: row.ended_at?.toISOString() ?? null,
       judgedAt: row.judged_at?.toISOString() ?? null,
       source: row.source,
+      first:
+        row.first_verdict === null || row.first_judged_at === null
+          ? null
+          : { verdict: row.first_verdict, after: row.first_after, judgedAt: row.first_judged_at.toISOString() },
     }))
   const byLoop = z
     .array(FindingRow)
@@ -103,6 +110,7 @@ export async function readMachineChanges(sql: SQL, options: { now: Date; days: n
       endedAt: null,
       judgedAt: row.verdict === null ? null : (row.measured_at?.toISOString() ?? null),
       source: null,
+      first: null,
     }))
   return [...byHand, ...byLoop].toSorted((a, b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key))
 }

@@ -5,6 +5,7 @@ import { createApp } from '../../src/api/app.ts'
 import { machineChanges } from '../../src/app/machine-changes.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import { wordOfFinding } from '../../src/kernel/machine-change.ts'
+import { readDueChanges } from '../../src/read/packet-throughput-manager.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const DAY_MS = 86_400_000
@@ -118,6 +119,34 @@ describe('the changes to the machine', () => {
     now = new Date(T0.getTime() + 7 * DAY_MS)
     expect((await list())[0]?.verdict).toBe('never measured')
     expect((await judge(change.id as number, 'no-effect', '1')).change.verdict).toBe('no effect')
+  })
+
+  test('an act judged worked is due once more after seven days, and both readings are kept', async () => {
+    const due = async () => (await readDueChanges(db.sql, now)).map((c) => c.id)
+    const { change } = await add('gain')
+    const imported = await add('old-log', { source: 'import' })
+    const id = change.id as number
+    now = new Date(T0.getTime() + DAY_MS)
+    await judge(id, 'worked', '23 h')
+    await judge(imported.change.id as number, 'worked', '23 h')
+    const judged = now.getTime()
+    now = new Date(judged + 7 * DAY_MS - 1)
+    expect(await due()).toEqual([])
+    now = new Date(judged + 7 * DAY_MS)
+    expect(await due()).toEqual([id])
+
+    const second = await judge(id, 'worked')
+    // the first reading's figure says nothing about today
+    expect(second.change.verdict).toBe('never measured')
+    const corrected = await judge(id, 'worse', '44 h')
+    expect(corrected.change).toMatchObject({
+      verdict: 'worse',
+      after: { text: '44 h' },
+      first: { verdict: 'worked', after: { text: '23 h' }, judgedAt: new Date(judged).toISOString() },
+    })
+    expect((await list()).find((r) => r.id === id)).toEqual(corrected.change)
+    now = new Date(judged + 30 * DAY_MS)
+    expect(await due()).toEqual([])
   })
 
   test('a finding of the loop and an act by hand are one list, newest first, in the days asked for', async () => {

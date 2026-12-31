@@ -119,6 +119,10 @@ async function seed(): Promise<void> {
   await sql`INSERT INTO factory.machine_changes (key, at, what, by, figure, before)
     VALUES ('c1', ${ago(2 * DAY)}, 'slot ceiling 6', 'owner', 'step wait', ${{ text: '900 min', value: 900, unit: 'min' }}),
       ('c2', ${ago(1)}, 'too young', 'owner', 'step wait', NULL)`
+  await sql`INSERT INTO factory.machine_changes (key, at, what, by, figure, verdict, after, judged_at, first_verdict, first_after, first_judged_at)
+    VALUES ('c3', ${ago(30 * DAY)}, 'lead aim 12', 'owner', 'swap', 'worse', ${{ text: '44 h' }}, ${ago(1)},
+        'worked', ${{ text: '23 h' }}, ${ago(20 * DAY)}),
+      ('c4', ${ago(9 * DAY)}, 'pace 5', 'owner', 'swap', 'worked', ${{ text: '3 GiB' }}, ${ago(8 * DAY)}, NULL, NULL, NULL)`
 }
 
 async function build() {
@@ -176,7 +180,12 @@ describe("the Throughput Manager's packet", () => {
     has(5, 'idle 40%', 'the hour before: idle 70%', 'lead 2 (1)', 'com.apple.Virtualization [system] 4 (3)')
     has(6, 'alpha: suite > flaky one: 3 runs, 3 branches (0 the day before)', '1 more in private repositories')
     has(7, 'alpha: 1 runs (1), 30 min (10)', 'unit 9 min (unit 6 min)')
-    has(8, 'slot ceiling 6; step wait, before 900 min')
+    has(
+      8,
+      'slot ceiling 6; step wait, before 900 min',
+      'read again, worse: lead aim 12; swap, worked at 23 h, now 44 h',
+      'judge again, is it still so: pace 5; swap, before not recorded, worked at 3 GiB',
+    )
     expect(sectionOf(text, 8)).not.toContain('too young')
     expect(text).not.toContain('SECRET')
   })
