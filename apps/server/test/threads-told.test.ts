@@ -147,3 +147,15 @@ describe('the sentence of what the factory tells an agent', () => {
     expect(toldLine({ author: 'factory', kind: 'news', id: `${OWN_IDS}pace:93`, text: '' })).toBeUndefined()
   })
 })
+
+describe('the sentence of the steps of a plan that are done', () => {
+  test('the count is said, one step or many', () => {
+    const id = `plan:software-factory/talk:built:${at.toISOString()}`
+    const many =
+      'Plan Talk (the chats) (software-factory/talk): 3 steps are done since the last word:\n- done: Thing 1 (issue_1)'
+    expect(said(id, many)).toBe('3 steps of the plan Talk (the chats) are done')
+    const one =
+      'Plan Talk (the chats) (software-factory/talk): 1 step is done since the last word:\n- done: Thing 1 (issue_1)'
+    expect(said(id, one)).toBe('1 step of the plan Talk (the chats) is done')
+  })
+})

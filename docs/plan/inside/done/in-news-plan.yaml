@@ -1,11 +1,13 @@
 title: "A chat hears when steps of its plan are done"
 repo: software-factory
-after: ['in-news']
+after: [ 'in-news' ]
 paths:
   - apps/server/src/domains/threads/news.ts
   - apps/server/src/domains/threads/told.ts
   - apps/server/src/adapters/postgres/thread-store.ts
   - apps/server/src/app/thread-wakes.ts
+issue: 13717
+outcome: done
 facts:
   why: |-
     Steps of a chat's plan make cards and tell the agent nothing: chat 110 has 14 cards and no message. So nobody looks at a page soon after it landed: 57 minutes passed from landing to look, the target is under 20.

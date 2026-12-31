@@ -1,6 +1,12 @@
 import { hostTimeZone } from '../domains/capacity/away.ts'
 import { type Order, ORDERS_SINCE, orderNews } from '../domains/threads/orders.ts'
 import {
+  BUILT_SINCE,
+  builtAt,
+  builtId,
+  builtText,
+  doneLines,
+  hasLookAddress,
   type PlanLook,
   type PlanStill,
   planNewsId,
@@ -20,6 +26,7 @@ import {
 } from '../domains/threads/questions.ts'
 import { endId, endText, lookId, lookText, rhythmStep } from '../domains/threads/rhythm.ts'
 import {
+  type BuiltNews,
   isTalk,
   type PlanHolding,
   type StoredRhythm,
@@ -34,7 +41,7 @@ import { ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { ThreadUow } from './thread-hooks.ts'
 
 /**
- * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops or a step of it stands still, what it
+ * What wakes the agent of a chat on its own (`docs/architecture.md` "Chats"): a plan it holds ends or stops, a step of it stands still, or its steps are done, what it
  * filed on a message of his ends or waits for him, the clock it set, and nothing being open any more, which asks it to close the chat (`thread-ending.ts`). Each is a message of the author `factory` in the chat, so the runner serves it as any other. What was seen or
  * looked at is stored with the message, so a pass that runs twice, or again after a restart, stores one.
  */
@@ -45,6 +52,28 @@ const PLANS_EVERY_MS = 60_000
 const ORDERS_EVERY_MS = 10_000
 /** How long a chat hears of no further step that stands still. */
 const STILL_QUIET_MS = 3 * 3_600_000
+/** The steps of a plan closed since its last word are told an hour after the first close, and three hours after the chat's last built message. */
+const BUILT_FIRST_MS = 3_600_000
+const BUILT_LAST_MS = 3 * 3_600_000
+/** The same, when a ship of those steps has a look address: 20 minutes after the first close, and an hour after the last message. */
+const LOOK_FIRST_MS = 20 * 60_000
+const LOOK_LAST_MS = 3_600_000
+/** The steps closed in the last minute wait for the next read, so a ship written just then is named in the message. */
+const BUILT_LAG_MS = 60_000
+
+/** From when a plan's closed steps are read: the end of the newest built message of it in the chat, else when the chat began to hold it. */
+function fromOf(holding: PlanHolding, news: BuiltNews): Date {
+  const mine = news.newest.find((one) => one.plan === holding.ref)
+  return mine ? builtAt(mine.id) : new Date(Math.max(holding.since.getTime(), BUILT_SINCE.getTime()))
+}
+
+/** The steps of a plan that are done and not told yet, as the lines above an over plan's closing card. */
+async function overLines(threads: ThreadStore, holding: PlanHolding, to: Date): Promise<string[]> {
+  const news = await threads.builtNews(holding.thread)
+  const closed = await threads.closedOfPlan(holding.thread, holding.ref, fromOf(holding, news), to)
+  if (closed.length === 0) return []
+  return doneLines(closed, await threads.shipsOfIssues(closed.map((one) => one.issue)))
+}
 
 export interface ThreadWakesDeps {
   clock: Clock
@@ -108,11 +137,12 @@ export function threadWakes(deps: ThreadWakesDeps) {
       // an ended chat is opened again by a plan that stops, never by one that is over
       if (chat.endedAt !== null && look.state === 'over') return ok(false)
       const at = deps.clock.now()
+      const done = look.state === 'over' ? await overLines(threads, holding, at) : []
       const added = await say(threads, {
         id: planNewsId(look, at),
         thread: chat.thread,
         plan: look.ref,
-        text: planNewsText(look),
+        text: planNewsText(look, done),
         at,
       })
       if (added && chat.endedAt !== null) await threads.reopen(chat.thread, at)
@@ -138,6 +168,42 @@ export function threadWakes(deps: ThreadWakesDeps) {
         plan: look.ref,
         text: planStillText(look, still),
         at,
+      })
+      return ok(added !== null)
+    })
+  }
+
+  /**
+   * The steps of a plan that closed since its last built message are one message: once the oldest closed an hour ago and
+   * the chat's last built message is three hours old, or 20 minutes and an hour when one of their ships has a look address.
+   * Nothing while a built message of the chat is unanswered; the Issues the chat filed on a message of his are not in it.
+   */
+  async function builtOf(chat: Thread, holding: PlanHolding, look: PlanLook): Promise<Result<boolean>> {
+    if (chat.endedAt !== null || chat.standing || look.state === 'over') return ok(false)
+    return deps.uow.run(async ({ threads }) => {
+      await threads.lock(chat.thread)
+      if ((await threads.thread(chat.thread))?.endedAt !== null) return ok(false)
+      if (!(await threads.spoken(chat.thread))) return ok(false)
+      const news = await threads.builtNews(chat.thread)
+      if (news.unanswered) return ok(false)
+      const now = deps.clock.now()
+      const to = new Date(now.getTime() - BUILT_LAG_MS)
+      const closed = await threads.closedOfPlan(chat.thread, look.ref, fromOf(holding, news), to)
+      const [oldest] = closed
+      if (oldest === undefined) return ok(false)
+      const quiet = news.lastBuiltAt === null ? Infinity : now.getTime() - news.lastBuiltAt.getTime()
+      const waited = now.getTime() - oldest.closedAt.getTime()
+      if (waited < LOOK_FIRST_MS || quiet < LOOK_LAST_MS) return ok(false)
+      // the ships are read only once the shorter times are over
+      const ships = await threads.shipsOfIssues(closed.map((one) => one.issue))
+      const looked = [...ships.values()].some(hasLookAddress)
+      if (!looked && (waited < BUILT_FIRST_MS || quiet < BUILT_LAST_MS)) return ok(false)
+      const added = await say(threads, {
+        id: builtId(look.ref, to),
+        thread: chat.thread,
+        plan: look.ref,
+        text: builtText(look, closed, ships),
+        at: now,
       })
       return ok(added !== null)
     })
@@ -271,6 +337,9 @@ export function threadWakes(deps: ThreadWakesDeps) {
       const stored = await planOf(chat, holding, look)
       if (!stored.ok) return stored
       if (stored.value) woken.push(chat.thread)
+      const built = await builtOf(chat, holding, look)
+      if (!built.ok) return built
+      if (built.value) woken.push(chat.thread)
       if (!look.still) continue
       const still = await stillOf(chat, look, look.still)
       if (!still.ok) return still
