@@ -75,6 +75,34 @@ test('the card of a document the chat lists opens it beside the talk', async ({ 
   await expect(page.getByTestId('chat-document-open')).toContainText('One line of it.')
 })
 
+test('a very wide picture stands whole in its card, one of 3:2 fills it from the top', async ({ page }) => {
+  const shaPicture = async (width: number, height: number) => {
+    await page.setViewportSize({ width, height })
+    await page.setContent(
+      `<body style="margin:0;height:100vh;display:flex;gap:12px;align-items:center;padding-left:12px;background:#fff">${'<div style="width:28px;height:60%;background:#234"></div>'.repeat(6)}</body>`,
+    )
+    const bytes = await page.screenshot()
+    const sha = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+    await Bun.write(`${process.env.E2E_DATA_DIR}/thread-files/${sha}.png`, bytes)
+    return sha
+  }
+  const strip = await shaPicture(1522, 44)
+  const wide = await shaPicture(1800, 1200)
+  const thread = await chatOf('The strip')
+  await withSql(
+    (sql) => sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, files, stored_at)
+      VALUES (${`shown-strip-${thread}`}, ${thread}, 'thread', 'news', 'The strip', ${JSON.stringify([strip])}::text::jsonb, now()),
+        (${`shown-wide-${thread}`}, ${thread}, 'thread', 'news', 'The page', ${JSON.stringify([wide])}::text::jsonb, now())`,
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`/chats/${thread}`)
+  const pictures = page.getByTestId('talk-picture').getByRole('img')
+  await expect(pictures.first()).toHaveCSS('object-fit', 'scale-down')
+  await expect(pictures.last()).toHaveCSS('object-fit', 'cover')
+  await expect(pictures.last()).toHaveCSS('object-position', '50% 0%')
+})
+
 test('a portrait picture stands whole in its card, a landscape one fills it from the top', async ({ page }) => {
   // a book cover, drawn here: title at the top, author at the bottom
   await page.setViewportSize({ width: 334, height: 500 })
