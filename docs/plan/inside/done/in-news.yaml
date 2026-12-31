@@ -1,10 +1,12 @@
 title: "News of finished work says what works now, where and in which version"
 repo: software-factory
-after: ['in-held']
+after: [ 'in-held' ]
 paths:
   - apps/server/src/domains/threads/orders.ts
   - apps/server/src/adapters/postgres/thread-store.ts
   - apps/server/src/app/thread-wakes.ts
+issue: 13664
+outcome: done
 facts:
   why: |-
     "Everything you filed has ended" is a list of titles (orders.ts), so the agent reads each Issue again before it can tell him anything: chat 120 needed 5 min 51 s for four.

@@ -26,7 +26,7 @@ import type { IssueId } from '../../kernel/ids.ts'
 import type { Key } from '../../kernel/keys.ts'
 import type { EndingFacts } from './ending.ts'
 import type { JoinMoved } from './moves.ts'
-import type { Order } from './orders.ts'
+import type { Order, Shipped } from './orders.ts'
 import type { Rhythm } from './rhythm.ts'
 import type { ChatSeat, SeatedSession } from './model.ts'
 import type { Trace } from './traces.ts'
@@ -828,4 +828,6 @@ export interface ThreadStore {
   holdPlan(input: { thread: number; project: string; plan: string; at: Date }): Promise<void>
   /** what every chat filed on an answered (or stopped) message of his, one set a message */
   orders(): Promise<Order[]>
+  /** by Issue, what its newest applied ship says and the commit its newest live proof saw; an Issue never shipped is not in the map */
+  shipsOfIssues(issues: readonly string[]): Promise<Map<string, Shipped>>
 }
