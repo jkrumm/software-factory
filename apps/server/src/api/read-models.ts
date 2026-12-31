@@ -1707,7 +1707,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.insights',
           summary:
-            'what six fixed rules find worth an act, newest first, one open per rule and product: not live, paused and still changing, a figure of a decision missed or due, one need that keeps reaching you, work done twice, a finder that moves nothing; each with its figure, how it was counted, what could be wrong, the act and what the factory did already',
+            'what nine fixed rules find worth an act, newest first, one open per rule and product: not live, paused and still changing, a figure of a decision missed or due, one need that keeps reaching you, work done twice, a finder that moves nothing, a call refused to chats on two days, one refused over 100 times in a day, chat answers over 5 minutes late; each with its figure, how it was counted, what could be wrong, the act and what the factory did already',
         },
       },
     )
