@@ -1,15 +1,6 @@
-const REDACTED = '[redacted]'
+import { ISSUED_KEY, PRIVATE_KEY, REDACTED, SHORT_KEY } from '@software-factory/contract'
 
-const PRIVATE_KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
-const SHORT_KEY = /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{10,}/g
-const ISSUED_KEY = /\b(?:gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AKIA|AIza)[A-Za-z0-9_-]{10,}/g
-
-/**
- * The part of `scrub` that leaves code readable: private key blocks and the tokens whose shape says who issued them.
- * For a lead's own diff, where a name like `token` is a variable and not a credential.
- */
-export const scrubKeys = (value: string): string =>
-  value.replace(PRIVATE_KEY, REDACTED).replace(SHORT_KEY, REDACTED).replace(ISSUED_KEY, REDACTED)
+export { scrubKeys } from '@software-factory/contract'
 
 /**
  * Credential-looking strings out of text that goes to a model provider, and out of a command's output before it is stored:

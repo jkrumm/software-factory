@@ -782,6 +782,11 @@ takes part, and pushes nothing. The work tree is on a detached HEAD meanwhile an
   green clears it; a cancel, a timeout, a red step on a step host or a push repo's local check writes nothing). A waiting land
   whose stacked tree is red while the tree under it is green (judged so, or what the default branch holds) is refused with
   them while it waits, holding no window. Where the tree under it is red or unjudged it keeps its place.
+- **A red says who else has its tests.** Under the end of a failed job's log, land prints one `ci:` line for each of the
+  first three tests the whole log names (`failedTests`): on how many other branches it was red in 24 hours, since when,
+  which Issue has it and how often a rerun went green (`factory read test-failures`, `apps/cli/src/land-ci-reds.ts`). One
+  try of 3 s each; a read that fails says so in a line and changes neither the refusal nor the exit code. A name can be 15
+  minutes late, the CI ledger's beat. The lines are part of the recorded failure, so a tree that is not run again prints them too.
 - **A red tree is not run again in the window:** a land whose rebased head has one is refused with the recorded failure, and
   the top of a batch does not push it. Run again, `land` proves such a head before the line, so a flake costs one more CI;
   where the pull request already holds that head, it reads the same run, which only `gh run rerun --failed <run id>` turns green.

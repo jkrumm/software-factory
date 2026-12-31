@@ -657,6 +657,26 @@ export const KIND_ASKED_BY: Record<ChangeKind, StreamAsk | 'always'> = {
   agent: 'beat',
 }
 
+/** What `factory land` takes from `read test-failures`: the tests the red CI runs failed on, and on which branches. */
+export const ReadCiReds = z
+  .object({
+    ci: z.object({
+      tests: z.array(
+        z.object({
+          file: z.string(),
+          name: z.string(),
+          branches: z.number().int(),
+          on: z.array(z.string()),
+          since: iso,
+          greenOnRerun: z.number().int(),
+          issue: z.string().nullable(),
+        }),
+      ),
+    }),
+  })
+  .meta({ id: 'ReadCiReds' })
+export type ReadCiReds = z.infer<typeof ReadCiReds>
+
 /** The `data:` of one frame of `GET /v1/stream`: kinds, ids and states, never an Issue's text. */
 export const ReadChange = z
   .object({

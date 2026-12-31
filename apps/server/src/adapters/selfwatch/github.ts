@@ -1,4 +1,4 @@
-import { cleanText, failedTests } from '@software-factory/contract'
+import { failedTests, storedCiName } from '@software-factory/contract'
 import * as z from 'zod'
 import type {
   CiJobs,
@@ -12,7 +12,6 @@ import type {
   CiTimes,
 } from '../../domains/improve/ports.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
-import { scrubKeys } from '../../kernel/scrub.ts'
 import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
 import { JOB_RATE_LIMITED, readLog } from '../intake/github-job.ts'
 
@@ -304,16 +303,8 @@ const AttemptJobs = z.looseObject({
 
 /** A log is read to its end, at most 4 MiB of it kept. */
 const LOG_TIMEOUT_MS = 30_000
-/** A name or path past this is cut: a row's key has to fit its index. */
-const MAX_TEST_CHARS = 500
 /** What GitHub answers for a run or a log it no longer has. */
 const GONE = [404, 410]
-
-/**
- * A job's, file's or test's name as it is stored. It is code (a repo's own names), so only keys whose shape says who issued
- * them are taken out: `scrub` would take a long snapshot name for a token and store two tests as one.
- */
-const storedName = (text: string): string => scrubKeys(cleanText(text)).slice(0, MAX_TEST_CHARS)
 
 /**
  * The failed jobs of one attempt of a run and the tests each one's log names, for the CI ledger. Reads only; errors are
@@ -338,7 +329,7 @@ export function githubCiReds(options: GithubCiOptions): CiReds {
           return gone ? err(portError('gone', answer.error.detail)) : answer
         }
         for (const job of answer.value.jobs)
-          if (job.conclusion === 'failure') failed.push({ id: job.id, name: storedName(job.name) })
+          if (job.conclusion === 'failure') failed.push({ id: job.id, name: storedCiName(job.name) })
         if (answer.value.jobs.length < JOBS_PAGE_SIZE) break
       }
       return ok(failed)
@@ -348,7 +339,8 @@ export function githubCiReds(options: GithubCiOptions): CiReds {
       const found = await slugOf(repo)
       if (!found.ok) return found
       const log = await readLog(access, `${api}/repos/${found.value}/actions/jobs/${jobId}/logs`)
-      if (log.ok) return ok(failedTests(log.text).map((t) => ({ file: storedName(t.file), name: storedName(t.name) })))
+      if (log.ok)
+        return ok(failedTests(log.text).map((t) => ({ file: storedCiName(t.file), name: storedCiName(t.name) })))
       if (log.status !== undefined && GONE.includes(log.status)) return err(portError('gone', log.why))
       return err(portError(log.why === JOB_RATE_LIMITED || log.why === 'timeout' ? 'timeout' : 'unreadable', log.why))
     },
