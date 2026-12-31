@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock old-bundle shot words fmt deploy rollback verify issue-rows-check version drill drill-setup host-drill hygiene-tools
+.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock old-bundle shot fmt deploy rollback verify issue-rows-check version drill drill-setup host-drill hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -17,8 +17,7 @@ help:
 	@echo "make e2e-walks  the screen walks no pull request runs (tests/e2e/wide: the other widths and themes), one at a time (nightly on master)"
 	@echo "make e2e-clock  the browser files that read the clock, run in the time zones where it is now 00, 06 and 23 o'clock (nightly on master, not per pull request)"
 	@echo "make old-bundle  the Console of an older commit (BASE=<commit>, by default the newest at least 24 hours old) on today's server: fails when its open Overview reads more than 60 times in a minute, shows the error page or misses new Errands in its count (tests/e2e/old-bundle.ts)"
-	@echo "make shot  the design round's basalt-ui shot over one seeded world at 390, 1024, 1280 and 1800 wide plus the manifest's named states (apps/console/.shots/seeded; SHOT_ROUTES=\"/ /work\" walks those alone, a bare run / and every named state); basalt-ui shot detect --out .shots/seeded in apps/console lists what moves between each pair"
-	@echo "make words  the words a person reads in the main area of each place at 1800x1200 over one seeded world (tests/e2e/words.ts; WORDS_ROUTES=\"/ /work\", default the five places)"
+	@echo "make shot  the design round's basalt-ui shot of this tree on the live server's data at 390, 1024, 1280 and 1800 wide (apps/console/.shots/live; SHOT_ROUTES=\"/ /work\" walks those alone, a bare run the places, one chat and every named state); SHOT_SEEDED=1 shoots a seeded world into .shots/seeded; basalt-ui shot detect --out .shots/live in apps/console lists the findings"
 	@echo "make demo    one Issue from filed to verified on fakes (no agw, terminal host or account; needs Bun, git and a local Postgres install): builds the Console, runs the real server on a private Postgres, prints each step and the Console address, stays up until interrupted (DEMO_ONCE=1 exits 0 once the Issue has closed done)"
 	@echo "make fmt     apply formatting"
 	@echo "make deploy  deploy origin/master (or FACTORY_REF=<branch>) on the mini: release, LaunchAgent, health check, rollback (DRY_RUN=1 prints the plan)"
@@ -309,17 +308,12 @@ old-bundle:
 	  bun run --cwd apps/console build && $(MAKE) --no-print-directory marks-bar && \
 	  $(call slot,old-bundle) bun tests/e2e/old-bundle.ts "$$old/apps/console/dist"
 
-# The design round's shots over one seeded world (tests/e2e/shot.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
+# The design round's shots on the live server's data (tests/e2e/shot-live.ts): `make shot`, or `make shot SHOT_ROUTES="/ /work"`.
+# SHOT_SEEDED=1 shoots one seeded world instead (tests/e2e/shot.ts), which needs no server.
 shot:
 	@bun run --cwd apps/console build
 	@$(MAKE) --no-print-directory marks-bar
-	@$(call slot,shot) bun tests/e2e/shot.ts $(SHOT_ROUTES)
-
-# The words on each place's main area at 1800 by 1200 (tests/e2e/words.ts), the count the text sweep of docs/plan/console-simplify is read by: `make words`, or `make words WORDS_ROUTES="/ /work"`.
-words:
-	@bun run --cwd apps/console build
-	@$(MAKE) --no-print-directory marks-bar
-	@$(call slot,shot) bun tests/e2e/words.ts $(WORDS_ROUTES)
+	@$(call slot,shot) bun tests/e2e/$(if $(SHOT_SEEDED),shot,shot-live).ts $(SHOT_ROUTES)
 
 # The demo (scripts/demo.ts) is the scenario suite's world, not the host: a private Postgres, the fake hc and agw, a scratch repo. It reads no setting of the host.
 demo:

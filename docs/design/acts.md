@@ -3,13 +3,13 @@
 Who: the owner, at a change, a chat, a product, a plan or a document, wherever its name stands. Question: what can I do with it?
 Answer at rest: the menu itself, named by the thing, what it does above the ways to it.
 
-Target: `clear.md` "The acts". Built for change, chat, product, plan and document; another kind joins `lib/acts.ts` with the page that builds it.
+Target: `clear.md` "The acts". Built for change, chat, the page of the talks, product, plan, document and matter; another kind joins `lib/acts.ts` with the page that builds it.
 
 ## Where the list stands
 
 | Way in | Where |
 |-|-|
-| Right click, long press, Shift F10 | every link to `/issues/N`, `/chats/N`, `/products/slug`, `/products/slug/plans/plan`, `/artifacts/id` |
+| Right click, long press, Shift F10 | every link to `/issues/N`, `/chats/N`, `/chats/talk`, `/products/slug`, `/products/slug/plans/plan`, `/artifacts/id` |
 | "..." | change page, chat head, product head, plan head, document head |
 | Panel foot | a change in the peek: the first act that works is the button, the rest behind "..." |
 | Find | first group while a thing is in view, then "Open again", "Go to" and "Do" at rest (`palette.md`) |

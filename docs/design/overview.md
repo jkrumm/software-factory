@@ -85,7 +85,7 @@ one scale, said over them. Highest shipped in the window first; at most six rows
 nothing shipped fold into one line that opens in place. The work repos are one row, "Other work", so every column adds up to
 the head. How long a product's queued work lasts, and a limit of its own where it differs from the headline, are said over
 its queued figure. With four products or fewer every one has its row and its open plans under it. A row opens
-`/projects/<name>` of its first repo. An hour pointed at in the clock or a row is one focus.
+`/products/<key>` of its product (`/projects/<name>` where it has no page). An hour pointed at in the clock or a row is one focus.
 
 **The week.** After an absence of three days or more the head says shipped, plans done and what is broken, and "The week"
 stands above the clock; it also opens while the clock shows 7 days. Question: what became of the things he set going?
@@ -97,14 +97,14 @@ A list, not a chart: a chart's label is dropped where it has no room, and the cl
 list without bars. All figures come from `undertakings` of `GET /v1/now` (`read/now-week.ts`).
 
 **Window and hour.** Day by the hour, 7 and 14 days by 3 hours (`?window=`), at the right of the head because it governs Shipped,
-the clock and the products; 30 days is in Results. A press on an hour of a lane, or Enter, opens what came out of it, the held-back lane too
+the clock and the products; 30 days is in Results. A press on an hour of a lane, or Enter, opens what came out of it, every lane, the held-back one too
 (`/results`, `docs/design/results.md`); a tap and a drag make a stretch. That hour is held: a thin rule stays on it on the
 clock and on a product's day, and away from the Overview every page head says "The hour you pointed at" with "Let go", until
 Escape or a reload. An hour can also stand in the address (`?at=2026-12-26T09:00Z`): its figures are in the head line, with
 "See what shipped"; a link to an hour the window does not hold says so.
 
 **Fresh.** The page follows the change stream: a change is on screen within 5 seconds, a burst is one read, and without
-changes it reads once a minute. The top right says by which way it reads and when it last did. Figures change in place.
+changes it reads once a minute. The dot at the top right is green while it is live and says so in words only when it is late; its panel says by which way it reads and when it last did. Figures change in place.
 
 **Old and missing.** Every figure carries the time of its reading. After two and a half minutes without a new one it turns grey
 with "read 14:10"; one that was never read is a dash with "not read". The stretch of the clock after its reading
@@ -187,7 +187,7 @@ brings the stretch again.
 ## Shot rounds
 
 - 2026-12-29 one column, seeded, busy and quiet at 1800, 1280, 800 and 390 in both schemes: `shot detect` no findings;
-  basalt-design-reviewer, one round: the split stuck line fixed. Kept: Yours rows of 72 px (a name is never cut, so it has
+  basalt-design-reviewer, one round: the split stuck line fixed. Kept then (since replaced by 32 px, or two lines, above): Yours rows of 72 px (a name is never cut, so it has
   two lines), the proof under it cut at one line, "Shipped, 24 h" on two lines at 800. Its queued marks that did not match
   the count were the fixture's two reads.
 

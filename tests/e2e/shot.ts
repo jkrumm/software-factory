@@ -1,5 +1,5 @@
 /**
- * `make shot [SHOT_ROUTES="/ /work"]`: the design round's shots over one seeded world. global-setup.ts boots it (the Console served
+ * `make shot SHOT_SEEDED=1 [SHOT_ROUTES="/ /work"]`: the design round's shots over one seeded world, for a run with no live server. global-setup.ts boots it (the Console served
  * from apps/console/dist), then `basalt-ui shot <route…> --base <its url> --profile app` (four widths; a bare run adds the named `states` of .basalt/) writes into apps/console/.shots/seeded, emptied first, so
  * metrics.json and board.html hold the seeded data. The seeded world has no plan folder, so the shots go through a loopback proxy that
  * answers the routes the fixtures answer (each `*-fixture.ts` exports `shotAnswers`, read by shot-answers.ts) and forwards the rest: the plan cards show plans, not its empty arm, and the Overview a day with work.
@@ -22,7 +22,7 @@ const OUT = '.shots/seeded'
 
 const teardown = await globalSetup({ workers: 1 } as FullConfig)
 try {
-  // `{plan}`, `{none}` and `{many}` in a route are chats seeded here: a plan, no plan, 56 plans, `{results}` one with shipped results and marks
+  // `{plan}`, `{none}`, `{many}` and `{long}` in a route are chats seeded here: a plan, no plan, 56 plans, a plan of 130 steps, `{results}` one with shipped results and marks
   const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
   const plans = await seedPlanShots(sql)
   const chats = { ...plans, results: (await seedResults(sql, process.env.E2E_DATA_DIR ?? '')).thread }
@@ -40,7 +40,7 @@ try {
   const routes = process.argv
     .slice(2)
     .map((route) =>
-      route.replace(/\{(plan|none|many|results|shown|working|rich|done)\}/g, (_, key: keyof typeof all) =>
+      route.replace(/\{(plan|none|many|long|results|shown|working|rich|done)\}/g, (_, key: keyof typeof all) =>
         String(all[key]),
       ),
     )

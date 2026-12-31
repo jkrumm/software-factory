@@ -58,3 +58,5 @@ apps/server/test/team/charters.test.ts mandate  # fixtures that swap the heading
 AGENTS.md manifest  # basalt-ui's managed block names `.basalt/manifest.json`, its own file name; the block is refreshed by `basalt-ui sync`, never hand-edited
 apps/console/scripts/build-id.ts manifest  # `.basalt/manifest.json` is basalt-ui's own file name
 apps/console/test/build-id.test.ts manifest  # `.basalt/manifest.json` is basalt-ui's own file name
+apps/console/DESIGN.md manifest  # `.basalt/manifest.json` is basalt-ui's own file name, which holds the pages' word numbers
+tests/e2e/shot-live.ts manifest  # `.basalt/manifest.json` is basalt-ui's own file name, which holds the named states

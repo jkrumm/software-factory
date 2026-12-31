@@ -181,7 +181,7 @@ function parseExceptions(text: string): { exceptions: Exception[]; problems: str
 }
 
 const SCANNED = ['apps', 'packages', 'tests', 'scripts']
-const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git'])
+const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.git', '.shots'])
 const TEXT_FILE = /\.(ts|tsx|mts|js|mjs|json|sql|sh|ya?ml|md|toml|txt|css|html)$|^[^.]+$/
 
 async function filesUnder(root: string, dir: string): Promise<string[]> {
