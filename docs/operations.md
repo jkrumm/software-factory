@@ -572,7 +572,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Results**: the exit code is the step's own. A host lost mid-step (ssh's 255, docker's 125, and a 126 or 127 with a failing test), and a red whose output says a process could not be spawned for want of memory (ENOMEM; `ranOutOfSpawnMemory`), goes into the
   call's `notOn` and the step rejoins the line at its old place, where any other host may take it (bar `slot run --off-mini`, which has no second run: "Merging", NL88; a full disk is a placement fault, above; and bar a trusted red, below).
 - **Confirming a red**: a red off the mini is not yet a red. The call asks once more (`confirms`), and another step host that takes the step at that moment runs it, worth it or not, on trial or not; no host confirms itself. With every other serving host full the caller waits for one as long as the step runs there (**The mini's places**), else it does not wait. Red again there is the answer, with no mini run, and records `disagreed: false` against the first host (on the same tree).
-  The mini confirms, and its result is the one that counts, when no other host takes the step, when its platforms or image keep it off the other, when the second host fails, cannot start it or is red by its own fault (offline, disk full, out of memory), when the two disagree (red, then green), after a red that wanted the network or a run that wrote files, and with `--confirm`. A green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing). The call exits 0 then, and its last line says which red it overruled: the red run's own `make: *** Error` stays in the output above.
+  The mini confirms, and its result is the one that counts, when no other host takes the step, when its platforms or image keep it off the other, when the second host fails, cannot start it or is red by its own fault (offline, a dependency not installed, disk full, out of memory), when the two disagree (red, then green), after a red that wanted the network or a run that wrote files, and with `--confirm`. A green there is `disagreed` only on the tree the red ran on, before and after the run (an edit under either records nothing). The call exits 0 then, and its last line says which red it overruled: the red run's own `make: *** Error` stays in the output above.
 - **Held host** (`kernel/host-hold.ts`): `factory slot run` tells the server whether a run on a step host reached its step's command
   (`POST /slots/:id/start`). One that did not (ssh, the image, the push, the install) is kept (its error scrubbed) in
   `step_host_start_faults` until a run on that host starts its command after it. Once the runs of 2 projects ended so, the host gets no step for 10 minutes, then one at a time as a
@@ -612,8 +612,12 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   the past 14 days were red on the mini too, the grant says so (`redCounts`) and a red is the answer, with no second run
   (`--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it on the mini anyway). A red is judged when its confirming run (a second host's or the mini's) saw the same tree: green on the mini
   is `disagreed: true`, red on either is `disagreed: false`; one green ends the trust until 8 new ones agree. Every tenth trusted red is
-  still confirmed (`step_costs.red_trusted` counts them). A red that looks like the host's fault (offline, disk full, out of
-  memory, exit 125 or 137) is never trusted and teaches no agreement.
+  still confirmed (`step_costs.red_trusted` counts them). A red that looks like the host's fault (offline, a dependency
+  bun could not download (`error: … downloading tarball` or `package manifest`, a 429 or 5xx) or did not find
+  (`Cannot find package`: a host installs the root lockfile alone), disk full, out of memory, exit 125 or 137) is never
+  trusted and teaches no agreement. Under `--off-mini` (a lead on another host, `factory land`'s steps) nothing confirms a
+  red, so one for a dependency (a failed lookup or download, a package not found) records nothing and goes to another host;
+  with none, exit 75.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only. One on a branch other than
   `master` or `main`, with no red of a same failing test on another branch (any host) in the day before it, holds runs of
   **that branch only** for an hour (issue 9888: most such reds are the branch's own change; for a red that names no test,

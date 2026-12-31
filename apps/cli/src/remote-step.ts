@@ -564,7 +564,7 @@ const saysSpawnNoMemory = (line: string): boolean => {
 }
 
 /** What `tee` saw of the host's faults anywhere in a run's stream. */
-export type HostFaultsSeen = { full: boolean; noMemory: boolean }
+export type HostFaultsSeen = { full: boolean; noMemory: boolean; lacking: boolean }
 
 /** Whether a red off the mini says a process could not be spawned for want of memory (`noMemory`: seen by `tee`). */
 export const ranOutOfSpawnMemory = (run: {
@@ -608,11 +608,25 @@ export function couldNotStart(input: {
 }
 
 /**
- * A name lookup with no resolver to ask, as node, curl, git and the C library word it, or a browser with no network at all
- * (Chromium). Not node's `ENOTFOUND`: a resolver answered it, and tests print it on purpose.
+ * A name lookup with no resolver to ask, as node, bun, curl, git and the C library word it, or a browser with no network at
+ * all (Chromium). Not node's `ENOTFOUND`: a resolver answered it, and tests print it on purpose.
  */
 const NO_NAME_LOOKUP =
-  /getaddrinfo EAI_AGAIN|Could not resolve host|Temporary failure in name resolution|net::ERR_INTERNET_DISCONNECTED/
+  /getaddrinfo EAI_AGAIN|DNSResolveFailed downloading|Could not resolve host|Temporary failure in name resolution|net::ERR_INTERNET_DISCONNECTED/
+
+/**
+ * Bun's lines for dependencies it did not get: a download that failed (not a 404, which the lockfile or the code asks for
+ * wrongly) or a package nothing installed (a step host installs the root lockfile alone).
+ */
+const NOT_INSTALLED =
+  /^error: (?:\w+ downloading (?:tarball|package manifest) |GET \S+ - (?:429|5\d\d)\b|Cannot find package ['"])/
+
+const saysLacking = (output: readonly string[]): boolean =>
+  offlineLine(output) !== null || output.some((line) => NOT_INSTALLED.test(Bun.stripANSI(line).trim()))
+
+/** Whether a run says a dependency did not reach it: a name not looked up, or a package not downloaded or installed (`lacking`: seen by `tee`). */
+export const lacksDependency = (run: { output: readonly string[]; lacking?: boolean }): boolean =>
+  run.lacking === true || saysLacking(run.output)
 
 /**
  * The first output line of a red step that says a name could not be looked up, else null. In a container with no network
@@ -627,16 +641,17 @@ export function offlineLine(output: readonly string[]): string | null {
 const HOSTS_OWN_EXITS = new Set([125, 137])
 
 /**
- * Whether a red off the mini looks like the host's fault (offline, a full disk, out of memory, docker): such a red is run
- * again on the mini however often the host's reds have proven true, and a red there too teaches no trust.
+ * Whether a red off the mini looks like the host's fault (offline, a dependency not installed, a full disk, out of memory,
+ * docker): such a red is run again on the mini however often the host's reds have proven true, no second host confirms it,
+ * and a red there too teaches no trust.
  */
 export const looksLikeHostsRed = (run: {
   exitCode: number
   output: readonly string[]
   full?: boolean
   oomKilled?: boolean
-}): boolean =>
-  HOSTS_OWN_EXITS.has(run.exitCode) || run.oomKilled === true || ranOutOfDisk(run) || offlineLine(run.output) !== null
+  lacking?: boolean
+}): boolean => HOSTS_OWN_EXITS.has(run.exitCode) || run.oomKilled === true || ranOutOfDisk(run) || lacksDependency(run)
 
 /**
  * What the red of a step run off the mini records. A step the project did not declare remote, in a container with no
@@ -1206,7 +1221,7 @@ export async function tee(
   sink: (chunk: Uint8Array) => void,
   lines: string[],
   failedFiles: Set<string>,
-  seen: HostFaultsSeen = { full: false, noMemory: false },
+  seen: HostFaultsSeen = { full: false, noMemory: false, lacking: false },
 ): Promise<void> {
   if (stream === undefined) return
   const decoder = new TextDecoder()
@@ -1216,6 +1231,7 @@ export async function tee(
     files(line)
     seen.full ||= saysDiskFull(line)
     seen.noMemory ||= saysSpawnNoMemory(line)
+    seen.lacking ||= saysLacking([line])
   }
   let pending = ''
   for await (const chunk of stream) {
@@ -1443,7 +1459,7 @@ export async function streamRun(
 ) {
   const output: string[] = []
   const failedFiles = new Set<string>()
-  const disk = { full: false, noMemory: false }
+  const disk = { full: false, noMemory: false, lacking: false }
   // opened after the snapshot: the file is no part of what travelled
   const sinks = openSinks(input.redirect ?? null, input.cwd, input.err)
   let startedAt: number | undefined
@@ -1494,6 +1510,7 @@ export function measuredRun(input: {
     failedFiles: [...run.failedFiles],
     full: run.disk.full,
     noMemory: run.disk.noMemory,
+    lacking: run.disk.lacking,
     wrote: parseWrote(wroteRaw),
     ...(Number(oom) > 0 ? { oomKilled: true } : {}),
   }

@@ -10,6 +10,7 @@ import {
   disagreementOf,
   hostGone,
   imageOf,
+  looksLikeHostsRed,
   isHostFailure,
   couldNotStart,
   offlineLine,
@@ -386,6 +387,24 @@ describe.each([false, true])('box: %p', (box) => {
       expect(red(true, false)).toEqual({ tests: [], tail: line, offline: line })
       expect(red(true, true).offline).toBeUndefined()
       expect(red(false, false).tests).toHaveLength(1)
+    })
+
+    test("a dependency that was not installed makes a red look like the host's", () => {
+      const hosts = (line: string) => looksLikeHostsRed({ exitCode: 2, output: ['bun install v1.5.0', line] })
+      expect(hosts('\u001b[31merror\u001b[0m: DNSResolveFailed downloading tarball ms@2.1.3')).toBe(true)
+      expect(hosts('error: ConnectionRefused downloading package manifest ms')).toBe(true)
+      expect(hosts('error: GET https://registry.example.com/ms.tgz - 503')).toBe(true)
+      expect(hosts("error: Cannot find package 'pele' from '/repo/server/src/x.ts'")).toBe(true)
+      expect(hosts('error: Cannot find package "sharp" from "/repo/x.ts"')).toBe(true)
+      expect(hosts('error: GET https://registry.example.com/ms.tgz - 404')).toBe(false)
+      expect(hosts("error: Cannot find module './gone' from '/repo/x.ts'")).toBe(false)
+    })
+
+    test('a missing package named before the kept lines is still seen', async () => {
+      const said = ["error: Cannot find package 'pele' from '/repo/x.ts'", ...Array(1000).fill('(pass) t')].join('\n')
+      const seen = { full: false, noMemory: false, lacking: false }
+      await tee(new Blob([said]).stream(), () => undefined, [], new Set(), seen)
+      expect(seen.lacking).toBe(true)
     })
 
     test('a failing test means the command started', () => {

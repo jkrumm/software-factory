@@ -28,6 +28,7 @@ import {
   looksLikeHostsRed,
   ranOutOfDisk,
   ranOutOfSpawnMemory,
+  lacksDependency,
   offlineLine,
   redOf,
   hostLabel,
@@ -1109,6 +1110,12 @@ async function slotRun(
           `factory: ${label} failed the step (${result.why ?? (noMemory ? 'a process could not be spawned for want of memory' : 'unknown')}); ${stays ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
         )
         return stays ? 'home' : 'lost'
+      }
+      // `--off-mini` confirms no red, so one for a dependency the host did not get goes to another host here; with none left
+      // the call ends 75 and the caller runs the step itself
+      if (offMini && lacksDependency(result) && result.exitCode !== 0 && !limited && !stopped) {
+        io.err(`factory: ${label} did not get a dependency of the step (exit ${result.exitCode}); back in the line\n`)
+        return 'lost'
       }
       const exitCode = limited ? EX_RUN_LIMIT : result.exitCode
       if (exitCode === 137 && !stopped)
