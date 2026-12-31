@@ -15,7 +15,7 @@ export const sinceWords = (at: string | null, now: number): string => {
 const planWords = ({ plan }: Pick<TableRow, 'plan'>, now: number): string => {
   if (!plan?.total || plan.built === null) return ''
   const end = plan.proving ? 'being proven' : plan.end ? planEnd(plan.end, now) : null
-  return [`${plan.name}: ${plan.built} of ${plan.total} steps built`, end].filter(Boolean).join(', ')
+  return [`${plan.name}: ${plan.built} of ${plan.total} steps shipped`, end].filter(Boolean).join(', ')
 }
 
 export type PaceFact = Record<'label' | 'value', string>
