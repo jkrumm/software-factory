@@ -1,11 +1,13 @@
 title: "A chat asks once, reports once and checks a change as he would"
 repo: software-factory
-after: ['#12989', 'in-packet', 'in-charter-stop']
+after: [ '#12989', 'in-packet', 'in-charter-stop' ]
 paths:
   - config/thread/charter.md
   - config/thread/words.md
   - packages/contract/src/threads.ts
   - apps/server/src/domains/threads/probes.ts
+issue: 13618
+outcome: done
 facts:
   why: |-
     A chat's agent writes a second report beside its question, since its rules only say "End with no text". A plan's yes and an offer asked in prose get lost. It checks a change by its address, never the way he gets there.

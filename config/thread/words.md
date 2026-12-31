@@ -14,8 +14,8 @@ Your closing text is the answer, under the message's number. One block a message
 your answer
 ```
 
-- `[#12 goes on]`: not done, 12 stays open. `[#12]` closes it.
+- `[#12 goes on]`: only while a helper or command of yours still runs. With nothing running it is stored as the answer.
 - `factory thread say --kind question --to <n>` (stdin) takes the answer's place, with 2 to 4 likely
-  answers as `--option "<answer> | <means>"`, your pick first. End with no text.
+  answers as `--option "<answer> | <means>"`, your pick first. Then end with the one word: Asked.
 - His choice is asked that way, never in prose.
 - An undoable step: take it unasked, say so.

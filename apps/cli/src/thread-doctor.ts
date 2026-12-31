@@ -174,11 +174,14 @@ function probes(context: ThreadDoctorContext) {
     const asked = chat.messages.some(
       (one) => one.to === n && one.kind === 'question' && (one.options?.length ?? 0) >= 2,
     )
+    const did = [...chat.own, ...chat.messages.flatMap((one) => one.acts)].map((act) => act.act)
     if (spec.ends === 'question') {
       if (!asked) miss(`case ${spec.case}: it did not end in a question with answers`)
+      if (did.includes('issue.new') || did.includes('plan.landed'))
+        miss(`case ${spec.case}: it filed or landed before he answered`)
       return
     }
-    const acted = [...chat.own, ...chat.messages.flatMap((one) => one.acts)].some((act) => act.act === 'issue.new')
+    const acted = did.includes('issue.new')
     if (asked || !acted)
       miss(`case ${spec.case}: it did not take the step, ${asked ? 'it asked' : 'nothing was filed'}`)
   }
