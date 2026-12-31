@@ -69,14 +69,21 @@ function stopping(sql: SQL, signal: AbortSignal, pool: boolean): SQL {
  */
 export function boundedRead<T>(sql: SQL, timeoutMs: number, fn: (tx: SQL) => Promise<T>): Promise<T> {
   const run = async (tx: SQL): Promise<T> => {
+    const rows: { previous: string }[] = await tx`SELECT current_setting('statement_timeout') AS previous`
+    const previous = rows[0]?.previous
+    if (previous === undefined) throw new Error('statement_timeout cannot be read')
     await tx`SELECT set_config('statement_timeout', ${String(timeoutMs)}, true)`
-    return fn(tx)
+    const value = await fn(tx)
+    // SET LOCAL outlives a released savepoint: a caller's later statements keep this limit unless it is put back
+    await tx`SELECT set_config('statement_timeout', ${previous}, true)`
+    return value
   }
   const outer = sql as unknown as {
     begin?: (mode: string, f: (tx: SQL) => Promise<T>) => Promise<T>
     savepoint?: (f: (tx: SQL) => Promise<T>) => Promise<T>
   }
-  if (typeof outer.begin === 'function') return outer.begin('read only', run)
+  // a transaction has a `begin` too, and it throws: inside one, only the savepoint opens
   if (typeof outer.savepoint === 'function') return outer.savepoint(run)
+  if (typeof outer.begin === 'function') return outer.begin('read only', run)
   throw new Error('boundedRead needs a pool or a transaction')
 }
