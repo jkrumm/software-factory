@@ -236,6 +236,13 @@ test('a question sixty messages old is answered from the chat without scrolling'
   await expect.poll(() => his(thread)).toEqual([{ text: 'Sunday', answers: question }])
 })
 
+/** Yours is read once before the question below is asked: the read is kept for a while, as it is for the Console's polls. */
+test('the same question is answered from Yours: Yours is read before it', async ({ page }) => {
+  const read = page.waitForResponse((response) => response.url().includes('/v1/yours'))
+  await page.goto('/yours')
+  await read
+})
+
 test('the same question is answered from Yours, by its card or in words of his own', async ({ page }) => {
   const { thread, question } = await askedLongAgo('LongYours')
   await page.goto(`/yours?item=chat_${thread}_${question}`)
