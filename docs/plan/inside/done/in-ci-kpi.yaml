@@ -1,5 +1,7 @@
 title: "The factory files an Issue itself when CI gets slower"
 kind: feature
+issue: 13112
+outcome: done
 facts:
   why: |-
     The median green pull request run of ci.yml went from 5.4 minutes on 25 December to 10.5 on the 28th, and no Issue came from it. factory read ci shows the median (greenPr) but nothing compares it. The throughput loop judges slot minutes and never a CI run.
