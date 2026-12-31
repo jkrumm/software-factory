@@ -124,6 +124,18 @@ test('the status panel draws the same figure and leads to the page', async ({ pa
   await expect(page.getByTestId('place-mini')).toContainText('33 of 36 load')
 })
 
+test('the hover under the bars shows both counts and a row for each product', async ({ page }) => {
+  await servePlaces(page)
+  await page.goto('/limits')
+  const mini = page.getByTestId('place-mini')
+  await mini.getByRole('img', { name: /checks running/ }).hover()
+  const tip = page.locator('.ts-chart-tooltip').filter({ hasText: 'Checks of' })
+  // a name on its own, not inside a joined list
+  await expect(tip.getByText('other work', { exact: true })).toBeVisible()
+  // nothing is wider than the box, so the counts stay in it
+  expect(await tip.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+})
+
 test('a click on a load chart keeps the hour and opens its panel', async ({ page }) => {
   await servePlaces(page)
   await serveLimit(page, () => bottleneckFixture('processor', { hour: '2026-12-20T03:00:00.000Z' }))
