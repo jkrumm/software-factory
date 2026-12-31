@@ -193,6 +193,23 @@ describe('the changes to the machine', () => {
     expect(await list()).toEqual([])
   })
 
+  test('an order is left out unless it is asked for; a finding of the loop is a tuning', async () => {
+    await finding('issue_1', 'moved', new Date(T0.getTime() - DAY_MS))
+    await add('tuned')
+    await db.sql`
+      INSERT INTO factory.machine_changes (key, at, what, by, figure, source, kind)
+      VALUES ('first', ${T0}, 'issue 1 goes first', 'owner', '', 'queue next', 'order')`
+    const keys = async (query = '') => (await list(query)).map((r) => [r.kind, r.key]).toSorted()
+    const tunings = [
+      ['tuning', 'queued_minutes:issue_1'],
+      ['tuning', 'tuned'],
+    ]
+    expect(await keys()).toEqual(tunings)
+    expect(await keys('?kind=tuning')).toEqual(tunings)
+    expect(await keys('?kind=order')).toEqual([['order', 'first']])
+    expect(await keys('?kind=all')).toEqual([['order', 'first'], ...tunings])
+  })
+
   test('an unknown id answers 404, and the read token sees nothing', async () => {
     expect((await call('owner', '/9/judge', { verdict: 'worse' })).status).toBe(404)
     expect((await call('read', '')).status).toBe(403)

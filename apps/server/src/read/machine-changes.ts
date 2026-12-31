@@ -1,4 +1,4 @@
-import { ACT_KINDS, CHANGE_WORDS, ChangeValue, type ChangeView } from '@software-factory/contract'
+import { ACT_KINDS, CHANGE_WORDS, type ChangeAsk, ChangeValue, type ChangeView } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { wordOfAct, wordOfFinding } from '../kernel/machine-change.ts'
@@ -48,18 +48,25 @@ const figureOf = (value: number | null, unit: string | null): ChangeValue | null
 
 /**
  * The changes to the machine of the days before `now`, newest first: the acts written by hand and the throughput loop's
- * findings (two tables, one read; the loop's record is not copied), each in one of the six words.
+ * findings (two tables, one read; the loop's record is not copied), each in one of the six words. An order has no
+ * figure to judge; a finding is a tuning.
  */
-export async function readMachineChanges(sql: SQL, options: { now: Date; days: number }): Promise<ChangeView[]> {
+export async function readMachineChanges(
+  sql: SQL,
+  options: { now: Date; days: number; kind: ChangeAsk },
+): Promise<ChangeView[]> {
+  const { kind } = options
   const from = new Date(options.now.getTime() - options.days * 86_400_000)
   const [acts, findings]: [unknown[], unknown[]] = await boundedRead(sql, TIMEOUT_MS, async (tx) => [
-    await tx`SELECT * FROM factory.machine_changes WHERE at >= ${from} AND at <= ${options.now}`,
+    await tx`
+      SELECT * FROM factory.machine_changes
+      WHERE at >= ${from} AND at <= ${options.now} AND (${kind} = 'all' OR kind = ${kind})`,
     await tx`
       SELECT lf.issue_id, lf.key, lf.filed_at, f.payload->>'title' AS title, lf.repo, lf.class, lf.unit, lf.figure,
         lf.measured, lf.measured_at, lf.verdict, lf.signal_id
       FROM factory.loop_findings lf
       LEFT JOIN factory.issue_events f ON f.issue_id = lf.issue_id AND f.kind = 'filed' AND f.version = 1
-      WHERE lf.loop = 'throughput' AND lf.filed_at >= ${from} AND lf.filed_at <= ${options.now}`,
+      WHERE lf.loop = 'throughput' AND lf.filed_at >= ${from} AND lf.filed_at <= ${options.now} AND ${kind} <> 'order'`,
   ])
   const byHand = z
     .array(ActRow)

@@ -8,15 +8,14 @@ import { Popover, PopoverContent, PopoverTrigger } from 'basalt-ui/ui/popover'
 import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { type ComponentProps, type MouseEvent, type ReactNode, useState } from 'react'
 import { besideRoom } from '@/lib/beside'
-import { changeId, type Point, pointsOf, VERDICT_WORDS, whenWords } from '@/lib/changes'
+import { changeId, type Point, pointsOf, stateWords, whenWords } from '@/lib/changes'
 import { overviewFilters } from '@/lib/filters'
 import { useWidth } from '@/lib/width'
 
 /** The least distance of two points in px, between their centres: a drawn mark is 24 px. */
 const GAP_PX = 26
 
-const describe = (change: ChangeView): string =>
-  `${change.what}. ${VERDICT_WORDS[change.verdict]}, ${whenWords(change.at)}`
+const describe = (change: ChangeView): string => `${change.what}. ${stateWords(change)}, ${whenWords(change.at)}`
 
 /** A click opens the panel beside the page; the address of the change stays the link's, for a new tab and a phone. */
 export function useOpenPanel() {
@@ -104,7 +103,7 @@ function Merged({ point, marked }: { point: Point; marked: boolean }) {
               <ChangeLink
                 change={change}
                 className="block rounded-sm text-sm focus-ring hover:underline"
-                label={`${VERDICT_WORDS[change.verdict]}: ${change.what}`}
+                label={`${stateWords(change)}: ${change.what}`}
               />
             </li>
           ))}

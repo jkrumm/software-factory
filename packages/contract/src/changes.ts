@@ -14,6 +14,10 @@ export type ChangeVerdict = (typeof CHANGE_VERDICTS)[number]
 export const ACT_KINDS = ['tuning', 'order'] as const
 export type ActKind = (typeof ACT_KINDS)[number]
 
+/** What `GET /v1/changes` can be asked for. */
+export const CHANGE_ASKS = [...ACT_KINDS, 'all'] as const
+export type ChangeAsk = (typeof CHANGE_ASKS)[number]
+
 export const CHANGE_DAYS = 30
 export const CHANGE_DAYS_MAX = 365
 /** An act may be dated at most this far after the read; an earlier time is taken as it is. */
@@ -102,7 +106,11 @@ export const ChangeReply = z
   .meta({ id: 'ChangeReply' })
 export type ChangeReply = z.infer<typeof ChangeReply>
 
-export const ChangesQuery = z.object({ days: z.coerce.number().int().min(1).max(CHANGE_DAYS_MAX).optional() })
+export const ChangesQuery = z.object({
+  days: z.coerce.number().int().min(1).max(CHANGE_DAYS_MAX).optional(),
+  /** `tuning` (absent): the acts that move a figure and the loop's findings; `order`: the orders of the queue and a machine; `all`: both */
+  kind: z.enum(CHANGE_ASKS).optional(),
+})
 
 export const ChangesView = z
   .object({ days: z.number().int(), readAt: z.string(), changes: z.array(ChangeView) })

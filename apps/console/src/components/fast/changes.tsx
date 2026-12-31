@@ -6,7 +6,7 @@ import { Button } from 'basalt-ui/ui/button'
 import { Segmented } from 'basalt-ui/ui/segmented'
 import { ChangeList } from '@/components/fast/change-list'
 import { Part } from '@/components/overview/part'
-import { VERDICT_WORDS } from '@/lib/changes'
+import { judgedKinds, VERDICT_WORDS } from '@/lib/changes'
 import { fastFilters } from '@/lib/filters'
 import { open, type Reading } from '@/lib/sealed'
 import { useChangesReading } from '@/queries/now'
@@ -20,7 +20,8 @@ export const useFactoryChanges = (): Reading<ChangeView[]> => useChangesReading(
 export function changesSummary(reading: Reading<ChangeView[]>): string {
   const changes = open(reading)
   if (!changes) return 'The last year'
-  return `The last year: ${changes.filter((change) => change.verdict === 'worked').length} of ${changes.length} worked`
+  const judged = judgedKinds(changes)
+  return `The last year: ${judged.filter((change) => change.verdict === 'worked').length} of ${judged.length} worked`
 }
 
 /** What was changed on the machine, newest first, narrowed by verdict and by the limit each serves. */
@@ -38,7 +39,8 @@ function Narrowed({ changes }: { changes: ChangeView[] }) {
   const [shown, setShown] = useControl(fastFilters.field.shown)
   const ofLimit = limit === '' ? changes : changes.filter((change) => change.limit === limit)
   const limits = [...new Set(changes.flatMap((change) => change.limit ?? []))].toSorted()
-  const listed = verdict === '' ? ofLimit : ofLimit.filter((change) => change.verdict === verdict)
+  const judged = judgedKinds(ofLimit)
+  const listed = verdict === '' ? ofLimit : judged.filter((change) => change.verdict === verdict)
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -50,11 +52,11 @@ function Narrowed({ changes }: { changes: ChangeView[] }) {
             value={verdict}
             onValueChange={(next: typeof verdict) => setVerdict(next)}
             options={[
-              { value: '' as const, label: 'All', count: ofLimit.length },
+              { value: '' as const, label: 'All', count: judged.length },
               ...CHANGE_WORDS.map((value) => ({
                 value,
                 label: VERDICT_WORDS[value],
-                count: ofLimit.filter((change) => change.verdict === value).length,
+                count: judged.filter((change) => change.verdict === value).length,
               })),
             ]}
           />

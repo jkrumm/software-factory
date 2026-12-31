@@ -3,6 +3,7 @@ import {
   CHANGE_DAYS,
   type ChangeAddBody,
   type ChangeJudgeBody,
+  type ChangeAsk,
   type ChangeView,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
@@ -93,9 +94,12 @@ export function machineChanges({ uow, sql, clock }: MachineChangesDeps) {
       })
     },
 
-    async list(days: number = CHANGE_DAYS): Promise<{ days: number; readAt: string; changes: ChangeView[] }> {
+    async list(
+      days: number = CHANGE_DAYS,
+      kind: ChangeAsk = 'tuning',
+    ): Promise<{ days: number; readAt: string; changes: ChangeView[] }> {
       const now = clock.now()
-      return { days, readAt: now.toISOString(), changes: await readMachineChanges(sql, { now, days }) }
+      return { days, readAt: now.toISOString(), changes: await readMachineChanges(sql, { now, days, kind }) }
     },
   }
 }

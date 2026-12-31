@@ -101,7 +101,7 @@ test('a number opens the panel beside the clock; an order has its Undo there', a
   await point.click()
   await expect(page).toHaveURL(/change=act-13/)
   const panel = page.getByRole('dialog')
-  await expect(panel.getByTestId('change-verdict')).toHaveText('Waiting for proof')
+  await expect(panel.getByTestId('change-verdict')).toHaveText('Stands')
   await expect(panel).toContainText('no figure')
   await panel.getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => undone).toEqual(['DELETE /v1/queue/next/42'])
@@ -162,6 +162,16 @@ test('the list counts each verdict and filters by it', async ({ page }) => {
   await fold.getByRole('button', { name: /^Worse/ }).click()
   await expect(page).toHaveURL(/verdict=worse/)
   await expect(fold.getByRole('list', { name: 'Factory changes' }).getByRole('listitem')).toHaveCount(3)
+})
+
+test('an order stands or has ended in the list, and no verdict counts it', async ({ page }) => {
+  await serveBand(page)
+  await page.goto('/results/fast?open=changes')
+  const fold = page.getByTestId('fast-fold-changes')
+  const rows = fold.getByRole('list', { name: 'Factory changes' }).getByRole('listitem')
+  await expect(rows.filter({ hasText: 'queue next: Issue 42' })).toContainText('Stands')
+  await expect(rows.filter({ hasText: 'queue places: argo 3' })).toContainText('Ended')
+  await expect(fold.getByRole('button', { name: /^All.*12$/ })).toBeVisible()
 })
 
 test('on a phone the numbers are a list under the band', async ({ page }) => {

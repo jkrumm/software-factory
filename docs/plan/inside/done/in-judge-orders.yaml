@@ -1,5 +1,7 @@
 title: "Orders of the queue no longer count as changes nobody judged"
 repo: software-factory
+issue: 13118
+outcome: done
 facts:
   why: |-
     `factory read changes` lists every act on the machine with a verdict. An entry of `queue next` is an order with no figure, so it reads "waiting" for ever. Over 14 days 118 such orders stood there beside about 60 real changes, and whoever asks what is still to judge gets a list of orders.
