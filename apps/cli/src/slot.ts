@@ -1366,9 +1366,10 @@ async function slotRun(
       // a host that could not take or start it leaves no proof; a lost host is one another may still make up for
       if (offMini && ran !== 'lost') {
         // the factory's image has no Docker and no browser
-        const factoryImage = ran === 'fault' && diskFullOn === undefined && grant.dockerfile === null
+        const factoryImage =
+          ran === 'fault' && diskFullOn === undefined && grant.dockerfile === null && grant.native !== true
         await release()
-        const calls = factoryImage ? ownImageCalls(input.command, cwd) : []
+        const calls = factoryImage ? ownImageCalls(input.command, repoRoot ?? cwd) : []
         const hint =
           calls.length === 0
             ? ''

@@ -51,6 +51,14 @@ export function declaredRemote(name: string, make: MakeCall | null, root: string
   return named !== undefined && steps[named]?.remote === true
 }
 
+/** The steps of the project at `root`, whole, as the factory reads them (`steps.defaults.image` included); throws where the file cannot be read. */
+function projectSteps(root: string): z.output<typeof ProjectSteps>['steps'] {
+  const file = z
+    .object({ steps: ProjectSteps.nullish() })
+    .parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8')))
+  return file.steps?.steps ?? {}
+}
+
 export type MiniStep =
   | { kind: 'no' }
   | { kind: 'yes'; step: string; vars: string[]; carry: string[]; returns: string[] }
@@ -64,13 +72,10 @@ export type MiniStep =
  * the step does not name, which beats running the step where it fails.
  */
 export function miniStepOf(name: string | undefined, target: string | null, root: string): MiniStep {
-  const path = join(root, 'project.yaml')
-  if (!existsSync(path)) return { kind: 'no' }
+  if (!existsSync(join(root, 'project.yaml'))) return { kind: 'no' }
   let steps: z.output<typeof ProjectSteps>['steps']
   try {
-    // the whole step as the factory reads it: `steps.defaults.image` gives a step its Dockerfile too
-    const file = z.object({ steps: ProjectSteps.nullish() }).parse(parse(readFileSync(path, 'utf8')))
-    steps = file.steps?.steps ?? {}
+    steps = projectSteps(root)
   } catch (error) {
     return { kind: 'unread', why: (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '' }
   }
@@ -99,10 +104,7 @@ export function relayStepOf(
 ): Extract<MiniStep, { kind: 'yes' }> | null {
   let steps: z.output<typeof ProjectSteps>['steps']
   try {
-    const file = z
-      .object({ steps: ProjectSteps.nullish() })
-      .parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8')))
-    steps = file.steps?.steps ?? {}
+    steps = projectSteps(root)
   } catch {
     return null
   }
@@ -130,10 +132,7 @@ export function relayStepOf(
 export function ownImageCalls(command: readonly string[], root: string): string[] {
   let steps: z.output<typeof ProjectSteps>['steps']
   try {
-    const file = z
-      .object({ steps: ProjectSteps.nullish() })
-      .parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8')))
-    steps = file.steps?.steps ?? {}
+    steps = projectSteps(root)
   } catch {
     return []
   }
