@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
 import { boundedRead } from './bounded.ts'
 import { newestAttempt } from './ci-attempts.ts'
+import { greenBasis, greenRunsOf, isPr } from './ci-green.ts'
 import { shippedSince } from './ship-split.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'
 
@@ -21,6 +22,8 @@ const Run = z.object({
   repo: z.string(),
   run_id: num,
   event: z.string(),
+  head_branch: z.string().nullable(),
+  head_sha: z.string(),
   conclusion: z.string(),
   created_at: z.date(),
   minutes: num,
@@ -41,7 +44,6 @@ interface Window {
 }
 
 const RED = new Set(['failure', 'timed_out'])
-const isPr = (event: string): boolean => event === 'pull_request' || event === 'pull_request_target'
 const round = (value: number): number => Math.round(value * 10) / 10
 
 function median(values: readonly number[]): number | null {
@@ -53,8 +55,9 @@ function median(values: readonly number[]): number | null {
   )
 }
 
-function greenPrOf(runs: readonly Run[]): CiWindowFigures['greenPr'] {
-  const green = runs.filter((run) => run.newest && isPr(run.event) && run.conclusion === 'success' && !run.stood_in)
+/** `counts`: the runs a green time is read from, by default the pull request runs. */
+function greenPrOf(runs: readonly Run[], counts: (run: Run) => boolean): CiWindowFigures['greenPr'] {
+  const green = greenRunsOf(runs.filter(counts))
   const slowest = green.toSorted((a, b) => b.minutes - a.minutes)[0]
   const jobs = new Map<string, number[]>()
   for (const run of green)
@@ -76,7 +79,12 @@ function greenPrOf(runs: readonly Run[]): CiWindowFigures['greenPr'] {
   }
 }
 
-function figuresOf(window: Window, runs: readonly Run[], shipped: number): CiWindowFigures {
+function figuresOf(
+  window: Window,
+  runs: readonly Run[],
+  shipped: number,
+  counts: (run: Run) => boolean,
+): CiWindowFigures {
   const own = runs.filter((run) => run.created_at >= window.from && run.created_at < window.to)
   const counted = own.filter((run) => run.newest)
   const failed = own.filter((run) => RED.has(run.conclusion))
@@ -93,7 +101,7 @@ function figuresOf(window: Window, runs: readonly Run[], shipped: number): CiWin
     runsWithoutJobs: counted.filter((run) => !run.has_minutes).length,
     shipped,
     minutesPerShipped: shipped > 0 ? round(minutes / shipped) : null,
-    greenPr: greenPrOf(own),
+    greenPr: greenPrOf(own, counts),
   }
 }
 
@@ -107,6 +115,8 @@ export interface CiInput {
   open: readonly OpenProject[] | null
   /** the row a repo's runs and ships are counted under; default: its own */
   group?: ((repo: string) => string) | undefined
+  /** a repo with no pull request run in these windows takes `greenPr` from its push runs (`ci-green.ts`) */
+  pushWherePrless?: boolean | undefined
 }
 
 /** The asked window, then the same hours `before` times earlier, in steps of whole days so two never overlap. */
@@ -127,7 +137,7 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
     shippedSince(sql, first),
     boundedRead(sql, 5_000, async (tx) => {
       const runs: unknown[] = await tx`
-        SELECT repo, run_id, event, conclusion,
+        SELECT repo, run_id, event, head_branch, head_sha, conclusion,
           -- a rerun's row is queued when it was rerun: the run was created with its first attempt
           coalesce((SELECT f.queued_at FROM factory.ci_runs f
             WHERE f.repo = ci_runs.repo AND f.run_id = ci_runs.run_id AND f.run_attempt = 1), queued_at) AS created_at,
@@ -143,6 +153,11 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
   const heard = (repo: string) =>
     (input.repo === undefined || repo === input.repo) && (input.open === null || !isWorkRepo(repo, input.open))
   const group = input.group ?? ((repo: string) => repo)
+  // chosen per repo, before repos are grouped into one row
+  const basis = input.pushWherePrless
+    ? new Set([...Map.groupBy(ledger.runs, (run) => run.repo).values()].flatMap((own) => greenBasis(own)))
+    : null
+  const counts = (run: Run): boolean => basis?.has(run) ?? isPr(run.event)
   const byRepo = Map.groupBy(
     ledger.runs.filter((run) => heard(run.repo)),
     (run) => group(run.repo),
@@ -162,6 +177,7 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
           runs,
           shipped.filter((issue) => group(issue.repo) === repo && issue.at >= window.from && issue.at < window.to)
             .length,
+          counts,
         ),
       ),
     }))

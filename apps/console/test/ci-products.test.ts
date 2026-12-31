@@ -1,6 +1,11 @@
 import { expect, test } from 'bun:test'
 import { MACBOOK } from '@software-factory/contract'
-import { stepWords } from '../src/lib/ci-products.ts'
+import { dayPoints, stepWords } from '../src/lib/ci-products.ts'
+
+test('a job with one day of figures draws no bar', () => {
+  expect(dayPoints([null, null, null, null, null, null, 3])).toEqual([])
+  expect(dayPoints([null, null, null, null, null, 2, 3])).toHaveLength(7)
+})
 
 test("a step's machines are named by their places, the slowest first", () => {
   const step = {

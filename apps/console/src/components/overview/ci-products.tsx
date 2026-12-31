@@ -4,9 +4,10 @@ import { useControl } from 'basalt-ui'
 import { DividedItem, DividedList, EmptyState, Section } from 'basalt-ui/page'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { Button } from 'basalt-ui/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Part } from '@/components/overview/part'
-import { type CiRow, ciLine, ciRows, opens, productName, stepWords } from '@/lib/ci-products'
+import { type CiRow, ciLine, ciRows, dayPoints, opens, productName, stepWords } from '@/lib/ci-products'
 import { machinesFilters } from '@/lib/filters'
 import { useCiProductsReading, usePlaceNames } from '@/queries/now'
 
@@ -58,19 +59,44 @@ const PRODUCTS = [
   product.number('perShip', { header: 'Runner min a ship', digits: 0 }),
 ]
 
+/** The products with a green run; the rest, which have no time to compare, fold behind one line. */
 function Products({ model }: { model: CiProductsModel }) {
+  const rows = ciRows(model.rows)
+  const green = rows.filter((row) => row.median !== null)
+  const quiet = rows.filter((row) => row.median === null)
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ProductTable
+        id="ci-products"
+        label="CI by product"
+        rows={green}
+        empty={quiet.length === 0 ? 'No CI run is stored for the last four days.' : 'No product had a green run today.'}
+      />
+      {quiet.length === 0 ? null : (
+        <Collapsible>
+          <CollapsibleTrigger variant="row">{quiet.length} without a green run today</CollapsibleTrigger>
+          <CollapsibleContent>
+            <ProductTable id="ci-products-quiet" label="No green run" rows={quiet} empty="" />
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
+  )
+}
+
+function ProductTable({ id, label, rows, empty }: { id: string; label: string; rows: CiRow[]; empty: string }) {
   const [, setOpen] = useControl(machinesFilters.field.ci)
   const table = useDataTable({
-    id: 'ci-products',
-    label: 'CI by product',
+    id,
+    label,
     columns: PRODUCTS,
-    data: ciRows(model.rows),
+    data: rows,
     getRowId: (row) => row.repo,
     mode: { kind: 'client' },
     // the sheet is narrow: every figure of a product stands on its own line rather than behind a tap
     phone: 'fields',
     cardsBelow: 'wide',
-    empty: { cause: 'No CI run is stored for the last four days.' },
+    empty: { cause: empty },
     onRowActivate: (row) => {
       if (opens(row.repo)) setOpen(row.repo)
     },
@@ -86,7 +112,7 @@ const JOBS = [
     form: 'bars',
     card: 'meta',
     sentence: (row) => `${row.name}: median minutes on each of the last 7 days`,
-    points: (row) => row.days.map((value, day) => ({ value, label: `day ${day + 1} of 7` })),
+    points: (row) => dayPoints(row.days),
   }),
   job.number('medianMinutes', { header: 'Median', unit: 'min', digits: 1, card: 'value' }),
 ]

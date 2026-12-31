@@ -11,6 +11,7 @@ import * as z from 'zod'
 import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { newestAttempt } from './ci-attempts.ts'
+import { greenBasis, greenRunsOf } from './ci-green.ts'
 import { readCi } from './ci-window.ts'
 import { percentile } from './stats.ts'
 import { isWorkRepo, type OpenProject, REDACTED_REPO } from './work.ts'
@@ -72,22 +73,35 @@ function namedProduct(rows: readonly CiProductRow[]): string | null {
 }
 
 const JobRun = z.object({
+  repo: z.string(),
+  head_sha: z.string(),
   event: z.string(),
+  head_branch: z.string().nullable(),
   at: z.date(),
-  jobs: z.array(z.object({ name: z.string(), minutes: z.number() })),
+  minutes: z.coerce.number(),
+  conclusion: z.string(),
+  newest: z.boolean(),
+  stood_in: z.boolean(),
+  jobs: z.array(z.object({ name: z.string(), minutes: z.number() })).nullable(),
 })
 
-/** The jobs of the repo's green runs, as `readCi` counts them: pull request runs where it has any, else all. */
+/**
+ * The jobs of the repo's green runs, picked as the table picks them (`ci-green.ts`). Pull requests or pushes is chosen
+ * from every run of the table's days, red ones too.
+ */
 async function jobsOf(tx: SQL, repo: string, now: Date): Promise<CiProductJob[]> {
   const from = new Date(now.getTime() - CI_PRODUCT_JOB_DAYS * DAY_MS)
   const raw: unknown[] = await tx`
-    SELECT event, finished_at AS at, jobs FROM factory.ci_runs
-    WHERE repo = ${repo} AND finished_at >= ${from} AND finished_at <= ${now} AND conclusion = 'success'
-      AND NOT coalesce(stood_in, false) AND jobs IS NOT NULL AND ${tx.unsafe(newestAttempt('ci_runs'))}`
+    SELECT repo, head_sha, event, head_branch, finished_at AS at, jobs,
+      extract(epoch FROM finished_at - started_at)::float8 / 60 AS minutes, conclusion,
+      coalesce(stood_in, false) AS stood_in, ${tx.unsafe(newestAttempt('ci_runs'))} AS newest
+    FROM factory.ci_runs
+    WHERE repo = ${repo} AND finished_at >= ${from} AND finished_at <= ${now}`
   const all = raw.map((row) => JobRun.parse(row))
-  const pr = all.filter((run) => run.event === 'pull_request' || run.event === 'pull_request_target')
-  const ran = (pr.length > 0 ? pr : all).flatMap((run) =>
-    run.jobs.map((job) => ({ ...job, day: Math.floor((run.at.getTime() - from.getTime()) / DAY_MS) })),
+  const rowDays = new Date(now.getTime() - (BEFORE + 1) * DAY_MS)
+  const choosing = all.filter((run) => run.at >= rowDays)
+  const ran = greenRunsOf(greenBasis(all, choosing)).flatMap((run) =>
+    (run.jobs ?? []).map((job) => ({ ...job, day: Math.floor((run.at.getTime() - from.getTime()) / DAY_MS) })),
   )
   return [...Map.groupBy(ran, (job) => job.name)]
     .map(([name, own]) => ({
@@ -138,6 +152,7 @@ export async function readCiProducts(
     to: now,
     before: BEFORE,
     open: null,
+    pushWherePrless: true,
     group: (own) => (isWorkRepo(own, open) ? REDACTED_REPO : own),
   })
   const rows = ciProductRows(ci)

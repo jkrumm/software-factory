@@ -9,22 +9,27 @@ import { startMigratedCluster } from '../support/migrated-cluster.ts'
 const NOW = new Date('2026-12-28T12:00:00Z')
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
-const OPEN = ['alpha', 'beta', 'gamma'].map((name) => ({ name, repo: `/work/${name}` }))
+const OPEN = ['alpha', 'beta', 'gamma', 'pusher', 'both'].map((name) => ({ name, repo: `/work/${name}` }))
 
 let db: TestCluster
 let id = 0
 
-async function run(repo: string, hoursAgo: number, minutes: number, extra: { red?: boolean; event?: string } = {}) {
+async function run(
+  repo: string,
+  hoursAgo: number,
+  minutes: number,
+  extra: { red?: boolean; event?: string; sha?: string; branch?: string; job?: string } = {},
+) {
   const at = new Date(NOW.getTime() - hoursAgo * HOUR)
   const end = new Date(at.getTime() + minutes * 60_000)
   const jobs = [
     { name: 'test', minutes: minutes - 1 },
-    { name: 'lint', minutes: 1 },
+    { name: extra.job ?? 'lint', minutes: 1 },
   ]
   id += 1
   await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at,
       started_at, finished_at, conclusion, jobs_read_at, job_minutes, slowest_job, slowest_job_minutes, jobs)
-    VALUES (${repo}, ${id}, 'ci', ${extra.event ?? 'pull_request'}, 'b', 's', 1, ${at}, ${at}, ${end},
+    VALUES (${repo}, ${id}, 'ci', ${extra.event ?? 'pull_request'}, ${extra.branch ?? 'b'}, ${extra.sha ?? `s${id}`}, 1, ${at}, ${at}, ${end},
       ${extra.red ? 'failure' : 'success'}, ${end}, ${minutes}, 'test', ${minutes - 1}, ${JSON.stringify(jobs)}::text::jsonb)`
 }
 
@@ -88,6 +93,42 @@ test('the slowest change stands first and is named, and work repos are one row',
   ])
   expect(named).toBe('alpha')
   expect(rows.find((row) => row.repo === 'private')).toMatchObject({ medianMinutes: 8, greenRuns: 2, slowestJob: null })
+})
+
+test('a repo with push runs only takes its green time from its pushes, one with both from its pull requests', async () => {
+  const push = { event: 'push', branch: 'master' }
+  // two workflows of one push: the push stands for the longer one
+  await run('pusher', 2, 9, { ...push, sha: 'one' })
+  await run('pusher', 2, 3, { ...push, sha: 'one', job: 'short' })
+  await run('pusher', 6, 7, push)
+  await run('pusher', 1, 90, { event: 'push', branch: 'v1.0' })
+  await run('pusher', 1, 90, { event: 'schedule', branch: 'master' })
+  await run('pusher', 30, 6, push)
+  // two repos of the work row with one commit between them are two pushes
+  await run('mirror-one', 2, 6, { ...push, sha: 'shared' })
+  await run('mirror-two', 2, 8, { ...push, sha: 'shared' })
+  await run('both', 2, 5)
+  await run('both', 2, 40, push)
+
+  const { rows } = await read()
+  expect(rows.find((row) => row.repo === 'private')).toMatchObject({ greenRuns: 4 })
+  expect(rows.find((row) => row.repo === 'pusher')).toMatchObject({
+    greenRuns: 2,
+    medianMinutes: 8,
+    usualMinutes: 6,
+    slowestJob: { name: 'test', minutes: 7 },
+  })
+  expect(rows.find((row) => row.repo === 'both')).toMatchObject({ greenRuns: 1, medianMinutes: 5 })
+  // a red pull request run chooses pull requests for the row and for its jobs alike
+  await run('both', 3, 5, { red: true })
+  await db.sql`DELETE FROM factory.ci_runs WHERE repo = 'both' AND event = 'pull_request' AND conclusion = 'success'`
+  expect((await read()).rows.find((row) => row.repo === 'both')).toMatchObject({ greenRuns: 0 })
+  expect((await read('both')).detail?.jobs).toEqual([])
+  const { detail } = await read('pusher')
+  expect(detail?.jobs.find((job) => job.name === 'test')).toMatchObject({ runs: 3 })
+  // the shorter workflow of a push lends the jobs nothing
+  expect(detail?.jobs.map((job) => job.name)).toEqual(['test', 'lint'])
+  await db.sql`DELETE FROM factory.ci_runs WHERE repo IN ('pusher', 'both', 'mirror-one', 'mirror-two')`
 })
 
 test("a product's jobs by day and its steps by machine; the work row opens nothing", async () => {
