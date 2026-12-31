@@ -1132,9 +1132,9 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   await page.goto(`/chats/${thread}`)
   const running = page.getByTestId('talk-issue').filter({ hasText: 'Step card-901' })
   const queued = page.getByTestId('talk-issue').filter({ hasText: 'Show the sender' })
-  // beside the side each order is one line of its own, which opens it
-  const lines = page.getByRole('button', { name: /1 change ordered/ })
-  await expect(lines).toHaveCount(2)
+  // beside the side the two orders of one moment share a line, which opens them
+  const lines = page.getByRole('button', { name: /2 changes ordered/ })
+  await expect(lines).toHaveCount(1)
   const openLines = async () => {
     for (const line of await lines.all()) if ((await line.getAttribute('data-open')) === null) await line.click()
   }
@@ -1153,7 +1153,7 @@ test('an Issue the chat filed is a card of one line, with Stop only while a lead
   // a phone has cards and no lines: the lines standing again says the wider window has drawn
   await expect(lines).toHaveCount(0)
   await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(lines).toHaveCount(2)
+  await expect(lines).toHaveCount(1)
   // the wider window draws the talk again with its lines closed: open them until the new rows stand
   await expect(async () => {
     await openLines()
