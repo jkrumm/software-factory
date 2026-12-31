@@ -206,12 +206,12 @@ const SIZES_KIB = [
 ].join('\n')
 
 /** Over the ceiling of the step images, those idle the longest go, one in use or used lately never (`rmi` refuses the first). */
-function imageCapLines(root: string): string[] {
+function imageCapLines(root: string, capGib: number): string[] {
   return [
     `listed=$(docker images --filter label=factory.image=step --format '{{.Size}}') || { listed=; echo "trim: step image sizes not read, none removed for the ceiling"; }`,
     `imgkib=$(printf '%s\\n' "$listed" | awk ${shq(SIZES_KIB)})`,
     `for tag in $(ls -tr ${root}/.images); do`,
-    `  [ "$imgkib" -gt ${STEP_IMAGES_CAP_GIB * KIB_PER_GIB} ] || break`,
+    `  [ "$imgkib" -gt ${capGib * KIB_PER_GIB} ] || break`,
     `  [ -z "$(find "${root}/.images/$tag" -mmin -${STEP_IMAGE_SETTLE_MINUTES})" ] || continue`,
     `  size=$(docker images --format '{{.Size}}' "factory-step:$tag" | awk ${shq(SIZES_KIB)})`,
     '  [ "$size" -gt 0 ] || continue',
@@ -280,7 +280,7 @@ function pressureLines(input: { root: string; diskPct: number }): string[] {
 }
 
 /** The step images no step will use again, or none lately; only the factory's own names under its own label. */
-function imageLines(root: string): string[] {
+function imageLines(root: string, cache: { gb: number; pressureGb: number; imagesCapGib: number }): string[] {
   const day = 24 * 60
   return [
     'images=0',
@@ -304,9 +304,9 @@ function imageLines(root: string): string[] {
     '  fi',
     '  if docker rmi "$repo:$tag" >/dev/null 2>&1; then images=$((images + 1)); rm -f "$seen"; else echo "trim: image $repo:$tag was not removed"; fi',
     'done',
-    ...imageCapLines(root),
+    ...imageCapLines(root, cache.imagesCapGib),
     '[ "$images" -eq 0 ] || echo "trim: removed $images step images"',
-    `limit=${BUILD_CACHE_GB}gb; [ "$tight" = 0 ] || limit=${PRESSURE_BUILD_CACHE_GB}gb`,
+    `limit=${cache.gb}gb; [ "$tight" = 0 ] || limit=${cache.pressureGb}gb`,
     'if pruned=$(docker builder prune -af --max-used-space "$limit" 2>/dev/null); then',
     "  pruned=$(printf '%s\\n' \"$pruned\" | awk '/^Total/ { print $NF }')",
     '  [ -z "$pruned" ] || [ "$pruned" = 0B ] || echo "trim: removed $pruned of build cache"',
@@ -494,6 +494,9 @@ export function trimScript(input: {
   cacheCapGib?: number
   rootCapGib?: number
   diskPct?: number
+  buildCacheGb?: number
+  pressureBuildCacheGb?: number
+  imagesCapGib?: number
   /** the host keeps `node_modules` and the bun cache in docker volumes (a grant's `volumes`) */
   volumes?: boolean
   expDays?: number
@@ -643,7 +646,11 @@ export function trimScript(input: {
       : [`cache=${root}/.cache/bun`, 'if [ "$beside" = 0 ]; then', ...cacheLoop, 'fi']),
     // the size rule's 15 minutes do not protect a long step's copy in a host folder: it waits for a quiet host
     ...(volumes ? sizeLines : ['if [ "$beside" = 0 ]; then', ...sizeLines, 'fi']),
-    ...imageLines(root),
+    ...imageLines(root, {
+      gb: input.buildCacheGb ?? BUILD_CACHE_GB,
+      pressureGb: input.pressureBuildCacheGb ?? PRESSURE_BUILD_CACHE_GB,
+      imagesCapGib: input.imagesCapGib ?? STEP_IMAGES_CAP_GIB,
+    }),
     ...(volumes ? pressureLines({ root, diskPct }) : []),
     ...(volumes
       ? [`shared="\${volkib:+$volkib KiB of it in copy volumes}"; shared="\${shared:-its copy volumes not counted}"`]
