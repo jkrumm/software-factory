@@ -1,7 +1,8 @@
 import { ArrowLeftIcon } from '@phosphor-icons/react'
 import type { CiProductJob, CiProductsModel } from '@software-factory/contract'
 import { useControl } from 'basalt-ui'
-import { DividedItem, DividedList, EmptyState, Section } from 'basalt-ui/page'
+import { RowList } from 'basalt-ui/cards'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
 import { Button } from 'basalt-ui/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
@@ -145,14 +146,16 @@ function Product({ model }: { model: CiProductsModel }) {
         {steps.length === 0 ? (
           <EmptyState tier="line" cause="No test step ran green." />
         ) : (
-          <DividedList>
-            {steps.map((step) => (
-              <DividedItem key={step.step} className="flex min-w-0 flex-col text-sm tabular-nums">
-                <span className="break-words">{step.step}</span>
-                <span className="text-muted-foreground">{stepWords(step, places)}</span>
-              </DividedItem>
-            ))}
-          </DividedList>
+          <RowList
+            size={32}
+            label="Test steps"
+            // four machines do not fit one line on a phone, so the times wrap under the step
+            items={steps.map((step) => ({
+              key: step.step,
+              label: step.step,
+              below: <p className="pb-2 text-xs text-muted-foreground tabular-nums">{stepWords(step, places)}</p>,
+            }))}
+          />
         )}
       </Section>
     </div>

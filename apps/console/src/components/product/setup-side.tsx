@@ -1,12 +1,12 @@
 import type { ProjectHygieneModel, ProjectPageModel } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
-import { ChatCircleIcon, CheckIcon, DotsThreeIcon } from '@phosphor-icons/react'
-import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { linkOptions } from '@tanstack/react-router'
+import { CheckIcon } from '@phosphor-icons/react'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { EmptyState, Section } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
 import { type ReactNode } from 'react'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from 'basalt-ui/ui/context-menu'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { Fold } from '@/components/kit'
 import { MarksList } from '@/components/marks/marks-list'
 import { AgentFixes, History, ProbeSettings, Problems } from '@/components/project/health'
@@ -20,6 +20,7 @@ import { fixSentence, leaveSentence, checkGap } from '@/lib/setup'
 import { useProjectMarks } from '@/queries/marks'
 
 type Finding = ProjectHygieneModel['findings'][number]
+type Row = NonNullable<RowListProps['items']>[number]
 
 /** An empty list says what was not looked at, so it never reads as clean when it is not known. */
 function emptyFindings(checks: ProjectHygieneModel['checks']): string {
@@ -36,52 +37,52 @@ function findingLine(finding: Finding): string {
   return NOBODY_WORDS[finding.status] ?? 'Waits for the next sweep'
 }
 
-/** One finding with its "Fix it now", and the rest behind "..." or a right click. */
-function FindingRow({ finding, repo, chat }: { finding: Finding; repo: string; chat: string | null }) {
+/** Each finding with its "Fix it now", and the rest behind "..." or a right click. */
+function Findings({ findings, repo, chat }: { findings: readonly Finding[]; repo: string; chat: string | null }) {
   const say = useSayInChat()
-  const title = findingTitle(finding.title)
-  const tell = (text: string) => say.run({ to: { product: chat ?? '' }, text, about: title })
-  // the file format refuses to waive the make check: only `hygiene.check: false` drops it
-  const waivable = chat !== null && finding.key !== 'check'
-  const items = (
-    <>
-      {waivable ? <MenuItem onClick={() => tell(leaveSentence(repo, finding))}>Leave it as it is</MenuItem> : null}
-      {finding.issue ? (
-        <MenuItem render={<Link to="/issues/$id" params={{ id: String(numberOf(finding.issue)) }} />} closeOnClick>
-          Open its change
-        </MenuItem>
-      ) : null}
-    </>
-  )
-  const some = waivable || finding.issue !== null
+  const tell = (finding: Finding, text: string) =>
+    say.run({ to: { product: chat ?? '' }, text, about: findingTitle(finding.title) })
+  const byKey = new Map(findings.map((finding) => [finding.key, finding]))
   return (
-    <ContextMenu disabled={!some}>
-      <ContextMenuTrigger>
-        <div className="group/row flex min-w-0 items-center gap-2">
-          <span className="grid min-w-0 flex-1">
-            <span className="text-sm wrap-anywhere">{title}</span>
-            <span className="text-xs text-muted-foreground">{findingLine(finding)}</span>
-          </span>
-          {chat ? (
-            <Button variant="secondary" size="sm" disabled={say.busy} onClick={() => tell(fixSentence(repo, finding))}>
-              <ChatCircleIcon />
-              Fix it now
-            </Button>
-          ) : null}
-          {some ? (
-            <span className="opacity-0 group-hover/row:opacity-100 focus-within:opacity-100 has-data-open:opacity-100 pointer-coarse:opacity-100">
-              <Menu>
-                <MenuTrigger render={<Button variant="ghost" size="sm" shape="icon" aria-label={`Acts on ${title}`} />}>
-                  <DotsThreeIcon />
-                </MenuTrigger>
-                <MenuContent>{items}</MenuContent>
-              </Menu>
-            </span>
-          ) : null}
-        </div>
-      </ContextMenuTrigger>
-      <ContextMenuContent>{items}</ContextMenuContent>
-    </ContextMenu>
+    <RowList
+      size={72}
+      label="Findings"
+      items={findings.map((finding): Row => ({
+        key: finding.key,
+        label: findingTitle(finding.title),
+        labelLines: 2,
+        detail: findingLine(finding),
+        ...(chat
+          ? {
+              act: {
+                label: 'Fix it now',
+                disabled: say.busy,
+                onClick: () => tell(finding, fixSentence(repo, finding)),
+              },
+            }
+          : {}),
+      }))}
+      menu={(item) => {
+        const finding = byKey.get(item.key ?? '')
+        if (!finding) return []
+        // the file format refuses to waive the make check: only `hygiene.check: false` drops it
+        const leave =
+          chat !== null && finding.key !== 'check'
+            ? [{ id: 'leave', label: 'Leave as it is', run: () => tell(finding, leaveSentence(repo, finding)) }]
+            : []
+        const open =
+          finding.issue === null
+            ? []
+            : [
+                {
+                  id: 'change',
+                  label: 'Open its change',
+                  href: navTarget(linkOptions({ to: '/issues/$id', params: { id: String(numberOf(finding.issue)) } })),
+                },
+              ]
+        return [...leave, ...open]
+      }}
+    />
   )
 }
 
@@ -189,13 +190,7 @@ export function SetupSide({
       ) : null}
       <Section title="Findings">
         {findings.length > 0 ? (
-          <DividedList label="Findings" padding="compact">
-            {findings.map((finding) => (
-              <DividedItem key={finding.key}>
-                <FindingRow finding={finding} repo={repo} chat={chat} />
-              </DividedItem>
-            ))}
-          </DividedList>
+          <Findings findings={findings} repo={repo} chat={chat} />
         ) : (
           <EmptyState tier="line" cause={emptyFindings(hygiene.checks)} />
         )}

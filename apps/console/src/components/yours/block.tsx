@@ -1,17 +1,17 @@
-import { Status, Swatch } from 'basalt-ui/ui/status'
-import { DividedItem, DividedList, EmptyState, Section, usePhone } from 'basalt-ui/page'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
+import { EmptyState, Section, usePhone } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
 import { Link, linkOptions } from '@tanstack/react-router'
 import type { SettledModel } from '@software-factory/contract'
 import { useFormat } from 'basalt-ui'
-import { BASALT, groupTokens } from 'basalt-ui/tokens'
-import tokens from '@/basalt.tokens'
 import { cn } from 'basalt-ui/core/cn'
+import { Dot } from '@/components/dot'
 import { Part } from '@/components/overview/part'
 import { drawerLink, pageLink } from '@/components/yours/link'
 import type { Yours } from '@/lib/now'
 import { open, type Reading } from '@/lib/sealed'
 
-const DOT = groupTokens('console', tokens.series.console).s1
+type Row = NonNullable<RowListProps['items']>[number]
 
 const HEAD_LINK =
   'inline-flex min-h-6 items-center rounded-sm underline underline-offset-4 focus-ring pointer-coarse:min-h-11 pointer-coarse:min-w-11'
@@ -52,36 +52,25 @@ export function YoursBlock({ reading, settled }: { reading: Reading<Yours>; sett
           lines.length === 0 ? (
             <EmptyState tier="line" cause={sentence} />
           ) : (
-            <DividedList label="Yours" padding="none">
-              {lines.map((line) => {
+            // what he has to do is never cut: a row of 72, two lines where it does not fit one
+            <RowList
+              size={72}
+              label="Yours"
+              items={lines.map((line): Row => {
                 // an end within a day is what asks for him now
                 const ends = old ? null : line.ends
-                return (
-                  <DividedItem key={line.id}>
-                    {/* what he has to do is never cut: a second line where it does not fit one */}
-                    <Link
-                      {...to(line.id)}
-                      // j and k step through the rows
-                      data-keynav=""
-                      className="flex min-h-8 flex-wrap items-center gap-x-3 rounded-sm py-1 focus-ring hover:bg-accent pointer-coarse:min-h-11"
-                    >
-                      <Swatch color={ends ? BASALT.warn : DOT} className="shrink-0" />
-                      <span data-testid="yours-act" className="min-w-56 flex-1 wrap-anywhere">
-                        {line.act}
-                      </span>
-                      {/* on a narrow screen these drop to a line of their own, so the words keep their width */}
-                      <span className="ml-auto flex shrink-0 items-center gap-3">
-                        {ends ? <Status tone="warn">{`Ends ${f.time(new Date(ends))}`}</Status> : null}
-                        {line.product === null ? null : <span className="text-muted-foreground">{line.product}</span>}
-                        {line.time === null ? null : (
-                          <span className="text-muted-foreground tabular-nums">{line.time}</span>
-                        )}
-                      </span>
-                    </Link>
-                  </DividedItem>
-                )
+                return {
+                  key: line.id,
+                  label: line.act,
+                  labelLines: 2,
+                  sign: { icon: Dot, label: ends ? 'Ends soon' : 'Yours', tone: ends ? 'warn' : 'accent' },
+                  ...(ends ? { detail: `Ends ${f.time(new Date(ends))}` } : {}),
+                  ...(line.product === null ? {} : { place: line.product }),
+                  ...(line.time === null ? {} : { value: line.time }),
+                  href: navTarget(linkOptions(to(line.id))),
+                }
               })}
-            </DividedList>
+            />
           )
         }
       </Part>

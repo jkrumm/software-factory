@@ -7,18 +7,18 @@ import { useNow, vars } from 'basalt-ui'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { cn } from 'basalt-ui/core/cn'
 import { changeMarkVariants } from 'basalt-ui/ui/change-mark'
-import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
+import { EmptyState, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { type ReactNode, useState } from 'react'
-import { ChangeRow, Mark, MarkLegend, Marks } from '@/components/mark'
+import { MarkLegend, Marks } from '@/components/mark'
 import { LINK } from '@/components/project/parts'
 import { ChatRow } from '@/components/talk/chat-rail'
 import { STATION_NAMES } from '@/lib/at-work'
 import { yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
 import { isStrip, STRIP_FIT } from '@/lib/picture'
-import { changeId, openMarks, SQUARE_STATE } from '@/lib/mark'
+import { changeId, openMarks } from '@/lib/mark'
 import {
   AT_WORK_SHOWN,
   behindWords,
@@ -177,36 +177,30 @@ export function OpenPlans({ product }: { product: ProductModel }) {
   return (
     <Section title="Open plans" count={plans.length} end={<MarkLegend steps={steps} />}>
       {roadmap.isError && !roadmap.data ? <p className={QUIET}>Steps not read. Reload the page to try again.</p> : null}
-      <DividedList label="Open plans" padding="compact">
-        {shown.map((plan) => {
+      <RowList
+        size={48}
+        label="Open plans"
+        items={shown.map((plan): Row => {
           const figures = planFigures(roadmap.data, plan.plan)
           const end = planEnd({ now: figures.now, end: plan.end }, now)
           const open = openMarks(plan.plan, figures)
           const done = plan.total > 0 && plan.built >= plan.total
-          const address = planPage(plan.plan)
-          return (
-            <DividedItem key={plan.plan} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-              <Link {...address} className={`${LINK} w-full min-w-0 truncate text-sm @regular:w-72`}>
-                {plan.name}
-              </Link>
-              {/* every built step stands on the plan's page, one press away */}
-              <Link {...address} className={`${LINK} flex shrink-0 items-center gap-2 text-sm tabular-nums`}>
-                {!done && plan.built > 0 ? <BuiltLength share={plan.built / mostBuilt} /> : null}
-                {plan.built} of {plan.total} shipped
-              </Link>
-              {!done && open.length > 0 ? (
-                <div className="min-w-0 flex-1 basis-32">
-                  <Marks name={plan.name} marks={open} />
-                </div>
-              ) : null}
-              <span className="min-w-0 flex-1 basis-32 truncate text-xs text-muted-foreground">{plan.next}</span>
-              {done ? null : (
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{end ?? 'end not known'}</span>
-              )}
-            </DividedItem>
-          )
+          const next = [plan.next, done ? null : (end ?? 'end not known')].filter(Boolean).join(' · ')
+          return {
+            key: plan.plan,
+            label: plan.name,
+            ...(next === '' ? {} : { detail: next }),
+            // the chart column is 72 px: three quarters of the length the plans' table draws
+            ...(!done && plan.built > 0
+              ? { chart: () => <BuiltLength share={(plan.built / mostBuilt) * 0.75} /> }
+              : {}),
+            value: `${plan.built} of ${plan.total} shipped`,
+            // every built step stands on the plan's page, one press away
+            href: navTarget(planPage(plan.plan)),
+            ...(!done && open.length > 0 ? { below: <Marks name={plan.name} marks={open} /> } : {}),
+          }
         })}
-      </DividedList>
+      />
       {plans.length > PLANS_SHOWN ? (
         <Button variant="ghost" size="sm" aria-expanded={every} onClick={() => setEvery(!every)}>
           {every ? `The first ${PLANS_SHOWN}` : `All ${plans.length} open plans`}
@@ -279,35 +273,23 @@ export function AtWorkRows({
       {agents.length === 0 ? (
         <EmptyState tier="line" cause="Nothing is at work." />
       ) : (
-        <DividedList label={STATE_LABELS.atWork} padding="compact">
-          {(every ? agents : agents.slice(0, AT_WORK_SHOWN)).map((agent) => {
+        <RowList
+          size={32}
+          label={STATE_LABELS.atWork}
+          items={(every ? agents : agents.slice(0, AT_WORK_SHOWN)).map((agent): Row => {
             const number = numberOf(agent.issue)
             const station = agent.station === 'unknown' ? 'station not known' : STATION_NAMES[agent.station]
-            return (
-              <DividedItem key={agent.issue}>
-                <ChangeRow change={changeId(number)} className="flex min-w-0 items-center gap-2">
-                  <Mark
-                    change={changeId(number)}
-                    issue={number}
-                    label={`${agent.title}, ${station}`}
-                    state={SQUARE_STATE[agent.stuck ? 'stuck' : 'plain']}
-                  />
-                  <Link
-                    to="/issues/$id"
-                    params={{ id: String(number) }}
-                    className={`${LINK} min-w-0 flex-1 truncate text-sm`}
-                  >
-                    {agent.title}
-                  </Link>
-                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                    {agent.stuck ? `${station} ` : ''}
-                    {agent.hereMinutes === null ? '' : `${Math.round(agent.hereMinutes)} min`}
-                  </span>
-                </ChangeRow>
-              </DividedItem>
-            )
+            return {
+              key: agent.issue,
+              label: agent.title,
+              change: changeId(number),
+              // only a stuck one says where it stands: the station of the others is one press away
+              ...(agent.stuck ? { detail: station, tone: 'warn' as const } : {}),
+              ...(agent.hereMinutes === null ? {} : { value: `${Math.round(agent.hereMinutes)} min` }),
+              href: navTarget(linkOptions({ to: '/issues/$id', params: { id: String(number) } })),
+            }
           })}
-        </DividedList>
+        />
       )}
       {agents.length > AT_WORK_SHOWN ? (
         <Button variant="ghost" size="sm" aria-expanded={every} onClick={() => setEvery(!every)}>

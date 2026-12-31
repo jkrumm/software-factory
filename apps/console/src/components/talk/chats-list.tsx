@@ -8,6 +8,7 @@ import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { useState, type ReactNode } from 'react'
 import { useActs } from '@/components/acts/context'
+import { Dot } from '@/components/dot'
 import { MarksOrBar } from '@/components/mark'
 import { chatTime, DOT_WORDS, dotOf } from '@/lib/chat-rail'
 import { type ChatGroup, ENDED_AT_REST, productOfChat, rowPlan } from '@/lib/chats-page'
@@ -19,7 +20,6 @@ const MINUTE_MS = 60_000
 
 /** A waiting chat's sign, as small as a dot. */
 const Ring = (props: { className?: string }) => <CircleIcon {...props} size={8} />
-const Dot = (props: { className?: string }) => <CircleIcon {...props} size={8} weight="fill" />
 
 const DOTS = {
   new: { icon: Dot, label: DOT_WORDS.new, tone: 'info' },
