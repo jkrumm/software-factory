@@ -494,9 +494,6 @@ export const ENDED_CHAT_DAYS = 365
 export const isTalk = (chat: { products: readonly string[]; newProduct: string | null }): boolean =>
   chat.products.length === 0 && chat.newProduct === null
 
-/** The most chats the rail shows at once. */
-export const CHATS_SHOWN_MAX = 15
-
 export const ThreadListQuery = z.object({
   /** also the chats that ended in the last so many days */
   ended: z.coerce.number().int().min(1).max(ENDED_CHAT_DAYS).optional(),
@@ -554,8 +551,6 @@ export const ThreadListItemView = z
     openedAt: Iso.nullable(),
     /** his newest message */
     hisAt: Iso.nullable(),
-    /** no reader is left; sent for one deploy more, for pages opened before it */
-    shown: z.boolean().optional(),
     /** which model answers, now and next */
     seat: ThreadSeatView,
   })
@@ -571,8 +566,6 @@ export const ThreadsView = z
     threads: z.array(ThreadListItemView),
     /** the talks the page of "Just talk" lists: the open ones, the unseen and those ended within `ENDED_CHAT_DAYS` */
     talks: z.number().int().min(0),
-    /** as `shown`: no reader, one deploy more */
-    rest: z.array(z.object({ product: z.string().nullable(), chats: z.number().int().min(1) })).optional(),
     /** the slugs of the products of his newest chats, ended ones too, the newest first; at most four */
     used: z.array(z.string()),
     /** the names of new products in open chats, each once: no product or repo has them yet */
