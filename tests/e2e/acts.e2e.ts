@@ -95,6 +95,10 @@ test('a change page has "..." and the panel a foot, and Find leads with the same
 
   await open(page, `/work?peek=issues/${working.id}`)
   await expect(page.locator('[data-slot="action-foot"]')).toBeVisible()
+  // a working change's panel foot shows Stop as its one press
+  await expect(
+    page.locator('[data-slot="action-foot"]').getByRole('button', { name: 'Stop', exact: true }),
+  ).toBeVisible()
 })
 
 test('"Do it differently" puts its words after what he already wrote', async ({ page, apiUrl }) => {
