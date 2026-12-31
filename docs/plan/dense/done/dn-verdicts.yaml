@@ -1,7 +1,9 @@
 title: "His verdicts on the Console stand in one file, and its design rounds see real data"
 name: "Verdicts and real data"
 repo: "software-factory"
-after: ["dn-ui-checks","dn-rail","dn-overview"]
+after: [ "dn-ui-checks", "dn-rail", "dn-overview" ]
+issue: 13601
+outcome: done
 facts:
   why: |-
     15 of 17 design rounds looked at a seeded plan of five steps where he sees 134. Two loaded pages were kept as "meant" against words he now repeats.
