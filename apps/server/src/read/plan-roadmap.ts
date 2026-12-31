@@ -23,6 +23,7 @@ import {
   type PlanNow,
   holdKindOf,
   chunkOfKey,
+  doneCount,
 } from '@software-factory/contract'
 import { Gate } from '@software-factory/contract/plan-folder'
 import { DEFAULT_LEADS } from '@software-factory/contract/project'
@@ -1015,7 +1016,7 @@ export async function readPlanRoadmap(
         product,
         name: synced?.name ?? shortNameOf(title, folder === 'plan.yaml' ? product : folder),
         outcome: synced?.outcome ?? null,
-        now: planOver({ now, at: one.at, built: total > 0 ? built : one.shipped }),
+        now: planOver({ now, at: one.at, built: doneCount({ built, total, shipped: one.shipped }).built }),
         card,
         shipped: one.shipped,
         built,

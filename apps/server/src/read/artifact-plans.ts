@@ -1,4 +1,4 @@
-import { type ArtifactPlanLine, type PlanRoadmapModel } from '@software-factory/contract'
+import { type ArtifactPlanLine, doneCount, type PlanRoadmapModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { dayOf, planOver } from '../kernel/plan-state.ts'
@@ -99,8 +99,7 @@ async function standings(
     })
   for (const done of model.recent) {
     const facts = states.get(done.plan)
-    // the count its chat row gives, its build rows; a plan with none counts what it shipped
-    const rows = done.total > 0 ? done : { built: done.shipped, total: done.shipped }
+    const rows = doneCount(done)
     const built = facts?.built ?? rows.built
     const total = facts?.total ?? rows.total
     found.set(done.plan, {

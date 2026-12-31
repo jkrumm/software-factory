@@ -22,6 +22,7 @@ import {
   NOW_WORDS,
   STATE_LABELS,
   ACT_WORDS,
+  doneCount,
 } from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
 import { useSyncExternalStore } from 'react'
@@ -29,7 +30,7 @@ import * as z from 'zod'
 import { ApiError } from './api.ts'
 import type { DraftPoint } from './points.ts'
 import { format } from './format.ts'
-import { doneCount, endWords, endDay } from './plan-roadmap.ts'
+import { endWords, endDay } from './plan-roadmap.ts'
 
 type Message = ThreadView['messages'][number]
 

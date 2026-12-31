@@ -271,6 +271,14 @@ export const PlanRoadmapDone = z.strictObject({
 })
 export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
 
+/** A finished plan's count, as its chat row gives it: its build rows done; a plan with none counts what it shipped. */
+export const doneCount = ({
+  built,
+  total,
+  shipped,
+}: Pick<PlanRoadmapDone, 'built' | 'total' | 'shipped'>): { built: number; total: number } =>
+  total > 0 ? { built, total } : { built: shipped, total: shipped }
+
 /** The months aimed at (`YYYY-MM`): a target, never a gate. */
 export const PlanRoadmapWindow = z.strictObject({ from: z.string(), to: z.string().nullable() })
 export type PlanRoadmapWindow = z.infer<typeof PlanRoadmapWindow>
