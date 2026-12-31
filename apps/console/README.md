@@ -171,8 +171,8 @@ behind the one that controls the open window, which was the hard reloads). Chrom
 reports no work, and a `skipWaiting` called as the script loaded is not asked about again if that report never comes. So
 each update check also posts `SKIP_WAITING` to a worker still waiting (`public/sw-skip-waiting.js` listens). A long-lived tab or installed app asks for a new
 worker when it becomes visible, when it comes online, on every stream `hello`, every minute and when an answer does not match the
-contract (`ShapeError` in `src/lib/api.ts`: the server is newer than the bundle; an answer that only adds a field is no
-`ShapeError`: it is read as it is and asks for the new bundle in the background). Once the new worker has taken over the
+contract (`ShapeError` in `src/lib/api.ts`: the server is newer than the bundle; an answer that only adds a field or a list
+entry of an unknown `kind` is no `ShapeError`: it is read without them and asks for the new bundle in the background). Once the new worker has taken over the
 page does not reload under the owner: it loads the bundle at the next navigation to another screen (`reloadOnNavigation`,
 called from the router's `onBeforeLoad` in `main.tsx`), when the tab hides (`reloadNow` in
 `src/lib/policy.ts` holds the rule, and never while a field has focus or a textarea holds a draft), or after 30 minutes

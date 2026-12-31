@@ -1002,6 +1002,9 @@ there with the script; its failure message says what to do.
 - **One process.** The session-level advisory lock is taken first; a second copy waits 45 s, then exits 1. Advisory keys
   live in `adapters/postgres/locks.ts` and stay distinct.
 - **One contract.** A body that does not parse is exit 9. The server builds every body through its schema.
+  A page stays open across deploys, so the Console reads more than it knows (`parseShape`, `apps/console/src/lib/api.ts`): in
+  every read and write reply an added field is ignored and a list entry of an unknown `kind` is left out. Removing or retyping
+  a field it reads, or adding a value to another of its enums, takes two deploys: expand then contract.
 - **Migrations** are advisory-locked, qualify every name, are expand then contract, and are never edited once applied (a
   checksum refuses it). Only `0993` is a shared number. `DATABASE_URL` comes from `secrets-run`, never a tracked file.
 - **Settings.** Secrets in `.env.tpl` (server-only optional refs in `.env.server.tpl`, with its literal ClickStack endpoint, and the door's in `.env.door.tpl`);

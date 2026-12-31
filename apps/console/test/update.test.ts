@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import * as z from 'zod'
-import { ApiError, awaitsUpdate, failureNote, parseShape, ShapeError } from '../src/lib/api.ts'
+import {
+  ApiError,
+  awaitsUpdate,
+  failureNote,
+  fetchYours,
+  onNewerServer,
+  parseShape,
+  ShapeError,
+} from '../src/lib/api.ts'
+import { yoursOf } from '../src/lib/now.ts'
 import { reloadNow, untouchedReload } from '../src/lib/policy.ts'
 import { keepOf, keptFor, placeKept, type Box, type Kept, type Surface } from '../src/lib/scroll-keep.ts'
 
@@ -32,6 +41,68 @@ describe('an answer from a newer server', () => {
       }),
     ).toEqual({ id: 'a', count: 1 })
     expect(asked).toBe(0)
+  })
+
+  test('a list entry of an unknown kind is left out, wherever the list is', () => {
+    const Entry = z.discriminatedUnion('kind', [z.strictObject({ kind: z.literal('a') })])
+    const List = z.strictObject({ rows: z.array(z.strictObject({ entries: z.array(Entry) })) })
+    const data = { rows: [{ entries: [{ kind: 'z' }, { kind: 'a' }, { kind: 'y' }] }], added: true }
+    expect(parseShape('/v1/x', List, data)).toEqual({ rows: [{ entries: [{ kind: 'a' }] }], added: true } as never)
+  })
+
+  test('a kind that is no list entry, or is missing from one, is a ShapeError', () => {
+    const Kind = z.enum(['a'])
+    const Wrap = z.strictObject({ one: z.strictObject({ kind: Kind }), rows: z.array(z.strictObject({ kind: Kind })) })
+    expect(() => parseShape('/v1/x', Wrap, { one: { kind: 'z' }, rows: [] })).toThrow(ShapeError)
+    expect(() => parseShape('/v1/x', Wrap, { one: { kind: 'a' }, rows: [{}] })).toThrow(ShapeError)
+  })
+
+  test('/v1/yours with an added field and an added matter kind keeps the count', async () => {
+    const matter = {
+      id: 'errand_1',
+      ids: ['errand_1'],
+      kind: 'errand',
+      act: 'Approve the login',
+      product: null,
+      minutes: 2,
+      group: 'here',
+      place: 'Console',
+      whyYou: null,
+      ifYouLeave: null,
+      asked: '2026-12-31T00:00:00.000Z',
+      need: 'hands',
+      command: null,
+      said: [],
+      steps: [],
+      stepsWritten: false,
+      doneMeans: null,
+      checks: 'none',
+      endsAt: null,
+      atEnd: null,
+      holds: { issues: [], rows: 0 },
+      about: [],
+    }
+    const body = {
+      asOf: '2026-12-31T00:00:00.000Z',
+      blindSince: null,
+      head: { count: 2, minutes: 4, unknown: 0, next: null, sentence: '2 things for you', here: 1 },
+      matters: [matter, { ...matter, id: 'poll_1', ids: ['poll_1'], kind: 'poll' }],
+      later: [],
+    }
+    let asked = 0
+    onNewerServer(() => {
+      asked += 1
+    })
+    const real = globalThis.fetch
+    globalThis.fetch = (async () => Response.json(body)) as unknown as typeof fetch
+    try {
+      const read = await fetchYours()
+      expect(read.matters.map((one) => one.id)).toEqual(['errand_1'])
+      expect(yoursOf(read, Date.parse(read.asOf))).toMatchObject({ count: 2, more: '1 more' })
+      expect(asked).toBe(1)
+    } finally {
+      globalThis.fetch = real
+    }
   })
 
   test('only a ShapeError waits for an update, and the words come after the wait', () => {
