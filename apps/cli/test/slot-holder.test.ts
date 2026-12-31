@@ -61,9 +61,10 @@ afterEach(async () => {
 })
 
 /** A lead's wrap named `outer` around a script that asks for the Apple class as `basalt-apple-slot` does. */
-async function wrapped(outer: string) {
+async function wrapped(outer: string, step = 'echo built', together = 1) {
   const script = join(dir, 'check.sh')
-  writeFileSync(script, `env -u FACTORY_SLOT_ACTIVE bun '${CLI}' slot run --name repo-apple -- echo built || exit $?\n`)
+  const call = `env -u FACTORY_SLOT_ACTIVE bun '${CLI}' slot run --name repo-apple -- ${step}`
+  writeFileSync(script, together === 1 ? `${call} || exit $?\n` : `${`${call} &\n`.repeat(together)}wait\n`)
   const proc = Bun.spawn(
     ['bun', CLI, 'slot', 'run', '--name', outer, '--', 'env', 'FACTORY_SLOT_ACTIVE=1', 'sh', script],
     {
@@ -96,6 +97,13 @@ describe('a slot call under another slot run', () => {
     expect(run.exitCode).toBe(0)
   }, 60_000)
 
+  test('two Apple steps under one holder take turns', async () => {
+    // mkdir fails while the other step is inside
+    const run = await wrapped('repo make check-apple', `sh -c 'mkdir only && sleep 1 && rmdir only && echo built'`, 2)
+    expect(run.stdout.match(/built/g)).toHaveLength(2)
+    expect(run.stderr).not.toContain('File exists')
+  }, 60_000)
+
   test('a nested wait for the Apple class is not counted against the run limit above it', async () => {
     const run = await wrapped('repo make check')
     expect(run.stderr).toContain('queued for a test slot')
@@ -104,7 +112,7 @@ describe('a slot call under another slot run', () => {
   }, 60_000)
 
   test('only a descendant of the holder is under it, and a listing that fails is said', async () => {
-    const env = { [HOLDER_ENV]: JSON.stringify({ pid: 42, apple: true, waits: dir }) }
+    const env = { [HOLDER_ENV]: JSON.stringify({ pid: 42, turn: join(dir, 'apple-42.lock'), waits: dir }) }
     const row = (pid: number, ppid: number) => ({ pid, ppid, rssKib: 0, cpuSeconds: 0, command: '' })
     const under = await holderAbove({ env, list: async () => [row(process.pid, 7), row(7, 42), row(42, 1)] })
     expect(under.kind).toBe('held')

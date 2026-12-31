@@ -2,21 +2,25 @@
  * What a slot's command is told of the slot run above it (`FACTORY_SLOT_HOLDER`), for a `factory slot run` it starts itself:
  * `basalt-apple-slot` asks for the Apple class from inside the slot a lead's hook put around `make check-apple`, and drops
  * `FACTORY_SLOT_ACTIVE` to do it. Two rules come of it: an Apple step under a holder of the Apple class runs in that class
- * (it would otherwise wait for its own caller), and the time a nested call waits in the line is not counted against the
+ * (it would otherwise wait for its own caller), one at a time, and the time a nested call waits in the line is not counted against the
  * holder's run limit. Both count only for a descendant of the holder: a process that left its tree (the late simulator
  * shutdown) holds nothing.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { releaseLock, tryTake } from './pid-lock.ts'
 import { alivePid, readProcesses } from './process-tree.ts'
 
 export const HOLDER_ENV = 'FACTORY_SLOT_HOLDER'
 
 const Holder = z.object({
   pid: z.number().int().positive(),
-  /** it, or a holder above it, holds the Apple class */
-  apple: z.boolean(),
+  /**
+   * Set where it, or a holder above it, holds the Apple class: the lock its Apple steps take one at a time, so two of
+   * them under one holder (`make -j2`) never run at once. A step running in its turn hands its own command a new one.
+   */
+  turn: z.string().min(1).optional(),
   /** where the nested calls note their waits */
   waits: z.string().min(1),
 })
@@ -51,6 +55,25 @@ export async function holderAbove({
   return { kind: 'none' }
 }
 
+/** The turn lock a holder of the Apple class makes for the steps under it. */
+export const turnOf = (waits: string): string => join(waits, `apple-${process.pid}.lock`)
+
+/** Waits for the turn and takes it; the holder's run limit ends a wait that never does. */
+export async function takeTurn({
+  lock,
+  pollMs,
+}: {
+  lock: string
+  pollMs: number
+}): Promise<{ release: () => void } | { failed: string }> {
+  for (;;) {
+    const tried = tryTake(lock)
+    if (tried === 'taken') return { release: () => releaseLock(lock) }
+    if (typeof tried === 'object' && 'failed' in tried && !tried.transient) return { failed: tried.failed }
+    await new Promise<void>((resolve) => setTimeout(resolve, pollMs))
+  }
+}
+
 /** Notes that this process waits in the line from now; the returned call ends the note. */
 export function noteWait({ dir, warn }: { dir: string; warn: (line: string) => void }): () => void {
   const path = join(dir, `${process.pid}-${crypto.randomUUID()}`)
@@ -81,7 +104,8 @@ export function queuedMs({
 }): { ms: number } | { unread: string } {
   const waits: [number, number][] = []
   try {
-    for (const name of readdirSync(dir)) {
+    // notes are `<pid>-<uuid>`; the turn locks beside them are no notes
+    for (const name of readdirSync(dir).filter((entry) => /^\d/.test(entry))) {
       const [from, to] = readFileSync(join(dir, name), 'utf8').split(' ').map(Number)
       // a note caught between its creation and its text
       if (!from) continue

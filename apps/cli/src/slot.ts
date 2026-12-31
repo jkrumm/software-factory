@@ -52,7 +52,7 @@ import { callerCwd } from './caller-cwd.ts'
 import { remoteLeadIn } from './lead-remote.ts'
 import { type Relayed, remoteStepVerb } from './lead-step.ts'
 import { answeredByRun, commandKeyOf } from './green.ts'
-import { HOLDER_ENV, type Holder, holderAbove, noteWait, queuedMs } from './slot-holder.ts'
+import { HOLDER_ENV, type Holder, holderAbove, noteWait, queuedMs, takeTurn, turnOf } from './slot-holder.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
 
@@ -730,9 +730,23 @@ async function slotRun(
     io.err(`factory: the slot run above this call cannot be read (${seen.why}); this call queues as its own\n`)
   const above = seen.kind === 'held' ? seen.holder : null
   // the Apple class is one at a time: a step under its own holder would wait for it until the holder is killed
-  if (above?.apple && !offMini && APPLE_STEP.test(name)) {
+  if (above?.turn !== undefined && !offMini && APPLE_STEP.test(name)) {
+    const pollMs = number(io.env.FACTORY_SLOT_POLL_MS, DEFAULT_SLOT_POLL_MS)
+    const turn = await takeTurn({ lock: above.turn, pollMs: Math.max(MIN_SLOT_POLL_MS, pollMs) })
+    if ('failed' in turn) {
+      io.err(`factory: "${name}" did not run: no turn in the Apple slot its caller holds (${turn.failed})\n`)
+      return EX_TEMPFAIL
+    }
     io.err(`factory: "${name}" runs in the Apple slot its caller already holds\n`)
-    return runHeld(program, args, { ...io, env: { ...io.env, FACTORY_SLOT_ACTIVE: '1' } })
+    const own: Holder = { pid: process.pid, turn: turnOf(above.waits), waits: above.waits }
+    try {
+      return await runHeld(program, args, {
+        ...io,
+        env: { ...io.env, FACTORY_SLOT_ACTIVE: '1', [HOLDER_ENV]: JSON.stringify(own) },
+      })
+    } finally {
+      turn.release()
+    }
   }
 
   const endpoint = endpointOf(io.env)
@@ -1495,8 +1509,11 @@ async function slotRun(
           io.err(`factory: no folder for nested waits (${String(error)}); the command runs without them\n`)
         }
       }
-      if (waits !== undefined)
-        holder = { pid: process.pid, apple: APPLE_STEP.test(name) || above?.apple === true, waits }
+      if (waits !== undefined) {
+        // a step between two Apple steps passes the class's turn on
+        const turn = above?.turn ?? (APPLE_STEP.test(name) ? turnOf(waits) : undefined)
+        holder = { pid: process.pid, waits, ...(turn === undefined ? {} : { turn }) }
+      }
     }
     io.err(`factory: "${name}" runs on ${ranOn}\n`)
     try {
