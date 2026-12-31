@@ -202,6 +202,9 @@ export function nativeScript(input: {
     'CI=true',
     // SwiftLint's SourceKit looks for an Xcode toolchain and finds none on a Mac with the command line tools alone
     `\${CLT:+"TOOLCHAIN_DIR=$CLT"}`,
+    // the clang of the tools dir, ahead of /usr/bin on PATH, is told the SDK by nobody, and the sandbox refuses the cache
+    // xcrun would keep: asked outside it
+    `\${SDK:+"SDKROOT=$SDK"}`,
     'BUN_INSTALL_CACHE_DIR="$K/bun"',
     'XDG_CACHE_HOME="$K/xdg"',
     'npm_config_cache="$K/npm"',
@@ -222,7 +225,7 @@ export function nativeScript(input: {
   return [
     'H=$(cd "$HOME" && pwd -P) && cd "$H" || exit 125',
     `B="$H"/${shq(root)}; G="$H"/${shq(grant.repo)}; C="$H"/${dir}; R="$C.run"; K="$H"/${shq(`${project}.cache`)}`,
-    "job=''; dog=''; S=''; DT=''; DC=''; X=''; CLT=''",
+    "job=''; dog=''; S=''; DT=''; DC=''; X=''; CLT=''; SDK=''",
     // the job is a process group of its own (`set -m`): everything it started ends with it
     'end_job() { [ -z "$job" ] || kill -9 -- "-$job" 2>/dev/null; job=\'\'; }',
     `trap 'end_job; [ -z "$dog" ] || kill -- "-$dog" 2>/dev/null; rm -rf "$S"; [ -z "$DT" ] || rm -rf "$DT" "$DC" 2>/dev/null; ${refs.join('; ')}' EXIT`,
@@ -235,7 +238,7 @@ export function nativeScript(input: {
     'rm -rf "$C" "$C.done" "$R" && mkdir -p "$R/junit" "$R/home" "$R/tmp" "$K" || exit 125',
     // `/tmp`, not TMPDIR: a socket path holds 103 bytes. The Darwin dirs are macOS's alone (a test's host is no Mac)
     'S=$(mktemp -d /tmp/fx.XXXXXX) && S=$(cd "$S" && pwd -P) || exit 125',
-    'if [ "$(uname)" = Darwin ]; then d=$(xcode-select -p) && X="$R/home/.factory-bin:$d/usr/bin:" || exit 125; case $d in */CommandLineTools) CLT="$d" ;; esac; t=$(getconf DARWIN_USER_TEMP_DIR) && t=$(cd "$t" && pwd -P) && c=$(getconf DARWIN_USER_CACHE_DIR) && c=$(cd "$c" && pwd -P) || exit 125; else t="$R/darwin-tmp"; c="$R/darwin-cache"; fi',
+    'if [ "$(uname)" = Darwin ]; then d=$(xcode-select -p) && X="$R/home/.factory-bin:$d/usr/bin:" || exit 125; case $d in */CommandLineTools) CLT="$d" ;; esac; SDK=$(xcrun --sdk macosx --show-sdk-path) && [ -d "$SDK" ] || { echo "factory: xcrun names no macOS SDK on this host" >&2; exit 125; }; t=$(getconf DARWIN_USER_TEMP_DIR) && t=$(cd "$t" && pwd -P) && c=$(getconf DARWIN_USER_CACHE_DIR) && c=$(cd "$c" && pwd -P) || exit 125; else t="$R/darwin-tmp"; c="$R/darwin-cache"; fi',
     `DT="$t"/${suffix}; DC="$c"/${suffix}`,
     // macOS keeps a `TemporaryItems` in there that no one else may list or remove: it stays, the rest goes
     'for dir in "$DT" "$DC"; do mkdir -p -m 700 "$dir" && find "$dir" -mindepth 1 -maxdepth 1 ! -name TemporaryItems -exec rm -rf {} + || exit 125; done',

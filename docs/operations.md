@@ -504,7 +504,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   folder for unix sockets (`FACTORY_SOCKET_DIR`, under `/tmp`: a socket path holds 103 bytes). `swift-build` runs its link
   with `PATH` alone, so the step may also use a `TemporaryDirectory.XXXXXX` in the user's own temp dir, which it cannot list.
   The command line tools go before `/usr/bin` on `PATH` (Apple's shims keep the shut temp dir; a `mktemp` shim answers from
-  `TMPDIR`) and `TOOLCHAIN_DIR` points SwiftLint's SourceKit at them. The repo's own part: `swift … --disable-sandbox`
+  `TMPDIR`) and `TOOLCHAIN_DIR` points SwiftLint's SourceKit at them. `SDKROOT` is the macOS SDK, asked of `xcrun` outside the
+  sandbox, so C code finds its headers; a host where the lookup fails takes no step. The repo's own part: `swift … --disable-sandbox`
   (a sandbox cannot nest), and socket paths under `FACTORY_SOCKET_DIR`. `CFFIXED_USER_HOME` gives Foundation the step's
   home. LaunchServices ignores it and keeps its quarantine database in the user's home, which holds the user's downloads and
   stays shut: a file still gets its quarantine attribute, but its type and agent name do not read back, so a test of those
