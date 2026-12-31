@@ -53,22 +53,30 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** The docker endpoint goes into a shell line inside single quotes: only the contract's own form is taken. */
 const DOCKER_ENDPOINT = /^unix:\/\/[A-Za-z0-9@._/-]{1,280}$/
 
-/** The status from the command's output; null when it is not the contract's schema 2 or a figure the probe needs is missing. */
-export function parseRunnerStatus(stdout: string): RunnerStatus | null {
+/**
+ * The status from the command's output, or what it was refused for: not the contract's schema 2, or a figure the probe
+ * needs is missing. The words name a field and never what it held. The status is one line (`jq -c`) and what ssh says
+ * beside it follows: a shared connection that refuses one more session is warned about on stderr, and the call then
+ * connects by itself and ends 0.
+ */
+export function readRunnerStatus(stdout: string): RunnerStatus | string {
+  if (stdout.trim() === '') return 'empty answer'
   let json: unknown
   try {
-    json = JSON.parse(stdout.trim())
+    json = JSON.parse(stdout.split('\n').find((line) => line.startsWith('{')) ?? '')
   } catch {
-    return null
+    return 'not JSON'
   }
-  if (!isRecord(json) || json.schema !== 2) return null
+  if (!isRecord(json) || json.schema !== 2) return 'refused schema'
   const { state, reasons, vm, slots } = json
-  if (state !== 'serving' && state !== 'blocked' && state !== 'off') return null
-  if (!isRecord(vm) || !isRecord(slots)) return null
+  if (state !== 'serving' && state !== 'blocked' && state !== 'off') return 'refused state'
+  if (!isRecord(vm)) return 'refused vm'
+  if (!isRecord(slots)) return 'refused slots'
   const { cpus, memoryGiB, running, docker } = vm
   const { offered, why } = slots
-  if (typeof cpus !== 'number' || typeof memoryGiB !== 'number' || typeof offered !== 'number') return null
-  if (!(cpus > 0) || !(memoryGiB > 0) || !Number.isInteger(offered) || offered < 0) return null
+  if (typeof cpus !== 'number' || !(cpus > 0)) return 'refused vm.cpus'
+  if (typeof memoryGiB !== 'number' || !(memoryGiB > 0)) return 'refused vm.memoryGiB'
+  if (typeof offered !== 'number' || !Number.isInteger(offered) || offered < 0) return 'refused slots.offered'
   return {
     mode: MACBOOK_MODES.find((m) => m === json.mode) ?? null,
     state,
@@ -82,6 +90,12 @@ export function parseRunnerStatus(stdout: string): RunnerStatus | null {
     offered,
     why: typeof why === 'string' ? why : null,
   }
+}
+
+/** `readRunnerStatus` for a caller that asks only whether there is a status. */
+export function parseRunnerStatus(stdout: string): RunnerStatus | null {
+  const read = readRunnerStatus(stdout)
+  return typeof read === 'string' ? null : read
 }
 
 /**

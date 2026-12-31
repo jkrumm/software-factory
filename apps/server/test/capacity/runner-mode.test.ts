@@ -5,6 +5,7 @@ import {
   offerOf,
   parseMacReading,
   parseRunnerStatus,
+  readRunnerStatus,
   runnerScript,
   sshMacbookControl,
   STATUS_COMMAND,
@@ -22,6 +23,13 @@ import { loadOf } from '../../src/read/machines.ts'
 /** The MacBook as a step host (issue 4024): its runner mode's word on whether it serves, and how the probe and the retention treat it. */
 const AT = new Date('2026-12-01T12:00:00Z')
 const DOCKER = 'unix:///Users/someone/.colima/steps/docker.sock'
+
+/** What ssh wrote on stderr beside a good answer (captured 31 Dec), after the status as `runHelper` joins the two. */
+const SHARED_CONNECTION_REFUSED = [
+  'mux_client_request_session: session request failed: Session open refused by peer',
+  'ControlSocket /Users/someone/.ssh/cm/someone@laptop:22 already exists, disabling multiplexing',
+  '',
+].join('\n')
 
 const status = (over: Record<string, unknown> = {}, slots: Record<string, unknown> = {}) => ({
   schema: 2,
@@ -97,6 +105,22 @@ describe('the status of runner mode', () => {
 
   test('a key added later is compatible', () => {
     expect(parseRunnerStatus(JSON.stringify({ ...status(), newKey: { a: 1 } }))).not.toBeNull()
+  })
+
+  test('what ssh says beside the status does not hide it', () => {
+    expect(parseRunnerStatus(`${JSON.stringify(status())}\n${SHARED_CONNECTION_REFUSED}`)).toMatchObject({
+      state: 'serving',
+      offered: 4,
+    })
+  })
+
+  test.each([
+    ['empty answer', ''],
+    ['not JSON', 'nope'],
+    ['refused vm.cpus', JSON.stringify(status({ vm: { running: true, cpus: 0, memoryGiB: 16, docker: DOCKER } }))],
+    ['refused slots.offered', JSON.stringify(status({}, { offered: -1 }))],
+  ])('a refusal names what it refused: %s', (refusal, text) => {
+    expect(readRunnerStatus(text)).toBe(refusal)
   })
 })
 
@@ -295,6 +319,20 @@ describe('the probe of the MacBook', () => {
     expect(await h.ask()).toBeNull()
     expect(h.states.some((l) => l.startsWith('runner-mode status of laptop failed'))).toBe(true)
     expect(h.logs).toEqual([])
+  })
+
+  test('the line says an answer was empty, or which field was refused, and never the answer', async () => {
+    const h = harness('')
+    await h.ask()
+    h.set(JSON.stringify(status()))
+    await h.ask()
+    h.set(JSON.stringify(status({}, { offered: 'many' })))
+    await h.ask()
+    expect(h.states).toEqual([
+      'runner-mode status of laptop failed (exit 0): empty answer',
+      'runner-mode status of laptop answers again',
+      'runner-mode status of laptop failed (exit 0): refused slots.offered',
+    ])
   })
 
   test('an offline MacBook is one state change and back, not a line on every pass', async () => {
