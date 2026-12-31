@@ -12,6 +12,33 @@ const under = (page: Page) =>
     return Math.round(next.getBoundingClientRect().top - (bar as Element).getBoundingClientRect().bottom)
   })
 
+test('on a phone the search field has the same room under it as above it', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  /** The room between the band and the search line, and between it and what follows it. */
+  const room = () =>
+    page.evaluate(() => {
+      const bar = document.querySelector('[data-slot="page-bar"]')
+      const line = document.querySelector('[data-slot="page-bar-search-line"]')
+      let next = line?.nextElementSibling ?? null
+      while (next?.getBoundingClientRect().height === 0) next = next.nextElementSibling
+      if (!bar || !line || !next) return null
+      const field = line.getBoundingClientRect()
+      return [
+        Math.round(field.top - bar.getBoundingClientRect().bottom),
+        Math.round(next.getBoundingClientRect().top - field.bottom),
+      ]
+    })
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme })
+    for (const path of ['/work', '/documents', '/results', '/chats', '/products', '/products/argo/work']) {
+      await page.goto(path)
+      await expect(page.locator('[data-slot="page-head"], [data-testid="page-head"]').first()).toBeVisible()
+      // eslint-disable-next-line no-await-in-loop -- one page at a time
+      await expect.poll(room, { message: `${scheme} ${path}` }).toEqual([16, 16])
+    }
+  }
+})
+
 test('on a phone the link tabs scroll with the open one shown, under a head with the same room as on a desk', async ({
   page,
 }) => {
