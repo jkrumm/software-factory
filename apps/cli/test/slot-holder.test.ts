@@ -6,19 +6,22 @@ import { SlotBody } from '@software-factory/contract'
 import { HOLDER_ENV, holderAbove, queuedMs } from '../src/slot-holder.ts'
 
 const CLI = resolve(import.meta.dir, '../bin/factory.ts')
-const RUN_LIMIT_MS = 2_500
+// the limit also pays for starting the CLI twice, which takes seconds on a loaded host
+const RUN_LIMIT_MS = 10_000
+/** longer than the limit, so a wait counted against it ends the holder */
+const HELD_MS = RUN_LIMIT_MS + 1_000
 
 let dir: string
 let server: ReturnType<typeof Bun.serve>
 /** the ids holding the Apple class */
 let apple: Set<string>
-/** another repo holds the Apple class until then */
-let otherUntil: number
+/** another repo holds the Apple class until then, counted from the first call that asks for it */
+let otherUntil: number | undefined
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'slot-holder-'))
   apple = new Set()
-  otherUntil = 0
+  otherUntil = undefined
   server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -33,7 +36,8 @@ beforeEach(() => {
       if (pathname.endsWith('/start') || pathname.endsWith('/cost')) return Response.json({ released: true })
       const body = SlotBody.parse(await request.json())
       const exclusive = body.name.endsWith('-apple')
-      const granted = !exclusive || apple.has(id) || (apple.size === 0 && Date.now() >= otherUntil)
+      if (exclusive) otherUntil ??= Date.now() + HELD_MS
+      const granted = !exclusive || apple.has(id) || (apple.size === 0 && Date.now() >= (otherUntil ?? 0))
       if (exclusive && granted) apple.add(id)
       return Response.json({
         id,
@@ -70,7 +74,7 @@ async function wrapped(outer: string) {
         FACTORY_URL: `http://127.0.0.1:${server.port}`,
         FACTORY_TOKEN: 'test',
         FACTORY_SLOT_POLL_MS: '100',
-        FACTORY_SLOT_WAIT_MS: '20000',
+        FACTORY_SLOT_WAIT_MS: '30000',
       },
       stdout: 'pipe',
       stderr: 'pipe',
@@ -86,20 +90,18 @@ async function wrapped(outer: string) {
 
 describe('a slot call under another slot run', () => {
   test('an Apple step under its own Apple holder runs in that class instead of waiting for its caller', async () => {
-    otherUntil = Date.now() + RUN_LIMIT_MS + 1_000
     const run = await wrapped('repo make check-apple')
     expect(run.stderr).toContain('runs in the Apple slot its caller already holds')
     expect(run.stdout).toContain('built')
     expect(run.exitCode).toBe(0)
-  }, 30_000)
+  }, 60_000)
 
   test('a nested wait for the Apple class is not counted against the run limit above it', async () => {
-    otherUntil = Date.now() + RUN_LIMIT_MS + 2_000
     const run = await wrapped('repo make check')
     expect(run.stderr).toContain('queued for a test slot')
     expect(run.stdout).toContain('built')
     expect(run.exitCode).toBe(0)
-  }, 30_000)
+  }, 60_000)
 
   test('only a descendant of the holder is under it, and a listing that fails is said', async () => {
     const env = { [HOLDER_ENV]: JSON.stringify({ pid: 42, apple: true, waits: dir }) }
