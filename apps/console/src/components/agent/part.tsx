@@ -141,7 +141,6 @@ function Shown({
             <EmptyState tier="line" cause="It has not said anything yet." />
           )}
           {present ? <PresentStep present={present} /> : null}
-          <Helpers story={story} />
         </div>
       ) : view === 'files' ? (
         <div className="pt-3">{over ? <Touched files={files} /> : <LeadFiles session={session} />}</div>
