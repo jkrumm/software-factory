@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 import { api } from './seed.ts'
+import { scaleModel } from './seed-scale-chain.ts'
 
 /**
  * The peek (Issue 664): a plain click on a link to an Issue or an artifact opens it in a right-side panel over the page,
@@ -240,6 +241,41 @@ test("a document's chain graph opens a node's Issue in the peek", async ({ page,
   await page.keyboard.press('Escape')
   await expect(panel(page)).toBeHidden()
   await expect(page).toHaveURL(new RegExp(`/artifacts/${made.artifact.id}$`))
+})
+
+test("a document's large chain folds into groups, one opens in place and Fold all closes it", async ({
+  page,
+  apiUrl,
+}) => {
+  const spec = { version: 1, title: 'What waits', blocks: [{ block: 'ChainView', chain: { read: 'read.chain' } }] }
+  const made = await api<{ artifact: { id: string } }>(apiUrl, '/v1/artifacts', {
+    repo: 'ember',
+    title: 'What waits, at scale',
+    content: JSON.stringify(spec),
+    contentFormat: 'view',
+  })
+  // the server resolves the block's read, so the large chain goes into its answer
+  await page.route(`**/v1/artifacts/${made.artifact.id}/view*`, async (route) => {
+    const response = await route.fetch()
+    const view = (await response.json()) as { blocks: Record<string, unknown>[] }
+    await route.fulfill({
+      response,
+      json: { ...view, blocks: view.blocks.map((block) => ({ ...block, chain: scaleModel() })) },
+    })
+  })
+  await page.goto(`/artifacts/${made.artifact.id}`)
+  const graph = page.locator('[data-slot="chain-view"]')
+  const nodes = graph.locator('[data-slot="chain-node"]')
+  const groups = graph.locator('[data-slot="chain-node"][data-id^="group:"]')
+  await expect(groups.first()).toBeVisible()
+  const before = await nodes.count()
+  const folded = await groups.count()
+  await groups.first().getByRole('button').click()
+  await expect(page.getByText('1 group is open')).toBeVisible()
+  await expect(groups).toHaveCount(folded - 1)
+  await page.getByRole('button', { name: 'Fold all' }).click()
+  await expect(groups).toHaveCount(folded)
+  await expect(nodes).toHaveCount(before)
 })
 
 test('an artifact opens in the peek with its document and comments', async ({ page }) => {
