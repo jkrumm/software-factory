@@ -250,6 +250,8 @@ export interface NoteInput {
   his?: HisMessage | null | undefined
   wake?: boolean | undefined
   call?: string | undefined
+  /** a `session note`, addressed to the lead's terminal */
+  toSession?: boolean | undefined
   /** the orchestrator steering a lead on the owner's token: not an owner touch */
   via?: 'orchestrator' | undefined
   /** the calling session, as the request said it */
@@ -284,6 +286,7 @@ export async function noteIn(
             ? fence(input.text.slice(0, 4_000))
             : input.text,
         ...(input.via ? { via: input.via } : {}),
+        ...(input.toSession ? { toSession: true as const } : {}),
         ...(input.filer ? { filer: input.filer } : {}),
       },
       actor: input.actor,
@@ -386,6 +389,7 @@ export async function noteSession(
     text: input.text,
     actor: input.actor,
     call: input.call,
+    toSession: true,
     via: input.via,
     filer: input.filer,
     his: input.his,

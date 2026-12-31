@@ -73,10 +73,12 @@ type Look =
 
 /**
  * What a wake's range carries that the lead is not told: a silent or partial note, and what the lead's own session said
- * (`own`: its key and its Claude session). A wake itself has no filer, so a wait's end is always told.
+ * (`own`: its key and its Claude session), except a `session note`: a sweep run in the lead's shell (`ask-human`) sends
+ * the lead its own request's answer that way. A wake itself has no filer, so a wait's end is always told.
  */
 function unheard(record: HistoryRecord, own: readonly (string | null)[]): boolean {
   if (record.kind === 'noted' && (field(record, 'silent') || field(record, 'partial'))) return true
+  if (field(record, 'toSession')) return false
   const session = (field(record, 'filer') as Filer | undefined)?.session
   return session !== undefined && own.includes(session)
 }
