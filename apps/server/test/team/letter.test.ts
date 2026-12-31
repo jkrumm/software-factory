@@ -199,12 +199,12 @@ const night = (over: Partial<LetterNight> = {}): LetterNight => ({
   ...over,
 })
 
-const emptyReferral = (n: number, about: string, to = 'planning'): TeamEvent => ({
+const emptyReferral = (n: number, about: string, to: 'planning' | 'queue-manager' = 'planning'): TeamEvent => ({
   key: key('night-referral', n),
   member: 'queue-manager',
   at: ago(30),
   kind: 'referred',
-  payload: { to: to as 'planning', about, ask: 'plan', by: ago(2).toISOString() },
+  payload: { to, about, ask: 'plan', by: ago(2).toISOString() },
 })
 
 describe('letterOf: the night', () => {
