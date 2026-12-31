@@ -61,5 +61,22 @@
       "tests": [],
       "omitted": 0
     }
-  ]
+  ],
+  "ci": {
+    "readUntil": "2026-12-30T08:50:00Z",
+    "unread": 1,
+    "tests": [
+      {
+        "file": "apps/server/test/queue.test.ts",
+        "name": "Queue > drains in order",
+        "runs": 5,
+        "branches": 4,
+        "on": ["factory/4-1", "factory/3-1", "factory/2-1", "factory/1-1"],
+        "since": "2026-12-29T20:00:00Z",
+        "last": "2026-12-30T08:00:00Z",
+        "greenOnRerun": 2,
+        "issue": "issue_123"
+      }
+    ]
+  }
 }

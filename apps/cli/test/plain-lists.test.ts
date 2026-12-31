@@ -274,9 +274,27 @@ describe('read now and read test-failures: plain forms', () => {
     expect(text).toContain('no test named')
   })
 
+  test('read test-failures: a test red in CI is one line with its branches and Issue, also with no red run here', () => {
+    const model = TestFailuresModel.parse(fixture('test-failures'))
+    const lines = testFailuresPlain({ ...model, totalRuns: 0 }).split('\n')
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toContain('1 red runs unread')
+    expect(lines[2]).toContain('4 branches: factory/4-1, factory/3-1, factory/2-1, +1 more')
+    expect(lines[2]).toContain('issue_123')
+  })
+
   test('read test-failures: an empty answer says so in words', () => {
     const model = TestFailuresModel.parse(fixture('test-failures'))
-    const empty = { ...model, totalRuns: 0, totalTests: 0, byStep: [], byHost: [], byTest: [], runs: [] }
+    const empty = {
+      ...model,
+      totalRuns: 0,
+      totalTests: 0,
+      byStep: [],
+      byHost: [],
+      byTest: [],
+      runs: [],
+      ci: { ...model.ci, unread: 0, tests: [] },
+    }
     expect(testFailuresPlain(empty)).toBe('no red runs of software-factory in 24 h')
     expect(testFailuresPlain({ ...empty, test: 'flaky' })).toBe(
       'no red run of software-factory in 24 h with a failed test matching flaky',

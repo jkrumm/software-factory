@@ -57,6 +57,27 @@ async function run(at: string, repo: string, exit: number, tests: [name: string,
   )
 }
 
+async function ciRun(run: {
+  id: number
+  attempt: number
+  branch: string
+  at: string
+  conclusion?: 'success' | 'failure'
+  read?: boolean
+  unread?: string
+  tests?: string[]
+}) {
+  const at = new Date(run.at)
+  await sql`
+    INSERT INTO factory.ci_runs (repo, run_id, run_attempt, workflow, event, head_branch, head_sha, queued_at, started_at,
+      finished_at, conclusion, tests_read_at, tests_unread)
+    VALUES ('app', ${run.id}, ${run.attempt}, 'ci', 'pull_request', ${run.branch}, 'c1', ${at}, ${at}, ${at},
+      ${run.conclusion ?? 'failure'}, ${run.read === false || run.conclusion === 'success' ? null : at}, ${run.unread ?? null})`
+  for (const name of run.tests ?? [])
+    await sql`INSERT INTO factory.ci_failed_tests (repo, run_id, run_attempt, job, file, name)
+      VALUES ('app', ${run.id}, ${run.attempt}, 'unit', 'queue.test.ts', ${name})`
+}
+
 describe.each([...STORED_AS])('readTestFailures, results stored as %s', (form) => {
   beforeAll(async () => {
     stored = form
@@ -147,6 +168,54 @@ describe.each([...STORED_AS])('readTestFailures, results stored as %s', (form) =
     expect(one.runs.map((r) => [r.results, r.omitted, r.tests.map((t) => t.name)])).toEqual([
       [2, 0, ['holds the lock']],
     ])
+  })
+
+  test('names the tests red in CI, with their branches, the green reruns and the open Issue about one', async () => {
+    const flaps = 'Queue > drains in order after a restart'
+    await ciRun({ id: 1, attempt: 1, branch: 'factory/1-1', at: '2026-11-07T08:00:00Z', tests: [flaps, 'short'] })
+    await ciRun({ id: 1, attempt: 2, branch: 'factory/1-1', at: '2026-11-07T08:30:00Z', conclusion: 'success' })
+    await ciRun({ id: 2, attempt: 1, branch: 'factory/2-1', at: '2026-11-07T09:00:00Z', tests: [flaps] })
+    await ciRun({ id: 3, attempt: 1, branch: 'factory/2-1', at: '2026-11-07T10:00:00Z', unread: 'no test named' })
+    await ciRun({ id: 4, attempt: 1, branch: 'factory/3-1', at: '2026-11-07T11:00:00Z', read: false })
+    await ciRun({ id: 5, attempt: 1, branch: 'factory/4-1', at: '2026-11-05T11:00:00Z', tests: [flaps] })
+    const title = 'Red on master: drains in order after a restart, and short'
+    for (const [id, repo, state] of [
+      ['issue_7', 'app', 'closed'],
+      ['issue_8', 'other', 'queued'],
+      ['issue_12', 'app', 'queued'],
+      ['issue_9', 'app', 'working'],
+    ])
+      await sql`INSERT INTO factory.issues (id, repo, state, outcome, version, title)
+        VALUES (${id}, ${repo}, ${state}, ${state === 'closed' ? 'done' : null}, 1, ${title})`
+
+    const { ci, totalRuns } = TestFailuresModel.parse(await readTestFailures(sql, { now: NOW, repo: 'app', hours: 24 }))
+    expect(totalRuns).toBe(3)
+    expect(ci).toMatchObject({ readUntil: '2026-11-07T10:00:00.000Z', unread: 2 })
+    expect(ci.tests).toEqual([
+      {
+        file: 'queue.test.ts',
+        name: flaps,
+        runs: 2,
+        branches: 2,
+        on: ['factory/2-1', 'factory/1-1'],
+        since: '2026-11-07T08:00:00.000Z',
+        last: '2026-11-07T09:00:00.000Z',
+        greenOnRerun: 1,
+        issue: 'issue_9',
+      },
+      expect.objectContaining({ name: 'short', branches: 1, greenOnRerun: 1, issue: null }),
+    ])
+
+    const one = await readTestFailures(sql, { now: NOW, repo: 'app', hours: 24, test: 'RESTART queue' })
+    expect(one.ci.tests.map((t) => t.name)).toEqual([flaps])
+    // the ledger keys a second directory of a name by its path
+    await sql`UPDATE factory.ci_runs SET repo = '/elsewhere/app' WHERE run_id = 3`
+    expect((await readTestFailures(sql, { now: NOW, repo: 'app~1a2b3c4d', hours: 24 })).ci.unread).toBe(1)
+    expect((await readTestFailures(sql, { now: NOW, repo: 'other', hours: 24 })).ci).toEqual({
+      readUntil: null,
+      unread: 0,
+      tests: [],
+    })
   })
 
   test('a second directory of a name is read by its own project name', async () => {
