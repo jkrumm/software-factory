@@ -78,6 +78,8 @@ export interface LeadDeps {
   checks: Checks
   /** whether the repo has `make merge-guard`, for the brief */
   mergeGuard: MergeGuard
+  /** whether a checkout's repo is private, for the brief; undefined is unknown; unset, the brief says nothing of it */
+  repoPrivate?: (repo: string) => Promise<boolean | undefined>
   /** whether the repo has basalt-ui installed, for the brief */
   basaltUi: BasaltUi
   /** the live Console's address, for the brief of a lead on this repo's own changes; unset, the brief names none */

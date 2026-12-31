@@ -147,6 +147,8 @@ import { storedReadings } from './kernel/stored-readings.ts'
 import { readingFiles } from './adapters/files/reading-files.ts'
 import { storedChecks, storedSteps } from './app/leads-checks.ts'
 import { composeLeads, lightReaders, openReaders, SELF_REPO } from './compose-leads.ts'
+import { originPrivacy, repoPrivacy } from './adapters/github/privacy.ts'
+import { defaultTools } from './adapters/hygiene/git.ts'
 import { heldSlotCwds } from './app/leads-quiesce.ts'
 import { plannedSeatTable } from './app/leads-seat-table.ts'
 import { loginErrands } from './app/login-errands.ts'
@@ -609,6 +611,8 @@ async function serve(booted: Booted): Promise<void> {
       seatTable,
       held,
     })
+  /** who reads each repo, asked of GitHub at most once a day */
+  const privacy = repoPrivacy(originPrivacy(defaultTools()))
   const conversations = threads({
     ...writes,
     model: {
@@ -652,6 +656,7 @@ async function serve(booted: Booted): Promise<void> {
           seatTable,
           queue: entries && queueReasonMap(entries),
           order: entries?.map((entry) => entry.issue) ?? null,
+          isPrivate: privacy.cached,
         })
       },
       files: (thread) => threadFiles(join(factoryDataDir(env, { home: leadSettings.home }), 'threads', String(thread))),
@@ -687,6 +692,7 @@ async function serve(booted: Booted): Promise<void> {
     leave: conversations.leave,
   })
   const leads = composeLeads({
+    repoPrivate: privacy.read,
     agwBin: settings.agwBin,
     light,
     open,
