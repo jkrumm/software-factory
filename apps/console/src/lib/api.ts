@@ -180,27 +180,57 @@ export class ShapeError extends Error {
   }
 }
 
+interface Issue {
+  code: string
+  path: readonly PropertyKey[]
+  /** of a discriminated union that no member matched */
+  discriminator?: string
+}
+
 interface Schema<T> {
-  parse(data: unknown): T
-  safeParse(
-    data: unknown,
-  ): { success: true; data: T } | { success: false; error: { issues: readonly { code: string }[] } }
+  safeParse(data: unknown): { success: true; data: T } | { success: false; error: { issues: readonly Issue[] } }
+}
+
+const valueAt = (data: unknown, path: readonly PropertyKey[]): unknown =>
+  path.reduce<unknown>((at, key) => (at as Record<PropertyKey, unknown> | undefined)?.[key], data)
+
+/** The path of the list entry this issue says is of a kind the bundle does not know; null for every other issue. */
+function unknownEntry({ code, path, discriminator }: Issue, data: unknown): string | null {
+  const field = path.at(-1)
+  const named = (code === 'invalid_value' && field === 'kind') || (code === 'invalid_union' && field === discriminator)
+  if (!named || typeof path.at(-2) !== 'number' || typeof valueAt(data, path) !== 'string') return null
+  return JSON.stringify(path.slice(0, -1))
+}
+
+/** `data` without the list entries at `paths`. */
+function without(data: unknown, paths: ReadonlySet<string>, at: PropertyKey[] = []): unknown {
+  if (Array.isArray(data))
+    return data.flatMap((entry, index) =>
+      paths.has(JSON.stringify([...at, index])) ? [] : [without(entry, paths, [...at, index])],
+    )
+  if (data === null || typeof data !== 'object') return data
+  return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, without(value, paths, [...at, key])]))
 }
 
 /**
- * The answer as the schema reads it. A server newer than this bundle usually only adds a field (the contract's objects are
- * strict, so zod refuses it): an answer whose every issue is an unrecognised key is still this bundle's shape, the
- * screens read the fields they know, and `onNewer` asks for the new bundle in the background. Anything else (a missing or
- * retyped field) is a `ShapeError`.
+ * The answer as the schema reads it. A page stays open across deploys, so a server newer than this bundle may say more than
+ * it knows: an added field is ignored (the contract's objects are strict, so zod names it), a list entry of an unknown
+ * `kind` is left out, and `onNewer` asks for the new bundle in the background. Anything else (a missing or retyped field,
+ * a new value of another enum) is a `ShapeError`.
  */
 export function parseShape<T>(path: string, schema: Schema<T>, data: unknown, onNewer?: () => void): T {
-  const result = schema.safeParse(data)
+  let read = data
+  let result = schema.safeParse(read)
   if (result.success) return result.data
-  if (result.error.issues.every((issue) => issue.code === 'unrecognized_keys')) {
-    onNewer?.()
-    return data as T
+  const unknown = new Set(result.error.issues.flatMap((issue) => unknownEntry(issue, data) ?? []))
+  if (unknown.size > 0) {
+    read = without(data, unknown)
+    result = schema.safeParse(read)
   }
-  throw new ShapeError(path, JSON.stringify(result.error.issues))
+  if (!result.success && !result.error.issues.every((issue) => issue.code === 'unrecognized_keys'))
+    throw new ShapeError(path, JSON.stringify(result.error.issues))
+  onNewer?.()
+  return result.success ? result.data : (read as T)
 }
 
 /** True while a screen has no data because the bundle is older than the server: the new bundle is on its way, the screen shows its skeleton. */
@@ -480,7 +510,7 @@ async function sendJson<T>(
   if (!response.ok) {
     throw await refusedBy(response, path)
   }
-  return schema.parse(await response.json())
+  return parseShape(path, schema, await response.json(), () => newerServer?.())
 }
 
 const postJson = <T>(path: string, body: unknown, schema: Schema<T>) => sendJson('POST', path, body, schema)

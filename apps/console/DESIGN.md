@@ -264,7 +264,7 @@ click, and keeps the working screen where it was.
   until it does. An update reload keeps the reading position (`lib/scroll-keep.ts`: the containers marked
   `data-scroll-restoration-id`, stored by address before the reload and put back once the data has rendered). A screen that cannot read an answer
   because the server is newer shows its loading state, not words; only after 20 s without the new bundle does it say so. An answer
-  that only adds a field is read as it is.
+  that only adds a field, or a list entry of an unknown `kind`, is read without it.
 - **Every route renders its loading state at once** (each place of the rail, a project, an Issue, an artifact, an open card's
   body), and every link to an Issue or an artifact warms its data and its code on hover and focus (the route's loader, run by
   the router's intent preload; the matters do the same for a review's artifact and a Decision), so opening it after a
