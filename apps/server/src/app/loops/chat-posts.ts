@@ -12,7 +12,7 @@ import {
   type OutboxStore,
   type PostPort,
   postOf,
-  relayOf,
+  relaysOf,
 } from '../../domains/threads/outbox.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -68,10 +68,10 @@ async function store(deps: ChatPostsDeps, iris: PostPort, pass: ChatPostsPass): 
     const found = await withAllTheyLeadTo(
       outbox,
       items.map((item) => item.message),
-      items.flatMap((item) => item.lastHis ?? []),
+      items.flatMap((item) => [...(item.lastHis === null ? [] : [item.lastHis]), ...(item.risk?.spoken ?? [])]),
     )
-    const looks = items.map((item) => ({ item, relay: relayOf(item, found) }))
-    const memos = await outbox.memos([...new Set(looks.flatMap(({ relay }) => relay?.memo ?? []))])
+    const looks = items.map((item) => ({ item, relays: relaysOf(item, found, now) }))
+    const memos = await outbox.memos([...new Set(looks.flatMap(({ relays }) => relays.map((relay) => relay.memo)))])
     return ok({ looks, memos })
   })
   if (!read.ok) return read
@@ -80,7 +80,22 @@ async function store(deps: ChatPostsDeps, iris: PostPort, pass: ChatPostsPass): 
   const rows: OutboxRow[] = []
   const quiet = isQuiet(now)
   let away = false
-  for (const { item, relay } of looks) {
+  /** Whether Iris knows a memo, asked once; undefined: not told, the message waits for the next pass. */
+  const knows = async (id: string, n: number): Promise<boolean | undefined> => {
+    if (!memos.has(id) && !away) {
+      const memo = await iris.memo(id)
+      if (memo.ok || memo.error.kind === 'refused') {
+        const known = memo.ok && memo.value !== null
+        memos.set(id, known)
+        asked.push({ id, known })
+      } else {
+        away = isAway(memo.error)
+        pass.problems.push(problemOf(`message ${n} waits, its memo could not be read`, memo.error))
+      }
+    }
+    return memos.get(id)
+  }
+  for (const { item, relays } of looks) {
     const { message, stuck, readN } = item
     const nothing = (outcome: OutboxOutcome) =>
       rows.push({
@@ -92,7 +107,7 @@ async function store(deps: ChatPostsDeps, iris: PostPort, pass: ChatPostsPass): 
         dueAt: now,
         outcome,
       })
-    if (relay === null) {
+    if (relays.length === 0) {
       nothing('none')
       continue
     }
@@ -100,20 +115,14 @@ async function store(deps: ChatPostsDeps, iris: PostPort, pass: ChatPostsPass): 
       nothing('read')
       continue
     }
-    if (!memos.has(relay.memo) && !away) {
-      const memo = await iris.memo(relay.memo)
-      if (memo.ok || memo.error.kind === 'refused') {
-        const known = memo.ok && memo.value !== null
-        memos.set(relay.memo, known)
-        asked.push({ id: relay.memo, known })
-      } else {
-        away = isAway(memo.error)
-        pass.problems.push(problemOf(`message ${message.n} waits, its memo could not be read`, memo.error))
-      }
+    let known: boolean | undefined = false
+    for (const relay of relays) {
+      known = await knows(relay.memo, message.n)
+      if (known) rows.push(postOf(item, relay, { consoleUrl, now, quiet }))
+      // one not told may be the newest he spoke, so an older one does not take its place
+      if (known !== false) break
     }
-    const known = memos.get(relay.memo)
     if (known === false) nothing('none')
-    if (known) rows.push(postOf(item, relay, { consoleUrl, now, quiet }))
   }
   if (asked.length === 0 && rows.length === 0) return ok(undefined)
   pass.stored = rows.filter((row) => row.outcome === null).length

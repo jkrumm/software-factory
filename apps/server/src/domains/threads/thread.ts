@@ -6,6 +6,7 @@ import {
   isTalk,
   type ThreadAuthor,
   type ThreadKind,
+  type ThreadTell,
   type ThreadNoteAuthor,
   type ThreadAbout,
   type ThreadOption,
@@ -149,9 +150,12 @@ export const sayId = (input: {
   to: number | null
   text: string
   options?: readonly ThreadOption[]
+  tell?: ThreadTell
 }): Key => {
   const said: unknown[] = [input.thread, input.kind, input.to, input.text]
   if (input.options) said.push(input.options.map((o) => [o.answer, o.means]))
+  // only when given, so the id of a say without it stays what it was
+  if (input.tell) said.push(input.tell)
   return `${OWN_IDS}say:${createHash('sha256').update(JSON.stringify(said)).digest('hex')}` as Key
 }
 
@@ -485,6 +489,7 @@ export interface NewThreadMessage {
   /** the closing text it was read from */
   sourceSha?: string
   options?: ThreadOption[]
+  tell?: ThreadTell
   answers?: number
   files?: string[]
   points?: ThreadPoints

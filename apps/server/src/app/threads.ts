@@ -10,6 +10,7 @@ import {
   type ThreadAuthor,
   type ThreadLandedBody,
   type ThreadOption,
+  type ThreadTell,
   RHYTHM_IDS,
   type ThreadPoints,
   type ThreadVia,
@@ -2274,10 +2275,14 @@ export function threads(deps: ThreadsDeps) {
      * What the agent says on its own. A question about a message closes it; news does not. The same say again answers
      * the stored one (`stored` false).
      */
-    say: (number: number, input: { kind: 'question' | 'news'; text: string; to?: number; options?: ThreadOption[] }) =>
+    say: (
+      number: number,
+      input: { kind: 'question' | 'news'; text: string; to?: number; options?: ThreadOption[]; tell?: ThreadTell },
+    ) =>
       inOpenThread<{ message: ThreadMessage; stored: boolean }>(number, async (store) => {
         const refusal = textRefusal(input.text) ?? (input.options ? optionsRefusal(input.kind, input.options) : null)
         if (refusal !== null) return err({ kind: 'text', detail: refusal })
+        if (input.tell && input.kind !== 'news') return err({ kind: 'text', detail: 'tell marks news alone' })
         await store.lock(number)
         const to = input.to ?? null
         const asked = to === null ? null : await store.get(to)
@@ -2288,7 +2293,8 @@ export function threads(deps: ThreadsDeps) {
             detail: `message ${asked.n} is not one to you: a question closes a message to you`,
           })
         const options = input.options ? { options: input.options } : {}
-        const id = sayId({ thread: number, kind: input.kind, to, text: input.text, ...options })
+        const tell = input.tell ? { tell: input.tell } : {}
+        const id = sayId({ thread: number, kind: input.kind, to, text: input.text, ...options, ...tell })
         const at = clock.now()
         const added = await store.add({
           id,
@@ -2299,6 +2305,7 @@ export function threads(deps: ThreadsDeps) {
           to,
           text: input.text,
           ...options,
+          ...tell,
           at,
         })
         if (added && input.kind === 'question' && to !== null) await store.answered(to, at)

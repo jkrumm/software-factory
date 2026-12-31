@@ -957,6 +957,10 @@ export const ThreadLandedView = z.object({ stored: z.boolean() }).meta({ id: 'Th
 /** The kinds the agent says on its own. An answer is its closing text, never a say. */
 export const THREAD_SAY_KINDS = ['question', 'news'] as const
 
+/** What marks news he should act on: it is the one news that goes back to Iris. */
+export const THREAD_TELLS = ['risk'] as const
+export type ThreadTell = (typeof THREAD_TELLS)[number]
+
 export const ThreadSayBody = z
   .strictObject({
     kind: z.enum(THREAD_SAY_KINDS),
@@ -966,6 +970,8 @@ export const ThreadSayBody = z
     to: z.number().int().min(1).optional(),
     /** of a question alone: two to four answers to tap, the one the agent would take first */
     options: z.array(ThreadOption).max(50).optional(),
+    /** of news alone: a thing he should do or avoid now */
+    tell: z.enum(THREAD_TELLS).optional(),
   })
   .meta({ id: 'ThreadSayBody' })
 

@@ -1,4 +1,4 @@
-import { THREAD_AGENT_TITLE_RULE, THREAD_SAY_KINDS } from '@software-factory/contract'
+import { THREAD_AGENT_TITLE_RULE, THREAD_SAY_KINDS, THREAD_TELLS } from '@software-factory/contract'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { usage } from './exit.ts'
@@ -13,7 +13,7 @@ import type { Format } from './output.ts'
 
 const USAGE = {
   take: 'factory thread take [<thread>] [--format json|plain]',
-  say: 'factory thread say [<thread>] --kind question|news [--to <n>] [--option "<answer> | <what it means>"]... [--format json|plain], the text on stdin',
+  say: 'factory thread say [<thread>] --kind question|news [--tell risk] [--to <n>] [--option "<answer> | <what it means>"]... [--format json|plain], the text on stdin',
   notes: 'factory thread notes [<thread>] [--write] [--format json|plain], with --write the whole page on stdin',
   name: 'factory thread name [<thread>] "<title>" | --clear [--format json|plain]',
   seat: 'factory thread seat [<thread>] <tier> <effort> | --default [--format json|plain]; the tiers: factory thread tiers',
@@ -35,7 +35,12 @@ function parseThreadVerb(verb: ThreadVerb, argv: readonly string[]) {
       format: { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       ...(verb === 'say'
-        ? { kind: { type: 'string' }, to: { type: 'string' }, option: { type: 'string', multiple: true } }
+        ? {
+            kind: { type: 'string' },
+            tell: { type: 'string' },
+            to: { type: 'string' },
+            option: { type: 'string', multiple: true },
+          }
         : {}),
       ...(verb === 'notes' ? { write: { type: 'boolean' } } : {}),
       ...(verb === 'name' ? { clear: { type: 'boolean' } } : {}),
@@ -143,6 +148,7 @@ export async function threadVerb(
     format?: string
     help?: boolean
     kind?: string
+    tell?: string
     to?: string
     option?: string[]
     write?: boolean
@@ -196,6 +202,8 @@ export async function threadVerb(
     if (!(THREAD_SAY_KINDS as readonly string[]).includes(values.kind ?? '')) {
       throw usage(`thread say: --kind is ${THREAD_SAY_KINDS.join(' or ')}`, shape)
     }
+    if (values.tell !== undefined && !(THREAD_TELLS as readonly string[]).includes(values.tell))
+      throw usage(`thread say: --tell is ${THREAD_TELLS.join(' or ')}`, shape)
   }
   const options = (values.option ?? []).map((given) => {
     const bar = given.indexOf('|')
@@ -219,6 +227,7 @@ export async function threadVerb(
               kind: values.kind,
               text: '-',
               ...(values.to ? { to: values.to } : {}),
+              ...(values.tell ? { tell: values.tell } : {}),
               ...(options.length > 0 ? { options: JSON.stringify(options) } : {}),
             }
           : {}),

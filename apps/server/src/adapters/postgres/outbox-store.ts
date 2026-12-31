@@ -20,7 +20,15 @@ const MessageRow = z.object({
   via: ThreadVia.nullable(),
   held_why: z.string().nullable(),
 })
-const UndecidedRow = MessageRow.extend({ stuck: z.boolean(), title: z.string(), read_n: N, last_his: N.nullable() })
+const UndecidedRow = MessageRow.extend({
+  stuck: z.boolean(),
+  title: z.string(),
+  read_n: N,
+  last_his: N.nullable(),
+  risk: z.boolean(),
+  spoken: z.array(N).nullable(),
+  wrote_at: z.coerce.date().nullable(),
+})
 
 const messageOf = (row: z.infer<typeof MessageRow>): OutboxMessage => ({
   n: row.n,
@@ -58,6 +66,9 @@ const DueRow = z.object({
 })
 const MemoRow = z.object({ id: z.string(), known: z.boolean() })
 
+/** The most messages of his a risk looks through for the newest he spoke: one Iris does not know drops out once asked. */
+const SPOKEN_MAX = 20
+
 /** The most messages one pass decides on: the next one takes the rest. */
 const PASS_MAX = 200
 
@@ -72,16 +83,33 @@ export function postgresOutboxStore(tx: SQL): OutboxStore {
             SELECT ${unnamedTitle(tx, tx`f.text`)}
             FROM factory.thread_messages f WHERE f.thread = m.thread ORDER BY f.n LIMIT 1), '') AS title,
           (SELECT max(h.n) FROM factory.thread_messages h
-            WHERE h.thread = m.thread AND h.n < m.n AND h.author = 'owner' AND h.kind IN ${his}) AS last_his
+            WHERE h.thread = m.thread AND h.n < m.n AND h.author = 'owner' AND h.kind IN ${his}) AS last_his,
+          m.tell IS NOT NULL AS risk,
+          CASE WHEN m.tell IS NOT NULL THEN ARRAY(
+            SELECT h.n::text FROM factory.thread_messages h
+            WHERE h.thread = m.thread AND h.author = 'owner' AND h.kind = 'message'
+              AND NOT EXISTS (
+                SELECT 1 FROM factory.thread_memos k WHERE k.id = COALESCE(h.via->>'memo', h.id) AND NOT k.known)
+            ORDER BY h.n DESC LIMIT ${SPOKEN_MAX}) END AS spoken,
+          CASE WHEN m.tell IS NOT NULL THEN (
+            SELECT max(h.stored_at) FROM factory.thread_messages h
+            WHERE h.thread = m.thread AND h.author = 'owner' AND h.kind IN ${his}) END AS wrote_at
         FROM factory.thread_messages m JOIN factory.threads t ON t.thread = m.thread
         WHERE m.stored_at >= ${since} AND m.stored_at <= ${until}
-          AND (m.kind IN ('answer', 'question')
+          AND (m.kind IN ('answer', 'question') OR m.tell IS NOT NULL
             OR (m.kind IN ${his} AND m.author = 'owner' AND m.held_why IS NOT NULL AND m.answered_at IS NULL))
           AND NOT EXISTS (SELECT 1 FROM factory.thread_outbox o WHERE o.message = m.n)
         ORDER BY m.n LIMIT ${PASS_MAX}`
       return rows.map((raw) => {
         const row = UndecidedRow.parse(raw)
-        return { message: messageOf(row), stuck: row.stuck, title: row.title, readN: row.read_n, lastHis: row.last_his }
+        return {
+          message: messageOf(row),
+          stuck: row.stuck,
+          title: row.title,
+          readN: row.read_n,
+          lastHis: row.last_his,
+          risk: row.risk ? { spoken: row.spoken ?? [], wroteAt: row.wrote_at } : null,
+        }
       })
     },
 
