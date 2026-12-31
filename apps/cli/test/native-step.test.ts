@@ -180,6 +180,13 @@ describe('a native step', () => {
     expect(result.exitCode).toBe(2)
   }, 60_000)
 
+  test('the host says which signal ended the command, and when', async () => {
+    const at = world()
+    const { result } = await run(at, ['sh', '-c', 'exit 143'])
+    expect(result.hostFailed).toBe(true)
+    expect(result.output.join('\n')).toMatch(/ended by signal 15 at \d\d:\d\d:\d\d of this host/)
+  }, 60_000)
+
   test('ends when its caller is gone', async () => {
     const at = world()
     await run(at, ['true'])

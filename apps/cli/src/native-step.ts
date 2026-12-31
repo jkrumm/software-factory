@@ -287,6 +287,8 @@ export function nativeScript(input: {
     'done 2>/dev/null',
     // the shell's own word on a killed job would print the whole command line
     '{ wait "$job"; rc=$?; } 2>/dev/null',
+    // the host's own clock: a signal that ended a child of make reaches the script only as make's line and exit 2
+    '[ "$rc" != 143 ] && [ "$rc" != 129 ] || echo "factory: the step\'s command was ended by signal $((rc - 128)) at $(date +%H:%M:%S) of this host" >&2',
     'end_job',
     'phase step',
     'cd "$H" || exit 125',
