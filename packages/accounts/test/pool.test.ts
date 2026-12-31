@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { type Factors, factorAt, parseFactors, shippedFactors } from '../src/factors.ts'
 import type { SampleLine } from '../src/history.ts'
-import { type PoolAccount, dailyUse, forecastPool, simulatePool } from '../src/pool.ts'
+import { type PoolAccount, dailyUse, forecastPool, poolLines, simulatePool } from '../src/pool.ts'
 import { type Cache, type Registry } from '../src/policy.ts'
 import { resolveModes } from '../src/modes.ts'
 import { buildStatus } from '../src/status.ts'
@@ -186,4 +186,87 @@ test('status counts only accounts that could be given work: a dead login and one
     machine: 'mini',
   })
   expect(status.pool).toMatchObject({ accounts: 1, units: 1 })
+})
+
+describe('poolLines', () => {
+  const HOURS = 14 * 24
+  /** noon now; the week of `a` ended at 17:00 the day before, after a last sample of 60 percent */
+  const reset = NOW - 19 * HOUR
+  const stored = (): SampleLine[] => [
+    ...lines('a', 14, 5).filter((l) => l.ts < reset - 6 * HOUR),
+    { ...lines('a', 0, 0)[0], ts: reset - HOUR, w: 60, w_reset: reset / 1000 },
+    { ...lines('a', 0, 0)[0], ts: reset + HOUR, w: 2, w_reset: (reset + 7 * DAY) / 1000 },
+    ...lines('b', 14, 3),
+  ]
+  const input = {
+    nowMs: NOW,
+    accounts: [account('a', { units: 2, w: 2, wReset: (reset + 7 * DAY) / 1000 }), account('b', { w: 9 })],
+    others: ['out'],
+    lines: [...stored(), ...lines('out', 14, 1)],
+    factors: NONE,
+  }
+  const read = poolLines(input)
+  const at = (ms: number) => (ms - Date.parse(read.start)) / HOUR
+  const own = (id: string) => read.accounts.find((a) => a.id === id)!
+
+  test('a reset at 17:00 falls from its last value to 0 between two points at 17:00', () => {
+    expect(own('a').resets).toContainEqual({ at: new Date(reset).toISOString(), before: 60 })
+    expect(own('a').used[at(reset) - 1]).toBe(60)
+    expect(own('a').used[at(reset)]).toBe(0)
+    const ahead = own('a').resets.find((r) => r.at === new Date(reset + 7 * DAY).toISOString())!
+    expect(ahead.before).toBeGreaterThan(0)
+    expect(own('a').used[at(reset + 7 * DAY)]).toBe(0)
+  })
+
+  test('all together is 100 less pool.left as a percent of pool.units, at every time of pool.past and at now', () => {
+    const { pool } = forecastPool({ ...input, lines: stored() })
+    for (const p of pool!.past)
+      expect(read.all!.used[at(Date.parse(p.at))]).toBeCloseTo(100 - (p.left * 100) / pool!.units, 2)
+    expect(at(NOW)).toBe(read.now)
+    for (const [d, day] of pool!.days.slice(0, 14).entries())
+      expect(read.all!.used[read.now + (d + 1) * 24]).toBeCloseTo(100 - (day.left.usual * 100) / pool!.units, 2)
+  })
+
+  test('two resets in one hour, and two at one time, follow on in the order of their times', () => {
+    const resets = (second: number) =>
+      simulatePool({
+        nowMs: NOW,
+        accounts: [
+          account('a', { w: 50, wReset: (NOW + 45 * 60_000) / 1000 }),
+          account('b', { w: 30, wReset: (NOW + second) / 1000 }),
+        ],
+        factors: [],
+        perDay: 0,
+        days: 1,
+      }).refills.map((r) => ({ at: (r.at - NOW) / 60_000, before: r.before, after: r.after }))
+    expect(resets(15 * 60_000)).toEqual([
+      { at: 15, before: 1.2, after: 1.5 },
+      { at: 45, before: 1.5, after: 2 },
+    ])
+    expect(resets(45 * 60_000)).toEqual([{ at: 45, before: 1.2, after: 2 }])
+  })
+
+  test('an account outside the pool has its past only', () => {
+    expect(own('out').used).toHaveLength(HOURS + 1)
+    expect(own('a').used).toHaveLength(2 * HOURS + 1)
+    expect(read.all!.used).toHaveLength(2 * HOURS + 1)
+  })
+
+  test('with too few days there is a past and no forecast', () => {
+    const short = poolLines({ ...input, others: [], lines: [...lines('a', 3, 5), ...lines('b', 3, 5)] })
+    expect(short.reason).toContain('7 are needed')
+    expect(short.accounts[0].used).toHaveLength(HOURS + 1)
+    expect(short.accounts[0].used[0]).toBeNull()
+  })
+
+  test('the answer for six accounts is under 60 KB', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+    const many = poolLines({
+      ...input,
+      accounts: ids.map((id) => account(id, { w: 33 })),
+      others: [],
+      lines: ids.flatMap((id) => lines(id, 14, 7.3)),
+    })
+    expect(JSON.stringify(many).length).toBeLessThan(60_000)
+  })
 })

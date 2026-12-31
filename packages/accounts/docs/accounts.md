@@ -574,6 +574,11 @@ the rule holds back reads as one that stops burning. The goal it measures is the
 counts `factor` times as much toward a weekly limit. An agent adds a line from the provider's page; the package asks nobody.
 A file that does not read is factor 1, `pool.warning`, and the same line on stderr of `status`.
 
+**Lines** (`poolLines`, `buildLines`, `GET /v1/accounts/lines`): the same pace and simulation kept by account and by the
+hour, 14 days back and 14 ahead at the usual pace. Each line is `start`, `step_h` and `used` (weekly percent, `now` is the
+place of the present); `resets` holds each fall at its exact time with the value `before` it. Every enabled account has a
+past; only one in the pool is forecast. `all` is the pool together, 100 less what is left as a percent of its units.
+
 `bun packages/accounts/scripts/pool-replay.ts` makes the forecast as of seven days ago and prints it beside what really
 was left. A day outside the band is a finding to report, not a reason to tune the percentiles.
 

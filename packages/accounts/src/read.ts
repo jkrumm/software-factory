@@ -25,7 +25,8 @@ import { loadCache, loadFirstStop, loadOverrides, writeFirstStop, writeOrder, wr
 import { readOrder, readPoolState } from './short.ts'
 import { loadHistories, readLedger } from './history-store.ts'
 import { type QuotaAtReset, quotaUsedAtResetIn } from './history.ts'
-import { buildStatus, type Status } from './status.ts'
+import { buildLines, buildStatus, type Status } from './status.ts'
+import type { PoolLines } from './pool.ts'
 import { resolveMachine } from './host.ts'
 import { readHealthCache } from './health-cache.ts'
 
@@ -119,6 +120,14 @@ export function readStatus(
     machine: o.machine ?? resolveMachine(reg.host).name,
     health: readHealthCache(o.paths?.cacheDir),
   })
+}
+
+/** Every account's past and forecast by the hour (`buildLines`), from the same files `readStatus` reads. */
+export function readLines(o: { nowMs?: number; paths?: AccountPaths } = {}): PoolLines {
+  const nowMs = o.nowMs ?? Date.now()
+  const { reg, cache, views } = liveShort(loadRegistry(o.paths?.registry), nowMs, o.paths)
+  const history = loadHistories(Object.keys(reg.accounts), nowMs, o.paths?.history)
+  return buildLines({ reg, cache, views, history, nowMs, machine: resolveMachine(reg.host).name })
 }
 
 /** A mode override as a caller states it; `until` is an ISO time or `reset` (the account's next weekly reset). */

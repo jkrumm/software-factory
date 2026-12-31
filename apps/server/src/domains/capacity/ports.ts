@@ -2,6 +2,7 @@ import type { HostDrain } from './drain.ts'
 import type { LendStretch, LendSwitch, PlacesOverride } from './places-override.ts'
 import type { MergeFigures, Places } from './places.ts'
 import type {
+  AccountLines,
   AccountMode,
   AccountModeBody,
   AccountRow,
@@ -539,6 +540,8 @@ export type AccountsStatus = Omit<AccountsView, 'accounts' | 'pool'> & {
 export interface AccountDesk {
   /** the status at `at`; `history` false skips the forecast and the reset ledger (what a poll that needs only the lanes asks) */
   status(at: Date, options?: { history?: boolean }): Result<AccountsStatus>
+  /** every account's past and forecast by the hour (`GET /v1/accounts/lines`) */
+  lines(at: Date): Result<AccountLines>
   /** sets a mode override; a request the package refuses (an unknown account, a past time) is `refused` */
   setMode(account: string, body: AccountModeBody, at: Date): Result<AccountMode>
   /** clears the override; the registry's mode applies again */

@@ -1,5 +1,6 @@
 import {
   type MakeCall,
+  AccountLines,
   AccountModeAnswer,
   AwayLetterQuery,
   AwayLetterView,
@@ -75,6 +76,8 @@ export interface CapacityApi {
   refresh(): Promise<Result<AccountState[], PortError>>
   /** `GET /v1/accounts`: the package's status of every account with the factory's leads beside it */
   accounts(): Promise<Result<AccountsView, PortError>>
+  /** `GET /v1/accounts/lines`: every account's past and forecast by the hour */
+  accountLines(): Promise<Result<AccountLines, PortError>>
   /** sets a mode override through the package; a request it refuses is `refused` */
   setAccountMode(account: string, body: AccountModeBody): Promise<Result<AccountMode, PortError>>
   clearAccountMode(account: string): Promise<Result<AccountMode, PortError>>
@@ -374,6 +377,22 @@ export const capacityRoutes = (api?: CapacityApi) => {
           operationId: 'accounts.status',
           summary:
             'every account as the picker judges it (state, mode, limits, lanes, forecast, resets) with the leads running',
+        },
+      },
+    )
+    .get(
+      '/v1/accounts/lines',
+      async ({ status }) => {
+        if (!api) return status(503, unbound)
+        const lines = await api.accountLines()
+        return lines.ok ? status(200, AccountLines.parse(lines.value)) : status(503, unavailable(lines.error))
+      },
+      {
+        response: { 200: AccountLines, ...errorResponses(503) },
+        detail: {
+          operationId: 'accounts.lines',
+          summary: "each account's weekly percent by the hour, 14 days back and 14 ahead, with its resets",
+          'x-cli': { hidden: true },
         },
       },
     )

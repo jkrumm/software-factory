@@ -37,7 +37,7 @@ import { type ModeView, modeField } from './modes.ts'
 import { type Forecast, type Held, type ResetEntry, type SampleLine, forecastWeekly } from './history.ts'
 import type { HealthSnapshot } from './health-cache.ts'
 import { type Factors, shippedFactors } from './factors.ts'
-import { type Pool, forecastPool } from './pool.ts'
+import { type Pool, type PoolAccount, type PoolLines, forecastPool, poolLines } from './pool.ts'
 import { type OfferStatus, type Offers, offerStatus, shippedOffers } from './offers.ts'
 
 export const STATUS_SCHEMA_VERSION = 1
@@ -188,13 +188,30 @@ export function inPool(reg: Registry, cache: Cache, views: Record<string, ModeVi
   return isNum(cache.samples[id]?.w) && required(views, id).mode.kind !== 'paused'
 }
 
-function poolOf(i: StatusInput, cache: Cache): { pool: Pool | null; pool_reason: string | null } {
-  const accounts = Object.entries(i.reg.accounts)
+const poolAccounts = (i: StatusInput, cache: Cache): PoolAccount[] =>
+  Object.entries(i.reg.accounts)
     .filter(([id]) => inPool(i.reg, cache, i.views, id))
     .map(([id, a]) => {
       const x = required(cache.samples, id)
       return { id, units: accountUnits(a).weekly, w: x.w, wReset: x.w_reset }
     })
+
+/** Every enabled account over time (§Pool): what `poolOf` forecasts together, kept by account and by the hour. */
+export function buildLines(i: StatusInput): PoolLines {
+  const cache = withoutSessionWindows(i.reg, i.cache)
+  const accounts = poolAccounts(i, cache)
+  const pooled = new Set(accounts.map((a) => a.id))
+  return poolLines({
+    nowMs: i.nowMs,
+    accounts,
+    others: Object.entries(i.reg.accounts).flatMap(([id, a]) => (a.enabled && !pooled.has(id) ? [id] : [])),
+    lines: Object.values(i.history).flatMap((h) => h.lines ?? []),
+    factors: i.factors ?? shippedFactors(),
+  })
+}
+
+function poolOf(i: StatusInput, cache: Cache): { pool: Pool | null; pool_reason: string | null } {
+  const accounts = poolAccounts(i, cache)
   if (!Object.values(i.history).some((h) => h.lines)) return { pool: null, pool_reason: 'the history was not read' }
   const lines = Object.values(i.history).flatMap((h) => h.lines ?? [])
   const r = forecastPool({ nowMs: i.nowMs, accounts, lines, factors: i.factors ?? shippedFactors() })

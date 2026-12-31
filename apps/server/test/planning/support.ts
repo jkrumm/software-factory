@@ -115,6 +115,7 @@ class FakeHost implements HostReader {
 
 const unusedDesk: AccountDesk = {
   status: () => err(portError('gone', 'no desk in this world')),
+  lines: () => err(portError('gone', 'no desk in this world')),
   setMode: () => err(portError('gone', 'no desk in this world')),
   setShortOrder: () => err(portError('gone', 'no desk in this world')),
   clearMode: () => err(portError('gone', 'no desk in this world')),

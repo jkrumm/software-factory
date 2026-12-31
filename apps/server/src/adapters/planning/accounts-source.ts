@@ -5,6 +5,7 @@ import {
   noteFirstStop,
   readLedger,
   readQuotaAtResetIn,
+  readLines,
   readStatus,
   setModeOverride,
   setShortOrder,
@@ -82,6 +83,8 @@ export function packageAccountDesk(options: { paths?: AccountPaths } = {}): Acco
           status.short_order.first_stop = noteFirstStop(status.short_order.held, at.getTime(), options.paths)
         return ok(status)
       }),
+    lines: (at) =>
+      guarded('unreadable', 'the accounts could not be read', () => ok(readLines({ nowMs: at.getTime(), ...paths }))),
     setMode: (account, body, at) =>
       guarded('refused', 'mode', () => {
         setModeOverride(
