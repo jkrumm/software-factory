@@ -49,6 +49,8 @@ describe('withCheckout at a stop', () => {
     }
     mkdirSync(repo)
     run('init', '-q', '-b', 'master')
+    // the checkout below adds a worktree: git's auto maintenance would prune its record mid-add (see stale.test.ts)
+    run('config', 'maintenance.auto', 'false')
     run('commit', '-q', '--allow-empty', '-m', 'init')
     run('remote', 'add', 'origin', repo)
     // git, but a worktree removal that never ends by itself

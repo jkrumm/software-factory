@@ -34,6 +34,8 @@ function repo(files: Record<string, string>, name = 'repo-a'): string {
     writeFileSync(join(dir, file), text)
   }
   git(dir, ['init', '-q', '-b', 'master'])
+  // a fixture adds a worktree: git's auto maintenance would prune its record mid-add (see stale.test.ts)
+  git(dir, ['config', 'maintenance.auto', 'false'])
   git(dir, ['add', '-A'])
   git(dir, ['commit', '-q', '-m', 'init'])
   return dir

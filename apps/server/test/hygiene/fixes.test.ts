@@ -42,6 +42,8 @@ function fixture(files: Record<string, string> = { 'a.txt': 'a' }) {
   mkdirSync(work)
   git(origin, ['init', '-q', '--bare', '-b', 'master'])
   git(work, ['init', '-q', '-b', 'master'])
+  // a fixture adds a worktree: git's auto maintenance would prune its record mid-add (see stale.test.ts)
+  git(work, ['config', 'maintenance.auto', 'false'])
   git(work, ['remote', 'add', 'origin', origin])
   for (const [file, text] of Object.entries(files)) {
     mkdirSync(dirname(join(work, file)), { recursive: true })
