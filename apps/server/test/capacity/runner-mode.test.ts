@@ -161,15 +161,19 @@ describe('the probe of the MacBook', () => {
     const asked: { script: string; expected: boolean }[] = []
     let current = says
     let vmOut = vm
+    let vmExit = 0
+    let trimExit = 0
     let now = AT.getTime()
     const run: RunProcess = async (command, _timeoutMs, _env, options) => {
       const script = String(command.at(-1))
       calls.push(script)
       asked.push({ script, expected: options?.expectedFailure === true })
       if (script.includes('runner-mode status')) return { exit: 0, stdout: current }
+      // the trim asks the VM too: only the reading asks for its cores
+      const reading = script.includes('nproc')
       return {
-        exit: 0,
-        stdout: script.includes('colima ssh') ? vmOut : 'trim: removed 0 idle slot copies and 0 bun cache entries',
+        exit: reading ? vmExit : trimExit,
+        stdout: reading ? vmOut : 'trim: removed 0 idle slot copies and 0 bun cache entries',
       }
     }
     const logs: string[] = []
@@ -193,6 +197,10 @@ describe('the probe of the MacBook', () => {
       },
       setVm: (next: string) => {
         vmOut = next
+      },
+      exitWith(exits: { vm?: number; trim?: number }) {
+        vmExit = exits.vm ?? vmExit
+        trimExit = exits.trim ?? trimExit
       },
       probe,
       later(ms: number) {
@@ -289,6 +297,44 @@ describe('the probe of the MacBook', () => {
     expect(h.states).toHaveLength(2)
     expect(h.states[1]).toBe('runner-mode status of laptop answers again')
     expect(h.logs).toEqual([])
+  })
+
+  test('a steps VM probe lost once is a state change, three in a row one error', async () => {
+    const h = harness(JSON.stringify(status()))
+    h.exitWith({ vm: 255 })
+    await h.ask()
+    await h.ask()
+    expect(h.logs).toEqual([])
+    expect(h.states).toHaveLength(1)
+    await h.ask()
+    await h.ask()
+    expect(h.logs).toHaveLength(1)
+    expect(h.logs[0]).toContain('3 times in a row')
+    h.exitWith({ vm: 0 })
+    await h.ask()
+    expect(h.states.at(-1)).toBe('steps VM probe of laptop answers again')
+    h.exitWith({ vm: 255 })
+    await h.ask()
+    expect(h.logs).toHaveLength(1)
+  })
+
+  test('a trim the MacBook left in the middle of is a state, one that fails on it an error', async () => {
+    // no running step, so a trim is due
+    const h = harness(JSON.stringify(status()), VM_OUT.replace('step 11-abc 1764590000', ''))
+    h.exitWith({ trim: 255 })
+    await h.ask()
+    expect(h.logs).toEqual([])
+    expect(h.states.some((l) => l.startsWith('step host trim of laptop failed (exit 255)'))).toBe(true)
+    for (let i = 0; i < 2; i++) {
+      h.later(3_600_000)
+      await h.ask()
+    }
+    expect(h.logs).toHaveLength(1)
+    expect(h.logs[0]).toContain('3 times in a row')
+    h.exitWith({ trim: 1 })
+    h.later(3_600_000)
+    await h.ask()
+    expect(h.logs.some((l) => l.startsWith('step host trim of laptop failed (exit 1)'))).toBe(true)
   })
 
   test('only the status ask of a MacBook is an expected failure', async () => {

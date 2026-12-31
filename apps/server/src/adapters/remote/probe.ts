@@ -49,6 +49,14 @@ const BUSY_SAMPLE_MAX_AGE_MS = 180_000
  * is waited for. Past 5 minutes it used to run on unwatched and its lines were lost (issue 6927).
  */
 const TRIM_TIMEOUT_MS = 1_800_000
+/**
+ * How many probes of a MacBook's steps VM (its status answering between them), or trims cut by a lost connection, fail in
+ * a row before it is an error. A laptop that sleeps or changes network cuts a call once, which the next pass makes good
+ * (issue 13481).
+ */
+const FAULT_AFTER = 3
+/** ssh's own exit code: the connection was lost or never made. */
+const SSH_LOST = 255
 
 /**
  * The lines of a retention or sweep script that are no failure. The scripts exit 0 on what went wrong too (a copy that was
@@ -260,6 +268,8 @@ export function sshProbe(input: {
   }
   let trimmedAt = 0
   let trimming = false
+  // the trims a MacBook's lost connection cut in a row
+  let trimsCut = 0
   // whether the last trim began with the disk over its line, so crossing it trims at once and staying over does not
   let trimmedOver = false
   // a step found the disk full
@@ -376,9 +386,15 @@ export function sshProbe(input: {
     const lines = result.stdout.trim().split('\n')
     const own = lines.filter((line) => line.startsWith('trim:'))
     if (result.exit !== 0) {
-      input.log?.(`step host trim failed (exit ${result.exit ?? 'timeout'}): ${own.at(-1) ?? lines.at(-1) ?? ''}`)
+      // a MacBook that left during the walk is no fault while the next pass trims
+      trimsCut = kind === 'runner-mode' && result.exit === SSH_LOST ? trimsCut + 1 : 0
+      const fault = `step host trim of ${label} failed (exit ${result.exit ?? 'timeout'}): ${own.at(-1) ?? lines.at(-1) ?? ''}`
+      if (trimsCut === 0) input.log?.(fault)
+      else if (trimsCut === FAULT_AFTER) input.log?.(`${fault}, ${FAULT_AFTER} times in a row`)
+      else input.state?.(fault)
       return
     }
+    trimsCut = 0
     // the summary line too when nothing was removed: it is the record of what the host holds against its ceiling
     for (const line of own) said(line)
   }
@@ -403,6 +419,18 @@ export function sshProbe(input: {
     const mean = busyMeanOf(parsed.reading.at.getTime(), parsed.reading.cpuBusyPct)
     return mean === undefined ? parsed : { ...parsed, reading: { ...parsed.reading, cpuBusyMeanPct: mean } }
   }
+  // the steps VM probes that failed in a row while the MacBook's status said it serves
+  let vmFailed = 0
+  const reachVm = (fault: string | null): void => {
+    if (fault === null) {
+      if (vmFailed > 0) input.state?.(`steps VM probe of ${label} answers again`)
+      vmFailed = 0
+      return
+    }
+    vmFailed += 1
+    if (vmFailed === 1) input.state?.(fault)
+    if (vmFailed === FAULT_AFTER) input.log?.(`${fault}, ${FAULT_AFTER} times in a row`)
+  }
   /** The newest reading of the host, or null with the failure logged (a server's once an outage). */
   const read = async (): Promise<RemoteProbeAnswer | null> => {
     if (kind === 'server') {
@@ -424,6 +452,7 @@ export function sshProbe(input: {
     reach(null)
     const offer = offerOf(status)
     if (!offer.serving || status.vm.docker === null) {
+      vmFailed = 0
       busyShares = []
       return unservedAnswer({ status, offer, at: now() })
     }
@@ -437,9 +466,10 @@ export function sshProbe(input: {
     )
     const parsed = result.exit === 0 ? parseProbe(result.stdout, now()) : null
     if (parsed === null) {
-      input.log?.(`steps VM probe of ${label} failed ${ended(result)}`)
+      reachVm(`steps VM probe of ${label} failed ${ended(result)}`)
       return null
     }
+    reachVm(null)
     return {
       ...withMean(parsed),
       offer,
