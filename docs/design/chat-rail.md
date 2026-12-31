@@ -31,7 +31,7 @@ A row is basalt-ui's dense row (28 px by mouse, 44 by touch). Its facts show on 
 - Tool row: All, Open, Ended; "Find a word" (title, line, product, and every message and note through `GET /v1/threads/search`); Product. All three are the address.
 - An ended chat's row has no cells and no model, as the drawing has none: it says what came out.
 - The words budget of `clear.md` (half of the page before) is not held here: the page lists every chat, where the old one listed the few in the rail and the ended ones.
-- `?new=true` and `?for=<product>` are the start: the box, and the three chats that go on.
+- `?new=true` and `?for=<product>` are the start: the box, and three of the rail's chats that have not ended.
 - A row holds its place while a mouse is over the list. It takes the chat's acts as a rail row does; A talk takes the same acts as any chat. Arrows move between rows.
 - Phone: the other places as a grid on top, "New chat" at the head; the rail's groups instead of the states, one line a row, and under a chat that asks him its question in two lines at most (one longer than that ends in "…").
 

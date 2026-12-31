@@ -475,7 +475,7 @@ starts the agent, which reads the notes.
 
 `GET /v1/threads` (`read/chats.ts`, a fixed number of queries) is the one list of them: per chat its state (the first of
 asks, stuck, works, waits, back, quiet; ended once it ended, as under "A chat ends"), one line made by code from facts and at most 240 characters on the wire, which a page cuts by its width (the open question, the counts of what it ordered, what it waits for and until when, else when he last wrote; never a cut answer, `standingOf`), which a chat's own read carries too beside its head (a sentence and one line of facts of at most 90 characters, `headOf`), the build rows of the
-plans it holds (off the roadmap, kept 30 s) and `shown`, the server's own pick of at most fifteen, which the start page's "Goes on" and the CLI read; the Console's rail picks by its own rule (`apps/console/src/lib/rail-list.ts`). Chats stand by product
+plans it holds (off the roadmap, kept 30 s). Which chats the rail lists is one rule, `apps/console/src/lib/rail-list.ts`; the start page's "Goes on" picks from it and `thread list` marks none. Chats stand by product
 and inside one by when they were made, so none moves. His read mark and pins are `POST /v1/threads/:thread/read|pin|unpin`,
 the owner's, the Console's and Hermes'.
 

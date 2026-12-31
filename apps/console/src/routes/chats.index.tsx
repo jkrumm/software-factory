@@ -1,7 +1,7 @@
 import { Loading } from '@/components/loading'
 import { PlusIcon } from '@phosphor-icons/react'
 import { createFileRoute, linkOptions } from '@tanstack/react-router'
-import { useControl } from 'basalt-ui'
+import { useControl, useNow } from 'basalt-ui'
 import { filter, filters } from 'basalt-ui/controls'
 import { useSizeClass } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
@@ -14,9 +14,10 @@ import { chatGroups, chatProducts, chatsHead } from '@/lib/chats-page'
 import { chatsFilters, chatsSearch } from '@/lib/filters'
 import { productOfRepo } from '@/lib/for-picker'
 import { pick } from '@/lib/pick-control'
+import { railChats } from '@/lib/rail-list'
 import { CHATS_OFF } from '@/lib/talk'
 import { useCameFromRepo } from '@/queries/came-from'
-import { useAllThreads, useThreadSearch } from '@/queries/threads'
+import { useAllThreads, useThreads, useThreadSearch } from '@/queries/threads'
 import { SEARCH_MIN } from '@/queries/library'
 
 /**
@@ -47,9 +48,14 @@ function Start({ from, writing }: { from: string | undefined; writing: boolean }
     if (writing) box.current?.querySelector<HTMLTextAreaElement>('textarea:not([aria-hidden])')?.focus()
   }, [writing])
   const threads = useAllThreads()
+  // "Goes on" reads what the rail reads: the year's list would rank talks the rail never sees
+  const rail = useThreads()
   const on = threads.data?.on ?? []
   const came = productOfRepo(useCameFromRepo(), on)
-  const going = (threads.data?.threads ?? []).filter((chat) => chat.shown && chat.state !== 'ended').slice(0, GOING_ON)
+  const now = useNow(60_000)
+  const going = railChats({ threads: rail.data?.threads ?? [], on }, now)
+    .filter((chat) => chat.state !== 'ended')
+    .slice(0, GOING_ON)
   return (
     <Page>
       <PageHead title="Chats">

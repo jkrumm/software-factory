@@ -14,7 +14,7 @@ import { useKept } from '@/lib/held'
 import { chatOfPath } from '@/lib/iris'
 import { ALL_PRODUCTS } from '@/lib/path'
 import { planCount } from '@/lib/plan-roadmap'
-import { type RailList, type RailListed, railList, SEVERAL } from '@/lib/rail-list'
+import { NOTHING_LISTED, type RailList, railList, SEVERAL } from '@/lib/rail-list'
 import { useEnded } from '@/queries/ended'
 import { atWorkQuery, useDownProducts } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
@@ -23,7 +23,6 @@ import { useThreads } from '@/queries/threads'
 const MINUTE_MS = 60_000
 const RAIL_LIST = '[data-slot="shell-rail-list"]'
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
-const NONE: RailListed = { chats: new Set(), products: new Set() }
 /** Names of agents a product's facts list before it says how many more. */
 const FACT_AGENTS = 2
 
@@ -106,8 +105,8 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
   const endedRows = ended.data?.rows
   const endedEnd = endedRows ? `${endedToday(endedRows, now)} today` : ended.isError ? 'Not read' : null
   // what was listed stays until he changes the page
-  const [kept, setKept] = useState({ path: here, listed: NONE })
-  const since = kept.path === here ? kept.listed : NONE
+  const [kept, setKept] = useState({ path: here, listed: NOTHING_LISTED })
+  const since = kept.path === here ? kept.listed : NOTHING_LISTED
   const list = useMemo(() => {
     const down = new Set(downNames === '' ? [] : downNames.split('\n'))
     // an agent names its product by name or by key

@@ -1417,9 +1417,9 @@ export function flowPlain(data: unknown): string {
   ].join('\n')
 }
 
-/** `thread list`: a line a chat, the ones the rail shows marked, the rest counted by product. */
+/** `thread list`: a line a chat. */
 export const threadListPlain = (data: unknown): string => {
-  const { threads, rest } = data as ThreadsView
+  const { threads } = data as ThreadsView
   if (threads.length === 0) return 'no chats'
   const lines = threads.map((chat) =>
     [
@@ -1427,13 +1427,12 @@ export const threadListPlain = (data: unknown): string => {
       chat.products.length === 0 && chat.newProduct === null ? 'no product' : (chat.product ?? 'several products'),
       chat.state,
       chat.total > 0 ? `${chat.built}/${chat.total}` : '-',
-      [chat.new ? 'new' : '', chat.pinned ? 'pinned' : '', chat.shown ? 'shown' : ''].filter(Boolean).join(',') || '-',
+      [chat.new ? 'new' : '', chat.pinned ? 'pinned' : ''].filter(Boolean).join(',') || '-',
       cut(chat.title, 60),
       chat.sentence,
     ].join('\t'),
   )
-  const counted = rest.map(({ product, chats }) => `${product ?? 'several products'} ${chats}`)
-  return [...lines, ...(counted.length > 0 ? [`not shown:\t${counted.join(', ')}`] : [])].join('\n')
+  return lines.join('\n')
 }
 
 /** `read at-work`: one line per agent with what it does now, then the watches and the waits. */
