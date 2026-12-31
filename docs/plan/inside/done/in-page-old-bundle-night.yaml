@@ -22,3 +22,5 @@ facts:
     - Once a night on a hosted runner of a public repo, not for each pull request: it needs a second install and build, and there the test of in-page-frames already refuses a frame nobody asked for.
   not: |-
     The script and its limits: in-page-old-bundle. ci.yml.
+issue: 13213
+outcome: done

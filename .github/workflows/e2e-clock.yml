@@ -2,6 +2,9 @@ name: e2e-clock
 
 # The browser files that read the clock, at three hours of the day (`make e2e-clock`), once a night on master: a test
 # that holds only at some hours turns this run red instead of every branch at that hour. Not on push: ci.yml judges those.
+# Job old-bundle tries the Console of a commit a day old against today's server (`make old-bundle`): a server change that
+# makes a page already open ask in a storm turns it red. Once a night too, not on each pull request: a second install and
+# build there, for a test of a page nobody is looking at.
 on:
   schedule:
     - cron: '23 4 * * *'
@@ -32,10 +35,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  # The factory reads the checks of master's head alone, every 5 minutes: it sees the red job above while master stands
-  # still. Where master moved on, this opens an issue, which the intake takes from the Actions bot as the repo's own.
+  # The Console of a commit a day old, on today's server (tests/e2e/old-bundle.ts): a page that stays open while the server
+  # moves on. Its own job, so a red one names itself in the report.
+  old-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          playwright: 'true'
+      - run: make old-bundle
+
+  # The factory reads the checks of master's head alone, every 5 minutes: it sees the red jobs above while master stands
+  # still. Where master moved on, this opens an issue for each job that failed, which the intake takes from the Actions
+  # bot as the repo's own.
   report:
-    needs: e2e-clock
+    needs: [e2e-clock, old-bundle]
     if: failure() && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -43,9 +61,14 @@ jobs:
       contents: read
       issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
       - env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          E2E_CLOCK: ${{ needs.e2e-clock.result }}
+          OLD_BUNDLE: ${{ needs.old-bundle.result }}
         run: |
           sleep 360
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
@@ -53,5 +76,10 @@ jobs:
             echo "master still stands at the red commit: the factory reads the check itself"
             exit 0
           fi
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "The nightly e2e-clock run is red" \
-            --body "$RUN at $GITHUB_SHA. A browser test holds only at some hours of the day: run \`make e2e-clock\`. Close this issue with the fix."
+          # The title and the body of each issue come from scripts/nightly-issue.sh, which a person runs by hand too.
+          file_issue() {
+            { read -r title; read -r body; } < <(scripts/nightly-issue.sh "$1" "$RUN" "$GITHUB_SHA")
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          }
+          if [ "$E2E_CLOCK" = failure ]; then file_issue e2e-clock; fi
+          if [ "$OLD_BUNDLE" = failure ]; then file_issue old-bundle; fi
