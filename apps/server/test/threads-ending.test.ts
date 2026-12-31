@@ -9,7 +9,7 @@ import { threads } from '../src/app/threads.ts'
 import { composeUow } from '../src/compose-store.ts'
 import { type EndingFacts, holdsOf, mayEnd } from '../src/domains/threads/ending.ts'
 import type { PlanLook } from '../src/domains/threads/news.ts'
-import type { Result } from '../src/kernel/result.ts'
+import { ok, type Result } from '../src/kernel/result.ts'
 import { readChatFacts, chatsOf as listOf } from '../src/read/chats.ts'
 import { questionsById, questionsOfIssues, readChatQuestions } from '../src/read/questions.ts'
 import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.ts'
@@ -476,6 +476,15 @@ describe('what a chat ordered', () => {
         ${{ result: 'Changed it.', look: null, tried: 'tested' }}, 'lead', ${END}, 'applied', 2, 'closed')`
     await woken()
     expect(await told(thread)).toEqual([said])
+  })
+
+  test('a ship is read with who sees it', async () => {
+    await ordered('issue_1')
+    await db.sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES ('ship_ev_1', 'issue_1', 'ship_key_1', 'shipped',
+        ${{ result: 'Mail saves at once.', seenBy: 'library' }}, 'lead', ${END}, 'applied', 1, 'closed')`
+    const read = await composeUow(db.sql).run(async ({ threads }) => ok(await threads.shipsOfIssues(['issue_1'])))
+    expect(value(read).get('issue_1')?.seenBy).toBe('library')
   })
 
   test('a second pass over a set that is over reads no ship', async () => {

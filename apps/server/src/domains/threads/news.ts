@@ -1,7 +1,7 @@
 import { whenWords } from '@software-factory/contract'
 import type { Measurement, PlanClosingCard } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
-import { type Shipped, shipLine } from './orders.ts'
+import { lookAsk, type Shipped, shipLine } from './orders.ts'
 import type { PlanClosed } from './thread.ts'
 
 /**
@@ -100,14 +100,6 @@ export const OVER_MARK = ':over:'
 export const BUILT_SINCE = new Date('2026-12-31T00:00:00Z')
 /** How many steps a message names; the rest are counted. */
 const DONE_LINES = 20
-const LOOPBACK = /^(?:https?:\/\/)?(?:localhost(?![\w.-])|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])/i
-
-/** Whether a ship's look address is one the owner can open: a look address that is not a loopback one. */
-export function hasLookAddress(ship: Shipped): boolean {
-  const look = ship.look?.trim() ?? ''
-  return look !== '' && !LOOPBACK.test(look)
-}
-
 /** The id of the message that tells the steps closed up to \`to\`. */
 export const builtId = (ref: string, to: Date): Key => `${PLAN_IDS}${ref}:built:${to.toISOString()}` as Key
 
@@ -124,7 +116,7 @@ export function doneLines(closed: readonly PlanClosed[], ships: ReadonlyMap<stri
   return more > 0 ? [...lines, `- and ${more} more`] : lines
 }
 
-/** The text of a built message: the steps done since the last word, each a line. */
+/** The text of a built message: the steps done since the last word, each a line, then the pages to look at (`lookAsk`). */
 export function builtText(
   look: Pick<PlanLook, 'ref' | 'name'>,
   closed: readonly PlanClosed[],
@@ -132,5 +124,9 @@ export function builtText(
 ): string {
   const n = closed.length
   const head = `Plan ${look.name} (${look.ref}): ${n} ${n === 1 ? 'step is' : 'steps are'} done since the last word:`
-  return [head, ...doneLines(closed, ships)].join('\n')
+  const ask = lookAsk(
+    closed.map((one) => ({ ...one, ship: ships.get(one.issue) })),
+    look.ref,
+  )
+  return [head, ...doneLines(closed, ships), ...(ask === '' ? [] : [ask])].join('\n')
 }

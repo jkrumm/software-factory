@@ -1,12 +1,11 @@
 import { hostTimeZone } from '../domains/capacity/away.ts'
-import { type Order, ORDERS_SINCE, orderNews } from '../domains/threads/orders.ts'
+import { hasLookAddress, type Order, ORDERS_SINCE, orderNews } from '../domains/threads/orders.ts'
 import {
   BUILT_SINCE,
   builtAt,
   builtId,
   builtText,
   doneLines,
-  hasLookAddress,
   type PlanLook,
   type PlanStill,
   planNewsId,
