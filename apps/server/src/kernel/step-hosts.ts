@@ -81,8 +81,11 @@ export interface MacReading {
 /** The native steps a serving MacBook takes at once: one while somebody is at its keyboard. */
 export const NATIVE_STEPS = { idle: 2, 'in-use': 1 } as const
 
-/** Under a host's step directory: the bare repositories, copies and caches of its native steps, which no container mounts. */
-export const NATIVE_DIR = 'native'
+/**
+ * Under a host's step directory: the bare repositories, copies and caches of its native steps, which no container mounts.
+ * Not `native` or `native2`: shutterflow's MacBook runner owns those and sends SIGTERM to every process naming them.
+ */
+export const NATIVE_DIR = 'mac-native'
 
 /** In a host's `projects`: every followed project but a work one. */
 export const EVERY_OWN_PROJECT = '*'

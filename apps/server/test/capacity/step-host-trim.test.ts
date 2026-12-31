@@ -423,14 +423,14 @@ describe("the step host's bare repositories", () => {
 
   /** A native step's bare repository, pinned as its prepare leaves it. */
   function nativeRepo(name: string, count: number): string {
-    const { bare } = stepRepo(name, count, 'factory-steps/native')
+    const { bare } = stepRepo(name, count, 'factory-steps/mac-native')
     writeFileSync(join(bare, 'commondir'), '.\n')
     return bare
   }
 
   test('packs a native bare repository over the line and leaves one no step made', () => {
     const native = nativeRepo('big', 22)
-    const other = stepRepo('other', 22, 'factory-steps/native').bare
+    const other = stepRepo('other', 22, 'factory-steps/mac-native').bare
     age(native)
     const result = run('exit 0')
     expect(packs(native)).toBe(1)
@@ -439,7 +439,7 @@ describe("the step host's bare repositories", () => {
   })
 
   test('removes what a crash left of an idle native copy and nothing else under native', () => {
-    const root = join(home, 'factory-steps/native')
+    const root = join(home, 'factory-steps/mac-native')
     const bare = nativeRepo('proj', 1)
     const made = (path: string, days: number): string => {
       const dir = join(root, path)

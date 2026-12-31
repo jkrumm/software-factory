@@ -1,6 +1,6 @@
 import { basename, dirname, relative } from 'node:path'
 import type { FileSink } from 'bun'
-import { RETURN_PATH, type RemoteGrant, stepGitEnv } from '@software-factory/contract'
+import { RETURN_PATH, type RemoteGrant, stepGitEnv, whenWords } from '@software-factory/contract'
 import { collect } from './collect.ts'
 import {
   copyBack,
@@ -229,7 +229,9 @@ export function nativeScript(input: {
     // the job is a process group of its own (`set -m`): everything it started ends with it
     'end_job() { [ -z "$job" ] || kill -9 -- "-$job" 2>/dev/null; job=\'\'; }',
     `trap 'end_job; [ -z "$dog" ] || kill -- "-$dog" 2>/dev/null; rm -rf "$S"; [ -z "$DT" ] || rm -rf "$DT" "$DC" 2>/dev/null; ${refs.join('; ')}' EXIT`,
-    "trap 'exit 130' HUP INT TERM",
+    "trap 'exit 130' HUP INT",
+    // a TERM from outside is the host's failure, and says when; the watchdog's own reaches nobody
+    `trap 'trap "" PIPE; echo "factory: the step got SIGTERM at $(date +%H:%M:%S) of this host" >&2; exit 125' TERM`,
     'exec 3<&0 </dev/null',
     'set -m',
     `( while read -r -t ${SILENCE_S} _ <&3; do :; done; kill -TERM $$ 2>/dev/null ) >/dev/null 2>&1 &`,
@@ -299,6 +301,25 @@ export function nativeScript(input: {
     ),
     'exit "$rc"',
   ].join('\n')
+}
+
+/** make's word on a recipe a signal ended, also one that only passed its child's 128+n on. */
+const MAKE_SIGNALLED = /^g?make(?:\[\d+\])?: \*\*\* \[.+\] (?:(Terminated|Hangup)(?:: \d+)?|Error (143|129))$/
+
+/**
+ * The signal that ended a failed step's command or one of its children, if any. Nothing of a step sends itself TERM or
+ * HUP and fails for it often enough to matter: another process of the Mac did, so the red says nothing of the tree.
+ */
+export function signalledBy(exitCode: number, output: readonly string[]): 'SIGTERM' | 'SIGHUP' | null {
+  if (exitCode === 0) return null
+  if (exitCode === 143) return 'SIGTERM'
+  if (exitCode === 129) return 'SIGHUP'
+  for (const line of output) {
+    const [, word, code] = MAKE_SIGNALLED.exec(line) ?? []
+    if (word === 'Terminated' || code === '143') return 'SIGTERM'
+    if (word === 'Hangup' || code === '129') return 'SIGHUP'
+  }
+  return null
 }
 
 type Input = Parameters<typeof runRemoteStep>[0] & { sandbox?: string | undefined }
@@ -372,13 +393,17 @@ export async function runNativeStep(input: Input): Promise<RemoteRun> {
   })
   const { phases } = measured
   const gone = exitCode !== 0 && stats.code === 255
+  const signal = signalledBy(exitCode, run.output)
+  const endedAt = new Date().toISOString()
   const result: RemoteRun =
-    isHostFailure(exitCode) || gone
+    isHostFailure(exitCode) || gone || signal !== null
       ? {
           ...hostFailedRun(
             gone
               ? `the step host went away during the step (the step ended ${exitCode})`
-              : `the step host answered ${exitCode} (ssh, the sandbox or the install, not the step)`,
+              : signal !== null
+                ? `a process of the step got ${signal} from outside it, the run ended ${whenWords(endedAt)}`
+                : `the step host answered ${exitCode} (ssh, the sandbox or the install, not the step)`,
           ),
           ...measured,
           exitCode: gone ? 255 : exitCode,

@@ -491,7 +491,12 @@ describe('a list of step hosts', () => {
       expect(granted).toMatchObject({
         granted: true,
         host: 'laptop',
-        remote: { repo: '.factory-steps/native/p.git', dir: '.factory-steps/native/p/1', native: true, network: false },
+        remote: {
+          repo: '.factory-steps/mac-native/p.git',
+          dir: '.factory-steps/mac-native/p/1',
+          native: true,
+          network: false,
+        },
       })
       expect(granted.remote?.docker).toBeUndefined()
       expect(granted.remote?.volumes).toBeUndefined()
