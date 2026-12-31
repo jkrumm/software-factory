@@ -285,8 +285,6 @@ export const LANGUAGE = {
     'A second machine that takes a test step declared for it (remote: true on a step in project.yaml) or a step on trial that needs nothing only the mini has: the step runs there in a container and its output reads as on the mini. The Bench keeps a step off it after a run that differed',
   steward:
     'The supervisor loop over stalled Issues. Acts deterministically first (wake, re-check, requeue, deliver) and asks an agw workflow when a call needs judgment: wake, requeue, backoff, drop or an Errand, never a Decision',
-  'still-needed look':
-    'The factory-errand-needed workflow reading a request that has no check, once a day from its first day: only a not_needed with a reason closes it. Closures by the check, the look, the expiry or a newer request are counted as closed without the owner',
   'strong seat':
     "The role table's strong row (opus, medium): where a lead-row seat filed with moveUp: true goes when its lead struggles, and the only seat above the lead row a plan names by role. An Issue starts above the lead row only with a stated reason (seat.why, one sentence of at most 300 characters): without it, any filer's seat there is stored as the lead row with moveUp",
   subscription:
