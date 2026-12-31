@@ -73,6 +73,7 @@ beforeEach(async () => {
       },
       files: async () => ['draft.md'],
       built: () => {},
+      consoleUrl: null,
     },
   })
   app = createApp({

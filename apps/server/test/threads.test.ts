@@ -21,6 +21,7 @@ import {
   ThreadView,
   ThreadFindView,
   THREAD_AGENT_TITLE_RULE,
+  whenWords,
 } from '@software-factory/contract'
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -42,7 +43,9 @@ import { POLICY } from '../src/api/policy.ts'
 import { commentText, pageText } from '../src/app/document-messages.ts'
 import { threadWakes } from '../src/app/thread-wakes.ts'
 import { threadTraces } from '../src/app/thread-traces.ts'
-import { threads, type Threads } from '../src/app/threads.ts'
+import { threads, type Threads, type ThreadsDeps } from '../src/app/threads.ts'
+import type { NewThreadMessage } from '../src/domains/threads/thread.ts'
+import { lookId } from '../src/domains/threads/rhythm.ts'
 import { composeUow } from '../src/compose-store.ts'
 import type { TerminalInfo } from '../src/domains/leads/ports.ts'
 import { err, ok, portError, type Result } from '../src/kernel/result.ts'
@@ -116,9 +119,10 @@ beforeEach(async () => {
   app = appOf(chats)
 })
 
-const chatsOf = (listed: string[]) =>
+const chatsOf = (listed: string[], state?: NonNullable<ThreadsDeps['state']>) =>
   threads({
     model: CHAT_MODEL,
+    ...(state ? { state } : {}),
     uow: composeUow(db.sql),
     clock: { now: () => now },
     attachments: threadFileStore(dataDir),
@@ -1312,6 +1316,117 @@ describe('what the agent shows', () => {
     expect((await cards()).map((m) => [m.card, m.shown?.title, m.shown?.tried])).toEqual([
       ['issue_1', 'Faster votes', 'live'],
     ])
+  })
+})
+
+describe('the page a take prints', () => {
+  const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000)
+  const stateOf = (consoleUrl: string | null) => ({
+    read: async () => ({ at: now, plans: [], needs: [], others: [], ships: [] }),
+    files: async () => [],
+    built: () => {},
+    consoleUrl,
+  })
+  let chat: number
+  let token: string
+  beforeEach(async () => {
+    chats = chatsOf(['planning-poker', 'iris', 'mixed', 'nobody'], stateOf('https://example.com'))
+    app = appOf(chats)
+    chat = (await begun({ id: 'first', product: 'planning-poker' })).thread
+    token = threadToken(TOKENS.owner, chat)
+  })
+  const agent = (path: string, body: unknown) =>
+    app.handle(
+      new Request(`http://localhost/v1/threads${path}`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    )
+  const takeState = async (): Promise<string> =>
+    ThreadTakeView.parse(await (await agent(`/${chat}/take`, {})).json()).state ?? ''
+  const addMessage = (message: Partial<NewThreadMessage> & Pick<NewThreadMessage, 'id' | 'kind' | 'text' | 'at'>) =>
+    composeUow(db.sql).run(async ({ threads: store }) =>
+      ok(await store.add({ thread: chat, plan: null, author: 'thread', to: null, ...message })),
+    )
+  // a rhythm's look, answered as the agent answers it
+  const addLook = (slot: Date, text: string, answer: string) =>
+    composeUow(db.sql).run(async ({ threads: store }) => {
+      const look = await store.add({
+        id: lookId(chat, slot),
+        thread: chat,
+        plan: null,
+        author: 'factory',
+        kind: 'message',
+        to: null,
+        text,
+        at: slot,
+      })
+      if (look === null) throw new Error('the look was not stored')
+      await store.answered(look.n, slot)
+      await store.add({
+        id: `answer:${look.n}`,
+        thread: chat,
+        plan: null,
+        author: 'thread',
+        kind: 'answer',
+        to: look.n,
+        text: answer,
+        at: slot,
+      })
+      return ok(look.n)
+    })
+  const actAt = (when: Date) =>
+    db.sql`INSERT INTO factory.thread_acts (thread, act, target, message, wrong, detail, at)
+      VALUES (${chat}, 'artifact.new', ${`artifact_${when.getTime()}`}, NULL, NULL, '{}'::jsonb, ${when})`
+  const putNotes = (base: number, text: string) =>
+    app.handle(
+      new Request(`http://localhost/v1/threads/${chat}/notes`, {
+        method: 'PUT',
+        headers: { authorization: `Bearer ${TOKENS.console}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ text, base }),
+      }),
+    )
+
+  test('fourteen pictures after ten messages leave all ten in the page', async () => {
+    const ten = Array.from({ length: 10 }, (_, k) => k + 1)
+    for (const i of ten) await addMessage({ id: `talk-${i}`, kind: 'news', text: `Talk line ${i}`, at: at(i) })
+    for (const i of Array.from({ length: 14 }, (_, k) => k + 1))
+      await addMessage({ id: `card-${i}`, kind: 'news', text: `Card no ${i}`, card: `artifact_${i}`, at: at(10 + i) })
+    const state = await takeState()
+    for (const i of ten) expect(state).toContain(`Talk line ${i}`)
+    expect(state).not.toContain('Card no')
+  })
+
+  test("a look answered 'Nothing new' is not in the page, one with another answer is", async () => {
+    await addLook(at(5), 'Rhythm: the folded look', 'Nothing new')
+    await addLook(at(6), 'Rhythm: the lower look', 'nothing NEW, still')
+    await addLook(at(7), 'Rhythm: the kept look', 'Two issues are ready.')
+    const state = await takeState()
+    expect(state).toContain('Rhythm: the kept look')
+    expect(state).toContain('Two issues are ready.')
+    expect(state).not.toContain('the folded look')
+    expect(state).not.toContain('the lower look')
+    expect(state).not.toContain('nothing NEW')
+  })
+
+  test('the notes say when they were written, and how many acts came after them', async () => {
+    now = at(60)
+    expect((await putNotes(0, '## Next\nFirst')).status).toBe(200)
+    await actAt(at(30))
+    now = at(90)
+    expect(await takeState()).toContain(`written ${whenWords(at(60), { now })}):`)
+    await actAt(at(95))
+    await actAt(at(120))
+    now = at(120)
+    expect(await takeState()).toContain(`written ${whenWords(at(60), { now })}, 2 acts since):`)
+  })
+
+  test('the page names where the Console answers, and names none without an address', async () => {
+    expect(await takeState()).toContain('The Console answers at https://example.com.')
+    chats = chatsOf(['planning-poker', 'iris', 'mixed', 'nobody'], stateOf(null))
+    app = appOf(chats)
+    expect(await takeState()).not.toContain('The Console answers')
   })
 })
 

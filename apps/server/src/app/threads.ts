@@ -184,6 +184,8 @@ export interface ThreadsDeps {
     files(thread: number): Promise<string[] | null>
     /** a reading that failed or took long, for the log */
     built(thread: number, ms: number, failed: string | null): void
+    /** the Console's address the page names: FACTORY_CONSOLE_URL, else its loopback listener; null: none */
+    consoleUrl: string | null
   }
 }
 
@@ -666,10 +668,12 @@ async function statePage(
     again: boolean
     agent: boolean
     at: Date
+    consoleUrl: string | null
   },
 ): Promise<{ state: string; ask: string | null }> {
   const { facts, at } = input
   const notes = await notesOf(store, thread)
+  const acted = (await store.acts(thread.thread)).filter((act) => act.at.getTime() > notes.at.getTime()).length
   const session = input.agent ? await store.toldSession(thread.thread) : null
   const told = session?.told ?? null
   const whole = told === null || input.again || (session?.contextAt ?? told.at) > told.at
@@ -686,10 +690,13 @@ async function statePage(
       ? ''
       : ` This chat is for a new product, "${thread.newProduct}": it has no repo yet; follow config/thread/new-product.md.`
   const ask = namingAsk(await store.ownTitle(thread.thread), thread)
+  const consoleAt = input.consoleUrl ? ` The Console answers at ${input.consoleUrl.replace(/\/+$/, '')}.` : ''
   const head = [
-    `State of chat ${thread.thread}, ${read}. Not in it: Reports he has not read (factory read open-for-you), closed Issues and counts (factory read project-page <project>), deploys, code.${fresh}`,
+    `State of chat ${thread.thread}, ${read}. Not in it: Reports he has not read (factory read open-for-you), closed Issues and counts (factory read project-page <project>), deploys, code.${consoleAt}${fresh}`,
   ]
-  const page = `${his ? 'he changed the notes\n' : ''}The notes of this chat (version ${notes.version}):\n${notes.text}`
+  const since = acted === 0 ? '' : `, ${acted} ${acted === 1 ? 'act' : 'acts'} since`
+  const written = `written ${whenWords(notes.at, { now: at })}${since}`
+  const page = `${his ? 'he changed the notes\n' : ''}The notes of this chat (version ${notes.version}, ${written}):\n${notes.text}`
   let text: string
   let marks = marksOf(lines)
   if (whole) text = renderPacket({ head, notes: page, lines })
@@ -2167,6 +2174,7 @@ export function threads(deps: ThreadsDeps) {
               again: messages.some((m) => m.again),
               agent,
               at,
+              consoleUrl: state.consoleUrl,
             })
           : null
         const left = open.slice(handed.length).map((m) => m.n)
