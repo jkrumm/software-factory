@@ -73,7 +73,8 @@ one line. The document's own page says "In the chat <title>". The drawing is sce
 - A plan held before a step began waits for his start and is a card everywhere: its end if started now, hours and agents
   at once, size, what was not looked at, "Start n steps", "Change it in words" (the plan as a chip on the box).
 - An Issue the chat filed is one flat line: title, state, Stop. Stop of an Issue pauses it; he goes on by saying so.
-- Every other act is a line inside its turn's line; an act of the agent's own idea has a line of its own, "Its own idea".
+- Every other act is a line inside its turn's line; acts of the agent's own idea have a line of their own, "Its own
+  idea": those that follow each other within ten minutes of the first, with nothing of the talk between them, share one.
   The words of the acts are `ACT_WORDS` in `packages/contract`; a server test names a write a chat may make without one.
 - A run of looks that found nothing is one line, "23 regular looks, last 10:08"; a look with news ends the run.
 - No Approve: a plan runs unless it is held. A card shows what the record says after a click; the click answers in a toast.

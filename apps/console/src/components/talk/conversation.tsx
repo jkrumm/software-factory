@@ -596,10 +596,10 @@ function Item({
     return <Thin thread={acted.thread} line={item} />
   if (item.kind === 'act') {
     // a later landing of a plan is a line under its card, and nothing here
-    if (acted.under.get(item.id) === null) return null
+    if (item.acts.every((act) => acted.under.get(actKey(act)) === null)) return null
     return (
       <div className="flex flex-col gap-1">
-        <Ordered acts={[item.act]} acted={acted} said="Its own idea" work={null} time={clock(item.at)} />
+        <Ordered acts={item.acts} acted={acted} said="Its own idea" work={null} time={clock(item.at)} />
       </div>
     )
   }

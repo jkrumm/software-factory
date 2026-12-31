@@ -467,7 +467,8 @@ export type TalkItem = { id: string; from: 'user' | 'assistant'; at: number } &
   /** `rows`: of the closing lines of an earlier ending, what they still say */
   (
     | { kind: 'message'; message: Message; replies: Message[]; rows: EndingRowOf[] | null }
-    | { kind: 'act'; act: ThreadActView }
+    /** acts of the agent's own idea that follow each other */
+    | { kind: 'act'; acts: ThreadActView[] }
     | { kind: 'pending'; pending: Pending }
     | ThinLine
     /**
@@ -749,6 +750,21 @@ export function commentsWords(
   return answered === 0 ? on : `${on}, ${answered} answered${revised}`
 }
 
+/** How long after the first act of a line another one still joins it. */
+const ACTS_MS = 10 * 60_000
+
+/** Acts that follow each other with nothing of the talk between them are one line. */
+function joinActs(items: readonly TalkItem[]): TalkItem[] {
+  const joined: TalkItem[] = []
+  for (const item of items) {
+    const before = joined.at(-1)
+    if (item.kind === 'act' && before?.kind === 'act' && item.at - before.at <= ACTS_MS)
+      joined[joined.length - 1] = { ...before, acts: [...before.acts, ...item.acts] }
+    else joined.push(item)
+  }
+  return joined
+}
+
 /** How long after the closing lines the answer of the same turn may still come. */
 const TURN_MS = 2 * 60_000
 
@@ -818,7 +834,7 @@ export function talkItems(
     from: 'assistant',
     at: Date.parse(act.at),
     kind: 'act',
-    act,
+    acts: [act],
   }))
   const stored = new Set(messages.map((m) => m.id))
   const thin: TalkItem[] = [
@@ -846,7 +862,7 @@ export function talkItems(
       ]
     : []
   return [
-    ...foldComments(folded([...told, ...acts, ...thin].toSorted((a, b) => a.at - b.at))),
+    ...foldComments(folded(joinActs([...told, ...acts, ...thin].toSorted((a, b) => a.at - b.at)))),
     ...ending,
     ...pending
       .filter((one) => !stored.has(one.id))
