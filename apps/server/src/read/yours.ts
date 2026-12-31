@@ -22,7 +22,7 @@ import { openingOf } from './plain.ts'
 import { joinByThing, latestRest, type LaterMatter, restsOn } from '../kernel/matter-groups.ts'
 import type { ScopedNeed, ScopedNeeds } from './needs.ts'
 import { questionsById } from './questions.ts'
-import { readChatAsks } from './yours-chats.ts'
+import { readChatAsks, threadAsked } from './yours-chats.ts'
 
 /**
  * The owner's list as matters (`GET /v1/yours`), made from what `readNeeds` read: the one count and the one sentence every
@@ -301,6 +301,7 @@ async function chatMatters(sql: SQL, productsFile: unknown): Promise<(Matter & {
       act: openingOf(row.text) || 'A chat asks you',
       product: row.product,
       text: row.title ?? 'A chat',
+      chatAsk: threadAsked(row),
       whyYou: null,
       ifYouLeave: 'The chat waits for your answer.',
       about: [],

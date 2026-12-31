@@ -436,6 +436,14 @@ export const questionLine = (text: string): string => {
   return plainLine(last.trim().endsWith('?') ? last : text)
 }
 
+/** The one line of why a question card shows: what the text says before its closing question; none without one. */
+export const questionReason = (text: string): string | undefined => {
+  const lines = text.trim().split('\n')
+  if (lines.length < 2 || !lines.at(-1)?.trim().endsWith('?')) return undefined
+  const reason = plainLine(lines.slice(0, -1).join(' '))
+  return reason === '' ? undefined : reason.length > 160 ? `${reason.slice(0, 159).trimEnd()}…` : reason
+}
+
 /** Where a result of an ending opens. */
 export type EndingLink = { to: 'issue' | 'artifact' | 'plan'; id: string }
 /** A part of a line: words, or a link into the Console. */
@@ -781,27 +789,66 @@ export interface Asked {
   picked: string | null
 }
 
+/** A question with its card: what the chat's own read and the server's open question both give. */
+export interface QuestionAsk {
+  n: number
+  text: string
+  options: readonly { answer: string; means: string }[]
+  storedAt: string
+}
+
+/** The questions that give answers, and the server's open one, which may not be loaded or give none. */
+function questionsWith(messages: readonly Message[], server: ThreadView['asked']): QuestionAsk[] {
+  const loaded = messages.flatMap((m) =>
+    m.kind === 'question' && m.options !== null ? [{ ...m, options: m.options }] : [],
+  )
+  return server && !loaded.some((one) => one.n === server.n)
+    ? [...loaded, server].toSorted((a, b) => a.n - b.n)
+    : loaded
+}
+
+/** The message of his that closed question `n`: a tap on it, or words of his own after it. */
+export const closerOf = (messages: readonly Message[], n: number): Message | undefined =>
+  messages.find(
+    (m) =>
+      m.author === 'owner' &&
+      m.n > n &&
+      (m.kind === 'message' || m.kind === 'marks' || m.kind === 'comment') &&
+      (m.answers === null || m.answers === n),
+  )
+
+/** The questions that still wait for his answer, the oldest first. */
+export const openAsks = (
+  messages: readonly Message[],
+  pending: readonly Pending[],
+  server: ThreadView['asked'],
+): QuestionAsk[] => {
+  const asked = askedOf(messages, pending, server)
+  return questionsWith(messages, server).filter((one) => asked.get(one.n)?.open)
+}
+
 /**
- * Each question of the page that gives answers. It is open until one of them is tapped, or he writes after it: the same
- * rule the server holds (`openQuestion`). What is still being sent from here counts too.
+ * Each question with answers, and the server's open one. It is open until an answer is tapped, or he writes after it: the
+ * same rule the server holds (`openQuestion`). What is still being sent from here counts too.
  */
-export function askedOf(messages: readonly Message[], pending: readonly Pending[]): Map<number, Asked> {
+export function askedOf(
+  messages: readonly Message[],
+  pending: readonly Pending[],
+  server: ThreadView['asked'] = null,
+): Map<number, Asked> {
   const stored = new Set(messages.map((m) => m.id))
   const sending = pending.filter((one) => !stored.has(one.id))
   const his = messages.filter(
     (m) => m.author === 'owner' && (m.kind === 'message' || m.kind === 'marks' || m.kind === 'comment'),
   )
   return new Map(
-    messages
-      .filter((m) => m.kind === 'question' && m.options !== null)
-      .map((m) => {
-        const tapped =
-          messages.find((other) => other.answers === m.n)?.text ?? sending.find((one) => one.answers === m.n)?.text
-        const written =
-          his.some((other) => other.n > m.n && other.answers === null) ||
-          sending.some((one) => one.answers === undefined)
-        return [m.n, { n: m.n, open: tapped === undefined && !written, picked: tapped ?? null }]
-      }),
+    questionsWith(messages, server).map((m) => {
+      const tapped =
+        messages.find((other) => other.answers === m.n)?.text ?? sending.find((one) => one.answers === m.n)?.text
+      const written =
+        his.some((other) => other.n > m.n && other.answers === null) || sending.some((one) => one.answers === undefined)
+      return [m.n, { n: m.n, open: tapped === undefined && !written, picked: tapped ?? null }]
+    }),
   )
 }
 

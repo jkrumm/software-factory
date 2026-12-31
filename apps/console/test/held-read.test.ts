@@ -47,6 +47,7 @@ const view = (messages: ThreadView['messages'], more: boolean): ThreadView => ({
   newProduct: null,
   madeAt: AT,
   endedAt: null,
+  asked: null,
   standing: false,
   messages,
   plans: [],

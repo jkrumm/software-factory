@@ -38,6 +38,8 @@ export function useSettle<V, R = unknown>(options: {
       : errorWords(error instanceof TypeError ? null : 0, null)
   return {
     send: mutation.mutate,
+    /** for a part that holds its own state while the write goes: rejects when it is refused */
+    sendAsync: mutation.mutateAsync,
     pending: mutation.isPending,
     disabled: mutation.isPending || connection.offline,
     error: words,

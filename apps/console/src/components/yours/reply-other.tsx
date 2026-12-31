@@ -10,7 +10,8 @@ import { Input } from 'basalt-ui/ui/input'
 import { useRef, useState } from 'react'
 import { dismissSignal, promoteSignal, sendThreadMessage } from '@/lib/api'
 import { OWNER_ROOTS } from '@/lib/needs'
-import { keepDraft, replyDrafts } from '@/lib/outbox'
+import { ChatAsked } from '@/components/questions/card'
+import { chatQuestionKey, keepDraft, keepQuestionDraft, replyDrafts } from '@/lib/outbox'
 import { useSettle } from '@/lib/settle'
 
 /** A held signal: he lets it in, or turns it away with his words as the reason. */
@@ -73,63 +74,50 @@ export function SignalReply({ matter, item, onDone }: { matter: Matter; item: Ne
   )
 }
 
-/** A chat's own question: his words go into the chat, or the chat opens. */
+/** A chat's own question: its card, the same as in the chat, and the way to its message. */
 export function ChatReply({ matter, onDone }: { matter: Matter; onDone: () => void }) {
-  const [drafts] = useControl(replyDrafts)
-  const words = drafts[matter.id] ?? ''
   const client = useQueryClient()
-  // the matter's id ends in the number of the question's message
-  const answers = Number(matter.id.split('_').at(-1))
+  const thread = matter.thread ?? 0
+  const ask = matter.chatAsk
   // one id for one text: sent again after a lost answer, it is the same message
   const message = useRef<{ text: string; id: string }>(null)
-  const send = useSettle<void>({
-    send: () => {
-      const text = words.trim()
+  const send = useSettle<{ text: string; answers?: number }>({
+    send: ({ text, answers }) => {
       if (message.current?.text !== text) message.current = { text, id: crypto.randomUUID() }
-      return sendThreadMessage(matter.thread ?? 0, { id: message.current.id, text, answers })
+      return sendThreadMessage(thread, { id: message.current.id, text, ...(answers === undefined ? {} : { answers }) })
     },
     keys: [['needs']],
     onSent: () => {
-      keepDraft(matter.id, '')
+      if (ask) keepQuestionDraft(chatQuestionKey(thread, ask.n), '')
       notify('success', { message: 'Said to the chat' })
       void Promise.all([...OWNER_ROOTS, 'threads'].map((root) => client.invalidateQueries({ queryKey: [root] })))
+      onDone()
+    },
+    // answered in another place meanwhile: the matter leaves, his words stay on the device
+    onConflict: () => {
+      notify('success', { message: 'Already answered elsewhere' })
       onDone()
     },
   })
   return (
     <div className="grid gap-3" data-testid="matter-reply">
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (words.trim() !== '' && !send.disabled) send.send()
-        }}
+      {ask ? (
+        <ChatAsked
+          name={matter.text ?? 'A chat'}
+          thread={thread}
+          ask={ask}
+          onPick={(text, own) => send.sendAsync(own ? { text } : { text, answers: ask.n })}
+        />
+      ) : null}
+      <Link
+        to="/chats/$id"
+        params={{ id: String(thread) }}
+        search={ask ? { at: String(ask.n) } : {}}
+        data-peek="off"
+        className={cn(buttonVariants({ variant: 'secondary' }), 'justify-self-start')}
       >
-        <ControlHome home="command">
-          <Input
-            aria-label="Your words"
-            autoComplete="off"
-            placeholder="Write your answer"
-            maxLength={500}
-            value={words}
-            onChange={(event) => keepDraft(matter.id, event.target.value)}
-          />
-        </ControlHome>
-      </form>
-      <div className="flex flex-wrap items-center gap-2">
-        <Link
-          to="/chats/$id"
-          params={{ id: String(matter.thread) }}
-          data-peek="off"
-          className={cn(buttonVariants({ variant: 'primary' }))}
-        >
-          Open its chat
-        </Link>
-        {words.trim() === '' ? null : (
-          <Button variant="secondary" disabled={send.disabled} onClick={() => send.send()}>
-            Send
-          </Button>
-        )}
-      </div>
+        Show it in the chat
+      </Link>
       {send.error ? <Alert tone="bad">{send.error}</Alert> : null}
     </div>
   )

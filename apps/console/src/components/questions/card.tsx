@@ -4,10 +4,11 @@ import { useRouterState } from '@tanstack/react-router'
 import { useFormat, useNow } from 'basalt-ui'
 import { QuestionCard, type QuestionCardProps } from 'basalt-ui/ai'
 import { Alert } from 'basalt-ui/ui/alert'
+import { ScrollArea } from 'basalt-ui/ui/scroll-area'
 import { useState, type ReactNode } from 'react'
 import { useAnswer } from '@/components/yours/answer'
 import { chatQuestionKey, keepQuestionDraft, questionDrafts } from '@/lib/outbox'
-import { questionLine } from '@/lib/talk'
+import { type QuestionAsk, questionLine, questionReason } from '@/lib/talk'
 import { laterTimes, whenWords, yoursOpen } from '@/lib/yours'
 
 export type Step = QuestionCardProps['step']
@@ -101,41 +102,64 @@ export function MatterAsked({
   )
 }
 
-/** The chat's own question: its answers as the agent gave them; words of his own are a message, which closes it. */
+/**
+ * The chat's own question: its answers as the agent gave them; words of his own are a message, which closes it.
+ * `capped`: over the box of the chat it takes a part of the screen and scrolls within that. `under` stands below it.
+ */
 export function ChatAsked({
   name,
   thread,
-  n,
-  text,
-  options,
+  ask,
   step,
+  answered,
+  under,
+  capped = false,
   onPick,
 }: {
   /** the chat's title */
   name: string
   thread: number
-  n: number
-  text: string
-  options: readonly { answer: string; means: string }[]
+  ask: QuestionAsk
   step?: Step
-  /** `own`: words of his own, not one of the answers */
-  onPick: (said: string, own: boolean) => void
+  /** set once it is closed: the card is one line with these words */
+  answered?: string
+  under?: ReactNode
+  capped?: boolean
+  /** `own`: words of his own, not one of the answers; a rejected promise keeps his words and says so */
+  onPick: (said: string, own: boolean) => void | Promise<unknown>
 }) {
+  const f = useFormat()
+  const now = useNow(60_000)
+  const key = chatQuestionKey(thread, ask.n)
+  const card = (
+    <QuestionCard
+      who={`${name} asks, ${whenWords(new Date(ask.storedAt), new Date(now), f)}`}
+      matterId={key}
+      {...keptWords(key)}
+      question={questionLine(ask.text)}
+      why={questionReason(ask.text)}
+      answers={ask.options.map(({ answer, means }) => {
+        const leads = plainText(means) ?? ''
+        return { value: answer, label: leads === '' ? answer : `${answer}: ${leads}` }
+      })}
+      proposed=""
+      unanswered="If you leave it: the chat waits"
+      step={step}
+      answered={answered}
+      onAnswer={(said) => ('value' in said ? onPick(said.value, false) : onPick(said.text, true))}
+    />
+  )
   return (
-    <div className="grid min-w-0" data-testid="question-card">
-      <QuestionCard
-        who={`${name} asks`}
-        matterId={chatQuestionKey(thread, n)}
-        {...keptWords(chatQuestionKey(thread, n))}
-        question={questionLine(text)}
-        answers={options.map(({ answer, means }) => {
-          const leads = plainText(means) ?? ''
-          return { value: answer, label: leads === '' ? answer : `${answer}: ${leads}` }
-        })}
-        proposed=""
-        step={step}
-        onAnswer={(answer) => ('value' in answer ? onPick(answer.value, false) : onPick(answer.text, true))}
-      />
+    <div className="grid min-w-0 gap-1" data-testid="question-card">
+      {capped ? (
+        <ScrollArea aria-label="Question" className="max-h-112 @regular:max-h-96">
+          {/* room for the card's shadow inside the scroll box */}
+          <div className="p-1">{card}</div>
+        </ScrollArea>
+      ) : (
+        card
+      )}
+      {under}
     </div>
   )
 }

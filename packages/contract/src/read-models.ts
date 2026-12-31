@@ -20,6 +20,7 @@ import {
   OPEN_ISSUE_STATES,
   type OpenIssueState,
 } from './vocab.ts'
+import { ThreadAsked } from './thread-asked.ts'
 import { Standing, WITH_LEAD_TREND_STATES, WorkCounts } from './work-words.ts'
 import { NOW_CAN_START, NowLimit } from './now.ts'
 import { isQueueKind } from './reasons.ts'
@@ -283,6 +284,8 @@ export const Matter = z
     holds: z.strictObject({ issues: z.array(IssueRef), rows: z.number().int().min(0) }),
     /** the Issues this matter is about (its items' own and those joined to them); `holds.issues` waits behind these */
     about: z.array(IssueRef),
+    /** of a chat's question: what it asks, with the answers its card gives */
+    chatAsk: ThreadAsked.optional(),
     /** of a Decision: the question as the chat and the change show it */
     question: Question.optional(),
   })

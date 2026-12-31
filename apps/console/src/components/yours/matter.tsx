@@ -84,7 +84,7 @@ export function MatterView({
     />
   )
   // a question stands in its card, which says the matter and what happens without an answer
-  const asks = matter.question !== undefined
+  const asks = matter.question !== undefined || matter.chatAsk !== undefined
   const facts = [
     ...(matter.whyYou === null ? [] : [{ label: 'Why you', value: matter.whyYou }]),
     ...(asks || (matter.ifYouLeave === null && matter.endsAt === null)
@@ -128,7 +128,7 @@ export function MatterView({
           <Facts rows={facts} />
         </div>
       )}
-      {matter.text === undefined ? null : matter.kind === 'held_signal' ? (
+      {matter.text === undefined || matter.chatAsk ? null : matter.kind === 'held_signal' ? (
         <p className="rounded-md bg-muted/40 p-3 wrap-anywhere">{matter.text}</p>
       ) : (
         <p className="text-sm text-muted-foreground">Asked in {matter.text}</p>

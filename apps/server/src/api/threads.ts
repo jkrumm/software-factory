@@ -88,6 +88,7 @@ import { sharedRun } from '../kernel/fresh-for.ts'
 import { requestPart } from '../kernel/telemetry.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { questionsOfIssues } from '../read/questions.ts'
+import { readOpenAsk } from '../read/yours-chats.ts'
 import { readChatWork, readWorkViews, workCounts } from '../read/chat-work.ts'
 import { figureOfChat, readFigure } from '../read/thread-figure.ts'
 import {
@@ -269,7 +270,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
 
 const page = (
   { thread, messages, own, renewals, more, plans, rhythm, ending, agent, seat }: ThreadPage,
-  work: Pick<ThreadView, 'work' | 'workCounts' | 'questions'>,
+  work: Pick<ThreadView, 'work' | 'workCounts' | 'questions' | 'asked'>,
   figure: ThreadView['figure'],
   stands: Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>,
   factory: ChatSeat,
@@ -424,9 +425,10 @@ export const threadRoutes = (
   const workOf = async (
     thread: number,
     screen: boolean,
-  ): Promise<Pick<ThreadView, 'work' | 'workCounts' | 'questions'>> => {
-    if (!reads) return { work: [], workCounts: workCounts([]), questions: [] }
-    const entries = (await readChatWork(reads.sql, [thread])).get(thread) ?? []
+  ): Promise<Pick<ThreadView, 'work' | 'workCounts' | 'questions' | 'asked'>> => {
+    if (!reads) return { work: [], workCounts: workCounts([]), questions: [], asked: null }
+    const [byThread, asked] = await Promise.all([readChatWork(reads.sql, [thread]), readOpenAsk(reads.sql, thread)])
+    const entries = byThread.get(thread) ?? []
     const work = await readWorkViews(reads.sql, entries, {
       // a finished answer is good enough for the chat page his screen shows
       atWork: () => atWork(`at-work|${screen ? 'poll' : 'fresh'}`),
@@ -436,7 +438,7 @@ export const threadRoutes = (
       productsFile: reads.productsFile,
     })
     const open = entries.flatMap((entry) => (entry.group === 'done' ? [] : (entry.issue?.id ?? [])))
-    return { work, workCounts: workCounts(entries), questions: await questionsOfIssues(reads.sql, open) }
+    return { work, workCounts: workCounts(entries), questions: await questionsOfIssues(reads.sql, open), asked }
   }
   const queueNow = async () => (await reads?.queueReasons?.().catch(() => null)) ?? null
   /** The chat's state and line, from the same facts as the list's. */

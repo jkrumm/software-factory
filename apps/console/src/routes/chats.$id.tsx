@@ -42,6 +42,9 @@ import { productPath, usePathAbove } from '@/lib/path'
 import { talkControls } from '@/lib/filters'
 import {
   askedOf,
+  closerOf,
+  openAsks,
+  type QuestionAsk,
   CHATS_OFF,
   addToDraft,
   draftStore,
@@ -82,6 +85,7 @@ import {
   useThreadNotes,
   useThreads,
 } from '@/queries/threads'
+import { Button } from 'basalt-ui/ui/button'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 
 // the document reader and its Markdown are a chunk of their own, loaded when a document is opened
@@ -232,11 +236,28 @@ function Chat({ thread }: { thread: number }) {
       ),
     [data, pending, refused],
   )
+  // the cards this tab drew, so one answered in another place says so instead of vanishing
+  const [drawn, setDrawn] = useState<ReadonlyMap<number, QuestionAsk>>(new Map())
+  // the questions he closed from here
+  const [closedHere, setClosedHere] = useState<ReadonlySet<number>>(new Set())
+  const openOwn = openAsks(
+    data?.messages ?? [],
+    pending.filter((one) => !refused.has(one.id)),
+    data?.asked ?? null,
+  )
+  if (openOwn.some((one) => !drawn.has(one.n)))
+    setDrawn(new Map([...drawn, ...openOwn.map((one) => [one.n, one] as const)]))
+  const elsewhere = [...drawn.values()].flatMap((one) => {
+    const closer = closedHere.has(one.n) ? undefined : closerOf(data?.messages ?? [], one.n)
+    return closer ? [{ ask: one, said: closer.answers === one.n ? closer.text : 'in a message' }] : []
+  })
   // the factory holds an answer to it: his unsent words on its card are done with
   useEffect(() => {
-    for (const { n, open } of askedOf(data?.messages ?? [], []).values())
-      if (!open) keepQuestionDraft(chatQuestionKey(thread, n), '')
-  }, [data, thread])
+    const messages = data?.messages ?? []
+    const closed = [...askedOf(messages, []).values()].flatMap(({ n, open }) => (open ? [] : [n]))
+    const gone = [...drawn.keys()].filter((n) => closerOf(messages, n))
+    for (const n of [...closed, ...gone]) keepQuestionDraft(chatQuestionKey(thread, n), '')
+  }, [data, drawn, thread])
   const [linked, setLinked] = useState<string>()
   const wide = useSizeClass() === 'expanded'
   const [tabAt, setTab] = useControl(talkControls.field.tab)
@@ -360,39 +381,19 @@ function Chat({ thread }: { thread: number }) {
   const closeFull = () => (router.history.canGoBack() ? router.history.back() : setFull('no'))
   const folded = foldable && folds.includes(atRight)
   const toggleFold = () => setFolds(folded ? folds.filter((one) => one !== atRight) : [...folds, atRight])
+  /** A message of his from here: it closes every question it answers, so none of them says "elsewhere". */
+  const say = (one: Parameters<typeof put>[0]) => {
+    setClosedHere(
+      new Set([...closedHere, ...(one.answers === undefined ? openOwn.map((ask) => ask.n) : [one.answers])]),
+    )
+    put(one)
+  }
   const pick = (to: number, answer: string) => {
     // a second tap sends nothing
-    if (asked.get(to)?.open) put({ text: answer, answers: to })
+    if (openOwn.some((ask) => ask.n === to)) say({ text: answer, answers: to })
   }
   // a card that is covered or folded away takes no keys, so it is not drawn
   const cardsShown = !view.covers && (wide ? !folded : talkShown)
-  const openOwn = (data?.messages ?? []).filter((message) => asked.get(message.n)?.open)
-  const cards = [
-    ...openOwn.map((message) => ({
-      key: `chat-${message.n}`,
-      render: (step: Step) => (
-        <ChatAsked
-          name={data?.title ?? ''}
-          thread={thread}
-          n={message.n}
-          text={message.text}
-          options={message.options ?? []}
-          step={step}
-          onPick={(said, own) => (own ? put({ text: said }) : pick(message.n, said))}
-        />
-      ),
-    })),
-    ...(data?.questions ?? []).map((one) => ({
-      key: one.id,
-      render: (step: Step) => (
-        <AgentAsked
-          question={one}
-          step={step}
-          onDone={() => void client.invalidateQueries({ queryKey: threadKey(thread) })}
-        />
-      ),
-    })),
-  ]
   const goTo = (n: number, among = items) => {
     const item = among.find(
       (one) =>
@@ -429,6 +430,44 @@ function Chat({ thread }: { thread: number }) {
     if (!wide) showTab('talk')
     else if (folded) toggleFold()
   }
+  /** The talk at one message, older pages read until it is held. */
+  const showMessage = (n: number) => {
+    showTalk()
+    holdFrom(client, thread, n).then(
+      (held) => goTo(n, talkItems(held?.messages ?? [], held?.own ?? [], pending)),
+      () => setNotRetried('That message could not be read. Once more?'),
+    )
+  }
+  const cards = [
+    ...openOwn.map((ask) => ({
+      key: `chat-${ask.n}`,
+      render: (step: Step) => (
+        <ChatAsked
+          name={data?.title ?? ''}
+          thread={thread}
+          ask={ask}
+          capped
+          step={step}
+          under={
+            <Button variant="link" className="justify-self-start" onClick={() => showMessage(ask.n)}>
+              Show it in the chat
+            </Button>
+          }
+          onPick={(said, own) => (own ? say({ text: said }) : pick(ask.n, said))}
+        />
+      ),
+    })),
+    ...(data?.questions ?? []).map((one) => ({
+      key: one.id,
+      render: (step: Step) => (
+        <AgentAsked
+          question={one}
+          step={step}
+          onDone={() => void client.invalidateQueries({ queryKey: threadKey(thread) })}
+        />
+      ),
+    })),
+  ]
   const newest = data?.messages.at(-1)?.n
   // the chat a chip goes to is the one he was in last
   const there = data !== undefined && names?.length !== 0
@@ -604,6 +643,20 @@ function Chat({ thread }: { thread: number }) {
             }}
           />
           {cardsShown ? <QuestionDock cards={cards} /> : null}
+          {cardsShown && openOwn.length === 0
+            ? elsewhere
+                .slice(-1)
+                .map(({ ask, said }) => (
+                  <ChatAsked
+                    key={ask.n}
+                    name={data.title}
+                    thread={thread}
+                    ask={ask}
+                    answered={`Answered elsewhere: ${said}`}
+                    onPick={() => undefined}
+                  />
+                ))
+            : null}
           <div ref={boxRef}>
             <WritingBox
               key={added}
@@ -636,7 +689,7 @@ function Chat({ thread }: { thread: number }) {
               }
               about={changing ? [{ id: changing.plan, label: changing.name, onRemove: () => setChanging(null) }] : []}
               onSend={(text, files, about, plan) => {
-                put({
+                say({
                   text,
                   ...(plan === undefined ? {} : { plan }),
                   ...(files.length > 0 ? { files } : {}),
@@ -688,14 +741,7 @@ function Chat({ thread }: { thread: number }) {
           thread,
           sending: new Set(pending.filter((one) => !refused.has(one.id)).map((one) => one.id)),
           onUndo: (plan, undo) => put({ id: undo.id, text: undo.text, plan }),
-          onGoTo: (n) => {
-            showTalk()
-            // an older message than what is held is paged to first
-            holdFrom(client, thread, n).then(
-              (held) => goTo(n, talkItems(held?.messages ?? [], held?.own ?? [], pending)),
-              () => setNotRetried('That message could not be read. Once more?'),
-            )
-          },
+          onGoTo: showMessage,
         }}
         onChange={(plan) => {
           setChanging({ plan: plan.plan, name: plan.name })
