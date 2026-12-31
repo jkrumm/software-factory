@@ -1,10 +1,12 @@
 title: "A chat he ends keeps its open question in the list for 14 days"
 repo: software-factory
-after: ['in-packet']
+after: [ 'in-packet' ]
 paths:
   - apps/server/src/read/chats.ts
   - apps/console/src/lib/acts.ts
   - apps/console/src/components/talk/chat-menu.tsx
+issue: 13620
+outcome: done
 facts:
   why: |-
     His own End closes a chat whatever is open. Its question then stands in no list: stateOfChat says ended first, and the list leaves the chat out. No real chat is in that state today, so nothing is lost if it is fixed now.
