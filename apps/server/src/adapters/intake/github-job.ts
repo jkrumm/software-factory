@@ -114,7 +114,7 @@ async function tailOf(response: Response): Promise<string> {
 /** how a job's or a log's `not read:` line ends when GitHub refused it for its rate limit */
 export const JOB_RATE_LIMITED = 'github rate limit'
 
-interface Access {
+export interface LogAccess {
   fetch: typeof fetch
   token: string | null
   timeoutMs: number
@@ -122,9 +122,13 @@ interface Access {
 
 /**
  * GitHub answers a job's log with a redirect to a signed address of its blob store, which is followed by hand so the
- * token never goes there. A failure names the status or its kind, never the address or a body.
+ * token never goes there. A failure names the status or its kind, never the address or a body. The text is the end of the
+ * log, at most 4 MiB, as the job wrote it: a caller scrubs what it keeps of it.
  */
-async function readLog(access: Access, url: string): Promise<{ ok: true; text: string } | { ok: false; why: string }> {
+export async function readLog(
+  access: LogAccess,
+  url: string,
+): Promise<{ ok: true; text: string } | { ok: false; why: string; status?: number }> {
   const signal = AbortSignal.timeout(access.timeoutMs)
   try {
     let response = await access.fetch(url, { headers: githubHeaders(access.token), redirect: 'manual', signal })
@@ -133,7 +137,7 @@ async function readLog(access: Access, url: string): Promise<{ ok: true; text: s
       response = await access.fetch(new URL(location, url).href, { signal })
     }
     if (rateLimited(response)) return { ok: false, why: JOB_RATE_LIMITED }
-    if (response.status !== 200) return { ok: false, why: `github ${response.status}` }
+    if (response.status !== 200) return { ok: false, why: `github ${response.status}`, status: response.status }
     return { ok: true, text: await tailOf(response) }
   } catch (error) {
     return { ok: false, why: error instanceof Error && error.name === 'TimeoutError' ? 'timeout' : 'error' }
@@ -142,7 +146,7 @@ async function readLog(access: Access, url: string): Promise<{ ok: true; text: s
 
 /** One red job of `repo` (`owner/name`); never throws. */
 export async function readJobEvidence(
-  input: Access & { api: string; repo: string; ref: JobRef },
+  input: LogAccess & { api: string; repo: string; ref: JobRef },
 ): Promise<JobEvidence> {
   const { api, repo, ref } = input
   const reproduce = `gh run view ${ref.run} --job ${ref.job} --log-failed --repo ${repo}`

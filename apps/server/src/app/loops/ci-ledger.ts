@@ -1,8 +1,11 @@
 import {
+  type CiFailedTest,
   type CiJobs,
   type CiLedgerAttempt,
   type CiLedgerRun,
   type CiLedgerRuns,
+  type CiRedRun,
+  type CiReds,
   NO_GITHUB_ORIGIN,
 } from '../../domains/improve/ports.ts'
 import type { LoopStore } from './stores.ts'
@@ -24,6 +27,10 @@ const JOBS_PER_PASS = 40
 const ATTEMPTS_PER_PASS = 40
 /** A repo whose jobs read failed (other than a refusal) this many times in a pass is left to the next pass. */
 const JOBS_FAILURES_PER_PASS = 3
+/** Logs of failed jobs read in one pass, over all repos: a red day is worked off over several passes, newest run first. */
+const LOGS_PER_PASS = 15
+/** Why a run whose failed jobs were all read has no test: a type error, a job that never got to its tests. */
+const NO_TEST_NAMED = 'no test named'
 
 export interface CiLedgerDeps {
   uow: UnitOfWork<{ loops: LoopStore }>
@@ -34,6 +41,8 @@ export interface CiLedgerDeps {
   attempt: CiLedgerAttempt
   /** one read of a run's jobs (`githubCiJobs`), made once per stored run */
   jobs: CiJobs
+  /** which tests a red run failed on (`githubCiReds`), read once per failed attempt */
+  reds: CiReds
   /** the repos of the stored projects (their directory names): the repos followed */
   projects: () => Promise<readonly string[]>
   /** followed whether or not a project is stored for it (the factory's own) */
@@ -46,7 +55,7 @@ export interface CiLedgerDeps {
 
 const ciLedgerSummary = (pass: CiLedgerPass): string =>
   [
-    `ci ledger ${pass.runs} run(s) of ${pass.repos} repo(s), jobs of ${pass.jobs}`,
+    `ci ledger ${pass.runs} run(s) of ${pass.repos} repo(s), jobs of ${pass.jobs}${pass.reds ? `, failed tests of ${pass.reds}` : ''}`,
     ...(pass.held ? ['stopped, under 15 % of the GitHub budget is left'] : []),
     ...pass.notes,
     ...(pass.noOrigin ? [`no GitHub origin: ${pass.noOrigin.join(', ')}`] : []),
@@ -57,6 +66,8 @@ export interface CiLedgerPass {
   runs: number
   /** runs whose jobs were read in this pass */
   jobs: number
+  /** red runs whose logs were read in this pass; absent when none was */
+  reds?: number
   pruned: number
   /** the pass stopped early: under 15 % of the GitHub budget was left */
   held?: boolean
@@ -134,9 +145,83 @@ async function readEarlierAttempts(
   return ok({ stored: stored.value, note })
 }
 
+/** What the logs of one red attempt say. */
+interface RedRead {
+  tests: CiFailedTest[]
+  unread: string | null
+}
+
+/** The logs a pass may still read; one counts when it is asked for, whatever GitHub answers. */
+interface LogBudget {
+  left: number
+}
+
+/**
+ * The tests of one red attempt; null when it has more failed jobs than the pass has logs left, so a later pass reads it
+ * whole (one with more than a pass may read gives what the first of them say). What GitHub no longer has is a reason,
+ * never "no test"; any other failure is the answer.
+ */
+async function readRed(reds: CiReds, run: CiRedRun, budget: LogBudget): Promise<Result<RedRead | null, PortError>> {
+  throwIfStopping()
+  const jobs = await unlessStopped(reds.failedJobs(run.repo, run.runId, run.attempt))
+  if (!jobs.ok) return jobs.error.kind === 'gone' ? ok({ tests: [], unread: `jobs gone: ${jobs.error.detail}` }) : jobs
+  const all = jobs.value
+  if (all.length === 0) return ok({ tests: [], unread: 'no failed job' })
+  if (all.length > budget.left && budget.left < LOGS_PER_PASS) return ok(null)
+
+  const tests: CiFailedTest[] = []
+  let gone: string | null = null
+  const read = all.slice(0, budget.left)
+  for (const job of read) {
+    throwIfStopping()
+    budget.left--
+    const failed = await unlessStopped(reds.failedTests(run.repo, job.id))
+    if (failed.ok) tests.push(...failed.value.map((test) => ({ job: job.name, ...test })))
+    else if (failed.error.kind === 'gone') gone ??= `log gone: ${failed.error.detail}`
+    else return failed
+  }
+  const left = all.length - read.length
+  const unread =
+    gone ?? (left > 0 ? `${left} of ${all.length} logs not read` : tests.length === 0 ? NO_TEST_NAMED : null)
+  return ok({ tests, unread })
+}
+
+/**
+ * The tests the newest red attempts failed on, each attempt read once and stored with its mark in one transaction, earlier
+ * attempts included. A failed read leaves the run for the next pass, and a third one in a pass ends the reads.
+ */
+async function readReds(
+  deps: CiLedgerDeps,
+  repos: readonly string[],
+  now: Date,
+): Promise<Result<{ read: number; held: boolean; note: string | null }, PortError>> {
+  const wanted = await deps.uow.run(async ({ loops }) => ok(await loops.ciRedsToRead(repos, LOGS_PER_PASS)))
+  if (!wanted.ok) return wanted
+  let read = 0
+  const budget: LogBudget = { left: LOGS_PER_PASS }
+  let failures = 0
+  let note: string | null = null
+  for (const run of wanted.value) {
+    if (budget.left <= 0) break
+    if (deps.low?.()) return ok({ read, held: true, note })
+    const red = await readRed(deps.reds, run, budget)
+    if (!red.ok) {
+      note ??= `ci ledger ${run.repo} logs: ${red.error.detail}`
+      if (++failures >= JOBS_FAILURES_PER_PASS) break
+      continue
+    }
+    if (red.value === null) break
+    const { tests, unread } = red.value
+    const stored = await deps.uow.run(async ({ loops }) => ok(await loops.recordCiReds(run, tests, unread, now)))
+    if (!stored.ok) return stored
+    read++
+  }
+  return ok({ read, held: false, note })
+}
+
 /**
  * One pass of the CI ledger: the finished runs of every followed repo, written to `factory.ci_runs` (a stored attempt is
- * written again only when it changed, so a pass over the same runs writes nothing), and the earlier attempts of the runs that were rerun. A repo that cannot be read is a note, never a failed pass:
+ * written again only when it changed, so a pass over the same runs writes nothing), the earlier attempts of the runs that were rerun, and the tests the red ones failed on. A repo that cannot be read is a note, never a failed pass:
  * the next pass reads it again from the same place. A refusal (a repo outside the roots, or one the token does not see:
  * 403, 404) will not change by itself, so it is a note once and the repo is left alone for a day; a repo with no GitHub
  * origin is left alone too and only named in the summary.
@@ -147,6 +232,7 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
   const repos = [...new Set([...deps.always, ...(await deps.projects())])].sort()
 
   const pass: CiLedgerPass = { repos: 0, runs: 0, jobs: 0, pruned: 0, notes: [] }
+  const followed: string[] = []
   for (const repo of repos) {
     // a lead's land needs what is left more than the ledger does: it reads from the same place after the reset
     if (deps.low?.()) {
@@ -175,6 +261,7 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
       continue
     }
     deps.refused.delete(repo)
+    followed.push(repo)
     const stored = await deps.uow.run(async ({ loops }) => ok(await loops.recordCiRuns(repo, read.value)))
     if (!stored.ok) return stored
     pass.repos++
@@ -187,6 +274,13 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     if (!readJobs.ok) return readJobs
     pass.jobs += readJobs.value.read
     if (readJobs.value.note) pass.notes.push(readJobs.value.note)
+  }
+  if (!pass.held) {
+    const reds = await readReds(deps, followed, now)
+    if (!reds.ok) return reds
+    if (reds.value.read > 0) pass.reds = reds.value.read
+    if (reds.value.held) pass.held = true
+    if (reds.value.note) pass.notes.push(reds.value.note)
   }
   const pruned = await deps.uow.run(async ({ loops }) =>
     ok(await loops.pruneCiRuns(new Date(now.getTime() - CI_LEDGER_KEEP_DAYS * DAY_MS))),
@@ -202,7 +296,7 @@ export const CI_LEDGER_LOOP = declareLoop({
   fixedMs: 15 * 60_000,
 })
 
-/** The finished CI runs of every stored project but a `work: true` one, and of the factory's own repo, kept per head for `read throughput`, and per run what its jobs cost and how long they waited for a runner. A repo GitHub or the checkout refuses is told once and left alone for a day. */
+/** The finished CI runs of every stored project but a `work: true` one, and of the factory's own repo, kept per head for `read throughput`, per run what its jobs cost and how long they waited for a runner, and per red run the tests it failed on. A repo GitHub or the checkout refuses is told once and left alone for a day. */
 export const ciLedgerLoop = (wiring: LoopWiring, deps: CiLedgerDeps): LoopSpec =>
   passLoop(wiring, {
     loop: CI_LEDGER_LOOP,

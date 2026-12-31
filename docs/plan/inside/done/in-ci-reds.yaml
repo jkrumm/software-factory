@@ -1,5 +1,7 @@
 title: "The factory stores which tests a red CI run failed on"
 kind: feature
+issue: 13070
+outcome: done
 after: [in-quiet]
 seat: {role: 'strong', why: 'Four later rows read this table and its parser'}
 facts:

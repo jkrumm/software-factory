@@ -1,3 +1,4 @@
+import { cleanText, failedTests } from '@software-factory/contract'
 import * as z from 'zod'
 import type {
   CiJobs,
@@ -6,11 +7,14 @@ import type {
   CiLedgerRun,
   CiLedgerRuns,
   CiLive,
+  CiReds,
   CiRunTime,
   CiTimes,
 } from '../../domains/improve/ports.ts'
-import { ok } from '../../kernel/result.ts'
+import { err, ok, portError } from '../../kernel/result.ts'
+import { scrubKeys } from '../../kernel/scrub.ts'
 import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
+import { JOB_RATE_LIMITED, readLog } from '../intake/github-job.ts'
 
 const RUNS_PAGE_SIZE = 30
 
@@ -288,5 +292,62 @@ export function githubCiJobs(options: GithubCiOptions): CiJobs {
       slowestJob: slowest,
     }
     return ok(stats)
+  }
+}
+
+const AttemptJobs = z.looseObject({
+  jobs: z.array(z.looseObject({ id: z.number().int(), name: z.string(), conclusion: z.string().nullish() })),
+})
+
+/** A log is read to its end, at most 4 MiB of it kept. */
+const LOG_TIMEOUT_MS = 30_000
+/** A name or path past this is cut: a row's key has to fit its index. */
+const MAX_TEST_CHARS = 500
+/** What GitHub answers for a run or a log it no longer has. */
+const GONE = [404, 410]
+
+/**
+ * A job's, file's or test's name as it is stored. It is code (a repo's own names), so only keys whose shape says who issued
+ * them are taken out: `scrub` would take a long snapshot name for a token and store two tests as one.
+ */
+const storedName = (text: string): string => scrubKeys(cleanText(text)).slice(0, MAX_TEST_CHARS)
+
+/**
+ * The failed jobs of one attempt of a run and the tests each one's log names, for the CI ledger. Reads only; errors are
+ * `githubReader`'s, but a run or a log GitHub no longer has is `gone`.
+ */
+export function githubCiReds(options: GithubCiOptions): CiReds {
+  const { api, read, slugOf } = githubReader(options)
+  const access = { fetch: options.fetch ?? fetch, token: options.token, timeoutMs: LOG_TIMEOUT_MS }
+
+  return {
+    async failedJobs(repo, runId, attempt) {
+      const found = await slugOf(repo)
+      if (!found.ok) return found
+      const failed: { id: number; name: string }[] = []
+      for (let page = 1; page <= JOBS_MAX_PAGES; page++) {
+        const answer = await read(
+          `${api}/repos/${found.value}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=${JOBS_PAGE_SIZE}&page=${page}`,
+          AttemptJobs,
+        )
+        if (!answer.ok) {
+          const gone = GONE.some((status) => answer.error.detail === `github ${status}`)
+          return gone ? err(portError('gone', answer.error.detail)) : answer
+        }
+        for (const job of answer.value.jobs)
+          if (job.conclusion === 'failure') failed.push({ id: job.id, name: storedName(job.name) })
+        if (answer.value.jobs.length < JOBS_PAGE_SIZE) break
+      }
+      return ok(failed)
+    },
+
+    async failedTests(repo, jobId) {
+      const found = await slugOf(repo)
+      if (!found.ok) return found
+      const log = await readLog(access, `${api}/repos/${found.value}/actions/jobs/${jobId}/logs`)
+      if (log.ok) return ok(failedTests(log.text).map((t) => ({ file: storedName(t.file), name: storedName(t.name) })))
+      if (log.status !== undefined && GONE.includes(log.status)) return err(portError('gone', log.why))
+      return err(portError(log.why === JOB_RATE_LIMITED || log.why === 'timeout' ? 'timeout' : 'unreadable', log.why))
+    },
   }
 }

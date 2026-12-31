@@ -2,7 +2,7 @@ import { LOOP_NAMES } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { THROUGHPUT_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
-import type { CiLedgerRun, ImproveStore } from '../../domains/improve/ports.ts'
+import type { CiFailedTest, CiLedgerRun, ImproveStore } from '../../domains/improve/ports.ts'
 import { LOCKS } from './locks.ts'
 import { pruneTestResults } from './test-results.ts'
 
@@ -67,6 +67,7 @@ const verdictOfStatus = (status: FindingRow['status'] | undefined): string | nul
 
 const RunAttemptRow = z.object({ id: z.string(), run_attempt: z.number() })
 const IdRow = z.object({ id: z.string() })
+const RedRunRow = z.object({ repo: z.string(), id: z.string(), run_attempt: z.number() })
 const StoredCiRunRow = z.object({
   id: z.string(),
   run_attempt: z.number(),
@@ -328,6 +329,31 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
           slowest_job = ${stats.slowestJob?.name ?? null}, slowest_job_minutes = ${stats.slowestJob?.minutes ?? null},
           job_spans = ${JSON.stringify(stats.spans)}::text::jsonb
         WHERE repo = ${repo} AND run_id = ${runId} AND run_attempt = (SELECT max(run_attempt) FROM factory.ci_runs WHERE repo = ${repo} AND run_id = ${runId})`
+    },
+
+    async ciRedsToRead(repos, limit) {
+      if (repos.length === 0) return []
+      const rows: unknown[] = await tx`
+        SELECT repo, run_id::text AS id, run_attempt FROM factory.ci_runs
+        WHERE repo IN ${tx([...repos])} AND conclusion = 'failure' AND tests_read_at IS NULL
+        ORDER BY finished_at DESC, run_id DESC, run_attempt DESC LIMIT ${limit}`
+      return rows
+        .map((raw) => RedRunRow.parse(raw))
+        .map((row) => ({ repo: row.repo, runId: Number(row.id), attempt: row.run_attempt }))
+    },
+
+    async recordCiReds({ repo, runId, attempt }, tests, unread, at) {
+      if (tests.length > 0) {
+        const texts = (of: (t: CiFailedTest) => string) => tx.array(tests.map(of), 'TEXT')
+        await tx`
+          INSERT INTO factory.ci_failed_tests (repo, run_id, run_attempt, job, file, name)
+          SELECT ${repo}::text, ${runId}::bigint, ${attempt}::integer, u.job, u.file, u.name
+          FROM unnest(${texts((t) => t.job)}, ${texts((t) => t.file)}, ${texts((t) => t.name)}) AS u(job, file, name)
+          ON CONFLICT DO NOTHING`
+      }
+      await tx`
+        UPDATE factory.ci_runs SET tests_read_at = ${at}, tests_unread = ${unread}
+        WHERE repo = ${repo} AND run_id = ${runId} AND run_attempt = ${attempt}`
     },
 
     async attemptWorktrees(since) {
