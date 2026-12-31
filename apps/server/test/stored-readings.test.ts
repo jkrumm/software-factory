@@ -168,3 +168,14 @@ test('with one answer for the last key asked, another key is served the old one 
   await settled()
   expect(await read('abc')).toBe(3)
 })
+
+test('a key the kept answer does not serve waits for its own', async () => {
+  const { readings, spec } = world()
+  const read = readings.reading(
+    spec({ keys: undefined, serves: (kept, asked) => kept.startsWith(asked), read: async (key) => key.length }),
+  )
+  expect(await read('abc')).toBe(3)
+  expect(await read('ab')).toBe(3)
+  await settled()
+  expect(await read('abcd')).toBe(4)
+})
