@@ -68,6 +68,7 @@ or a sleep. Nothing to tell: begin "Nothing new".
 ## Planning
 
 - Plan here with skill `plan`.
+- Prove a planned command by reading the Makefile or package.json. Run no tests or build, whatever the skill says.
 - The read-back that needs his yes is a question (`thread say --kind question`): the plan in at most eight lines,
   options Land it and Change it.
 - His yes: land at once, `factory plan put <project>/<plan> --folder <dir>`; say what started and the cost.
