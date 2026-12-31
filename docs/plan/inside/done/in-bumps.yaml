@@ -1,5 +1,7 @@
 title: "One bump Issue per app and week, however the release asks"
 repo: software-factory
+issue: 13110
+outcome: done
 facts:
   why: |-
     558 bump Issues in the 14 days to 29 December, about 190 of them cancelled. Two file them: the library's release script and the daily loop. On 29 December 00:24 the release titles changed from "Bump basalt-ui to X" to "basalt-ui X". The loop looks for /^bump basalt/i, no longer sees them, and filed a second bump for three apps at 06:28. Its rule of 7 days counts only its own bumps.
