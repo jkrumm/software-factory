@@ -164,8 +164,9 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `QuestionCard` (`basalt-ui/ai`): a model or an agent asks the person to choose, and can propose one answer
 - `ReasoningTrace` (`basalt-ui/ai`): the reasoning and tool calls behind a model reply, from another runtime than partView reads
 
-## Lay out, select, zoom and browse photos
+## Show, select, drag, zoom and browse photos
 
+- `PhotoGrid` (`basalt-ui/photos`): people look through, select, drag and open many photos of mixed shapes
 - `PhotoStage` (`basalt-ui/photos`): a page shows large photos one after another, or a few to choose between: culling, review, an editor
 - `PhotoStrip` (`basalt-ui/photos`): a viewer shows one photo and offers the rest of a long set underneath it
 

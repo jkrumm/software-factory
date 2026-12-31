@@ -73,7 +73,7 @@ drawn (the owner, 28 December 2026: he could not see how live the data is). The 
 machines and the dot (`docs/design/status.md`); choosing which signs show is not offered.
 
 - **Rail** (from 840 px, 280 wide; icons only from 840 to 1199, open from 1200, the choice kept per browser). The mark and
-  "Factory" (on the open rail), then New chat (`n`) and Find (`Mod+K`), then the six places
+  "Factory" (on the open rail); every one-line row and head is 28 px by mouse, 44 by touch (`denseRail`), then New chat (`n`) and Find (`Mod+K`), then the six places
   (`docs/design/clear.md` "The frame"): Overview (the agents at work with their lamp, or "2 broken" in red while something
   nobody can use now is broken), Yours (its count and the minutes), Work, Results, Limits and Documents ("N new": documents he
   never opened; a dot while they could not be read). Under them the chats (`components/rail.tsx`, what they list in
@@ -99,7 +99,7 @@ machines and the dot (`docs/design/status.md`); choosing which signs show is not
   `/products` exists. Their views are the tabs. One product has five views at its own addresses (Overview, Plans, Work,
   Documents, Setup); Work and Documents are the global parts over that product alone (`docs/design/product.md`).
 - **Header.** The page's path ("Limits / Subscriptions", "Products / Argo / a change's title"), a part a link to where it
-  leads, the whole of it the window's title (`lib/path.ts`; a phone keeps the nearest part). At the right: the status (`components/header/status.tsx`,
+  leads, the whole of it the window's title (`lib/path.ts`; a phone shows the path too, in place of a back chevron). At the right: the status (`components/header/status.tsx`,
   `lib/live-status.ts`): a dot, alone while all is well, at every width; a screen reader still hears its words (`Live 09:42`,
   `Polling 09:42`). Late or offline the words stand beside it, `12:54, 6 min old`, `Offline since 12:58`, `Reconnecting`, the time
   that of the oldest reading on the screen (the reads that poll and the room's own, as the server stamped them). And "Beside a chat" as an icon (key `b`, not on a phone)

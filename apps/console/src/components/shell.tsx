@@ -227,6 +227,7 @@ function Frame() {
         brand={BRAND}
         storageKey={RAIL_KEY}
         railDefaultWidth={280}
+        denseRail
         // 24 px of page inset from the tablet up, 16 on a phone: the place every head starts from
         roomy
         badges={{

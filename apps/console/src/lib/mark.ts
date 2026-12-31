@@ -68,7 +68,7 @@ export function planMarks(plan: string, { steps, built, total }: PlanFigures): P
 export const MARKS_MOST = 40
 
 /** The order of a plan's parts, the one the server sends its steps in. */
-const PART_ORDER = ['shipped', 'stuck', 'working', 'ready', 'blocked'] as const satisfies readonly ChangeState[]
+const PART_ORDER = ['shipped', 'asks', 'stuck', 'working', 'ready', 'blocked'] as const satisfies readonly ChangeState[]
 
 export const PART_WORDS = {
   shipped: NOW_WORDS.shipped.word,
@@ -76,6 +76,7 @@ export const PART_WORDS = {
   working: NOW_WORDS.atWork.word,
   ready: WAITING_WORDS.ready,
   blocked: WAITING_WORDS.blocked,
+  asks: NOW_WORDS.asksYou.word,
 } as const satisfies Record<ChangeState, string>
 
 /** A bar's parts: how many marks stand in each state, the states nobody is in left out. */
