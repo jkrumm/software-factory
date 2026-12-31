@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { type GitRepo, startGitRepo } from '@software-factory/tests/git-repo'
 import { githubCi } from '../../src/adapters/quality/ci.ts'
 import { makefileProjects } from '../../src/adapters/quality/projects.ts'
@@ -10,6 +10,17 @@ import { NO_VERSION_TARGET } from '../../src/domains/quality/watch.ts'
 import type { Check } from '../../src/domains/quality/watch.ts'
 import type { Ci } from '../../src/domains/quality/ports.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
+
+// A lead host's make shim relays `make verify` when the cwd is under the lead work dir, and the fixtures' make inherits the
+// test's cwd. Point the shim's test seam at a dir no lead works in for this file's run, then restore the caller's value.
+const callerLeadWork = process.env.LEAD_WORK_DIR
+beforeAll(() => {
+  process.env.LEAD_WORK_DIR = '/nonexistent/lead-work'
+})
+afterAll(() => {
+  if (callerLeadWork === undefined) delete process.env.LEAD_WORK_DIR
+  else process.env.LEAD_WORK_DIR = callerLeadWork
+})
 
 const repos: GitRepo[] = []
 afterEach(async () => {
