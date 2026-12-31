@@ -1,6 +1,7 @@
 import { NOW_WORDS, PlanRoadmapModel, type NowModel } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture, limitFixture, nowFixture, unknownLimitFixture } from '../../../tests/e2e/now-fixture.ts'
+import { placesFixture } from '../../../tests/e2e/places-fixture.ts'
 import { LANGUAGE } from '../src/lib/language.gen.ts'
 import {
   bootWindow,
@@ -26,7 +27,7 @@ const NOW = Date.parse('2026-12-26T14:10:00Z')
 const HOUR = 3_600_000
 const work = atWorkFixture({ now: NOW })
 const read = (model: NowModel | undefined, now = NOW, isError = false) =>
-  nowReadings({ data: model, isError }, now, { data: model && work, isError })
+  nowReadings({ data: model, isError }, now, { data: model && work, isError }, undefined)
 const seen = <T>(reading: Reading<T>) => ({ state: reading.state, value: open(reading) })
 const must = <T>(value: T | null | undefined): T => {
   if (value === null || value === undefined) throw new Error('nothing to look at')
@@ -127,6 +128,58 @@ describe('the clock', () => {
     expect(clockLine(clock(), '')).toContain(' so far: ')
   })
 
+  test('an hour holds the mean of its load, and the running one says what the head says', () => {
+    const points = [20, 40].map((minutes) => ({ at: new Date(Date.parse('2026-12-26T09:00Z') + minutes * 60_000) }))
+    const model = {
+      ...day(),
+      series: {
+        hours: 1,
+        points: points.map(({ at }) => ({ at: at.toISOString(), atWork: 1, atWorkMost: 1, queued: 1, queuedMost: 1 })),
+        machines: [{ key: 'a', name: 'mini', load: [0.5, 1], loadMost: [1, 1], checks: [1, 1], checksMost: [1, 1] }],
+      },
+    }
+    const { points: hours, machines } = must(clockOf(model, NOW, { atWork: 7, queued: 9 }))
+    expect(must(hours.find((point) => point.key === '2026-12-26T09:00Z')).load).toEqual([0.75])
+    const last = must(hours.at(-1))
+    expect([last.atWork, last.queued]).toEqual([7, 9])
+    // now is the live read's: a last point in the series says nothing about a machine that went quiet
+    expect([last.load, machines]).toEqual([[null], [{ key: 'a', name: 'mini', now: null }]])
+    const live = must(clockOf(model, NOW, { load: new Map([['a', 0.4]]) }))
+    expect([must(live.points.at(-1)).load, live.machines[0]?.now]).toEqual([[0.4], 0.4])
+  })
+
+  test("a machine's load now is the places read's share of its limit, and an old read gives none", () => {
+    const places = { ...placesFixture(), at: new Date(NOW).toISOString() }
+    const model = day()
+    const loadNow = (at: string) =>
+      open(
+        nowReadings({ data: model, isError: false }, NOW, { data: undefined, isError: false }, { ...places, at }).clock,
+      )?.machines.map((machine) => machine.now)
+    const counted = must(model.series).machines.map(({ key }) => {
+      const place = places.places.find((entry) => entry.key === key)
+      return place?.used != null && place.limit ? place.used / place.limit : null
+    })
+    expect(counted.some((value) => value !== null)).toBe(true)
+    expect(loadNow(places.at)).toEqual(counted)
+    expect(loadNow(new Date(NOW - 24 * HOUR).toISOString())).toEqual(counted.map(() => null))
+  })
+
+  test('an old count of the queue never stands in for the running hour', () => {
+    const model = day()
+    const stale = {
+      ...model,
+      counts: { ...model.counts, queued: 999 },
+      parts: { ...model.parts, work: { ...model.parts.work, state: 'old' as const } },
+    }
+    expect(open(read(model).clock)?.points.at(-1)?.queued).toBe(model.counts.queued ?? undefined)
+    expect(open(read(stale).clock)?.points.at(-1)?.queued).not.toBe(999)
+  })
+
+  test('a series the server could not read is said, never an absent lane', () => {
+    expect(must(clockOf({ ...day(), series: null }, NOW)).loadUnread).toBe(true)
+    expect(clock().loadUnread).toBe(false)
+  })
+
   test('a clock that was never read is a failed reading, not an empty chart', () => {
     const model = day()
     const never = {
@@ -202,11 +255,11 @@ describe('yours', () => {
   test('four matters in the order of the read, with their minutes, and how many more there are', () => {
     const { lines, more } = list(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id) => matter(id, id === 'b' ? null : 2)))
     expect(lines.map((line) => line.id)).toEqual(['a', 'b', 'c', 'd'])
-    expect(lines.slice(0, 2).map((line) => line.time)).toEqual(['2 min', 'no time'])
+    expect(lines.slice(0, 2).map((line) => line.time)).toEqual(['2 min', null])
     expect(more).toBe('3 more')
   })
 
-  test('one that ends within a day comes first, with its time, and its line says where it is done', () => {
+  test('one that ends within a day comes first, with its time, and each names its product', () => {
     const soon = new Date(NOW + 3_600_000).toISOString()
     const later = new Date(NOW + 3 * 86_400_000).toISOString()
     const { lines } = list([matter('a', 1), matter('b', 1, later), matter('c', 1, soon)])
@@ -215,7 +268,7 @@ describe('yours', () => {
       ['a', null],
       ['b', null],
     ])
-    expect(lines[0]?.line).toBe('Argo. At the MacBook')
+    expect(lines[0]?.product).toBe('Argo')
   })
 
   test('nothing is his: the sentence of the read, no line and no rest', () => {

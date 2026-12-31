@@ -3,7 +3,7 @@
 What there is for the owner to check out: a row of pictures beside Yours on the Overview, and "Look at" on `/results`.
 
 - Question: what is there for me to check out?
-- Answer at rest: at most five entries; on `/results` at most five cards, then "N more".
+- Answer at rest: at most four pictures on the Overview; on `/results` at most five cards, then "N more".
 - Rows: one thing to look at, at most one a plan, in this order (`read/look-at.ts`, the same in `factory read look-at`):
   a result he can try (a picture and a running page, not a commit or pull request), the newest first; a finished plan with a figure or a picture, never a
   sweep or upkeep plan; what answers his marks; a result with no page to open; a document (answering his comments of the
@@ -16,7 +16,7 @@ What there is for the owner to check out: a row of pictures beside Yours on the 
 
 | Region | Desk | Phone |
 |-|-|-|
-| Block: a small picture at its own proportions else the kind's icon, title, what is new, product · time · minutes; "n more" or "All results" | a row of pictures beside Yours, each a crop at 60 % in an 88 px box, then title, what is new, product · time | below Yours |
+| Block: a small picture at its own proportions else the kind's icon, title, what is new, product · time · minutes; "n more" or "All results" | a row of pictures beside Yours, each a crop at 60 % in a 92 px box, then title, product · age | below Yours |
 | "Look at" on `/results`: larger cards newest first, "Seen in seven days" behind a button | five a row | two a row |
 
 A click opens the thing itself: the document, the plan's card beside the page, a shipped picture large with "Open the real

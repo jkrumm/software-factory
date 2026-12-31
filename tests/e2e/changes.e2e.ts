@@ -1,5 +1,5 @@
 import { change, changesFixture, limitsFixture, serveBand } from './band-fixture.ts'
-import { expect, suiteNow, test } from './fixtures.ts'
+import { expect, test } from './fixtures.ts'
 import { nowFixture, serveNow } from './now-fixture.ts'
 import { networkQuiet } from './network.ts'
 import { TOUCH } from './touch.ts'
@@ -9,29 +9,17 @@ import { TOUCH } from './touch.ts'
 // page.route does not see requests a service worker answers
 test.use({ serviceWorkers: 'block' })
 
-const bucketKey = (hoursAgo: number, now: number) => {
-  const hour = Math.floor(now / 3_600_000) * 3_600_000
-  return `${new Date(hour - hoursAgo * 3_600_000).toISOString().slice(0, 16)}Z`
-}
-
-test('neighbouring hours are one stretch with its word, and a stretch opens its stored proof', async ({ page }) => {
-  // one instant for the band and the stretch key: a full hour between two reads would key another hour
-  const now = suiteNow()
+test('neighbouring hours are one stretch with its word, and a press on the band opens Results', async ({ page }) => {
   await serveNow(page)
-  await serveBand(page, { now })
+  await serveBand(page)
   await page.goto('/')
   const band = page.getByTestId('overview-band')
+  await expect(band.getByText('Held back by', { exact: true })).toBeVisible()
   await expect(band.locator('text', { hasText: /load/ }).first()).toBeVisible()
   // one stretch, one word: the long one where it fits, as under a clock as wide as the page, else the short one
   await expect(band.locator('text', { hasText: /^(waiting to land|landing)(, \d+ h)?$/ })).toHaveCount(1)
-  await expect(page.getByTestId('overview-held').getByRole('listitem').first()).toContainText(/ h$/)
-  await page.goto(`/?stretch=${bucketKey(6, now)}`)
-  const proof = page.getByTestId('stretch-proof')
-  await expect(proof.getByRole('link', { name: 'Open this hour' })).toHaveAttribute('href', /\/limits\?at=/)
-  // the hour that was corrected: the correction shows, and what the rule had said
-  await expect(proof).toContainText('waiting to land')
-  await expect(proof).toContainText('the merge window was held by one stuck land')
-  await expect(proof).toContainText('the rule said host load')
+  await band.locator('text', { hasText: /load/ }).first().click()
+  await expect(page).toHaveURL(/\/results\?.*from=/)
 })
 
 test('with no judged hour there is no band', async ({ page }) => {

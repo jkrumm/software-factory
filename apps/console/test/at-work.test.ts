@@ -1,15 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { countByCause, REASONS } from '@software-factory/contract'
 import { atWorkFixture, limitFixture, nowFixture } from '../../../tests/e2e/now-fixture.ts'
-import {
-  actsOf,
-  beltReading,
-  beltStations,
-  limitStation,
-  queuedSquares,
-  SQUARES_MOST,
-  stuckOf,
-} from '../src/lib/at-work.ts'
+import { actsOf, beltReading, beltStations, limitStation, queuedSquares, SQUARES_MOST } from '../src/lib/at-work.ts'
 import { workItems } from '../src/lib/work-list.ts'
 import { agentsOld } from '../src/lib/now.ts'
 import { agentHref } from '../src/lib/rooms.ts'
@@ -158,23 +150,6 @@ describe('the queue on the belt', () => {
   })
 })
 
-describe('the one stuck change', () => {
-  test('is the one longest at its station, with its usual time and how many more', () => {
-    const found = stuckOf(work, NOW)
-    expect(found?.more).toBe(work.agents.filter((agent) => agent.stuck).length - 1)
-    expect(found?.lead.here).toBe(
-      Math.max(...work.agents.filter((agent) => agent.stuck).map((agent) => agent.hereMinutes ?? 0)),
-    )
-    expect(found?.lead.words).toMatch(/^(No check for |Long at [A-Z].*, usually )/)
-  })
-
-  test('none is stuck: nothing', () => {
-    expect(
-      stuckOf({ ...work, agents: work.agents.map((agent) => ({ ...agent, stuck: false, long: false })) }, NOW),
-    ).toBeNull()
-  })
-})
-
 test('a square and a row lead to the agent, and without one to the change', () => {
   expect(agentHref({ agent: 'lead-12-1', number: 12 })).toMatchObject({
     to: '/agents/$id',
@@ -187,34 +162,18 @@ describe('a long stay at building', () => {
   const built = atWorkFixture({ now: NOW, stations: { building: 1 } })
   const [one] = built.agents
   if (!one) throw new Error('the fixture has no agent')
-  const agent = (patch: Partial<typeof one>) => ({
-    ...built,
-    agents: [{ ...one, long: true, hereMinutes: 240, usualMinutes: 3.9, stayMinutes: 38, ...patch }],
-  })
-  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+  const square = (patch: Partial<typeof one>) => {
+    const agents = [{ ...one, long: true, hereMinutes: 240, usualMinutes: 3.9, stayMinutes: 38, ...patch }]
+    return beltStations(now, { ...built, agents }, new Set(), NOW).flatMap((station) => station.squares)[0]
+  }
 
-  test('a working agent has a quiet line that says what has not happened and what it does', () => {
-    const found = stuckOf(agent({ stuck: false, heardAt: ago(1) }), NOW)
-    expect(found?.lead).toMatchObject({
-      loud: false,
-      words: 'No check for 4 h, 9 in 10 stay under 38 min',
-      say: 'Changing now.ts',
-    })
+  test('its square says under the pointer what has not happened and what its agent does', () => {
+    expect(square({ stuck: false, heardAt: new Date(NOW - 60_000).toISOString() })?.words).toContain(
+      'No check for 4 h, 9 in 10 stay under 38 min. Changing now.ts',
+    )
   })
 
-  test('an agent that has said nothing is the loud one, and comes before a longer quiet one', () => {
-    const silent = agent({ stuck: true, heardAt: ago(50) })
-    const [loud] = silent.agents
-    if (!loud) throw new Error('no agent')
-    const quiet = { ...loud, issue: 'issue_999', stuck: false, hereMinutes: 600, heardAt: ago(1) }
-    const found = stuckOf({ ...silent, agents: [quiet, loud] }, NOW)
-    expect(found?.lead.loud).toBe(true)
-    expect(found?.lead.words).toBe('No check for 4 h, nothing from its agent for 50 min, 9 in 10 stay under 38 min')
-    expect(found?.more).toBe(1)
-  })
-
-  test('another station keeps its usual', () => {
-    const checking = agent({ station: 'checking', stuck: true, hereMinutes: 41, usualMinutes: 6 })
-    expect(stuckOf(checking, NOW)?.lead.words).toBe('Long at Checking: 41 min, usually 6 min')
+  test('a square that is neither long nor stuck says no more than what and since when', () => {
+    expect(square({ long: false, stuck: false })?.words).not.toContain('No check')
   })
 })

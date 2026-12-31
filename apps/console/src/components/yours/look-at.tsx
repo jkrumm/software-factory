@@ -1,4 +1,4 @@
-import { LOOK_AT_FIVE, type LookAtEntry, type LookAtModel } from '@software-factory/contract'
+import { type LookAtEntry, type LookAtModel } from '@software-factory/contract'
 import { planPage } from '@/lib/plan-page'
 import {
   ArrowSquareOutIcon,
@@ -49,7 +49,7 @@ function Cut({ src, tall, onError }: { src: string; tall?: boolean | undefined; 
   const [width, setWidth] = useState<number | null>(null)
   return (
     <span
-      className={cn('block w-full overflow-hidden rounded-md border border-border bg-muted', tall ? 'h-40' : 'h-22')}
+      className={cn('block w-full overflow-hidden rounded-md border border-border bg-muted', tall ? 'h-40' : 'h-23')}
     >
       <img
         src={src}
@@ -73,7 +73,7 @@ function Thumb({ entry, tall }: { entry: LookAtEntry; tall?: boolean }) {
   return (
     <span
       aria-hidden
-      className="flex h-22 w-full items-center justify-center rounded-md bg-muted text-muted-foreground"
+      className="flex h-23 w-full items-center justify-center rounded-md bg-muted text-muted-foreground"
     >
       <KindIcon className="size-5" />
     </span>
@@ -254,22 +254,25 @@ function PlanWords({ entry }: { entry: LookAtEntry }) {
 /** A result with no plan is titled by its product: once is enough. */
 const productWords = (entry: LookAtEntry): string | null => (entry.product === entry.title ? null : entry.product)
 
+/** How many pictures the Overview shows. */
+const OVERVIEW_PICTURES = 4
+
 /** "argo · 5 min ago · 4 min": the product once, when it came out, a document's reading time kept on one line. */
-function Meta({ entry, now }: { entry: LookAtEntry; now: number }) {
+function Meta({ entry, now, brief }: { entry: LookAtEntry; now: number; brief?: boolean }) {
   const product = productWords(entry)
   return (
     <span className="text-xs text-muted-foreground tabular-nums">
       {product === null ? null : `${product} · `}
       {/* above the row's overlay, so its hover says the absolute time */}
       <Ago iso={entry.at} now={now} className="relative" />
-      {entry.minutes === null ? null : <span className="whitespace-nowrap">{` · ${entry.minutes} min`}</span>}
+      {brief || entry.minutes === null ? null : <span className="whitespace-nowrap">{` · ${entry.minutes} min`}</span>}
     </span>
   )
 }
 
 function Rows({ model }: { model: LookAtModel }) {
   const now = useNow(60_000)
-  const { shown, keep } = useKept(model, LOOK_AT_FIVE)
+  const { shown, keep } = useKept(model, OVERVIEW_PICTURES)
   const { link, surfaces } = useOpening(model.at)
   return (
     <Section
@@ -294,8 +297,7 @@ function Rows({ model }: { model: LookAtModel }) {
                   <span className="line-clamp-2 font-medium">{entry.title}</span>,
                   cn(ROW_LINK, 'hover:underline'),
                 )}
-                {entry.line === '' ? null : <span className="line-clamp-2">{entry.line}</span>}
-                <Meta entry={entry} now={now} />
+                <Meta entry={entry} now={now} brief />
               </li>
             ))}
           </ul>
@@ -306,11 +308,11 @@ function Rows({ model }: { model: LookAtModel }) {
   )
 }
 
-/** At most five things to look at, as cut pictures side by side. */
+/** At most four things to look at, as cut pictures side by side. */
 export function LookAtBlock({ reading }: { reading: Reading<LookAtModel> }) {
   return (
     <div data-shot="look-at" data-slot-id="look" className="min-w-0">
-      <Part name="look" reading={reading} height={176}>
+      <Part name="look" reading={reading} height={152}>
         {(model) => <Rows model={model} />}
       </Part>
     </div>

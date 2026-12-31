@@ -5,17 +5,18 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 
 - Surface: `/`, called "Overview" in the rail (key O). One column; from 1200 px up his list and Look at stand beside each other.
 - Question: is the factory moving, and what holds it back?
+- Head: one line of 56 px: the sentence, beside it "20 at work, usually 18. 172 can start, 37 cannot yet.", the window at the
+  right. No tool row. On a phone the figures take a line under the sentence.
 - Answer at rest: the largest words, built in code (`read/now-head.ts`, the same in `factory read now`), the first that
-  fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and under it
+  fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and beside it
   the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Limited by the
-  merge line" with one sentence saying what that means (what the factory does about it stands in a line of its own); "Nothing holds it back. It has no
-  work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results`, and never change under a pointer.
+  merge line" (its proof, and what the factory does about it, are on Limits); "Nothing holds it back. It has no work."; "Not known since 23:33". The away words stay 20 minutes or until he opens a place other than the Overview or `/results`, and never change under a pointer.
 - Dates ahead (`read/now-dates.ts`, at most eight, stored facts only): an unused free reset's end, an account's new week, an
   offer's end, GitHub's next hour while its reads are used up, a gate default of his, dated work of today. The clock ends at
   now and draws no future: one line in its head, "Next: ...", names the next two dates he would plan around (subscriptions,
   offers, his default, a wait on him), never another wait's end (a dependency bump, an exemption), those within half an hour
   as one; amber only where he is needed.
-- Head and tool row: the shared ones (`apps/console/DESIGN.md` "Head", "Tool row"). What needs him today stands in the facts with its act at the head's right end; "Back to now" is an act there too.
+- What needs him today stands beside the sentence with its act at the head's right end; "Back to now" is an act there too.
 - Rooms behind it, each a view of its place (`lib/views.ts`): Machines (`machines.md`, the page Limits opens on) and Subscriptions of Limits, Work (`docs/design/work.md`) and Flow (`docs/design/flow.md`) of Work, How fast (`docs/design/fast.md`) and What came out (`results.md`) of Results. The Overview has no tabs: its figures lead to them.
 - Rows: a bucket of time (Clock); one act of his (Yours).
 - Measures: changes queued, at work and shipped, in the words of `GET /v1/now` (`NOW_WORDS`).
@@ -26,29 +27,28 @@ Top to bottom, at every width:
 
 | Region | What it holds |
 |-|-|
-| Head | the sentence and one line of why |
-| Tool row | the rooms from `lib/rooms.ts` (each sentence a tooltip), Window |
+| Head | sentence, figures, window |
 | Broken | a card for each thing that is broken now; nothing while none is |
 | Yours and Look at | side by side from 1200 px (two and three fifths), else Yours first |
-| The long change | the one change longest past its station's figure, its meter only when loud, and "3 more"; "Nothing is long at its station." otherwise |
-| Belt | the stations, then what the factory does about the limit (while there is something) |
+| Belt | one well of 64 px, eight cells |
 | The week | after three days away, and while the clock shows 7 days |
-| Clock and products | on one time axis: factory changes, shipped, held back by, at work and queued; one row a product under them |
+| Clock and products | on one time axis: factory changed, shipped, held back by, at work, load, queued; one row a product under them |
 | Went wrong and Ask | what was broken in the last day, then the writing box |
 
-No figure stands twice: the belt is the one place for queued, at work, proving and shipped, and Yours has its count in its head. Look at is filled (`docs/design/look.md`), and Yours is too
-(`docs/design/yours.md` "On the Overview").
+No figure stands twice: the belt is the one place for queued, proving and shipped, and Yours has its count in its head.
+Yours rows are 32 px where the act fits one line and two lines where it does not; an act is never cut. Look at
+(`docs/design/look.md`) is four pictures of 92 px with title, product and age; "All results" leads to the rest.
 
-**Long at its station** (`lib/at-work.ts` `stuckOf`, its words in `lib/stay.ts`). The line above the belt shows the one
-change longest past what its station takes. At building one stay holds many commands, so the line says what has not
-happened and what nine in ten stay under, with what the agent does beside it: "No check for 4 h, 9 in 10 stay under 38
-min. Running the measurement". Elsewhere one stay is one
-visit: "Long at Checking: 41 min, usually 6 min". At every station it is quiet while something moves (a running command,
-check, merge wait or deploy, background work its last turn left, a turn or sentence of its agent); with none of that for
-as long again, it is stuck: it turns loud (amber mark, meter, at building "nothing from its agent for 50 min") and comes
-first; never mid-turn where the factory cannot hear the agent, as with a lead on another machine. Its words stay those of a long stay, and the head never leads with it. The change's panel says the same words at
-building; at another station a stuck change reads the station and the time there (`lib/change-entry.ts`). Flow says one
-form at every station, "usually N min" under its name, where at building N is the nine-in-ten figure (`docs/design/flow.md`).
+A change long at its station has no line of its own: its sentence shows on hover of its square on the belt
+(`lib/at-work.ts`, words in `lib/stay.ts`). At building one stay holds many commands, so the sentence says what has not
+happened and what nine in ten stay under, with what the agent does beside it; at another station it says the time there
+and the usual one. At every station it is quiet while something moves (a running command, check, merge wait or deploy,
+background work its last turn left, a turn or sentence of its agent); with none of that for as long again, it is stuck:
+its square turns amber and it comes first; never mid-turn where the factory cannot hear the agent, as with a lead on
+another machine. Its words stay those of a long stay, and the head never leads with it. The change's panel says the same
+words at building; at another station a stuck change reads the station and the time there (`lib/change-entry.ts`). Flow
+says one form at every station, "usually N min" under its name, where at building N is the nine-in-ten figure
+(`docs/design/flow.md`).
 
 **Broken** (`GET /v1/faults`). It answers: what broke, is somebody on it, is it mine. Broken is what somebody cannot
 use now (the owner's rule, and the heading's too): a monitor that cannot reach a product, a machine away, GitHub
@@ -65,17 +65,19 @@ The same cards stand on a project's page for what hits it.
 Fixed content, from the row: the cards give clock times, not ages; "Went wrong" lists the cards' events again, as the
 record of the day.
 
-**The clock.** "The last 24 hours" (7 days, 14 days) ends at now. Lanes from the top: factory changes, shipped, held back
-by, at work, queued, each named in the left column, over the products' names (above its lane on a phone). Shipped is drawn as
-bars and a mean as a line through the middles of its buckets, a part bucket as wide as its time. A thin line behind shipped and at work is the usual day: the median of the
-same hour over the seven days before (`buckets[].usual` of `GET /v1/now`, the day window only). Right of the lanes: the
-ships an hour on average and "What limited it". A change that ships while the page is open falls into the running bar once,
+**The clock.** "The last 24 hours" (7 days, 14 days) ends at now, 420 px high. Lanes from the top: factory changed, shipped
+(112 px, bars), held back by (30), at work (96, a line with a faint area), load (74, a line a machine with a rule at 100 %),
+queued (80, a line), each named in the left column over the products' names (above its lane on a phone). A thin dashed line
+behind shipped and at work is the usual day: the median of the same hour over the seven days before (`buckets[].usual` of
+`GET /v1/now`, the day window only). The value now stands at the right of each lane. One hover says the hour in every lane.
+A phone shows shipped, held back by and at work; load and queued are behind "More". A change that ships while the page is open falls into the running bar once,
 320 ms; with reduced motion it only appears.
 
 **Finer than the buckets.** `series` of `GET /v1/now` (`read/now-series.ts`): a point every 20 minutes on the day (:10, :30,
 :50), every 3 hours on 7 and 14 days, each the mean and the most of the hour (3 hours) around it, cut at the reading; at work,
 queued, and each machine's load as a share of its limit and its running checks. A machine without a stored minute in a
-point's stretch is a gap. The point at :30 is that hour's bucket. 30 days has none.
+point's stretch is a gap. The point at :30 is that hour's bucket. 30 days has none. The load lane averages a bucket's points;
+the running bucket takes the live figures.
 
 **Products.** A list of links with fixed column widths, not a `DataTable`: the name column is the clock's axis gutter and
 the figure columns are the room the clock leaves at its right, so a row's bars stand on the clock's own hours. All bars share
@@ -94,9 +96,8 @@ so the rows add up to the total over them, which opens the list it counted. A ro
 A list, not a chart: a chart's label is dropped where it has no room, and the closing line must stand. A phone reads the same
 list without bars. All figures come from `undertakings` of `GET /v1/now` (`read/now-week.ts`).
 
-**Window and hour.** Day by the hour, 7 and 14 days by 3 hours (`?window=`), in the page bar because it governs Shipped,
-the clock and the products; 30 days is in Results. A press on an hour of a lane, or Enter, opens what came out of it (the held-back lane opens its
-stored proof instead)
+**Window and hour.** Day by the hour, 7 and 14 days by 3 hours (`?window=`), at the right of the head because it governs Shipped,
+the clock and the products; 30 days is in Results. A press on an hour of a lane, or Enter, opens what came out of it, the held-back lane too
 (`/results`, `docs/design/results.md`); a tap and a drag make a stretch. That hour is held: a thin rule stays on it on the
 clock and on a product's day, and away from the Overview every page head says "The hour you pointed at" with "Let go", until
 Escape or a reload. An hour can also stand in the address (`?at=2026-12-26T09:00Z`): its figures are in the head line, with
@@ -115,17 +116,18 @@ limit beside an act that helps, and for a change long at its station (the one ma
 
 ## The belt
 
-Under that line: **Queued**, **Building**, **Checking**, **Reviewing**, **Landing**, **Going live**, **Shipped** in the
-window, and **Proving** apart at the end. **Not known** is a last narrow station, absent while empty. Queued is wide: its
-number, a mark a change that waits (those that can start first), and each cause with its count ("38 can start", "174
-another change"), a link to Work filtered to it.
+One well, 64 px: **Queued**, **Building**, **Checking**, **Reviewing**, **Landing**, **Going live**, **Shipped** in the
+window, and **Proving** at the end. **Not known** is a last narrow cell, absent while empty. Queued holds its number, a mark
+a change that waits (those that can start first) and "38 can start", a link to Work filtered to it; why the others cannot is
+on Work.
 
 - One mark per agent (`components/mark.tsx`, basalt-ui's `ChangeMark`): solid ink at work, amber when it is stuck
   or a matter of his holds it. A change that moves a station glides in 200 ms. More than 24 in a station, or 56 queued, is the number and a bar. A mark opens its change.
 - The station of the present limit is outlined: the merge line and CI at Landing; memory, accounts, places, the processor and
   the ramp at Queued.
-- Pointing at a square says title, product, since when and its state, and lights every mark and row of that change on the
-  page. A square opens the change's panel, a station the list filtered to it. One tab stop, the arrows walk the squares. By touch the whole station is the target.
+- Pointing at a square says title, product, since when, its state and, where it is long there, its sentence, and lights every
+  mark and row of that change on the page. A square opens the change's panel, a station the list filtered to it. One tab
+  stop, the arrows walk the squares. By touch the whole station is the target.
 - Head and belt count the agents from one answer (`GET /v1/at-work`); where one of the two answers is old both turn grey. The
   belt stacks as lines in a narrow column.
 
@@ -138,27 +140,29 @@ use now is broken (the `faults` of `GET /v1/now`, the figure the Overview headin
 /v1/at-work`) with their lamp; the phone's bar shows a dot. The accounts and what holds the factory back are the page's and
 the Limits page's; the Limits row carries no dot.
 
-**Held back by.** Under the bars, what held each hour back (`GET /v1/limits`, `lib/band.ts`): 16 px, a tint with a solid
+**Held back by.** Under the bars, what held each hour back (`GET /v1/limits`, `lib/band.ts`): 30 px, a tint with a solid
 foot, neighbouring hours of one kind as one stretch with its word where one fits, the rest on hover. An hour with two causes
 is cut into two halves; a corrected hour takes the correction; a longer bucket takes the kind of most of its hours and says
 the share; an hour nobody judged is an empty track. Each limit has one color, the same in light and dark; these hues live
-here and in the limit's room only. A click opens the stored proof beside the clock. A repo's places read "places", or "your
+here and in the limit's room only. A click opens Results for that hour; the stored
+proof is on Limits. A repo's places read "places", or "your
 rule" where the owner's cap set them in that hour (the hour's `parts.places.ruled`); hours judged before that field read
-"places". The lane is absent until one hour has a verdict. "What limited it" lists the five longest causes of the window with
-their hours; a phone reads it under the clock.
+"places". The lane is absent until one hour has a verdict.
 
 **Factory changed.** The top lane: each change to the machine as a quiet ring with its count (`GET /v1/changes`). Points that
 would overlap, or neighbours beyond nine, become one; its popover lists them with their verdicts. A single ring says its
 change and verdict on hover and opens the panel beside the clock; its page is `/results/changes/<id>` (`act-<n>`, `loop-<n>`)
 and `/results/changes` lists them all. An order that stands has its Undo on its panel and page, not on the list; for a lent
 place it reads "Stop lending", since the agent on it finishes. By touch a ring is a 44 px target. On a phone the changes are
-the list "Changed on the machine".
+the list "Changed on the machine": the newest three, and "n more" opens the rest in a sheet.
 
 **Later rows.** A product's own page, a product's own page, the marks on the band, the limit's room, "Take it back" through
 a chat, and what fills the slots.
 
-Pass criteria: at 1280 by 800 the head, Yours and the belt read without a scroll and a picture is 88 px high; at 390 the
-sentence and Yours come first and the belt before the clock; no element ends past the viewport; `tests/e2e/old.e2e.ts` passes.
+Pass criteria: at 1800 by 1200 the lanes and five products stand above the writing box; at 1280 by 800 the clock's first
+lane is whole on the first screen; at 390 by 844 the page is at most 2,600 px high on a day with 100 changes on the machine,
+the sentence and Yours come first and the belt before the clock; no element ends past the viewport; at most 450 words in the
+first window; `tests/e2e/old.e2e.ts` passes.
 
 ## A stretch of hours
 

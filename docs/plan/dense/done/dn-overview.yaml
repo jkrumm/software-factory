@@ -1,7 +1,9 @@
 title: "The whole day fits on the Overview: one line of head, one belt, a clock with lines and load"
 name: "The Overview"
 repo: "software-factory"
-after: ["dn-series","dn-status","dn-ui-fix","dn-words"]
+after: [ "dn-series", "dn-status", "dn-ui-fix", "dn-words" ]
+issue: 13488
+outcome: done
 facts:
   why: |-
     The owner: "The last 24 hours is a great idea but maybe wants some more vertical height and more data". Today the head, the belt and loose lines take 790 px and the box covers the queue.

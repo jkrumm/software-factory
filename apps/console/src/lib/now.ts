@@ -15,10 +15,11 @@ import {
   type NowPart,
   type NowWindow,
   NOW_WORDS,
+  type PlacesModel,
 } from '@software-factory/contract'
 import { AROUND } from './changes.ts'
 import { format } from './format.ts'
-import { endsSoon, matterLine } from './yours.ts'
+import { endsSoon } from './yours.ts'
 import { productsReading, type ProductsTable } from './now-products.ts'
 import { FAILED, hhmm, isOld, LOADING, open, type Reading, seal, timeWords } from './sealed.ts'
 import { answer } from './subscriptions.ts'
@@ -68,6 +69,8 @@ export interface ClockPoint {
   /** the usual day in this hour; null: not an hourly clock, or an older server */
   usualShipped: number | null
   usualAtWork: number | null
+  /** each machine's load as a share of its limit, in the order of `Clock.machines`; null: not read */
+  load: (number | null)[]
 }
 
 export interface Clock {
@@ -82,6 +85,10 @@ export interface Clock {
   next: ClockDate[]
   /** the kind that holds the factory back this minute; null: not named */
   limit: string | null
+  /** the machines whose load is drawn; none: the window has no series */
+  machines: { key: string; name: string; now: number | null }[]
+  /** the server could not read the series: said, never an absent lane */
+  loadUnread: boolean
 }
 
 export interface ClockDate {
@@ -126,7 +133,29 @@ const bucketKey = (ms: number, bucket: NowModel['bucket']): string => {
   return `${new Date(Math.floor(ms / size) * size).toISOString().slice(0, 16)}Z`
 }
 
-export function clockOf(model: NowModel, now: number): Clock | null {
+/** A machine's mean load over the series' points of one stretch; null: none was read. */
+function loadIn(points: readonly number[], load: readonly (number | null)[], from: number, to: number): number | null {
+  const inside = load.flatMap((value, i) => {
+    const at = points[i] ?? 0
+    return value !== null && at >= from && at < to ? [value] : []
+  })
+  return inside.length === 0 ? null : inside.reduce((sum, value) => sum + value, 0) / inside.length
+}
+
+/** Each machine's load now as a share of its limit, by its key; a machine that takes no work has none. */
+const liveLoad = ({ places }: PlacesModel): ReadonlyMap<string, number> =>
+  new Map(
+    places.flatMap(({ key, unit, used, limit }) =>
+      unit === 'load' && used !== null && limit ? [[key, used / limit] as const] : [],
+    ),
+  )
+
+export function clockOf(
+  model: NowModel,
+  now: number,
+  /** the figures of this minute: the running bucket says them, so the head, its lane and the hover give one */
+  live: { atWork?: number | null; queued?: number | null; load?: ReadonlyMap<string, number> | undefined } = {},
+): Clock | null {
   const [first] = model.buckets
   const readAt = model.parts.clock.readAt
   if (!first || readAt === null) return null
@@ -134,9 +163,17 @@ export function clockOf(model: NowModel, now: number): Clock | null {
   const floor = (ms: number) => Math.floor(ms / size) * size
   // an old reading is followed by the hours nobody read, up to now
   const end = Math.max(now, Date.parse(readAt))
+  const seriesAt = model.series?.points.map((point) => Date.parse(point.at)) ?? []
+  // now is the live read's, never the series': a point is a mean over its stretch and outlives a silent machine
+  const machines = (model.series?.machines ?? []).map((machine) => ({
+    ...machine,
+    now: live.load?.get(machine.key) ?? null,
+  }))
   return {
     window: model.window,
     bucket: model.bucket,
+    machines: machines.map(({ key, name, now }) => ({ key, name, now })),
+    loadUnread: model.series === null,
     points: model.buckets.map((b) => {
       const from = floor(Date.parse(b.from))
       const to = b.running ? Math.max(from, Date.parse(readAt)) : from + size
@@ -147,8 +184,12 @@ export function clockOf(model: NowModel, now: number): Clock | null {
         to: new Date(from + size),
         counted: { from: b.from, to: b.running ? undefined : b.to },
         shipped: b.shipped,
-        atWork: b.atWork,
-        queued: b.queued,
+        atWork: (b.running ? live.atWork : null) ?? b.atWork,
+        queued: (b.running ? live.queued : null) ?? b.queued,
+        // the running bucket is the live read's where there is one, else the mean so far like every other bucket
+        load: machines.map((machine) =>
+          b.running && live.load ? machine.now : loadIn(seriesAt, machine.load, from, from + size),
+        ),
         running: b.running,
         until: new Date(b.running ? to : from + size),
         usualShipped: b.usual?.shipped ?? null,
@@ -182,10 +223,6 @@ export function aroundClock(clock: Clock, at: string): Clock | null {
   return { ...clock, points, start: first.from, end: new Date(Math.min(+clock.end, +last.to)), next: [] }
 }
 
-/** The hour that starts at `hour`: "Sat 09:00 to 10:00". */
-export const hourName = (hour: string): string =>
-  bucketName({ from: new Date(hour), to: new Date(Date.parse(hour) + HOUR_MS) }, 'hour')
-
 export const mean = (value: number): string => format.number(value, { maximumFractionDigits: 0 })
 
 /** The bucket an address names, on this clock; null: it names none of this window. */
@@ -197,6 +234,20 @@ export function pointAt(clock: Clock, at: string): ClockPoint | null {
 
 export const pointWords = (point: ClockPoint): string =>
   `${count(point.shipped)} shipped, on average ${mean(point.atWork)} ${NOW_WORDS.atWork.word} and ${mean(point.queued)} ${NOW_WORDS.queued.word}`
+
+/** A share of a limit: "118 %". */
+export const percent = (share: number): string => `${mean(share * 100)}\u00a0%`
+
+/** One hour in one sentence, every lane of the clock. */
+export function hourWords(point: ClockPoint, machines: Clock['machines'], held: string | null): string {
+  const load = machines.flatMap((machine, i) => {
+    const share = point.load[i]
+    return share == null ? [] : [`${machine.name} ${percent(share)}`]
+  })
+  return [pointWords(point), load.length > 0 ? `load ${load.join(', ')}` : null, held]
+    .filter((words) => words !== null)
+    .join(', ')
+}
 
 /** The line under the clock: the bucket the address keeps open, else the one that still runs. */
 export function clockLine(clock: Clock, at: string): string {
@@ -364,15 +415,16 @@ export function nowReadings(
   query: { data: NowModel | undefined; isError: boolean },
   now: number,
   work: { data: AtWork | undefined; isError: boolean },
+  // required: an omitted read would leave every machine without a load now
+  places: PlacesModel | undefined,
 ): NowReadings {
   const model = query.data
   if (model === undefined) return every(query.isError ? FAILED : LOADING)
   const { counts, parts, limit } = model
+  const partOld = (part: NowPart) =>
+    part.state === 'old' || (part.readAt !== null && isOld(part.readAt, now, undefined, model.at))
   const of = <T>(part: NowPart, value: T | null): Reading<T> =>
-    seal(part.state === 'failed' ? null : value, {
-      at: part.readAt,
-      old: part.state === 'old' || (part.readAt !== null && isOld(part.readAt, now, undefined, model.at)),
-    })
+    seal(part.state === 'failed' ? null : value, { at: part.readAt, old: partOld(part) })
   // a limit's look is taken every few minutes, so its own time is judged by the server's rule for it
   const limited = model.head.kind === 'limit' ? limit : null
   const headline = seal(model.head, {
@@ -394,7 +446,12 @@ export function nowReadings(
   const stretch = model.stretch ?? null
   // in a stretch the figures of now are its means, and say so
   const mean_ = (part: NowPart, value: number | null) => of(part, value === null ? null : `about ${count(value)}`)
-  const clock = clockOf(model, now)
+  const clock = clockOf(model, now, {
+    atWork: !stretch && work.data && !agentsOld(model, work.data, now) ? work.data.agents.length : null,
+    // an old count never stands in for the running bucket, as for the agents above
+    queued: stretch || parts.work.state !== 'ok' || partOld(parts.work) ? null : counts.queued,
+    load: places && !isOld(places.at, now, undefined, model.at) ? liveLoad(places) : undefined,
+  })
   return {
     page: seal(true as const, { at: model.at, old: isOld(model.at, now) }),
     headline,
@@ -524,7 +581,7 @@ export interface Yours {
   sentence: string
   count: number
   /** `ends`: the time of an end within a day, else null */
-  lines: { id: string; act: string; line: string; time: string; ends: string | null }[]
+  lines: { id: string; act: string; product: string | null; time: string | null; ends: string | null }[]
   more: string | null
 }
 
@@ -538,10 +595,27 @@ export function yoursOf({ head, matters }: Pick<YoursModel, 'head' | 'matters'>,
     lines: lines.map((matter) => ({
       id: matter.id,
       act: matter.act,
-      line: matter.product === null ? matterLine(matter) : `${matter.product}. ${matterLine(matter)}`,
-      time: matter.minutes === null ? 'no time' : `${matter.minutes} min`,
+      product: matter.product,
+      time: matter.minutes === null ? null : `${matter.minutes} min`,
       ends: endsSoon(matter, now) ? matter.endsAt : null,
     })),
     more: more > 0 ? `${count(more)} more` : null,
   }
+}
+
+export type Figures = Pick<NowReadings, 'atWork' | 'usual' | 'split'>
+
+/** "20 at work, usually 18. 172 can start, 37 cannot yet."; only what was read just now, and null without any. */
+export function figureWords({ atWork, usual, split }: Figures): string | null {
+  const live = <T>(reading: Reading<T>): T | null => (reading.state === 'live' ? (open(reading) ?? null) : null)
+  const at = live(atWork)
+  const often = live(usual)
+  const queue = live(split)
+  const words = [
+    at === null ? null : `${at} ${NOW_WORDS.atWork.word}${often === null ? '' : `, usually ${often}`}.`,
+    queue === null
+      ? null
+      : `${queue.canStart} ${NOW_WORDS.canStart.word}, ${queue.cannotYet} ${NOW_WORDS.cannotYet.word}.`,
+  ].filter((part) => part !== null)
+  return words.length === 0 ? null : words.join(' ')
 }

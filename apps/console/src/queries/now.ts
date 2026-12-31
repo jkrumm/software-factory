@@ -58,7 +58,7 @@ import {
 } from '@/lib/impact'
 import { decisionResultsQuery, fixFollowQuery, impactFindersQuery, insightsQuery, shipWentQuery } from './impact.ts'
 import { useThreads } from './threads.ts'
-import { actsOf, beltReading, stuckReading } from '@/lib/at-work'
+import { actsOf, beltReading } from '@/lib/at-work'
 import { useProductsLive } from '@/queries/products'
 import { readsOf, workItems } from '@/lib/work-list'
 import { useAwaySince } from '@/lib/away'
@@ -269,7 +269,8 @@ export function useClockAround(window: NowWindow | null) {
   const since = useAwaySince()
   const query = useQuery({ ...nowQuery(window ?? '24h', since), enabled: window !== null })
   // the clock alone: nothing here counts the agents at work
-  return nowReadings(shotState(query), now, { data: undefined, isError: false }).clock
+  const places = useQuery(placesQuery).data
+  return nowReadings(shotState(query), now, { data: undefined, isError: false }, places).clock
 }
 
 /** Takes an order back; the list and the clock are read again. */
@@ -311,7 +312,15 @@ function useHead(window: NowWindow, hours: Hours | null = null) {
   const since = useAwaySince()
   const { query, note, missed } = useMain(shotState(useQuery(nowQuery(window, since, hours))))
   const work = shotState(useQuery(atWorkQuery))
-  return { now: nowReadings(query, now, work), note, missed: missed || work.error !== null, query, work, clock: now }
+  const places = useQuery(placesQuery).data
+  return {
+    now: nowReadings(query, now, work, places),
+    note,
+    missed: missed || work.error !== null,
+    query,
+    work,
+    clock: now,
+  }
 }
 
 /** The head and the belt of the Overview. */
@@ -324,7 +333,6 @@ export function useNowReadings(window: NowWindow, hours: Hours | null = null) {
   return {
     now,
     belt: beltReading(query, work, actsOf(yours.data), clock, queue),
-    stuck: stuckReading(work, clock),
     note,
   }
 }
@@ -816,19 +824,6 @@ export function useBuildNext(issue: string, title: string) {
     if (client.isMutating({ mutationKey }) === 0) write.mutate(on)
   }
   return { busy: write.isPending, put: () => act(true), undo: () => act(false) }
-}
-
-/** The line under the head of the Overview: the cure of the limit. */
-export function useCureReading() {
-  const now = useNow(CLOCK_MS)
-  const query = shotState(useQuery(limitQuery))
-  return readingOf(query, now, (model) => ({ at: model.at, value: model }))
-}
-
-/** The title of the Issue put first, when the queue's newest look names one. */
-export function useFirstInLine(except: string) {
-  const query = shotState(useQuery(queueQuery))
-  return query.data?.entries?.find((entry) => entry.next !== null && entry.issue !== except)?.title ?? null
 }
 
 export function useBottleneckReading(at: string) {

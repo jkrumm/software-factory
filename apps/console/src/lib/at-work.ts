@@ -17,7 +17,7 @@ import { format } from './format.ts'
 import { numberOf } from './flow.ts'
 import { stayOf } from './stay.ts'
 import { agentsOld } from './now.ts'
-import { FAILED, isOld, LOADING, type Reading, seal, timeWords } from './sealed.ts'
+import { FAILED, LOADING, type Reading, seal, timeWords } from './sealed.ts'
 
 // The belt of stations and the one stuck change, as pure functions over `GET /v1/at-work` (and the now read for what
 // no agent has yet, and what shipped). Nothing here fetches or draws; every value leaves as a sealed `Reading`.
@@ -104,11 +104,15 @@ export interface Station {
 
 function squareOf(agent: AtWorkAgent, acts: ReadonlySet<string>, now: number): Square {
   const since = agent.since === null ? 'since when is not known' : `since ${timeWords(agent.since, now)}`
+  // a change long at its station says so under the pointer, with what its agent does
+  const stay = (agent.long ?? agent.stuck) ? stayOf(agent, STATION_NAMES[agent.station], now) : null
   return {
     issue: agent.issue,
     number: numberOf(agent.issue),
     agent: agent.agent,
-    words: [agent.title, agent.product ?? OTHER, since].join(' · '),
+    words: [agent.title, agent.product ?? OTHER, since, ...(stay ? [`${stay.line}. ${agent.say.words}`] : [])].join(
+      ' · ',
+    ),
     tone: !agent.stuck ? 'plain' : acts.has(agent.issue) ? 'act' : 'stuck',
   }
 }
@@ -221,59 +225,4 @@ export function beltReading(
     at: oldest ?? null,
     old: agentsOld(now.data, work.data, clock),
   })
-}
-
-// -- the one stuck thing --------------------------------------------------------------------------------------------------
-
-export interface Stuck {
-  /** worth his eye, not only long: the mark is amber */
-  loud: boolean
-  issue: string
-  number: number
-  short: string
-  /** "No check for 4 h, 9 in 10 stay under 38 min", "Long at Checking: 41 min, usually 6 min" */
-  words: string
-  /** the agent's own line of what it does */
-  say: string
-  here: number
-  /** the minutes the time here is measured against */
-  usual: number
-}
-
-/** The change longest past what its station takes, a loud one before a quiet one, and how many more; null: none. */
-export function stuckOf(work: AtWork, now: number): { lead: Stuck; more: number } | null {
-  const long = work.agents
-    .flatMap((agent) => {
-      if (!(agent.long ?? agent.stuck)) return []
-      const stay = stayOf(agent, STATION_NAMES[agent.station], now)
-      const usual = agent.station === 'building' ? (agent.stayMinutes ?? agent.usualMinutes) : agent.usualMinutes
-      return stay && agent.hereMinutes !== null && usual !== null
-        ? [{ agent, stay, here: agent.hereMinutes, usual }]
-        : []
-    })
-    .toSorted((a, b) => Number(b.agent.stuck) - Number(a.agent.stuck) || b.here - a.here)
-  const [worst] = long
-  if (!worst) return null
-  const { agent, stay, here, usual } = worst
-  return {
-    lead: {
-      loud: agent.stuck,
-      issue: agent.issue,
-      number: numberOf(agent.issue),
-      short: agent.short,
-      words: stay.line,
-      say: agent.say.words,
-      here,
-      usual,
-    },
-    more: long.length - 1,
-  }
-}
-
-export function stuckReading(work: Query<AtWork>, clock: number): Reading<{ stuck: ReturnType<typeof stuckOf> }> {
-  if (!work.data) return work.isError ? FAILED : LOADING
-  return seal(
-    { stuck: stuckOf(work.data, readingTime(work.data, clock)) },
-    { at: work.data.at, old: isOld(work.data.at, clock) },
-  )
 }

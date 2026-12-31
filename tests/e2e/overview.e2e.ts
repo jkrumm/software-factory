@@ -3,7 +3,6 @@ import type { NowModel } from '@software-factory/contract'
 import { expect, suiteNow, test } from './fixtures.ts'
 import { roadmapOf } from './roadmap-fixture.ts'
 import { lookEntries, serveLookAt } from './look-fixture.ts'
-import { cureFixture, limitReply } from './limit-fixture.ts'
 import { queueFixture } from './queue-fixture.ts'
 import {
   faultFixture,
@@ -37,15 +36,11 @@ test('a busy day: what shipped, what is at work, the belt and the clock, all liv
   await page.goto('/')
   await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText(/^\d+ shipped, nothing is broken$/)
   await expect(station(page, 'queued')).toContainText('212')
-  // the queued station says what can start and why the rest cannot, each a way into the list with its filter
+  // the queued station says what can start, a way into the list with its filter
   await expect(station(page, 'queued').getByRole('link', { name: '38 can start' })).toHaveAttribute(
     'href',
     '/work?station=can_start',
   )
-  const causes = station(page, 'queued').locator('a[href*="station=cannot"]')
-  await expect(causes.first()).toBeVisible()
-  const counts = await causes.allInnerTexts()
-  expect(counts.reduce((sum, words) => sum + Number.parseInt(words, 10), 0)).toBe(174)
   await expect(station(page, 'proving')).toContainText('11')
   await expect(page.getByTestId('overview-clock').getByRole('heading', { name: 'The last 24 hours' })).toBeVisible()
   // nothing is pointed at: the line in the head holds no figure the belt already has
@@ -151,12 +146,14 @@ test('a quiet day says zero', async ({ page }) => {
   for (const id of ['queued', 'shipped']) await expect(station(page, id)).toContainText('0')
 })
 
-test('a limit is the largest words with one line of proof; an unknown one says it is not known', async ({ page }) => {
+test('a limit is the largest words beside the figures of now; an unknown one says it is not known', async ({
+  page,
+}) => {
   let limit = limitFixture()
   await serveNow(page, () => nowFixture({ limit }))
   await page.goto('/')
   await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Limited by the merge line')
-  await expect(sentence(page)).toContainText('7 changes stand in line to merge, the oldest for 41 minutes.')
+  await expect(sentence(page)).toContainText('32 at work, usually 32. 38 can start, 174 cannot yet.')
   limit = unknownLimitFixture()
   await page.reload()
   await expect(sentence(page).getByRole('heading', { level: 2 })).toHaveText('Not known since 23:33')
@@ -232,8 +229,7 @@ test('the head, what is his and the belt stand on the first screen of a small de
   await page.setViewportSize({ width: 1280, height: 800 })
   await serveNow(page, nowFixture({ limit: limitFixture() }))
   await serveLookAt(page)
-  // as tall as it gets: the factory says what it does about the limit, and the queue holds marks to the most it draws
-  await page.route('**/v1/limit', (route) => route.fulfill({ json: limitReply(cureFixture()) }))
+  // as tall as it gets: the queue holds marks to the most it draws
   const queue = queueFixture()
   await page.route('**/v1/queue', (route) =>
     route.fulfill({
@@ -249,13 +245,7 @@ test('the head, what is his and the belt stand on the first screen of a small de
   )
   await page.goto('/')
   await networkQuiet(page)
-  await expect(page.getByTestId('overview-cure')).toContainText('Why')
-  for (const at of [
-    sentence(page),
-    page.locator('[data-slot-id="yours"]'),
-    page.getByTestId('overview-stuck'),
-    page.getByTestId('overview-belt'),
-  ])
+  for (const at of [sentence(page), page.locator('[data-slot-id="yours"]'), page.getByTestId('overview-belt')])
     await expect(at).toBeInViewport({ ratio: 1 })
   // every queued change still has its square: a lower cap would leave a number and pass the lines below for nothing
   await expect(page.locator('[data-station="queued"] [data-square]')).toHaveCount(56)
@@ -265,9 +255,9 @@ test('the head, what is his and the belt stand on the first screen of a small de
     await page.locator('[data-slot-id="ask"]').boundingBox(),
   ]
   expect((belt?.y ?? 0) + (belt?.height ?? 0)).toBeLessThanOrEqual(foot?.y ?? 0)
-  // the pictures are cut to 88 px
+  // the pictures are cut to 92 px
   const picture = await look(page).locator('img').first().locator('..').boundingBox()
-  expect(picture?.height).toBe(88)
+  expect(picture?.height).toBe(92)
 })
 
 test('the phone reads the sentence, what is his, the belt and then the clock', async ({ page }) => {
@@ -290,6 +280,9 @@ test('the phone reads the sentence, what is his, the belt and then the clock', a
   await expect(hour(page)).toBeInViewport({ ratio: 1 })
   // a glyph box may end a fraction of a pixel outside the card
   await expect(axisHour(page)).toBeInViewport({ ratio: 0.95 })
+  // behind More the load lines come with their key: no column beside a phone's lane names the machines
+  await page.getByTestId('overview-clock').getByRole('button', { name: /^More/ }).click()
+  await expect(page.getByTestId('overview-load-key')).toContainText('mini')
 })
 
 /** The last hour the clock's axis names; which of them stand there follows the time of day (none of 06:00 from 05:00 to 06:00). */
@@ -340,15 +333,12 @@ for (const width of [390, 1800])
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
     const row = part(page, 'yours').getByRole('listitem').first()
-    const label = row.locator('[data-slot="row-list-label"]')
+    const label = row.getByTestId('yours-act')
     await expect(label).toHaveText(act)
     const box = await label.boundingBox()
     // one line of the name is 20 px
     expect(box?.height).toBeGreaterThanOrEqual(36)
-    const time = await row
-      .locator('[data-slot="row-list-value"] > *, [data-slot="row-list-value"]')
-      .last()
-      .boundingBox()
+    const time = await row.locator('a > :last-child').boundingBox()
     expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
   })
 
@@ -598,9 +588,7 @@ test('look at: a result with its picture, a finished plan and a document; opened
   await serveLookAt(page)
   await page.goto('/')
   await expect(look(page).getByRole('listitem')).toHaveCount(3)
-  await expect(look(page)).toContainText('You can now archive a thread')
-  await expect(look(page)).toContainText('What needs you takes minutes')
-  await expect(look(page)).toContainText('4 min')
+  await expect(look(page)).toContainText('The factory you talk to')
   await expect(look(page).locator('img')).toHaveCount(1)
 
   await look(page).getByRole('link', { name: 'Mail' }).click()
@@ -624,7 +612,7 @@ test('look at: a result with its picture, a finished plan and a document; opened
   await expect(page.getByRole('list', { name: 'Seen' })).toContainText('Desk')
 })
 
-test('look at: five and how many more; a picture that is gone leaves its row', async ({ page }) => {
+test('look at: four and how many more; a picture that is gone leaves its row', async ({ page }) => {
   const [first] = lookEntries()
   if (!first) throw new Error('no entry to copy')
   const many = Array.from({ length: 8 }, (_, i) => ({
@@ -637,9 +625,9 @@ test('look at: five and how many more; a picture that is gone leaves its row', a
   await serveNow(page)
   await serveLookAt(page, { entries: many, gone: ['issue_2'] })
   await page.goto('/')
-  await expect(look(page).getByRole('listitem')).toHaveCount(5)
-  await expect(look(page).locator('img')).toHaveCount(4)
-  await look(page).getByRole('link', { name: '3 more' }).click()
+  await expect(look(page).getByRole('listitem')).toHaveCount(4)
+  await expect(look(page).locator('img')).toHaveCount(3)
+  await look(page).getByRole('link', { name: '4 more' }).click()
   await expect(page).toHaveURL(/\/results$/)
   await page.getByRole('button', { name: '3 more' }).click()
   await expect(page.getByRole('list', { name: 'Look at' }).getByRole('listitem')).toHaveCount(8)

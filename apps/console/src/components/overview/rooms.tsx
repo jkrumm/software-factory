@@ -39,16 +39,18 @@ export function RoomHead({
   const [hours] = useHours()
   useScreenReading(reading)
   const carried = at || hours ? { ...(at ? { at } : {}), ...hours } : undefined
-  return (
-    <>
-      <PageHead
-        title={viewTitle(here.to, here.name)}
-        tools={{
+  // the Overview keeps its window beside its sentence: it has no tool row unless a room hands it one
+  const tools =
+    here.to === '/' && !controls && !search
+      ? undefined
+      : {
           ...(here.to === '/' ? {} : { tabs: viewTabs(here.to, carried) }),
           ...(controls ? { controls } : {}),
           ...(search ? { search } : {}),
-        }}
-      >
+        }
+  return (
+    <>
+      <PageHead title={viewTitle(here.to, here.name)} {...(tools ? { tools } : {})}>
         {answer}
       </PageHead>
       {note ? <p className="pb-4 text-sm text-muted-foreground">{note}</p> : null}
