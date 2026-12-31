@@ -63,23 +63,20 @@ export function YoursBlock({ reading, settled }: { reading: Reading<Yours>; sett
                       {...to(line.id)}
                       // j and k step through the rows
                       data-keynav=""
-                      className="flex min-h-8 items-center gap-3 rounded-sm py-1 focus-ring hover:bg-accent pointer-coarse:min-h-11"
+                      className="flex min-h-8 flex-wrap items-center gap-x-3 rounded-sm py-1 focus-ring hover:bg-accent pointer-coarse:min-h-11"
                     >
                       <Swatch color={ends ? BASALT.warn : DOT} className="shrink-0" />
-                      <span data-testid="yours-act" className="min-w-0 flex-1 wrap-anywhere">
+                      <span data-testid="yours-act" className="min-w-56 flex-1 wrap-anywhere">
                         {line.act}
                       </span>
-                      {ends ? (
-                        <span className="shrink-0">
-                          <Status tone="warn">{`Ends ${f.time(new Date(ends))}`}</Status>
-                        </span>
-                      ) : null}
-                      {line.product === null ? null : (
-                        <span className="shrink-0 text-muted-foreground">{line.product}</span>
-                      )}
-                      {line.time === null ? null : (
-                        <span className="shrink-0 text-muted-foreground tabular-nums">{line.time}</span>
-                      )}
+                      {/* on a narrow screen these drop to a line of their own, so the words keep their width */}
+                      <span className="ml-auto flex shrink-0 items-center gap-3">
+                        {ends ? <Status tone="warn">{`Ends ${f.time(new Date(ends))}`}</Status> : null}
+                        {line.product === null ? null : <span className="text-muted-foreground">{line.product}</span>}
+                        {line.time === null ? null : (
+                          <span className="text-muted-foreground tabular-nums">{line.time}</span>
+                        )}
+                      </span>
                     </Link>
                   </DividedItem>
                 )

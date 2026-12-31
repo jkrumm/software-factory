@@ -360,7 +360,7 @@ test('Yours shows at most four matters, counts as the header does, and opens one
 })
 
 for (const width of [390, 1800])
-  test(`what he has to do is never cut: two lines and 12 px before the time, at ${width}`, async ({ page }) => {
+  test(`what he has to do is never cut, and its time has room of its own, at ${width}`, async ({ page }) => {
     const act =
       'Unlock the console of the small machine and stay connected until every waiting test row has run through'
     await page.route('**/v1/yours*', async (route) => {
@@ -379,7 +379,11 @@ for (const width of [390, 1800])
     // one line of the name is 20 px
     expect(box?.height).toBeGreaterThanOrEqual(36)
     const time = await row.locator('a > :last-child').boundingBox()
-    expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
+    // on a phone the end, product and time stand under the words, which keep 14rem; wider they stand beside them
+    if (width === 390) {
+      expect(box?.width).toBeGreaterThanOrEqual(224)
+      expect(time?.y).toBeGreaterThanOrEqual((box?.y ?? 0) + (box?.height ?? 0))
+    } else expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
   })
 
 const rows = (page: Page) => page.getByTestId('product-row')

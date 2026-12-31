@@ -192,7 +192,7 @@ export function OpenPlans({ product }: { product: ProductModel }) {
               {/* every built step stands on the plan's page, one press away */}
               <Link {...address} className={`${LINK} flex shrink-0 items-center gap-2 text-sm tabular-nums`}>
                 {!done && plan.built > 0 ? <BuiltLength share={plan.built / mostBuilt} /> : null}
-                {plan.built} of {plan.total} built
+                {plan.built} of {plan.total} shipped
               </Link>
               {!done && open.length > 0 ? (
                 <div className="min-w-0 flex-1 basis-32">
