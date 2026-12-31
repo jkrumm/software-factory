@@ -263,8 +263,11 @@ export function sshProbe(input: {
   closedOf?: (issues: readonly number[]) => Promise<readonly number[]>
   /** of these lead checkout keys (`<issue>-<attempt>`), those whose Issue the factory says is closed; absent, no lead checkout is removed */
   endedLeadsOf?: (keys: readonly string[]) => Promise<readonly LeadEnd[]>
-  /** the mini holds the save of this checkout: its bundle is fetched and kept under refs/factory/late before any removal */
-  holdLeadSave?: (end: LeadEnd) => Promise<boolean>
+  /**
+   * The mini holds the save of this checkout: its bundle is fetched and kept under refs/factory/late before any removal.
+   * Null once held, else the step that failed.
+   */
+  holdLeadSave?: (end: LeadEnd) => Promise<string | null>
 }): RemoteHostProbe {
   const run = input.run ?? runHelper
   const kind = input.kind ?? 'server'
@@ -283,6 +286,8 @@ export function sshProbe(input: {
   let trimming = false
   // the trims a MacBook's lost connection cut in a row
   let trimsCut = 0
+  // the ended lead checkouts whose save the mini could not take at the last try
+  const unheld = new Set<string>()
   // whether the last trim began with the disk over its line, so crossing it trims at once and staying over does not
   let trimmedOver = false
   // a step found the disk full
@@ -359,12 +364,17 @@ export function sshProbe(input: {
     const held: string[] = []
     for (const end of ends) {
       if (!saved.has(end.key)) continue
-      const ok = await input.holdLeadSave(end).catch((error: unknown) => {
-        input.log?.(`lead checkout ${end.key} not taken by the mini, kept: ${String(error)}`)
-        return false
-      })
-      if (ok) held.push(end.key)
-      else input.log?.(`lead checkout ${end.key} has no save on the mini, kept`)
+      const failed = await input.holdLeadSave(end).catch((error: unknown) => String(error))
+      if (failed === null) {
+        held.push(end.key)
+        unheld.delete(end.key)
+        continue
+      }
+      // the next pass often takes it: an error record only once the same checkout failed again
+      const again = unheld.has(end.key)
+      unheld.add(end.key)
+      const say = again ? input.log : input.state
+      say?.(`lead checkout ${end.key} has no save on the mini, kept: ${failed}`)
     }
     if (held.length === 0) return
     leadLines(

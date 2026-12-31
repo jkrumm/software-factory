@@ -32,6 +32,16 @@ const reading = (over: Partial<RemoteReading> = {}): RemoteReading => ({
   ...over,
 })
 const step = { peakMib: 2500, cores: 1.4 }
+const PROBE_STDOUT = [
+  '12',
+  '0.81 1.02 1.20 2/900 12345',
+  'MemTotal:       24607744 kB',
+  'MemAvailable:   18874368 kB',
+  '190052302848 133136662528',
+  'psi-memory some avg10=0.00',
+  'psi-io some avg10=0.00',
+  'copies ',
+].join('\n')
 // no baseline yet: the default line of 1 %
 const AT_REST = pressureThreshold(null)
 
@@ -404,16 +414,7 @@ describe('the probe', () => {
 })
 
 describe('the probe starts the step host trim', () => {
-  const PROBE_OUT = [
-    '12',
-    '0.81 1.02 1.20 2/900 12345',
-    'MemTotal:       24607744 kB',
-    'MemAvailable:   18874368 kB',
-    '190052302848 133136662528',
-    'psi-memory some avg10=0.00',
-    'psi-io some avg10=0.00',
-    'copies ',
-  ].join('\n')
+  const PROBE_OUT = PROBE_STDOUT
 
   const harness = (probeOut: string) => {
     const calls: string[] = []
@@ -605,6 +606,46 @@ describe('the probe starts the step host trim', () => {
     await tick(0)
     await tick(TRIM_EVERY_MS)
     expect(calls).toContain('trim')
+  })
+})
+
+describe('an ended lead checkout whose save the mini cannot take', () => {
+  test('the line names the failed step; one failed pass is a warning, the next an error', async () => {
+    let now = AT.getTime()
+    let failed: string | null = 'copy from the host failed: tar'
+    const logs: string[] = []
+    const states: string[] = []
+    const run: RunProcess = async (command) => {
+      const script = command.at(-1) ?? ''
+      if (script.startsWith('if [ -d')) return { exit: 0, stdout: '7-1' }
+      return { exit: 0, stdout: script.startsWith('cd "$HOME"') ? 'saved 7-1' : PROBE_STDOUT }
+    }
+    const probe = sshProbe({
+      target: 'vps',
+      run,
+      now: () => new Date(now),
+      log: (l) => logs.push(l),
+      state: (l) => states.push(l),
+      endedLeadsOf: async () => [{ key: '7-1', repo: 'some-repo' }],
+      holdLeadSave: async () => failed,
+    })
+    const pass = async (): Promise<void> => {
+      now += TRIM_EVERY_MS
+      probe.latest(null)
+      await Bun.sleep(5)
+    }
+    const line = 'lead checkout 7-1 has no save on the mini, kept: copy from the host failed: tar'
+    await pass()
+    expect(states).toEqual([line])
+    expect(logs).not.toContain(line)
+    await pass()
+    expect(logs).toContain(line)
+    // taken once, so the next failure is a first one again
+    failed = null
+    await pass()
+    failed = 'git fetch failed (exit 1): bad'
+    await pass()
+    expect(states).toHaveLength(2)
   })
 })
 

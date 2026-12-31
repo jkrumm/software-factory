@@ -251,15 +251,16 @@ export function composePlanning(input: {
     if (!ended.ok) throw new Error(String(ended.error))
     return ended.value
   }
-  /** The mini fetches the host's save of a checkout into the repo's refs/factory/late; false when it could not. */
-  async function holdLeadSave(host: string, end: LeadEnd): Promise<boolean> {
+  /** The mini fetches the host's save of a checkout into the repo's refs/factory/late; the failed step when it could not. */
+  async function holdLeadSave(host: string, end: LeadEnd): Promise<string | null> {
     const link = links.get(host)
+    if (!link) return 'no link to the host'
     const located = await repos.locate(end.repo)
-    if (!link || !located.ok) return false
+    if (!located.ok) return `repo not located: ${located.error.detail}`
     const dir = await mkdtemp(join(tmpdir(), 'factory-late-'))
     try {
       const copied = await link.copy(`${LEAD_HOST_ROOT}/late/${end.key}`, dir, 'from_host', LATE_SAVE_TIMEOUT_MS)
-      if (!copied.ok) return false
+      if (!copied.ok) return `copy from the host failed: ${copied.error.detail}`
       const ref = leadLateRef(end.key)
       const fetched = await gitIn(
         located.value,
@@ -275,7 +276,8 @@ export function composePlanning(input: {
           timeoutMs: LATE_SAVE_TIMEOUT_MS,
         },
       )
-      return fetched.exitCode === 0
+      if (fetched.exitCode === 0) return null
+      return `git fetch failed (exit ${fetched.exitCode}): ${fetched.stderr?.trim().split('\n').at(-1) ?? ''}`
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
