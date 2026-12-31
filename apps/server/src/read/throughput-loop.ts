@@ -191,7 +191,8 @@ const stepRows = async (tx: SQL, from: Date, to: Date) =>
 const COUNTED_NAME = "regexp_replace(name, '^factory-[0-9]+-[0-9]+ ', '')"
 
 /** A step's key in the `Set` `countingSteps` returns: its repo and its name, a lead's `factory-<issue>-<attempt> ` prefix left off. */
-const stepKey = (repo: string, name: string): string => `${repo}\n${name.replace(/^factory-\d+-\d+ /, '')}`
+const countedName = (name: string): string => name.replace(/^factory-\d+-\d+ /, '')
+const stepKey = (repo: string, name: string): string => `${repo}\n${countedName(name)}`
 
 const RepoNameRow = z.object({ repo: z.string(), name: z.string() })
 
@@ -451,7 +452,7 @@ export async function readWindowFacts(
     const steps = await stepRows(tx, from, to)
     const comparedFrom = countedFrom(options.comparedFrom ?? from, epoch)
     const counting = await countingSteps(tx, comparedFrom, epoch)
-    const leftOut = new Map<string, number>()
+    const leftOut = new Map<string, Map<string, number>>()
 
     const sessions = sessionsByStep(steps.filter((row) => row.peak !== null && ofGateLine(row)))
     const runs = new Map<string, WindowFacts['runs'][number]>()
@@ -474,7 +475,9 @@ export async function readWindowFacts(
       r.runs++
       r.minutes += minutes
       if (!counting.steps.has(stepKey(row.repo, row.name))) {
-        leftOut.set(row.repo, (leftOut.get(row.repo) ?? 0) + minutes)
+        const names = leftOut.get(row.repo) ?? new Map<string, number>()
+        const name = countedName(row.name)
+        leftOut.set(row.repo, names.set(name, (names.get(name) ?? 0) + minutes))
       }
       if (failed) {
         r.failedRuns++
@@ -557,13 +560,18 @@ export async function readWindowFacts(
       days,
       runs: [...runs.values()],
       tierRuns: [...tierRuns.values()],
-      perIssue: [...projects].map((project) => ({
-        project,
-        minutes: (runs.get(project)?.minutes ?? 0) - (leftOut.get(project) ?? 0),
-        leftOutMinutes: leftOut.get(project) ?? 0,
-        closed: closed.get(project) ?? 0,
-        baselineMedian: baseline.get(project) ?? null,
-      })),
+      perIssue: [...projects].map((project) => {
+        const leftOutSteps = [...(leftOut.get(project) ?? [])].map(([name, minutes]) => ({ name, minutes }))
+        const leftOutMinutes = leftOutSteps.reduce((total, s) => total + s.minutes, 0)
+        return {
+          project,
+          minutes: (runs.get(project)?.minutes ?? 0) - leftOutMinutes,
+          leftOutMinutes,
+          leftOutSteps,
+          closed: closed.get(project) ?? 0,
+          baselineMedian: baseline.get(project) ?? null,
+        }
+      }),
       steps: [...peaks.values()].map((p) => {
         const budgetMib = options.peakBudgetMib.get(p.project) ?? DEFAULT_PEAK_MIB
         return {

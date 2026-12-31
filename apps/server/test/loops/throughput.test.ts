@@ -152,13 +152,39 @@ describe('the ranking', () => {
   })
 
   test('a figure that prints as its target files nothing; one above it still files', () => {
-    const per = (minutes: number) => [{ project: 'a', minutes, closed: 10, baselineMedian: 0.27 }]
+    const per = (minutes: number) => [{ project: 'a', minutes, closed: 1000, baselineMedian: 0.27 }]
     // 0.34 is over 1.25 x the median of 0.27, yet it prints as 0.3 against a target of 0.3
-    expect(rankCandidates(facts({ perIssue: per(3.4) })).filter((c) => c.kpi === 'slot_minutes_per_issue')).toEqual([])
-    expect(rankCandidates(facts({ perIssue: per(5) })).find((c) => c.kpi === 'slot_minutes_per_issue')).toMatchObject({
-      value: 0.5,
-      target: 0.3,
-    })
+    expect(rankCandidates(facts({ perIssue: per(340) })).filter((c) => c.kpi === 'slot_minutes_per_issue')).toEqual([])
+    expect(rankCandidates(facts({ perIssue: per(500) })).find((c) => c.kpi === 'slot_minutes_per_issue')).toMatchObject(
+      {
+        value: 0.5,
+        target: 0.3,
+      },
+    )
+  })
+
+  test('slot-minutes above the median by less than 30 minutes in the window are no finding', () => {
+    // 10 Issues at 2.9 or 3 against a median of 0: the excess over 1 is 19 and 30 minutes
+    const per = (minutes: number) => [{ project: 'a', minutes, closed: 10, baselineMedian: 1 }]
+    expect(rankCandidates(facts({ perIssue: per(39) }))).toEqual([])
+    expect(rankCandidates(facts({ perIssue: per(40) }))).toMatchObject([{ costMinutes: 30 }])
+  })
+
+  test('a finding names the left-out steps once they are a quarter of the repo’s slot-minutes', () => {
+    const label = (leftOutSteps: { name: string; minutes: number }[]) => {
+      const leftOutMinutes = leftOutSteps.reduce((total, s) => total + s.minutes, 0)
+      const perIssue = [{ project: 'a', minutes: 90, closed: 10, baselineMedian: 1, leftOutMinutes, leftOutSteps }]
+      return rankCandidates(facts({ perIssue }))[0]?.label
+    }
+    const base = '9 slot-minutes per closed Issue against a 14-day median of 1'
+    expect(label([{ name: 'a bench', minutes: 29 }])).toBe(base)
+    expect(label([{ name: 'a bench', minutes: 30 }])).toBe(
+      `${base}; not counted, because the baseline does not hold them: 30 min of steps (\`a bench\` 30 min)`,
+    )
+    const many = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ name: `a s${n}`, minutes: n * 10 }))
+    expect(label(many)).toContain(
+      '280 min of steps (`a s7` 70 min, `a s6` 60 min, `a s5` 50 min, `a s4` 40 min, `a s3` 30 min, 2 more 30 min)',
+    )
   })
 
   test('an after is the same figure over another window; a project with nothing in it has none', () => {
@@ -1067,7 +1093,7 @@ describe('slot-minutes per closed Issue and the steps it counts', () => {
     for (let d = 1; d <= 20; d++) await day('oneoff', d, 0)
     await step({ repo: 'oneoff', name: 'oneoff writes test', at: daysAgo(2), ms: 10 * 60_000 })
     const { perIssue, ranked } = await read('oneoff', { from: ago(7 * DAY) })
-    expect(perIssue).toMatchObject({ leftOutMinutes: 10 })
+    expect(perIssue).toMatchObject({ leftOutMinutes: 10, leftOutSteps: [{ name: 'oneoff writes test', minutes: 10 }] })
     expect(ranked).toEqual([])
   })
 
