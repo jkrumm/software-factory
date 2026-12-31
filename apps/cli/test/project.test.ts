@@ -161,6 +161,21 @@ describe('factory project check', () => {
     expect(out).not.toContain('the repo is')
   })
 
+  test("a remote lead's clone is named by its hub, not by its attempt directory", async () => {
+    const file = await repo('7-1', {
+      'project.yaml': ['apiVersion: factory/v2', 'name: app', ''].join('\n'),
+    })
+    for (const args of [
+      ['init', '-q'],
+      ['remote', 'add', 'origin', '../../hub/app.git'],
+    ]) {
+      const proc = Bun.spawn(['git', '-C', join(file, '..'), ...args], { stdout: 'pipe', stderr: 'pipe' })
+      if ((await proc.exited) !== 0) throw new Error(await new Response(proc.stderr).text())
+    }
+    const { out } = await cli(['project', 'check', file])
+    expect(out).toBe(`ok: ${file}\n`)
+  })
+
   test('--repo judges a host-local file against that checkout, not the directory it sits in', async () => {
     const file = await repo('team-app', { Makefile: 'check:\n\ttrue\ncheck-fast:\n\ttrue\n' })
     const local = join(dir, 'local-team-app.yaml')

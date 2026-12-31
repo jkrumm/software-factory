@@ -207,22 +207,36 @@ async function missingCitations(text: string, repo: string, siblings: string, io
   return problems
 }
 
+/** What git answers in a directory; empty when it refuses (no repo, no such key). */
+function gitLine(directory: string, args: readonly string[]): Promise<string> {
+  // asynchronous: the server's hygiene pass lints from its event loop, which a stuck git must not hold
+  return new Promise((resolve) => {
+    execFile(
+      'git',
+      ['-C', directory, '--no-optional-locks', ...args],
+      { encoding: 'utf8', timeout: 5000 },
+      (error, stdout) => resolve(error ? '' : stdout.trim()),
+    )
+  })
+}
+
 /**
  * The main checkout a directory belongs to: itself, or for a linked worktree (the hygiene pass's throwaway one) the repo it
  * was made from. A worktree of a bare `<name>.git` (a step host's copy of the repo, issue 1793) belongs to `<name>`.
  */
 async function mainCheckout(directory: string): Promise<string> {
-  // asynchronous: the server's hygiene pass lints from its event loop, which a stuck git must not hold
-  const path = await new Promise<string>((resolve) => {
-    execFile(
-      'git',
-      ['-C', directory, '--no-optional-locks', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { encoding: 'utf8', timeout: 5000 },
-      (error, stdout) => resolve(error ? '' : stdout.trim()),
-    )
-  })
+  const path = await gitLine(directory, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
   if (path.endsWith('/.git')) return dirname(path)
   return path.endsWith('.git') ? path.slice(0, -'.git'.length) : directory
+}
+
+/**
+ * The repo's name. A lead on another machine works in a clone named for its attempt (`work/<issue>-<attempt>`), so there
+ * the name is the one of its origin, the host's `hub/<name>.git`. Every other checkout is named by its directory.
+ */
+async function repoNameAt(main: string): Promise<string> {
+  const origin = await gitLine(main, ['config', '--get', 'remote.origin.url'])
+  return /(?:^|\/)hub\/([^/]+)\.git$/.exec(origin)?.[1] ?? basename(main)
 }
 
 /** The comment at the end of a line, if the line has one before no quote opens (the values this reads are plain scalars). */
@@ -406,7 +420,7 @@ export async function checkProject(
   if (repo !== null) {
     // asked once: the repo's own name, and the directory its sibling repos sit in, are both the main checkout's
     const main = await mainCheckout(repo)
-    const name = basename(main)
+    const name = await repoNameAt(main)
     if (parsed.data.name !== name) {
       warnings.push(at(['name'], `name is "${parsed.data.name}", the repo is "${name}": the factory refuses the file`))
     }
