@@ -37,7 +37,7 @@ export const changeRoutes = (changes: MachineChanges | undefined) =>
       '/changes',
       async ({ query }) => {
         if (!changes) return unwired()
-        return Response.json(ChangesView.parse(await changes.list(query.days)))
+        return Response.json(ChangesView.parse(await changes.list(query.days, query.kind)))
       },
       {
         query: ChangesQuery,
@@ -45,7 +45,7 @@ export const changeRoutes = (changes: MachineChanges | undefined) =>
         detail: {
           operationId: 'read.changes',
           summary:
-            "changes to the machine over the last days (default 30), newest first: the acts written by `change add` and the throughput loop's findings, each worked, no effect, worse, taken back, waiting or never measured",
+            "changes to the machine over the last days (default 30), newest first: the acts written by `change add` and the throughput loop's findings, each worked, no effect, worse, taken back, waiting or never measured; --kind order gives the orders (a queue place, the MacBook's mode), which have no figure and are left out without it",
         },
       },
     )

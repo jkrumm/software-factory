@@ -2213,12 +2213,15 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/changes',
     summary:
-      "changes to the machine over the last days (default 30), newest first: the acts written by `change add` and the throughput loop's findings, each worked, no effect, worse, taken back, waiting or never measured",
+      "changes to the machine over the last days (default 30), newest first: the acts written by `change add` and the throughput loop's findings, each worked, no effect, worse, taken back, waiting or never measured; --kind order gives the orders (a queue place, the MacBook's mode), which have no figure and are left out without it",
     pathParams: [],
-    queryParams: ['days'],
+    queryParams: ['days', 'kind'],
     body: false,
     queryFlags: [],
-    queryBounds: [{ name: 'days', numeric: 'integer', min: 1, max: 365 }],
+    queryBounds: [
+      { name: 'days', numeric: 'integer', min: 1, max: 365 },
+      { name: 'kind', values: ['tuning', 'order', 'all'] },
+    ],
     bodyFields: [],
     args: [],
     callers: ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],

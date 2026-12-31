@@ -23,6 +23,16 @@ export const VERDICT_WORDS: Record<ChangeWord, string> = {
   'never measured': 'Never measured',
 }
 
+/** An order has no figure to judge: it says whether it still stands. */
+export const stateWords = (change: ChangeView): string => {
+  if (change.kind !== 'order') return VERDICT_WORDS[change.verdict]
+  return change.endedAt === null ? 'Stands' : 'Ended'
+}
+
+/** The changes a verdict counts: every one that is no order. */
+export const judgedKinds = (changes: readonly ChangeView[]): ChangeView[] =>
+  changes.filter((change) => change.kind !== 'order')
+
 const BY_WORDS: Partial<Record<string, string>> = {
   owner: 'you',
   agent: 'an agent',

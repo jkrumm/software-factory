@@ -367,9 +367,9 @@ export const fetchLookAt = (search: string, signal?: AbortSignal) =>
 /** The limit of each of the last `hours` hours that have ended. */
 export const fetchLimits = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/limits?hours=${hours}`, LimitsView, signal)
-/** The changes to the machine of the last `days` days, newest first. */
+/** The changes to the machine of the last `days` days, newest first: the orders too, for their Undo. */
 export const fetchChanges = (days: number, signal?: AbortSignal) =>
-  getJson(`/v1/changes?days=${days}`, ChangesView, signal)
+  getJson(`/v1/changes?days=${days}&kind=all`, ChangesView, signal)
 /** What an undo answers is not read: the list is read again. */
 const Accepted = z.looseObject({})
 /** Takes an order back through the verb that made it (`lib/changes.ts` says which). */

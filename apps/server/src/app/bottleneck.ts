@@ -204,7 +204,7 @@ async function miniOf(deps: BottleneckDeps, { past, from, to }: Subject): Promis
 async function triedOf(deps: BottleneckDeps, { kind, stored }: Subject, now: Date): Promise<BottleneckModel['tried']> {
   if (kind === 'idle' || kind === 'quiet' || kind === 'unknown') return []
   const [changes, cures] = await Promise.all([
-    readMachineChanges(deps.sql, { now, days: BOTTLENECK_DAYS }),
+    readMachineChanges(deps.sql, { now, days: BOTTLENECK_DAYS, kind: 'all' }),
     isCureLimit(kind) ? cureIssuesOf(deps.sql, { kind, project: stored }) : new Set<string>(),
   ])
   return changes

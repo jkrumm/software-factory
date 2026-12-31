@@ -2,7 +2,17 @@ import type { ChangeView, ChangeWord, LimitHourView, LimitKind, LimitParts } fro
 import { CHANGE_WORDS } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { bandOf, heldBack, stretchAt, stretches } from '../src/lib/band.ts'
-import { changeById, changeId, pointsOf, POINTS_MAX, undoOf, VERDICT_WORDS, windowAround } from '../src/lib/changes.ts'
+import {
+  changeById,
+  changeId,
+  judgedKinds,
+  pointsOf,
+  POINTS_MAX,
+  stateWords,
+  undoOf,
+  VERDICT_WORDS,
+  windowAround,
+} from '../src/lib/changes.ts'
 import { aroundClock, type Clock, hourWords, pointWords } from '../src/lib/now.ts'
 
 const HOUR = 3_600_000
@@ -193,6 +203,14 @@ describe('the changes', () => {
     expect([changeId(change(4, 1, 'worked')), changeId(finding)]).toEqual(['act-4', 'loop-77'])
     expect(changeById([finding], 'loop-77')).toBe(finding)
     expect(changeById([finding], 'act-1')).toBeNull()
+  })
+
+  test('an order says whether it stands, and no verdict counts it', () => {
+    const tuning = change(1, 1, 'waiting')
+    const standing = change(2, 2, 'waiting', { kind: 'order' })
+    const ended = change(3, 3, 'waiting', { kind: 'order', endedAt: iso(4) })
+    expect([tuning, standing, ended].map(stateWords)).toEqual(['Waiting for proof', 'Stands', 'Ended'])
+    expect(judgedKinds([tuning, standing, ended])).toEqual([tuning])
   })
 
   test('only an order that still stands is taken back, by the verb that made it', () => {

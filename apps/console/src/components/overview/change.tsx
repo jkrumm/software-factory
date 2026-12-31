@@ -14,7 +14,7 @@ import {
   figureWords,
   undoOf,
   valueWords,
-  VERDICT_WORDS,
+  stateWords,
   whenWords,
   windowAround,
 } from '@/lib/changes'
@@ -66,7 +66,7 @@ export function ChangeAnswer({ reading, id }: { reading: Reading<ChangeView[]>; 
           sentence: change.what,
           facts: [
             <span key="verdict" data-testid="change-verdict" className="font-semibold text-foreground">
-              {VERDICT_WORDS[change.verdict]}
+              {stateWords(change)}
             </span>,
             whenWords(change.at),
           ],
