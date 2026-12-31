@@ -10,6 +10,8 @@ import { collectOutlived, endSilentHosts, hostSilence } from '../../src/app/lead
 import { loadIssue } from '../../src/app/leads.ts'
 import { leadKey } from '../../src/domains/leads/names.ts'
 import { finalize } from '../../src/domains/work/effects.ts'
+import { postgresLeadStore } from '../../src/adapters/leads/store.ts'
+import { readMachines } from '../../src/read/machines.ts'
 import { type IssueId, issueNumber } from '../../src/kernel/ids.ts'
 import { ok } from '../../src/kernel/result.ts'
 import {
@@ -121,6 +123,20 @@ const finalizeFirst = (issue: IssueId) => {
   if (effect.kind !== 'finalize') throw new Error('not a finalize')
   return finalizeLead(silent, { ...effect, issueId: issue })
 }
+/** The seats the host's machine and the program's lead count hold, as the machines read and a new start read them. */
+async function seats() {
+  const takes = { atMost: 2, projects: [], accounts: [], seats: null, silenceMinutes: 20 }
+  const vps = { name: 'vps', kind: 'server' as const, answer: null, memoryPressureLine: 5, leads: takes, link: null }
+  const { machines } = await readMachines(w.db.sql, {
+    now: w.clock.now(),
+    mini: { load: 1, loadCeiling: 12, slots: 3 },
+    hosts: [vps],
+  })
+  const counted = await w.db.sql.begin((tx) =>
+    postgresLeadStore(tx).runningOn('claude', { issue: 'issue_0' as never, attempt: 0 }),
+  )
+  return { host: machines[1]?.leadSeats?.running, issues: machines[1]?.leads?.issues, counted }
+}
 const outOf = (key: string) => onHost(`out/${key}.git`)
 
 describe('a silent lead host', () => {
@@ -140,10 +156,14 @@ describe('a silent lead host', () => {
     expect(since).not.toContain('vps/')
     expect(since).not.toContain(key)
 
+    await w.db.sql`UPDATE factory.lead_attempts SET program = 'claude' WHERE issue_id = ${issue}`
+    expect(await seats()).toEqual({ host: 1, issues: [issue], counted: 1 })
     minutes(2)
     expect(await endSilentHosts(silent)).toBe(1)
     const moved = (await issueOf(issue)).issue
     expect([moved.state, moved.restarts]).toEqual(['queued', 0])
+    // queued, its attempt not finalized yet: it holds no seat of the host it left
+    expect(await seats()).toEqual({ host: 0, issues: [], counted: 0 })
     expect(await finalizeFirst(issue)).toEqual(ok(undefined))
     expect(await endSilentHosts(silent)).toBe(0)
 
