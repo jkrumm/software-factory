@@ -33,10 +33,24 @@ import {
 /**
  * A step run natively on a MacBook step host (`RemoteGrant.native`): the tree travels as for a container step, and the
  * command runs on macOS itself inside a `sandbox-exec` profile. It writes only its own copy, HOME, TMPDIR, JUnit
- * directory and the project's cache, reads nothing else under `/Users`, and reaches a network only with
+ * directory, Darwin user temp and cache dirs, socket folder and the project's cache, reads nothing else under `/Users`, and reaches a network only with
  * `needs: [network]`. Everything outside the sandbox (git, the download of bun, reading the results) runs no file of
  * the step's tree.
  */
+
+/**
+ * Apple's `mktemp` takes the user's temp dir, which is shut to a step, over TMPDIR, and as Apple's own binary takes no
+ * suffix for it either: without a template it makes its name under TMPDIR.
+ */
+const MKTEMP_SHIM = [
+  '#!/bin/sh',
+  "f=''; p=tmp",
+  'while [ $# -gt 0 ]; do',
+  '  case $1 in -d|-q|-u) f="$f $1" ;; -t) p=$2; shift ;; -dt) f="$f -d"; p=$2; shift ;; *) exec /usr/bin/mktemp $f "$@" ;; esac',
+  '  shift',
+  'done',
+  'exec /usr/bin/mktemp $f "$TMPDIR/$p.XXXXXXXXXX"',
+]
 
 const HEARTBEAT_MS = 15_000
 /** The host ends the step when it has heard nothing for this long: the caller is gone, however its ssh ended. */
@@ -52,15 +66,15 @@ const viaBash = (script: string): string => `/bin/bash -c ${shq(script)}`
 const subpaths = (...params: string[]): string => params.map((name) => `(subpath (param "${name}"))`).join(' ')
 
 export function sandboxProfile(network: boolean): string {
-  const scratch = ['COPY', 'JUNIT', 'HOMEDIR', 'TMP', 'CACHE']
-  const local = subpaths('TMP', 'HOMEDIR', 'COPY')
+  // DTMP and DCACHE are the step's own Darwin user dirs, SOCK its short folder for unix sockets
+  const scratch = ['COPY', 'JUNIT', 'HOMEDIR', 'TMP', 'CACHE', 'DTMP', 'DCACHE', 'SOCK']
   return [
     '(version 1)',
     '(allow default)',
     '(deny file-write*)',
     `(allow file-write* ${subpaths(...scratch, 'RECORD')} (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd"))`,
     // a folder the script goes on to read, copy back or sync is not the step's to remove or replace with a link
-    `(deny file-write-unlink ${['COPY', 'JUNIT', 'HOMEDIR', 'TMP', 'CACHE', 'RECORD'].map((name) => `(literal (param "${name}"))`).join(' ')})`,
+    `(deny file-write-unlink ${[...scratch, 'RECORD'].map((name) => `(literal (param "${name}"))`).join(' ')})`,
     // preferences are read and written by a service, past every file rule here
     '(deny user-preference-read user-preference-write)',
     '(deny mach-lookup (global-name-prefix "com.apple.cfprefsd"))',
@@ -70,6 +84,10 @@ export function sandboxProfile(network: boolean): string {
     '(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp") (subpath "/private/var/folders") (subpath "/Library/Keychains"))',
     // a path is resolved through its parents; their names and sizes, never a listing
     '(allow file-read-metadata (path-ancestors (param "BASE")) (subpath (param "BASE")))',
+    '(allow file-read-metadata (path-ancestors (param "DTMP")) (path-ancestors (param "DCACHE")) (path-ancestors (param "SOCK")))',
+    // swift-build runs its link with PATH alone, so the Swift driver makes its `TemporaryDirectory.XXXXXX` in the user's
+    // own temp dir. The dir itself stays unlisted: another process's folder of that shape has a name the step cannot learn
+    '(allow file-read* file-write* (regex (string-append "^" (param "USERTMP") "/TemporaryDirectory[.][A-Za-z0-9]+(/|$)")))',
     `(allow file-read* ${subpaths(...scratch, 'TOOLS', 'REPO')})`,
     // no way to ask another process of this Mac to act for the step, or to read what it holds
     '(deny appleevent-send)',
@@ -86,9 +104,12 @@ export function sandboxProfile(network: boolean): string {
           '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
         ]
       : ['(deny network*)']),
-    `(allow network-outbound (remote unix-socket ${local}))`,
-    `(allow network-bind (local unix-socket ${local}))`,
-    `(allow network-inbound (local unix-socket ${local}))`,
+    // a rule each: a socket filter takes one path, and drops the ones after it
+    ...['TMP', 'HOMEDIR', 'COPY', 'SOCK'].flatMap((name) => [
+      `(allow network-outbound (remote unix-socket ${subpaths(name)}))`,
+      `(allow network-bind (local unix-socket ${subpaths(name)}))`,
+      `(allow network-inbound (local unix-socket ${subpaths(name)}))`,
+    ]),
   ].join('\n')
 }
 
@@ -143,6 +164,8 @@ export function nativeScript(input: {
   const root = grant.root ?? ''
   const dir = shq(grant.dir)
   const project = dirname(grant.dir)
+  // names the folder macOS gives the step in place of the user's own temp and cache dirs, one per slot
+  const suffix = shq(`factory-step.${basename(project)}.${basename(grant.dir)}`)
   const refs = ['', '-green'].map(
     (suffix) =>
       `${stepGitEnv(grant.repo)} git -C "$HOME"/${grant.repo} update-ref -d refs/steps/${id}${suffix} 2>/dev/null`,
@@ -154,6 +177,10 @@ export function nativeScript(input: {
     '-D HOMEDIR="$R/home"',
     '-D TMP="$R/tmp"',
     '-D CACHE="$K"',
+    '-D USERTMP="$t"',
+    '-D DTMP="$DT"',
+    '-D DCACHE="$DC"',
+    '-D SOCK="$S"',
     '-D TOOLS="$B/.tools"',
     '-D REPO="$G"',
     `-D RECORD="$G/worktrees/${basename(grant.dir)}"`,
@@ -163,11 +190,18 @@ export function nativeScript(input: {
   const clean = [
     'env -i',
     'HOME="$R/home"',
+    // Foundation asks the user database for the home, not HOME: this names the step's own to it
+    'CFFIXED_USER_HOME="$R/home"',
     'TMPDIR="$R/tmp"',
+    // Foundation and clang ignore TMPDIR; this moves what they use instead
+    `DIRHELPER_USER_DIR_SUFFIX=${suffix}`,
+    'FACTORY_SOCKET_DIR="$S"',
     'USER="$(id -un)"',
     'SHELL=/bin/sh',
-    `PATH="${input.bun === null ? '' : `$B/.tools/bun-${input.bun}:`}/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"`,
+    `PATH="${input.bun === null ? '' : `$B/.tools/bun-${input.bun}:`}/opt/homebrew/bin:$X/usr/bin:/bin:/usr/sbin:/sbin"`,
     'CI=true',
+    // SwiftLint's SourceKit looks for an Xcode toolchain and finds none on a Mac with the command line tools alone
+    `\${CLT:+"TOOLCHAIN_DIR=$CLT"}`,
     'BUN_INSTALL_CACHE_DIR="$K/bun"',
     'XDG_CACHE_HOME="$K/xdg"',
     'npm_config_cache="$K/npm"',
@@ -188,10 +222,10 @@ export function nativeScript(input: {
   return [
     'H=$(cd "$HOME" && pwd -P) && cd "$H" || exit 125',
     `B="$H"/${shq(root)}; G="$H"/${shq(grant.repo)}; C="$H"/${dir}; R="$C.run"; K="$H"/${shq(`${project}.cache`)}`,
-    "job=''; dog=''",
+    "job=''; dog=''; S=''; DT=''; DC=''; X=''; CLT=''",
     // the job is a process group of its own (`set -m`): everything it started ends with it
     'end_job() { [ -z "$job" ] || kill -9 -- "-$job" 2>/dev/null; job=\'\'; }',
-    `trap 'end_job; [ -z "$dog" ] || kill -- "-$dog" 2>/dev/null; ${refs.join('; ')}' EXIT`,
+    `trap 'end_job; [ -z "$dog" ] || kill -- "-$dog" 2>/dev/null; rm -rf "$S"; [ -z "$DT" ] || rm -rf "$DT" "$DC" 2>/dev/null; ${refs.join('; ')}' EXIT`,
     "trap 'exit 130' HUP INT TERM",
     'exec 3<&0 </dev/null',
     'set -m',
@@ -199,6 +233,13 @@ export function nativeScript(input: {
     'dog=$!',
     'set +m',
     'rm -rf "$C" "$C.done" "$R" && mkdir -p "$R/junit" "$R/home" "$R/tmp" "$K" || exit 125',
+    // `/tmp`, not TMPDIR: a socket path holds 103 bytes. The Darwin dirs are macOS's alone (a test's host is no Mac)
+    'S=$(mktemp -d /tmp/fx.XXXXXX) && S=$(cd "$S" && pwd -P) || exit 125',
+    'if [ "$(uname)" = Darwin ]; then d=$(xcode-select -p) && X="$R/home/.factory-bin:$d/usr/bin:" || exit 125; case $d in */CommandLineTools) CLT="$d" ;; esac; t=$(getconf DARWIN_USER_TEMP_DIR) && t=$(cd "$t" && pwd -P) && c=$(getconf DARWIN_USER_CACHE_DIR) && c=$(cd "$c" && pwd -P) || exit 125; else t="$R/darwin-tmp"; c="$R/darwin-cache"; fi',
+    `DT="$t"/${suffix}; DC="$c"/${suffix}`,
+    // macOS keeps a `TemporaryItems` in there that no one else may list or remove: it stays, the rest goes
+    'for dir in "$DT" "$DC"; do mkdir -p -m 700 "$dir" && find "$dir" -mindepth 1 -maxdepth 1 ! -name TemporaryItems -exec rm -rf {} + || exit 125; done',
+    `mkdir "$R/home/.factory-bin" && printf '%s\\n' ${MKTEMP_SHIM.map(shq).join(' ')} > "$R/home/.factory-bin/mktemp" && chmod +x "$R/home/.factory-bin/mktemp" || exit 125`,
     // only while this is the project's one run: another would lose its packages mid-step
     `if [ "$(ls -d "$H"/${shq(project)}/*.run 2>/dev/null | wc -l)" -le 1 ] && [ "$(du -sk "$K" | cut -f1)" -gt ${CACHE_CAP_KIB} ]; then rm -rf "$K" && mkdir -p "$K" || exit 125; fi`,
     'ms() { perl -MTime::HiRes=time -e \'printf "%.0f", time * 1000\' 2>/dev/null || echo 0; }',
