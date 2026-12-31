@@ -12,7 +12,7 @@ import { readLeadPlaces, readPlanRoadmap } from './plan-roadmap.ts'
 import { type Products, productOfStored, productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
 import type { SeatTable } from './seats.ts'
-import { holdWords, isUnstarted, readReadySince, waitsOf } from './step-waits.ts'
+import { isUnstarted, readReadySince, stepHoldWords, waitsOf } from './step-waits.ts'
 import { plain } from './words.ts'
 
 /**
@@ -161,7 +161,7 @@ async function readQueues(
   const holds = (id: string): string => {
     if (input.queue === null) return 'reason unread'
     const kind = holdKindOf(input.queue.get(id))
-    return kind === null ? 'next in line' : holdWords(kind)
+    return kind === null ? 'next in line' : stepHoldWords(kind)
   }
   return [...Map.groupBy(mine, (project) => products.productOf(project.name))].map(([product, own]) => {
     const names = new Set<string | undefined>(own.map((project) => project.name))
