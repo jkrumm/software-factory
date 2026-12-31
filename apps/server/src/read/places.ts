@@ -16,8 +16,8 @@ import { boundedRead } from './bounded.ts'
 import { readGithubBudget, sameWindows } from './github-budget.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { slotRowsOn } from './machines.ts'
-import { intervalEdges, edgesOf, levelsOf } from './now-means.ts'
-import { readAgentSpans, readMachineRows, SERIES_LEAD_MS, seriesPoints } from './now-series.ts'
+import { intervalEdges, levelsOf } from './now-means.ts'
+import { machineOf, readAgentSpans, readMachineRows, SERIES_LEAD_MS, seriesPoints } from './now-series.ts'
 import { overlapOf } from './throughput-account.ts'
 import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'
@@ -165,7 +165,7 @@ function readHours(rows: readonly z.infer<typeof Reading>[], now: Date): z.infer
 
 /**
  * A machine's running checks and agents at work per point, each the mean of the hour around it, with the products whose
- * checks ran in that hour. A point whose stretch holds no minute sample of the machine is a gap, as on the Overview.
+ * checks ran in that hour. The checks and the gaps are the Overview's (`machineOf`).
  */
 function lanesOf(
   points: ReturnType<typeof seriesPoints>,
@@ -174,12 +174,11 @@ function lanesOf(
   agents: Awaited<ReturnType<typeof readAgentSpans>>,
   open: readonly OpenProject[],
 ): NonNullable<Place['lane']> {
-  const sampled = rows.loads.filter((row) => row.host === key).map((row) => row.bin.getTime())
+  const machine = machineOf(points, rows, { key, name: key })
   const held = rows.holds.get(key)
-  const checks = levelsOf(points, edgesOf(held?.from ?? [], held?.to ?? []))
   const working = levelsOf(points, intervalEdges(agents.get(key) ?? []))
   return points.map(({ at, from, to }, i) => {
-    const read = sampled.some((bin) => bin >= from && bin < to)
+    const read = machine.load[i] !== null
     const names = new Set<string>()
     let work = false
     for (const [n, name] of (read ? (held?.name ?? []) : []).entries()) {
@@ -190,7 +189,7 @@ function lanesOf(
     }
     return {
       at: new Date(at).toISOString(),
-      checks: read ? (checks[i]?.mean ?? 0) : null,
+      checks: machine.checks[i] ?? null,
       agents: read ? (working[i]?.mean ?? 0) : null,
       products: [...[...names].toSorted(), ...(work ? ['other work'] : [])],
     }

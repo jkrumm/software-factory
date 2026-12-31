@@ -26,7 +26,13 @@ export interface StateInterval {
   held?: boolean
 }
 
-const Row = z.object({ state: z.string(), from: z.date(), to: z.date().nullable(), repo: z.string() })
+const Row = z.object({
+  issue: z.string(),
+  state: z.string(),
+  from: z.date(),
+  to: z.date().nullable(),
+  repo: z.string(),
+})
 
 /** The bucket starts the trend plots: the last one holds `now`, the one before it ends where it starts. On UTC multiples of the bucket. */
 export function bucketStarts(
@@ -129,7 +135,7 @@ export async function readStateIntervals(
 ): Promise<z.infer<typeof Row>[]> {
   // an Issue closed before the window has no open state in it, so its events are never read: per Issue, not one scan of all
   const rows: unknown[] = await sql`
-    SELECT e.to_state AS state, e.at AS "from", e.next_at AS "to", i.repo
+    SELECT i.id AS issue, e.to_state AS state, e.at AS "from", e.next_at AS "to", i.repo
     FROM factory.issues i
     CROSS JOIN LATERAL (
       SELECT x.to_state, x.at, lead(x.at) OVER (ORDER BY x.version) AS next_at

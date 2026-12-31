@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { MINI, STEP_LOAD_PER_CORE, type StepHostKind } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { readStateIntervals } from './flow-trend.ts'
 import { edgesOf, intervalEdges, levelsOf } from './now-means.ts'
 
 /**
@@ -37,7 +38,7 @@ export function seriesPoints(now: Date, window: keyof typeof NOW_SERIES, windowM
 
 const LoadBin = z.object({ host: z.string(), bin: z.date(), sum: z.number(), n: z.coerce.number(), most: z.number() })
 const Hold = z.object({ host: z.string(), name: z.string(), from: z.date(), to: z.date() })
-const AgentSpan = z.object({ host: z.string(), from: z.date(), to: z.date().nullable() })
+const Attempt = z.object({ issue: z.string(), host: z.string(), since: z.date() })
 
 export interface SeriesHost {
   name: string
@@ -75,38 +76,37 @@ export async function readMachineRows(sql: SQL, { now, origin }: { now: Date; or
 }
 
 /**
- * When an agent was at work on which machine: the Issues' `working` stretches, as the Overview counts them, each cut to
- * the lead attempts it ran under (`lead_attempts.host`, null: the mini). The first attempt reaches back to the start.
+ * When an agent was at work on which machine: the Overview's own `working` stretches, each cut to the lead attempts it
+ * ran under (`lead_attempts.host`, null: the mini). The first attempt reaches back to the start; no lead, no stretch.
  */
 export async function readAgentSpans(sql: SQL, { now, origin }: { now: Date; origin: Date }) {
   return boundedRead(sql, 5_000, async (tx) => {
+    const working = (await readStateIntervals(tx, { now, origin })).filter((row) => row.state === 'working')
+    const issues = [...new Set(working.map((row) => row.issue))]
     const rows: unknown[] = await tx`
-      SELECT coalesce(a.host, ${MINI}) AS host, greatest(e.at, a.since) AS "from", least(e.next_at, a.until) AS "to"
-      FROM factory.issues i
-      CROSS JOIN LATERAL (
-        SELECT x.to_state, x.at, lead(x.at) OVER (ORDER BY x.version) AS next_at
-        FROM factory.issue_events x
-        WHERE x.issue_id = i.id AND x.result = 'applied' AND x.at <= ${now}::timestamptz
-      ) e
-      JOIN LATERAL (
-        SELECT host, CASE WHEN lag(attempt) OVER w IS NULL THEN '-infinity'::timestamptz ELSE first_try_at END AS since,
-          lead(first_try_at) OVER w AS until
-        FROM factory.lead_attempts WHERE issue_id = i.id WINDOW w AS (ORDER BY attempt)
-      ) a ON (a.until IS NULL OR a.until > e.at) AND (e.next_at IS NULL OR a.since < e.next_at)
-      WHERE (i.state <> 'closed' OR i.closed_at IS NULL OR i.closed_at > ${origin}::timestamptz)
-        AND EXISTS (SELECT 1 FROM factory.lead_attempts had WHERE had.issue_id = i.id)
-        AND e.to_state = 'working' AND (e.next_at IS NULL OR e.next_at > ${origin}::timestamptz)`
-    return Map.groupBy(
-      rows.map((raw) => AgentSpan.parse(raw)),
-      (span) => span.host,
+      SELECT issue_id AS issue, coalesce(host, ${MINI}) AS host, first_try_at AS since
+      FROM factory.lead_attempts WHERE issue_id = ANY(${tx.array(issues, 'TEXT')}) ORDER BY issue_id, attempt`
+    const attempts = Map.groupBy(
+      rows.map((raw) => Attempt.parse(raw)),
+      (attempt) => attempt.issue,
     )
+    const spans = working.flatMap(({ issue, from, to }) => {
+      const mine = attempts.get(issue) ?? []
+      return mine.flatMap(({ host, since }, i) => {
+        const start = i === 0 || since < from ? from : since
+        const next = mine[i + 1]?.since
+        const end = next && (to === null || next < to) ? next : to
+        return end === null || start < end ? [{ host, from: start, to: end }] : []
+      })
+    })
+    return Map.groupBy(spans, (span) => span.host)
   })
 }
 
 const round = (value: number): number => Math.round(value * 100) / 100
 
 /** One machine's figures per point; a point with no stored minute of it is a gap in load and checks alike. */
-function machineOf(
+export function machineOf(
   points: readonly Point[],
   rows: Awaited<ReturnType<typeof readMachineRows>>,
   { key, name }: { key: string; name: string },
