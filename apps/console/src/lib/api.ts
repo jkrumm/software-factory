@@ -72,6 +72,7 @@ import {
   NeedsModel,
   NowModel,
   DoneModel,
+  EndedDaysModel,
   EndedModel,
   AtWork,
   QueueListModel,
@@ -375,6 +376,9 @@ export const fetchDone = ({ from, to }: { from: string; to: string }, signal?: A
   getJson(`/v1/done?${new URLSearchParams({ from, to })}`, DoneModel, signal)
 /** The agents of the changes closed in the last 24 hours. */
 export const fetchEnded = (signal?: AbortSignal) => getJson('/v1/ended', EndedModel, signal)
+/** One page of the agents of the last 30 days; `search` is `endedSearch`'s. */
+export const fetchEndedDays = (search: string, signal?: AbortSignal) =>
+  getJson(`/v1/ended/days?${search}`, EndedDaysModel, signal)
 /** What shipped, one page of the list; `search` is `shippedSearch`'s. */
 export const fetchShipped = (search: string, signal?: AbortSignal) =>
   getJson(`/v1/shipped?${search}`, ShippedModel, signal)

@@ -1,5 +1,6 @@
 import {
   type ArtifactDetail,
+  type EndedDaysModel,
   type EndedModel,
   type ErrandList,
   type WordList,
@@ -238,19 +239,33 @@ export function endedPlain(data: unknown): string {
   if (model.rows.length === 0) return 'no agent ended in the last 24 h'
   const dropped = model.rows.filter((row) => row.outcome === 'dropped').length
   const head = [`${model.rows.length} ended in 24 h`, `${model.rows.length - dropped} shipped`, `${dropped} dropped`]
-  const rows = model.rows.map((row) =>
-    [
-      row.number,
-      row.outcome,
-      oneLine(row.product),
-      whenWords(row.endedAt),
-      `${Math.round(row.workedMs / 60_000)} min`,
-      row.from ? oneLine(row.from) : '-',
-      cut(oneLine(row.title), 200),
-      row.reason ? cut(oneLine(row.reason), 200) : '-',
-    ].join('\t'),
-  )
-  return [head.join('\t'), ...rows].join('\n')
+  return [head.join('\t'), ...model.rows.map(endedLine)].join('\n')
+}
+
+const endedLine = (row: Of<typeof EndedModel>['rows'][number]): string =>
+  [
+    row.number,
+    row.outcome,
+    oneLine(row.product),
+    whenWords(row.endedAt),
+    `${Math.round(row.workedMs / 60_000)} min`,
+    row.from ? oneLine(row.from) : '-',
+    cut(oneLine(row.title), 200),
+    row.reason ? cut(oneLine(row.reason), 200) : '-',
+  ].join('\t')
+
+/**
+ * `read ended-days --format plain`: a head (how many match in the 30 days, how many of them were dropped), then the
+ * page's lines as `read ended` writes them and, with an older page left, the `--cursor` that reads it.
+ */
+export function endedDaysPlain(data: unknown): string {
+  const model = data as Of<typeof EndedDaysModel>
+  const ended = model.days.reduce((sum, day) => sum + day.ended, 0)
+  if (ended === 0) return 'no ended agent matches in the last 30 days'
+  const dropped = model.days.reduce((sum, day) => sum + day.dropped, 0)
+  const head = [`${ended} ended in 30 d`, `${ended - dropped} shipped`, `${dropped} dropped`].join('\t')
+  const older = model.next ? [`older: --cursor ${model.next}`] : []
+  return [head, ...model.rows.map(endedLine), ...older].join('\n')
 }
 
 const testName = (test: { suite: string; name: string }): string =>

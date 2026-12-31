@@ -70,6 +70,7 @@ import {
 } from './plain-forms.ts'
 import {
   artifactShowPlain,
+  endedDaysPlain,
   endedPlain,
   errandListPlain,
   leadLivePlain,
@@ -402,6 +403,7 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.test-failures': { plain: testFailuresPlain },
   'read.at-work': { plain: atWorkPlain },
   'read.ended': { plain: endedPlain },
+  'read.ended-days': { plain: endedDaysPlain },
   'read.product': { plain: productPlain },
   'read.product-places': { plain: productPlacesPlain },
   'thread.list': { plain: threadListPlain },
