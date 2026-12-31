@@ -152,11 +152,14 @@ export function PageHead<K extends string>({
   title,
   parent,
   tools,
+  line,
   children,
 }: {
   title: string
   parent?: PageBarProps['parent']
   tools?: Tools<K>
+  /** the head is one line, 56 px from the header to the first section (the Overview on a desk) */
+  line?: boolean
   /** the `Answer`; none where an open document or an empty state says it */
   children?: ReactNode
 }) {
@@ -184,7 +187,14 @@ export function PageHead<K extends string>({
           data-testid="page-head"
           data-size="page"
           // 4 px over a tool row puts the first section at 192; without one the 16 px put it at 144
-          className={cn('box-content min-h-14 min-w-0', tools ? 'pb-1' : 'pb-4')}
+          // a line takes back half of the page's 24 px, so the sentence stands 12 px from both ends; a finger keeps the
+          // room, or the head's act answers over less than 44 px
+          className={cn(
+            'box-content min-h-14 min-w-0',
+            tools ? 'pb-1' : 'pb-4',
+            // oxlint-disable-next-line basalt/app-spacing -- the drawing's 56 px head against Page's own 24 px inset: no basalt-ui gap
+            line && 'pointer-fine:-mt-3 pointer-fine:min-h-8 pointer-fine:pb-3',
+          )}
         >
           <PageHeadContext value={title}>{children}</PageHeadContext>
           <HeldHourWords />

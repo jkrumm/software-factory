@@ -114,7 +114,8 @@ machines and the dot (`docs/design/status.md`); choosing which signs show is not
   `lib/answers.ts`; never written by an agent. The page's name stands in the header and is its `h1`; the answer is an
   `h2`. While the read is on its way the head keeps its height; an old reading greys the words and says "read 14:10"
   (`HeadPart` in `overview/part.tsx`). A page of one thing says the thing's name or state. Inside a panel and an open
-  document the title is the same `Answer`. The first section starts at 144, with a tool row at 192; a fault of the
+  document the title is the same `Answer`. The first section starts at 144, with a tool row at 192; under a mouse on a wide screen the
+  Overview's head is one line of 56 px in all, the sentence 12 px from the header and from the first section. A fault of the
   Overview is the first thing under the row, never above the head.
 - **Tool row.** One line under the head (`PageHead` `tools`, basalt-ui's `PageBar`), sticky, only where a page has tools:
   tabs at the left, then search, filters, the period and a page act at the right. The tabs are the views of the place

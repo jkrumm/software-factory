@@ -13,6 +13,8 @@ import { chip, nav } from './shell-support.ts'
 
 /** The one head of every page, and the status at the top right that says how live the screen is. */
 const HEAD_TOP = 72
+/** Under a mouse the Overview's one line takes back 12 px of the page's top inset. */
+const OVERVIEW_HEAD_TOP = HEAD_TOP - 12
 const TOOL_ROW_TOP = 132
 const FIRST_SECTION_TOP = 193
 
@@ -30,7 +32,9 @@ async function expectOneHead(page: Page, { name, to }: Room): Promise<void> {
   const topOf = async (target: Locator) => Math.round((await target.boundingBox())?.y ?? -1)
   // the Overview keeps its window beside its sentence and has no tool row
   if (to === '/') {
-    await expect.poll(async () => ({ room: name, head: await topOf(head) })).toEqual({ room: name, head: HEAD_TOP })
+    await expect
+      .poll(async () => ({ room: name, head: await topOf(head) }))
+      .toEqual({ room: name, head: OVERVIEW_HEAD_TOP })
     return
   }
   // the bar draws its own name for a screen reader between the two, so the tool row is the first box that has a height

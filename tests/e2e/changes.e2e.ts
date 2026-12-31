@@ -22,6 +22,40 @@ test('neighbouring hours are one stretch with its word, and a press on the band 
   await expect(page).toHaveURL(/\/results\?.*from=/)
 })
 
+test('a stretch of one hour says its cause at 1800, with a part hour at both ends', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  const half = new Date()
+  half.setHours(10, 30, 0, 0)
+  const now = half.getTime()
+  await page.clock.setFixedTime(now)
+  await serveNow(page, { now })
+  // every cause in turn, so no two neighbouring hours make one stretch
+  const kinds = ['quiet', 'idle', 'memory', 'accounts', 'places', 'merge', 'ci', 'processor', 'ramp', 'other'] as const
+  await serveBand(page, {
+    now,
+    limits: (hours) => {
+      const view = limitsFixture(hours, now)
+      return {
+        ...view,
+        limits: view.limits.map((l, i) => ({
+          ...l,
+          judged: true,
+          kind: kinds[i % kinds.length],
+          corrected: null,
+        })),
+      }
+    },
+  })
+  await page.goto('/')
+  const words = page.getByTestId('overview-band').locator('text')
+  await expect(words.first()).toBeVisible()
+  const said = await words.allTextContents()
+  // the two ends are part hours and may be too narrow; the 23 whole hours between them all say their word
+  expect(said.length).toBeGreaterThanOrEqual(23)
+  for (const word of ['quiet', 'idle', 'memory', 'agents', 'landing', 'GitHub', 'load', 'starts'])
+    expect(said.join(' ')).toContain(word)
+})
+
 test('with no judged hour there is no band', async ({ page }) => {
   await serveNow(page)
   await serveBand(page, {

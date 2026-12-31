@@ -34,7 +34,7 @@ export const BAND_LABELS: Record<Exclude<BandState, 'none'>, { label: string; sh
   memory: stretch('memory', 'memory'),
   accounts: stretch('accounts', 'subs'),
   places: stretch('places', 'agents'),
-  ruled: { label: 'your rule', short: 'your rule' },
+  ruled: { label: 'your rule', short: 'rule' },
   merge: stretch('merge', 'landing'),
   ci: stretch('ci', 'GitHub'),
   processor: stretch('processor', 'load'),
