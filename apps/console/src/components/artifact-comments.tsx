@@ -483,9 +483,12 @@ export function MarginMarks({
   writing,
   tops,
   minHeight,
+  drawn,
 }: ColumnProps & {
   tops: ReadonlyMap<string, number>
   minHeight?: number
+  /** a view drawn from figures: it places nothing, so no card waits for a place */
+  drawn: boolean
 }) {
   const whole = items.filter((item) => item.path === GLOBAL_PATH)
   const placed = items
@@ -499,13 +502,10 @@ export function MarginMarks({
   const rest = items.filter((item) => item.path !== GLOBAL_PATH && !(hasPlace(item) && tops.has(item.id)))
   const last = Math.max(0, ...placed.map((item) => tops.get(item.id) ?? 0))
   const cards = [...whole, ...placed, ...rest]
-  // a comment written in this visit waits out of sight until the page has said where its passage is: shown at once it
-  // stands at the column's end and slides from there
+  // a card waits out of sight until the page has said where its passage is, after a load as after writing it: shown at
+  // once it stands on top or at the column's end and slides from there, and a press on one of its buttons is lost
   const waits = (item: ReviewItem) =>
-    hasPlace(item) &&
-    !tops.has(item.id) &&
-    item.delivery?.state !== 'failed' &&
-    (item.id.startsWith('pending:') || item.stoodAs !== undefined)
+    !drawn && hasPlace(item) && !tops.has(item.id) && item.delivery?.state !== 'failed'
   const general = writing || context.drafts.get('general') !== undefined
   const wantOf = (item: ReviewItem) =>
     item.path === GLOBAL_PATH ? 0 : hasPlace(item) ? (tops.get(item.id) ?? last) : last
