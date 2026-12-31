@@ -731,6 +731,10 @@ export const answerDecision = (id: string, answer: string, note = '', fromNowOn 
     { answer, ...(note ? { note } : {}), ...(fromNowOn ? { fromNowOn: true } : {}) },
     DecisionReply,
   )
+/** The Undo of `withdrawPermission`. */
+export const restorePermission = (id: string) =>
+  postJson(`/v1/permissions/${encodeURIComponent(id)}/restore`, {}, PermissionReply)
+
 /** Takes a standing word back; what was done under it stays. */
 export const withdrawPermission = (id: string) =>
   postJson(`/v1/permissions/${encodeURIComponent(id)}/withdraw`, {}, PermissionReply)

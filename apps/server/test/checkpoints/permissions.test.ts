@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { KpiModel } from '@software-factory/contract'
+import { KpiModel, NeedsModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { fileBlobStore } from '../../src/adapters/blobs/filesystem.ts'
 import {
@@ -13,7 +13,7 @@ import {
   turnBackErrand,
 } from '../../src/app/checkpoints.ts'
 import { fileIssue, recordIssueEvent } from '../../src/app/issues.ts'
-import { listPermissions, withdrawPermission } from '../../src/app/permissions.ts'
+import { listPermissions, restorePermission, withdrawPermission } from '../../src/app/permissions.ts'
 import { composeUow } from '../../src/compose-store.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { type FixedClock, fixedClock } from '../../src/kernel/clock.ts'
@@ -21,6 +21,7 @@ import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 import { readKpis } from '../../src/read/kpis.ts'
+import { needsModel, readNeeds } from '../../src/read/needs.ts'
 import { fakeAgw } from '../support/agw.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -218,6 +219,32 @@ async function doItYourself(patch: Record<string, unknown> = {}) {
 }
 
 describe('do it yourself', () => {
+  test('its entry names the matter and his note, and no command, also once its Issue is closed', async () => {
+    const issue = await workingIssue()
+    const raised = value(await raise(issue))
+    value(await turnBackErrand(deps, { errandId: raised.errand.id, note: 'Skip it.', by: 'owner', self: true }))
+    await record(issue, 'cancelled', { kind: 'cancelled', payload: { reason: 'done with' }, actor: 'owner' })
+    expect(await stateOf(issue)).toBe('closed')
+
+    const needs = NeedsModel.parse(needsModel(await readNeeds(db.sql, clock.now()), { redact: false }))
+    expect(needs.setByYou).toMatchObject([
+      { title: 'Not asked again: Change the battery of the bedroom switch', summary: 'Your note in app: Skip it.' },
+    ])
+    expect(needs.setByYou.map((s) => [s.doThis.command, s.doThis.steps.join(' ').includes('factory ')])).toEqual([
+      [null, false],
+    ])
+  })
+
+  test('a word taken back is opened again within ten minutes, not later', async () => {
+    await doItYourself()
+    value(await withdrawPermission(deps, { id: 'permission_1', by: 'owner' }))
+    expect(value(await restorePermission(deps, 'permission_1')).withdrawnAt).toBeNull()
+
+    value(await withdrawPermission(deps, { id: 'permission_1', by: 'owner' }))
+    clock.set(new Date('2026-12-23T11:00:00Z'))
+    expect(refusal(await restorePermission(deps, 'permission_1'))).toContain('too long ago')
+  })
+
   test('a second repo is answered with his word, and with a try the ask reaches him', async () => {
     const turned = await doItYourself()
     expect(turned.notice).toContain('permission_1')

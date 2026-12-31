@@ -531,6 +531,7 @@ describe('the Console listener caller', () => {
     'POST /v1/matters/:id/later',
     'POST /v1/not-useful',
     'POST /v1/not-useful/undo',
+    'POST /v1/permissions/:id/restore',
     'POST /v1/permissions/:id/withdraw',
     'POST /v1/plans/pause',
     'POST /v1/plans/resume',

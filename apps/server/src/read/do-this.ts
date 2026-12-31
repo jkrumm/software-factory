@@ -204,19 +204,16 @@ const finish = (plan: Plan): DoThis => ({ ...plan, where: WHERE_WORDS[plan.machi
 export const doThisOf = (facts: DoThisFacts): DoThis => finish(planOf(facts))
 
 /** How to lift what he set himself: a drain is set to run, a pause is woken by his word. `over` is `drainLapsed`'s answer for a switch. */
-export function liftOf(
-  setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'> & { id?: string },
-  over: boolean,
-): DoThis {
+export function liftOf(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'>, over: boolean): DoThis {
   return finish(liftPlan(setting, over))
 }
 
-function liftPlan(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'> & { id?: string }, over: boolean): Plan {
+function liftPlan(setting: Pick<SetByYou, 'kind' | 'repo' | 'issue' | 'until'>, over: boolean): Plan {
   if (setting.kind === 'permission') {
     return {
-      steps: ['Run the command on the mini to take the word back; what was done under it stays.'],
-      machine: 'mini',
-      command: `factory permission withdraw ${setting.id ?? ''}`.trim(),
+      steps: ['Press Remove on Yours; what was done under it stays.'],
+      machine: 'console',
+      command: null,
       ends: null,
     }
   }

@@ -575,6 +575,24 @@ export const checkpointRoutes = (
         },
       },
     )
+    .post(
+      '/permissions/:id/restore',
+      async ({ params }) => {
+        const id = idOf('permission', params.id)
+        if (!id) return unknownId('Standing word', params.id)
+        const result = await uses.restorePermission(id)
+        if (!result.ok) return failed(result.error)
+        return Response.json(PermissionReply.parse({ permission: permissionView(result.value) }))
+      },
+      {
+        params: Id,
+        response: RESPONSES(PermissionReply, 404, 409, 422, 503),
+        detail: {
+          operationId: 'permission.restore',
+          summary: 'open a word taken back in the last ten minutes again',
+        },
+      },
+    )
     // -- Artifacts ---------------------------------------------------------------------------------------------------
     .post(
       '/issues/:id/artifacts',

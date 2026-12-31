@@ -42,6 +42,8 @@ export interface PermissionStore {
   /** the standing `hands` words of this need whose matter is one of these, that `joinerRepo` may see, newest first */
   openHands(need: string, matters: readonly string[], joinerRepo: string | null): Promise<Permission[]>
   withdraw(id: string, at: Date, filer: string): Promise<boolean>
+  /** reopens a word taken back after `since`; false when it stands or was taken back before */
+  restore(id: string, since: Date): Promise<boolean>
   /** the project a repo belongs to, and whether it is a work project, which takes no standing word */
   projectOf(repo: string): Promise<{ name: string; work: boolean }>
   /** the repo an Errand is about: its Issue's, the one its asker named, or the `agent:<repo>` source; null with none */

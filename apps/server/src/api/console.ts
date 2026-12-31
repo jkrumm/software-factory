@@ -146,7 +146,7 @@ const isMarks = (path: string): boolean => path === '/marks/toolbar.js' || path.
  * call that takes it back), his visit mark, the pin and unpin of a collection and the set and clear of an
  * account's mode. None cancels or reopens an Issue, and only the note with `wake` starts a session again (a lead he paused or one that sleeps); promote files one only from a quarantined signal,
  * dismiss files nothing; a read mark, the visit mark and a pin each move one timestamp; a mode ends at its time or when
- * cleared, and `claude-account mode` shows and clears it; the take-back of a standing word (`permissions/:id/withdraw`) ends a permission to skip him and starts nothing; `queue next` stores a place in the order, starts nothing and
+ * cleared, and `claude-account mode` shows and clears it; the take-back of a standing word (`permissions/:id/withdraw`) ends a permission to skip him and starts nothing, and its `restore` undoes that for ten minutes; `queue next` stores a place in the order, starts nothing and
  * changes no Issue, and its `DELETE` takes it back; a places override ends by the clock or its `DELETE`, and
  * the lend switch is one row of the owner's own that the other value takes back; the MacBook's mode is one switch on the
  * MacBook itself, written as an order, whose Undo sets the mode it was. `decision change` is the one write that can

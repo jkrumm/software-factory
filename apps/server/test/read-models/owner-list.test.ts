@@ -235,14 +235,8 @@ test('a standing word is set by you with its cover and its uses, never for the r
   const words = async (redact: boolean) =>
     NeedsModel.parse(needsModel(await readNeeds(sql, NOW), { redact })).setByYou.filter((s) => s.kind === 'permission')
   expect((await words(false)).map((s) => [s.id, s.title, s.summary, s.used, s.doThis.command])).toEqual([
-    [
-      'permission_2',
-      'Do it yourself.',
-      'The same thing in app: Change the battery',
-      1,
-      'factory permission withdraw permission_2',
-    ],
-    ['permission_1', 'Keep it', 'Questions about direction in app', 0, 'factory permission withdraw permission_1'],
+    ['permission_2', 'Not asked again: Change the battery', 'Your note in app: Do it yourself.', 1, null],
+    ['permission_1', 'Keep it', 'Questions about direction in app', 0, null],
   ])
   expect(await words(true)).toEqual([])
   await sql`UPDATE factory.permissions SET withdrawn_at = ${NOW}`

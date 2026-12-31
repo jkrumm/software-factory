@@ -354,9 +354,18 @@ test('an answer with the tick is kept to until he takes it back; without the tic
     await keptTo(page).click()
     await expect(standing(page).getByText(/^Questions about direction in/)).toBeVisible()
     await expect(standing(page).getByText(/^Since .*, not used yet$/)).toBeVisible()
-    await standing(page).getByRole('button', { name: 'Undo' }).click()
-    await expect(page.getByText(/^Taken back\. It comes to you again/).first()).toBeVisible()
-    await expect(standing(page).getByRole('button', { name: 'Undo' })).toHaveCount(0)
+    await standing(page).getByRole('button', { name: 'Remove' }).click()
+    await expect(page.getByText('Removed. It comes to you again.').first()).toBeVisible()
+    await expect(standing(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
+    // the toast's Undo opens the same word again, and Remove takes it for good
+    await page.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Undo' }).click()
+    await expect.poll(async () => (await wordsOf(apiUrl)).length).toBe(before + 1)
+    await keptTo(page)
+      .and(page.locator('[aria-expanded="false"]'))
+      .click({ timeout: 1000 })
+      .catch(() => undefined)
+    await standing(page).getByRole('button', { name: 'Remove' }).click()
+    await expect(standing(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
     expect(await wordsOf(apiUrl)).toHaveLength(before)
   } finally {
     // a word left standing would answer the other tests' asks of this class
