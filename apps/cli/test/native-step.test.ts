@@ -115,6 +115,36 @@ describe('a native step', () => {
     expect(existsSync(join(at.home, 'factory-steps/native/p.cache'))).toBe(true)
   }, 60_000)
 
+  test('has a short folder for unix sockets and Darwin dirs of its own, both gone after it', async () => {
+    const at = world()
+    const { result } = await run(at, [
+      'sh',
+      '-c',
+      'echo "socket=$FACTORY_SOCKET_DIR"; echo "suffix=$DIRHELPER_USER_DIR_SUFFIX"; [ -d "$FACTORY_SOCKET_DIR" ] && echo there',
+    ])
+    const out = result.output.join('\n')
+    const socket = out.match(/^socket=(.+)$/m)?.[1] ?? ''
+    expect(socket).toMatch(/\/tmp\/fx\.\w{6}$/)
+    // room for a name under the 103 bytes of a socket path
+    expect(socket.length).toBeLessThan(40)
+    expect(out).toContain('suffix=factory-step.p.1')
+    expect(out).toContain('there')
+    expect(existsSync(socket)).toBe(false)
+  }, 60_000)
+
+  test('takes a mktemp with no template under TMPDIR', async () => {
+    const at = world()
+    // the shim is written for a Mac's PATH alone: here it is read from where the script puts it
+    const { result } = await run(at, [
+      'sh',
+      '-c',
+      'f=$(sh "$HOME/.factory-bin/mktemp" -d) && g=$(sh "$HOME/.factory-bin/mktemp" -t pre) && echo "$f $g $TMPDIR"',
+    ])
+    const [dir = '', file = '', tmp = ''] = (result.output.at(-1) ?? '').trim().split(' ')
+    expect(dir.startsWith(`${tmp}/tmp.`)).toBe(true)
+    expect(file.startsWith(`${tmp}/pre.`)).toBe(true)
+  }, 60_000)
+
   test('copies back what the step returns and names what else it wrote', async () => {
     const at = world()
     const { result } = await run(at, ['sh', '-c', 'mkdir out && echo built > out/report.txt && echo x > stray.txt'], {
@@ -177,6 +207,14 @@ describe('the sandbox of a native step', () => {
     expect(sandboxProfile(false)).toContain('(deny network*)')
     expect(sandboxProfile(true)).not.toContain('(deny network*)')
     expect(sandboxProfile(true)).toContain('(deny network-outbound (remote unix-socket))')
+  })
+
+  test('opens no other temp than its own, bar the Swift driver folders of a name it cannot list', () => {
+    const profile = sandboxProfile(false)
+    expect(profile).toContain('(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/tmp")')
+    expect(profile).toContain('(subpath (param "DTMP")) (subpath (param "DCACHE")) (subpath (param "SOCK"))')
+    expect(profile.match(/param "USERTMP"/g)).toHaveLength(1)
+    expect(profile).toContain('(string-append "^" (param "USERTMP") "/TemporaryDirectory[.][A-Za-z0-9]+(/|$)")')
   })
 
   test('keeps its own folders in place, hides preferences and resolves its own path', () => {
