@@ -1,7 +1,7 @@
 import { LOOP_NAMES } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { THROUGHPUT_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
+import { LEDGER_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
 import type { CiFailedTest, CiLedgerRun, ImproveStore } from '../../domains/improve/ports.ts'
 import { LOCKS } from './locks.ts'
 import { pruneTestResults } from './test-results.ts'
@@ -34,7 +34,7 @@ const SelfwatchRowSchema = z.object({
 const ThroughputRowSchema = z.object({
   issue_id: z.string(),
   repo: z.string(),
-  class: z.enum(THROUGHPUT_KPIS),
+  class: z.enum(LEDGER_KPIS),
   key: z.string(),
   figure: z.coerce.number(),
   target: z.coerce.number(),

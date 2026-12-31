@@ -28,7 +28,6 @@ import {
 } from '../../kernel/throughput-limits.ts'
 
 export const THROUGHPUT_KPIS = [
-  'failed_run_minutes',
   'slot_minutes_per_issue',
   'step_peak_mib',
   'process_growth_mib',
@@ -40,6 +39,15 @@ export const THROUGHPUT_KPIS = [
   'ci_gate_minutes',
 ] as const
 export type ThroughputKpi = (typeof THROUGHPUT_KPIS)[number]
+
+/**
+ * Figures no finder files any more. The ledger still holds their rows, which are read, titled and judged as before.
+ * `failed_run_minutes`: a failed run is mostly a red the change itself made, so the figure follows the work, not the fix.
+ */
+const RETIRED_KPIS = ['failed_run_minutes'] as const
+/** Every figure a stored finding can name. */
+export const LEDGER_KPIS = [...THROUGHPUT_KPIS, ...RETIRED_KPIS] as const
+export type LedgerKpi = (typeof LEDGER_KPIS)[number]
 
 /** The window the ranking reads, and the window a ship is measured over. */
 export const RANK_DAYS = 7
@@ -59,7 +67,7 @@ const LEFT_OUT_SHARE = 0.25
 /** The most left-out steps a finding names. */
 const LEFT_OUT_LISTED = 5
 /** The KPIs counted from single runs: a shipped fix of one retires the project's runs from before it (`lastFixes`). */
-const RUN_KPIS: readonly string[] = ['failed_run_minutes', 'step_peak_mib', 'kept_home_minutes']
+const RUN_KPIS: readonly string[] = ['step_peak_mib', 'kept_home_minutes']
 /** A step peak is not read again from fewer runs than this since the last fix: one run is no percentile. */
 const MIN_RUNS_SINCE_FIX = 3
 /** The most runs a finding lists. */
@@ -116,7 +124,6 @@ export interface WindowFacts {
     failedRuns: number
     failedMinutes: number
     minutes: number
-    failed?: StepRun[]
   }[]
   /**
    * slot minutes and Issues closed `done` in the window; the median of the same ratio per day over the 14 days before (null:
@@ -451,22 +458,6 @@ function leftOutText(p: WindowFacts['perIssue'][number]): string {
 export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null = null): Candidate[] {
   const found: Candidate[] = []
   const days = Math.max(1, facts.days)
-  for (const r of facts.runs) {
-    if (r.failedMinutes < MIN_COST_MINUTES) continue
-    const perDay = r.failedMinutes / days
-    found.push({
-      project: r.project,
-      kpi: 'failed_run_minutes',
-      subject: '*',
-      label: `${round(r.failedMinutes)} slot-minutes in ${r.failedRuns} failed of ${r.runs} test-slot runs`,
-      value: round(perDay),
-      unit: 'slot-minutes/day',
-      target: round(perDay * TARGET_SHARE),
-      costMinutes: round(r.failedMinutes),
-      query: `${READ} | .tests.byProject[] | select(.repo == "${r.project}") | .failedRunMinutes, divided by the ${round(days, 2)} days`,
-      ...evidenceOf(r.failed, (run) => run.minutes),
-    })
-  }
   for (const p of facts.perIssue) {
     if (p.closed < 2 || p.baselineMedian === null || p.baselineMedian <= 0) continue
     const ratio = p.minutes / p.closed
@@ -724,7 +715,7 @@ function tenantCandidates(facts: WindowFacts, policy: TenantPolicy): Candidate[]
  */
 export function figureOf(
   facts: WindowFacts,
-  finding: { project: string; kpi: ThroughputKpi; subject: string },
+  finding: { project: string; kpi: LedgerKpi; subject: string },
 ): number | null {
   const days = Math.max(1, facts.days)
   switch (finding.kpi) {
@@ -778,7 +769,7 @@ export function figureOf(
 export interface FindingRow {
   id: string
   project: string
-  kpi: ThroughputKpi
+  kpi: LedgerKpi
   subject: string
   before: number
   target: number
@@ -911,8 +902,8 @@ const QUEUE_WAITS: Record<string, string> = {
 }
 
 /** The improvement signal's title: stable per project and figure, so a repeat of an open Issue amends it. */
-export const improvementTitle = (c: Pick<Candidate, 'project' | 'kpi' | 'subject'>): string => {
-  const what: Record<ThroughputKpi, string> = {
+export const improvementTitle = (c: { project: string; kpi: LedgerKpi; subject: string }): string => {
+  const what: Record<LedgerKpi, string> = {
     failed_run_minutes: 'cut the slot-minutes lost to failed test runs',
     slot_minutes_per_issue: 'bring the slot-minutes per closed Issue back to the median',
     step_peak_mib: `bring the ${c.subject} step’s peak memory under its budget`,
@@ -1026,19 +1017,11 @@ export function budgetFindings(facts: readonly BudgetFact[]): Finding[] {
 }
 
 /**
- * Why a `fail` breach is not filed now, or null to file it (any other finding: null). The cost of failed runs is the one
- * the throughput loop ranks (`failed_run_minutes`): while that improvement of the project is not shipped and not closed
- * (`improving`, by project) the breach is the same cost twice. After the breach's last Issue closed `dropped`
- * (`previous`), only a share worse than the one that Issue was filed against is news.
+ * Why a `fail` breach is not filed now, or null to file it (any other finding: null). After the breach's last Issue closed
+ * `dropped` (`previous`), only a share worse than the one that Issue was filed against is news.
  */
-export function failBreachHeld(
-  finding: Finding,
-  input: { improving: ReadonlyMap<string, string>; previous: ClosedFinding | undefined },
-): string | null {
+export function failBreachHeld(finding: Finding, previous: ClosedFinding | undefined): string | null {
   if (finding.kind !== 'budget_breach' || !finding.subject.endsWith(':fail')) return null
-  const improvement = input.improving.get(finding.subject.slice(0, -':fail'.length))
-  if (improvement) return `${subjectKeyOf(finding)} (${improvement} holds the cost of its failed runs)`
-  const { previous } = input
   if (previous?.outcome !== 'dropped' || previous.figure === null || finding.figure === undefined) return null
   if (finding.figure > previous.figure) return null
   return `${subjectKeyOf(finding)} (${previous.issue} was dropped at ${previous.figure}%, now ${finding.figure}%)`

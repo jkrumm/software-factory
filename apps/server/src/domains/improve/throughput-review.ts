@@ -8,15 +8,16 @@ import * as z from 'zod'
 import type { WorkflowAnswer, WorkflowRequest } from '../../kernel/workflows.ts'
 import {
   figureKey,
-  figureOf,
   heldSubjects,
   rankedSince,
   subjectKey,
   type Candidate,
   type FindingRow,
+  type LedgerKpi,
   type ThroughputKpi,
   type WindowFacts,
   RANK_DAYS,
+  LEDGER_KPIS,
   THROUGHPUT_KPIS,
 } from './throughput.ts'
 
@@ -99,7 +100,6 @@ export interface FigureSubject {
 /** The packet's lists before the repos' checkouts are known, and the ledger subject of each figure in them. */
 export interface ReviewContent {
   candidates: ReviewPacket['candidates']
-  failingTests: ReviewPacket['failingTests']
   steps: ReviewPacket['steps']
   improvements: ReviewPacket['improvements']
   deploys: ReviewPacket['deploys']
@@ -127,11 +127,14 @@ export const HELD_MARK = 'HELD, not to be investigated for a file or next-lever 
 /** An improvement is at its read-after day for this long: the ledger has read it, the review is the one look at it. */
 const MEASURED_WITHIN_DAYS = RANK_DAYS
 
+/** A figure of a retired KPI is not one an item can stand for. */
+const isRanked = (kpi: LedgerKpi): kpi is ThroughputKpi => (THROUGHPUT_KPIS as readonly string[]).includes(kpi)
+
 /**
  * The lists of the packet from what the pass reads: the ranking (every candidate, filed or not), the runs that failed, the step
  * tiers over their peak, the ledger rows read again lately and the factory's deploys. A figure a shipped fix reaches into
  * (`sinceFix`) is listed from the runs since that fix, and in the failing, step and improvement lists only when they rank it. A
- * candidate, failing test, step or improvement of a held figure (`heldSubjects`) carries `HELD_MARK`: it stays listed, for a question about
+ * candidate, step or improvement of a held figure (`heldSubjects`) carries `HELD_MARK`: it stays listed, for a question about
  * a change or a finder to cite. A project that is not followed, or whose name is not a plain name, is left out, so every figure
  * keeps a name the ledger can find again. Every figure is one the ledger reads (`figureOf`).
  */
@@ -188,39 +191,6 @@ export function reviewContent(input: {
     return !since || rankedSince(since, figure) !== null
   }
 
-  const failing = facts.runs
-    .filter((r) => plainProject(r.project) && offered({ project: r.project, kpi: 'failed_run_minutes', subject: '*' }))
-    .flatMap(({ project }) => {
-      const counted = factsOf(project, 'failed_run_minutes')
-      const r = counted.runs.find((x) => x.project === project)
-      const value = figureOf(counted, { project, kpi: 'failed_run_minutes', subject: '*' })
-      if (!r?.failed?.length || value === null) return []
-      const days = Math.max(1, counted.days)
-      const byName = new Map<string, { runs: number; minutes: number }>()
-      for (const run of r.failed ?? []) {
-        const seen = byName.get(run.name) ?? { runs: 0, minutes: 0 }
-        byName.set(run.name, { runs: seen.runs + 1, minutes: seen.minutes + run.minutes })
-      }
-      note({
-        project: r.project,
-        kpi: 'failed_run_minutes',
-        subject: '*',
-        unit: 'slot-minutes/day',
-        value,
-        costMinutes: r.failedMinutes,
-      })
-      return [...byName]
-        .toSorted(([, a], [, b]) => b.minutes - a.minutes)
-        .map(([name, seen]) => ({
-          repo: r.project,
-          test: line(
-            `${mark(r.project, 'failed_run_minutes', '*')}${name} (${seen.runs} failed run${seen.runs === 1 ? '' : 's'}, ${round(seen.minutes)} min in ${round(days)} days)`,
-          ),
-          figure: { kpi: 'failed_run_minutes', value, unit: 'slot-minutes/day' },
-        }))
-    })
-    .slice(0, MAX.failing)
-
   const steps = facts.steps
     .filter((s) => plainProject(s.project) && offered({ project: s.project, kpi: 'step_peak_mib', subject: s.tier }))
     .flatMap(
@@ -250,9 +220,10 @@ export function reviewContent(input: {
   const since = now.getTime() - MEASURED_WITHIN_DAYS * DAY_MS
   const improvements = rows
     .filter(
-      (r) =>
+      (r): r is FindingRow & { kpi: ThroughputKpi } =>
+        isRanked(r.kpi) &&
         plainProject(r.project) &&
-        offered(r) &&
+        offered({ project: r.project, kpi: r.kpi, subject: r.subject }) &&
         r.shippedAt !== null &&
         (r.status === 'moved' || r.status === 'flat' || r.status === 'worse') &&
         (r.afterAt?.getTime() ?? 0) >= since,
@@ -289,7 +260,6 @@ export function reviewContent(input: {
   const named = [
     ...new Set([
       ...candidates.map((c) => c.repo),
-      ...failing.map((f) => f.repo),
       ...steps.map((s) => s.repo),
       ...improvements.map((i) => i.repo),
       ...deployed,
@@ -300,7 +270,7 @@ export function reviewContent(input: {
     ...named.filter((repo) => !deployed.includes(repo)).slice(0, REVIEW_MAX_REPOS - deployed.length),
   ])
   const repos = named.filter((repo) => kept.has(repo))
-  return { candidates, failingTests: failing, steps, improvements, deploys, repos, figures }
+  return { candidates, steps, improvements, deploys, repos, figures }
 }
 
 /** The packet for the repos whose checkout is open; null when no list holds anything for them. */
@@ -320,18 +290,12 @@ export function packetOf(input: {
       return checkout === undefined ? [] : [{ repo, checkout }]
     }),
     candidates: content.candidates.filter((c) => listed(c.repo)),
-    failingTests: content.failingTests.filter((t) => listed(t.repo)),
     steps: content.steps.filter((s) => listed(s.repo)),
     improvements: content.improvements.filter((i) => listed(i.repo)),
     deploys: content.deploys.filter((d) => listed(d.repo)),
   }
   const empty =
-    packet.candidates.length +
-      packet.failingTests.length +
-      packet.steps.length +
-      packet.improvements.length +
-      packet.deploys.length ===
-    0
+    packet.candidates.length + packet.steps.length + packet.improvements.length + packet.deploys.length === 0
   return packet.repos.length === 0 || empty ? null : packet
 }
 
@@ -355,7 +319,7 @@ const SentFiguresShape = z.object({
   figures: z.array(
     z.object({
       project: z.string(),
-      kpi: z.enum(THROUGHPUT_KPIS),
+      kpi: z.enum(LEDGER_KPIS),
       subject: z.string(),
       unit: z.string(),
       value: z.number(),
@@ -374,9 +338,11 @@ export function sentFiguresOf(sends: readonly unknown[], items: readonly ReviewI
   for (const send of sends) {
     const read = SentFiguresShape.safeParse(send)
     if (!read.success) continue
-    const named = items.filter((item) => subjectOf(read.data, item) !== null).length
+    // a send of an earlier release may hold a retired figure: it is left out, the others still name their items
+    const sent = { figures: read.data.figures.flatMap((f) => (isRanked(f.kpi) ? [{ ...f, kpi: f.kpi }] : [])) }
+    const named = items.filter((item) => subjectOf(sent, item) !== null).length
     if (named > most) {
-      best = read.data
+      best = sent
       most = named
     }
   }

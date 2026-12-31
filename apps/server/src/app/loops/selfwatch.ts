@@ -456,17 +456,13 @@ async function selfwatchPass(deps: SelfwatchDeps, standing: Standing): Promise<R
   if (!settled.ok) return settled
   const gated = await readGate(deps, { loop: 'selfwatch', now })
   if (!gated.ok) return gated
-  const improving = await deps.uow.run(async ({ loopReads }) =>
-    ok(await loopReads.openImprovements('failed_run_minutes')),
-  )
-  if (!improving.ok) return improving
   // a muted finder or a covered breach is named before the cap counts: it does not use up a slot
   const held: string[] = []
   const covered: string[] = []
   const allowed = plan.file.filter((action) => {
     const subject = subjectKeyOf(action.finding)
     // no row is written for either, so the next pass judges it again
-    const why = failBreachHeld(action.finding, { improving: improving.value, previous: settled.value.last(subject) })
+    const why = failBreachHeld(action.finding, settled.value.last(subject))
     if (why) {
       covered.push(why)
       return false

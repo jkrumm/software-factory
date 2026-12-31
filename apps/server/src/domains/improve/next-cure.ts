@@ -30,7 +30,6 @@ export function findingCure(kpi: string, subject: string): CureLimit | null {
     case 'ci_gate_minutes':
       return of('ci')
     case 'kept_home_minutes':
-    case 'failed_run_minutes':
     case 'slot_minutes_per_issue':
       return of('processor')
     case 'step_peak_mib':
