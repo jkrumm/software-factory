@@ -383,10 +383,10 @@ repo that ran the whole matrix on exactly the head's tree, when the head contain
 that changed no file). A run that itself stood on another, or ran `static` alone, is passed over, on a push as well, so
 proofs never chain. A red run newer than it on that tree, or a failed lookup, runs everything.
 
-**A change no scenario reaches runs no scenario.** A pull request whose diff is only `apps/console`, `tests/e2e` and `docs`
+**A change no scenario reaches runs no scenario.** A pull request into the default branch whose diff is only `apps/console`, `tests/e2e` and `docs`
 (not `docs/plan.md` or `docs/project.md`, which the CLI imports) starts the three `scenarios` jobs and runs no step in
 them: they end green in seconds under their own names. The demo scenario builds the Console, which the e2e jobs do too. A
-push runs them.
+push that runs its matrix runs them; one that stands on such a run does not.
 
 `static` is its own job. The matrix (`unit`, `scenarios`, `e2e`) is one `fail-fast` matrix, so its first red job cancels the rest of the matrix and the run ends `failure`. A red `static` does not cancel the matrix: the matrix jobs beside it run to their end. A `gh run
 cancel` from a step would end it `cancelled`, which `merge-guard` skips as superseded and so hides a red head or

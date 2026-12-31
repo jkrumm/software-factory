@@ -31,7 +31,7 @@
  * The same job also names the matrix's scope (`scopeOf`, the `only` output): a push whose change since master's last
  * judged green run, or a pull request's change against its merge base, is plan-folder files alone (`isPlanFolderOnly`)
  * runs the job `static` alone. Any doubt, a failed lookup included, leaves `only` empty: the full matrix. A pull request
- * whose diff no scenario can reach (`outOfScenarios`) sets `scenarios=skip`: those jobs start and run no step. A push
+ * into the default branch whose diff no scenario can reach (`outOfScenarios`) sets `scenarios=skip`: those jobs start and run no step. A push
  * never skips them.
  *
  * `bun scripts/ci-proven.ts` reads GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_REF_NAME, GITHUB_RUN_ID, GITHUB_EVENT_NAME,
@@ -217,6 +217,8 @@ export interface PullEvent {
   base: string
   ref: string
   head: string
+  /** the base is the repo's default branch */
+  toDefault: boolean
 }
 
 /** Whether an earlier green run stands for a pull request head. The first doubt wins: the full gate. */
@@ -385,11 +387,18 @@ const FILE_CAP = 300
 
 const fullMatrix = (reason: string): Scope => ({ only: '', reason })
 
-/** The scope of a pull request's diff: `static` alone, else the matrix, without the scenarios where none is reached. */
-function pullScope(paths: string[] | null, what: string): Scope {
+/**
+ * The scope of a pull request's diff: `static` alone, else the matrix, without the scenarios where none is reached. Only
+ * against the default branch: the skip rests on what the base already proved, and another branch may hold changes no run
+ * saw, which a later run of the same tree would then stand on.
+ */
+function pullScope(paths: string[] | null, toDefault: boolean): Scope {
+  const what = 'the diff against the merge base'
   const scope = onlyPlanFiles(paths, what)
   const unreached = paths !== null && paths.length > 0 && paths.length < FILE_CAP && paths.every(outOfScenarios)
-  return scope.only || !unreached ? scope : { only: '', scenarios: 'skip', reason: `${what} reaches no scenario` }
+  return scope.only || !unreached || !toDefault
+    ? scope
+    : { only: '', scenarios: 'skip', reason: `${what} reaches no scenario` }
 }
 
 function onlyPlanFiles(paths: string[] | null, what: string): Scope {
@@ -412,10 +421,10 @@ export function scopeOf({
 }: {
   ports: ScopePorts
   sha: string
-  pull?: { base: string; head: string }
+  pull?: { base: string; head: string; toDefault?: boolean }
 }): Scope {
   try {
-    if (pull) return pullScope(ports.changed(pull.base, pull.head), 'the diff against the merge base')
+    if (pull) return pullScope(ports.changed(pull.base, pull.head), pull.toDefault === true)
     const runs = ports.branchRuns()
     if (runs === null) return fullMatrix("the branch's runs cannot be read")
     const newest = runs[0]
@@ -439,9 +448,11 @@ export function pullOf(path: string | undefined): PullEvent | null {
   try {
     const event = JSON.parse(readFileSync(path, 'utf8')) as {
       pull_request?: { number?: number; base?: { sha?: string; ref?: string }; head?: { sha?: string } }
+      repository?: { default_branch?: string }
     }
     const { number, base: { sha: base, ref } = {}, head: { sha: head } = {} } = event.pull_request ?? {}
-    return number && base && ref && head ? { number, base, ref, head } : null
+    const toDefault = ref === event.repository?.default_branch
+    return number && base && ref && head ? { number, base, ref, head, toDefault } : null
   } catch {
     return null
   }

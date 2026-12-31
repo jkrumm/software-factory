@@ -187,7 +187,7 @@ describe('judge', () => {
 })
 
 describe('judgePull', () => {
-  const event = { number: 7, base: PARENT, ref: 'master', head: HEAD }
+  const event = { number: 7, base: PARENT, ref: 'master', head: HEAD, toDefault: true }
   const earlier = { ...green(60, 'pull_request'), headSha: 'e'.repeat(40), tree: 'T' }
   const onPull = (over: Partial<ProvenPorts> = {}) =>
     judgePull({ ports: ports({ pullRuns: () => [earlier], ...over }), pull: event })
@@ -239,8 +239,9 @@ describe('judgePull', () => {
 })
 
 describe('the paths no scenario reads', () => {
-  const pull = { base: BASE_SHA, head: HEAD }
-  const scope = (paths: string[]) => scopeOf({ ports: scopePorts({ changed: () => paths }), sha: SHA, pull })
+  const pull = { base: BASE_SHA, head: HEAD, toDefault: true }
+  const scope = (paths: string[], into = pull) =>
+    scopeOf({ ports: scopePorts({ changed: () => paths }), sha: SHA, pull: into })
 
   test('a pull request inside the allow-list skips the scenarios, any other path runs them', () => {
     const inside = ['apps/console/src/a.tsx', 'tests/e2e/work.e2e.ts', 'docs/operations.md', 'docs/guide/index.md']
@@ -251,6 +252,10 @@ describe('the paths no scenario reads', () => {
     const long = Array.from({ length: 300 }, (_, i) => `apps/console/${i}.ts`)
     expect(scope(long).scenarios).toBeUndefined()
     expect(scope([]).scenarios).toBeUndefined()
+  })
+
+  test('a pull request into another branch runs them: no run vouches for what that branch holds', () => {
+    expect(scope(['apps/console/src/a.tsx'], { ...pull, toDefault: false }).scenarios).toBeUndefined()
   })
 
   test('a push never skips them', () => {
@@ -564,8 +569,12 @@ describe('pullOf and scopeReport', () => {
     try {
       expect(pullOf(path)).toBeNull()
       const named = { number: 7, base: { sha: BASE_SHA, ref: 'master' }, head: { sha: HEAD } }
-      writeFileSync(path, JSON.stringify({ pull_request: named }))
-      expect(pullOf(path)).toEqual({ number: 7, base: BASE_SHA, ref: 'master', head: HEAD })
+      const repository = { default_branch: 'master' }
+      writeFileSync(path, JSON.stringify({ pull_request: named, repository }))
+      const read = { number: 7, base: BASE_SHA, ref: 'master', head: HEAD }
+      expect(pullOf(path)).toEqual({ ...read, toDefault: true })
+      writeFileSync(path, JSON.stringify({ pull_request: named, repository: { default_branch: 'main' } }))
+      expect(pullOf(path)).toEqual({ ...read, toDefault: false })
     } finally {
       rmSync(path, { force: true })
     }

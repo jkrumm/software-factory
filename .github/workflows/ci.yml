@@ -38,7 +38,7 @@ concurrency:
 # `isPlanFolderOnly` of packages/contract/src/plan-only.ts) runs the job `static` alone, the rest of the matrix is skipped.
 # Plan files turned master red twice on the test jobs they do not touch; the static job holds format, scans and the plan
 # check. Any other change, a red or unfinished last run, or a failed lookup runs the full matrix.
-# A pull request whose diff no scenario reaches (`scenarios`) starts the three scenarios jobs and runs no step in them: they
+# A pull request into the default branch whose diff no scenario reaches (`scenarios`) starts the three scenarios jobs and runs no step in them: they
 # end green in seconds under their own names, which `factory land` and the step-host proof read.
 jobs:
   proven:
