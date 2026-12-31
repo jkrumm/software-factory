@@ -182,6 +182,7 @@ brings the stretch again.
   and sends nothing. At most five chips; a chip leads back to its place.
 - The writing box stands last on the page (slot Ask): "For", several lines, a
   picture, a link. It is the new chat's box, so one draft; sending opens the chat.
+  What an act puts into a new chat for a product (`new:<slug>`) stands only in that product's boxes.
 
 ## Shot rounds
 

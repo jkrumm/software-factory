@@ -41,7 +41,7 @@ waiver basalt/router-search apps/console/src/components/document-menu.tsx -- the
 waiver basalt/router-search apps/console/src/components/issue/agents.tsx -- the Issue's route validates ?agent= itself and no field owns it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/product/sections.tsx -- `for` and `new` are that route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/shell.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
-waiver basalt/router-search apps/console/src/components/talk/ask-about.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
+waiver basalt/router-search apps/console/src/components/talk/ask-about.tsx -- `new` and `for` are that route's own validated params, no store field holds them; no basalt-ui gap
 waiver basalt/router-search apps/console/src/components/talk/chat-rail.tsx -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
 waiver basalt/router-search apps/console/src/lib/commands.ts -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap

@@ -60,6 +60,27 @@ test('an act opens a chat box holding its sentence, and Why opens what could be 
   await expect(page.getByRole('textbox').last()).toHaveValue(/Deploy Planning Poker\.$/)
 })
 
+test("an act's sentence stays with its product: another product's page box does not show it", async ({ page }) => {
+  // the seed has one product with chats: a second one stands in the list, so the insight has a product of its own
+  await page.route('**/v1/threads', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const answer = await route.fetch()
+    const read = await answer.json()
+    const added = { product: 'planning-poker', name: 'Planning Poker', group: 'Own', repos: ['planning-poker'] }
+    await route.fulfill({ response: answer, json: { ...read, on: [...read.on, added] } })
+  })
+  await open(page, { insights: INSIGHTS.slice(0, 1) })
+  await page.getByRole('button', { name: 'Ask about it' }).click()
+  const box = page.getByRole('textbox', { name: 'New chat' })
+  // the bare sentence: the product has chats, so its words do not name it
+  const sentence = 'Deploy Planning Poker.'
+  await expect(box).toHaveValue(sentence)
+  await page.goto('/products/argo')
+  await expect(page.getByTestId('page-box').getByRole('textbox', { name: 'New chat' })).toHaveValue('')
+  await page.goto('/chats?new=true&for=planning-poker')
+  await expect(box).toHaveValue(sentence)
+})
+
 test('a done-twice insight says its share, and Why lists the changes it counted', async ({ page }) => {
   await open(page, { insights: INSIGHTS.slice(1, 2) })
   await expect(insights(page)).toContainText('15% against 6%')

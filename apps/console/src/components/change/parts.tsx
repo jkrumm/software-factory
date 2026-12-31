@@ -12,11 +12,16 @@ import { useActs } from '@/components/acts/context'
 import { useThingActs } from '@/components/acts/use-thing-acts'
 import { linkedWord, STATIONS } from '@/lib/change-entry'
 import { splitDecided, splitLeft } from '@/lib/change-page'
+import { productOfRepo } from '@/lib/for-picker'
 import { issueNumber } from '@/lib/chain'
 import type { ChainLink } from '@/lib/issue-page'
 import { atWorkQuery } from '@/queries/now'
+import { useThreads } from '@/queries/threads'
 
 /** The parts a change's panel and its page both draw. */
+
+/** The product of a change, so a sentence for a new chat is put for it. */
+const useProductOf = (issue: ReadIssueDetail) => productOfRepo(issue.repoName, useThreads().data?.on ?? [])
 
 /** The six stations as a strip: what is behind it, where it is, what is to come. */
 export function Stations({ at }: { at: number }) {
@@ -88,10 +93,11 @@ export function Decided({ issue, lines }: { issue: ReadIssueDetail; lines: strin
   const { acts } = useThingActs(thing)
   // the change's own act exists once it is closed; before that (proving, partly shipped) the lines are said the same way
   const act = acts?.find((one) => one.id === 'differently')
+  const product = useProductOf(issue)
   const say = (choice: string, revert: string | null) => {
     const back = revert === null ? '' : `; to revert: ${revert}`
     const text = `Do it differently (${issue.ref}: ${choice}${back}): `
-    const does = { kind: 'box', thread: issue.orderedBy?.thread ?? null, product: null, text } as const
+    const does = { kind: 'box', thread: issue.orderedBy?.thread ?? null, product, text } as const
     run({ ...(act ?? { id: 'differently', label: 'Do it differently' }), does }, thing)
   }
   return (
@@ -136,6 +142,7 @@ function LeftLine({ line }: { line: string }) {
 export function LeftOver({ issue, lines }: { issue: ReadIssueDetail; lines: string[] }) {
   const { run } = useActs()
   const thing = { kind: 'change', number: issue.id } as const
+  const product = useProductOf(issue)
   const build = (line: string) =>
     run(
       {
@@ -144,7 +151,7 @@ export function LeftOver({ issue, lines }: { issue: ReadIssueDetail; lines: stri
         does: {
           kind: 'box',
           thread: issue.orderedBy?.thread ?? null,
-          product: null,
+          product,
           text: `Build: ${splitLeft(line).what}`,
         },
       },

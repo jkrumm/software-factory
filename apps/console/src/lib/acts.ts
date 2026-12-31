@@ -28,7 +28,7 @@ export interface Say {
 export type Way =
   | { go: 'open' | 'open-tab'; path: string }
   | { go: 'copy'; text: string; said: string }
-  | { go: 'ask'; label: string; value: string; read: string; args: string[]; path: string }
+  | { go: 'ask'; label: string; value: string; read: string; args: string[]; path: string; product: string | null }
   | { go: 'agent'; path: string }
   | { go: 'look'; url: string }
   | { go: 'beside'; thread: number; change: number }
@@ -116,10 +116,12 @@ function theEnd(of: {
   path: string
   command: string
   ask: { label: string; value: string; read: string; args: string[] }
+  /** whose thing it is, by the product's key, name or a repo of it: what is asked stays with it; null: none is known */
+  product: string | null
   installed: boolean
 }): Act[] {
   return [
-    pageWay('ask', 'Ask about it', { go: 'ask', ...of.ask, path: of.path }, { key: 'a' }),
+    pageWay('ask', 'Ask about it', { go: 'ask', ...of.ask, path: of.path, product: of.product }, { key: 'a' }),
     pageWay('open', 'Open', { go: 'open', path: of.path }),
     pageWay('copy-link', 'Copy link', { go: 'copy', text: of.path, said: 'Link copied' }),
     ...(of.installed
@@ -130,6 +132,8 @@ function theEnd(of: {
 }
 
 export interface ChangeFacts {
+  /** the repo it changes */
+  repo: string | null
   /** `issue_<n>` */
   issue: string
   number: number
@@ -183,6 +187,7 @@ export function changeActs(change: ChangeFacts): Act[] {
       path: `/issues/${number}`,
       command: `factory issue show ${number}`,
       ask: { label: title, value: `change #${number}`, read: 'issue show', args: [String(number)] },
+      product: change.repo,
       installed: change.installed,
     }),
   ]
@@ -284,6 +289,7 @@ export const talkActs = (installed: boolean): Act[] => [
     path: '/chats/talk',
     command: 'factory thread list',
     ask: { label: 'Just talk', value: 'the talks', read: 'thread list', args: [] },
+    product: null,
     installed,
   }),
 ]
@@ -294,6 +300,8 @@ export type ChatFacts = Pick<
 > & { installed: boolean }
 
 export interface DocumentFacts {
+  /** its repo or product; null: it names none */
+  product: string | null
   id: string
   title: string
   revision: number
@@ -317,6 +325,7 @@ export function documentActs(document: DocumentFacts): Act[] {
       path: `/artifacts/${id}`,
       command: `factory artifact show ${id}`,
       ask: { label: title, value: `revision ${revision}`, read: 'library', args: [] },
+      product: document.product,
       installed: document.installed,
     }),
   ]
@@ -335,6 +344,7 @@ export function chatActs(chat: ChatFacts): Act[] {
     path: `/chats/${thread}`,
     command: `factory thread show ${thread}`,
     ask: { label: title, value: `chat ${thread}`, read: 'thread show', args: [String(thread)] },
+    product: chat.product,
     installed: chat.installed,
   })
   const pinned = chat.pinned
@@ -422,6 +432,7 @@ export function chatActs(chat: ChatFacts): Act[] {
 }
 
 export interface PlanActFacts {
+  product: string | null
   /** `<project>/<plan>` */
   plan: string
   name: string
@@ -432,7 +443,7 @@ export interface PlanActFacts {
   installed: boolean
 }
 
-export function planActs({ plan, name, path, hold, installed }: PlanActFacts): Act[] {
+export function planActs({ plan, name, path, hold, product, installed }: PlanActFacts): Act[] {
   const write = (verb: 'pause' | 'resume'): Write => ({
     method: 'POST',
     route: `/v1/plans/${verb}`,
@@ -473,6 +484,7 @@ export function planActs({ plan, name, path, hold, installed }: PlanActFacts): A
       path,
       command: `factory read plan-roadmap --plan ${plan} --format plain`,
       ask: { label: name, value: 'plan', read: 'plan-roadmap', args: ['--plan', plan] },
+      product,
       installed,
     }),
   ]
@@ -522,6 +534,7 @@ export function productActs(product: ProductFacts): Act[] {
       path: `/products/${slug}`,
       command: ['factory', read.read, ...read.args].join(' '),
       ask: { label: name, value: 'product', ...read },
+      product: slug,
       installed: product.installed,
     }),
     product.hasChat || product.stopCommand === null
@@ -567,6 +580,7 @@ function pinAct(key: string, pinned: boolean): Act {
 }
 
 export interface MatterFacts {
+  product: string | null
   /** the matter's id, as `?item=` holds it */
   id: string
   title: string
@@ -598,6 +612,7 @@ export function matterActs(matter: MatterFacts): Act[] {
       path: `/yours?item=${encodeURIComponent(matter.id)}`,
       command: 'factory read yours',
       ask: { label: matter.title, value: matter.title, read: 'read yours', args: [] },
+      product: matter.product,
       installed: matter.installed,
     }),
   ]

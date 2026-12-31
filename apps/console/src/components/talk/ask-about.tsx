@@ -9,7 +9,7 @@ import { aboutStore, chipBox, chipLine, lastChat, withChip } from '@/lib/about'
 import { aloneAddress, besideRoom, chipPage, roomSearch } from '@/lib/beside'
 import { format } from '@/lib/format'
 import { chatOfPath } from '@/lib/iris'
-import type { Box } from '@/lib/talk'
+import { type Box, productOfBox } from '@/lib/talk'
 import { useThreads } from '@/queries/threads'
 
 /** A figure on the screen as a chip names it. `at`: when it was read; no chip without a reading. */
@@ -40,12 +40,13 @@ export function useAsk() {
   const router = useRouter()
   const chats = useThreads().data?.threads ?? []
   const nameOf = (box: Box): string =>
-    box === 'new' ? 'a new chat' : (chats.find((chat) => chat.thread === box)?.title ?? `chat ${box}`)
-  const open = (box: Box) =>
-    box === 'new'
-      ? // oxlint-disable-next-line basalt/router-search -- `new` is that route's own validated param, no store field holds it; no basalt-ui gap
-        void navigate({ to: '/chats', search: { new: true } })
-      : void navigate({ to: '/chats/$id', params: { id: String(box) } })
+    typeof box === 'string' ? 'a new chat' : (chats.find((chat) => chat.thread === box)?.title ?? `chat ${box}`)
+  const open = (box: Box) => {
+    if (typeof box !== 'string') return void navigate({ to: '/chats/$id', params: { id: String(box) } })
+    const product = productOfBox(box)
+    // oxlint-disable-next-line basalt/router-search -- `new` and `for` are that route's own validated params, no store field holds them; no basalt-ui gap
+    void navigate({ to: '/chats', search: { new: true, ...(product === null ? {} : { for: product }) } })
+  }
   /** The page as it stands; from a room beside a chat, for any other box, the room's own page. */
   const wayBack = (box: Box): string => {
     const { pathname, search, searchStr } = router.state.location

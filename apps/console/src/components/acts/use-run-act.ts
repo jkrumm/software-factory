@@ -8,9 +8,11 @@ import type { Act, Does, Way, Write } from '@/lib/acts'
 import { requestOf } from '@/lib/act-request'
 import { ApiError, fetchChat, fetchThreads, sendAct } from '@/lib/api'
 import { peekSearch } from '@/lib/peek'
-import { addToDraft } from '@/lib/talk'
+import { productNamed } from '@/lib/for-picker'
+import { addToDraft, newBoxOf } from '@/lib/talk'
 import type { ThingRef } from '@/lib/thing'
 import { markBuiltNext } from '@/queries/now'
+import { useThreads } from '@/queries/threads'
 
 const UNDO_MS = 10_000
 
@@ -78,6 +80,9 @@ export function useRunAct(openDialog: OpenDialog) {
   const router = useRouter()
   const say = useSayInChat()
   const { put } = useAsk()
+  const on = useThreads().data?.on
+  // a product with no chats has no box of its own: what is put for it stays in the shared one, where it is seen
+  const boxFor = (product: string | null) => newBoxOf(productNamed(product, on ?? []))
   // every count on the page follows
   const read = () => client.invalidateQueries()
 
@@ -143,8 +148,9 @@ export function useRunAct(openDialog: OpenDialog) {
       )
     } else if (way.go === 'ask') {
       const { label, value, read: readName, args, path: address } = way
-      put({ label, value, read: readName, args, at: new Date().toISOString(), address }, 'new')
-      newChat(ref.kind === 'product' ? ref.slug : null)
+      const product = productNamed(way.product, on ?? [])
+      put({ label, value, read: readName, args, at: new Date().toISOString(), address }, boxFor(product))
+      newChat(product)
     } else if (way.go === 'beside')
       void navigate({
         to: '/chats/$id',
@@ -167,7 +173,7 @@ export function useRunAct(openDialog: OpenDialog) {
     else if (does.kind === 'say') say.run({ to: does.say.to, text: does.say.text })
     else if (does.kind === 'way') go(does.way, ref)
     else {
-      addToDraft(does.thread ?? 'new', does.text)
+      addToDraft(does.thread ?? boxFor(does.product), does.text)
       if (does.thread === null) newChat(does.product)
       else openChat(does.thread)
     }

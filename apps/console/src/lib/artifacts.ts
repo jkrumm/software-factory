@@ -52,6 +52,10 @@ const basename = (repo: string | null): string | null => repo?.split('/').filter
 
 const issueNumber = (ref: string): string => ref.replace(/^issue_/, '')
 
+/** Whose document it is, for an act on it: the server's product, else its repo by name; a stored path names its directory. */
+export const productOfDocument = (artifact: Pick<Artifact, 'product' | 'repo' | 'issueRepo'>): string | null =>
+  artifact.product ?? artifact.repo ?? basename(artifact.issueRepo)
+
 /** Newest first, each with its Issue's title and project; an Issue the cards do not hold leaves both null (a standalone artifact's project is its repo). */
 export function rowsOf(artifacts: readonly Artifact[], cards: readonly ReadIssueCard[]): ArtifactRow[] {
   const byNumber = new Map(cards.map((card) => [String(card.id), card]))
