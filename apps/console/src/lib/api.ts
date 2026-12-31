@@ -128,6 +128,7 @@ import {
   PlanSlateAnswer,
   LeadVerbAnswer,
   ThreadsView,
+  ENDED_CHAT_DAYS,
   ThreadFindView,
   type ThreadAbout,
   type ShortOrderBody,
@@ -605,7 +606,7 @@ export const fetchThreadNotes = (thread: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}/notes`, ThreadNotesView, signal)
 /** The chats with the ones that ended in the last year. */
 export const fetchEndedThreads = (signal?: AbortSignal) =>
-  getJson('/v1/threads?ended=365', ThreadsView, signal, pollHeaders())
+  getJson(`/v1/threads?ended=${ENDED_CHAT_DAYS}`, ThreadsView, signal, pollHeaders())
 export const fetchThreadPage = (thread: number, before?: number, signal?: AbortSignal) =>
   getJson(`/v1/threads/${thread}${before === undefined ? '' : `?before=${before}`}`, ThreadView, signal)
 /** A send that hangs is given up and tried again under the same id. */

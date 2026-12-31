@@ -1,19 +1,24 @@
 import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
 import { newProductKey } from '@software-factory/contract'
+import { isTalk, SEVERAL_PRODUCTS } from './chats-page.ts'
 
 /**
- * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five chats over no product, then
- * each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats; the
- * products with a listed chat first, then the others, each alphabetical. A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or
+ * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five talks (`isTalk`), then
+ * each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats, and
+ * "Several products" for the chats over several; the groups with a listed chat first, then the others, each alphabetical. A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or
  * opened it within a day. What was listed stays until he changes the page. Order and choice only: the shell turns a row
  * into its link, its words and its acts.
  */
 export const TALK_CHATS = 5
+/** The group of the chats over several products; no product key holds a space. */
+export const SEVERAL = 'several products'
 const CHAT_RECENT_MS = 24 * 3_600_000
 const PRODUCT_RECENT_MS = 6 * 3_600_000
 
 export interface RailInput {
   threads: ThreadsView['threads']
+  /** how many talks the page of "Just talk" lists, ones this list does not hold too */
+  talks: number
   on: ThreadsView['on']
   /** every product the factory has, as `GET /v1/products` heads it */
   products: readonly {
@@ -44,9 +49,9 @@ export interface RailProduct {
 }
 
 export interface RailList {
-  /** the chats over no product that are listed */
+  /** the talks that have a row */
   talk: readonly ThreadListItemView[]
-  /** the chats over no product that have no row */
+  /** the talks of the page of "Just talk" that have no row */
   earlier: number
   products: readonly RailProduct[]
   /** what this list holds, to keep it until he changes the page */
@@ -59,7 +64,7 @@ const wants = (chat: ThreadListItemView): boolean => chat.state === 'asks' || ch
 
 const live = (chat: ThreadListItemView): boolean => chat.state === 'works' || chat.state === 'waits'
 
-export function railList({ threads, on, products, current, now, kept }: RailInput): RailList {
+export function railList({ threads, talks, on, products, current, now, kept }: RailInput): RailList {
   const listed = (chat: ThreadListItemView): boolean =>
     wants(chat) ||
     live(chat) ||
@@ -96,14 +101,16 @@ export function railList({ threads, on, products, current, now, kept }: RailInpu
   for (const chat of threads) {
     const open = chat.state !== 'ended'
     if (!open && !listed(chat)) continue
-    if (chat.product === null && chat.newProduct === null) {
+    if (isTalk(chat)) {
       loose.push(chat)
       continue
     }
     const found =
-      chat.product === null
-        ? group(`new:${newProductKey(chat.newProduct ?? '')}`, chat.newProduct ?? '', null)
-        : group(chat.product, names.get(chat.product) ?? chat.product, chat.product)
+      chat.product !== null
+        ? group(chat.product, names.get(chat.product) ?? chat.product, chat.product)
+        : chat.newProduct !== null
+          ? group(`new:${newProductKey(chat.newProduct)}`, chat.newProduct, null)
+          : group(SEVERAL, SEVERAL_PRODUCTS, null)
     found.open ||= open
     if (listed(chat)) found.chats.push(chat)
   }
@@ -118,7 +125,7 @@ export function railList({ threads, on, products, current, now, kept }: RailInpu
     found.broken = one.broken
   }
 
-  // five chats of no product: what is on screen or was listed stays, then what wants him, then the newest of his
+  // five talks: what is on screen or was listed stays, then what wants him, then the newest of his
   const stayed = (chat: ThreadListItemView) => chat.thread === current || kept.chats.has(chat.thread)
   const touched = (chat: ThreadListItemView) =>
     Math.max(...[chat.since, chat.hisAt, chat.openedAt].map((at) => (at === null ? 0 : Date.parse(at))))
@@ -126,6 +133,7 @@ export function railList({ threads, on, products, current, now, kept }: RailInpu
   const ranked = loose.filter(listed).toSorted((a, b) => rank(a) - rank(b) || touched(b) - touched(a))
   const taken = new Set(ranked.filter((chat, i) => i < TALK_CHATS || stayed(chat)).map((chat) => chat.thread))
   const talk = loose.filter((chat) => taken.has(chat.thread))
+  const earlier = Math.max(0, talks - talk.length)
 
   const shown = [...groups.values()]
     .filter((one) => one.work > 0 || one.open || one.chats.length > 0)
@@ -133,7 +141,7 @@ export function railList({ threads, on, products, current, now, kept }: RailInpu
     .toSorted((a, b) => Number(a.chats.length === 0) - Number(b.chats.length === 0) || a.name.localeCompare(b.name))
   return {
     talk,
-    earlier: loose.length - talk.length,
+    earlier,
     products: shown.map((one) => {
       const fresh = one.chats.some(wants)
       return {

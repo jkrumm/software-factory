@@ -1,4 +1,4 @@
-import type { ThreadNotesView, ThreadView } from '@software-factory/contract'
+import { ENDED_CHAT_DAYS, type ThreadNotesView, type ThreadView } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useCallback, useState } from 'react'
@@ -189,7 +189,7 @@ export function useThreads() {
 
 /** The chats with those that ended in the last year: a product's page counts them. */
 export function useAllThreads() {
-  return useQuery(threadsQuery(365))
+  return useQuery(threadsQuery(ENDED_CHAT_DAYS))
 }
 
 const RESULTS_POLL_MS = 30_000

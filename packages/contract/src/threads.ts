@@ -484,12 +484,22 @@ export const CHAT_SENTENCE_MAX = 240
 /** The most characters of the sentence at a chat's head. */
 export const CHAT_HEAD_MAX = 90
 
+/** How far back the pages of chats list the ended ones. */
+export const ENDED_CHAT_DAYS = 365
+
+/**
+ * A talk: a chat about no product, not even one with no repo yet; the page of "Just talk" and the rail list these. A
+ * chat over several products has no home product either and is none.
+ */
+export const isTalk = (chat: { products: readonly string[]; newProduct: string | null }): boolean =>
+  chat.products.length === 0 && chat.newProduct === null
+
 /** The most chats the rail shows at once. */
 export const CHATS_SHOWN_MAX = 15
 
 export const ThreadListQuery = z.object({
   /** also the chats that ended in the last so many days */
-  ended: z.coerce.number().int().min(1).max(365).optional(),
+  ended: z.coerce.number().int().min(1).max(ENDED_CHAT_DAYS).optional(),
 })
 
 export const ThreadFindQuery = z.object({
@@ -559,6 +569,8 @@ export type ThreadListItemView = z.infer<typeof ThreadListItemView>
 export const ThreadsView = z
   .object({
     threads: z.array(ThreadListItemView),
+    /** the talks the page of "Just talk" lists: the open ones, the unseen and those ended within `ENDED_CHAT_DAYS` */
+    talks: z.number().int().min(0),
     rest: z.array(z.object({ product: z.string().nullable(), chats: z.number().int().min(1) })),
     /** the slugs of the products of his newest chats, ended ones too, the newest first; at most four */
     used: z.array(z.string()),

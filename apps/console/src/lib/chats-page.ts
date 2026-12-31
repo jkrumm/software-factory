@@ -1,4 +1,5 @@
 import {
+  isTalk,
   NOW_WORDS,
   STATE_LABELS,
   type ThreadChatPlan,
@@ -33,9 +34,7 @@ export const ENDED_AT_REST = 6
 
 export const SEVERAL_PRODUCTS = 'Several products'
 
-/** A chat about no product at all, not even one with no repo yet. One over several products has no home either. */
-export const isTalk = (chat: { products: readonly string[]; newProduct: string | null }): boolean =>
-  chat.products.length === 0 && chat.newProduct === null
+export { isTalk }
 
 /** The name of the product a chat stands under; a talk reads "Just talk". */
 export function productOfChat(

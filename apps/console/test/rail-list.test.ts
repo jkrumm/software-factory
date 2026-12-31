@@ -1,5 +1,6 @@
 import type { ThreadListItemView } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
+import { isTalk, SEVERAL_PRODUCTS, talkGroups } from '../src/lib/chats-page.ts'
 import { type RailInput, type RailListed, railList, TALK_CHATS } from '../src/lib/rail-list.ts'
 
 const NOW = Date.parse('2026-12-10T12:00:00.000Z')
@@ -45,6 +46,7 @@ const none: RailListed = { chats: new Set(), products: new Set() }
 
 const input = (over: Partial<RailInput>): RailInput => ({
   threads: [],
+  talks: (over.threads ?? []).filter(isTalk).length,
   on: [],
   products: [product('argo'), product('basalt'), product('iris')],
   current: null,
@@ -134,5 +136,21 @@ describe('the rail list', () => {
     const view = railList(input({ threads: [...quiet, asks, old], current: 16 }))
     expect(view.talk.map((one) => one.thread)).toEqual([10, 11, 12, 16, 30])
     expect(view.earlier).toBe(4)
+  })
+
+  test('the sidebar and the page of Just talk name the same set; a chat over several products is in neither', () => {
+    const open = chat(1, null, { openedAt: ago(1) })
+    const ended = chat(2, null, { state: 'ended' })
+    const several = chat(3, null, { products: ['argo', 'iris'], openedAt: ago(1) })
+    const all = [open, ended, several]
+    const page = talkGroups(all, { words: '', found: new Set(), now: new Date(NOW) }).flatMap((one) => one.chats)
+    // the rail reads the list without the seen ended chats and takes the number of talks from the server
+    const view = railList(input({ threads: [open, several], talks: page.length }))
+    expect(page.map((one) => one.thread).toSorted()).toEqual([1, 2])
+    expect(view.talk.map((one) => one.thread)).toEqual([1])
+    expect(view.talk.length + view.earlier).toBe(page.length)
+    expect(view.products.filter((one) => one.chats.length > 0).map((one) => [one.head.name, one.chats])).toEqual([
+      [SEVERAL_PRODUCTS, [several]],
+    ])
   })
 })

@@ -3,6 +3,7 @@ import { ENDED_BY_HIM } from '../../kernel/end-ids.ts'
 import { createHash } from 'node:crypto'
 import { FILING_ACTS, LANDED_ACT } from '../../kernel/filing-acts.ts'
 import {
+  isTalk,
   type ThreadAuthor,
   type ThreadKind,
   type ThreadNoteAuthor,
@@ -62,11 +63,10 @@ export interface Thread {
 }
 
 /**
- * A talk: a chat about no product, not even one that has no repo yet. It starts in the owner's notes, is never asked to
- * close, gains no product and holds no plan. A chat over several products has no home product either and is none.
+ * A talk (the contract's `isTalk`, which the Console reads too) starts in the owner's notes, is never asked to close,
+ * gains no product and holds no plan.
  */
-export const isTalk = (chat: Pick<Thread, 'products' | 'newProduct'>): boolean =>
-  chat.products.length === 0 && chat.newProduct === null
+export { isTalk }
 
 /** Who gave a chat its own title; null: the factory's words, or nobody knows. */
 export type TitleBy = 'agent' | 'owner' | null
