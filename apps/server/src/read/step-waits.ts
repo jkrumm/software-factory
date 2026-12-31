@@ -43,6 +43,17 @@ export function holdWords(kind: string): string {
   return HOST_WAIT_WORDS.has(word) ? `held by the host (${word})` : `held by ${word}`
 }
 
+/** A queue kind whose word is a clause of its own: a step reads it with no `held by` before it. */
+const CLAUSE_HOLD_KINDS: ReadonlySet<string> = new Set(['tests'])
+
+/** A step's hold: a clause or a pace reads as its own sentence, every other kind as `holdWords` names it. */
+export function stepHoldWords(kind: string): string {
+  // a pace, not a host or a place: `starts` alone after `held by` names no holder
+  if (kind === 'aim') return 'held back by the pace of starts'
+  if (CLAUSE_HOLD_KINDS.has(kind)) return reasonOf({ state: 'queued', queueKind: kind })?.word ?? kind
+  return holdWords(kind)
+}
+
 const step = (waits: string, rest: Partial<StepWait> = {}): StepWait => ({
   waits,
   blocked: false,
@@ -62,7 +73,7 @@ export function waitsOf(node: PlanGraphNode, queue: QueueReasons | null, since: 
     if (kind === null) return step('next in line', { free: true })
     const at = since.get(node.id) ?? null
     const ready = at === null ? '' : `ready since ${whenWords(at)}, `
-    return step(`${ready}${holdWords(kind)}, ${queueEndsWords(kind)}`, { blocked: true, since: at, kind })
+    return step(`${ready}${stepHoldWords(kind)}, ${queueEndsWords(kind)}`, { blocked: true, since: at, kind })
   }
   if (root === null) {
     return node.state === 'waiting' ? step('waits', { blocked: true }) : step('free to start', { free: true })
