@@ -188,6 +188,29 @@ describe('what is stored of a run', () => {
     }
     expect(stored).toHaveLength(1)
   })
+
+  test('a host read that fails once is asked again, one that keeps failing says why', async () => {
+    const waits: number[] = []
+    const sleep = async (ms: number) => {
+      waits.push(ms)
+    }
+    const failing = (times: number) => {
+      const up = host(false)()
+      let asked = 0
+      const link = {
+        ...up,
+        run: async () => (++asked > times ? up.run() : ok({ exit: 1, stdout: '', stderr: 'no such container\n' })),
+      }
+      return (() => link) as never
+    }
+    expect((await checkRoom(deps({ links: failing(1), sleep }))('vps')).ok).toBe(true)
+    expect(waits).toHaveLength(1)
+    expect(await checkRoom(deps({ links: failing(3), sleep }))('vps')).toMatchObject({
+      ok: false,
+      error: { detail: 'vps could not be read: no such container' },
+    })
+    expect(waits).toHaveLength(3)
+  })
 })
 
 describe('placement', () => {

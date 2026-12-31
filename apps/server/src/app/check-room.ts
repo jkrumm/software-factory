@@ -18,7 +18,7 @@ import type { LeadCheck } from '../domains/capacity/ports.ts'
 import type { LeadCheckout, LeadCheckouts, LeadStore } from '../domains/leads/ports.ts'
 import { firstFailure, judge, ParityList, parityScript, type ProbeResult } from '../domains/leads/parity.ts'
 import type { Clock } from '../kernel/clock.ts'
-import type { HostLinks } from '../kernel/host-link.ts'
+import type { HostLink, HostLinks, HostRun } from '../kernel/host-link.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import {
   LEAD_HOST_PATHS,
@@ -40,6 +40,9 @@ const CHECK_SESSION = `lead-${leadKey(CHECK_ISSUE, CHECK_ATTEMPT)}`
 /** The whole run in the container; each probe has its own limit inside it. */
 const RUN_MS = 45 * 60_000
 const HOST_MS = 30_000
+/** A deploy asks once: a read that fails for a moment would leave the new kit unchecked, so no lead starts on it. */
+const READ_TRIES = 3
+const READ_AGAIN_MS = 10_000
 const MAX_ADDRESSES = 30
 
 export interface CheckHost {
@@ -95,6 +98,8 @@ export interface CheckRoomDeps {
   socketDir: string
   record: (check: LeadCheck) => Promise<Result<void>>
   clock: Clock
+  /** the wait between two reads of a host; a test passes its own */
+  sleep?: (ms: number) => Promise<void>
 }
 
 const json = (status: number, body: unknown): Response =>
@@ -108,6 +113,22 @@ interface HostState {
   lacks: string | null
   /** what the container must not reach: the host's own addresses and those of its other containers */
   addresses: string[]
+}
+
+/** The script's run on the host, asked again while it fails; the last failure is the answer. */
+async function readHost(deps: CheckRoomDeps, name: string, link: HostLink, script: string): Promise<Result<HostRun>> {
+  const sleep = deps.sleep ?? ((ms: number) => Bun.sleep(ms))
+  for (let tried = 1; ; tried++) {
+    const ran = await link.run(['sh', '-c', script], HOST_MS)
+    if (ran.ok && ran.value.exit === 0) return ran
+    if (tried < READ_TRIES) {
+      await sleep(READ_AGAIN_MS)
+      continue
+    }
+    if (!ran.ok) return ran
+    const cause = ran.value.stderr.trim().split('\n').at(-1) || `exit ${ran.value.exit}`
+    return err(portError('gone', `${name} could not be read: ${cause}`))
+  }
 }
 
 /** Read before anything else, so that every stored verdict names what placement asks about. */
@@ -125,9 +146,8 @@ async function stateOf(deps: CheckRoomDeps, host: CheckHost, account: string): P
     `[ -z "$ids" ] || docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' $ids`,
     'hostname -I',
   ].join('\n')
-  const ran = await link.run(['sh', '-c', script], HOST_MS)
+  const ran = await readHost(deps, host.name, link, script)
   if (!ran.ok) return ran
-  if (ran.value.exit !== 0) return err(portError('gone', `${host.name} could not be read`))
   const lines = ran.value.stdout.split('\n')
   const said = (word: string) => lines.find((line) => line.startsWith(`${word} `))?.slice(word.length + 1) ?? ''
   const found = ran.value.stdout.split(/\s+/).filter((word) => /^\d+(\.\d+){3}$/.test(word))
