@@ -1,7 +1,9 @@
 title: "How often does a green change break after only a rebase?"
 kind: chore
 measures: "Share of second CI runs, after a rebase with no new work, that were red by a real clash; software-factory and basalt-ui, 14 days"
-after: [in-ci-reds]
+after: [ in-ci-reds ]
+issue: 13630
+outcome: done
 facts:
   why: |-
     814 lands had no new work after their first green run and still waited for another one: 404 green and 48 red in software-factory, 296 and 19 in basalt-ui. Leaving that run out is only safe if the reds were flaky tests, not two changes that break each other. The memo could not explain up to 25 of about 527 (5 %); its bar is 1 %. An earlier plan left basalt-ui out for 26 reds in 364.
