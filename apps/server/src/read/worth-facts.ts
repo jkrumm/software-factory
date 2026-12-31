@@ -1,10 +1,10 @@
-// What the six rules of `domains/improve/worth.ts` are judged by, read from the record. Work repos are in none of it.
+// What the nine rules of `domains/improve/worth.ts` are judged by, read from the record. Work repos are in none of it.
 
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { ReachedErrand } from '../domains/improve/errand-repeats.ts'
 import type { FinderIssue, FindingLoop } from '../domains/improve/finders.ts'
-import type { WorthFacts } from '../domains/improve/worth.ts'
+import type { UseWindows, WorthFacts } from '../domains/improve/worth.ts'
 import { readDecisionResults } from './decision-results.ts'
 import { readReachedErrands } from './errand-repeats.ts'
 import { followFigures, readFollowShips } from './fix-follow.ts'
@@ -13,10 +13,13 @@ import { projectOf } from '../kernel/project-of.ts'
 import { readIssues } from './planning.ts'
 import { productsOf } from './products.ts'
 import { loadProjects } from './project-page.ts'
+import { readUseFacts } from './use-facts.ts'
 
 const DAY_MS = 86_400_000
 /** further back than the read's 90 days: a figure still unread does not stop being due by growing old */
 const RULE_DECISION_DAYS = 365
+/** the project the refusals and the chats are about */
+const SELF_REPO = 'software-factory'
 
 const Live = z.object({
   repo: z.string(),
@@ -39,7 +42,7 @@ export interface WorthReading {
 /** `days`: how far back the rules look, the figures of the domain. */
 export async function readWorthFacts(
   sql: SQL,
-  input: { now: Date; productsFile: unknown; days: { redone: number; causes: number } },
+  input: { now: Date; productsFile: unknown; days: { redone: number; causes: number; use: UseWindows } },
 ): Promise<WorthReading> {
   const { now } = input
   const projects = await loadProjects(sql)
@@ -131,8 +134,10 @@ export async function readWorthFacts(
     return { product, due: figures.due72h, followed: figures.followed72h }
   })
 
+  const use = { product: productOf(SELF_REPO), ...(await readUseFacts(sql, now, input.days.use)) }
+
   return {
-    facts: { live, paused: [...paused.values()], decisions, redone },
+    facts: { live, paused: [...paused.values()], decisions, redone, use },
     errands: (await readReachedErrands(sql, { now, days: input.days.causes })).filter((errand) => errand.open),
     finders: (await loopReads(sql).allClassIssues()).map((entry) => ({
       loop: entry.loop,

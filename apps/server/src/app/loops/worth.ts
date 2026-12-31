@@ -3,7 +3,15 @@ import { errandGroups, newestSummary } from '../../domains/improve/errand-repeat
 import { oneRaisePerRequest } from '../../kernel/errand-raises.ts'
 import type { FinderIssue } from '../../domains/improve/finders.ts'
 import type { InsightStore } from '../../domains/improve/insight-store.ts'
-import { CAUSE_DAYS, FINDER_DAYS, findings, planInsights, type WorthFacts } from '../../domains/improve/worth.ts'
+import {
+  CAUSE_DAYS,
+  FINDER_DAYS,
+  findings,
+  planInsights,
+  USE_WINDOWS,
+  type UseWindows,
+  type WorthFacts,
+} from '../../domains/improve/worth.ts'
 import { groupKeyOf } from '../../domains/errands/match.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
@@ -16,7 +24,7 @@ export interface WorthWiring {
   uow: UnitOfWork<{ insights: InsightStore }>
   clock: Clock
   /** the record the rules are judged by (`read/worth-facts.ts`) */
-  read: (now: Date, days: { redone: number; causes: number }) => Promise<WorthReading>
+  read: (now: Date, days: { redone: number; causes: number; use: UseWindows }) => Promise<WorthReading>
 }
 
 interface WorthPass {
@@ -56,12 +64,12 @@ function findersOf({ finders, productOf }: WorthReading, now: Date): WorthFacts[
     })
 }
 
-/** One look: the record is read, the six rules judge it, and the insights are opened, confirmed or ended. */
+/** One look: the record is read, the nine rules judge it, and the insights are opened, confirmed or ended. */
 export async function worthPass({ uow, clock, read }: WorthWiring) {
   const now = clock.now()
   let reading: WorthReading
   try {
-    reading = await read(now, { redone: REDONE_DAYS, causes: CAUSE_DAYS })
+    reading = await read(now, { redone: REDONE_DAYS, causes: CAUSE_DAYS, use: USE_WINDOWS })
   } catch (error) {
     return err(portError('unreadable', `the record could not be read: ${String(error).slice(0, 300)}`))
   }

@@ -58,6 +58,9 @@ const RULE_SOURCE: Readonly<Record<InsightRule, string>> = {
   'need-again': 'The errands that reached you (read errand-repeats).',
   redone: 'The fixes that followed a shipped change (read fix-follow).',
   'finder-noise': 'What each helper filed and what it moved (read finders).',
+  'chat-refused': "The calls the API refused to a chat's agent (read friction).",
+  'call-refused': 'The calls the API refused (read friction).',
+  'slow-answer': 'When your messages in the chats were answered.',
 }
 
 export interface InsightCard {

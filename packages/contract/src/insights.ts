@@ -10,6 +10,9 @@ export const INSIGHT_RULES = [
   'need-again',
   'redone',
   'finder-noise',
+  'chat-refused',
+  'call-refused',
+  'slow-answer',
 ] as const
 export type InsightRule = (typeof INSIGHT_RULES)[number]
 

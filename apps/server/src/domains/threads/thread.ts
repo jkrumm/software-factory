@@ -1,3 +1,4 @@
+import { OWN_IDS } from '../../kernel/own-ids.ts'
 import { ENDED_BY_HIM } from '../../kernel/end-ids.ts'
 import { createHash } from 'node:crypto'
 import { FILING_ACTS, LANDED_ACT } from '../../kernel/filing-acts.ts'
@@ -180,8 +181,7 @@ export function aboutRefusal(about: readonly ThreadAbout[]): string | null {
     : null
 }
 
-/** The start of the ids the server makes; a sender's id never starts so. */
-export const OWN_IDS = 'thread:'
+export { OWN_IDS }
 /** What the id of a message of marks starts with: the server's own too (`app/marks-send.ts`). */
 export const MARKS_IDS = 'marks:'
 

@@ -1,5 +1,5 @@
 /**
- * Six fixed rules that find what is worth an act, from facts the app reads once a day, and how an insight lives: one open
+ * Nine fixed rules that find what is worth an act, from facts the app reads once a day, and how an insight lives: one open
  * per rule and product, ended when it is no longer true or acted on, held off after "not useful" until its figure is half
  * as bad again. No rule acts by itself and no model is asked. In every insight a higher figure is worse.
  */
@@ -17,6 +17,20 @@ const REDONE_TIMES = 2
 export const FINDER_DAYS = 90
 const FINDER_FINDINGS = 20
 const DISMISSED_AGAIN = 1.5
+const CHAT_REFUSED_ON_DAYS = 2
+const CALL_REFUSED_OVER = 100
+const SLOW_ANSWERS = 2
+
+export interface UseWindows {
+  /** local days, today among them */
+  chatDays: number
+  callDays: number
+  slowHours: number
+  /** an answer later than this is slow */
+  slowMs: number
+}
+
+export const USE_WINDOWS: UseWindows = { chatDays: 7, callDays: 2, slowHours: 24, slowMs: 5 * 60_000 }
 
 export interface WorthFacts {
   /** one repo of a product: the shipped changes its users do not have and when the oldest shipped; `behind` null: not known; `unread`: its public ref could not be read this time */
@@ -31,6 +45,16 @@ export interface WorthFacts {
   redone: readonly { product: string; due: number; followed: number }[]
   /** one finder's findings of `FINDER_DAYS` days with a verdict; `mutedUntil`: its own rule has muted it */
   finders: readonly { product: string; finder: string; judged: number; moved: number; mutedUntil: Date | null }[]
+  /** how the factory itself is used; `product` null: no open project of the factory's is known, and there is nothing to judge */
+  use: {
+    product: string | null
+    /** per operation: the refusals of a chat's agent over `USE_WINDOWS.chatDays`, and the days with one */
+    refusedToChats: readonly { operation: string; days: number; times: number }[]
+    /** per operation, status and local day of `USE_WINDOWS.callDays`, whoever called */
+    refusedCalls: readonly { operation: string; day: string; times: number }[]
+    /** the owner's messages of `USE_WINDOWS.slowHours`, and those answered later than `slowMs` */
+    slowAnswers: { count: number; of: number; longestMs: number }
+  }
 }
 
 export interface Candidate {
@@ -227,7 +251,88 @@ function finderNoise(facts: WorthFacts, next: string): Candidate[] {
   })
 }
 
-/** What the six rules find in `facts` at `now`. */
+/** An operation id (`queue.order`) as the verb that calls it. */
+const verbOf = (operation: string): string => operation.replaceAll('.', ' ')
+
+/** Whole minutes, or whole hours from two hours on; never under what was measured by rounding down past the limit. */
+const waitWords = (ms: number): string => {
+  const minutes = Math.ceil(ms / 60_000)
+  return minutes < 120 ? `${minutes} minutes` : `${Math.round(minutes / 60)} hours`
+}
+
+function chatRefused({ use }: WorthFacts, next: string): Candidate[] {
+  if (use.product === null) return []
+  const repeated = use.refusedToChats.filter((one) => one.days >= CHAT_REFUSED_ON_DAYS)
+  const top = worst(
+    repeated,
+    (one) => one.times,
+    (one) => one.operation,
+  )
+  if (!top) return []
+  const more = repeated.length - 1
+  return [
+    {
+      rule: 'chat-refused',
+      product: use.product,
+      claim: `Chats were refused "${verbOf(top.operation)}" ${top.times} times, on ${top.days} days.`,
+      figure: top.times,
+      unit: 'times',
+      window: `${USE_WINDOWS.chatDays} days`,
+      counted: `Calls of a chat's agent the API refused as not allowed, on at least ${CHAT_REFUSED_ON_DAYS} different days.`,
+      couldBeWrong: `A chat may rightly be refused it.${more > 0 ? ` ${more} more ${more === 1 ? 'call was' : 'calls were'} refused to chats on several days.` : ''}`,
+      act: 'Let a chat do this, or say why not.',
+      nextReading: next,
+      done: null,
+    },
+  ]
+}
+
+function callRefused({ use }: WorthFacts, next: string): Candidate[] {
+  if (use.product === null) return []
+  const top = worst(
+    use.refusedCalls.filter((one) => one.times > CALL_REFUSED_OVER),
+    (one) => one.times,
+    (one) => `${one.operation} ${one.day}`,
+  )
+  if (!top) return []
+  return [
+    {
+      rule: 'call-refused',
+      product: use.product,
+      claim: `"${verbOf(top.operation)}" was refused ${top.times} times on ${dayWords(new Date(`${top.day}T12:00:00`))}.`,
+      figure: top.times,
+      unit: 'times',
+      window: `the last ${USE_WINDOWS.callDays} days`,
+      counted: `Calls the API refused with one and the same status, whoever made them, over ${CALL_REFUSED_OVER} on one day.`,
+      couldBeWrong: 'A test or a single burst counts like a caller that keeps asking.',
+      act: 'Find who keeps asking and stop it.',
+      nextReading: next,
+      done: null,
+    },
+  ]
+}
+
+function slowAnswer({ use }: WorthFacts, next: string): Candidate[] {
+  const { count, of, longestMs } = use.slowAnswers
+  if (use.product === null || count < SLOW_ANSWERS) return []
+  return [
+    {
+      rule: 'slow-answer',
+      product: use.product,
+      claim: `${count} of your ${of} messages in the chats waited over ${USE_WINDOWS.slowMs / 60_000} minutes for an answer, the longest ${waitWords(longestMs)}.`,
+      figure: count,
+      unit: 'answers',
+      window: `the last ${USE_WINDOWS.slowHours} hours`,
+      counted: 'Your messages to a chat, from when they were stored to when they were answered.',
+      couldBeWrong: 'A long piece of work answers late by design, and a message still open is not counted as slow.',
+      act: 'Find what the slow answers waited for.',
+      nextReading: next,
+      done: null,
+    },
+  ]
+}
+
+/** What the nine rules find in `facts` at `now`. */
 export function findings(facts: WorthFacts, now: Date): Findings {
   const next = day(new Date(now.getTime() + DAY_MS))
   const live = notLive(facts, now, next)
@@ -239,6 +344,9 @@ export function findings(facts: WorthFacts, now: Date): Findings {
       ...needAgain(facts, next),
       ...redone(facts, next),
       ...finderNoise(facts, next),
+      ...chatRefused(facts, next),
+      ...callRefused(facts, next),
+      ...slowAnswer(facts, next),
     ],
     unknown: live.unknown,
   }

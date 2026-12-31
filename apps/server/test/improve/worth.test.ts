@@ -12,7 +12,15 @@ import {
 const NOW = new Date('2026-12-25T12:00:00Z')
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000)
 
-const NONE: WorthFacts = { live: [], paused: [], decisions: [], causes: [], redone: [], finders: [] }
+const NONE: WorthFacts = {
+  live: [],
+  paused: [],
+  decisions: [],
+  causes: [],
+  redone: [],
+  finders: [],
+  use: { product: 'p', refusedToChats: [], refusedCalls: [], slowAnswers: { count: 0, of: 0, longestMs: 0 } },
+}
 const found = (facts: Partial<WorthFacts>) => findings({ ...NONE, ...facts }, NOW)
 const rules = (facts: Partial<WorthFacts>) => found(facts).candidates.map((one) => [one.rule, one.product, one.figure])
 const repo = (behind: number | null, days: number, name = 'app') => ({
@@ -139,5 +147,40 @@ describe('how an insight lives', () => {
     expect(planInsights(unread, [live], none).end).toEqual([])
     // a repo with no ship ever seen live is not known for good: it holds nothing open
     expect(planInsights(found({ live: [repo(null, 1)] }), [live], none).end).toEqual([{ id: 2, how: 'no longer true' }])
+  })
+})
+
+describe('how the factory is used', () => {
+  const use = (part: Partial<WorthFacts['use']>) => ({ use: { ...NONE.use, ...part } })
+
+  test('a call refused to chats on two days, not on one', () => {
+    const one = { operation: 'queue.order', days: 2, times: 3 }
+    expect(rules(use({ refusedToChats: [one, { operation: 'issue.new', days: 1, times: 50 }] }))).toEqual([
+      ['chat-refused', 'p', 3],
+    ])
+    expect(found(use({ refusedToChats: [one] })).candidates[0]?.claim).toBe(
+      'Chats were refused "queue order" 3 times, on 2 days.',
+    )
+    expect(rules(use({ refusedToChats: [{ ...one, days: 1 }] }))).toEqual([])
+  })
+
+  test('a call refused over 100 times in a day, not at 100', () => {
+    const call = (times: number) => use({ refusedCalls: [{ operation: 'hook.post', day: '2026-12-24', times }] })
+    expect(rules(call(101))).toEqual([['call-refused', 'p', 101]])
+    expect(found(call(101)).candidates[0]?.claim).toBe('"hook post" was refused 101 times on Thu 24 Dec.')
+    expect(rules(call(100))).toEqual([])
+  })
+
+  test('two slow answers, not one', () => {
+    const slow = (count: number) => use({ slowAnswers: { count, of: 9, longestMs: 42 * 60_000 } })
+    expect(rules(slow(2))).toEqual([['slow-answer', 'p', 2]])
+    expect(found(slow(2)).candidates[0]?.claim).toBe(
+      '2 of your 9 messages in the chats waited over 5 minutes for an answer, the longest 42 minutes.',
+    )
+    expect(rules(slow(1))).toEqual([])
+  })
+
+  test('a day without any gives nothing', () => {
+    expect(rules({})).toEqual([])
   })
 })
