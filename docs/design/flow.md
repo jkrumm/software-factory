@@ -14,7 +14,9 @@ shipped is a list of its own (`/v1/shipped`), read at most once a minute, so it 
 **Surface.** Under the head one picture: the sources with their counts, the queue by what ends each wait, then one band of
 stations (Building, Checking, Reviewing, Landing, Going live, Proving) and who can see what shipped. Every stream is as wide as
 its count on one scale, and a bar at the left says what that scale is. Under it the standing agents as one strip, each under the part it
-serves (from 1100 px; below that each group says its part) with their last act, then the table "Just moved": when, change, product, from and to, why it went back, how long it was there.
+serves (from 1100 px; below that each group says its part) with their last act, then the table "Just moved": when, change, product, from and to, why it went back, how long it was there. An agent runs a
+quick check and goes on, so one change's moves in a row between Building and Checking are one line with the newest time and
+"6 checks in 4 min" in the last column; a move elsewhere or one with a reason keeps its own line.
 
 **The band.** One grey, 128 px, a chevron where one station hands to the next. A mark is an agent, placed by its time against
 the station's usual: the dashed line stands at 40 % of a station and means the usual, the ticks mean 2, 4 and 8 times it. A

@@ -332,6 +332,36 @@ const WAY_ORDER = ['queued', 'building', 'checking', 'reviewing', 'landing', 'go
 const wentBack = (from: string, to: string): boolean =>
   WAY_ORDER.includes(to) && WAY_ORDER.indexOf(from) > WAY_ORDER.indexOf(to)
 
+type Move = FlowMapModel['moves'][number]
+
+/** A step between Building and Checking that says nothing: an agent runs a check and goes on. */
+const isCheckStep = (move: Move): boolean => {
+  const pair = [move.from, move.to]
+  return move.why === null && pair.includes('building') && pair.includes('checking')
+}
+
+/**
+ * One change's moves, oldest first, with every run of check steps as its newest one: it counts the checks and the time
+ * since the first of the run. A move to any other station, or one with a reason, stays and ends the run.
+ */
+export function foldChecks(own: readonly Move[]): Move[] {
+  const runs: Move[][] = []
+  for (const move of own) {
+    const run = runs.at(-1)
+    if (run?.[0] && isCheckStep(run[0]) && isCheckStep(move)) run.push(move)
+    else runs.push([move])
+  }
+  return runs.flatMap((run) => {
+    const first = run[0]
+    const last = run.at(-1)
+    if (!first || !last || run.length === 1) return run
+    // a run that begins on the way back holds a check that started before it
+    const count = run.filter((move) => move.to === 'checking').length + (first.from === 'checking' ? 1 : 0)
+    const over = minutes(Date.parse(last.at) - Date.parse(first.at))
+    return [{ ...last, checked: { count, minutes: over } }]
+  })
+}
+
 function movesOf(
   entries: readonly Entry[],
   productOf: (repo: string) => string | null,
@@ -340,9 +370,9 @@ function movesOf(
   const moves = [...Map.groupBy(entries, (entry) => entry.issue).values()].flatMap((own) => {
     let at: string | null = null
     let arrived: Date | null = null
-    return own
+    const steps = own
       .toSorted((a, b) => a.at.getTime() - b.at.getTime())
-      .flatMap((entry) => {
+      .flatMap((entry): Move[] => {
         const from = at ?? entry.from
         const came = arrived ?? entry.since ?? null
         at = entry.to
@@ -364,6 +394,8 @@ function movesOf(
           },
         ]
       })
+    // folded before the cut, so the checks of one change push no other move off the list
+    return foldChecks(steps)
   })
   return moves.toSorted((a, b) => a.at.localeCompare(b.at) || a.issue.localeCompare(b.issue)).slice(-MOVES)
 }

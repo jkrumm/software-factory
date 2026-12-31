@@ -263,6 +263,13 @@ function shippedOf(now: NowModel, seen: { counts: SeenCounts; otherWork: number 
   return { total, outs: outs.filter((out) => out.count > 0) }
 }
 
+/** How long it was at the station it left; for a run of checks, how many there were and over what time. */
+function wasWords({ checked, minutes }: FlowMapModel['moves'][number]): string {
+  if (checked)
+    return `${n(checked.count)} ${checked.count === 1 ? 'check' : 'checks'} in ${minutesWords(checked.minutes)}`
+  return minutes === null ? '' : minutesWords(minutes)
+}
+
 function movesOf(map: FlowMapModel, now: number): Move[] {
   return map.moves
     .toReversed()
@@ -275,7 +282,7 @@ function movesOf(map: FlowMapModel, now: number): Move[] {
       time: timeWords(move.at, now),
       step: `${stationName(move.from)} → ${stationName(move.to)}`,
       why: move.why ?? '',
-      was: move.minutes === null ? '' : minutesWords(move.minutes),
+      was: wasWords(move),
     }))
 }
 
