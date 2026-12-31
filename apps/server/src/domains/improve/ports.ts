@@ -233,6 +233,35 @@ export interface CiJobStats {
 /** The jobs of one workflow run, read once (called outside any transaction). A `refused` answer is a run GitHub no longer shows. */
 export type CiJobs = (repo: string, runId: number) => Promise<Result<CiJobStats, PortError>>
 
+/** A finished run attempt that ended red and whose logs were never read. */
+export interface CiRedRun {
+  repo: string
+  runId: number
+  attempt: number
+}
+
+/** A test one job of a red run failed on: its file and full name as the job's log writes them. */
+export interface CiFailedTest {
+  job: string
+  file: string
+  name: string
+}
+
+/**
+ * Which tests a red run failed on, from the logs of its failed jobs (called outside any transaction). A `gone` answer is
+ * what GitHub no longer has (404, 410) and is final; any other may be asked again.
+ */
+export interface CiReds {
+  /** the jobs of one attempt with conclusion `failure`; a cancelled or skipped one is not among them */
+  failedJobs(
+    repo: string,
+    runId: number,
+    attempt: number,
+  ): Promise<Result<readonly { id: number; name: string }[], PortError>>
+  /** the tests the log of one job says failed; empty when it names none */
+  failedTests(repo: string, jobId: number): Promise<Result<readonly { file: string; name: string }[], PortError>>
+}
+
 /** Whether a branch has a workflow run that is queued or in progress (called outside any transaction). */
 export interface CiLive {
   running(repo: string, branch: string): Promise<Result<boolean, PortError>>
@@ -348,6 +377,10 @@ export interface ImproveStore {
   ciRunsWithoutJobs(repo: string, limit: number): Promise<number[]>
   /** marks a run's jobs as read at `at` and stores their figures; a null (GitHub refused the read) stores none and keeps what an earlier read stored */
   recordCiJobs(repo: string, runId: number, stats: CiJobStats | null, at: Date): Promise<void>
+  /** up to `limit` finished attempts of the repos that ended in `failure` and whose logs were never read, newest first */
+  ciRedsToRead(repos: readonly string[], limit: number): Promise<CiRedRun[]>
+  /** stores the tests a red attempt failed on and marks its logs as read at `at`; `unread` is why a log gave no answer */
+  recordCiReds(run: CiRedRun, tests: readonly CiFailedTest[], unread: string | null, at: Date): Promise<void>
   /** the worktrees of the attempts that are live or ended since `since` */
   attemptWorktrees(since: Date): Promise<AttemptWorktree[]>
   /** when the newest friction pass ran; null before the first */

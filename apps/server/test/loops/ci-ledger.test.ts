@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
-import { githubCiAttempt, githubCiJobs, githubCiLedger } from '../../src/adapters/selfwatch/github.ts'
+import { githubCiAttempt, githubCiJobs, githubCiLedger, githubCiReds } from '../../src/adapters/selfwatch/github.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { ciLedgerLoop, ciLedgerPass } from '../../src/app/loops/ci-ledger.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { CiJobs, CiLedgerAttempt, CiLedgerRuns } from '../../src/domains/improve/ports.ts'
+import type { CiJobs, CiLedgerAttempt, CiLedgerRuns, CiReds } from '../../src/domains/improve/ports.ts'
 import type { LoopStore } from '../../src/app/loops/stores.ts'
 import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
@@ -43,6 +43,9 @@ const noJobs: CiJobs = async () =>
     stoodIn: false,
     slowestJob: null,
   })
+
+/** A logs read that is never asked for: no run in the test ended red, or none of its jobs did. */
+const noReds: CiReds = { failedJobs: async () => ok([]), failedTests: async () => ok([]) }
 
 const github = (runs: unknown[], calls: string[] = []) =>
   githubCiLedger({
@@ -162,6 +165,7 @@ describe('ciLedgerPass', () => {
         ledger,
         attempt: noAttempt,
         jobs: noJobs,
+        reds: noReds,
         projects,
         always: [],
         refused,
@@ -188,6 +192,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      reds: noReds,
       projects,
       always: ['broken', 'factory'],
       refused: new Map(),
@@ -218,6 +223,7 @@ describe('ciLedgerPass', () => {
           ledger,
           attempt: noAttempt,
           jobs: noJobs,
+          reds: noReds,
           projects,
           always: [],
           refused: new Map(),
@@ -242,6 +248,7 @@ describe('ciLedgerPass', () => {
         ledger,
         attempt: noAttempt,
         jobs: noJobs,
+        reds: noReds,
         projects,
         always: [],
         refused: new Map(),
@@ -261,6 +268,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      reds: noReds,
       projects,
       always: [],
       refused: new Map(),
@@ -284,6 +292,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      reds: noReds,
       projects: async () => ['app', 'gone', 'slow'],
       always: [],
       refused,
@@ -323,6 +332,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      reds: noReds,
       projects: async () => ['scratch'],
       always: [],
       refused: new Map<string, number>(),
@@ -468,6 +478,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
       ledger,
       attempt: noAttempt,
       jobs,
+      reds: noReds,
       projects: async () => ['jobs-app'],
       always: [],
       refused: new Map<string, number>(),
@@ -515,6 +526,7 @@ describe('a rerun of a run whose jobs were read', () => {
       ledger,
       attempt: noAttempt,
       jobs,
+      reds: noReds,
       projects: async () => ['rerun-app'],
       always: [],
       refused: new Map<string, number>(),
@@ -582,6 +594,7 @@ test('a stop ends the pass at once, in the middle of a GitHub read that does not
       ledger: hanging,
       attempt: noAttempt,
       jobs: noJobs,
+      reds: noReds,
       projects,
       always: ['software-factory'],
       refused: new Map(),
@@ -614,6 +627,7 @@ describe('the attempts of a rerun', () => {
       ledger,
       attempt,
       jobs: noJobs,
+      reds: noReds,
       projects: async () => [repo],
       always: [],
       refused: new Map(),
@@ -672,7 +686,7 @@ describe('the attempts of a rerun', () => {
     const asked: number[] = []
     const ledger: CiLedgerRuns = async (repo, since) => github([rerun])(repo, since)
     expect(await pass('keyless', ledger, attempts(asked))).toEqual(
-      ok({ repos: 1, runs: 2, jobs: 1, pruned: 0, notes: [] }),
+      ok({ repos: 1, runs: 2, jobs: 1, reds: 1, pruned: 0, notes: [] }),
     )
     expect(asked).toEqual([1])
     expect(await rows('keyless')).toEqual([
@@ -699,6 +713,7 @@ describe('the attempts of a rerun', () => {
       ledger,
       attempt: attempts(),
       jobs,
+      reds: noReds,
       projects: async () => ['keyless-jobs'],
       always: [],
       refused: new Map(),
@@ -725,5 +740,219 @@ describe('githubCiAttempt', () => {
 
   test('an attempt with no end is nothing', async () => {
     expect(await githubAttempt(run(9, { conclusion: null }))('app', 9, 1)).toEqual(ok(null))
+  })
+})
+
+describe('the tests a red run failed on', () => {
+  const PATH = '/repos/o/app/actions'
+  const bunLog = (file: string, ...names: string[]) =>
+    [`##[group]${file}:`, ...names.map((name) => `(fail) ${name} [1.00ms]`)]
+      .map((line) => `2026-11-07T10:05:00.1234567Z ${line}`)
+      .join('\n')
+  const failedJob = (id: number, name: string, conclusion = 'failure') => ({ id, name, conclusion })
+
+  /** GitHub's jobs and logs by path; a number is the status it answers with, an unknown path is a 500. */
+  const githubReds = (answers: Record<string, unknown>, calls: string[] = []) =>
+    githubCiReds({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      locate: async (repo) => ok(`/work/${repo}`),
+      run: async () => ({ exitCode: 0, stdout: 'git@github.com:o/app.git\n' }),
+      fetch: (async (input: Request | string | URL) => {
+        const { pathname } = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
+        calls.push(pathname)
+        const answer = answers[pathname] ?? 500
+        if (typeof answer === 'number') return new Response('{}', { status: answer })
+        return typeof answer === 'string' ? new Response(answer) : Response.json({ jobs: answer })
+      }) as unknown as typeof fetch,
+    })
+
+  const red = (id: number, over: Record<string, unknown> = {}) => run(id, { conclusion: 'failure', ...over })
+  const pass = (repo: string, runs: unknown[], reds: CiReds, low?: () => boolean) =>
+    ciLedgerPass({
+      uow,
+      clock,
+      ledger: github(runs),
+      attempt: githubAttempt(red(801, { run_started_at: '2026-11-07T08:00:00Z', updated_at: '2026-11-07T08:05:00Z' })),
+      jobs: noJobs,
+      reds,
+      projects: async () => [repo],
+      always: [],
+      refused: new Map(),
+      ...(low ? { low } : {}),
+    })
+  const tests = (repo: string) =>
+    db.sql`SELECT run_id::int AS run, run_attempt AS attempt, job, file, name FROM factory.ci_failed_tests
+      WHERE repo = ${repo} ORDER BY run_id, run_attempt, job, name`
+  const marks = (repo: string) =>
+    db.sql`SELECT run_id::int AS run, run_attempt AS attempt, tests_read_at IS NOT NULL AS read, tests_unread AS unread
+      FROM factory.ci_runs WHERE repo = ${repo} ORDER BY run_id, run_attempt`
+
+  test('a red first attempt with a green second one stores its tests, once, and a cancelled job is not read', async () => {
+    const calls: string[] = []
+    const reds = githubReds(
+      {
+        [`${PATH}/runs/801/attempts/1/jobs`]: [
+          failedJob(11, 'unit (1)'),
+          failedJob(12, 'unit (2)', 'cancelled'),
+          failedJob(13, 'static', 'success'),
+          failedJob(14, 'ci'),
+        ],
+        [`${PATH}/jobs/11/logs`]: bunLog('test/a.test.ts', 'one', 'two'),
+        [`${PATH}/jobs/14/logs`]: '2026-11-07T10:05:00Z ##[error]Process completed with exit code 1.',
+      },
+      calls,
+    )
+    const rerun = [
+      run(801, { run_attempt: 2, run_started_at: '2026-11-07T09:00:00Z', updated_at: '2026-11-07T09:05:00Z' }),
+    ]
+    const first = await pass('red-app', rerun, reds)
+    expect(first).toEqual(ok({ repos: 1, runs: 2, jobs: 1, reds: 1, pruned: 0, notes: [] }))
+    expect(calls).toEqual([`${PATH}/runs/801/attempts/1/jobs`, `${PATH}/jobs/11/logs`, `${PATH}/jobs/14/logs`])
+    const stored = [
+      { run: 801, attempt: 1, job: 'unit (1)', file: 'test/a.test.ts', name: 'one' },
+      { run: 801, attempt: 1, job: 'unit (1)', file: 'test/a.test.ts', name: 'two' },
+    ]
+    expect(await tests('red-app')).toEqual(stored)
+    expect(await marks('red-app')).toEqual([
+      { run: 801, attempt: 1, read: true, unread: null },
+      { run: 801, attempt: 2, read: false, unread: null },
+    ])
+
+    calls.length = 0
+    const second = await pass('red-app', rerun, reds)
+    expect(second.ok && second.value.reds).toBeUndefined()
+    expect(calls).toEqual([])
+    expect(await tests('red-app')).toEqual(stored)
+  })
+
+  test('a log GitHub no longer has is unread with its reason, one with no test says so, and neither is asked again', async () => {
+    const calls: string[] = []
+    const reds = githubReds(
+      {
+        [`${PATH}/runs/811/attempts/1/jobs`]: [failedJob(21, 'unit (1)'), failedJob(22, 'unit (2)')],
+        [`${PATH}/jobs/21/logs`]: 404,
+        [`${PATH}/jobs/22/logs`]: bunLog('test/b.test.ts', 'three'),
+        [`${PATH}/runs/812/attempts/1/jobs`]: [failedJob(23, 'static')],
+        [`${PATH}/jobs/23/logs`]: 'src/a.ts(3,7): error TS2322',
+        [`${PATH}/runs/813/attempts/1/jobs`]: 410,
+        [`${PATH}/runs/814/attempts/1/jobs`]: [failedJob(24, 'slow', 'timed_out')],
+      },
+      calls,
+    )
+    const runs = [red(811), red(812), red(813), red(814), run(815, { conclusion: 'cancelled' })]
+    await pass('gone-app', runs, reds)
+    expect(await marks('gone-app')).toEqual([
+      { run: 811, attempt: 1, read: true, unread: 'log gone: github 404' },
+      { run: 812, attempt: 1, read: true, unread: 'no test named' },
+      { run: 813, attempt: 1, read: true, unread: 'jobs gone: github 410' },
+      { run: 814, attempt: 1, read: true, unread: 'no failed job' },
+      { run: 815, attempt: 1, read: false, unread: null },
+    ])
+    // what the other job said is kept
+    expect(await tests('gone-app')).toEqual([
+      { run: 811, attempt: 1, job: 'unit (2)', file: 'test/b.test.ts', name: 'three' },
+    ])
+    calls.length = 0
+    await pass('gone-app', runs, reds)
+    expect(calls).toEqual([])
+  })
+
+  test('any other failure leaves the run for the next pass and stores nothing of it; the third ends the reads', async () => {
+    const calls: string[] = []
+    const ended = (minute: number) => ({ updated_at: `2026-11-07T10:${minute}:00Z` })
+    const runs = [red(821, ended(14)), red(822, ended(13)), red(823, ended(12)), red(824, ended(11))]
+    const jobs = Object.fromEntries(
+      runs.map(({ id }) => [
+        `${PATH}/runs/${id}/attempts/1/jobs`,
+        [failedJob(id * 10, 'a'), failedJob(id * 10 + 1, 'b')],
+      ]),
+    )
+    const good = Object.fromEntries(runs.map(({ id }) => [`${PATH}/jobs/${id * 10}/logs`, bunLog('a.test.ts', 'x')]))
+    const first = await pass('flaky-app', runs, githubReds({ ...jobs, ...good }, calls))
+    expect(first.ok && first.value.notes).toEqual(['ci ledger flaky-app logs: github 500'])
+    expect(calls.filter((path) => path.includes('/runs/'))).toHaveLength(3)
+    expect(await tests('flaky-app')).toEqual([])
+
+    const rest = Object.fromEntries(
+      runs.map(({ id }) => [`${PATH}/jobs/${id * 10 + 1}/logs`, bunLog('b.test.ts', 'y')]),
+    )
+    const second = await pass('flaky-app', runs, githubReds({ ...jobs, ...good, ...rest }))
+    expect(second.ok && second.value.reds).toBe(4)
+    expect(await tests('flaky-app')).toHaveLength(8)
+  })
+
+  test('at most 15 logs a pass, newest run first; a run is read whole or later', async () => {
+    const asked: number[] = []
+    const reds: CiReds = {
+      failedJobs: async (_repo, runId) =>
+        ok(Array.from({ length: 7 }, (_, i) => ({ id: runId * 10 + i, name: `j${i}` }))),
+      failedTests: async (_repo, jobId) => {
+        asked.push(jobId)
+        return ok([{ file: 'a.test.ts', name: 'x' }])
+      },
+    }
+    const runs = [831, 832, 833].map((id, i) => red(id, { updated_at: `2026-11-07T10:1${i}:00Z` }))
+    await pass('many-app', runs, reds)
+    expect([...new Set(asked.map((id) => Math.floor(id / 10)))]).toEqual([833, 832])
+    expect(asked).toHaveLength(14)
+    await pass('many-app', runs, reds)
+    expect(asked).toHaveLength(21)
+
+    const wide: CiReds = {
+      ...reds,
+      failedJobs: async () => ok(Array.from({ length: 20 }, (_, i) => ({ id: i, name: `j${i}` }))),
+    }
+    await pass('wide-app', [red(841)], wide)
+    expect(await tests('wide-app')).toHaveLength(15)
+    expect(await marks('wide-app')).toEqual([{ run: 841, attempt: 1, read: true, unread: '5 of 20 logs not read' }])
+  })
+
+  test('a low GitHub budget stops the reads, and the run waits', async () => {
+    let asked = 0
+    const reds: CiReds = {
+      failedJobs: async () => {
+        asked++
+        return ok([])
+      },
+      failedTests: async () => ok([]),
+    }
+    let checks = 0
+    // enough for the repo's own reads, low when the logs come
+    const held = await pass('low-app', [red(851)], reds, () => ++checks > 1)
+    expect(held.ok && held.value.held).toBe(true)
+    expect(asked).toBe(0)
+    expect(await marks('low-app')).toEqual([{ run: 851, attempt: 1, read: false, unread: null }])
+  })
+
+  test('the prune of a run takes its rows', async () => {
+    const store = postgresLoopStore(db.sql)
+    const old = await github([
+      red(861, {
+        created_at: '2026-09-01T10:00:00Z',
+        run_started_at: '2026-09-01T10:02:00Z',
+        updated_at: '2026-09-01T10:12:00Z',
+      }),
+    ])('prune-app', NOW)
+    if (!old.ok) throw new Error('fixture unreadable')
+    await store.recordCiRuns('prune-app', old.value)
+    const test = { job: 'unit', file: 'a.test.ts', name: 'x' }
+    await store.recordCiReds({ repo: 'prune-app', runId: 861, attempt: 1 }, [test, test], null, NOW)
+    expect(await tests('prune-app')).toHaveLength(1)
+    await store.pruneCiRuns(new Date('2026-10-01T00:00:00Z'))
+    expect(await tests('prune-app')).toEqual([])
+  })
+
+  test('a key in a name is not stored, and a long snapshot name stays itself', async () => {
+    const long = 'result--30-unanimous-reveal--1280x800--light'
+    const reds = githubReds({
+      [`${PATH}/jobs/31/logs`]: bunLog('a.test.ts', long, `takes ghp_${'a1'.repeat(18)}`),
+    })
+    expect(await reds.failedTests('app', 31)).toEqual(
+      ok([
+        { file: 'a.test.ts', name: long },
+        { file: 'a.test.ts', name: 'takes [redacted]' },
+      ]),
+    )
   })
 })
