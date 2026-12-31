@@ -53,6 +53,10 @@ const MIN_LOST_SHIPS = 3
 const MIN_COST_MINUTES = 30
 /** Slot-minutes per closed Issue is a finding when it is this far above the project's median of the 14 days before. */
 const PER_ISSUE_FACTOR = 1.25
+/** Steps left out of slot-minutes per closed Issue are named in its finding from this share of the repo's slot-minutes on. */
+const LEFT_OUT_SHARE = 0.25
+/** The most left-out steps a finding names. */
+const LEFT_OUT_LISTED = 5
 /** The KPIs counted from single runs: a shipped fix of one retires the project's runs from before it (`lastFixes`). */
 const RUN_KPIS: readonly string[] = ['failed_run_minutes', 'step_peak_mib', 'kept_home_minutes']
 /** A step peak is not read again from fewer runs than this since the last fix: one run is no percentile. */
@@ -87,7 +91,8 @@ export interface WindowFacts {
   }[]
   /**
    * slot minutes and Issues closed `done` in the window; the median of the same ratio per day over the 14 days before (null:
-   * none). `leftOutMinutes`: the steps in neither figure, whose name the baseline holds on too few days
+   * none). `leftOutMinutes`: the steps in neither figure, whose name the baseline holds on too few days; `leftOutSteps`:
+   * the same minutes by name
    */
   perIssue: {
     project: string
@@ -95,6 +100,7 @@ export interface WindowFacts {
     closed: number
     baselineMedian: number | null
     leftOutMinutes?: number
+    leftOutSteps?: { name: string; minutes: number }[]
   }[]
   /** per project and tier: runs with a peak, their 90th percentile, the project's peak budget and the minutes of runs over it */
   steps: {
@@ -397,6 +403,17 @@ function waitQuery(q: RankedWait, days: number): string {
   return `\`factory read capacity-loop --days ${days} | .queueByReason[] | select(${kinds})\` (aloneHours, divided by the ${days} days)`
 }
 
+/** The end of a slot-minutes label: the left-out steps by name, when they are a large share of what the repo ran. */
+function leftOutText(p: WindowFacts['perIssue'][number]): string {
+  const left = p.leftOutMinutes ?? 0
+  if (left <= 0 || left < (p.minutes + left) * LEFT_OUT_SHARE) return ''
+  const steps = (p.leftOutSteps ?? []).toSorted((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name))
+  const listed = steps.slice(0, LEFT_OUT_LISTED).map((s) => `\`${s.name}\` ${minutesText(s.minutes)}`)
+  const rest = steps.slice(LEFT_OUT_LISTED)
+  if (rest.length > 0) listed.push(`${rest.length} more ${minutesText(sum(rest.map((s) => s.minutes)))}`)
+  return `; not counted, because the baseline does not hold them: ${minutesText(left)} of steps (${listed.join(', ')})`
+}
+
 /** What the window's facts rank as costs, largest first (then project, kpi, subject). */
 export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null = null): Candidate[] {
   const found: Candidate[] = []
@@ -421,15 +438,17 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
     if (p.closed < 2 || p.baselineMedian === null || p.baselineMedian <= 0) continue
     const ratio = p.minutes / p.closed
     if (ratio < p.baselineMedian * PER_ISSUE_FACTOR) continue
+    const costMinutes = (ratio - p.baselineMedian) * p.closed
+    if (costMinutes < MIN_COST_MINUTES) continue
     found.push({
       project: p.project,
       kpi: 'slot_minutes_per_issue',
       subject: '*',
-      label: `${round(ratio)} slot-minutes per closed Issue against a 14-day median of ${round(p.baselineMedian)}`,
+      label: `${round(ratio)} slot-minutes per closed Issue against a 14-day median of ${round(p.baselineMedian)}${leftOutText(p)}`,
       value: round(ratio),
       unit: 'slot-minutes/Issue',
       target: round(p.baselineMedian),
-      costMinutes: round((ratio - p.baselineMedian) * p.closed),
+      costMinutes: round(costMinutes),
       query: `${READ} | .project[] | select(.repo == "${p.project}") | .slot.minutesPerClosedIssue${
         p.leftOutMinutes
           ? ` (that read counts every step; this figure leaves out ${round(p.leftOutMinutes)} min of steps whose name its baseline does not hold)`

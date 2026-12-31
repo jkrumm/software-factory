@@ -6,7 +6,7 @@ The loop (`app/loops/throughput.ts`, `domains/improve/throughput.ts`, `read/thro
 capacity most over the last 7 days, in minutes, and files the largest cost per project as a signal. It files nothing against the owner's settings
 (`leads:`, a lane's cap, the switch, a priority; NL57). The candidates:
 
-- `failed_run_minutes`: slot-minutes of failed `factory slot run` steps. `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before; a figure that prints as the median files nothing.
+- `failed_run_minutes`: slot-minutes of failed `factory slot run` steps. `slot_minutes_per_issue`: slot-minutes per `done` Issue, 25 % above the median of the 14 days before and at least 30 minutes above it over the window's Issues; a figure that prints as the median files nothing. It counts only steps whose name the baseline holds on 3 days; when the others are a quarter or more of the repo's slot-minutes, the finding names them with their minutes.
   A step counts only once its repo recorded that step name on 3 days of the baseline; a repo that records `check-fast` (a whole fast check in one slot,
   what `budgets.fast` measures) takes its median over only the days that recorded one. The ledger's after counts what its before counted.
 - `step_peak_mib`: a step tier whose p90 peak is over the project's `budgets.peak` (2 GiB when unset); runs on a maintenance branch (neither `master`/`main` nor a `factory/` branch) are left out; a step other than a `fast` or `full` check counts only once its runs (by name) come from two sessions (a lead's `factory/<issue>-<attempt>` branch is its Issue's one session). The `budgets.peak` breach counts the same steps (two sessions within 7 days) and names the peaking run's step, host, branch, commit and time; `read throughput`'s `slot.peakStep` names the one behind `slot.peakMib`, which counts every step.
@@ -27,7 +27,7 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
 
 `failed_run_minutes`, `step_peak_mib` and `kept_home_minutes` count single runs. After a fix shipped (`lastFixes`; for a step peak also the Issue of a
 `budgets.peak` breach) only the runs since then count, in the ranking and in every list of the review's packet, and a step tier needs 3
-(`countedSince`). A `failed_run_minutes`, `queued_minutes` or `kept_home_minutes` cost under 30 minutes is not a finding (a step peak needs 1 minute of runs over its budget), nor is any cost the newest 3 days already left behind (a step peak whose tier has no run in them, while the project ran other steps, is left behind too); at most 5 a pass (`kernel/signal-budget.ts`);
+(`countedSince`). A `failed_run_minutes`, `slot_minutes_per_issue`, `queued_minutes` or `kept_home_minutes` cost under 30 minutes is not a finding (a step peak needs 1 minute of runs over its budget), nor is any cost the newest 3 days already left behind (a step peak whose tier has no run in them, while the project ran other steps, is left behind too); at most 5 a pass (`kernel/signal-budget.ts`);
 a project holds one open improvement. The signal carries the measured before, a target (half a time figure; the median for the per-Issue ratio; the
 peak budget for a step), and the query that reads it again.
 
