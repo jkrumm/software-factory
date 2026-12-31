@@ -1107,6 +1107,9 @@ test('a chat with no message says so in the talk', async ({ page }) => {
 test('an Issue the chat filed is a card of one line, with Stop only while a lead has it', async ({ page }) => {
   const thread = await chatOf('One step')
   await withSql(async (sql) => {
+    // the ids are fixed: a repeat on the same database starts from none of them
+    await sql`DELETE FROM factory.planning_filed_rows WHERE issue_id IN ('issue_99901', 'issue_99902')`
+    await sql`DELETE FROM factory.issues WHERE id IN ('issue_99901', 'issue_99902')`
     await storeStepIssues(sql, 'argo', ['card-901'], 'working')
     await sql`
       INSERT INTO factory.issues (id, repo, state, version, title)
