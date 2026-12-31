@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { ThreadMarkView, ThreadsView, ThreadView } from '@software-factory/contract'
+import { CHAT_SENTENCE_MAX, ThreadMarkView, ThreadsView, ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
@@ -275,12 +275,13 @@ describe('where a chat stands and its sentence', () => {
 
   test('a long sentence is cut at a word', async () => {
     const thread = await chat('a')
-    await say(thread, 'question', `${'word '.repeat(30)}end.`)
+    await say(thread, 'question', `${'word '.repeat(60)}end.`)
     const { sentence } = await one(thread)
-    expect(sentence.length).toBeLessThanOrEqual(60)
+    expect(sentence.length).toBeGreaterThan(200)
+    expect(sentence.length).toBeLessThanOrEqual(CHAT_SENTENCE_MAX)
     expect(sentence).toEndWith('word…')
     const link = await chat('b')
-    await say(link, 'question', `Ran the check at https://example.com/${'a'.repeat(120)} and it passed.`)
+    await say(link, 'question', `Ran the check at https://example.com/${'a'.repeat(300)} and it passed.`)
     expect((await one(link)).sentence).toBe('Ran the check at…')
     expect(openingOf('\n\n**Note:** version 1.5 is out! Next.')).toBe('Note: version 1.5 is out!')
     expect(openingOf('```bash\nmake check\n```')).toBe('make check')
