@@ -175,10 +175,22 @@ describe('a lead host checkout', () => {
     const port = checkouts()
     expect((await port.open(attempt(8))).ok).toBe(true)
     const local = commit(clone(8), 'work.txt', 'unpushed\n')
+    const steps = join(repo, '.claude', 'worktrees', 'factory-8-1-steps')
+    const stepCopy = () => sh(repo, 'git', 'worktree', 'add', '-q', '--detach', steps)
+    stepCopy()
 
     const kept = await port.remove(attempt(8))
     expect(kept).toEqual({ ok: true, value: { kept: 'it holds 1 commits the mini has not fetched' } })
     expect(existsSync(clone(8))).toBe(true)
+    // the clone stays for its work; the step copy holds none and goes
+    expect(existsSync(steps)).toBe(false)
+
+    // a silent host is not asked: the copy on the mini goes on its own
+    stepCopy()
+    down = true
+    expect((await port.dropStepTwin(attempt(8))).ok).toBe(true)
+    down = false
+    expect(existsSync(steps)).toBe(false)
 
     // pushed under another name, which the mini does not fetch: the out repo holds the only copy
     sh(clone(8), 'git', 'push', '-q', 'origin', 'HEAD:refs/heads/side')
