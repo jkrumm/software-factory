@@ -164,6 +164,11 @@ Every shipped part, grouped by the question it answers; open `node_modules/basal
 - `QuestionCard` (`basalt-ui/ai`): a model or an agent asks the person to choose, and can propose one answer
 - `ReasoningTrace` (`basalt-ui/ai`): the reasoning and tool calls behind a model reply, from another runtime than partView reads
 
+## Lay out, select, zoom and browse photos
+
+- `PhotoStage` (`basalt-ui/photos`): a page shows large photos one after another, or a few to choose between: culling, review, an editor
+- `PhotoStrip` (`basalt-ui/photos`): a viewer shows one photo and offers the rest of a long set underneath it
+
 ## Check the shipped surface in a test
 
 - `SLOTS` (`basalt-ui/testing`): a test or a browser-lane assertion selects a part, or checks that a module renders the parts it declares
