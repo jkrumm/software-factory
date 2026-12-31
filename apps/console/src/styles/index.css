@@ -150,10 +150,11 @@
 [data-mark-card] {
   transition: top var(--basalt-dur-base) var(--basalt-ease-enter);
 }
-/* a new comment's card before its passage is placed; one the page never places shows after all */
+/* a card before its passage is placed; one the page never places shows after all, late enough that a slow font or a
+   loaded machine places the others first */
 [data-mark-waiting] {
   visibility: hidden;
-  animation: mark-shows 0s linear 1s forwards;
+  animation: mark-shows 0s linear 4s forwards;
 }
 @keyframes mark-shows {
   to {
