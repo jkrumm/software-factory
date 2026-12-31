@@ -75,7 +75,8 @@ export interface Relayed {
 
 /**
  * The exit code of the step the mini ran; null: this call is no step the mini runs, so it goes on here. A `relayed` step
- * runs on a step host, never on the mini itself (`--off-mini`, so 75 says no host judged it); where the mini takes no
+ * runs on a step host, never on the mini itself (`--off-mini`, so 75 says no host judged it; `--relayed`, so a red one is
+ * confirmed by a second step host or counts as not judged); where the mini takes no
  * request, it goes on here too.
  */
 export async function remoteStepVerb(
@@ -117,7 +118,7 @@ export async function remoteStepVerb(
     const flags = [
       ...(call.again || io.env.FACTORY_SLOT_AGAIN === '1' ? ['--again'] : []),
       ...(call.confirm || io.env.FACTORY_SLOT_CONFIRM === '1' ? ['--confirm'] : []),
-      ...(relayed ? ['--off-mini'] : []),
+      ...(relayed ? ['--off-mini', '--relayed'] : []),
     ]
     const step = { name: found.step, vars: varsOf(found.vars, io.env, make), sha: shot.sha, tree: shot.tree }
     const ran = await request({ kind: 'step', flags, step }, to, out)

@@ -82,7 +82,7 @@ const QUICK_SUFFIX = ' quick'
 /** The name of an Apple step (`<repo>-apple`, `<project> apple`): the server's `exclusiveStepOf`. */
 const APPLE_STEP = /(^|[\s-])apple$/
 const SLOT_USAGE =
-  'usage: slot run [--quick | --off-mini] [--mac] [--again] [--confirm] [--name <label>] -- <cmd> [args…]'
+  'usage: slot run [--quick | --off-mini [--relayed]] [--mac] [--again] [--confirm] [--name <label>] -- <cmd> [args…]'
 /** The longest run limit the server takes. */
 const MAX_RUN_LIMIT_MS = 24 * 3_600_000
 /** How often the grace wait looks whether the group has ended. */
@@ -462,6 +462,10 @@ function overruledLine(input: { name: string; host: StepHost; red: RedOnHost; ra
   return `factory: "${input.name}" was red on ${hostLabel(input.host)}${failedOn(input.red)} and green on ${input.ranOn}: the green run is the answer (exit 0), the red above does not fail the step\n`
 }
 
+/** Why a relayed step's red is left unjudged: no second step host agreed with it, so the caller runs the step itself. */
+const unconfirmedRelayedWhy = (host: StepHost, red: RedOnHost): string =>
+  `no verdict: red on ${hostLabel(host)}${failedOn(red)} and no second step host confirmed it`
+
 /** The last line of a call whose run on a step host was left unjudged: no slot on the mini came in time. */
 function unconfirmedLine(input: { name: string; host: StepHost; red: RedOnHost; exitCode: number }): string {
   const { wrote } = input.red.confirm
@@ -661,7 +665,9 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * `--again` (`FACTORY_SLOT_AGAIN=1`, for a call inside a Makefile) runs it.
  * **A red off the mini is confirmed** on another step host that takes the step at once (red again is the answer), else on
  * the mini, which also judges when the two hosts disagree, unless the grant says the step's reds on that host have proven true
- * (`redCounts`): `--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it anyway.
+ * (`redCounts`): `--confirm` or `FACTORY_SLOT_CONFIRM=1` runs it anyway. **`--relayed`** (with `--off-mini`: the step of a
+ * lead on another machine) has no mini to confirm on: a second step host does, else the call exits 75 and the lead runs
+ * the step itself.
  */
 async function slotRun(
   input: {
@@ -670,6 +676,8 @@ async function slotRun(
     again: boolean
     confirm: boolean
     offMini: boolean
+    /** the step of a lead on another machine: its red is confirmed before it is that lead's answer */
+    relayed: boolean
     /** the command needs macOS: it stays on the mini, and its placement says so */
     mac: boolean
     command: string[]
@@ -687,6 +695,7 @@ async function slotRun(
   // `--off-mini`: a step host or nothing. Exit 75 says no host judged the command, whatever the cause.
   // Over a lead's socket the command runs in its container, off the mini already, and the grant reads as one on the mini.
   const offMini = input.offMini && endpointOf(io.env).unix === undefined
+  const relayed = offMini && input.relayed
   const notOffMini = (why: string): number => {
     io.err(`factory: "${input.name ?? program}" did not run off the mini: ${why}\n`)
     return EX_TEMPFAIL
@@ -1132,7 +1141,7 @@ async function slotRun(
         exitCode !== 0 &&
         input.grant.redCounts === true &&
         !forceConfirm &&
-        !offMini &&
+        (!offMini || relayed) &&
         !limited &&
         !stopped &&
         result.refused !== true &&
@@ -1217,7 +1226,7 @@ async function slotRun(
       }
       if (disputed) {
         io.err(
-          `factory: "${name}" was green on ${label} and red on ${hostLabel(confirms.host)}; running it again on the mini, which judges\n`,
+          `factory: "${name}" was green on ${label} and red on ${hostLabel(confirms.host)}; ${relayed ? 'neither is the answer' : 'running it again on the mini, which judges'}\n`,
         )
         counted = false
         return 'disputed'
@@ -1229,19 +1238,26 @@ async function slotRun(
         )
         return { exit: exitCode }
       }
-      // nothing confirms it on the mini: a red off the mini is the answer, a limit's kill is no judgement
-      if (offMini) return { exit: limited || exitCode === 137 || result.oomKilled === true ? EX_TEMPFAIL : exitCode }
+      // nothing confirms it on the mini: a limit's kill is no judgement, and a red is the answer unless it is relayed
+      if (offMini && (limited || exitCode === 137 || result.oomKilled === true)) return { exit: EX_TEMPFAIL }
+      if (offMini && !relayed) return { exit: exitCode }
       if (trusted) {
         io.err(
-          `factory: "${name}" was red on ${label} (exit ${exitCode}); the last ${TRUST_AGREEMENTS} judged reds of this step there were red on the mini too, so this red is the answer and is not run again (--confirm or FACTORY_SLOT_CONFIRM=1 runs it on the mini)\n`,
+          `factory: "${name}" was red on ${label} (exit ${exitCode}); the last ${TRUST_AGREEMENTS} judged reds of this step there were confirmed by a second run, so this red is the answer and is not run again (--confirm or FACTORY_SLOT_CONFIRM=1 runs it again)\n`,
         )
         return { exit: exitCode }
       }
       const red = redNow()
+      const seeks = confirms === null && !forceConfirm && !miniOnlyRed
+      const next = relayed
+        ? seeks
+          ? '; running it again on another step host to confirm'
+          : ''
+        : `; running it again ${seeks ? 'on another step host, else on the mini,' : 'on the mini'} to confirm`
       io.err(
         red.offline === undefined
-          ? `factory: "${name}" was red on ${label} (exit ${exitCode}); running it again ${confirms === null && !forceConfirm && !miniOnlyRed ? 'on another step host, else on the mini,' : 'on the mini'} to confirm\n`
-          : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network] and remote: true; running it again on the mini\n`,
+          ? `factory: "${name}" was red on ${label} (exit ${exitCode})${next}\n`
+          : `factory: "${name}" needs the network, which a step on ${label} gets only with needs: [network] and remote: true${relayed ? '' : '; running it again on the mini'}\n`,
       )
       counted = false
       return {
@@ -1313,7 +1329,7 @@ async function slotRun(
       )
       for (const signal of signals) process.on(signal, onSignal)
       if (ran !== null && ran !== EX_TEMPFAIL) return ran
-      io.err(`factory: no step host ran "${name}" for this call; back in the line of this host\n`)
+      io.err(`factory: no step host judged "${name}" for this call; back in the line of this host\n`)
       // asked once: from here it waits and runs as any step of this lead
       relayable = null
       lineSince = Date.now()
@@ -1333,6 +1349,7 @@ async function slotRun(
             ...(input.again ? ['--again'] : []),
             ...(input.confirm ? ['--confirm'] : []),
             ...(offMini ? ['--off-mini'] : []),
+            ...(relayed ? ['--relayed'] : []),
             ...(input.mac ? ['--mac'] : []),
           ],
           command,
@@ -1370,12 +1387,17 @@ async function slotRun(
         io.err(`factory: "${name}" ended on ${hostName(host)} (exit ${ran.exit})\n`)
         return ran.exit
       }
+      const red = typeof ran === 'object' ? ran : null
+      // the one run off the mini a relayed step's first red gets: on a second step host
+      const seeksSecond = firstRed === null && red?.elsewhere === true && !forceConfirm
       // a host that could not take or start it leaves no proof; a lost host is one another may still make up for
-      if (offMini && ran !== 'lost') {
+      if (offMini && ran !== 'lost' && !(relayed && seeksSecond)) {
         // the factory's image has no Docker and no browser
         const factoryImage =
           ran === 'fault' && diskFullOn === undefined && grant.dockerfile === null && grant.native !== true
         await release()
+        if (relayed && firstRed !== null) return notOffMini(unconfirmedRelayedWhy(firstRed.host, firstRed.red))
+        if (relayed && red !== null) return notOffMini(unconfirmedRelayedWhy(host, red))
         const calls = factoryImage ? ownImageCalls(repoRoot ?? cwd) : []
         const hint =
           calls.length === 0
@@ -1386,9 +1408,8 @@ async function slotRun(
       if (ran !== 'home') io.err(`factory: "${name}" left ${hostName(host)}; back in the line\n`)
       // Back to the line at its old place (`notOn`); the wait counted for the next run starts again here. A first red may
       // be confirmed by another step host; whatever that second host does short of red again, the mini judges.
-      const red = typeof ran === 'object' ? ran : null
       if (firstRed === null) confirming = red === null ? null : { host, red }
-      seekingHost = firstRed === null && red?.elsewhere === true && !forceConfirm
+      seekingHost = seeksSecond
       placementFault = ran === 'fault' && (firstRed === null || diskFullOn !== undefined)
       miniOnly = !seekingHost && (firstRed !== null || ran !== 'lost')
       offWhy =
@@ -1411,6 +1432,7 @@ async function slotRun(
       outcome = await take()
     }
     if (typeof outcome === 'number') {
+      if (confirming !== null && relayed) return notOffMini(unconfirmedRelayedWhy(confirming.host, confirming.red))
       if (confirming !== null) io.err(unconfirmedLine({ name, ...confirming, exitCode: outcome }))
       return outcome
     }
@@ -1658,6 +1680,7 @@ export function slotArgs(words: readonly string[]): {
   again: boolean
   confirm: boolean
   offMini: boolean
+  relayed: boolean
   mac: boolean
   command: string[]
 } {
@@ -1671,6 +1694,7 @@ export function slotArgs(words: readonly string[]): {
   let again = false
   let confirm = false
   let offMini = false
+  let relayed = false
   let mac = false
   for (let i = 0; i < options.length; i++) {
     const word = options[i]
@@ -1678,12 +1702,14 @@ export function slotArgs(words: readonly string[]): {
     else if (word === '--again') again = true
     else if (word === '--confirm') confirm = true
     else if (word === '--off-mini') offMini = true
+    else if (word === '--relayed') relayed = true
     else if (word === '--mac') mac = true
     else if (word === '--name' && options[i + 1] !== undefined) name = options[++i]
     else if (word?.startsWith('--name=')) name = word.slice('--name='.length)
     else throw usage(`slot run: unknown argument ${word}`, SLOT_USAGE)
   }
   if (quick && offMini) throw usage('slot run: --quick runs on this host, --off-mini never does', SLOT_USAGE)
+  if (relayed && !offMini) throw usage('slot run: --relayed goes with --off-mini', SLOT_USAGE)
   if (mac && offMini) throw usage('slot run: --mac runs on this host, --off-mini never does', SLOT_USAGE)
-  return { ...(name === undefined ? {} : { name }), quick, again, confirm, offMini, mac, command }
+  return { ...(name === undefined ? {} : { name }), quick, again, confirm, offMini, relayed, mac, command }
 }

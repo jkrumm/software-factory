@@ -674,7 +674,8 @@ A declared `remote: true` step does not only wait there: it moves to another ste
 soon enough, meaning that host would make it wait, or its learned run there is over 1.2 times (`PREFER_TOLERANCE`) that
 on another step host. Either way another step host must have room now; the answer then says `relay` and nothing is held.
 The CLI sends the step through the request relay, described below, with `--off-mini`: the mini's placement picks the step
-host, never the mini itself. Only `make` of the step's own target with its declared `vars`, from the worktree's root, is
+host, never the mini itself. A red there is the lead's answer only when a second step host confirms it or the step's reds
+there are trusted (`--relayed`); else the lead runs the step itself. Only `make` of the step's own target with its declared `vars`, from the worktree's root, is
 sent; any other command stays in the container. Where no step host runs it, or the attempt's one step request is taken,
 the call goes back to the line of the lead's host.
 

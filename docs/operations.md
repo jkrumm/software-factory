@@ -659,7 +659,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   (`Cannot find package`: a host installs the root lockfile alone), disk full, out of memory, exit 125 or 137) is never
   trusted and teaches no agreement. Under `--off-mini` (a lead on another host, `factory land`'s steps) nothing confirms a
   red, so one for a dependency (a failed lookup or download, a package not found) records nothing and goes to another host;
-  with none, exit 75.
+  with none, exit 75. A relayed step (`--relayed`: a `remote: true` step of a lead on another host) is the exception: its
+  red is confirmed by a second step host that takes the step at once, unless it is a trusted red. Red on both is the
+  answer; green on the second, no second host, or a red only the mini could judge is exit 75, and the lead runs the step
+  itself. `factory land`'s steps take no `--relayed`: their first red stays the answer.
 - **Bench** (`kernel/remote-bench.ts`): a disagreement benches the step off that host only. One on a branch other than
   `master` or `main`, with no red of a same failing test on another branch (any host) in the day before it, holds runs of
   **that branch only** for an hour (issue 9888: most such reds are the branch's own change; for a red that names no test,
