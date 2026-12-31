@@ -1,13 +1,15 @@
 import { expect, test } from 'bun:test'
 import type { AtWorkAgent } from '@software-factory/contract'
 import {
-  agentsRun,
-  causeWords,
+  cellsOf,
   type ChatWork,
   dayOf,
   decidedOf,
   differently,
+  laterWords,
+  reasonWords,
   SAID_ROW,
+  stripShown,
   workGroups,
 } from '../src/lib/chat-work.ts'
 
@@ -61,11 +63,44 @@ test('a change can start only where a free agent of the host is missing, and a s
   expect(issues(groups.done)).toEqual(['issue_6'])
 })
 
-test('the model the agents run on, before and after the start', () => {
-  const seat = { tier: 'sonnet', effort: 'medium', name: 'Sonnet, medium' }
-  expect(agentsRun([change(1, { seat })])).toBe('The agents run on Sonnet, medium')
-  expect(agentsRun([waits(1, 'room', { seat })])).toBe('The agents will run on Sonnet, medium')
-  expect(agentsRun([change(1, { group: 'done', seat })])).toBeNull()
+test('a change that waits for him is asked, not at work', () => {
+  const groups = workGroups([change(1, { group: 'asks', station: 'building' }), change(2)], [])
+  expect(groups.asks.map((row) => row.one.ref.issue)).toEqual(['issue_1'])
+  expect(groups.atWork.map((row) => row.one.ref.issue)).toEqual(['issue_2'])
+})
+
+test('one cell a change in the order done, stuck, asks, at work, can start, later; none under eight', () => {
+  const work = [
+    waits(1, 'agents_at_once'),
+    waits(2, 'room'),
+    change(3),
+    change(4, { group: 'asks' }),
+    change(5, { stalled: true }),
+    change(6, { group: 'done', station: 'shipped' }),
+  ]
+  const cells = cellsOf(workGroups(work, []), 3)
+  expect(cells.map((cell) => cell.state)).toEqual([
+    'shipped',
+    'shipped',
+    'shipped',
+    'stuck',
+    'asks',
+    'working',
+    'ready',
+    'blocked',
+  ])
+  expect(cells.slice(0, 2).map((cell) => cell.row)).toEqual([null, null])
+  expect(cellsOf(workGroups(work, []), 1)).toHaveLength(0)
+})
+
+test('the side is a strip while nothing moves, unless he or the address says otherwise', () => {
+  const still = workGroups([waits(1, 'agents_at_once'), change(2, { group: 'done' })], [])
+  const moving = workGroups([change(1)], [])
+  expect(stripShown({ choice: '', groups: still, asked: false })).toBe(true)
+  expect(stripShown({ choice: '', groups: still, asked: true })).toBe(false)
+  expect(stripShown({ choice: '', groups: moving, asked: false })).toBe(false)
+  expect(stripShown({ choice: 'open', groups: still, asked: false })).toBe(false)
+  expect(stripShown({ choice: 'strip', groups: moving, asked: true })).toBe(true)
 })
 
 test('a choice taken for him is taken back in words', () => {
@@ -100,11 +135,25 @@ test('the day of a chat: the wait, then the work, and his messages; what ended b
   expect(dayOf(workGroups([], []), [{ at: at(1), text: 'Hello' }], NOW)).toEqual([])
 })
 
-test('a wait for changes names them, any other says the factory sentence', () => {
+test('a reason names a change or a date, and nothing else is said on a row', () => {
   const on = (short: string) => ({ kind: 'change', id: 'issue_9', short, title: short, product: 'basalt' }) as const
   const wait = { kind: 'change', on: [on('Phone tables'), on('Scroll holds')], until: null, by: 'machine' } as const
-  expect(causeWords(change(1, { cause: 'Long', waitCause: { ...wait, on: [...wait.on] } }))).toBe(
-    'Waits for Phone tables and 1 more',
+  const date = () => '3 Jan'
+  expect(reasonWords(change(1, { waitCause: { ...wait, on: [...wait.on] } }), date)).toBe(
+    'after Phone tables and 1 more',
   )
-  expect(causeWords(change(2, { cause: 'Not filed yet.' }))).toBe('Not filed yet.')
+  expect(reasonWords(change(2, { waitCause: { kind: 'date', on: [], until: at(-48), by: 'machine' } }), date)).toBe(
+    'until 3 Jan',
+  )
+  expect(reasonWords(waits(3, 'agents_at_once', { cause: 'Five agents at once' }), date)).toBeNull()
+})
+
+test('the head of Later counts the planned and those that wait for a change', () => {
+  const on = [{ kind: 'change', id: 'issue_9', short: 'x', title: 'x', product: 'basalt' }] as const
+  const planned = waits(0, 'agents_at_once', {
+    ref: { issue: null, key: 'k', plan: 'p', short: 'later step', title: 'later step' },
+  })
+  const held = waits(2, 'agents_at_once', { waitCause: { kind: 'change', on: [...on], until: null, by: 'machine' } })
+  expect(laterWords(workGroups([planned, held], []).cannotStart)).toBe('Later: 1 planned, 1 waits for a change')
+  expect(laterWords(workGroups([waits(3, 'agents_at_once')], []).cannotStart)).toBe('Later')
 })

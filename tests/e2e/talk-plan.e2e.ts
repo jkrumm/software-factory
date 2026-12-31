@@ -74,7 +74,8 @@ test.describe('the plan beside the talk', () => {
 
     await page.setViewportSize({ width: 1800, height: 1200 })
     await expect(box(page)).toHaveValue('Half a thought')
-    await page.getByRole('button', { name: 'Fold the talk away' }).click()
+    // beside the side alone the button folds the side; the talk folds by its key
+    await page.keyboard.press('ControlOrMeta+.')
     await expect(box(page)).toHaveCount(0)
     await expect(page).toHaveURL(/fold=/)
     await page.keyboard.press('ControlOrMeta+.')

@@ -375,8 +375,9 @@ describe('the line of what it ordered', () => {
         now: null,
       },
     ]
-    expect(of({ plans, workStuck: 1, workCounts: { ...NONE, waits: 1 } })).toMatchObject({
-      head: '11 of 17 steps are live',
+    // the changes the side counts, not the steps of the plan
+    expect(of({ plans, workStuck: 1, workCounts: { ...NONE, waits: 1, done: 11 } })).toMatchObject({
+      head: '11 of 12 changes are done',
       headWrong: 'one is stuck',
     })
     expect(of({ openSince: ago(5), session: { background: false, since: ago(5) } })).toEqual({

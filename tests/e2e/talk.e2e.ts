@@ -861,7 +861,7 @@ test('a landed plan is a card that moves, stops and goes on, and a later landing
   await expect(card).toContainText('Answer mail on the phone')
   await expect(card).toContainText('12 steps, about 8 dollars')
   await expect(page.getByTestId('talk-plan-built')).toHaveText('0 of 12 shipped')
-  await expect(page.getByTestId('talk-head')).toContainText('steps are live')
+  await expect(page.getByTestId('talk-head')).toContainText('changes are done')
   await expect(page.getByTestId('plan-legend')).toContainText('2 at work')
   await expect(page.getByTestId('talk-line')).toContainText('2 agents at work')
   await withSql((sql) => storeStepIssues(sql, 'argo', ['phone-3', 'phone-4', 'phone-5'], 'closed'))
@@ -989,7 +989,7 @@ test('what was decided stands under the plan: Undo clicked twice is one message,
     { text: 'Undo this in Choices: The bar sits at the bottom (row choices-1)', plan: 'argo/choices' },
   ])
 
-  await page.getByRole('button', { name: 'Change' }).click()
+  await page.getByRole('button', { name: 'Change', exact: true }).click()
   await expect(box(page)).toBeFocused()
   await expect(page.getByRole('list', { name: /about/i })).toContainText('Choices')
   expect(await stored()).toHaveLength(1)
@@ -997,7 +997,7 @@ test('what was decided stands under the plan: Undo clicked twice is one message,
   // on a phone the box is not drawn until Change has switched to the talk
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/chats/${thread}?tab=plan`)
-  await page.getByRole('button', { name: 'Change' }).click()
+  await page.getByRole('button', { name: 'Change', exact: true }).click()
   await expect(box(page)).toBeFocused()
 })
 
@@ -1745,8 +1745,8 @@ test('the documents of a chat open beside the talk, his comments are one line, a
   expect(ids).toHaveLength(PASSAGES.length)
 
   await page.goto(`/chats/${thread}`)
-  const tab = page.getByRole('tab', { name: /^Results/ })
-  await expect(tab).toContainText('1')
+  // nothing moves in this chat: its side is the strip, which counts the document
+  await expect(page.getByTestId('talk-strip').getByRole('button', { name: 'Results, 1' })).toBeVisible()
   const line = page.getByTestId('talk-comments')
   await expect(line).toHaveText(`5 comments on ${title}`)
   await box(page).fill('One more thing about the week')

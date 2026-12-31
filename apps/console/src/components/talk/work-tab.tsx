@@ -1,68 +1,83 @@
 import { STATE_LABELS } from '@software-factory/contract'
+import { ArrowLeftIcon } from '@phosphor-icons/react'
 import { linkOptions } from '@tanstack/react-router'
-import { useNow } from 'basalt-ui'
+import { cn, useNow } from 'basalt-ui'
 import { RowList, type RowListGroup, type RowListItem } from 'basalt-ui/cards'
-import { ControlHome } from 'basalt-ui/controls'
 import { navTarget } from 'basalt-ui/router'
 import { EmptyState, QueryState } from 'basalt-ui/page'
-import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
-import { Segmented } from 'basalt-ui/ui/segmented'
+import { Button } from 'basalt-ui/ui/button'
+import { changeMarkVariants } from 'basalt-ui/ui/change-mark'
 import type { ReactNode } from 'react'
+import { Marks } from '@/components/mark'
 import { DayChart } from '@/components/talk/day-chart'
 import { STATION_NAMES } from '@/lib/at-work'
-import { causeWords, type DaySpan, decidedOf, type DecidedRow, type WorkGroups, type WorkRow } from '@/lib/chat-work'
+import {
+  CELLS_FROM,
+  type Cell,
+  cellsOf,
+  type DaySpan,
+  decidedOf,
+  type DecidedRow,
+  laterWords,
+  reasonWords,
+  type WorkGroups,
+  type WorkRow,
+} from '@/lib/chat-work'
 import { format } from '@/lib/format'
 import { changeId } from '@/lib/mark'
 
-const signOf = (label: string, state: ChangeState) => ({
+/** How many rows At work and Next show before the rest fold away. */
+const AT_WORK_SHOWN = 6
+const NEXT_SHOWN = 3
+
+const LOOK: Record<
+  Cell['state'],
+  { state: 'shipped' | 'stuck' | 'working' | 'ready' | 'blocked'; className?: string }
+> = {
+  shipped: { state: 'shipped' },
+  stuck: { state: 'stuck' },
+  // oxlint-disable-next-line basalt/tw-off-law -- ChangeMark has no state for a change that waits for him upstream:issue_13608
+  asks: { state: 'working', className: 'bg-brand' },
+  working: { state: 'working' },
+  ready: { state: 'ready' },
+  blocked: { state: 'blocked' },
+}
+
+const signOf = (label: string, look: (typeof LOOK)[Cell['state']]) => ({
   label,
   icon: ({ className }: { className?: string }) => (
-    <span aria-hidden className={changeMarkVariants({ state, className })} />
+    <span aria-hidden className={cn(changeMarkVariants({ state: look.state }), look.className, className)} />
   ),
 })
 
-/** Its time against the usual at this station, in words: the side is too narrow for the row's own bar. */
-function timeWords(here: number, usual: number | null): string {
-  const words = format.duration(here * 60_000, 'words')
-  return usual === null ? words : `${words}, usual ${format.duration(Math.max(1, Math.round(usual)) * 60_000, 'words')}`
-}
-
-function markState({ stuck }: WorkRow, group: keyof WorkGroups): ChangeState {
-  if (group === 'done') return 'shipped'
-  if (stuck) return 'stuck'
-  if (group === 'atWork') return 'working'
-  return group === 'canStart' ? 'ready' : 'blocked'
-}
+const issueOf = ({ one }: WorkRow): number | null =>
+  one.ref.issue === null ? null : Number(one.ref.issue.replace('issue_', ''))
 
 const stationWords = ({ station }: WorkRow['one']): string => {
   if (station === 'closed') return 'Dropped'
   return station === 'set_aside' ? 'Set aside' : STATION_NAMES[station]
 }
 
-function detailOf({ one }: WorkRow, group: keyof WorkGroups): string | null {
-  if (group === 'atWork') return one.question ?? one.say?.words ?? one.cause
-  return group === 'done' ? one.result : causeWords(one)
+/** What stands at the end of a row: how long it asks or is stuck, where it is, or the change or date it waits for. */
+function endOf({ one, agent, stuck }: WorkRow, state: Cell['state'], now: number): string | null {
+  const since = agent?.since ?? one.since
+  if (state === 'asks')
+    return since === null ? null : `since ${format.time(new Date(since), { hour: '2-digit', minute: '2-digit' })}`
+  if (stuck && since !== null)
+    return format.duration(Math.max(0, Math.round((now - Date.parse(since)) / 60_000)) * 60_000, 'words')
+  if (state === 'working' || state === 'stuck') return stationWords(one)
+  return state === 'blocked' ? reasonWords(one, (at) => format.date(at, 'day')) : null
 }
 
-function rowOf(row: WorkRow, group: keyof WorkGroups, now: number): RowListItem {
-  const { one, agent, stuck } = row
-  const issue = one.ref.issue === null ? null : Number(one.ref.issue.replace('issue_', ''))
-  const atWork = group === 'atWork'
-  const since = atWork ? (agent?.since ?? one.since) : null
-  const here = since === null ? null : Math.max(0, Math.round((now - Date.parse(since)) / 60_000))
-  // at building the median is no figure for a whole stay (`lib/stay.ts`): the time stands alone
-  const usual = one.station === 'building' ? null : (agent?.usualMinutes ?? one.usualMinutes)
-  const station = stationWords(one)
-  const said = detailOf(row, group)
-  // a narrow row writes the place behind the detail: the station's own word is not said twice
-  const detail = said === station ? null : said
+function rowOf(row: WorkRow, state: Cell['state'], now: number): RowListItem {
+  const { one, stuck } = row
+  const issue = issueOf(row)
+  const value = endOf(row, state, now)
   const item = {
     key: one.ref.issue ?? `${one.ref.plan}:${one.ref.key}`,
     label: one.ref.short,
-    sign: signOf(stuck ? 'Stuck' : station, markState(row, group)),
-    ...(detail === null ? {} : { detail }),
-    ...(atWork ? { place: one.group === 'asks' ? 'Asks you' : station } : {}),
-    ...(here === null ? {} : { value: timeWords(here, usual) }),
+    sign: signOf(stuck ? 'Stuck' : stationWords(one), LOOK[state]),
+    ...(value === null ? {} : { value }),
     ...(stuck ? { tone: 'warn' as const } : {}),
   }
   if (issue === null) return item
@@ -73,22 +88,74 @@ function rowOf(row: WorkRow, group: keyof WorkGroups, now: number): RowListItem 
   }
 }
 
-const GROUPS = [
-  { key: 'atWork', label: STATE_LABELS.atWork, fold: 'open' },
-  { key: 'canStart', label: STATE_LABELS.canStart, fold: 'open' },
-  { key: 'cannotStart', label: 'Cannot start yet', fold: 'open' },
-  { key: 'done', label: 'Done', fold: 'closed' },
-] as const
-
-function Changes({ groups }: { groups: WorkGroups }) {
+/** The changes by where they stand, short enough to fit: the rest folds away under a head that counts it. */
+function Changes({ groups, done }: { groups: WorkGroups; done: number }) {
   const now = useNow(60_000)
-  const drawn = GROUPS.flatMap(({ key, label, fold }): RowListGroup[] =>
-    groups[key].length === 0 ? [] : [{ key, label, fold, items: groups[key].map((row) => rowOf(row, key, now)) }],
-  )
+  const atWork = (row: WorkRow) => rowOf(row, row.stuck ? 'stuck' : 'working', now)
+  const next = (row: WorkRow) => rowOf(row, 'ready', now)
+  const total = done + groups.asks.length + groups.atWork.length + groups.canStart.length + groups.cannotStart.length
+  // a chat of a few changes hides nothing: all of them fit
+  const few = total < CELLS_FROM
+  const group = (label: string, items: RowListItem[], fold: 'open' | 'closed', key: string, count?: number) =>
+    items.length === 0 && (count ?? 0) === 0
+      ? []
+      : [{ key, label, fold, items, ...(count === undefined ? {} : { count }) } satisfies RowListGroup]
+  const drawn: RowListGroup[] = [
+    ...group(
+      'Asks you',
+      groups.asks.map((row) => rowOf(row, 'asks', now)),
+      'open',
+      'asks',
+    ),
+    ...group(
+      STATE_LABELS.atWork,
+      groups.atWork.slice(0, AT_WORK_SHOWN).map(atWork),
+      'open',
+      'atWork',
+      groups.atWork.length,
+    ),
+    ...group('More at work', groups.atWork.slice(AT_WORK_SHOWN).map(atWork), 'closed', 'atWorkMore'),
+    ...group('Next', groups.canStart.slice(0, NEXT_SHOWN).map(next), 'open', 'next', groups.canStart.length),
+    ...group('More can start', groups.canStart.slice(NEXT_SHOWN).map(next), 'closed', 'nextMore'),
+    ...group(
+      few ? 'Later' : laterWords(groups.cannotStart),
+      groups.cannotStart.map((row) => rowOf(row, 'blocked', now)),
+      few ? 'open' : 'closed',
+      'later',
+    ),
+    ...group(
+      'Done',
+      groups.done.map((row) => rowOf(row, 'shipped', now)),
+      'closed',
+      'done',
+      done,
+    ),
+  ]
   return drawn.length === 0 ? (
     <EmptyState tier="line" cause="No change is ordered yet." />
   ) : (
-    <RowList size={48} label="Changes of this chat" groups={drawn} />
+    <RowList size={32} label="Changes of this chat" groups={drawn} />
+  )
+}
+
+function Cells({ groups, done }: { groups: WorkGroups; done: number }) {
+  const cells = cellsOf(groups, done)
+  if (cells.length === 0) return null
+  return (
+    <div data-testid="work-cells" data-shot="work-cells">
+      <Marks
+        name="this chat"
+        marks={cells.map(({ key, state, row }) => {
+          const issue = row === null ? null : issueOf(row)
+          return {
+            change: issue === null ? key : changeId(issue),
+            issue,
+            label: row?.one.ref.short ?? null,
+            ...LOOK[state],
+          }
+        })}
+      />
+    </div>
   )
 }
 
@@ -119,13 +186,13 @@ function Decided({ rows, onDifferently }: { rows: DecidedRow[]; onDifferently: (
 export type WorkView = 'list' | 'order'
 
 /**
- * The Work side of a chat: what runs on which model, its changes by where they stand, what was decided for him and the
- * day they make. `order` is the plan's own page of the side, in place of the list.
+ * The Work side of a chat: a cell a change, the changes by where they stand and what was decided for him, made to fit
+ * without a scroll. `order` is the plan's own page of the side, with the day of the chat at its foot.
  */
 export function WorkTab({
   groups,
+  done,
   agentsFailed,
-  run,
   view,
   onView,
   order,
@@ -133,10 +200,10 @@ export function WorkTab({
   onDifferently,
 }: {
   groups: WorkGroups
+  /** how many changes are done; the read lists only the newest of them */
+  done: number
   /** why the agents at work could not be read, so no row says stuck by its agent */
   agentsFailed: { message: string; retry: () => void } | null
-  /** which model the agents run on; null: none says */
-  run: string | null
   view: WorkView
   onView: (view: WorkView) => void
   /** the plan's steps in order; null: the chat holds no plan */
@@ -144,39 +211,30 @@ export function WorkTab({
   day: readonly DaySpan[]
   onDifferently: (row: DecidedRow) => void
 }) {
-  const shown = order === null ? 'list' : view
   const decided = decidedOf(Object.values(groups).flatMap((rows: WorkRow[]) => rows.map((row) => row.one)))
+  const further = order !== null || day.length > 0
   return (
-    <div className="flex min-w-0 flex-col gap-4" data-testid="work-tab" data-shot="work-tab">
-      {run !== null || order !== null ? (
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground" data-testid="work-run">
-            {run}
-          </p>
-          {order === null ? null : (
-            <ControlHome home="view-mode">
-              <Segmented
-                size="sm"
-                aria-label="How work is shown"
-                value={shown}
-                onValueChange={onView}
-                options={[
-                  { value: 'list', label: 'List' },
-                  { value: 'order', label: 'Order' },
-                ]}
-              />
-            </ControlHome>
-          )}
-        </div>
-      ) : null}
-      {shown === 'order' ? (
-        order
+    <div className="flex min-w-0 flex-col gap-3" data-testid="work-tab" data-shot="work-tab">
+      {view === 'order' ? (
+        <>
+          <Button variant="ghost" size="sm" className="self-start" onClick={() => onView('list')}>
+            <ArrowLeftIcon />
+            Back to the changes
+          </Button>
+          {order}
+          <DayChart spans={day} />
+        </>
       ) : (
         <>
           {agentsFailed ? <QueryState label="the agents at work" phase={{ tag: 'error', ...agentsFailed }} /> : null}
-          <Changes groups={groups} />
+          <Cells groups={groups} done={done} />
+          <Changes groups={groups} done={done} />
           <Decided rows={decided} onDifferently={onDifferently} />
-          <DayChart spans={day} />
+          {further ? (
+            <Button variant="ghost" size="sm" className="self-start" onClick={() => onView('order')}>
+              {order === null ? 'The day of this chat' : 'All steps in order'}
+            </Button>
+          ) : null}
         </>
       )}
     </div>

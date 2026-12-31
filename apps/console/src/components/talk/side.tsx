@@ -1,4 +1,4 @@
-import { SidebarSimpleIcon } from '@phosphor-icons/react'
+import { ArrowLineRightIcon, SidebarSimpleIcon } from '@phosphor-icons/react'
 import { cn } from 'basalt-ui/core/cn'
 import { Button } from 'basalt-ui/ui/button'
 import { ScrollArea } from 'basalt-ui/ui/scroll-area'
@@ -16,6 +16,7 @@ export function TabRow({
   tab,
   onTab,
   fold,
+  onClose,
   counts,
   room,
   add,
@@ -27,6 +28,8 @@ export function TabRow({
   onTab: (tab: TalkTab) => void
   /** the button that folds the talk away, where there is one */
   fold?: { folded: boolean; toggle: () => void } | undefined
+  /** the button that folds the side to its strip, where there is one */
+  onClose?: (() => void) | undefined
   /** the room beside the chat: its tab, whether it is the one drawn, and what its tab offers */
   room?: { name: string; shown: boolean; show: () => void; acts: ReactNode } | undefined
   /** the last tab, "+" */
@@ -68,6 +71,21 @@ export function TabRow({
       </Tabs>
       {add}
       {room?.shown ? <div className="ml-auto flex items-center">{room.acts}</div> : null}
+      {onClose ? (
+        <Tooltip label="Fold the side away">
+          <Button
+            className="ml-auto"
+            variant="ghost"
+            size="sm"
+            shape="icon"
+            data-basalt-hit=""
+            aria-label="Fold the side away"
+            onClick={onClose}
+          >
+            <ArrowLineRightIcon />
+          </Button>
+        </Tooltip>
+      ) : null}
     </div>
   )
 }

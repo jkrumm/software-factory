@@ -272,11 +272,8 @@ const HEAD_WORDS: Record<ChatState, string> = {
   ended: 'Ended',
 }
 
-/** How far what it holds has come: the steps of its plans, else the changes it ordered; null: it holds neither. */
-function progressOf({ plans, workCounts: counts }: ChatFacts): string | null {
-  const steps = plans.reduce((sum, plan) => sum + plan.total, 0)
-  const built = plans.reduce((sum, plan) => sum + plan.built, 0)
-  if (steps > 0) return `${built} of ${steps} ${steps === 1 ? 'step is' : 'steps are'} live`
+/** How far what it holds has come, in the changes its side counts (a step with no Issue is one); null: it holds none. */
+function progressOf({ workCounts: counts }: ChatFacts): string | null {
   const changes = counts.asks + counts.atWork + counts.waits + counts.done
   if (changes === 0) return null
   return `${counts.done} of ${changes} ${changes === 1 ? 'change is' : 'changes are'} done`
