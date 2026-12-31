@@ -40,7 +40,8 @@ export function RunningHead({
     <Answer
       sentence={issue.title}
       more={<ThingMore thing={thing} label="Change actions" />}
-      actions={headActs(leadActs(issue, controls))}
+      // never blue: the box at the foot is what leads here
+      actions={headActs(leadActs(issue, controls).map((act) => ({ ...act, primary: false })))}
       facts={[
         line ? (
           <span key="state" className={line.warn ? `font-semibold ${TONE_TEXT.warn}` : 'font-semibold'}>
