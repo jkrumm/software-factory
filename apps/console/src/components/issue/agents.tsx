@@ -85,7 +85,7 @@ function ChangedFiles({ files }: { files: readonly string[] }) {
 }
 
 /** One attempt: what it is, the way to watch it or to what it said, its helpers and, once it ended, what it left. */
-function Attempt({ issue, card, newest }: { issue: Issue; card: Card; newest: boolean }) {
+function Attempt({ issue, card, newest, onPage }: { issue: Issue; card: Card; newest: boolean; onPage: boolean }) {
   const f = useFormat()
   const running = atWork(issue, card.id)
   const story = useStory(card.id, running)
@@ -103,7 +103,7 @@ function Attempt({ issue, card, newest }: { issue: Issue; card: Card; newest: bo
     <div className="flex min-w-0 flex-col gap-2">
       <p className="flex flex-wrap items-center gap-x-3">
         {figures ? <span>{figures}</span> : null}
-        {running || said ? (
+        {(running && !onPage) || said ? (
           <Link
             to="/issues/$id"
             params={{ id: String(issue.id) }}
@@ -146,7 +146,14 @@ function Attempt({ issue, card, newest }: { issue: Issue; card: Card; newest: bo
 }
 
 /** The agents of a change, newest first: the same block at the top of the page's side and in the panel. */
-export function Agents({ issue }: { issue: Issue }) {
+export function Agents({
+  issue,
+  onPage = false,
+}: {
+  issue: Issue
+  /** the change's page draws the agent at work itself: no way to watch it */
+  onPage?: boolean
+}) {
   const cards = attemptsOf(issue).toReversed()
   if (cards.length === 0) return null
   const newest = cards[0]?.id
@@ -157,7 +164,7 @@ export function Agents({ issue }: { issue: Issue }) {
         <Facts
           rows={cards.map((card) => ({
             label: card.id === newest && atWork(issue, card.id) ? 'Now' : `Attempt ${LEAD.exec(card.id)?.[1] ?? ''}`,
-            value: <Attempt key={card.id} issue={issue} card={card} newest={card.id === newest} />,
+            value: <Attempt key={card.id} issue={issue} card={card} newest={card.id === newest} onPage={onPage} />,
           }))}
         />
       </div>

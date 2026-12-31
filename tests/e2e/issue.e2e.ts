@@ -53,7 +53,9 @@ const openFold = async (page: Page, name: string) => {
 const section = (scope: Locator | Page, name: string | RegExp): Locator => scope.getByRole('region', { name })
 const aside = (page: Page): Locator => page.getByRole('complementary', { name: 'About this change' })
 const workFold = (page: Page): Locator => page.getByRole('button', { name: /^How the agent worked/ })
+/** How its agent worked stands in History while it runs, under How it was built once it is over. */
 const openWork = async (page: Page) => {
+  await openFold(page, 'History')
   await openFold(page, 'How it was built')
   await workFold(page).click()
   await expect(workFold(page)).toHaveAttribute('aria-expanded', 'true')
@@ -239,7 +241,7 @@ test('the agent fold in How it was built opens on a click and holds the totals o
   const issue = await detailOf(apiUrl, rich)
   await open(page, rich)
   const { insights } = issue
-  await openFold(page, 'How it was built')
+  await openFold(page, 'History')
   await expect(workFold(page)).toHaveAttribute('aria-expanded', 'false')
   await expect(workFold(page)).toContainText(`${issue.sessions.length} attempts`)
   if (insights.turns > 0) await expect(workFold(page)).toContainText(`${count(insights.turns)} turn`)
@@ -660,8 +662,10 @@ test.describe('on a phone', () => {
     for (const name of ['How it was built', 'Checked', 'History']) {
       await openFold(page, name)
       // what each fold keeps behind a click must fit too
-      if (name === 'How it was built') await openFold(page, 'How the agent worked')
-      if (name === 'History') await showAgentSteps(page)
+      if (name === 'History') {
+        await showAgentSteps(page)
+        await openFold(page, 'How the agent worked')
+      }
       if (name === 'Checked') await fold(page, name).getByRole('button', { name: 'Commits and checks' }).first().click()
       await networkQuiet(page)
       const widths = await scrolls(page)

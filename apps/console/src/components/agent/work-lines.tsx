@@ -10,7 +10,16 @@ import { lengthWords, type WorkLine } from '@/lib/work-lines'
  * An agent's sentences with one grey line for what lay between, which opens its names. The page of an agent and the talk
  * of a chat draw it; the order is the caller's.
  */
-export function WorkLines({ lines, timed = true }: { lines: readonly WorkLine[]; timed?: boolean }) {
+export function WorkLines({
+  lines,
+  timed = true,
+  named,
+}: {
+  lines: readonly WorkLine[]
+  timed?: boolean
+  /** given, one switch outside opens every grey line's names at once, and no line is a button */
+  named?: boolean
+}) {
   const box = useKeptPlace(lines)
   return (
     <div ref={box}>
@@ -30,7 +39,7 @@ export function WorkLines({ lines, timed = true }: { lines: readonly WorkLine[];
                   </Prose>
                 </div>
               ) : (
-                <Between line={line} />
+                <Between line={line} named={named} />
               )}
             </div>
           </DividedItem>
@@ -84,15 +93,29 @@ function useKeptPlace(lines: readonly WorkLine[]) {
   return box
 }
 
-function Between({ line }: { line: Extract<WorkLine, { kind: 'between' }> }) {
+const Names = ({ line }: { line: Extract<WorkLine, { kind: 'between' }> }) => (
+  <ul className="flex flex-col gap-0.5 pt-2 pl-5 font-mono text-xs wrap-anywhere">
+    {line.names.map((name) => (
+      <li key={name}>{name}</li>
+    ))}
+    {line.namesCut ? <li>and more</li> : null}
+  </ul>
+)
+
+function Between({ line, named }: { line: Extract<WorkLine, { kind: 'between' }>; named: boolean | undefined }) {
   const words = (
     <>
       <span className="min-w-0 flex-1 text-left wrap-anywhere">{line.words}</span>
       {line.seconds > 0 ? <span className="shrink-0 tabular-nums">{lengthWords(line.seconds * 1000)}</span> : null}
     </>
   )
-  if (line.names.length === 0)
-    return <p className="flex min-w-0 flex-1 gap-3 pl-5 text-sm text-muted-foreground">{words}</p>
+  if (line.names.length === 0 || named !== undefined)
+    return (
+      <div className="min-w-0 flex-1 text-sm text-muted-foreground">
+        <p className="flex min-w-0 gap-3 pl-5">{words}</p>
+        {named && line.names.length > 0 ? <Names line={line} /> : null}
+      </div>
+    )
   return (
     <div className="min-w-0 flex-1 text-sm text-muted-foreground">
       <Collapsible>
@@ -103,12 +126,7 @@ function Between({ line }: { line: Extract<WorkLine, { kind: 'between' }> }) {
           </span>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <ul className="flex flex-col gap-0.5 pt-2 pl-5 font-mono text-xs wrap-anywhere">
-            {line.names.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-            {line.namesCut ? <li>and more</li> : null}
-          </ul>
+          <Names line={line} />
         </CollapsibleContent>
       </Collapsible>
     </div>

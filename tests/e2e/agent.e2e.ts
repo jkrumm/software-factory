@@ -42,7 +42,7 @@ const story = (page: Page) => page.getByRole('list', { name: 'Sentences and step
 const view = (page: Page, name: 'Says' | 'Files' | 'Screen') =>
   page.getByRole('group', { name: 'What of its agent' }).getByRole('button', { name })
 
-test('a sentence appears without a reload, a stretch opens, and the reader keeps their place', async ({ page }) => {
+test('a sentence appears without a reload, the step names open, and the reader keeps their place', async ({ page }) => {
   await hear(says('The row is read.'), ...edits('src/first.ts'), ...edits('src/second.ts'), says('Both files changed.'))
   await page.goto(`/agents/${session()}`)
   await expect(story(page).getByText('Both files changed.')).toBeVisible()
@@ -51,8 +51,8 @@ test('a sentence appears without a reload, a stretch opens, and the reader keeps
   await hear(says('Running the checks next.'))
   await expect(story(page).getByText('Running the checks next.')).toBeVisible()
 
-  const stretch = story(page).getByRole('button', { name: /2 edits in 2 files/ })
-  await stretch.click()
+  await expect(story(page).getByText(/2 edits in 2 files/)).toBeVisible()
+  await page.getByRole('button', { name: 'Step names' }).click()
   await expect(story(page).getByText('src/second.ts')).toBeVisible()
 
   await hear(...Array.from({ length: 40 }, (_, i) => says(`Step number ${i} of the long run.`)))
@@ -223,6 +223,7 @@ test('a change shows its agents first: watched from its panel, and the words are
   page,
 }) => {
   await hear(says('Reading the export code.'))
+  // the panel alone has the way to watch it: the change's page draws the agent itself
   await page.goto(`/?peek=issues/${working()}`)
   await page.getByRole('link', { name: 'Watch it' }).click()
   await expect(page).toHaveURL(new RegExp(`/issues/${working()}\\?agent=${session()}$`))
@@ -230,8 +231,25 @@ test('a change shows its agents first: watched from its panel, and the words are
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/issues/${working()}`)
-  await expect(page.getByRole('link', { name: 'Watch it' })).toBeInViewport()
   await expect(page.getByRole('heading', { name: /^Its agent/ })).toBeInViewport()
-  await page.getByRole('button', { name: 'Write to its agent' }).click()
-  await expect(page.getByRole('textbox', { name: 'Write to its agent' })).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Watch it' })).toHaveCount(0)
+  await expect(page.getByRole('textbox', { name: 'Write to its agent' })).toBeInViewport()
+})
+
+// the budget of docs/design/clear.md: a long story adds no control per line
+test('a running change with a long story holds at most 20 controls', async ({ page }) => {
+  await hear(...Array.from({ length: 8 }, (_, i) => [says(`Part ${i} is read.`), ...edits(`src/part-${i}.ts`)]).flat())
+  await page.setViewportSize({ width: 1800, height: 1200 })
+  await page.goto(`/issues/${working()}`)
+  await expect(story(page).getByText('Part 7 is read.')).toBeVisible()
+  await expect(page.getByRole('button', { name: /earlier$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^How it was built/ })).toBeVisible()
+  const controls = () =>
+    page
+      .locator(
+        'main :is(a[href], button, input, textarea, select, summary, [role=button], [role=radio], [role=tab], [tabindex="0"])',
+      )
+      .filter({ visible: true })
+      .count()
+  await expect.poll(controls).toBeLessThanOrEqual(20)
 })

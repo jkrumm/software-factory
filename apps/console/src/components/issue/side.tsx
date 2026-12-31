@@ -149,7 +149,7 @@ export function ChangeSide({
       {/* a running change shows them above its main column while there is no side to head */}
       {hasAgents(issue) ? (
         <div className={running ? 'hidden @wide:block' : undefined}>
-          <Agents issue={issue} />
+          <Agents issue={issue} onPage />
         </div>
       ) : null}
       {said.length > 0 ? (
