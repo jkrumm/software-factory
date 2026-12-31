@@ -204,6 +204,27 @@ describe('at work', () => {
     expect(await of()).toMatchObject({ stuck: true })
   })
 
+  test('a lead on another machine is stuck by the last line of its transcript copy, not while it writes', async () => {
+    const of = async (lineAt: number, copiedAt: number, callOpen = false) =>
+      AtWork.parse(
+        await readAtWork(sql, {
+          now: NOW,
+          productsFile,
+          mergeLine: jam,
+          lineTimeoutMs: 100,
+          remoteLine: () => ({ at: ago(lineAt), copiedAt: ago(copiedAt), callOpen }),
+        }),
+      ).agents.find((a) => a.issue === 'issue_1')
+    await sql`DELETE FROM factory.session_story_cursors WHERE session = 'lead-1-1'`
+    expect(await of(40, 1)).toMatchObject({ long: true, stuck: true, heardAt: ago(40).toISOString() })
+    expect(await of(2, 1)).toMatchObject({ long: true, stuck: false })
+    // a command still runs
+    expect(await of(40, 1, true)).toMatchObject({ stuck: false })
+    // an old copy says nothing of the time after it
+    expect(await of(40, 38)).toMatchObject({ stuck: false })
+    await heardHere(1)
+  })
+
   test('a change whose agent left a command running is long there, never stuck', async () => {
     // a turn that ended by itself stands at landing
     for (let i = 1; i <= 10; i++) await finished(970 + i, { landing: [60] })

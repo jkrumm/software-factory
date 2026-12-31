@@ -1,3 +1,4 @@
+import type { TranscriptLine } from '../../kernel/transcript-line.ts'
 import type { FixedEvidence, FixRefs } from './fixed.ts'
 import type { ProjectMember } from '@software-factory/contract/project'
 import { DEFAULT_PROGRAM, type Effort, type Tier } from '@software-factory/contract'
@@ -689,6 +690,8 @@ export interface TranscriptApiError {
  * assistant's last line, so this is how a session whose `StopFailure` hook never ran (or is not installed) is found.
  */
 export interface TranscriptTails {
+  /** null when the path is not a transcript or holds no dated line */
+  lastLine(path: string): Promise<Result<TranscriptLine | null>>
   /** the error the transcript ends on, or null when its last message is not one (or the file says nothing) */
   apiError(path: string): Promise<Result<TranscriptApiError | null>>
   /** the session's last assistant words, newest last, at most `max` characters; null when it said nothing readable */
