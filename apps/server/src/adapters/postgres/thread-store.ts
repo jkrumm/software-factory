@@ -1,5 +1,6 @@
 import { chatIssues } from './chat-issues.ts'
 import { chainOf, joinedChats, standing } from './joined-chats.ts'
+import { PLAN_IDS } from '../../domains/threads/news.ts'
 import type { Order } from '../../domains/threads/orders.ts'
 import { questionsOfIssues } from '../../read/questions.ts'
 import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
@@ -821,6 +822,14 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       const rows: unknown[] = await tx`
         SELECT n FROM factory.thread_messages
         WHERE thread = ${thread} AND author <> 'factory' AND kind IN ('message', 'marks', 'comment') LIMIT 1`
+      return rows.length > 0
+    },
+
+    async heardStill(thread, since) {
+      const rows: unknown[] = await tx`
+        SELECT 1 FROM factory.thread_messages
+        WHERE thread = ${thread} AND starts_with(id, ${PLAN_IDS}) AND strpos(id, ':held:') > 0
+          AND (answered_at IS NULL OR stored_at > ${since}) LIMIT 1`
       return rows.length > 0
     },
 

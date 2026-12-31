@@ -3,8 +3,8 @@ import type { Measurement, PlanClosingCard } from '@software-factory/contract'
 import type { Key } from '../../kernel/keys.ts'
 
 /**
- * The news of a chat's plan: it is over, or it waits and its holder is `stopped`. Waiting for the owner, a date or another
- * plan is none. The text is made by code from the record.
+ * The news of a chat's plan: it is over, or it waits and its holder is `stopped`, or one step of it has stood still for an
+ * hour with steps behind it. Waiting for the owner, a date or another plan is none. The text is made by code from the record.
  */
 
 /** Where a plan a chat holds stands, as the news reads it. `other`: anything that is no news. */
@@ -25,6 +25,20 @@ export interface PlanLook {
   rows: readonly { key: string | null; title: string; why: string | null }[]
   /** of a finished plan: its closing card */
   card: PlanClosingCard | null
+  /** of a plan being built or waiting: the step standing still for an hour with the most behind it; null: none, or not asked */
+  still: PlanStill | null
+}
+
+export interface PlanStill {
+  /** the step's node id */
+  id: string
+  key: string | null
+  title: string
+  /** what it waits for, since when included (`read/step-waits.ts`) */
+  words: string
+  since: Date
+  /** how many open steps wait behind it */
+  behind: number
 }
 
 /** The start of the ids of a plan's messages: the server's own. */
@@ -36,6 +50,19 @@ export const PLAN_IDS = 'plan:'
  */
 export const planNewsId = (look: Pick<PlanLook, 'ref' | 'state'>, seenAt: Date): Key =>
   `${PLAN_IDS}${look.ref}:${look.state}:${seenAt.toISOString()}` as Key
+
+/** Once a step for good: the id carries no time. */
+export const planStillId = (look: Pick<PlanLook, 'ref'>, still: Pick<PlanStill, 'id'>): Key =>
+  `${PLAN_IDS}${look.ref}:held:${still.id}` as Key
+
+export function planStillText(look: Pick<PlanLook, 'ref' | 'name'>, still: PlanStill): string {
+  const step = still.key === null ? still.title : `${still.key} ${still.title}`
+  const waits = still.behind === 1 ? '1 step waits' : `${still.behind} steps wait`
+  return (
+    `Plan ${look.name} (${look.ref}): ${step} stands still: ${still.words.replace(/\.$/, '')}. ${waits} behind it. ` +
+    'Do what you may to free it, else tell him in one line what holds it and when it ends.'
+  )
+}
 
 const figure = (one: Measurement): string =>
   `- ${one.figure}: ${one.now} (${one.verdict}${one.target === undefined ? '' : `, target ${one.target}`})`

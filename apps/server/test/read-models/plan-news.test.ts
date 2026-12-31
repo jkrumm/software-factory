@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { slateOf } from '../../src/app/planning-slate.ts'
+import type { QueueReasons } from '../../src/read/flow.ts'
 import { readPlanNews } from '../../src/read/plan-news.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -11,7 +12,7 @@ describe('where the plans of a chat stand', () => {
   let next = 0
 
   /** A plan of one row, filed as an Issue in the given state. */
-  const seed = async (name: string, state: 'closed' | 'waiting' | 'working') => {
+  const seed = async (name: string, state: 'closed' | 'waiting' | 'working' | 'queued') => {
     const { sql } = db
     const id = `issue_${++next}`
     const plan = `app/${name}`
@@ -30,6 +31,39 @@ describe('where the plans of a chat stand', () => {
     return plan
   }
   const read = (refs: string[]) => readPlanNews(db.sql, refs, { now: NOW, productsFile: {}, slate: slateOf })
+
+  test('a step held for an hour with steps behind it stands still; state and holds stay', async () => {
+    const plan = await seed('held', 'queued')
+    const id = `issue_${next}`
+    for (const [key, needs] of [
+      ['held-two', 'held-one'],
+      ['held-three', 'held-two'],
+    ])
+      await db.sql`INSERT INTO factory.plan_rows (project, key, plan, path, open, blob, commit, head, facts, synced_at)
+        VALUES ('app', ${key}, 'held', ${`docs/plan/held/${key}.yaml`}, true, 'b', 'c',
+          ${{ title: key, needs: [needs] }}, '{}'::jsonb, ${NOW})`
+    const alone = await seed('alone', 'queued')
+    const other = `issue_${next}`
+    const asked = await seed('asked', 'waiting')
+    const queue = new Map([
+      [id, { kind: 'load' }],
+      [other, { kind: 'load' }],
+    ]) as unknown as QueueReasons
+    const at = async (minutes: number, held: boolean) => {
+      const options = { now: new Date(NOW.getTime() + minutes * 60_000), productsFile: {}, slate: slateOf }
+      const found = await readPlanNews(db.sql, [plan, alone, asked], held ? { ...options, held: { queue } } : options)
+      return new Map(found.map((look) => [look.ref, look]))
+    }
+    const plain = await at(61, false)
+    const looks = await at(61, true)
+    expect(looks.get(plan)?.still).toMatchObject({ id, key: 'held-one', behind: 2 })
+    expect(looks.get(plan)?.still?.words).toContain('held by the host (host load), starts when')
+    expect(looks.get(alone)?.still).toBeNull()
+    expect(looks.get(asked)?.still).toBeNull()
+    expect((await at(59, true)).get(plan)?.still).toBeNull()
+    for (const ref of [plan, alone, asked])
+      expect(looks.get(ref)).toMatchObject({ state: plain.get(ref)?.state, holds: plain.get(ref)?.holds })
+  })
 
   beforeAll(async () => {
     db = await startMigratedCluster()

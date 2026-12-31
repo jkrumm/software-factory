@@ -105,6 +105,7 @@ const look = (plan: string, over: Partial<PlanLook> = {}): PlanLook => ({
   since: now,
   rows: [],
   card: null,
+  still: null,
   ...over,
 })
 const hold = async (thread: number, plan: string, seen: string | null = null) => {

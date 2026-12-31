@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { askId, ASK_TEXT } from '../src/domains/threads/ending.ts'
 import { joinText } from '../src/domains/threads/moves.ts'
-import { type PlanLook, planNewsId, planNewsText } from '../src/domains/threads/news.ts'
+import { type PlanLook, planNewsId, planNewsText, planStillId, planStillText } from '../src/domains/threads/news.ts'
 import { type Ordered, orderNews } from '../src/domains/threads/orders.ts'
 import { endId, endText, lookId, lookText, type Rhythm } from '../src/domains/threads/rhythm.ts'
 import { OWN_IDS } from '../src/domains/threads/thread.ts'
@@ -31,6 +31,7 @@ const look = (state: 'over' | 'stopped'): PlanLook => ({
   since: null,
   rows: [],
   card: null,
+  still: null,
 })
 
 const rhythm: Rhythm = {
@@ -71,6 +72,26 @@ describe('the sentence of what the factory tells an agent', () => {
     expect(said(planNewsId(over, at), planNewsText(over))).toBe('The plan Talk (the chats) is built')
     const stopped = look('stopped')
     expect(said(planNewsId(stopped, at), planNewsText(stopped))).toBe('The plan Talk (the chats) has stopped')
+  })
+
+  test('a step of its plan stands still', () => {
+    const plan = look('stopped')
+    const still = {
+      id: 'issue_7',
+      key: 'talk-voice',
+      title: 'Voice (spoken): the box',
+      words: 'ready since 09:00, held by the host (load)',
+      since,
+      behind: 1,
+    }
+    const text = planStillText(plan, still)
+    expect(text).toBe(
+      'Plan Talk (the chats) (software-factory/talk): talk-voice Voice (spoken): the box stands still: ready since 09:00, ' +
+        'held by the host (load). 1 step waits behind it. Do what you may to free it, else tell him in one line what holds ' +
+        'it and when it ends.',
+    )
+    expect(planStillText(plan, { ...still, behind: 3 })).toContain('. 3 steps wait behind it. ')
+    expect(said(planStillId(plan, still), text)).toBe('A step of the plan Talk (the chats) stands still')
   })
 
   test('its rhythm looks, or ends', () => {

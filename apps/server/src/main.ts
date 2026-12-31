@@ -76,6 +76,7 @@ import { threadWakes } from './app/thread-wakes.ts'
 import { threads } from './app/threads.ts'
 import { readFaults } from './read/faults.ts'
 import { readPlanNews } from './read/plan-news.ts'
+import type { QueueReasons } from './read/flow.ts'
 import { readWithin, threadFiles } from './adapters/shell/thread-files.ts'
 import { stoppingSql } from './read/bounded.ts'
 import { readThreadState } from './read/thread-state.ts'
@@ -599,13 +600,14 @@ async function serve(booted: Booted): Promise<void> {
     epoch,
     unreleased: (repo, library) => libraries.unreleased(repo, library),
   })
-  /** where the plans chats hold stand: their news, and what keeps a chat open */
-  const planLooks = async (refs: readonly string[]) =>
+  /** where the plans chats hold stand: their news, and what keeps a chat open. `held` asks for the step standing still */
+  const planLooks = async (refs: readonly string[], held?: { queue: QueueReasons | null }) =>
     readPlanNews(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), refs, {
       now: clock.now(),
       productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
       slate: slateOf,
       seatTable,
+      held,
     })
   const conversations = threads({
     ...writes,
@@ -665,7 +667,7 @@ async function serve(booted: Booted): Promise<void> {
     clock: systemClock,
     uow,
     chats: conversations.every,
-    news: planLooks,
+    news: async (refs) => planLooks(refs, { queue: await queueReasons().catch(() => null) }),
     questions: (threads, since) => readChatQuestions(sql, threads, since),
   })
   const chatTraces = threadTraces({

@@ -8,7 +8,7 @@ import { OWN_IDS, type ThreadMessage } from './thread.ts'
 /**
  * What the owner reads of a message the factory sends a chat's agent: one sentence for what happened. The message itself
  * is what the agent gets, unchanged. Pure, over the id and text its maker wrote. The kinds, by the id they begin with:
- * what the chat ordered ended, one of it was lost, one waits (`orders.ts`); its plan is over or stopped (`news.ts`); its
+ * what the chat ordered ended, one of it was lost, one waits (`orders.ts`); its plan is over or stopped, or a step of it stands still (`news.ts`); its
  * rhythm's look or end (`rhythm.ts`); the ask to close (`ending.ts`); a chat joined into it (`moves.ts`).
  */
 
@@ -35,6 +35,10 @@ function orderWords({ id, text }: Pick<ThreadMessage, 'id' | 'text'>): string {
 }
 
 function planWords({ id, text }: Pick<ThreadMessage, 'id' | 'text'>): string {
+  if (id.includes(':held:')) {
+    const held = /^Plan (.+?) \([^()\s]+\/[^()\s]+\): /.exec(text)?.[1]
+    return `A step of ${held === undefined ? 'the plan' : `the plan ${held}`} stands still`
+  }
   const name = /^Plan (.+) \([^()\s]+\) is (?:over|stopped)/.exec(text)?.[1]
   const plan = name === undefined ? 'The plan' : `The plan ${name}`
   return id.includes(':over:') ? `${plan} is built` : `${plan} has stopped`

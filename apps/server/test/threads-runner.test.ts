@@ -1429,6 +1429,7 @@ const look = (plan: string, state: PlanLook['state'], since = now): PlanLook => 
   since,
   rows: state === 'stopped' ? [{ key: 'a-one', title: 'the first step', why: 'its lead is gone' }] : [],
   card: null,
+  still: null,
 })
 const news = async (
   thread: number,
@@ -1487,6 +1488,41 @@ describe('a plan wakes its chat', () => {
       await woken()
     }
     expect(await news(thread)).toHaveLength(2)
+  })
+
+  test('with a step standing still is told once, by night too, and the next one three hours later', async () => {
+    const thread = await quietChat()
+    await hold(thread, 'talk')
+    await hold(thread, 'walk')
+    now = new Date(2026, 11, 27, 2, 0)
+    // its agent has rested for days: it is closed, so the message is one start
+    await beat()
+    expect(core.terminals.size).toBe(0)
+    const still = (plan: string, id: string): PlanLook => ({
+      ...look(plan, 'other'),
+      still: { id, key: `${plan}-one`, title: 'the step', words: 'held by the host (load)', since: now, behind: 2 },
+    })
+    looks = [still('talk', 'issue_1'), still('walk', 'issue_2')]
+    expect(await woken()).toEqual([thread])
+    expect((await news(thread)).map((one) => one.id)).toEqual(['plan:argo/talk:held:issue_1'])
+    expect(await beat()).toMatchObject([{ thread }])
+    expect(core.started.length + core.revived.length).toBe(2)
+    expect(await woken()).toEqual([])
+    expect(await woken(wakesOf())).toEqual([])
+    await answers(thread)
+    pass(2 * 3_600_000)
+    expect(await woken()).toEqual([])
+    pass(3_600_000)
+    expect(await woken()).toEqual([thread])
+    expect((await news(thread)).map((one) => one.id)).toEqual([
+      'plan:argo/talk:held:issue_1',
+      'plan:argo/walk:held:issue_2',
+    ])
+    await answers(thread)
+    pass(4 * 3_600_000)
+    expect(await woken(wakesOf())).toEqual([])
+    const pages: unknown[] = await db.sql`SELECT 1 FROM factory.checkpoint_pages`
+    expect(pages).toHaveLength(0)
   })
 
   test('that he paused, or that no chat holds, wakes none', async () => {
