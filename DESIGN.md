@@ -39,7 +39,7 @@ so a filter never repaints the survivors. Slot 9, the quiet "Other", is `--basal
 
 ## Deviations
 
-- Artifact templates (`apps/console/templates/artifact.html`, `plan-page.html`) keep basalt-ui's default surface set in both schemes: their light block must not move with the Console's dark, and the frame paints their page near-black in dark while their own cards keep the default dark grey. A one-line change (`--surfaces deep` in `apps/console/scripts/templates.ts`) if the owner wants them deep.
+- Artifact templates (`apps/console/templates/artifact.html`, `plan-page.html`) keep basalt-ui's default surface set in both schemes because their light block must not move with the Console's dark, and the frame paints their page near-black in dark while their own cards keep the default dark grey. A one-line change (`--surfaces deep` in `apps/console/scripts/templates.ts`) if the owner wants them deep.
 - Primary actions take the brand fill, not graphite — the Console spends its one accent on what the owner can decide, and the Needs-you screen is built around that.
 - Tailwind's breakpoint, radius and shadow scale names come from `basalt-ui/bridge.css`, which `apps/console/src/styles/index.css` imports — its classes predate basalt-ui 3 and are replaced screen by screen as the shipped parts are adopted; the file carries the lint waivers with that reason.
 - Headings stay in the body face, not the heading face — the screens the owner approved were built that way, and he has not seen the heading face on them.
