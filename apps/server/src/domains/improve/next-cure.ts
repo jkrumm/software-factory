@@ -27,6 +27,8 @@ export function findingCure(kpi: string, subject: string): CureLimit | null {
   switch (kpi) {
     case 'queued_minutes':
       return subject === 'memory' ? of('memory') : subject === 'account' ? of('accounts') : null
+    case 'ci_gate_minutes':
+      return of('ci')
     case 'kept_home_minutes':
     case 'failed_run_minutes':
     case 'slot_minutes_per_issue':

@@ -37,5 +37,15 @@ test('the CI ledger leaves out work: true alone; the throughput packets also lea
   const names = (repos: readonly string[]) => repos.map((repo) => repo.split('/').at(-1))
   expect(names(ledgerRepos(budgets))).toEqual(['plain', 'own'])
   expect(filableProjects(budgets).map((p) => p.project)).toEqual(['own'])
+  // a repo with no `via: pr` rule is judged by its push runs
+  expect(filableProjects(budgets)[0]?.ci).toEqual({ push: true, workflow: 'ci.yml' })
+  const shipsByPr = await projectBudgets({
+    run: (work) =>
+      work({
+        planning: { projects: async () => [stored('pr', { ship: [{ via: 'pr' }] })] } as unknown as PlanningStore,
+      }),
+    inTransaction: () => false,
+  })
+  expect(shipsByPr[0]?.ci).toEqual({ push: false, workflow: 'ci.yml' })
   expect(budgets).toHaveLength(3)
 })

@@ -72,6 +72,8 @@ export interface ThroughputProject {
   project: string
   repo: string
   peakMib: number | null
+  /** how its changes answer to CI: whether it ships by push, and its CI workflow file; absent: CI is not judged */
+  ci?: { push: boolean; workflow: string }
 }
 
 /** What the Throughput Engineer's review needs besides the pass's own reads; without it the loop makes no call. */
@@ -103,6 +105,8 @@ export interface ThroughputDeps {
       /** the ranking window's start a later or shorter read is compared with (`readWindowFacts`) */
       comparedFrom?: Date
       peakBudgetMib: ReadonlyMap<string, number>
+      /** how each project answers to CI (`ThroughputProject.ci`) */
+      ci?: ReadonlyMap<string, NonNullable<ThroughputProject['ci']>>
     },
   ): Promise<WindowFacts>
   /** how the Issues ended and when they shipped (`readIssueFates`) */
@@ -145,6 +149,7 @@ export type BudgetedProject = ProjectBudgets & {
   work: boolean
   /** intake drops a machine's finding for it (`isWork`): `work: true`, or no project.yaml */
   workToIntake: boolean
+  ci?: ThroughputProject['ci']
 }
 
 /** The repos the CI ledger reads: not a work one by its file. A project on default settings is read. */
@@ -153,7 +158,9 @@ export const ledgerRepos = (projects: readonly BudgetedProject[]): string[] =>
 
 /** The projects the throughput packets hold: only those intake takes a finding for. */
 export const filableProjects = (projects: readonly BudgetedProject[]): ThroughputProject[] =>
-  projects.filter((p) => !p.workToIntake).map(({ project, repo, peakMib }) => ({ project, repo, peakMib }))
+  projects
+    .filter((p) => !p.workToIntake)
+    .map(({ project, repo, peakMib, ci }) => ({ project, repo, peakMib, ...(ci ? { ci } : {}) }))
 
 /** Every stored project with its budgets (`budgets:` in project.yaml) and the repo text intake files its signals on. */
 export async function projectBudgets(uow: UnitOfWork<{ planning: PlanningStore }>): Promise<BudgetedProject[]> {
@@ -165,8 +172,13 @@ export async function projectBudgets(uow: UnitOfWork<{ planning: PlanningStore }
     ...budgetsOf(p.project),
     work: p.project.work,
     workToIntake: isWork(p),
+    ci: { push: !p.project.ship.some((rule) => rule.via === 'pr'), workflow: p.project.ciWorkflow },
   }))
 }
+
+/** Each project's way to CI, by name, as the facts read takes it. */
+const ciOf = (projects: readonly ThroughputProject[]): Map<string, NonNullable<ThroughputProject['ci']>> =>
+  new Map(projects.flatMap((p) => (p.ci ? [[p.project, p.ci] as const] : [])))
 
 /** A ranking window the epoch cut shorter than this many days files nothing: a day's cost is not a week's. */
 const MIN_RANK_DAYS = 1
@@ -200,6 +212,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   } catch (error) {
     pass.notes.push(`issue fates not read: ${error instanceof Error ? error.message : String(error)}`)
   }
+  const ci = ciOf(projects)
   const epoch = deps.epoch ?? null
   const changes = await readLedger(
     rows,
@@ -209,7 +222,7 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
       try {
         // the same steps as the before: the ranking window the finding was filed from decides them
         const comparedFrom = new Date(row.filedAt.getTime() - RANK_DAYS * DAY_MS)
-        const after = await deps.facts(window, { baseline: false, comparedFrom, peakBudgetMib })
+        const after = await deps.facts(window, { baseline: false, comparedFrom, peakBudgetMib, ci })
         // a queue wait filed before waits were counted as held alone has a before of every wait: nothing to compare with
         if (row.kpi === 'queued_minutes' && !(after.waitsCountedSince && row.filedAt >= after.waitsCountedSince))
           return null
@@ -250,10 +263,10 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   let recent: WindowFacts
   try {
     const rankFrom = new Date(now.getTime() - RANK_DAYS * DAY_MS)
-    facts = await deps.facts({ from: rankFrom, to: now }, { baseline: true, peakBudgetMib })
+    facts = await deps.facts({ from: rankFrom, to: now }, { baseline: true, peakBudgetMib, ci })
     recent = await deps.facts(
       { from: new Date(now.getTime() - RECENT_DAYS * DAY_MS), to: now },
-      { baseline: false, comparedFrom: rankFrom, peakBudgetMib },
+      { baseline: false, comparedFrom: rankFrom, peakBudgetMib, ci },
     )
   } catch (error) {
     pass.notes.push(`costs not read: ${error instanceof Error ? error.message : String(error)}`)
@@ -449,7 +462,7 @@ export async function throughputReview(
     )
     const facts = await deps.facts(
       { from: new Date(now.getTime() - RANK_DAYS * DAY_MS), to: now },
-      { baseline: true, peakBudgetMib },
+      { baseline: true, peakBudgetMib, ci: ciOf(projects) },
     )
     if (facts.days < MIN_RANK_DAYS) {
       pass.notes.push(
