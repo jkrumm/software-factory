@@ -1,7 +1,9 @@
 title: "The right side of a chat fits its height"
 name: "Side of a chat"
 repo: "software-factory"
-after: ["dn-cut-talk"]
+after: [ "dn-cut-talk" ]
+issue: 13394
+outcome: done
 facts:
   why: |-
     The owner: "The right side view of chats is also a bit overhemwling". One chat holds 121 rows and 2,910 words there; 102 of its waiting rows carry one of two sentences.

@@ -93,7 +93,7 @@ export function Marks({ name, marks }: { name: string; marks: PlanMark[] }) {
             tabIndex={roving.focused === mark.change ? 0 : -1}
             onFocus={() => roving.onFocus(mark.change)}
             // above a card's or a row's own link
-            className="z-1"
+            className={cn('z-1', mark.className)}
           />
         ),
       )}

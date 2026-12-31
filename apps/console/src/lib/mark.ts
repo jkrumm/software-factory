@@ -33,6 +33,8 @@ export const STEP_STATE = {
 } as const satisfies Record<PlanStepKind, ChangeState>
 
 export interface PlanMark {
+  /** a fill the state alone does not say */
+  className?: string
   /** shared with every other mark of the change on the page */
   change: string
   /** null: a row no Issue was filed for, or a step the read does not name */

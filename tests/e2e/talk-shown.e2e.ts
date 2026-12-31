@@ -34,6 +34,10 @@ test('a document, a shipped change and a picture the agent showed each open thei
   const panel = page.getByRole('dialog').and(page.locator('[data-slot="peek"]'))
   // a document the chat lists opens beside the talk; the chat lists its documents after the page's first read, and a click
   // before that opens the peek, so the test waits for the list itself (the tab's count goes once any test has read them)
+  await page
+    .getByTestId('talk-strip')
+    .getByRole('button', { name: /^Results/ })
+    .click()
   await expect(page.getByTestId('chat-documents')).toBeVisible()
   await cards.first().getByRole('link').click()
   await expect(page).toHaveURL(/tab=result.*doc=artifact_/)
@@ -65,7 +69,7 @@ test('the card of a document the chat lists opens it beside the talk', async ({ 
       VALUES (${`shown-doc-${thread}`}, ${thread}, 'thread', 'news', 'Showed a document', ${artifact.id}, now())`,
   )
   await page.goto(`/chats/${thread}`)
-  await expect(page.getByRole('tab', { name: /^Results/ })).toBeVisible()
+  await expect(page.getByTestId('talk-strip').getByRole('button', { name: /^Results/ })).toBeVisible()
   await page.getByTestId('talk-card').getByRole('link').click()
   await expect(page).toHaveURL(new RegExp(`tab=result.*doc=${artifact.id}`))
   await expect(page.getByTestId('chat-document-open')).toContainText('One line of it.')

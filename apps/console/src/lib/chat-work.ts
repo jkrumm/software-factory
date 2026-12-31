@@ -13,6 +13,7 @@ export interface WorkRow {
 }
 
 export interface WorkGroups {
+  asks: WorkRow[]
   atWork: WorkRow[]
   canStart: WorkRow[]
   cannotStart: WorkRow[]
@@ -20,7 +21,8 @@ export interface WorkGroups {
 }
 
 /**
- * At work: an agent has it, or it asks him; a stuck one first. Can start: only a free agent of the host is missing.
+ * Asks you: it waits for him. At work: an agent has it; a stuck one first. Can start: only a free agent of the host is
+ * missing.
  * Cannot start yet: every other wait. A plan step no chat filed yet cannot start either.
  */
 export function workGroups(work: readonly ChatWork[], agents: readonly AtWorkAgent[]): WorkGroups {
@@ -32,29 +34,78 @@ export function workGroups(work: readonly ChatWork[], agents: readonly AtWorkAge
   const of = (test: (row: WorkRow) => boolean) => rows.filter(test)
   const running = (row: WorkRow) => row.one.group === 'atWork' || row.one.group === 'asks' || row.one.stalled === true
   const free = (row: WorkRow) => row.one.group === 'waits' && !running(row) && row.one.waitCause?.kind === 'room'
+  const asks = (row: WorkRow) => row.one.group === 'asks'
   return {
-    atWork: of(running).toSorted((a, b) => Number(b.stuck) - Number(a.stuck)),
+    asks: of(asks),
+    atWork: of((row) => running(row) && !asks(row)).toSorted((a, b) => Number(b.stuck) - Number(a.stuck)),
     canStart: of(free),
     cannotStart: of((row) => row.one.group === 'waits' && !running(row) && !free(row)),
     done: of((row) => row.one.group === 'done'),
   }
 }
 
-/** Why a change waits: the changes it waits for by name, else the factory's own sentence. */
-export function causeWords({ cause, waitCause }: ChatWork): string | null {
+/** Why it cannot start, said only where it names a change or a date: the queue's own sentences say nothing per row. */
+export function reasonWords({ waitCause }: ChatWork, date: (at: Date) => string): string | null {
   const [first, ...more] = waitCause?.kind === 'change' ? waitCause.on : []
-  if (first === undefined) return cause
-  return `Waits for ${first.short}${more.length > 0 ? ` and ${more.length} more` : ''}`
+  if (first !== undefined) return `after ${first.short}${more.length > 0 ? ` and ${more.length} more` : ''}`
+  return waitCause?.until ? `until ${date(new Date(waitCause.until))}` : null
 }
 
-/** "The agents run on Sonnet, medium"; "will run on" while none has begun; null: no open change says one. */
-export function agentsRun(work: readonly ChatWork[]): string | null {
-  const open = work.filter((one) => one.group !== 'done' && one.seat !== null)
-  const names = [...new Set(open.map((one) => one.seat?.name ?? ''))]
-  if (names.length === 0) return null
-  const begun = open.some((one) => one.begunAt !== null)
-  return `The agents ${begun ? 'run' : 'will run'} on ${names.slice(0, 2).join(' and ')}${names.length > 2 ? ' and others' : ''}`
+/** "Later: 64 planned, 6 wait for a change": planned are plan steps with no Issue yet; "Later" alone with neither. */
+export function laterWords(rows: readonly WorkRow[]): string {
+  const planned = rows.filter((row) => row.one.ref.issue === null).length
+  const onChange = rows.filter((row) => row.one.ref.issue !== null && row.one.waitCause?.kind === 'change').length
+  const said = [
+    ...(planned > 0 ? [`${planned} planned`] : []),
+    ...(onChange > 0 ? [`${onChange} ${onChange === 1 ? 'waits' : 'wait'} for a change`] : []),
+  ]
+  return said.length === 0 ? 'Later' : `Later: ${said.join(', ')}`
 }
+
+/** Under this many changes the rows say it all, so no cells are drawn and nothing is folded away. */
+export const CELLS_FROM = 8
+
+export interface Cell {
+  key: string
+  state: 'shipped' | 'stuck' | 'asks' | 'working' | 'ready' | 'blocked'
+  /** the row it stands for; null: a finished change past what the read lists */
+  row: WorkRow | null
+}
+
+/** One cell a change: done, stuck, asks, at work, can start, later. `done`: how many are done, listed or not. */
+export function cellsOf(groups: WorkGroups, done: number): Cell[] {
+  const as = (state: Cell['state'], rows: readonly WorkRow[]) =>
+    rows.map((row): Cell => ({ key: row.one.ref.issue ?? `${row.one.ref.plan}:${row.one.ref.key}`, state, row }))
+  const unlisted = Math.max(0, done - groups.done.length)
+  const cells = [
+    ...Array.from({ length: unlisted }, (_, at): Cell => ({ key: `done:${at}`, state: 'shipped', row: null })),
+    ...as('shipped', groups.done),
+    ...as(
+      'stuck',
+      groups.atWork.filter((row) => row.stuck),
+    ),
+    ...as('asks', groups.asks),
+    ...as(
+      'working',
+      groups.atWork.filter((row) => !row.stuck),
+    ),
+    ...as('ready', groups.canStart),
+    ...as('blocked', groups.cannotStart),
+  ]
+  return cells.length < CELLS_FROM ? [] : cells
+}
+
+/**
+ * Whether the side is the strip of counts: his own opening or closing wins; else it opens while something moves or the
+ * address asks for something in it.
+ */
+export function stripShown(of: { choice: SideChoice; groups: WorkGroups; asked: boolean }): boolean {
+  if (of.choice !== '') return of.choice === 'strip'
+  const { asks, atWork, canStart } = of.groups
+  return !of.asked && asks.length + atWork.length + canStart.length === 0
+}
+
+export type SideChoice = '' | 'open' | 'strip'
 
 export interface DecidedRow {
   key: string
@@ -104,7 +155,7 @@ const DAY_MS = 24 * 3_600_000
  */
 export function dayOf(groups: WorkGroups, said: readonly { at: string; text: string }[], now: number): DaySpan[] {
   const from = now - DAY_MS
-  const rows = [...groups.done, ...groups.atWork, ...groups.cannotStart, ...groups.canStart]
+  const rows = [...groups.done, ...groups.asks, ...groups.atWork, ...groups.cannotStart, ...groups.canStart]
     .flatMap(({ one, stuck }) => {
       const ordered = one.orderedAt === null ? null : Date.parse(one.orderedAt)
       const begun = one.begunAt === null ? null : Date.parse(one.begunAt)

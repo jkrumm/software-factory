@@ -27,6 +27,7 @@ import {
 import { persisted } from 'basalt-ui'
 import { useSyncExternalStore } from 'react'
 import * as z from 'zod'
+import type { SideChoice } from './chat-work.ts'
 import { ApiError } from './api.ts'
 import type { DraftPoint } from './points.ts'
 import { format } from './format.ts'
@@ -77,6 +78,10 @@ export type Box = number | 'new'
 export const outboxStore = (box: Box) =>
   persisted(`talk:outbox:${box}`, { version: 1, initial: [] as Pending[], schema: z.array(Pending) })
 export const draftStore = (box: Box) => persisted(`talk:draft:${box}`, { version: 1, initial: '', schema: z.string() })
+const NO_CHOICE: SideChoice = ''
+/** Whether he opened or folded the side of a chat himself; empty: what moves decides. */
+export const sideStore = (thread: number) =>
+  persisted(`talk:side:${thread}`, { version: 1, initial: NO_CHOICE, schema: z.enum(['', 'open', 'strip']) })
 const added = new Map<Box, number>()
 const boxes = new Set<() => void>()
 /** Puts words into a box after what he has written there; a box on the screen takes them up. */

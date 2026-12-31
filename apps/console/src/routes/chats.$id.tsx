@@ -22,6 +22,7 @@ import { ResultTab, SentPoints } from '@/components/talk/result-tab'
 import { ResultsTab } from '@/components/talk/results-tab'
 import { WorkTab } from '@/components/talk/work-tab'
 import { SideScroll, TabRow } from '@/components/talk/side'
+import { SideStrip } from '@/components/talk/side-strip'
 import { TalkPage } from '@/components/talk/talk-page'
 import { lastChat } from '@/lib/about'
 import { isTalk, SEVERAL_PRODUCTS } from '@/lib/chats-page'
@@ -48,6 +49,7 @@ import {
   CHATS_OFF,
   addToDraft,
   draftStore,
+  sideStore,
   useDraftAdded,
   openMessage,
   placeIn,
@@ -68,7 +70,7 @@ import {
 import { chatQuestionKey, keepQuestionDraft } from '@/lib/outbox'
 import { pointsText } from '@/lib/points'
 import { issueNumber, marksOfResult, sideView } from '@/lib/result'
-import { agentsRun, dayOf, differently, workGroups } from '@/lib/chat-work'
+import { dayOf, differently, stripShown, workGroups } from '@/lib/chat-work'
 import { atWorkQuery } from '@/queries/now'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { isPlainClick, peekTarget } from '@/lib/peek'
@@ -319,7 +321,8 @@ function Chat({ thread }: { thread: number }) {
   const roomShown = room !== null && (behind === 'no' || (ofTalk && wide && tab !== 'notes'))
   const atWorkRead = useQuery(atWorkQuery)
   const groups = workGroups(data?.work ?? [], atWorkRead.data?.agents ?? [])
-  const openWork = groups.atWork.length + groups.canStart.length + groups.cannotStart.length > 0
+  const openWork = groups.asks.length + groups.atWork.length + groups.canStart.length + groups.cannotStart.length > 0
+  const [sideChoice, setSideChoice] = useControl(sideStore(thread))
   const anyWork = openWork || groups.done.length > 0 || (data?.plans.length ?? 0) > 0
   const view = sideView({
     talk: ofTalk,
@@ -344,6 +347,7 @@ function Chat({ thread }: { thread: number }) {
   // one step of history, so Back returns to the talk as it was
   const openOn = (issue: string) =>
     batchWrites(() => {
+      setSideChoice('open')
       setTab('result')
       if (room) setBehind('yes')
       setDoc('')
@@ -355,6 +359,7 @@ function Chat({ thread }: { thread: number }) {
     const issue = data?.messages.find((m) => m.n === n)?.points?.issue
     if (issue === undefined) return
     batchWrites(() => {
+      setSideChoice('open')
       setTab('result')
       setDoc('')
       setRev('')
@@ -380,6 +385,16 @@ function Chat({ thread }: { thread: number }) {
   // Escape goes back to where Full size was pressed; a cold link has nowhere to go back to
   const closeFull = () => (router.history.canGoBack() ? router.history.back() : setFull('no'))
   const folded = foldable && folds.includes(atRight)
+  // a room and an open document want more width than the side: they stand in a split the reader sizes
+  const split = !alone && (room !== null || (side === 'result' && openDoc !== ''))
+  const strip =
+    wide &&
+    !alone &&
+    !split &&
+    !folded &&
+    !ofTalk &&
+    !view.covers &&
+    stripShown({ choice: sideChoice, groups, asked: tab !== 'talk' || askedIssue !== '' || askedPlan !== '' })
   const toggleFold = () => setFolds(folded ? folds.filter((one) => one !== atRight) : [...folds, atRight])
   /** A message of his from here: it closes every question it answers, so none of them says "elsewhere". */
   const say = (one: Parameters<typeof put>[0]) => {
@@ -599,7 +614,7 @@ function Chat({ thread }: { thread: number }) {
               marked,
               pointed: lines.length > 0 ? openPoints : null,
               titleOf,
-              planBeside: wide && !folded && !roomShown && side === 'work',
+              planBeside: wide && !folded && !strip && !roomShown && side === 'work',
               compact: !wide,
               onChangePlan: (plan) => {
                 setChanging(plan)
@@ -711,7 +726,9 @@ function Chat({ thread }: { thread: number }) {
       tab={shown}
       onTab={showTab}
       counts={{ result: unseenCount(docs ?? []) }}
-      fold={wide && foldable ? { folded, toggle: toggleFold } : undefined}
+      // the talk folds from a split; beside the side alone the button folds the side
+      fold={wide && foldable && (split || folded) ? { folded, toggle: toggleFold } : undefined}
+      onClose={wide && !split && !folded && !ofTalk ? () => setSideChoice('strip') : undefined}
       room={
         room
           ? {
@@ -757,9 +774,9 @@ function Chat({ thread }: { thread: number }) {
         agentsFailed={
           atWorkRead.error ? { message: atWorkRead.error.message, retry: () => void atWorkRead.refetch() } : null
         }
-        run={agentsRun(data.work)}
-        // a link to a plan opens it in its order
-        view={workView === 'order' || tabAt === 'plan' || askedPlan !== '' ? 'order' : 'list'}
+        done={data.workCounts.done}
+        // a link to a plan opens it in its order, where the chat holds one
+        view={workView === 'order' || (order !== null && (tabAt === 'plan' || askedPlan !== '')) ? 'order' : 'list'}
         onView={(next) =>
           batchWrites(() => {
             setTab('work')
@@ -863,8 +880,8 @@ function Chat({ thread }: { thread: number }) {
   )
   const wideBody = () => {
     if (folded && !alone) return sidePane()
-    // a room and an open document want more width than the side: the talk keeps a size of its own and they get the rest
-    if (!alone && (room || (side === 'result' && openDoc !== '')))
+    // the talk keeps a size of its own in a split and the other pane gets the rest
+    if (split)
       return (
         <SplitPage
           selected={false}
@@ -879,10 +896,42 @@ function Chat({ thread }: { thread: number }) {
         />
       )
     return (
-      // one tree with and without the side, so the box keeps its focus when a side arrives; the side is 480 wide
-      <div className={cn('grid h-full min-h-0', !alone && 'grid-cols-[minmax(0,1fr)_--spacing(120)]')}>
+      // one tree with and without the side, so the box keeps its focus when a side arrives; the side is 360 wide,
+      // 480 while one result is open: its picture takes his marks only from 400
+      <div
+        className={cn(
+          'grid h-full min-h-0',
+          !alone &&
+            (strip
+              ? 'grid-cols-[minmax(0,1fr)_auto]'
+              : side === 'result' && result
+                ? 'grid-cols-[minmax(0,1fr)_--spacing(120)]'
+                : 'grid-cols-[minmax(0,1fr)_--spacing(90)]'),
+        )}
+      >
         <div className="flex min-h-0 min-w-0 flex-col">{talk()}</div>
-        {alone ? null : <div className="flex min-h-0 min-w-0 flex-col border-l">{sidePane()}</div>}
+        {alone ? null : (
+          <div className="flex min-h-0 min-w-0 flex-col border-l">
+            {strip ? (
+              <SideStrip
+                add={addRoom}
+                tabs={sideTabs}
+                counts={{
+                  work: Object.values(data.workCounts).reduce((all, count) => all + count, 0),
+                  result: lines.length + (docs?.length ?? 0),
+                }}
+                onOpen={(next) =>
+                  batchWrites(() => {
+                    setSideChoice('open')
+                    showTab(next)
+                  })
+                }
+              />
+            ) : (
+              sidePane()
+            )}
+          </div>
+        )}
       </div>
     )
   }

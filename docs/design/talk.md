@@ -22,17 +22,23 @@ The same box stands at the foot of the Overview, a product, a plan, the page of 
 a document, each with its own hint. It begins a chat, and the thing shown goes with the message as `about`, with no chip,
 so the box stays one line. A room beside a chat has none.
 
-From 1200 px the talk stands left and a side of 480 px right, with tabs over it: Work, Results and Notes, each only
+From 1200 px the talk stands left and a side of 360 px right, with tabs over it: Work, Results and Notes, each only
 where it holds something (Notes once written: `docs/design/chat-notes-agents.md`); with none the talk stands alone,
-centred, 720 px wide. While a change is open Work stands first, else Results. An open document or a room takes more
-width, and there the talk is resizable. Below 1200 Talk is a tab beside them. The talk folds away (button, Mod+.). A talk has no tabs of its own (a search hit in its
-notes opens them), but a room can stand beside it, as beside any chat (`docs/design/room-beside.md`). A hit in a message opens the chat at it (`?at=<n>`, dropped once the chat stands there).
+centred, 720 px wide. While a change is open Work stands first, else Results. One open result widens the side to 480 px,
+since his marks' numbers need 400 px of picture. An open document or a room takes more width, and there the talk is
+resizable. When nothing moves (nothing at work, stuck, asking him or able to start) the side is a strip of 44 px with a button and a count a
+tab; his own opening or folding of it wins, kept per chat on the device. Below 1200 Talk is a tab beside them. The talk
+folds away (Mod+. , and a button in a split). A talk has no tabs of its own (a search hit in its notes opens them), but a room
+can stand beside it, as beside any chat (`docs/design/room-beside.md`). A hit in a message opens the chat at it
+(`?at=<n>`, dropped once the chat stands there).
 
-**The Work tab.** Question: what is being done for this chat, and does anything hang? Answer at rest: the chat's
-changes as rows in At work (a stuck one first, with the agent's sentence and its time against the usual), Can start,
-Cannot start yet with the cause, and Done folded; over them "The agents run on …" and, where the chat holds a plan,
-"List" or "Order". Under the rows "Decided for you" (folded; "Do it differently" starts the sentence in the box) and
-"The day of this chat", one bar a change over the last 24 hours with his messages on the first row. A question is the
+**The Work tab.** Question: what is being done for this chat, and does anything hang? It fits its height without a
+scroll. One cell a change in the order done, stuck, asks, at work, can start, later (not under eight changes); then
+"Asks you", At work (stuck first, six rows), "Next" (three), and folded the rest of each, "Later: n planned, n wait for a
+change", Done and "Decided for you" ("Do it differently" starts the sentence in the box). A row ends in how long it asks
+or is stuck, where it is, or the change or date it waits for. A cell and a row have the menu of a change. Last "All steps
+in order" opens the order, with the day of this chat at its foot: one bar a change over the last 24 hours with his
+messages on the first row. The head counts the changes the cells count ("52 of 173 changes are done"). A question is the
 docked card, never a group.
 
 **Order** is the plan: the bar with "14 of 18" and its end, under the outcome as title; then the roadmap's one sentence
