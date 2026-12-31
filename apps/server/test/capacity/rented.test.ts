@@ -207,6 +207,44 @@ describe('the probe', () => {
     expect(seen).toEqual([])
   })
 
+  test('a full disk has it asked once an hour with no step on it, paused or not, so it is trimmed', async () => {
+    let time = NOW.getTime()
+    let asks = 0
+    let trims = 0
+    const probe = rentedProbe({
+      name: 'instabox',
+      inner: {
+        latest: () => {
+          asks++
+          return null
+        },
+        trim: () => {
+          trims++
+        },
+      },
+      api: {
+        find: async () => ok(paused()),
+        samples: async () => ok(busy(1, 0).map((s) => ({ ...s, dataUsedBytes: 19 * GIB }))),
+        resume: async () => ok(undefined),
+        connect: async () => ok(CONNECTION),
+        create: async () => ok(undefined),
+        any: async () => ok(true),
+      },
+      access: { expiresAt: async () => at(20 * 60), publicKey: async () => ok(''), keep: async () => ok(undefined) },
+      now: () => new Date(time),
+    })
+    const pass = async (after: number) => {
+      time = NOW.getTime() + after
+      probe.latest(new Set())
+      await probe.look?.()
+    }
+    await pass(0)
+    await pass(10 * 60_000)
+    expect([asks, trims]).toEqual([1, 1])
+    await pass(61 * 60_000)
+    expect([asks, trims]).toEqual([2, 2])
+  })
+
   test('running with a step on it, it is asked over ssh too, and the offer stays the API’s', async () => {
     const asked: RemoteProbeAnswer = {
       reading: {

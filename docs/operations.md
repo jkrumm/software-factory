@@ -469,7 +469,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   (the machine id is the ssh user, so it stands there alone; the operator's ssh config includes that folder's `config`), with a
   certificate of 24 hours the server renews while the machine runs. A machine that pauses or leaves mid-step drops the ssh, and
   the step goes back to the line. Its data disk is 20 GB, so its trim keeps 2 GB of build cache and 6 GiB of step
-  images, and gets strict past 60 % (`RENTED_TRIM`). It is a third party's machine: `projects` names public repos one by one, never `*`, and no
+  images, and gets strict past 60 % (`RENTED_TRIM`). Over
+  75 % with no step on it, it is asked over ssh once an hour to be trimmed, which resumes it. It is a third party's machine: `projects` names public repos one by one, never `*`, and no
   secret or agent goes there. Make it, or make it again, with
   `secrets-run run --env-file=.env.server.tpl -- bun scripts/instabox-setup.ts`: the `agent-browser` template, `rsync`, docker's and containerd's data
   under `/data`, and a timer that restarts a docker which booted with fewer CPUs than the machine has. It creates nothing
