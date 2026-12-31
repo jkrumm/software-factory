@@ -573,6 +573,29 @@ export const ranOutOfSpawnMemory = (run: {
   noMemory?: boolean
 }): boolean => run.exitCode !== 0 && (run.noMemory === true || run.output.some(saysSpawnNoMemory))
 
+/** Vitest's browser mode when the browser it started never called back: an unhandled error, with no test run. */
+const NO_BROWSER_SESSION = /Failed to connect to the browser session "[^"]*" \[[^\]]*\] within the timeout/
+
+/** A line of a test that failed, or Vitest's count of them, also behind a workspace runner's prefix. */
+const TEST_FAILED = /(?:^|\s)(?:\(fail\)|[✗✘✖×])\s|\bTests\s+\d+ failed\b/
+
+/**
+ * Whether a red off the mini is only a browser that did not start there: the host's fault. A run in which any test failed
+ * is the step's red, whatever else it says.
+ */
+export function browserNeverStarted(run: {
+  exitCode: number
+  output: readonly string[]
+  failedFiles: readonly string[]
+  tests?: readonly TestResult[]
+}): boolean {
+  if (run.exitCode === 0 || run.failedFiles.length > 0) return false
+  if (run.tests?.some((test) => test.status === 'fail')) return false
+  const plain = run.output.map((line) => Bun.stripANSI(line))
+  if (plain.some((line) => TEST_FAILED.test(line))) return false
+  return plain.some((line) => NO_BROWSER_SESSION.test(line) && !TEST_LINE.test(line))
+}
+
 /** Exit codes that are the host's failure, not the step's: ssh's own (255) and docker's or the setup's (125 to 127). */
 export const isHostFailure = (code: number): boolean => code === 255 || (code >= 125 && code <= 127)
 

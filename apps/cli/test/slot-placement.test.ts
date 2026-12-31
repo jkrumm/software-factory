@@ -445,6 +445,27 @@ describe('where factory slot run runs a command', () => {
     expect(onMini()[0]?.disagreed).toBeUndefined()
   })
 
+  const NO_SESSION = 'Error: Failed to connect to the browser session "a1-b2" [chromium] within the timeout.'
+
+  test("a red that is only a browser that did not connect is the host's: it runs again and counts for nothing", async () => {
+    redCounts = true
+    const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: `${NO_SESSION}\n      Tests  no tests` })
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).toContain('its browser did not connect in time')
+    expect(costs).toEqual(onMini())
+    expect(onMini()[0]?.disagreed).toBeUndefined()
+  })
+
+  test.each(['(fail) a test', ' × a test 3ms', '      Tests  1 failed | 2 passed (3)'])(
+    'a browser that did not connect beside "%s" leaves the red the step\'s',
+    async (failed) => {
+      redCounts = true
+      const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: `${failed}\n${NO_SESSION}` })
+      expect(run.exitCode).toBe(1)
+      expect(run.stderr).toContain('is not run again')
+    },
+  )
+
   test('a red off the mini that is green on the mini is still a disagreement', async () => {
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output: '(fail) a test' })
     expect(run.exitCode).toBe(0)

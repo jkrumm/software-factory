@@ -26,6 +26,7 @@ import { type LocalTry, localSlots, quickSlot } from './local-slots.ts'
 import {
   couldNotStart,
   looksLikeHostsRed,
+  browserNeverStarted,
   ranOutOfDisk,
   ranOutOfSpawnMemory,
   lacksDependency,
@@ -1132,11 +1133,19 @@ async function slotRun(
         return 'fault'
       }
       const noMemory = ranOutOfSpawnMemory(result)
-      if ((result.hostFailed || noMemory) && !limited && !stopped) {
+      const noBrowser = browserNeverStarted({ ...result, tests })
+      if ((result.hostFailed || noMemory || noBrowser) && !limited && !stopped) {
         // a step whose files the caller reads is not sent to another host: the mini writes them where they belong
         const stays = result.stayHome === true || (input.grant.returns ?? []).length > 0
+        const why =
+          result.why ??
+          (noMemory
+            ? 'a process could not be spawned for want of memory'
+            : noBrowser
+              ? 'its browser did not connect in time'
+              : 'unknown')
         io.err(
-          `factory: ${label} failed the step (${result.why ?? (noMemory ? 'a process could not be spawned for want of memory' : 'unknown')}); ${stays ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
+          `factory: ${label} failed the step (${why}); ${stays ? 'nothing is copied back, it runs on the mini' : 'back in the line'}\n`,
         )
         return stays ? 'home' : 'lost'
       }
