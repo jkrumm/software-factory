@@ -1,10 +1,9 @@
 /**
- * The owner's chats as a list (`GET /v1/threads`): where each stands, one line made from facts (never a cut answer, and
- * none an agent keeps up to date), and whether it belongs in the rail. `chatsOf` is pure over facts; `readChatFacts` reads them in a fixed number of queries, however
+ * The owner's chats as a list (`GET /v1/threads`): where each stands and one line made from facts (never a cut answer, and
+ * none an agent keeps up to date). `chatsOf` is pure over facts; `readChatFacts` reads them in a fixed number of queries, however
  * many chats there are. Which chats are on is `app/threads.ts`'s to say: a chat it leaves out is never read here.
  */
 import {
-  CHATS_SHOWN_MAX,
   CHAT_HEAD_MAX,
   CHAT_SENTENCE_MAX,
   ENDED_CHAT_DAYS,
@@ -321,37 +320,8 @@ const inPlace = (a: Thread, b: Thread): number =>
   b.thread - a.thread
 
 interface Listed {
-  item: Omit<ThreadListItemView, 'shown' | 'seat'>
+  item: Omit<ThreadListItemView, 'seat'>
   facts: ChatFacts
-}
-
-/** When he last opened or wrote in a chat; 0: never. */
-const touchedAt = ({ openedAt, hisAt }: ChatFacts): number => Math.max(openedAt?.getTime() ?? 0, hisAt?.getTime() ?? 0)
-
-/**
- * Which chats the rail shows: what needs him or is new, then what is at work, then the pinned, then what waits, then what
- * he opened or wrote in within 24 hours; at most fifteen, in that order. An ended chat stands only while it holds
- * something new. The first talk is one of them until it ends.
- */
-function railOf(listed: readonly Listed[], now: Date): ReadonlySet<number> {
-  const recentFrom = now.getTime() - DAY_MS
-  const rankOf = ({ item, facts }: Listed): number | null => {
-    if (isFirst(item, item.state === 'ended')) return -1
-    if (item.new || item.state === 'asks' || item.state === 'stuck') return 0
-    if (item.state === 'ended') return null
-    if (item.state === 'works') return 1
-    if (item.pinned) return 2
-    if (item.state === 'waits') return 3
-    return touchedAt(facts) > recentFrom ? 4 : null
-  }
-  const ranked = listed.flatMap((one) => {
-    const rank = rankOf(one)
-    // among the recent ones the fifteen keep those he was at last
-    const at = rank === 4 ? touchedAt(one.facts) : (one.facts.lastAt ?? one.facts.chat.madeAt).getTime()
-    return rank === null ? [] : [{ thread: one.item.thread, rank, at }]
-  })
-  ranked.sort((a, b) => a.rank - b.rank || b.at - a.at || b.thread - a.thread)
-  return new Set(ranked.slice(0, CHATS_SHOWN_MAX).map((one) => one.thread))
 }
 
 /** The list of the chats given; an ended one with nothing new is in it only when it ended in the last `ended` days. */
@@ -361,7 +331,7 @@ export function chatsOf(input: {
   ended?: number | undefined
   /** the zone the times in a line are written in; the host's */
   zone?: string | undefined
-}): Pick<ThreadsView, 'rest' | 'talks'> & { threads: Omit<ThreadListItemView, 'seat'>[] } {
+}): Pick<ThreadsView, 'talks'> & { threads: Omit<ThreadListItemView, 'seat'>[] } {
   const { now, ended, zone } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats
@@ -400,18 +370,14 @@ export function chatsOf(input: {
         },
       }
     })
-  const shown = railOf(listed, now)
-  const threads = listed.map(({ item }) => ({ ...item, shown: shown.has(item.thread) }))
-  const rest = new Map<string | null, number>()
-  for (const item of threads)
-    if (!item.shown && item.state !== 'ended') rest.set(item.product, (rest.get(item.product) ?? 0) + 1)
+  const threads = listed.map(({ item }) => item)
   // the page of "Just talk" reads with `ENDED_CHAT_DAYS`, the rail without: it counts from here what it has no row for
   const talks = input.chats.filter(
     ({ chat, new: unseen }) =>
       isTalk(chat) &&
       (chat.endedAt === null || unseen || now.getTime() - chat.endedAt.getTime() <= ENDED_CHAT_DAYS * DAY_MS),
   ).length
-  return { threads, talks, rest: [...rest].map(([product, chats]) => ({ product, chats })) }
+  return { threads, talks }
 }
 
 const At = z.date().nullable()

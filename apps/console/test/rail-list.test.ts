@@ -24,7 +24,6 @@ const chat = (thread: number, product: string | null, over: Partial<ThreadListIt
   new: false,
   pinned: false,
   endWhy: null,
-  shown: true,
   openedAt: null,
   hisAt: null,
   standing: false,

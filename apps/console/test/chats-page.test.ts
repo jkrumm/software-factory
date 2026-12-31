@@ -20,7 +20,6 @@ const chat = (thread: number, over: Partial<ThreadListItemView> = {}): ThreadLis
   new: false,
   pinned: false,
   endWhy: null,
-  shown: true,
   openedAt: null,
   hisAt: null,
   standing: false,
