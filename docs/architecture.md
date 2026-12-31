@@ -175,7 +175,7 @@ triage outcome (`docs/language.md`).
   takes its plan (`humanIn`); the repo stays the signal's own. One that joins an open Issue writes neither.
 - **Grace**: a `down` waits out its door route's grace (10 min unless `factory door route-set --grace-ms`), or a project's heal rule,
   which runs `make restart` in its repo first (`adapters/intake/runbook.ts`). An `up` inside the grace files nothing. A repeat raises the
-  subject's count; its lead gets a note at the first repeat, then at most one an hour. A `down` during a watch is a regression at once, unless its own window ended before the ship (Incidents, above).
+  subject's count; its lead gets a note at the first repeat, then at most one an hour. A `down` during a watch is a regression at once, unless its own window ended before the ship, or it is a repeat on the watched Issue's own subject from a window begun before the ship (Incidents, above).
 - **Bot**: an issue by `github-actions[bot]` is trust `machine`; its subject is the repo and the title without dates and run numbers
   (`workflowSubject`), and while it is open each further one adds a note (`botIn`).
 - **Quarantine**: an outside signal is held and reaches a lead only when the owner, his orchestrator or the Judge promotes it, fenced as
