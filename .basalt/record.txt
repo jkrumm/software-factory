@@ -11,6 +11,9 @@ seam control-kind apps/console/src/lib/pick-control.tsx
 seam custom-field apps/console/src/lib/work-list-table.ts
 seam custom-marks apps/console/src/components/overview/clock.tsx
 seam custom-series apps/console/src/components/overview/band.tsx
+seam frame-body apps/console/src/components/overview/machines.tsx
+seam frame-body apps/console/src/components/overview/machines.tsx
+seam frame-body apps/console/src/components/overview/machines.tsx
 seam frame-body apps/console/src/components/overview/mini-host.tsx
 seam frame-body apps/console/src/components/overview/mini-host.tsx
 seam frame-body apps/console/src/components/overview/mini-host.tsx
