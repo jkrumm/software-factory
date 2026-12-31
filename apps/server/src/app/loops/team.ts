@@ -121,7 +121,10 @@ async function queueManagerPass(deps: TeamLoopDeps, sweep: boolean): Promise<Res
   await deps.checkBudget(QUEUE_MANAGER)
   const now = deps.clock.now()
   const raisedLately = oneRaisePerRequest(await deps.errands(now)).filter(
-    (errand) => now.getTime() - errand.raisedAt.getTime() <= ERRAND_AGAIN_MS,
+    (errand) =>
+      now.getTime() - errand.raisedAt.getTime() <= ERRAND_AGAIN_MS &&
+      // the member's own return is the shift that just tried, not the need coming back
+      errand.returnedBy !== `team:${QUEUE_MANAGER}`,
   )
   // the friction loop's grouping, over the Errands of 48 hours: a group is a need that came back within them
   const repeats = errandGroups(raisedLately, now, groupKeyOf).map((group) => group.errands)

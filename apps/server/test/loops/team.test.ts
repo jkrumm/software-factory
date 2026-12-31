@@ -151,6 +151,21 @@ describe('events', () => {
     ])
   })
 
+  test("the member's own return of a handed-back Errand wakes nothing; a lead's return wakes", async () => {
+    const back = (returnedBy: string) => [
+      errand('errand_1', local(6, 2), { repo: null }),
+      errand('errand_2', local(6, 20), { repo: null, returnedBy }),
+    ]
+    const own = world()
+    own.facts.errands = back('team:queue-manager')
+    await own.run(MINUTE)
+    expect(own.wakes()).toEqual([])
+    const lead = world()
+    lead.facts.errands = back('lead of issue_7')
+    await lead.run(MINUTE)
+    expect(lead.wakes().map((wake) => wake.wake)).toEqual(['errand-again:errand_2'])
+  })
+
   test('a replacement raised within the hour adds no second wake', async () => {
     const w = world()
     w.facts.errands = [errand('errand_1', local(6, 2)), errand('errand_2', local(6, 20))]

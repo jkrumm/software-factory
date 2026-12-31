@@ -16,7 +16,7 @@ Stale waits: Issues waiting past 72 hours with no act by anyone. 28 on 5 Decembe
 
 The server wakes it; a wake with no condition does not exist, and no clock starts a shift.
 
-- An Errand raised again within 48 hours.
+- An Errand raised again within 48 hours; a return the Queue Manager made itself is no raise for this.
 - A note from the owner, or a referral to it from another member or a planning session.
 - A failed shift of its own.
 - The morning look at 06:30, and the owner's first return after four hours or more away: once a day each, and neither when nothing is open with him.

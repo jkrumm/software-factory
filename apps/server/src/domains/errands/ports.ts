@@ -95,6 +95,8 @@ export interface ExchangeLine {
 /** What a return changes of the row it copies; every other column comes along as it was. */
 export interface ReturnPatch {
   id: ErrandId
+  /** who returns it, as in the exchange (`return.ts` `whoOf`) */
+  returnedBy: string
   key: Key
   issueId: IssueId | null
   attempt: number | null

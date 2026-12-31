@@ -176,6 +176,7 @@ export async function returnErrand(
       issueId,
       attempt: waits ? lead.attempt : old.attempt,
       raisedAt: at,
+      returnedBy: whoOf(returner, old),
       exchange: exchangeAfter(old, { who: whoOf(returner, old), at, words: said }),
       unwaited: !waits && issueId !== null,
       // a newer request under the key would close a row its Issue waits on, with nobody ending that wait

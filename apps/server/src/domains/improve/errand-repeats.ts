@@ -34,6 +34,8 @@ export interface ReachedErrand {
   requestKey?: string | null
   /** closed as superseded by a newer request under its own key: a revision, not a raise */
   replaced?: boolean
+  /** who returned it (`factory errand return`), when the row is a return */
+  returnedBy?: string | null
   /** for a replacement, the first Errand it revised: the raise it still is */
   raiseId?: string
 }
