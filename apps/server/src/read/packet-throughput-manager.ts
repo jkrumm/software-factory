@@ -4,6 +4,7 @@ import * as z from 'zod'
 import { changeDue, SECOND_READING_DAYS, secondReadingDue } from '../kernel/machine-change.ts'
 import { isAppleStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { readCiProducts } from './ci-products.ts'
 import { readCi } from './ci-window.ts'
 import { readLimitHours } from './limit-hours.ts'
 import { readLimitNow } from './limit-now.ts'
@@ -575,16 +576,26 @@ async function ciSection(
   open: Awaited<ReturnType<typeof loadOpenProjects>>,
 ): Promise<string[]> {
   const { now, repos } = input
-  const [ci, wait] = await Promise.all([
+  const byProduct = source('CI by product', async () => {
+    const { rows } = await readCiProducts(sql, { now, open })
+    const shown = rows.filter((row) => row.medianMinutes !== null && repos.open(row.repo)).slice(0, MAX_CI_REPOS)
+    const line = shown
+      .map((row) => `${row.repo} ${n1(row.medianMinutes as number)} (${maybe(row.usualMinutes, n1)})`)
+      .join('; ')
+    return [`- green pull request run by product, min, 24 h (3 days before), slowest change first: ${line || 'none'}`]
+  })
+  const [products, ci, wait] = await Promise.all([
+    byProduct,
     readCi(sql, { now, from: ago(now, DAY_MS), to: now, before: 7, open }),
     runnerWaits(sql, now).catch(() => null),
   ])
   const shown = ci.repos.filter((repo) => repos.open(repo.repo) && (repo.windows[0]?.runs ?? 0) > 0)
-  if (shown.length === 0) return ['- no run stored in 24 h']
+  if (shown.length === 0) return [...products, '- no run stored in 24 h']
   const costs = ciCostOf(shown)
     .filter((c) => c.perShip !== null)
     .map((c) => `${c.repo} ${n0(c.perShip as number)} (${maybe(c.median, n0)}) on ${c.ships}`)
   return [
+    ...products,
     `- runner min per shipped change, 24 h (median of the 7 days before) on ships: ${costs.slice(0, MAX_CI_REPOS).join('; ') || 'nothing shipped'}`,
     "- per repo, 24 h (day before): runs, job minutes, a job's wait for a runner (median run, worst, s); the usual slowest job of green pull requests (7 days before)",
     ...shown.slice(0, MAX_CI_REPOS).map(({ repo, windows }) => {

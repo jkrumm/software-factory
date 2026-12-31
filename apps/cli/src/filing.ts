@@ -44,6 +44,7 @@ import {
   donePlain,
   productsPlain,
   ciPlain,
+  ciProductsPlain,
   shipSplitPlain,
   weekSpendPlain,
   limitsPlain,
@@ -536,6 +537,10 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.done': {
     help: '--from and --to are ISO instants (default 07:00 yesterday, host time, to now; --from at most 31 days back, --to no later than now); the window is echoed and no visit marker is read or moved, so it answers the same anywhere. --format plain prints a header (window, shipped, dropped, failed), one line per shipped plan-row Issue (product, project, row, Issue, time, title) and the upkeep count with its classes; --format json has the same as totals, planned and upkeep.byClass.',
     plain: donePlain,
+  },
+  'read.ci-products': {
+    help: 'One row per project from the stored CI runs, work repos as one row: median green pull request run of the last 24 hours, the median of the three days before, red of runs, minutes a shipped change, the usual slowest job. --repo adds its jobs (at most six, 7 days) and its test steps with their median time on each machine. --format plain prints one line per row.',
+    plain: ciProductsPlain,
   },
   'read.ci': {
     help: '--from and --to are ISO instants (default the last 12 hours, at most 168 hours apart); --before 0..7 (default 3) adds the same hours that many days earlier, --repo narrows to one. Figures come from the stored CI runs, so never list runs from GitHub. --format plain prints one line per repo and window (runs, red, cancelled, pull request runs and reds, runner minutes, minutes a shipped change, the median and slowest green pull request run with its longest job), then what is not stored.',

@@ -105,6 +105,8 @@ export interface CiInput {
   repo?: string | undefined
   /** null: the caller hears every repo's name; else only these projects' */
   open: readonly OpenProject[] | null
+  /** the row a repo's runs and ships are counted under; default: its own */
+  group?: ((repo: string) => string) | undefined
 }
 
 /** The asked window, then the same hours `before` times earlier, in steps of whole days so two never overlap. */
@@ -140,11 +142,16 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
   ])
   const heard = (repo: string) =>
     (input.repo === undefined || repo === input.repo) && (input.open === null || !isWorkRepo(repo, input.open))
+  const group = input.group ?? ((repo: string) => repo)
   const byRepo = Map.groupBy(
     ledger.runs.filter((run) => heard(run.repo)),
-    (run) => run.repo,
+    (run) => group(run.repo),
   )
-  const through = new Map(ledger.stored.map((row) => [row.repo, row.through]))
+  const through = new Map(
+    ledger.stored
+      .toSorted((a, b) => a.through.getTime() - b.through.getTime())
+      .map((row) => [group(row.repo), row.through]),
+  )
   const repos = [...byRepo]
     .map(([repo, runs]) => ({
       repo,
@@ -153,7 +160,8 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
         figuresOf(
           window,
           runs,
-          shipped.filter((issue) => issue.repo === repo && issue.at >= window.from && issue.at < window.to).length,
+          shipped.filter((issue) => group(issue.repo) === repo && issue.at >= window.from && issue.at < window.to)
+            .length,
         ),
       ),
     }))

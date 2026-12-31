@@ -41,6 +41,7 @@ const noJobs: CiJobs = async () =>
     longestWaitSeconds: null,
     selfHosted: false,
     stoodIn: false,
+    jobTimes: [],
     slowestJob: null,
   })
 
@@ -400,6 +401,11 @@ describe('githubCiJobs', () => {
         longestWaitSeconds: 9 * 60,
         selfHosted: false,
         stoodIn: false,
+        jobTimes: [
+          { name: 'a', minutes: 5 },
+          { name: 'b', minutes: 2 },
+          { name: 'c', minutes: 1 },
+        ],
         slowestJob: { name: 'a', minutes: 5 },
       }),
     )
@@ -437,6 +443,7 @@ describe('githubCiJobs', () => {
         longestWaitSeconds: null,
         selfHosted: false,
         stoodIn: false,
+        jobTimes: [],
         slowestJob: null,
       }),
     )
@@ -454,6 +461,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
     longestWaitSeconds: 540,
     selfHosted: false,
     stoodIn: false,
+    jobTimes: [],
     slowestJob: null,
   }
   const rows = () =>
@@ -508,6 +516,7 @@ describe('a rerun of a run whose jobs were read', () => {
       longestWaitSeconds: 30,
       selfHosted: false,
       stoodIn: false,
+      jobTimes: [],
       slowestJob: null,
     }
     const asked: number[] = []
@@ -556,6 +565,7 @@ describe('the job spans the store keeps', () => {
     longestWaitSeconds: 30,
     selfHosted: false,
     stoodIn: false,
+    jobTimes: [],
     slowestJob: null,
   }
   const stored = () =>

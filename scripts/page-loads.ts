@@ -28,7 +28,7 @@ const PAGES: Record<string, string[]> = {
   work: ['flow|poll', 'chain'],
   flow: ['flow-map'],
   results: ['shipped'],
-  limits: ['bottleneck'],
+  limits: ['bottleneck', 'ci-products'],
   subscriptions: ['kpis?days=7', 'week-spend?weeks=4|poll'],
   chats: ['threads/tiers', 'threads?ended=365|poll'],
   documents: ['artifacts?limit=500', 'artifact-collections'],

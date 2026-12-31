@@ -1,0 +1,133 @@
+import { ArrowLeftIcon } from '@phosphor-icons/react'
+import type { CiProductJob, CiProductsModel } from '@software-factory/contract'
+import { useControl } from 'basalt-ui'
+import { DividedItem, DividedList, EmptyState, Section } from 'basalt-ui/page'
+import { col, DataTable, useDataTable } from 'basalt-ui/table'
+import { Button } from 'basalt-ui/ui/button'
+import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
+import { Part } from '@/components/overview/part'
+import { type CiRow, ciLine, ciRows, opens, productName, stepWords } from '@/lib/ci-products'
+import { machinesFilters } from '@/lib/filters'
+import { useCiProductsReading } from '@/queries/now'
+
+/** The line under the machines: the product whose CI got slowest, and the way to every product's. */
+export function CiLine() {
+  const reading = useCiProductsReading('')
+  const [, setOpen] = useControl(machinesFilters.field.ci)
+  return (
+    <Part name="ci-line" reading={reading} height={32} className="flex flex-col items-start">
+      {(model) => (
+        <Button type="button" variant="link" onClick={() => setOpen('*')}>
+          {ciLine(model)}
+        </Button>
+      )}
+    </Part>
+  )
+}
+
+/** The table of products, or one product's jobs and test steps. */
+export function CiPanel() {
+  const [open] = useControl(machinesFilters.field.ci)
+  return (
+    <Sheet state={machinesFilters.field.ci}>
+      <SheetContent title={open === '*' || open === '' ? 'CI by product' : `CI of ${productName(open)}`}>
+        {open === '' ? null : <PanelBody repo={open === '*' ? '' : open} />}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function PanelBody({ repo }: { repo: string }) {
+  const reading = useCiProductsReading(repo)
+  return (
+    <div data-testid="ci-panel" className="flex min-w-0 flex-col gap-6">
+      <Part name="ci-products" reading={reading} height={240}>
+        {(model) => (repo === '' ? <Products model={model} /> : <Product model={model} />)}
+      </Part>
+    </div>
+  )
+}
+
+const product = col<CiRow>()
+const PRODUCTS = [
+  product.entity('name', { header: 'Product' }),
+  product.number('median', { header: 'Green run', unit: 'min', digits: 1, card: 'value' }),
+  product.delta('change', { header: 'vs 3 days', unit: 'min', digits: 1, polarity: 'up-bad' }),
+  product.text('job', { header: 'Slowest job', card: 'meta' }),
+  product.number('redPct', { header: 'Failed runs', unit: '%' }),
+  product.number('perShip', { header: 'Runner min a ship', digits: 0 }),
+]
+
+function Products({ model }: { model: CiProductsModel }) {
+  const [, setOpen] = useControl(machinesFilters.field.ci)
+  const table = useDataTable({
+    id: 'ci-products',
+    label: 'CI by product',
+    columns: PRODUCTS,
+    data: ciRows(model.rows),
+    getRowId: (row) => row.repo,
+    mode: { kind: 'client' },
+    // the sheet is narrow: every figure of a product stands on its own line rather than behind a tap
+    phone: 'fields',
+    cardsBelow: 'wide',
+    empty: { cause: 'No CI run is stored for the last four days.' },
+    onRowActivate: (row) => {
+      if (opens(row.repo)) setOpen(row.repo)
+    },
+  })
+  return <DataTable table={table} />
+}
+
+const job = col<CiProductJob>()
+const JOBS = [
+  job.entity('name', { header: 'Job', wrap: true }),
+  job.spark('days', {
+    header: '7 days',
+    form: 'bars',
+    card: 'meta',
+    sentence: (row) => `${row.name}: median minutes on each of the last 7 days`,
+    points: (row) => row.days.map((value, day) => ({ value, label: `day ${day + 1} of 7` })),
+  }),
+  job.number('medianMinutes', { header: 'Median', unit: 'min', digits: 1, card: 'value' }),
+]
+
+function Product({ model }: { model: CiProductsModel }) {
+  const [, setOpen] = useControl(machinesFilters.field.ci)
+  const jobs = useDataTable({
+    id: 'ci-jobs',
+    label: 'Jobs, last 7 days',
+    columns: JOBS,
+    data: model.detail?.jobs ?? [],
+    getRowId: (row) => row.name,
+    mode: { kind: 'client' },
+    empty: { cause: 'No job of a green run is stored yet.' },
+  })
+  const steps = model.detail?.steps ?? []
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <div>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setOpen('*')}>
+          <ArrowLeftIcon aria-hidden />
+          All products
+        </Button>
+      </div>
+      <Section title="Jobs, last 7 days">
+        <DataTable table={jobs} />
+      </Section>
+      <Section title="Test steps by machine, last 7 days">
+        {steps.length === 0 ? (
+          <EmptyState tier="line" cause="No test step ran green." />
+        ) : (
+          <DividedList>
+            {steps.map((step) => (
+              <DividedItem key={step.step} className="flex min-w-0 flex-col text-sm tabular-nums">
+                <span className="break-words">{step.step}</span>
+                <span className="text-muted-foreground">{stepWords(step)}</span>
+              </DividedItem>
+            ))}
+          </DividedList>
+        )}
+      </Section>
+    </div>
+  )
+}

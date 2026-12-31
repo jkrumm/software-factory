@@ -88,6 +88,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'change add': ['owner', 'orchestrator', 'agent', 'member'],
   'change judge': ['owner', 'orchestrator', 'agent', 'member'],
   'read ci': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+  'read ci-products': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read decided': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read decision-results': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'decision list': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
