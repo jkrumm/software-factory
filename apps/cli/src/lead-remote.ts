@@ -6,6 +6,7 @@
 import { closeSync, openSync, writeSync } from 'node:fs'
 import { sendPatient, type Call } from '@software-factory/client'
 import {
+  attemptBranch,
   ErrorBody,
   landFlagRefusal,
   LeadRequestAnswer,
@@ -152,6 +153,23 @@ export async function must(to: RemoteCall, ...args: string[]): Promise<string> {
 }
 
 /**
+ * Pushes the checkout's branch to the out repo under its own name: a bare `git push origin` fails on a branch with no
+ * upstream (Issue 13487). Forced, as `open` sets the lead's push: a rebased
+ * branch is no fast-forward.
+ */
+async function pushBranch(to: RemoteCall): Promise<Git> {
+  const named = await git(to, 'symbolic-ref', '--short', 'HEAD')
+  if (named.code !== 0) return named
+  return git(to, 'push', '--quiet', 'origin', `+HEAD:refs/heads/${named.out}`)
+}
+
+async function mustPushBranch(to: RemoteCall): Promise<void> {
+  const pushed = await pushBranch(to)
+  if (pushed.code !== 0)
+    throw new FactoryError('general', `git push --quiet origin failed: ${pushed.err || pushed.out}`)
+}
+
+/**
  * Moves the lead's checkout to the branch as the mini gave it back through the hub, its rebase included, and pushes it to
  * the out repo from here: a push from the mini would run the lead's hooks outside its container. Only a checkout that
  * still stands where the land started moves; a commit made since stays, and the lead is told how to reconcile.
@@ -173,7 +191,7 @@ async function follow(to: RemoteCall, out: Sink, head: string | null, back: Lead
       return
     }
   }
-  const pushed = await git(to, 'push', '--quiet', 'origin')
+  const pushed = await pushBranch(to)
   if (pushed.code !== 0)
     out.line(`factory: the branch was not pushed to the out repo, push it: git push: ${pushed.err}`)
 }
@@ -201,7 +219,15 @@ export async function remoteLandVerb(words: readonly string[], to: RemoteCall): 
   try {
     if (await must(to, 'status', '--porcelain', '--untracked-files=no'))
       throw new FactoryError('conflict', 'land: the checkout has uncommitted changes: commit them first')
-    await must(to, 'push', '--quiet', 'origin')
+    // the mini fetches and lands the attempt's branch whatever is pushed here: a land of another one would report that
+    const own = attemptBranch(to.lead.issue, to.lead.attempt)
+    const at = await git(to, 'symbolic-ref', '--short', 'HEAD')
+    if (at.out !== own)
+      throw new FactoryError(
+        'conflict',
+        `land: the mini lands only this attempt's branch ${own}, and the checkout is on ${at.out || 'no branch'}: commit on ${own} and land from it (\`factory plan put\` runs on the mini)`,
+      )
+    await mustPushBranch(to)
     const ran = await request({ kind: 'land', flags }, to, out)
     code = ran.code
     await follow(to, out, ran.asked.head, ran.written)
@@ -219,7 +245,7 @@ export async function remoteVerifyVerb(targets: string[], to: RemoteCall): Promi
   // untracked files too: a new test that is not committed would read as passed
   if (await must(to, 'status', '--porcelain'))
     throw new FactoryError('conflict', 'make verify: the checkout has uncommitted changes: commit them first')
-  await must(to, 'push', '--quiet', 'origin')
+  await mustPushBranch(to)
   const head = await must(to, 'rev-parse', 'HEAD')
   const ran = await request({ kind: 'verify', flags: targets, head }, to, out)
   return out.end(ran.code)

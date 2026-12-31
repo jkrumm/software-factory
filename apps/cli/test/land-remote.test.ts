@@ -126,6 +126,41 @@ describe('factory land of a lead on another machine', () => {
     bodies.length = 0
   })
 
+  test('the branch of the attempt is pushed under its own name without an upstream, a rebase written back too', async () => {
+    expect(() => git(clone, 'rev-parse', '@{upstream}')).toThrow()
+    git(clone, 'commit', '-q', '--allow-empty', '-m', 'no upstream')
+    const mini = join(base, 'mini-2')
+    let pushed = ''
+    let rebased = ''
+    rebase = () => {
+      git(base, 'clone', '-q', '-b', 'factory/7-1', hub, mini)
+      pushed = git(mini, 'rev-parse', 'HEAD')
+      git(mini, 'commit', '-q', '--amend', '--allow-empty', '-m', 'rebased two')
+      git(mini, 'push', '-q', '-f', 'origin', 'HEAD:refs/factory/back/7-1')
+      rebased = git(mini, 'rev-parse', 'HEAD')
+      written = rebased
+    }
+    const before = git(clone, 'rev-parse', 'HEAD')
+    expect(await remoteLandVerb([], { io: io().io, lead: LEAD, cwd: clone })).toBe(7)
+    expect(pushed).toBe(before)
+    expect(git(clone, 'rev-parse', 'HEAD')).toBe(rebased)
+    expect(git(hub, 'rev-parse', 'refs/heads/factory/7-1')).toBe(rebased)
+    written = null
+    rebase = () => {}
+    bodies.length = 0
+  })
+
+  test('a land from another branch pushes and asks nothing: the mini would land the attempt branch', async () => {
+    git(clone, 'checkout', '-q', '--no-track', '-b', 'plan-put/demo-1')
+    const before = paths.length
+    const out = io()
+    expect(await remoteLandVerb([], { io: out.io, lead: LEAD, cwd: clone })).not.toBe(0)
+    expect(out.out.join('')).toContain('lands only this attempt')
+    expect(paths).toHaveLength(before)
+    expect(git(hub, 'branch', '--list', 'plan-put/*')).toBe('')
+    git(clone, 'checkout', '-q', 'factory/7-1')
+  })
+
   test('uncommitted work and a malformed --project ask nothing of the mini', async () => {
     const before = paths.length
     await expect(remoteLandVerb(['--project', '../other'], { io: io().io, lead: LEAD, cwd: clone })).rejects.toThrow(

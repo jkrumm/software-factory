@@ -1,3 +1,4 @@
+import { attemptBranch } from '@software-factory/contract'
 import { type IssueId, issueId, issueNumber } from '../../kernel/ids.ts'
 
 /**
@@ -19,7 +20,7 @@ export function parseLeadKey(session: string): { issue: IssueId; attempt: number
 }
 
 /** The lead's branch, cut from the repo's default branch as the remote has it. */
-export const leadBranch = (issue: IssueId, attempt: number): string => `factory/${issueNumber(issue)}-${attempt}`
+export const leadBranch = (issue: IssueId, attempt: number): string => attemptBranch(issueNumber(issue), attempt)
 
 const TAB_NAME_MAX = 32
 const TAB_NAME_PREFIX = 'Lead: '

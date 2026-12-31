@@ -8,6 +8,12 @@ import * as z from 'zod'
 import { STEP_VAR } from './capacity.ts'
 import { REPO_NAME } from './quality.ts'
 
+/**
+ * The branch of one attempt's lead: the mini fetches and lands this one alone, and a lead's own CLI refuses a land from
+ * any other.
+ */
+export const attemptBranch = (issue: number, attempt: number): string => `factory/${issue}-${attempt}`
+
 export const LEAD_REQUEST_KINDS = ['land', 'deploy', 'step', 'verify'] as const
 export const LeadRequestKind = z.enum(LEAD_REQUEST_KINDS)
 export type LeadRequestKind = z.infer<typeof LeadRequestKind>

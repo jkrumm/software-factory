@@ -677,7 +677,8 @@ host, never the mini itself. Only `make` of the step's own target with its decla
 sent; any other command stays in the container. Where no step host runs it, or the attempt's one step request is taken,
 the call goes back to the line of the lead's host.
 
-Such a lead lands and deploys by request (`app/lead-requests.ts`). `factory land` there pushes to the attempt's out repo
+Such a lead lands and deploys by request (`app/lead-requests.ts`). `factory land` there runs from the attempt's branch
+alone (the mini lands no other, so `plan put` lands on the mini only), pushes it to the attempt's out repo
 and asks the mini, which runs `factory land` with the same flags in the twin; `factory deploy-lock ... -- make deploy`
 asks it to run the project's `make deploy` from its main checkout under the deploy lock. The server builds both command
 lines, takes only land's own flags and gives the terminal the agent token, no lead's session (so no hand-over). One
