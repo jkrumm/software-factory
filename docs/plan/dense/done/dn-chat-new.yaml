@@ -1,7 +1,9 @@
 title: "Coming back to a chat shows what is new since he left"
 name: "New since you left"
 repo: "software-factory"
-after: ["dn-ui-new","dn-question"]
+after: [ "dn-ui-new", "dn-question" ]
+issue: 13660
+outcome: done
 facts:
   why: |-
     The owner does not get back to where he was. 13235 cures the place; nothing says what came since.
