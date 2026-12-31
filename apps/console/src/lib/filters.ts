@@ -217,12 +217,14 @@ export const fastFilters = defineControls({
   },
 })
 
-/** The Subscriptions page's one address field: the account whose detail is open; empty: none. */
+/** The Subscriptions page's address fields. */
 export const subscriptionFilters = defineControls({
   id: 'subscriptions',
   scope: 'page',
   fields: {
     account: field.string(''),
+    /** the chart's lines, by account id and `all`; empty: all together alone */
+    lines: field.openMulti([], { remember: true }),
     /** the Overview's stretch, carried through the room and back */
     from: field.string(''),
     to: field.string(''),

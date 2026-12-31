@@ -5,6 +5,7 @@ import {
   AccountModeAnswer,
   AgentsModel,
   type AccountModeBody,
+  AccountLines,
   AccountsView,
   ArtifactChanges,
   ArtifactDetail,
@@ -474,6 +475,8 @@ export const fetchShipSplit = (days: number, signal?: AbortSignal) =>
   getJson(`/v1/ship-split?days=${days}`, ShipSplitModel, signal)
 /** Every account as the picker judges it, with its leads. One the registry switches off is in the list (`enabled: false`): the strip leaves it out, the Accounts screen names it. */
 export const fetchAccounts = (signal?: AbortSignal) => getJson('/v1/accounts', AccountsView, signal)
+/** Every account's used percent by the hour, past and ahead. */
+export const fetchAccountLines = (signal?: AbortSignal) => getJson('/v1/accounts/lines', AccountLines, signal)
 export const fetchMachine = (signal?: AbortSignal) => getJson('/v1/machine', MachineModel, signal)
 /** Every machine that runs work, the mini first (`GET /v1/machines`). */
 export const fetchPlaces = (signal?: AbortSignal) => getJson('/v1/places', PlacesModel, signal)

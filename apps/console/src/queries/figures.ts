@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import {
+  fetchAccountLines,
   fetchAccounts,
   fetchWeekSpend,
   fetchCiProducts,
@@ -73,6 +74,16 @@ export const accountsQuery = liveQuery(
 
 export function useAccounts() {
   return useQuery(accountsQuery)
+}
+
+/** The accounts over time, under the accounts' key so what reads them again reads this too. */
+const accountLinesQuery = liveQuery(
+  queryOptions({ queryKey: ['accounts', 'lines'], queryFn: ({ signal }) => fetchAccountLines(signal) }),
+  fed(POLL_MS),
+)
+
+export function useAccountLines() {
+  return useQuery(accountLinesQuery)
 }
 
 /** Where the subscription week went. The server keeps an answer for two minutes, and no change in the stream moves it. */

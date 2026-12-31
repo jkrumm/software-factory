@@ -10,17 +10,18 @@ import { Page } from '@/components/page'
 import { ROOMS } from '@/lib/rooms'
 import { answer, withoutForecast } from '@/lib/subscriptions'
 import { orderSentence } from '@/lib/short-order'
-import { useAccountsReading, useWeekSpendReading } from '@/queries/now'
+import { useAccountLinesReading, useAccountsReading, useWeekSpendReading } from '@/queries/now'
 
 const [, , ROOM] = ROOMS
 
 /**
- * Whether the accounts last and what would expire: the answer for now, what is left in all as one chart, one row
+ * Whether the accounts last and what would expire: the answer for now, the used share of each week as one chart, one row
  * per account soonest reset first, and beside them the offers and what ends by itself. Each part grows old with its reading.
  */
 export function SubscriptionsRoom() {
   const clock = new Date(useNow(30_000))
   const { reading, note } = useAccountsReading()
+  const lines = useAccountLinesReading()
   const spend = useWeekSpendReading()
   // an old answer speaks of the time it was read, not of now
   const now = reading.state === 'old' && reading.readAt ? new Date(reading.readAt) : clock
@@ -56,11 +57,13 @@ export function SubscriptionsRoom() {
                 view={old ? withoutForecast(view) : view}
                 now={now}
                 old={old}
-                chart={
-                  <Part name="pool" reading={reading} height={264} stamp={false}>
-                    {(read) => <PoolChart view={read} now={now} old={old} />}
+                chart={(shown, figures) => (
+                  <Part name="pool" reading={lines} height={264} stamp={false}>
+                    {(read, lineState) => (
+                      <PoolChart view={view} lines={read} shown={shown} figures={figures} old={old || lineState.old} />
+                    )}
                   </Part>
-                }
+                )}
               />
             )}
           </Part>
