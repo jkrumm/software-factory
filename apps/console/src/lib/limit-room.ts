@@ -70,6 +70,23 @@ export function cureSentence(cure: LimitCure | 'none' | null, now: number): stri
   }
 }
 
+/** The CI row of the limit: a peak above the set cap says the setting looks low, since GitHub's limit is not read. */
+export function ciWords({ peak, cap, minutesAtCap }: { peak: number; cap: number; minutesAtCap: number }): {
+  sentence: string
+  detail: string
+} {
+  const minutes = `${Math.round(minutesAtCap)} min at the limit`
+  if (peak > cap)
+    return {
+      sentence: `Our limit of ${cap} looks too low`,
+      detail: `${peak} jobs ran at once in the hour, above the set ${cap}; ${minutes}.`,
+    }
+  return {
+    sentence: `${peak} of ${cap} jobs at once`,
+    detail: `${peak} of ${cap} jobs at once at the most; ${minutes}.`,
+  }
+}
+
 /** A proof line: its words and then its figure, so no grammar is guessed. */
 export const figureWords = ({ words, value, unit }: BottleneckModel['proof'][number]): string =>
   `${capital(words)}: ${value}${unit === 'min' ? ' min' : ''}`
