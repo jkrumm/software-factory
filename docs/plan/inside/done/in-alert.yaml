@@ -1,5 +1,7 @@
 title: "A good fix is not called failed because its alert shows the old hour"
 kind: bug
+issue: 13051
+outcome: done
 facts:
   why: |-
     Of 24 shipped Issues with a ClickStack alert in 14 days, 6 regressed with "alert failed: still down", each costing a second ship. Issues 9795, 11997 and 12844 were judged 27, 9 and 14 minutes after the ship; their alert went up by itself at the end of its window, 20, 14 and 0 minutes after the verdict. alertCheck (apps/server/src/domains/quality/watch.ts) is red while a subject is down and does not ask whether the window the alert saw began before the ship.

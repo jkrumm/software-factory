@@ -1568,12 +1568,12 @@ describe("what an alert's Issue starts with", () => {
     const states = () => alertStatesOf(uow, 'issue_1' as IssueId)
     // the Kuma alert of the same host joins the incident: one Issue, two subjects, each with its own window
     expect(await states()).toEqual([
-      { subject: 'errors', upAt: null, windowMs: 10 * MINUTE },
+      { subject: 'errors', upAt: null, windowMs: 10 * MINUTE, downFrom: new Date('2026-11-26T10:50:00.000Z') },
       { subject: 'api', upAt: null, windowMs: DEFAULT_ALERT_WINDOW_MS },
     ])
     done(await intake.receive(up('hyperdx', 'errors', 'h2')))
     expect(await states()).toEqual([
-      { subject: 'errors', upAt: clock.now(), windowMs: 10 * MINUTE },
+      { subject: 'errors', upAt: clock.now(), windowMs: 10 * MINUTE, downFrom: new Date('2026-11-26T10:50:00.000Z') },
       { subject: 'api', upAt: null, windowMs: DEFAULT_ALERT_WINDOW_MS },
     ])
     expect(await alertStatesOf(uow, 'issue_9' as IssueId)).toEqual([])

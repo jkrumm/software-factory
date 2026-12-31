@@ -98,6 +98,12 @@ export function alertEndedBy(facts: unknown, since: Date): boolean {
   return end !== null && Date.parse(end) <= since.getTime()
 }
 
+/** Where the window the alert was evaluated over began; null where the payload has no readable start. */
+export function alertWindowStart(facts: unknown): Date | null {
+  const [start] = windowOf(facts)
+  return start === null ? null : new Date(start)
+}
+
 /** How long a subject must be up before its alert counts as over, when the payload names no window. */
 export const DEFAULT_ALERT_WINDOW_MS = 5 * 60_000
 const MIN_ALERT_WINDOW_MS = 60_000

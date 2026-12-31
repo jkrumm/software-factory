@@ -1595,6 +1595,32 @@ describe('the watch', () => {
       expect(await checksOf(issueId)).toEqual(['red', 'red', 'red', 'red'])
     })
 
+    const sinceBefore = (downFrom: Date) => async () => [{ subject, upAt: null, windowMs: 45 * MIN, downFrom }]
+
+    test('a down whose window began before the ship holds the watch without a regression, for two windows', async () => {
+      const downFrom = new Date(clock.now().getTime() - MIN)
+      const issueId = await watching()
+      clock.advance(30 * MIN)
+      value(await checkWatches(watchDeps({ alerts: sinceBefore(downFrom) })))
+      expect(await checksOf(issueId)).toEqual(['blocked'])
+      clock.advance(60 * MIN)
+      value(await checkWatches(watchDeps({ alerts: sinceBefore(downFrom) })))
+      expect(await checksOf(issueId)).toEqual(['blocked', 'red'])
+    })
+
+    test('a red make verify beside an old down is not hidden: the watch regresses after the retries', async () => {
+      const downFrom = new Date(clock.now().getTime() - MIN)
+      const issueId = await watching()
+      proofAnswer = () => ok([{ name: 'make verify', ok: false, detail: 'exit 1: boom' }])
+      clock.advance(30 * MIN)
+      for (let run = 0; run < 4; run++) {
+        value(await checkWatches(watchDeps({ alerts: sinceBefore(downFrom) })))
+        clock.advance(10 * MIN)
+      }
+      expect(await stateOf(issueId)).toMatchObject({ state: 'working' })
+      expect(await checksOf(issueId)).toEqual(['red', 'red', 'red', 'red'])
+    })
+
     test('an Issue with no alert subject, or a deploy that reads none, is watched as before', async () => {
       const issueId = await watching()
       clock.advance(30 * MIN)
