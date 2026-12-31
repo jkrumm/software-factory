@@ -235,6 +235,14 @@ describe('do it yourself', () => {
     ])
   })
 
+  test('the title keeps what stands after a comma or a colon', async () => {
+    const summary = 'On your MacBook, run: a speed test. Then close the lid.'
+    const raised = value(await raise(await workingIssue(), { summary }))
+    value(await turnBackErrand(deps, { errandId: raised.errand.id, note: 'Skip it.', by: 'owner', self: true }))
+    const needs = NeedsModel.parse(needsModel(await readNeeds(db.sql, clock.now()), { redact: false }))
+    expect(needs.setByYou.map((s) => s.title)).toEqual(['Not asked again: On your MacBook, run: a speed test'])
+  })
+
   test('a word taken back is opened again within ten minutes, not later', async () => {
     await doItYourself()
     value(await withdrawPermission(deps, { id: 'permission_1', by: 'owner' }))

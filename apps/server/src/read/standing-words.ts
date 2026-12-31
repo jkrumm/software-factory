@@ -62,10 +62,10 @@ export async function readCovers(
 
 const MATTER_MAX = 72
 
-/** The Errand's matter in one short line: its first clause, cut at a word. */
+/** The Errand's matter in one short line: its first sentence, cut at a word. A comma or colon may stand before the matter. */
 function matterOf(question: string): string {
-  const clause = question.replace(/^[A-Z][a-z]+ act:\s*/, '').split(/[.;:,(](?:\s|$)| and | so /)[0] ?? ''
-  const line = plain(clause, 1000)
+  const sentence = question.replace(/^[A-Z][a-z]+ act:\s*/, '').split(/(?<=\w{2})[.!?](?:\s|$)/)[0] ?? ''
+  const line = plain(sentence, 1000)
   if (line.length <= MATTER_MAX) return line
   return `${line.slice(0, line.lastIndexOf(' ', MATTER_MAX))}…`
 }
