@@ -286,6 +286,12 @@ A server that does not answer is waited for like a restart (90 s), then the step
 outage never starts every waiting step at once. An Apple step also holds the one apple-class lock beside its slot, so Apple
 steps run one at a time there too.
 
+**A slot call under another one's command** (`apps/cli/src/slot-holder.ts`, told in `FACTORY_SLOT_HOLDER`). A lead's hook
+wraps `make check-apple` in a step whose name ends in `-apple`, and `basalt-apple-slot` inside asks for the class again:
+such a call, a descendant of the holder, runs in the holder's class, one at a time (a turn lock per holder; the wait for that turn counts against the limit, or a hung step with another behind it would never be stopped). A nested call that does stand in the line (an Apple
+step inside an ordinary slot, as under `make check`) is not counted against the run limit above it: the limit leaves out
+the time waited, at most the wait itself (45 min, then exit 75).
+
 **Short steps.** A step learned as short (`isShortStep`: 5 runs of its name on the mini in 7 days, a 90th percentile of at
 most 60 CPU seconds, no peak over 2 GiB; never an Apple step) stands behind no line, waits for no slot and passes the load
 gate and the cores fit; memory and swap hold it as any step. Two such grants are held at once (`capacity_slots.short_step`),

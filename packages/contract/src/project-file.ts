@@ -201,7 +201,7 @@ const Slots = z.strictObject({
     .optional()
     .meta(
       about(
-        `how long one \`factory slot run\` of this repo may hold a test slot before it is stopped (at least 1m, at most 6h; unset: ${DEFAULT_SLOT_RUN_MS / 60_000}m)`,
+        `how long one \`factory slot run\` of this repo may hold a test slot before it is stopped, the time its nested slot calls stood in the line left out (at least 1m, at most 6h; unset: ${DEFAULT_SLOT_RUN_MS / 60_000}m)`,
         'test slots (apps/server/src/app/capacity-slots.ts)',
       ),
     ),

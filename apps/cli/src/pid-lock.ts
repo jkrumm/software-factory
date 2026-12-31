@@ -13,19 +13,11 @@ import {
 } from 'node:fs'
 import { isFixEntry, QUEUE_ENTRY } from '@software-factory/contract'
 import { join } from 'node:path'
+import { alivePid } from './process-tree.ts'
 
 /** A lock path that reads EINVAL (not yet a readable symlink) is read again this often, for at most ~1 s. */
 const READ_RETRIES = 100
 const READ_RETRY_MS = 10
-
-const alive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM'
-  }
-}
 
 /**
  * When the process with this pid started, as `ps` prints it (one second apart at best), or undefined when it is gone or
@@ -80,7 +72,7 @@ function selfIdentity(): Identity {
  * has no start time and is judged by the pid alone.
  */
 function identityAlive(identity: Identity): boolean {
-  if (!alive(identity.pid)) return false
+  if (!alivePid(identity.pid)) return false
   if (identity.start === undefined) return true
   const now = startTimeOf(identity.pid)
   return now === undefined || now === identity.start
