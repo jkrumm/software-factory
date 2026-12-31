@@ -5,6 +5,7 @@ import {
   attemptSeries,
   cacheShare,
   chainAround,
+  foldedLinks,
   checkPassed,
   milestones,
   optionChips,
@@ -204,6 +205,22 @@ test('a chain around a ref skips unknown nodes and puts open links first', () =>
   ])
   expect(blocks.map((l) => l.node.id)).toEqual(['d1'])
   expect(chainAround({ chain: { nodes, edges }, ref: 'nobody' })).toEqual({ blockedBy: [], blocks: [] })
+})
+
+test('a folded list keeps the closed links and the open ones past the second, and never a lone one', () => {
+  const link = (id: string, closed: boolean) => ({ node: { id } as ChainNode, closed })
+  const split = (open: number, closed: number) => {
+    const { shown, rest } = foldedLinks([
+      ...Array.from({ length: open }, (_, i) => link(`open${i}`, false)),
+      ...Array.from({ length: closed }, (_, i) => link(`done${i}`, true)),
+    ])
+    return [shown.length, rest.length]
+  }
+  expect(split(0, 12)).toEqual([0, 12])
+  expect(split(1, 2)).toEqual([1, 2])
+  expect(split(1, 1)).toEqual([2, 0])
+  expect(split(3, 0)).toEqual([3, 0])
+  expect(split(6, 1)).toEqual([2, 5])
 })
 
 test('a ship reads refused, regressed, passed, watching or shipped', () => {

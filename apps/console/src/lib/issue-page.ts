@@ -196,6 +196,17 @@ export interface ChainLink {
 const byOpenThenTitle = (a: ChainLink, b: ChainLink): number =>
   Number(a.closed) - Number(b.closed) || a.node.title.localeCompare(b.node.title)
 
+/**
+ * The links a folded list shows and the ones it keeps behind one button, so that a change built on many others adds no
+ * control each: the closed ones, and the open ones past the second. A lone link is never folded.
+ */
+export function foldedLinks(links: ChainLink[]): { shown: ChainLink[]; rest: ChainLink[] } {
+  const open = links.filter((link) => !link.closed)
+  const shown = open.length <= 3 ? open : open.slice(0, 2)
+  const rest = links.filter((link) => !shown.includes(link))
+  return rest.length > 1 ? { shown, rest } : { shown: links, rest: [] }
+}
+
 /** The nodes an Issue waits on (`blockedBy`) and the ones waiting on it (`blocks`); open links first, then by title. */
 export function chainAround(input: { chain: Pick<ChainModel, 'nodes' | 'edges'>; ref: string }): {
   blockedBy: ChainLink[]
