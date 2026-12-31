@@ -2,9 +2,12 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { chmod, mkdir, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { whenWords } from '@software-factory/contract'
 import { gone } from './gone.ts'
 import {
+  BRANCH,
   calls,
+  dir,
   git,
   land,
   locks,
@@ -394,5 +397,113 @@ describe('factory land', () => {
     const third = await land().done
     expect({ code: third.code, err: third.err }).toMatchObject({ code: 0 })
     expect(third.err).toContain('land: pr: #7 is already merged')
+  })
+})
+
+describe('factory land: who else has a red test', () => {
+  const RED = '[{"name":"unit","bucket":"fail","link":"https://github.com/o/app/actions/runs/1/job/1"}]'
+  const NAME = 'mail > sends the letter'
+  const LOG = ['src/mail.test.ts:', `(fail) ${NAME} [12.00ms]`, '##[error]Process completed with exit code 1.']
+    .map((line) => `2026-01-01T00:00:00.0000000Z ${line}`)
+    .join('\n')
+  const SINCE = '2026-12-30T21:40:00.000Z'
+  const HOUR = whenWords(SINCE).slice(-5)
+
+  const redCi = async (log = LOG) => {
+    await writeFile(join(state, 'checks'), RED)
+    await writeFile(join(state, 'job-log'), `${log}\n`)
+  }
+  const ledgerSays = (entry: { on: string[]; greenOnRerun?: number; issue?: string; file?: string }) =>
+    writeFile(
+      join(state, 'test-failures'),
+      JSON.stringify({
+        ci: {
+          tests: [
+            {
+              file: entry.file ?? 'src/mail.test.ts',
+              name: NAME,
+              branches: entry.on.length,
+              on: entry.on,
+              since: SINCE,
+              greenOnRerun: entry.greenOnRerun ?? 0,
+              issue: entry.issue ?? null,
+            },
+          ],
+        },
+      }),
+    )
+  const refused = async () => {
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('land: ci: refused: CI on')
+    expect(result.err).toContain('gh run rerun --failed <run id>')
+    expect(await calls()).not.toContain('gh pr merge')
+    return result.err
+  }
+
+  test('red on other branches, with the Issue that has it and its reruns: the own branch is not counted', async () => {
+    await redCi()
+    const on = [BRANCH, 'factory/1-1', 'factory/2-1', 'factory/3-1', 'factory/4-1']
+    await ledgerSays({ on, issue: 'issue_123', greenOnRerun: 2 })
+    const err = await refused()
+    expect(err).toContain(
+      `ci: ${NAME} is also red on 4 other branches since ${HOUR}, issue_123 has it and went green on a rerun 2 times`,
+    )
+    expect(err.indexOf('##[error]')).toBeLessThan(err.indexOf(`ci: ${NAME}`))
+    expect(await calls()).toContain(
+      'factory read test-failures --repo=app --hours=24 --test=sends the letter --format=json',
+    )
+  })
+
+  test('red on other branches that no Issue has', async () => {
+    await redCi()
+    await ledgerSays({ on: ['factory/1-1', 'factory/2-1'] })
+    expect(await refused()).toContain(`ci: ${NAME} is red on 2 other branches since ${HOUR}, no Issue has it\n`)
+  })
+
+  test('red on the own branch alone is red on no other branch', async () => {
+    await redCi()
+    await ledgerSays({ on: [BRANCH] })
+    expect(await refused()).toContain(`ci: ${NAME} is red on no other branch in 24 hours`)
+  })
+
+  test('a test whose file is stored with a key shape taken out is still found', async () => {
+    await redCi(LOG.replace('src/mail.test.ts:', 'src/pk-storage-adapter.test.ts:'))
+    await ledgerSays({ on: ['factory/1-1'], file: 'src/[redacted].test.ts' })
+    expect(await refused()).toContain(`ci: ${NAME} is red on 1 other branch since ${HOUR}, no Issue has it`)
+  })
+
+  test('a server that is down is said in a line, and the refusal stands as it was', async () => {
+    await redCi()
+    await writeFile(join(state, 'reds-down'), '{"error":{"message":"the server does not answer"}}\n')
+    expect(await refused()).toContain('ci: other branches could not be asked: the server does not answer')
+  })
+
+  test('a read with no answer is cut off and said in a line', async () => {
+    await redCi()
+    await writeFile(join(state, 'reds-hang'), '')
+    expect(await refused()).toContain('ci: other branches could not be asked: no answer in time')
+  })
+
+  test('a log that names no test is followed by no line and asks nothing', async () => {
+    await redCi('2026-01-01T00:00:00.0000000Z ##[error]Process completed with exit code 2.')
+    const err = await refused()
+    expect(err).not.toContain('other branch')
+    expect(await calls()).not.toContain('factory read test-failures')
+  })
+
+  test('a red inside the merge window says the same', async () => {
+    // master moves during the first wait, so the window reads CI again, on the rebased head, and finds it red
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd "${join(dir, 'other')}" && git pull -q --rebase origin master && echo m > moved.txt && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+    await writeFile(join(state, 'breaks'), 'moved.txt')
+    await writeFile(join(state, 'red'), RED)
+    await writeFile(join(state, 'job-log'), `${LOG}\n`)
+    await ledgerSays({ on: ['factory/1-1'] })
+    const err = await refused()
+    expect(err).toContain('lock: holding')
+    expect(err).toContain(`ci: ${NAME} is red on 1 other branch since ${HOUR}, no Issue has it`)
   })
 })

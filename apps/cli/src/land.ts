@@ -25,6 +25,7 @@ import {
   regenerate,
   writeRegenerated,
 } from './land-regenerate.ts'
+import { ciRedLines } from './land-ci-reds.ts'
 import { BLOCKS_DRIVER } from './merge-blocks.ts'
 import { isRowMove, moveLandedRow } from './land-row.ts'
 import { type GateStep, gateOf, OffMiniProof, type ProofHost } from './land-steps.ts'
@@ -110,6 +111,8 @@ type Method = MergeMethod
 const DEFAULT_POLL_MS = 15_000
 /** The first pause between the three fetches of the default branch (`FACTORY_LAND_FETCH_PAUSE_MS`); the second is 2.5 times it (2 s, then 5 s). */
 const DEFAULT_FETCH_PAUSE_MS = 2_000
+/** One read of who else has a failed test: the refusal it follows is never held up longer. */
+const CI_REDS_TIMEOUT_MS = 3_000
 /** The longest CI poll gap, in poll intervals: every land shares the host's one GitHub token, so a long wait must cost few reads. */
 const POLL_CAP = 4
 /** A read gh refused for the token's budget (primary or secondary limit): the next look waits the longest gap. */
@@ -397,7 +400,11 @@ class Shell {
     readonly io: LandIo,
   ) {}
 
-  async run(cmd: string[], options: { env?: Record<string, string>; inherit?: boolean } = {}): Promise<Ran> {
+  /** `timeoutMs`: the command and its group are killed then, and the answer says `timedOut`. */
+  async run(
+    cmd: string[],
+    options: { env?: Record<string, string>; inherit?: boolean; timeoutMs?: number } = {},
+  ): Promise<Ran & { timedOut?: boolean }> {
     let child: ReturnType<typeof Bun.spawn>
     const tee = options.inherit && this.io.logOutput
     try {
@@ -425,9 +432,18 @@ class Shell {
       for await (const text of stream.pipeThrough(new TextDecoderStream())) this.io.err(text)
       return ''
     }
+    let timedOut = false
+    const bound =
+      options.timeoutMs === undefined
+        ? undefined
+        : setTimeout(() => {
+            timedOut = true
+            signalGroup(child, 'SIGKILL')
+          }, options.timeoutMs)
     const [out, err] = await Promise.all([read(child.stdout), read(child.stderr), child.exited])
+    clearTimeout(bound)
     this.held?.track(undefined)
-    return { code: exitCodeOf(child), out, err }
+    return { code: exitCodeOf(child), out, err, timedOut }
   }
 
   /**
@@ -3122,9 +3138,17 @@ class Lander {
     }
   }
 
+  /** The end of a failed job's log, then who else has its failed tests (`land-ci-reds.ts`). */
   private async jobLog(command: string[]): Promise<string> {
     const ran = await this.sh.gh(command)
-    return ran.code === 0 ? logTail(ran.out) : `(its log cannot be read: ${lastLines(ran.err || ran.out, 1)})`
+    if (ran.code !== 0) return `(its log cannot be read: ${lastLines(ran.err || ran.out, 1)})`
+    const others = await ciRedLines({
+      log: ran.out,
+      project: this.repo.project,
+      branch: this.repo.branch,
+      run: (read) => this.sh.run(read, { timeoutMs: CI_REDS_TIMEOUT_MS }),
+    })
+    return [logTail(ran.out), ...others].join('\n')
   }
 
   /** Waits for CI on the head; `checks.offMini` stands in step by step for the jobs that queue, and ends the wait once all are proven. */

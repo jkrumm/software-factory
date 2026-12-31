@@ -1,8 +1,20 @@
+import { cleanText } from './intake.ts'
+import { scrubKeys } from './scrub-keys.ts'
+
 /** One test a CI job's log says failed: its file as the log writes it, without line and column, and its full name. */
 export interface FailedTest {
   file: string
   name: string
 }
+
+const CI_NAME_CHARS = 500
+
+/**
+ * A job's, file's or test's name as the CI ledger stores it, and as a land looks its own test up. It is code (a repo's own
+ * names), so only keys whose shape says who issued them are taken out: the server's full `scrub` would take a long snapshot
+ * name for a token and store two tests as one.
+ */
+export const storedCiName = (text: string): string => scrubKeys(cleanText(text)).slice(0, CI_NAME_CHARS)
 
 /** What `gh run view --log` puts before a line (job and step), and the time GitHub puts before every line. */
 const GH_COLUMNS = /^([^\t]*\t[^\t]*\t)(?=\uFEFF?\d{4}-\d\d-\d\dT)/

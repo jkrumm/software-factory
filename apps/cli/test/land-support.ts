@@ -138,6 +138,7 @@ esac
 const FAKE_FACTORY = `#!/bin/sh
 echo "factory $*" >> "$LAND_STATE/calls"
 case "$*" in "plan show"*) [ -f "$LAND_STATE/plan-show" ] && cat "$LAND_STATE/plan-show" ;; esac
+case "$*" in "read test-failures"*) [ -f "$LAND_STATE/reds-hang" ] && sleep 30; [ -f "$LAND_STATE/reds-down" ] && { cat "$LAND_STATE/reds-down" >&2; exit 1; }; [ -f "$LAND_STATE/test-failures" ] && cat "$LAND_STATE/test-failures" ;; esac
 case "$*" in "issue hand-over"*) [ -f "$LAND_STATE/hand-over" ] && cat "$LAND_STATE/hand-over" ;; esac
 case "$*" in "issue show"*) [ -f "$LAND_STATE/issue-show-fails" ] && { echo "factory: no such Issue" >&2; exit 1; }; [ -f "$LAND_STATE/issue-show" ] && cat "$LAND_STATE/issue-show" ;; esac
 case "$*" in "plan check"*) [ -f "$LAND_STATE/plan-check-fails" ] && { echo "$3:3:1: the row has no id" >&2; exit 1; } ;; esac
