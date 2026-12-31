@@ -98,6 +98,7 @@ test('what a finding cures is read from its figure', () => {
     expect(findingCure(kpi, '*')?.kind).toBe('processor')
   for (const kpi of ['step_peak_mib', 'process_growth_mib', 'tenant_class_mib', 'tenant_growth_mib'])
     expect(findingCure(kpi, '*')?.kind).toBe('memory')
+  expect(findingCure('ci_gate_minutes', 'ci.yml')?.kind).toBe('ci')
   expect(findingCure('lost_minutes', 'x')).toBeNull()
 })
 

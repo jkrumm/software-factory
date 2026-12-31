@@ -124,6 +124,7 @@ const KPI_WORDS: Record<string, { label: string; format: (value: number) => stri
   tenant_growth_mib: { label: 'Standing tenant memory', format: mibWords },
   kept_home_minutes: { label: 'Mini queue per day', format: (v) => minutesWords(v) },
   lost_minutes: { label: 'Lost minutes per day', format: (v) => minutesWords(v) },
+  ci_gate_minutes: { label: 'Minutes until CI answers', format: (v) => minutesWords(v) },
 }
 
 export const kpiLabel = (kpi: string): string => KPI_WORDS[kpi]?.label ?? kpi

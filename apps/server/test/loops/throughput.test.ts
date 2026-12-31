@@ -2142,3 +2142,187 @@ describe('the minutes ships lost', () => {
     expect((await lostFiled()).map((f) => f.subject)).toEqual(['beside_free'])
   })
 })
+
+describe('CI got slower', () => {
+  const filed: { title: string; text: string; repo: string }[] = []
+  let counter = 0
+  const file = async (body: { title: string; text: string; repo?: string }) => {
+    counter++
+    const id = `issue_${1300 + counter}`
+    filed.push({ title: body.title, text: body.text, repo: body.repo ?? '' })
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version) VALUES (${id}, ${body.repo ?? ''}, 'queued', 1)`
+    // the finder gate reads an Issue from its `filed` event
+    await event(id, 'filed', now, { version: 1, to: 'queued' })
+    return ok({
+      outcome: 'filed' as const,
+      detail: 'filed' as never,
+      issue: id as never,
+      signal: null as never,
+      reason: null,
+    })
+  }
+  const push = { push: true, workflow: 'ci.yml' }
+  const deps = (): ThroughputDeps => ({
+    uow,
+    clock,
+    tenants: { project: 'dotfiles', budgetMib: 6144 },
+    projects: async () => [
+      ...['gate-slow', 'gate-mild', 'gate-few', 'gate-wait'].map((project) => ({
+        project,
+        repo: project,
+        peakMib: null,
+        ci: push,
+      })),
+      { project: 'gate-pr', repo: 'gate-pr', peakMib: null, ci: { push: false, workflow: 'ci.yml' } },
+    ],
+    facts: (window, options) => readWindowFacts(db.sql, { ...window, ...options }),
+    fates: (ids) => readIssueFates(db.sql, ids),
+    file: file as never,
+  })
+
+  let runId = 0
+  /** `count` runs of `minutes` each, spread over the `days` before `until`. */
+  async function runs(input: {
+    repo: string
+    count: number
+    minutes: number
+    until: Date
+    days?: number
+    workflow?: string
+    event?: string
+    wait?: number
+    stoodIn?: boolean
+    job?: string
+  }) {
+    const span = (input.days ?? 7) * DAY
+    for (let i = 0; i < input.count; i++) {
+      const finished = new Date(input.until.getTime() - ((i + 0.5) * span) / input.count)
+      const started = new Date(finished.getTime() - input.minutes * 60_000)
+      runId++
+      await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, workflow_file, event, head_sha, queued_at, started_at,
+          finished_at, conclusion, runner_wait_seconds, slowest_job, slowest_job_minutes, stood_in)
+        VALUES (${input.repo}, ${runId}, 'CI', ${input.workflow ?? 'ci.yml'}, ${input.event ?? 'push'}, 'abc', ${started}, ${started},
+          ${finished}, 'success', ${Math.round((input.wait ?? 0.5) * 60)}, ${input.job ?? 'unit'}, ${input.minutes / 2},
+          ${input.stoodIn ?? false})`
+    }
+  }
+  const weekBefore = ago(7 * DAY)
+
+  beforeAll(async () => {
+    now = T0
+    for (const [repo, count, minutes] of [
+      ['gate-slow', 30, 9.5],
+      ['gate-mild', 30, 8.5],
+      ['gate-few', 19, 9.5],
+    ] as const) {
+      await runs({ repo, count, minutes: 6, until: weekBefore, job: 'lint' })
+      await runs({ repo, count, minutes, until: T0, job: 'e2e' })
+    }
+    // runs whose matrix was skipped are in neither median
+    await runs({ repo: 'gate-slow', count: 40, minutes: 0.5, until: T0, stoodIn: true })
+    await runs({ repo: 'gate-wait', count: 30, minutes: 6, until: weekBefore, workflow: 'apple.yml' })
+    await runs({ repo: 'gate-wait', count: 30, minutes: 9.5, until: T0, workflow: 'apple.yml', wait: 4.5 })
+    // ships by pull request: its push runs and its other workflows are not compared
+    await runs({ repo: 'gate-pr', count: 30, minutes: 6, until: weekBefore, event: 'pull_request' })
+    await runs({ repo: 'gate-pr', count: 30, minutes: 6, until: T0, event: 'pull_request' })
+    await runs({ repo: 'gate-pr', count: 30, minutes: 3, until: weekBefore })
+    await runs({ repo: 'gate-pr', count: 30, minutes: 30, until: T0 })
+    await runs({ repo: 'gate-pr', count: 30, minutes: 3, until: weekBefore, event: 'pull_request', workflow: 'e.yml' })
+    await runs({ repo: 'gate-pr', count: 30, minutes: 30, until: T0, event: 'pull_request', workflow: 'e.yml' })
+  })
+
+  test('a median 1.5 times and 2 minutes above the week before files one Issue, with both weeks', async () => {
+    const pass = await throughputPass(deps())
+    // the finder is new, so it files one Issue at a time: gate-wait ranks beside it and waits
+    expect(pass.ok && pass.value.filed.map((f) => [f.project, f.kpi, f.subject, f.costMinutes])).toEqual([
+      ['gate-slow', 'ci_gate_minutes', 'ci.yml', 105],
+    ])
+    const ranked = rankCandidates(
+      await readWindowFacts(db.sql, {
+        from: ago(7 * DAY),
+        to: T0,
+        baseline: true,
+        peakBudgetMib: new Map(),
+        ci: new Map((await deps().projects()).flatMap((p) => (p.ci ? [[p.project, p.ci] as const] : []))),
+      }),
+    )
+    // 8.5 is under 1.5 times, 19 runs are too few, gate-pr's pull request runs did not move
+    expect(ranked.filter((c) => c.kpi === 'ci_gate_minutes').map((c) => c.project)).toEqual(['gate-slow', 'gate-wait'])
+    const text = filed[0]?.text
+    expect(filed[0]?.title).toBe('Throughput: cut the minutes until ci.yml answers in gate-slow')
+    expect(text).toContain('takes 9.5 minutes against 6 the week before')
+    expect(text).toContain('week before: median 6 minutes over 30 runs, slowest job `lint` 3 minutes')
+    expect(text).toContain('newest week: median 9.5 minutes over 30 runs, slowest job `e2e` 4.8 minutes')
+    expect(text).toContain('median runner wait 0.5 minutes')
+    expect(text).toContain('Target: 6 minutes')
+    expect(text).toContain('docs/ci-patterns.md')
+    expect(text).not.toContain('runner wait alone')
+  })
+
+  const gateFacts = async (input: { epoch?: Date; project?: string }) => {
+    const facts = await readWindowFacts(db.sql, {
+      from: ago(7 * DAY),
+      to: T0,
+      baseline: true,
+      peakBudgetMib: new Map(),
+      epoch: input.epoch,
+      ci: new Map([[input.project ?? 'gate-pr', { push: false, workflow: 'ci.yml' }]]),
+    })
+    return facts.ci ?? []
+  }
+
+  test('a week before that the epoch cuts to under three days is not compared', async () => {
+    expect((await gateFacts({ epoch: ago(10 * DAY) })).map((f) => f.before !== null)).toEqual([true])
+    expect((await gateFacts({ epoch: ago(9 * DAY) })).map((f) => f.before)).toEqual([null])
+  })
+
+  test('a pull request project compares only the workflow file it names', async () => {
+    expect((await gateFacts({})).map((f) => f.workflow)).toEqual(['ci.yml'])
+    // its only pull request runs are another file's: none of them is its CI
+    await runs({ repo: 'gate-other', count: 30, minutes: 6, until: T0, event: 'pull_request', workflow: 'e.yml' })
+    expect(await gateFacts({ project: 'gate-other' })).toEqual([])
+  })
+
+  test('a second pass files no second', async () => {
+    const before = filed.length
+    const pass = await throughputPass(deps())
+    expect(pass.ok && pass.value.filed).toEqual([])
+    expect(filed.length).toBe(before)
+  })
+
+  /** The finding's Issue ships and closes done, and the pass marks it. */
+  async function ship(project: string, at: Date) {
+    const [row] = await db.sql`SELECT issue_id FROM factory.loop_findings
+      WHERE loop = 'throughput' AND class = 'ci_gate_minutes' AND repo = ${project}`
+    await event(row.issue_id, 'shipped', at, { version: 2, to: 'watching' })
+    await db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = ${row.issue_id}`
+    now = new Date(at.getTime() + HOUR)
+    return throughputPass(deps())
+  }
+
+  const readings = async (at: Date) => {
+    now = at
+    const read = await throughputPass(deps())
+    return read.ok
+      ? read.value.ledger.filter((l) => l.kpi === 'ci_gate_minutes').map((l) => [l.project, l.status, l.after])
+      : read.error
+  }
+
+  test('three days after the ship the finding has moved when the median is back, unmeasured under 20 runs', async () => {
+    const first = new Date(T0.getTime() + HOUR)
+    const next = await ship('gate-slow', first)
+    // with one Issue closed, the rise that is runner wait alone is filed, and says so first
+    expect(next.ok && next.value.filed.map((f) => f.project)).toEqual(['gate-wait'])
+    expect(filed.at(-1)?.text.split('\n')[0]).toStartWith(
+      'Why: the rise is runner wait alone: the median runner wait grew by 4 minutes, the median run by 3.5',
+    )
+    await runs({ repo: 'gate-slow', count: 20, minutes: 6, until: new Date(first.getTime() + 3 * DAY), days: 3 })
+    expect(await readings(new Date(first.getTime() + 3 * DAY + HOUR))).toEqual([['gate-slow', 'moved', 6]])
+
+    const second = new Date(first.getTime() + 4 * DAY)
+    await ship('gate-wait', second)
+    const until = new Date(second.getTime() + 3 * DAY)
+    await runs({ repo: 'gate-wait', count: 19, minutes: 6, until, days: 3, workflow: 'apple.yml' })
+    expect(await readings(new Date(until.getTime() + HOUR))).toEqual([['gate-wait', 'unmeasured', null]])
+  })
+})

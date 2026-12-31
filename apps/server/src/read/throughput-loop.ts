@@ -28,6 +28,7 @@ import {
 } from '../kernel/throughput-limits.ts'
 import { MINI, stayReason, stepRuleOf, type StepRule } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
+import { type CiSpec, readCiGate } from './ci-gate.ts'
 import { readDeclaredSteps } from './declared-steps.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { queuedHours } from './queue-time.ts'
@@ -440,6 +441,8 @@ export async function readWindowFacts(
      * baseline decides which steps count, so a before, its target and its after count the same steps
      */
     comparedFrom?: Date
+    /** how each project answers to CI; a project not in it has no CI figure */
+    ci?: ReadonlyMap<string, CiSpec>
     /** the counting epoch: the window starts there when it is later, and a baseline it cuts needs 3 days after it */
     epoch?: Date | null
   },
@@ -605,8 +608,25 @@ export async function readWindowFacts(
       tenants,
       keptHome: await readKeptHome(tx, from, to),
       lost: await readLost(tx, from, to),
+      ci: await readCiGate(tx, {
+        from,
+        to,
+        beforeFrom: options.baseline ? ciBeforeFrom({ from: options.from, to, epoch }) : null,
+        projects: options.ci ?? new Map(),
+      }),
     }
   })
+}
+
+/**
+ * The CI figure's before window: as long as the one asked for, right before it, as far as the epoch counts it. Cut by the
+ * epoch it is judged, like every cut baseline, only with `MIN_CUT_BASELINE_DAYS` whole days.
+ */
+function ciBeforeFrom({ from, to, epoch }: { from: Date; to: Date; epoch: Date | null }): Date | null {
+  const wanted = new Date(from.getTime() - (to.getTime() - from.getTime()))
+  const since = countedFrom(wanted, epoch)
+  if (isCut(wanted, epoch) && from.getTime() - since.getTime() < MIN_CUT_BASELINE_DAYS * DAY_MS) return null
+  return since
 }
 
 const isRed = (s: { exit_code: number | null }): boolean => s.exit_code !== null && s.exit_code !== 0

@@ -37,6 +37,7 @@ export const THROUGHPUT_KPIS = [
   'tenant_growth_mib',
   'kept_home_minutes',
   'lost_minutes',
+  'ci_gate_minutes',
 ] as const
 export type ThroughputKpi = (typeof THROUGHPUT_KPIS)[number]
 
@@ -65,6 +66,34 @@ const MIN_RUNS_SINCE_FIX = 3
 const RUNS_LISTED = 20
 /** The share of `before` a time figure is asked to fall to. */
 const TARGET_SHARE = 0.5
+/** A week of fewer green CI runs than this has no median to compare. */
+const CI_MIN_RUNS = 20
+/** CI got slower when the week's median is this many times the one before, and this many minutes above it. */
+const CI_SLOWER_FACTOR = 1.5
+const CI_SLOWER_MINUTES = 2
+
+/** One week (or any window) of a workflow's green runs. */
+export interface CiWeek {
+  runs: number
+  /** the median minutes of a run; 0 with no run */
+  minutes: number
+  /** the median of each run's longest runner wait, in minutes; null: no run stored one */
+  waitMinutes: number | null
+  /** the job that was most often the run's slowest, with its median minutes; null: none is stored */
+  slowestJob: { name: string; minutes: number } | null
+}
+
+/**
+ * How long one workflow of a project takes to answer: its green push runs where the project ships by push, else the green
+ * pull request runs of its CI workflow. `before` is the window of the same length before, read for a ranking only.
+ */
+export interface CiFact {
+  project: string
+  workflow: string
+  event: 'push' | 'pull_request'
+  now: CiWeek
+  before: CiWeek | null
+}
 
 /** One finished test-slot step, as a finding lists the runs behind its figure. */
 export interface StepRun {
@@ -127,6 +156,8 @@ export interface WindowFacts {
   lost?: LostFact[]
   /** the step runs per project and tier, before the peak rules: a tier with none in the recent window is gone (`alreadyAtTarget`); absent: not read */
   tierRuns?: { project: string; tier: string; runs: number }[]
+  /** the green CI runs per project and workflow file (`factory.ci_runs`); absent: not read */
+  ci?: CiFact[]
 }
 
 /** One cause of lost minutes in the window: how many ships it hit, their minutes and the products. */
@@ -327,6 +358,8 @@ export interface Candidate {
   query: string
   /** the runs the figure was computed from, one line each; absent for a figure no single run makes */
   evidence?: string[]
+  /** said before the label, when the label alone would mislead */
+  lead?: string
   /** set when only the runs since a shipped fix were counted */
   since?: FixShip
 }
@@ -514,9 +547,51 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
   found.push(...keptHomeCandidates(facts))
   if (tenants) found.push(...tenantCandidates(facts, tenants))
   found.push(...lostCandidates(facts))
+  found.push(...ciCandidates(facts))
   // value and target are stored at the precision the text prints, so this is the printed comparison: a figure that
   // prints as its target is no finding, since no change could show as an improvement at that precision
   return found.filter((c) => c.value > c.target).toSorted(byCost)
+}
+
+const ciWeekWords = (week: CiWeek): string =>
+  [
+    `median ${week.minutes} minutes over ${week.runs} runs`,
+    week.slowestJob
+      ? `slowest job \`${week.slowestJob.name}\` ${week.slowestJob.minutes} minutes`
+      : 'slowest job not stored',
+    week.waitMinutes === null ? 'runner wait not stored' : `median runner wait ${week.waitMinutes} minutes`,
+  ].join(', ')
+
+/** A workflow whose green runs got clearly slower from one week to the next: the cost is the minutes its runs waited longer. */
+function ciCandidates(facts: WindowFacts): Candidate[] {
+  return (facts.ci ?? []).flatMap((c) => {
+    const { now, before } = c
+    if (!before || now.runs < CI_MIN_RUNS || before.runs < CI_MIN_RUNS) return []
+    const rise = round(now.minutes - before.minutes)
+    if (now.minutes < before.minutes * CI_SLOWER_FACTOR || rise < CI_SLOWER_MINUTES) return []
+    const waitRise =
+      now.waitMinutes === null || before.waitMinutes === null ? null : round(now.waitMinutes - before.waitMinutes)
+    const event = c.event === 'push' ? 'push' : 'pull request'
+    return [
+      {
+        project: c.project,
+        kpi: 'ci_gate_minutes' as const,
+        subject: c.workflow,
+        label: `the median green ${event} run of ${c.workflow} takes ${now.minutes} minutes against ${before.minutes} the week before`,
+        ...(waitRise !== null && waitRise >= rise
+          ? {
+              lead: `the rise is runner wait alone: the median runner wait grew by ${waitRise} minutes, the median run by ${rise}`,
+            }
+          : {}),
+        value: now.minutes,
+        unit: 'minutes',
+        target: before.minutes,
+        costMinutes: round(rise * now.runs),
+        query: `factory.ci_runs of ${c.project}, workflow_file ${c.workflow}, event ${c.event}: the median of finished_at - started_at over the green runs (newest attempt, no stand-in) of each week`,
+        evidence: [`week before: ${ciWeekWords(before)}`, `newest week: ${ciWeekWords(now)}`],
+      },
+    ]
+  })
 }
 
 /** The minutes a ship lost are the factory's to repair, whichever product lost them: one candidate per cause, filed on the factory. */
@@ -653,6 +728,10 @@ export function figureOf(
 ): number | null {
   const days = Math.max(1, facts.days)
   switch (finding.kpi) {
+    case 'ci_gate_minutes': {
+      const c = facts.ci?.find((x) => x.project === finding.project && x.workflow === finding.subject)
+      return c && c.now.runs >= CI_MIN_RUNS ? c.now.minutes : null
+    }
     case 'failed_run_minutes': {
       const r = facts.runs.find((x) => x.project === finding.project)
       return r ? round(r.failedMinutes / days) : null
@@ -844,6 +923,7 @@ export const improvementTitle = (c: Pick<Candidate, 'project' | 'kpi' | 'subject
     kept_home_minutes:
       c.subject === 'factory' ? 'send off the mini what only the factory keeps there' : 'let the steps leave the mini',
     lost_minutes: `stop ships losing minutes because ${CAUSE_WORDS[c.subject as LostCause]}`,
+    ci_gate_minutes: `cut the minutes until ${c.subject} answers`,
   }
   return `Throughput: ${what[c.kpi]} in ${c.project}`
 }
@@ -859,7 +939,7 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
   const lines = [
     c.kpi === 'lost_minutes'
       ? `Why: in the last ${RANK_DAYS} days ${c.label}. None of these minutes had to happen; the code of this repo repairs the cause.`
-      : `Why: ${c.label}. It is the largest measured cost of ${c.project} ${window} (${num(c.costMinutes)} minutes), ranked by the throughput loop without a model.`,
+      : `Why: ${c.lead ? `${c.lead}; ` : ''}${c.label}. It is the largest measured cost of ${c.project} ${window} (${num(c.costMinutes)} minutes), ranked by the throughput loop without a model.`,
     `Measured before: ${num(c.value)} ${c.unit} (kpi ${c.kpi}${c.subject === '*' ? '' : `, ${c.subject}`}). Target: ${num(c.target)} ${c.unit}.`,
     `Query: ${c.query}.`,
   ]
@@ -886,9 +966,13 @@ export function improvementText(c: Candidate, input: { date: string; reopens: Fi
           ? 'Steps that stayed, by queued minutes'
           : c.kpi === 'lost_minutes'
             ? 'Ships that lost the most'
-            : 'Runs that failed, longest first'
+            : c.kpi === 'ci_gate_minutes'
+              ? 'The two weeks'
+              : 'Runs that failed, longest first'
     lines.push(`${what}:\n${c.evidence.map((line) => `- ${line}`).join('\n')}`)
   }
+  if (c.kpi === 'ci_gate_minutes')
+    lines.push('The measured ways to a faster CI are in `docs/ci-patterns.md` of the software-factory repo.')
   lines.push(
     `Change only what moves this figure and keep the same coverage of what ships. Three days after the ship the loop reads the figure again over those days and says whether it moved; if it did not, this comes back.`,
   )
