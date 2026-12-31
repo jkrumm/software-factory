@@ -1,6 +1,8 @@
 title: "Each subscription has its own past and forecast"
 name: "Subscriptions, the read"
 repo: "software-factory"
+issue: 13288
+outcome: done
 facts:
   why: |-
     The owner: "Maybe would be nice to select only specific subs in the chart". The read holds one past for all accounts together, and a reset is drawn as a slope of up to a day.
