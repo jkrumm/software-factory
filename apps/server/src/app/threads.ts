@@ -2011,7 +2011,8 @@ export function threads(deps: ThreadsDeps) {
               .filter((one) => one.newProduct !== null && newProductKey(one.newProduct) === newProductKey(name))
               .map((one) => one.thread)
           : []
-        const toTalk = product === null && !exact?.products.length && !exact?.newProduct
+        // the chat as it will stand, not the request: a move with no `products` keeps the ones it has
+        const toTalk = isTalk(exact ?? { products: touched(product, chat.products), newProduct: null })
         if (toTalk && (await store.heldPlans(number)).length > 0)
           return err({ kind: 'move', detail: holdsPlans(number) })
         // the lower number first, so two moves never wait on each other

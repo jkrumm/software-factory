@@ -439,8 +439,12 @@ describe('talks', () => {
     await db.sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${chat}, 'iris', 'walk', ${T0})`
     const why = `chat ${chat} holds a plan, and a talk holds none`
     expect(await error(await call('owner', `/${chat}/join`, { into: thread }))).toBe(why)
-    expect(await error(await call('owner', `/${chat}/move`, { product: null }))).toBe(why)
+    const nothing = { product: null, products: [], newProduct: null }
+    expect(await error(await call('owner', `/${chat}/move`, nothing))).toBe(why)
     expect((await read(chat)).endedAt).toBeNull()
+    // over several products it keeps the ones it has and is no talk
+    expect((await call('owner', `/${chat}/move`, { product: null })).status).toBe(200)
+    expect(await read(chat)).toMatchObject({ product: null, products: ['iris'] })
   })
 
   test('holds no plan its agent landed', async () => {
