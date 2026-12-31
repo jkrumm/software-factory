@@ -66,7 +66,11 @@ export function AgentLine({
       data-shot={said === null && !stop && !rhythm ? undefined : 'agent-line'}
     >
       {words === null && (waiting !== null || rhythm) ? (
-        <ClockIcon className="shrink-0 text-muted-foreground" aria-hidden="true" />
+        // narrow: with the rhythm's words hidden for "Stop answering", its clock would stand alone
+        <ClockIcon
+          className={cn('shrink-0 text-muted-foreground', stop && waiting === null && '@max-regular:hidden')}
+          aria-hidden="true"
+        />
       ) : null}
       <p
         className={cn(
@@ -79,7 +83,11 @@ export function AgentLine({
         {live && said !== null ? <Status tone="good">{said}</Status> : said}
       </p>
       {rhythm ? (
-        <span className="flex min-w-0 flex-1 items-center gap-2" data-testid="talk-rhythm" data-shot="talk-rhythm">
+        <span
+          className="flex min-w-0 flex-1 items-center gap-2 @max-regular:min-w-fit"
+          data-testid="talk-rhythm"
+          data-shot="talk-rhythm"
+        >
           <span className={cn('min-w-0 flex-1 truncate text-sm text-muted-foreground', stop && '@max-regular:sr-only')}>
             Looks {everyWords(rhythm.every)}
             <span className="@max-regular:sr-only">
@@ -88,10 +96,13 @@ export function AgentLine({
               {rhythm.next ? `, next ${nextWords(rhythm.next, now)}` : ''}
             </span>
           </span>
-          <Button variant="ghost" size="sm" className="shrink-0" disabled={ending} onClick={onStopRhythm}>
-            <StopIcon />
-            <span className="@max-regular:sr-only">Stop looking</span>
-          </Button>
+          {/* narrow: one stop at a time, and never a bare square; while an answer runs it is the answer's */}
+          <span className={cn('shrink-0', stop && '@max-regular:hidden')}>
+            <Button variant="ghost" size="sm" disabled={ending} onClick={onStopRhythm}>
+              <StopIcon />
+              Stop looking
+            </Button>
+          </span>
         </span>
       ) : null}
       {stop ? (

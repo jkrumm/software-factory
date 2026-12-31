@@ -99,6 +99,35 @@ test('Stop ends the rhythm', async ({ page }) => {
   expect(left).toHaveLength(0)
 })
 
+test.describe('the line over the box on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('has one stop with its words while an answer runs, and Stop looking in words after it', async ({ page }) => {
+    const thread = await chatOf('Every hour on a phone')
+    await withSql(
+      async (sql) => sql`
+        INSERT INTO factory.thread_rhythms (thread, every_min, until, what, made_at)
+        VALUES (${thread}, 60, current_date + 5, 'the queue', now())`,
+    )
+    await page.goto(`/chats/${thread}`)
+    const line = page.locator('[data-shot="agent-line"]')
+    const looking = line.getByRole('button', { name: 'Stop looking' })
+    const wordsWidth = async () => (await looking.boundingBox())?.width ?? 0
+    await expect(looking).toBeVisible()
+    expect(await wordsWidth()).toBeGreaterThan(80)
+
+    const box = page.getByRole('textbox').last()
+    await box.fill('Count the open Issues.')
+    await box.press('Enter')
+    await expect(line.getByRole('button')).toHaveCount(1)
+    await expect(line.getByRole('button')).toHaveText('Stop answering')
+
+    await withSql(async (sql) => sql`UPDATE factory.thread_messages SET answered_at = now() WHERE thread = ${thread}`)
+    await expect(looking).toBeVisible()
+    expect(await wordsWidth()).toBeGreaterThan(80)
+  })
+})
+
 test('twelve empty looks are one line', async ({ page }) => {
   const thread = await chatOf('Quiet looks')
   await withSql(async (sql) => {
