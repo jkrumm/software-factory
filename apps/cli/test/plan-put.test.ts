@@ -158,7 +158,14 @@ describe('factory plan put', () => {
   test('a done key, a plan without plan.md, a started row and a merge: person repo are refused', async () => {
     await onOrigin({ 'docs/plan/demo/done/demo-old.yaml': 'title: Old\n' })
     await writeFile(join(state, 'plan-show'), JSON.stringify({ rows: [{ key: 'demo-run', issue: 'issue_9' }] }))
-    await writeFile(join(state, 'issue-show'), JSON.stringify({ lead: 'lead-9-1', insights: { attempts: 1 } }))
+    await writeFile(
+      join(state, 'issue-show'),
+      JSON.stringify({
+        lead: 'lead-9-1',
+        sessions: [{ id: 'lead-9-1', terminal: { id: 'term-9' } }],
+        insights: { attempts: 1 },
+      }),
+    )
     const before = await masterOf()
     const done = await put('demo-old').done
     expect([done.code, done.err]).toEqual([2, expect.stringContaining('demo-old is done')])
@@ -169,6 +176,45 @@ describe('factory plan put', () => {
     const person = await put('demo-one').done
     expect([person.code, person.err]).toEqual([2, expect.stringContaining('leaves the merge to a person')])
     expect(await git(origin, 'diff', '--name-only', before, 'master')).toBe('project.yaml')
+    await expectClean()
+  })
+
+  test('a row whose Issue has no opened session is changed by --row; one whose session opened is refused', async () => {
+    await onOrigin({ 'docs/plan/demo/demo-run.yaml': row('Old') })
+    await writeFile(join(state, 'plan-show'), JSON.stringify({ rows: [{ key: 'demo-run', issue: 'issue_9' }] }))
+    await writeFile(
+      join(state, 'issue-show'),
+      JSON.stringify({ state: 'queued', lead: null, sessions: [], insights: { attempts: 1 } }),
+    )
+    const queued = await put('demo-run').done
+    expect([queued.code, queued.out]).toEqual([0, expect.stringContaining('changed: demo/demo-run')])
+
+    // a tried attempt whose start never opened: its terminal is not set, so the Issue has not run
+    await writeFile(join(dir, 'two.yaml'), row('Two'))
+    await writeFile(
+      join(state, 'issue-show'),
+      JSON.stringify({
+        state: 'queued',
+        lead: null,
+        sessions: [{ id: 'lead-9-1', terminal: null }],
+        insights: { attempts: 1 },
+      }),
+    )
+    const tried = await put('demo-run', 'two.yaml').done
+    expect([tried.code, tried.out]).toEqual([0, expect.stringContaining('changed: demo/demo-run')])
+
+    await writeFile(join(dir, 'three.yaml'), row('Three'))
+    await writeFile(
+      join(state, 'issue-show'),
+      JSON.stringify({
+        state: 'working',
+        lead: null,
+        sessions: [{ id: 'lead-9-1', terminal: { id: 'term-9' } }],
+        insights: { attempts: 1 },
+      }),
+    )
+    const started = await put('demo-run', 'three.yaml').done
+    expect([started.code, started.err]).toEqual([2, expect.stringContaining('factory issue note 9')])
     await expectClean()
   })
 
@@ -280,7 +326,14 @@ describe('factory plan put --folder', () => {
       join(state, 'plan-show'),
       JSON.stringify({ rows: [{ key: 'big-a', plan: 'big', issue: 'issue_9', state: 'open' }] }),
     )
-    await writeFile(join(state, 'issue-show'), JSON.stringify({ lead: 'lead-9-1', insights: { attempts: 1 } }))
+    await writeFile(
+      join(state, 'issue-show'),
+      JSON.stringify({
+        lead: 'lead-9-1',
+        sessions: [{ id: 'lead-9-1', terminal: { id: 'term-9' } }],
+        insights: { attempts: 1 },
+      }),
+    )
     const folder = await draft({
       'big-a.yaml': row('A, changed').replace('facts:', 'seat: { role: light }\nfacts:'),
       'big-old.yaml': row('Old'),
@@ -297,6 +350,27 @@ describe('factory plan put --folder', () => {
       'D\tdocs/plan/big/big-b.yaml',
       'M\tdocs/plan/big/big-a.yaml',
     ])
+    await expectClean()
+  })
+
+  test('a dropped row whose Issue is closed is not said to run on', async () => {
+    await onOrigin({
+      'docs/plan/big/plan.md': PLAN_MD,
+      ...Object.fromEntries(['big-a', 'big-b'].map((k) => [`docs/plan/big/${k}.yaml`, row(k)])),
+    })
+    await writeFile(
+      join(state, 'plan-show'),
+      JSON.stringify({ rows: [{ key: 'big-b', plan: 'big', issue: 'issue_9', state: 'closed' }] }),
+    )
+    await writeFile(
+      join(state, 'issue-show'),
+      JSON.stringify({ state: 'closed', lead: 'lead-9-1', sessions: [{ id: 'lead-9-1' }], insights: { attempts: 1 } }),
+    )
+    const landed = await folderPut(await draft({ 'plan.md': PLAN_MD }), ['--drop', 'big-b'])
+    if (landed.code !== 0) throw new Error(landed.err)
+    expect(landed.out).toContain('dropped (big-b)')
+    expect(landed.out).not.toContain('runs on')
+    expect(landed.out).not.toContain('started')
     await expectClean()
   })
 
