@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -16,6 +17,7 @@ import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 import { fileTranscriptTails, fileTranscripts } from '../../src/adapters/leads/transcripts.ts'
 import { issueId } from '../../src/kernel/ids.ts'
+import { ok } from '../../src/kernel/result.ts'
 import { archivedTranscript, transcriptPathNow } from '../../src/kernel/transcript-archive.ts'
 
 let base: string
@@ -183,6 +185,28 @@ describe('archive', () => {
     const path = await store().resolve({ issue: issueId(7), attempt: 1, path: transcript })
     const words = await tails.lastWords(path, 1000)
     expect(words).toEqual({ ok: true, value: 'first\n\nthe last word' })
+  })
+})
+
+describe('the last line of a transcript', () => {
+  test('says when it was written and whether a call since the prompt has no result', async () => {
+    const path = join(projects, 'p', 'open.jsonl')
+    mkdirSync(join(projects, 'p'), { recursive: true })
+    const at = (second: number) => `2026-01-01T00:00:0${second}.000Z`
+    const row = (type: string, second: number, content: unknown) =>
+      `${JSON.stringify({ type, timestamp: at(second), message: { content } })}\n`
+    const use = (id: string) => [{ type: 'tool_use', id }]
+    const result = (id: string) => [{ type: 'tool_result', tool_use_id: id }]
+    const tails = fileTranscriptTails({ projectsDirs: async () => [projects] })
+    // an earlier prompt's call that never ended is not one of this turn
+    const before = row('assistant', 1, use('lost')) + row('user', 2, 'go on')
+    writeFileSync(
+      path,
+      before + row('assistant', 3, use('a')) + row('assistant', 4, use('b')) + row('user', 5, result('b')),
+    )
+    expect(await tails.lastLine(path)).toEqual(ok({ at: new Date(at(5)), callOpen: true }))
+    appendFileSync(path, row('user', 6, result('a')))
+    expect(await tails.lastLine(path)).toEqual(ok({ at: new Date(at(6)), callOpen: false }))
   })
 })
 

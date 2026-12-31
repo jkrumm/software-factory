@@ -1,5 +1,6 @@
 import { sharedRun } from '../kernel/fresh-for.ts'
 import { requestPart } from '../kernel/telemetry.ts'
+import type { RemoteLine } from '../kernel/transcript-line.ts'
 import type { ReadingSpec, StoredReadings } from '../kernel/stored-readings.ts'
 import type { PortError, Result } from '../kernel/result.ts'
 import { readLine, type Turns } from '../kernel/turns.ts'
@@ -262,6 +263,8 @@ export interface ReadModelDeps {
   mergeLine?: MergeStanding
   /** the same line asked for every worktree at once (`GET /v1/at-work`); absent, the read says it did not answer */
   mergeStandings?: MergeStandings
+  /** what a remote lead's transcript copy ends on; absent, its running turn is not heard */
+  remoteLine?: (session: string) => RemoteLine | undefined
   /** the host's merge lines now, read for the running hour of `GET /v1/bottleneck`; absent, that hour's merge line is not known */
   mergeLines?: MergeLines
   /** `FACTORY_STEP_BOX_PROJECTS` */

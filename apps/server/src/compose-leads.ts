@@ -55,6 +55,7 @@ import type { EffectPorts } from './domains/work/ports.ts'
 import { typePacer } from './app/type-pace.ts'
 import { defaultLiveDir } from '@software-factory/contract/spool'
 import type { Clock } from './kernel/clock.ts'
+import type { RemoteLine } from './kernel/transcript-line.ts'
 import { freshFor } from './kernel/fresh-for.ts'
 import { DEFAULT_SILENCE_MINUTES, type StepHostConfig } from './kernel/step-hosts.ts'
 import type { HostLinks } from './kernel/host-link.ts'
@@ -125,6 +126,8 @@ export interface LeadsComposition {
   type: LeadDeps['terminals']['type']
   /** whether an agent in a terminal would hear typed text (a hold on marks asks before it answers held) */
   hears: LeadDeps['terminals']['hears']
+  /** what a remote lead's transcript copy ends on (`app/lead-saves.ts`) */
+  remoteLine: (session: string) => RemoteLine | undefined
   /** the stop key of a paused lead's terminal (`issue pause --now`) */
   stopKey: Pick<LeadDeps['terminals'], 'find' | 'interrupt'>
   /** whether a lead's terminal holds text in its input box that was never submitted (the steward's idle rule) */
@@ -399,7 +402,7 @@ export function composeLeads(input: {
     },
   })
   const memory = apiErrorMemory()
-  const collector = leadCollector(() => deps)
+  const collector = leadCollector(() => deps, tails)
   const sweep = worktreeSweepMemory(input.version)
   const tidy = archiveTidyMemory(input.clock.now())
   let spoolReplayed = false
@@ -493,6 +496,7 @@ export function composeLeads(input: {
     tick,
     type: (typing) => deps.terminals.type(typing),
     hears: (terminal) => deps.terminals.hears(terminal),
+    remoteLine: (session) => collector.lineOf(session),
     stopKey: {
       find: (key: string) => deps.terminals.find(key),
       interrupt: (terminal: string) => deps.terminals.interrupt(terminal),

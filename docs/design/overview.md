@@ -44,8 +44,8 @@ A change long at its station has no line of its own: its sentence shows on hover
 happened and what nine in ten stay under, with what the agent does beside it; at another station it says the time there
 and the usual one. At every station it is quiet while something moves (a running command, check, merge wait or deploy,
 background work its last turn left, a turn or sentence of its agent); with none of that for as long again, it is stuck:
-its square turns amber and it comes first; never mid-turn where the factory cannot hear the agent, as with a lead on
-another machine. Its words stay those of a long stay, and the head never leads with it. The change's panel says the same
+its square turns amber and it comes first; a lead on another machine is judged by the last copy of its transcript, and
+one the factory cannot hear at all mid-turn is never stuck. Its words stay those of a long stay, and the head never leads with it. The change's panel says the same
 words at building; at another station a stuck change reads the station and the time there (`lib/change-entry.ts`). Flow
 says one form at every station, "usually N min" under its name, where at building N is the nine-in-ten figure
 (`docs/design/flow.md`).

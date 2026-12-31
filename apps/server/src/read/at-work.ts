@@ -9,6 +9,7 @@ import {
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { MergeStandings } from '../domains/improve/ports.ts'
+import type { RemoteLine } from '../kernel/transcript-line.ts'
 import { STATION_OF, visitsOf } from '../kernel/visits.ts'
 import { reportLine, requestPart } from '../kernel/telemetry.ts'
 import { leadKeyOf } from './sessions.ts'
@@ -465,6 +466,8 @@ export interface AtWorkOptions {
   openStep?: ((state: unknown, now: Date) => OpenStep | null) | undefined
   /** when a session's stored story state last heard its agent */
   heard?: ((state: unknown, now: Date) => Date | null) | undefined
+  /** what a remote lead's transcript copy ends on */
+  remoteLine?: ((session: string) => RemoteLine | undefined) | undefined
 }
 
 export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWork> {
@@ -532,17 +535,23 @@ export async function readAtWork(sql: SQL, options: AtWorkOptions): Promise<AtWo
     const state = agent === null ? undefined : stateOf.get(agent)
     const hooks = hooksOf(row.id)
     const said = agent === null ? undefined : saidBy.get(agent)
-    const heard = heardOf(hooks, attempt, said, state === undefined ? null : (options.heard?.(state, now) ?? null))
+    // a lead on another machine has no story: its lines come with the copy of its transcript
+    const copy = state === undefined && agent !== null ? options.remoteLine?.(agent) : undefined
+    const call = state === undefined ? (copy?.at ?? null) : (options.heard?.(state, now) ?? null)
+    const heard = heardOf(hooks, attempt, said, call)
     // a command of its own runs while its story's call is open (`heard` is now); these run without one
     const last = lastHook(hooks, attempt?.attempt)
+    const midTurn = state === undefined && last?.kind === 'turn_started'
     const runs =
+      (midTurn && copy?.callOpen === true) ||
       openSpan(found.spans, row.repo) !== null ||
       Boolean(line?.deployingSince && !line.heldSince) ||
       // its turn ended and left something running (an hour-long measurement, a land) that will wake it
       (last?.kind === 'turn_ended' && last.background === true)
-    // without a story nobody here reads its lines mid-turn (a lead on another machine, or of another program)
-    const silent = state === undefined && last?.kind === 'turn_started' ? null : heard
-    const standing = standingAt(figures.stay, here.minutes, silent && now.getTime() - silent.getTime(), runs)
+    // mid-turn without a story, a silence is known only up to the copy, and not at all without one (another program)
+    const knownTo = midTurn ? copy?.copiedAt : now
+    const silentMs = heard && knownTo ? knownTo.getTime() - heard.getTime() : null
+    const standing = standingAt(figures.stay, here.minutes, silentMs, runs)
     return {
       ...at,
       station: found.station,

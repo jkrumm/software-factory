@@ -183,6 +183,31 @@ function messageText(entry: Record<string, unknown>): string {
   return text((block as { text?: unknown } | undefined)?.text) ?? ''
 }
 
+const blocks = (entry: Record<string, unknown>): { type?: unknown; id?: unknown; tool_use_id?: unknown }[] => {
+  const content = (entry.message as { content?: unknown } | undefined)?.content
+  return Array.isArray(content) ? content.filter((block) => typeof block === 'object' && block !== null) : []
+}
+
+/**
+ * Whether a tool call since the last prompt has no result, from lines newest first. Claude Code writes one line per block,
+ * so parallel calls and their results interleave: every line back to the prompt is looked at.
+ */
+function callOpen(entries: readonly Record<string, unknown>[]): boolean {
+  const answered = new Set<unknown>()
+  for (const entry of entries) {
+    if (entry.isSidechain === true || entry.isMeta === true) continue
+    const own = blocks(entry)
+    if (entry.type === 'assistant') {
+      if (own.some((block) => block.type === 'tool_use' && !answered.has(block.id))) return true
+      continue
+    }
+    const results = own.filter((block) => block.type === 'tool_result')
+    if (results.length === 0) return false
+    for (const result of results) answered.add(result.tool_use_id)
+  }
+  return false
+}
+
 /**
  * The last conversation line of a transcript (`assistant` or `user`; bookkeeping lines are skipped), read from the end, if
  * Claude Code wrote it as an API error (`isApiErrorMessage`, with its `apiErrorStatus` and `error` type). The format is
@@ -255,6 +280,20 @@ export function fileTranscriptTails(options: {
   }
 
   return {
+    async lastLine(path) {
+      try {
+        const entries = (await tail(path)) ?? []
+        const written = entries.flatMap((entry) => {
+          const at = Date.parse(text(entry.timestamp) ?? '')
+          return Number.isNaN(at) ? [] : [at]
+        })
+        if (written.length === 0) return ok(null)
+        return ok({ at: new Date(Math.max(...written)), callOpen: callOpen(entries) })
+      } catch (cause) {
+        return err(portError('gone', `transcript tail of ${path}: ${String(cause)}`))
+      }
+    },
+
     async lastWrite(path) {
       try {
         const from = await rooted(path)

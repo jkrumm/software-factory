@@ -18,7 +18,10 @@ const unavailable = (): Response =>
     status: 503,
   })
 
-type AtWorkDeps = Pick<ReadModelDeps, 'sql' | 'now' | 'seatTable' | 'productsFile' | 'epoch' | 'mergeStandings'>
+type AtWorkDeps = Pick<
+  ReadModelDeps,
+  'sql' | 'now' | 'seatTable' | 'productsFile' | 'epoch' | 'mergeStandings' | 'remoteLine'
+>
 
 /**
  * The one at-work read of a process, for its route and for a chat's work: both show one station for an agent, and its slow
@@ -40,6 +43,7 @@ export const atWorkReader = (deps: AtWorkDeps | undefined) => {
           mergeLine: deps.mergeStandings,
           openStep: storedStep,
           heard: storedHeard,
+          remoteLine: deps.remoteLine,
         }),
       )
     },

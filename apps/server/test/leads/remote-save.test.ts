@@ -73,6 +73,8 @@ async function turnEnd(issue: IssueId, clone: string): Promise<void> {
   expect(await saveHookMain(env, async () => JSON.stringify(input))).toBe(0)
 }
 
+const mirrorTails = () => fileTranscriptTails({ projectsDirs: async () => [join(base, 'mirror')] })
+
 const attemptOf = (issue: IssueId) => ({
   issueId: issue,
   attempt: 1,
@@ -93,7 +95,9 @@ describe('a turn end of a remote lead', () => {
     await turnEnd(issue, clone)
     expect([sh(clone, 'git', 'status', '--porcelain'), sh(clone, 'git', 'rev-parse', 'HEAD')]).toEqual(before)
 
-    await leadCollector(() => deps).saved(leadKey(issue, 1))
+    const collector = leadCollector(() => deps, mirrorTails())
+    await collector.saved(leadKey(issue, 1))
+    expect(collector.lineOf(leadKey(issue, 1))).toEqual({ at: w.clock.now(), copiedAt: w.clock.now(), callOpen: false })
     const ref = `refs/factory/saves/${key}`
     expect(sh(repo, 'git', 'show', `${ref}:staged.txt`)).toBe('staged')
     expect(sh(repo, 'git', 'show', `${ref}:.gitignore`)).toBe('.claude/\nignored.txt')
@@ -103,8 +107,7 @@ describe('a turn end of a remote lead', () => {
     const [fact] = await savedFacts(issue)
     const mirrored = join(base, 'mirror', key, '-factory-work', 'session.jsonl')
     expect(fact?.payload).toMatchObject({ transcriptPath: mirrored, sha: sh(repo, 'git', 'rev-parse', ref) })
-    const tails = fileTranscriptTails({ projectsDirs: async () => [join(base, 'mirror')] })
-    expect(await tails.lastWords(mirrored, 500)).toEqual(ok(LAST))
+    expect(await mirrorTails().lastWords(mirrored, 500)).toEqual(ok(LAST))
   })
 
   test('with the link down, the line and the ref arrive after it returns, once', async () => {
