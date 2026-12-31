@@ -221,7 +221,9 @@ export async function readMachines(
     const leads: unknown[] = await tx`
       SELECT a.host, a.issue_id, a.started_at IS NOT NULL AND a.dormant_at IS NULL AS running
       FROM factory.lead_attempts a JOIN factory.issues i ON i.id = a.issue_id
-      WHERE a.gone_at IS NULL AND i.state <> 'closed'
+      WHERE a.gone_at IS NULL AND i.state <> 'closed' AND NOT EXISTS (
+        SELECT 1 FROM factory.lead_finalizations f
+        WHERE f.issue_id = a.issue_id AND f.attempt = a.attempt AND (f.terminals_at IS NOT NULL OR f.done_at IS NOT NULL))
       ORDER BY a.first_try_at, a.issue_id`
     return { samples, slots, seen, aims, leads }
   })
