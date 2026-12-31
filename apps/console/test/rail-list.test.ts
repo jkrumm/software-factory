@@ -1,7 +1,7 @@
 import type { ThreadListItemView } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import { isTalk, SEVERAL_PRODUCTS, talkGroups } from '../src/lib/chats-page.ts'
-import { type RailInput, type RailListed, railList, TALK_CHATS } from '../src/lib/rail-list.ts'
+import { type RailInput, type RailListed, railChats, railList, TALK_CHATS } from '../src/lib/rail-list.ts'
 
 const NOW = Date.parse('2026-12-10T12:00:00.000Z')
 const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString()
@@ -153,4 +153,16 @@ describe('the rail list', () => {
       [SEVERAL_PRODUCTS, [several]],
     ])
   })
+})
+
+test('"Goes on" picks from what the rail lists, and from nothing else', () => {
+  const threads = [
+    ...Array.from({ length: TALK_CHATS + 2 }, (_, i) => chat(i + 1, null, { hisAt: ago(i + 1) })),
+    chat(20, 'argo', { openedAt: ago(25) }),
+    chat(21, 'argo', { state: 'works' }),
+  ]
+  const view = railList(input({ threads }))
+  expect(railChats({ threads, on: [] }, NOW).map((one) => one.thread)).toEqual(
+    [...view.talk, ...view.products.flatMap((one) => one.chats)].map((one) => one.thread),
+  )
 })

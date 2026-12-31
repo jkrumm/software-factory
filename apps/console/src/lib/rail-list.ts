@@ -42,6 +42,8 @@ export interface RailListed {
   products: ReadonlySet<string>
 }
 
+export const NOTHING_LISTED: RailListed = { chats: new Set(), products: new Set() }
+
 export interface RailProduct {
   id: string
   head: { name: string; key: string | null; sign: 'broken' | 'new' | undefined; work: number }
@@ -63,6 +65,15 @@ const recent = (at: string | null, now: number, within: number): boolean => at !
 const wants = (chat: ThreadListItemView): boolean => chat.state === 'asks' || chat.state === 'stuck' || chat.new
 
 const live = (chat: ThreadListItemView): boolean => chat.state === 'works' || chat.state === 'waits'
+
+/** The chats the rail lists on a page he has just come to, in the order given: what "Goes on" picks from. */
+export function railChats(
+  { threads, on }: Pick<ThreadsView, 'threads' | 'on'>,
+  now: number,
+): readonly ThreadListItemView[] {
+  const { listed } = railList({ threads, on, talks: 0, products: [], current: null, now, kept: NOTHING_LISTED })
+  return threads.filter((chat) => listed.chats.has(chat.thread))
+}
 
 export function railList({ threads, talks, on, products, current, now, kept }: RailInput): RailList {
   const listed = (chat: ThreadListItemView): boolean =>

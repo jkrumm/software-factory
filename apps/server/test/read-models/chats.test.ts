@@ -445,8 +445,8 @@ describe('the list', () => {
     const shown = items.filter((item) => item.shown)
     expect(shown).toHaveLength(15)
     for (const i of [0, 1, 2]) expect(shown.map((item) => item.thread)).toContain(nth(all, i))
-    expect(rest.reduce((sum, one) => sum + one.chats, 0)).toBe(65)
-    expect(rest.map((one) => one.product)).toEqual(['iris', 'poker', null])
+    expect(rest?.reduce((sum, one) => sum + one.chats, 0)).toBe(65)
+    expect(rest?.map((one) => one.product)).toEqual(['iris', 'poker', null])
     // products in a row, several last, the newest made first inside one
     const order = items.map((item) => item.product)
     expect(order).toEqual(

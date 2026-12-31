@@ -554,8 +554,8 @@ export const ThreadListItemView = z
     openedAt: Iso.nullable(),
     /** his newest message */
     hisAt: Iso.nullable(),
-    /** the server's pick of at most fifteen, for the start page and the CLI; the Console's rail lists by its own rule */
-    shown: z.boolean(),
+    /** no reader is left; sent for one deploy more, for pages opened before it */
+    shown: z.boolean().optional(),
     /** which model answers, now and next */
     seat: ThreadSeatView,
   })
@@ -564,14 +564,15 @@ export type ThreadListItemView = z.infer<typeof ThreadListItemView>
 
 /**
  * The chats by product (those over several products last), inside one by when the chat was made, the newest first, so a
- * chat never moves. `rest` counts the open chats that are not `shown`, by the product they stand under.
+ * chat never moves. Which of them the rail lists is the Console's to say (`apps/console/src/lib/rail-list.ts`).
  */
 export const ThreadsView = z
   .object({
     threads: z.array(ThreadListItemView),
     /** the talks the page of "Just talk" lists: the open ones, the unseen and those ended within `ENDED_CHAT_DAYS` */
     talks: z.number().int().min(0),
-    rest: z.array(z.object({ product: z.string().nullable(), chats: z.number().int().min(1) })),
+    /** as `shown`: no reader, one deploy more */
+    rest: z.array(z.object({ product: z.string().nullable(), chats: z.number().int().min(1) })).optional(),
     /** the slugs of the products of his newest chats, ended ones too, the newest first; at most four */
     used: z.array(z.string()),
     /** the names of new products in open chats, each once: no product or repo has them yet */
