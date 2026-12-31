@@ -87,6 +87,7 @@ export const change = (id: number, ageHours: number, over: Partial<ChangeView> =
   verdict: CHANGE_WORDS[(id - 1) % CHANGE_WORDS.length] ?? 'waiting',
   judgedAt: null,
   source: 'change add',
+  first: null,
   kind: 'tuning',
   endedAt: null,
   ...over,

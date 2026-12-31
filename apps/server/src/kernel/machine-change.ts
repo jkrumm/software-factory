@@ -50,7 +50,13 @@ export function changeDue(act: { verdict: string | null; at: Date; kind?: string
  * verdict was copied from the old log. Whatever is judged while this holds is the second reading.
  */
 export function secondReadingDue(
-  act: { verdict: string | null; judgedAt: Date | null; firstJudgedAt: Date | null; source: string | null; kind?: string },
+  act: {
+    verdict: string | null
+    judgedAt: Date | null
+    firstJudgedAt: Date | null
+    source: string | null
+    kind?: string
+  },
   now: Date,
 ): boolean {
   return (
