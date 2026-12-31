@@ -641,15 +641,20 @@ async function serve(booted: Booted): Promise<void> {
     kick: () => void runner.runNow('threads'),
     press: (thread) => leads.threads.press(thread),
     state: {
-      read: async ({ inProducts, held }) =>
-        readThreadState(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), {
+      read: async ({ inProducts, held }) => {
+        // one look for the reasons and the order; unread, the page says so
+        const entries = await queueView().catch(() => null)
+        return readThreadState(stoppingSql(sql, AbortSignal.timeout(THREAD_STATE_TIMEOUT_MS)), {
           now: clock.now(),
           inProducts,
           held,
           productsFile: await readProductsFile(DEFAULT_PRODUCTS_FILE),
           slate: slateOf,
           seatTable,
-        }),
+          queue: entries && queueReasonMap(entries),
+          order: entries?.map((entry) => entry.issue) ?? null,
+        })
+      },
       files: (thread) => threadFiles(join(factoryDataDir(env, { home: leadSettings.home }), 'threads', String(thread))),
       built: (thread, ms, failed) => {
         if (failed !== null) reportLine('warn', `state of chat ${thread} not built: ${failed}`, 'threads.state_failed')

@@ -3,6 +3,7 @@ import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { slateOf } from '../../src/app/planning-slate.ts'
+import type { QueueReasons } from '../../src/read/flow.ts'
 import {
   changesOf,
   marksOf,
@@ -61,8 +62,10 @@ beforeEach(async () => {
   await project('day-job', true)
 })
 
-const read = (held: string[]) =>
+const read = (held: string[], queue: QueueReasons | null = new Map(), order: string[] | null = null) =>
   readThreadState(db.sql, {
+    queue,
+    order,
     now: NOW,
     inProducts: (product) => product === 'iris',
     held: held.map((ref) => ({ ref, since: NOW })),
@@ -94,6 +97,51 @@ describe('the state of a chat', () => {
     await db.sql`UPDATE factory.plan_rows SET head = head || '{"issue": 7}'::jsonb WHERE key = 'loose-one'`
     const facts = await read(['iris/held'])
     expect(page(facts)).toContain('  - loose-one #7: in work · ')
+  })
+
+  /** two queued steps of one held plan, the first filed as #11 */
+  async function queuedSteps() {
+    await plan('iris', 'one', false)
+    await plan('iris', 'two', false)
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES
+      ('issue_11', 'iris', 'queued', 1, 'the waiting step'), ('issue_12', 'iris', 'queued', 1, 'the next step')`
+    await db.sql`UPDATE factory.plan_rows SET head = head || '{"issue": 11}'::jsonb WHERE key = 'one-one'`
+    await db.sql`UPDATE factory.plan_rows SET head = head || '{"issue": 12}'::jsonb WHERE key = 'two-one'`
+  }
+  const load: QueueReasons = new Map([['issue_11', { kind: 'load', message: 'load 30', opensAt: null }]])
+
+  test('a queued step names what holds it and is not free; unread, it says so', async () => {
+    await queuedSteps()
+    const facts = await read(['iris/one'], load)
+    expect(facts.plans[0]?.open[0]?.waits).toContain('held by the host')
+    expect(facts.plans[0]?.open[0]?.blocked).toBe(true)
+    expect(facts.others[0]).toMatchObject({ ref: 'iris/two', free: 1, waiting: 0 })
+    const places = await read(['iris/one'], new Map([['issue_11', { kind: 'claim', message: 'full', opensAt: null }]]))
+    expect(places.plans[0]?.open[0]?.waits).toStartWith('held by agents at once, ')
+    const unread = await read(['iris/one'], null)
+    expect(unread.plans[0]?.open[0]?.waits).toBe('queued, reason unread')
+    expect(unread.others[0]).toMatchObject({ free: 0, waiting: 0 })
+  })
+
+  test('the queue line names places and order, and a second take with no change says nothing of it', async () => {
+    await queuedSteps()
+    // filed by path, as a `name~hash` project's Issues are
+    await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_13', '/src/iris', 'queued', 1, 'by path')`
+    const take = async () =>
+      packetLines({
+        facts: await read(['iris/one'], load, ['issue_12', 'issue_11']),
+        chats: [],
+        settled: [],
+        files: [],
+      })
+    const lines = await take()
+    const line = lines.find((one) => one.key === 'queue:iris')?.text
+    expect(line).toMatch(
+      /^- iris: \d+ places in force, 0 agents at work, 3 queued\. First: #12 next in line; #11 held by the host/,
+    )
+    const since = changesOf(await take(), marksOf(lines), true)
+    expect(since.changed).toEqual([])
+    expect(since.gone).toEqual([])
   })
 
   test('an ask with no Issue is printed in full, a plan of the product not held in one line', async () => {
