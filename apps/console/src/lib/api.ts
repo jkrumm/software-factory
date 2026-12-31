@@ -273,16 +273,31 @@ async function fetchOrMark(path: string, init: RequestInit): Promise<Response> {
 }
 
 /** Same-origin GET of a `/v1` path, parsed with the contract's schema: the server's listener adds the credential. */
+/** The paths this page has polled. */
+const polledPaths = new Set<string>()
+
+/**
+ * A page's first poll of a path names the time of that poll (`x-factory-since`): the server then computes that read afresh and
+ * serves no answer from before the page, so a question asked before the page opened is in its list at once. A later poll
+ * is served as the server keeps it.
+ */
+function openedSince(path: string, headers: Record<string, string>): Record<string, string> {
+  if (!('x-factory-poll' in headers) || polledPaths.has(path)) return {}
+  return { 'x-factory-since': String(Math.max(lastChangeAt(), Date.now())) }
+}
+
 async function getJson<T>(
   path: string,
   schema: Schema<T>,
   signal?: AbortSignal,
   headers: Record<string, string> = {},
 ): Promise<T> {
-  const sent = { ...clientHeaders(), ...headers }
+  const sent = { ...clientHeaders(), ...headers, ...openedSince(path, headers) }
   // before any await: a batch collects what starts while it is open
   const response = await (collect({ path, headers: sent, signal }, fetchOrMark) ??
     fetchOrMark(path, { signal, cache: 'no-store', headers: { accept: 'application/json', ...sent } }))
+  // only an answer marks the path polled: a request that never reached the server leaves its first poll to the next one
+  if ('x-factory-poll' in headers) polledPaths.add(path)
   if (!response.ok) throw await refusedBy(response, path)
   return parseShape(path, schema, await response.json(), () => newerServer?.())
 }

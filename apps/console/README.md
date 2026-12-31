@@ -158,7 +158,8 @@ how long its oldest held change has waited; while that is over 10 s, or no frame
 on time again it reads nothing for the gap, since the stream replays what it held. Only a lost cursor (a 410) reads everything, and so does the 11 s after it. A `debounced` one (the roadmap, which reads every Issue and plan), the queue, the Overview's read and
 the chat list are due reads (`DUE` in `src/lib/live.ts`), each at its own pace after a change. The page names the newest change
 it heard of (`x-factory-since`) on its polled reads and on `/v1/now`, `/v1/at-work` and
-`/v1/look-at`, so the server's kept answers never hide it, bar the figures over days (`/v1/kpis`, `/v1/seats`, `/v1/agents`, `/v1/capacity-loop` and friction), which follow a person's write alone and may lag a change by up to five minutes (the slow estimate in `/v1/now` alone may be a minute old). A reading the stream holds
+`/v1/look-at`, so the server's kept answers never hide it, bar the figures over days (`/v1/kpis`, `/v1/seats`, `/v1/agents`, `/v1/capacity-loop` and friction), which follow a person's write alone and may lag a change by up to five minutes (the slow estimate in `/v1/now` alone may be a minute old). A page's first poll of a polled read names the time of that poll instead (`openedSince` in `src/lib/api.ts`), so the server computes that read afresh and serves no answer from before the page.
+A reading the stream holds
 current is never shown as old. The channel replaces a connection that stayed silent for 15 s (a half-open socket, or a
 machine that slept) and starts over on a 410. The listener marks every API answer `no-store`,
 and the app fetches with `cache: 'no-store'`. A restored snapshot is a first paint only: restoring it refetches everything.
