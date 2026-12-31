@@ -1213,6 +1213,10 @@ export const DEFAULT_HOURS = 24
  */
 export const TEST_FAILURE_RUNS = 50
 export const TEST_FAILURE_NAMED = 20
+/** how many branch names one CI test lists */
+export const TEST_FAILURE_BRANCHES = 20
+/** a shorter last part of a test's name stands in too many titles to say an Issue is about it */
+export const TEST_FAILURE_ISSUE_PART = 12
 
 export const TestFailuresQuery = z.object({
   /** the project's name, as `factory project list` prints it */
@@ -1228,6 +1232,9 @@ export type TestFailuresQuery = z.infer<typeof TestFailuresQuery>
  * newest first, from `step_costs` and `test_result_rows`. Dirty runs are included. `byStep` and `byHost` count every such
  * run of the window, most first, and each sums to `totalRuns`; `byTest` counts them per test. With `test`, the runs
  * are those where a matching test failed or was flaky, and only matching tests are named and counted.
+ *
+ * `ci` is the other ledger: the tests the red CI runs of the same hours failed on (`ci_runs`, `ci_failed_tests`), those on
+ * the most branches first. `test` narrows its tests by name and file; `readUntil` and `unread` say how far it is complete.
  */
 export const TestFailuresModel = z
   .strictObject({
@@ -1282,6 +1289,30 @@ export const TestFailuresModel = z
         omitted: z.number().int(),
       }),
     ),
+    ci: z.strictObject({
+      /** when the newest red run whose log was read ended; null: none was read */
+      readUntil: at.nullable(),
+      /** red runs of the window whose log is not read yet, or gave no full answer */
+      unread: z.number().int(),
+      tests: z.array(
+        z.strictObject({
+          file: z.string(),
+          name: z.string(),
+          /** red runs that failed on it, and the branches of those runs */
+          runs: z.number().int(),
+          branches: z.number().int(),
+          /** those branches, newest first */
+          on: z.array(z.string()),
+          /** when the first and the newest of those runs ended */
+          since: at,
+          last: at,
+          /** of `runs`, those a later attempt of the same run passed */
+          greenOnRerun: z.number().int(),
+          /** an open Issue of the repo whose title holds the last part of the test's name, the oldest first; null: none */
+          issue: z.string().nullable(),
+        }),
+      ),
+    }),
   })
   .meta({ id: 'TestFailuresModel' })
 export type TestFailuresModel = z.infer<typeof TestFailuresModel>

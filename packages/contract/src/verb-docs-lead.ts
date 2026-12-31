@@ -996,7 +996,7 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
   },
   'read test-failures': {
     task: 'read',
-    line: 'recent red or flaky test-slot steps',
+    line: 'recent red or flaky test-slot steps and CI tests',
     example: 'factory read test-failures --repo software-factory --format plain',
     index: ['hermes', 'member'],
   },

@@ -1,6 +1,13 @@
-import { TEST_FAILURE_NAMED, TEST_FAILURE_RUNS, type TestFailuresModel } from '@software-factory/contract'
+import {
+  TEST_FAILURE_BRANCHES,
+  TEST_FAILURE_ISSUE_PART,
+  TEST_FAILURE_NAMED,
+  TEST_FAILURE_RUNS,
+  type TestFailuresModel,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { repoTextOf } from '../kernel/project-of.ts'
 import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 
@@ -63,6 +70,86 @@ const Row = z.object({
   attempts: z.number().nullable(),
 })
 
+const ProjectRow = z.object({ name: z.string(), repo: z.string() })
+
+const CiReadRow = z.object({ readUntil: z.date().nullable(), unread: z.coerce.number().int() })
+
+const CiTestRow = z.object({
+  file: z.string(),
+  name: z.string(),
+  runs: z.coerce.number().int(),
+  branches: z.coerce.number().int(),
+  /** one entry per failed job's run, newest first: a branch stands as often as it was red */
+  on: z.array(z.string().nullable()),
+  since: z.date(),
+  last: z.date(),
+  greenOnRerun: z.coerce.number().int(),
+  issue: z.string().nullable(),
+})
+
+/** The `ci` part of the answer: the tests the red CI runs of one repo failed on between `from` and `to`. */
+async function readCiReds(
+  tx: SQL,
+  { project, from, to, test }: { project: string; from: Date; to: Date; test: string | undefined },
+): Promise<TestFailuresModel['ci']> {
+  // the CI ledger and the Issues key a second directory of a name by its path, not by its project name
+  const found: unknown[] = await tx`SELECT name, repo FROM factory.planning_projects WHERE name = ${project}`
+  const repo = found[0] === undefined ? project : repoTextOf(ProjectRow.parse(found[0]))
+  const read: unknown[] = await tx`
+    SELECT
+      (SELECT max(finished_at) FROM factory.ci_runs
+        WHERE repo = ${repo} AND conclusion = 'failure' AND tests_read_at IS NOT NULL) AS "readUntil",
+      (SELECT count(*) FROM factory.ci_runs
+        WHERE repo = ${repo} AND conclusion = 'failure' AND finished_at >= ${from} AND finished_at < ${to}
+          AND (tests_read_at IS NULL OR tests_unread IS NOT NULL)) AS unread`
+  const tests: unknown[] = await tx`
+    WITH red AS (
+      SELECT r.repo, r.run_id, r.run_attempt, r.head_branch, r.finished_at,
+        EXISTS (SELECT 1 FROM factory.ci_runs later WHERE later.repo = r.repo AND later.run_id = r.run_id
+          AND later.run_attempt > r.run_attempt AND later.conclusion = 'success') AS rerun
+      FROM factory.ci_runs r
+      WHERE r.repo = ${repo} AND r.conclusion = 'failure' AND r.finished_at >= ${from} AND r.finished_at < ${to}),
+    named AS (
+      SELECT f.file, f.name, count(DISTINCT red.run_id) AS runs, count(DISTINCT red.head_branch) AS branches,
+        array_agg(red.head_branch ORDER BY red.finished_at DESC, red.head_branch) AS "on",
+        min(red.finished_at) AS since, max(red.finished_at) AS last,
+        count(DISTINCT red.run_id) FILTER (WHERE red.rerun) AS "greenOnRerun",
+        regexp_replace(f.name, '^.*\\s[›>]\\s', '') AS part
+      FROM red
+      JOIN factory.ci_failed_tests f USING (repo, run_id, run_attempt)
+      WHERE NOT EXISTS (SELECT 1 FROM regexp_split_to_table(lower(${test ?? ''}), '\\s+') w
+        WHERE position(w IN lower(concat_ws(' ', f.name, f.file))) = 0)
+      GROUP BY f.file, f.name
+      ORDER BY branches DESC, runs DESC, last DESC, f.file, f.name LIMIT ${TEST_FAILURE_NAMED})
+    SELECT named.*, i.id AS issue
+    FROM named
+    LEFT JOIN LATERAL (
+      SELECT i.id FROM factory.issues i
+      WHERE i.repo = ${repo} AND i.state <> 'closed' AND char_length(named.part) >= ${TEST_FAILURE_ISSUE_PART}
+        AND position(lower(named.part) IN lower(i.title)) > 0
+      ORDER BY length(i.id), i.id LIMIT 1) i ON true
+    ORDER BY named.branches DESC, named.runs DESC, named.last DESC, named.file, named.name`
+  const { readUntil, unread } = CiReadRow.parse(read[0])
+  return {
+    readUntil: readUntil?.toISOString() ?? null,
+    unread,
+    tests: z
+      .array(CiTestRow)
+      .parse(tests)
+      .map((row) => ({
+        file: row.file,
+        name: row.name,
+        runs: row.runs,
+        branches: row.branches,
+        on: [...new Set(row.on.filter((branch) => branch !== null))].slice(0, TEST_FAILURE_BRANCHES),
+        since: row.since.toISOString(),
+        last: row.last.toISOString(),
+        greenOnRerun: row.greenOnRerun,
+        issue: row.issue,
+      })),
+  }
+}
+
 /**
  * The red runs and the failed and flaky tests of one repo's slot steps: the newest runs and their tests in one statement,
  * so the two agree, then the counts by step, host and test over every run of the window. `totalRuns` is the sum by step;
@@ -74,8 +161,8 @@ export async function readTestFailures(
 ): Promise<TestFailuresModel> {
   const { now, repo, hours, test } = options
   const from = new Date(now.getTime() - hours * 3_600_000)
-  type Found = [unknown[], unknown[], unknown[]]
-  const [found, counted, tested]: Found = await boundedRead(sql, TIMEOUT_MS, async (tx): Promise<Found> => {
+  type Found = [unknown[], unknown[], unknown[], TestFailuresModel['ci']]
+  const [found, counted, tested, ci]: Found = await boundedRead(sql, TIMEOUT_MS, async (tx): Promise<Found> => {
     // a failed or flaky result of `t` with every word of `test`; no words match each one
     const hit = tx`t.test_case_result_status IN ('fail', 'flaky') AND NOT EXISTS (
       SELECT 1 FROM regexp_split_to_table(lower(${test ?? ''}), '\\s+') w
@@ -122,7 +209,7 @@ export async function readTestFailures(
       WHERE s.at >= ${from} AND ${hit}
       GROUP BY 1, 2, 3
       ORDER BY branches DESC, runs DESC, 1, 2, 3 LIMIT ${TEST_FAILURE_NAMED}`
-    return [listed, totals, perTest]
+    return [listed, totals, perTest, await readCiReds(tx, { project: repo, from, to: now, test })]
   })
   const rows = z.array(Row).parse(found)
   const runs = new Map<number, TestFailuresModel['runs'][number]>()
@@ -174,5 +261,6 @@ export async function readTestFailures(
     totalTests: perTest[0]?.tests ?? 0,
     byTest,
     runs: [...runs.values()],
+    ci,
   }
 }

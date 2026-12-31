@@ -181,14 +181,6 @@ export function refusedPlan(previous: StoredProject | null, next: StoredProject,
   }
 }
 
-/**
- * What an Issue's `repo` says for this project: the directory's name under the source root, which is what intake files
- * Issues with and what a lead locates a repo by. A second directory of a name has a project name no directory carries,
- * so its Issues name the absolute path.
- */
-export const repoTextOf = (project: Pick<StoredProject, 'name' | 'repo'>): string =>
-  project.name.includes('~') ? project.repo : project.name
-
-export { projectOf } from '../../kernel/project-of.ts'
+export { projectOf, repoTextOf } from '../../kernel/project-of.ts'
 
 export { repoNameOf }

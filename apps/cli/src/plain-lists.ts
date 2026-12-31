@@ -271,17 +271,43 @@ export function endedDaysPlain(data: unknown): string {
 const testName = (test: { suite: string; name: string }): string =>
   oneLine([test.suite, test.name].filter(Boolean).join(' '))
 
+/** How many CI tests the plain form names, and how many branches of each. */
+const CI_SHOWN = 10
+const CI_BRANCHES_SHOWN = 3
+
+/** The CI part of `read test-failures`: how far the logs are read, then a line per test; nothing where CI said nothing. */
+function ciLines({ ci }: Of<typeof TestFailuresModel>): string[] {
+  if (ci.tests.length === 0 && ci.unread === 0) return []
+  const read = ci.readUntil ? `logs read up to ${whenWords(ci.readUntil)}` : 'no log read'
+  const head = ['ci', `${ci.tests.length} tests red in CI`, read, `${ci.unread} red runs unread`].join('\t')
+  const tests = ci.tests.slice(0, CI_SHOWN).map((test) => {
+    const more = test.branches - Math.min(test.on.length, CI_BRANCHES_SHOWN)
+    const on = [...test.on.slice(0, CI_BRANCHES_SHOWN).map(oneLine), ...(more > 0 ? [`+${more} more`] : [])]
+    return [
+      'ci-test',
+      oneLine(`${test.file} ${test.name}`),
+      `${test.branches} branches${on.length > 0 ? `: ${on.join(', ')}` : ''}`,
+      `${test.runs} runs, ${test.greenOnRerun} green on a rerun`,
+      `since ${whenWords(test.since)}`,
+      test.issue ?? '-',
+    ].join('\t')
+  })
+  return [head, ...tests]
+}
+
 /**
  * `read test-failures --format plain`: a head (repo, red runs, failed tests, hours, the test asked for), the
- * counts by step and by test, then a line per red run: when, step, exit code, branch, its failed tests, and how many
- * more of them the run had past those named. A run that named no test says why.
+ * counts by step and by test, the tests red in CI (the ten on the most branches), then a line per red run: when,
+ * step, exit code, branch, its failed tests, and how many more of them the run had past those named. A run that named
+ * no test says why.
  */
 export function testFailuresPlain(data: unknown): string {
   const model = data as Of<typeof TestFailuresModel>
   if (model.totalRuns === 0) {
-    return model.test
+    const none = model.test
       ? `no red run of ${model.repo} in ${model.hours} h with a failed test matching ${oneLine(model.test)}`
       : `no red runs of ${model.repo} in ${model.hours} h`
+    return [none, ...ciLines(model)].join('\n')
   }
   const head = [
     model.repo,
@@ -308,7 +334,8 @@ export function testFailuresPlain(data: unknown): string {
       failed === '' ? why : cut(failed, 200),
     ].join('\t')
   })
-  return [head, ...steps, ...tests, ...runs].join('\n')
+  // before the runs: the plain cut takes the end
+  return [head, ...steps, ...tests, ...ciLines(model), ...runs].join('\n')
 }
 
 /** How many of a product's newest ships its plain form names. */

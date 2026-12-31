@@ -1,5 +1,7 @@
 title: "One read names the tests that are red in CI, and on how many branches"
 kind: feature
+issue: 13628
+outcome: done
 after: [in-ci-reds]
 facts:
   why: |-
