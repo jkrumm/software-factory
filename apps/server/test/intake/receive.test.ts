@@ -3616,10 +3616,10 @@ describe("a route's grace and the count of repeats", () => {
 })
 
 describe('a down whose own window ended before the watch began', () => {
-  const over = (end: string): Received => {
+  const over = (end: string, start = '2026-03-01T11:45:00.000Z'): Received => {
     const received = down('hyperdx', 'api errors', `e:${end}`, 'argo')
     const alert = received.alert as NonNullable<Received['alert']>
-    return { ...received, alert: { ...alert, facts: { window: { start: '2026-03-01T11:45:00.000Z', end } } } }
+    return { ...received, alert: { ...alert, facts: { window: { start, end } } } }
   }
   /** an Issue of `argo` shipped at 12:00, so watched from then on */
   const watched = async (subject: Received) => {
@@ -3665,11 +3665,15 @@ describe('a down whose own window ended before the watch began', () => {
     expect((await issues()).map((i: { state: string }) => i.state)).toEqual(['watching', 'settling'])
   })
 
-  test('on the watched Issue itself it is a repeat, and the next window is the regression', async () => {
+  test('on the watched Issue itself a window begun before the ship is a repeat, one begun after it regresses', async () => {
     await watched(over('2026-03-01T11:50:00.000Z'))
-    expect(done(await intake.receive(over('2026-03-01T11:55:00.000Z')))).toMatchObject({ detail: 'repeat' })
+    for (const end of ['2026-03-01T11:55:00.000Z', '2026-03-01T12:05:00.000Z']) {
+      expect(done(await intake.receive(over(end)))).toMatchObject({ detail: 'repeat' })
+    }
     expect((await issues())[0]).toMatchObject({ state: 'watching' })
-    expect(done(await intake.receive(over('2026-03-01T12:05:00.000Z')))).toMatchObject({ detail: 'regression' })
+    expect(await db.sql`SELECT 1 FROM factory.issue_events WHERE kind = 'regressed'`).toHaveLength(0)
+    const after = over('2026-03-01T12:15:00.000Z', '2026-03-01T12:00:00.000Z')
+    expect(done(await intake.receive(after))).toMatchObject({ detail: 'regression' })
     expect((await issues())[0]).toMatchObject({ state: 'working' })
   })
 })
