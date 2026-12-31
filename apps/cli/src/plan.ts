@@ -54,8 +54,8 @@ const formatOf = (value: string | undefined, fallback: Format): Format => {
 }
 
 /**
- * The plan's project name and declared lanes. The name is the server's: `project.yaml`'s, else the directory name of the
- * repo's main checkout. Stdin has neither; the lanes are unknown without a project file.
+ * The plan's project name and declared lanes. The name is the server's: `project.yaml`'s, else the one
+ * `repoNameOfCheckout` gives. Stdin has neither; the lanes are unknown without a project file.
  */
 async function projectOf(file: string, io: Io): Promise<{ name: string; lanes: string[] | null }> {
   if (file === '-') return { name: '<plan>', lanes: null }

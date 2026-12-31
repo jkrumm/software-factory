@@ -477,7 +477,7 @@ or `opus` counts opus, and other seats count lead. A role other than `light`, `l
 counts lead because the role table is not read. More than one opus row per ten is a warning, not a problem.
 
 Width counts rows with no `after` entries, `after_days` or `not_before` (a folder row also none of `needs` or `gates`, below), grouped by the row's `repo` or the plan's
-project name: `project.yaml`'s, else the directory name of the repo's main checkout. For stdin, or where neither is found,
+project name: `project.yaml`'s, else the directory name of the repo's main checkout (the name a `hub/<name>.git` origin gives, where it has one). For stdin, or where neither is found,
 the group is `<plan>`. JSON keeps `rows` as a number;
 the per-row array is `seats` (`key`, `seat`, `misses`, `filed`), and `summary` carries the seat counts and width. An error
 has `seats: []` and no `summary`. A folder check prints the same lines once per plan, `seats (plan <plan>)`, over that plan's open rows: a row with `after`, `needs` or any `gates` entry (date, release, owner or pr) is not free, and a row's `paths` field counts for the path item when it has one. Its JSON carries `plans`, one `{plan, summary, seats}` per plan, and `seats` holds every plan's rows.

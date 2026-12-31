@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./repo-name": "./src/repo-name.ts",
     "./yaml-problems": "./src/yaml-problems.ts"
   },
   "dependencies": {
