@@ -14,6 +14,8 @@
  *   `.run` changed in the last `SETUP_MINUTES` (a step checking out has no container yet).
  * - what is older than `TMP_IDLE_MINUTES` in the cache's `.tmp` (an install's unpack directory that was never renamed into
  *   the cache) is removed.
+ * - under `native/` (native steps of a MacBook), what a crash left of a copy goes after `COPY_IDLE_DAYS`, and one bare
+ *   repository a pass is packed by the same rule. Only beside a pinned bare repository: other folders there stay.
  * - at the end, one bare repository over `GC_PACKS` packs or `GC_MIB` is packed with `git gc` (`gcLines`).
  * - a bun cache entry (a whole `<name>@<version>@@@1` directory, never a part of one: bun takes a half entry for a whole
  *   one) no install has read for `CACHE_IDLE_DAYS` is removed; while the cache is still over `CACHE_CAP_GIB` the age
@@ -73,6 +75,7 @@ import {
   ROOT_CAP_GIB,
   STEP_IMAGE_IDLE_DAYS,
 } from '../../domains/capacity/remote.ts'
+import { NATIVE_DIR } from '../../kernel/step-hosts.ts'
 
 const KIB_PER_GIB = 1024 * 1024
 
@@ -306,7 +309,7 @@ function orphanVolumeLines(root: string): string[] {
  * and older than a day dropped, at the lowest CPU and disk priority the host has. The marker is set before the run, so a
  * repository whose gc fails or stays large never holds back the others.
  */
-function gcLines(root: string): string[] {
+function gcLines(root: string, native: string): string[] {
   return [
     'packs() {',
     '  set -- "$1"/objects/pack/*.pack',
@@ -316,8 +319,10 @@ function gcLines(root: string): string[] {
     'low="nice -n 19"',
     'command -v ionice >/dev/null 2>&1 && low="$low ionice -c 3"',
     `command -v timeout >/dev/null 2>&1 && low="$low timeout ${GC_SECONDS}"`,
-    `for repo in ${root}/*.git; do`,
+    `for repo in ${root}/*.git ${native}/*.git; do`,
     '  [ -d "$repo" ] || continue',
+    // under the native folder only what a step's prepare made
+    `  case "$repo" in ${native}/*) pinned "$repo" || continue ;; esac`,
     `  [ -z "$(find "$repo/factory-gc" -mmin -${GC_EVERY_DAYS * 24 * 60} 2>/dev/null)" ] || continue`,
     '  before=$(packs "$repo"); size=$(kib "$repo")',
     `  [ "$before" -gt ${GC_PACKS} ] || [ "$size" -gt ${GC_MIB * 1024} ] || continue`,
@@ -329,6 +334,39 @@ function gcLines(root: string): string[] {
     '  fi',
     '  break',
     'done',
+  ]
+}
+
+/** Whether a directory is a bare repository a step's prepare made: it pins `commondir` to itself (`pinLine`). */
+const PINNED_FUNCTION = 'pinned() { [ -f "$1/commondir" ] && [ "$(cat "$1/commondir")" = . ]; }'
+
+/**
+ * What a crash left of a native step (`<project>/<n>`, `<n>.run`, `<n>.done`) once all of it is `days` old, then the
+ * record of the copy. Only beside a pinned bare repository: the native folder also holds what no step made. No docker and
+ * no look for a running step: a run writes its `.run` anew.
+ */
+function nativeCopyLines(native: string, days: number): string[] {
+  return [
+    PINNED_FUNCTION,
+    'natives=0',
+    `for bare in ${native}/*.git; do`,
+    '  pinned "$bare" || continue',
+    `  proj=\${bare%.git}`,
+    '  for left in "$proj"/[0-9]*; do',
+    `    n=\${left##*/}; n=\${n%.run}; n=\${n%.done}`,
+    '    case "$n" in *[!0-9]*) continue ;; esac',
+    '    set --',
+    '    for part in "$proj/$n" "$proj/$n.run" "$proj/$n.done"; do [ ! -e "$part" ] || set -- "$@" "$part"; done',
+    // empty: an earlier name of this slot removed it
+    '    [ $# -gt 0 ] || continue',
+    `    [ -z "$(find "$@" -maxdepth 0 -mtime -${days})" ] || continue`,
+    '    rm -rf "$@" || { echo "trim: $proj/$n was not removed"; continue; }',
+    '    unregister "$bare" "$proj/$n"',
+    '    natives=$((natives + 1))',
+    '  done',
+    '  [ ! -d "$proj" ] || [ -n "$(ls -A "$proj")" ] || rmdir "$proj"',
+    'done',
+    '[ "$natives" -eq 0 ] || echo "trim: removed $natives idle native copies"',
   ]
 }
 
@@ -433,6 +471,7 @@ export function trimScript(input: {
   const cacheDays = input.cacheDays ?? CACHE_IDLE_DAYS
   const capKib = Math.round((input.cacheCapGib ?? CACHE_CAP_GIB) * KIB_PER_GIB)
   const root = input.root ?? 'factory-steps'
+  const native = `${root}/${NATIVE_DIR}`
   const rootCapKib = Math.round((input.rootCapGib ?? ROOT_CAP_GIB) * KIB_PER_GIB)
   const diskPct = input.diskPct ?? DISK_TRIM_PCT
   const volumes = input.volumes === true
@@ -482,6 +521,9 @@ export function trimScript(input: {
     ...scratch,
     `[ -d ${root} ] || exit 0`,
     // before anything is removed: whether the disk is over its line decides what a running step stops
+    // native steps run beside docker, on the host's own disk: their rules wait for neither
+    UNREGISTER_FUNCTION,
+    ...nativeCopyLines(native, copyDays),
     dfLine(volumes),
     'tight=0',
     `[ -z "$used" ] || [ "$used" -le ${diskPct} ] || tight=1`,
@@ -504,7 +546,6 @@ export function trimScript(input: {
         ]
       : ['[ -z "$running" ] || { echo "trim: a step is running, no slot copy or cache entry removed"; exit 0; }']),
     'copies=0; entries=0',
-    UNREGISTER_FUNCTION,
     // the copy of a `.run` directory: the worktree beside it, then the bare repository's record of it. The `.run` goes only
     // after its copy is gone: without it no later pass would find the copy
     'drop() {',
@@ -568,7 +609,7 @@ export function trimScript(input: {
     `echo "trim: removed $copies idle slot copies and $entries bun cache entries, the step host holds $held KiB of ${rootCapKib} KiB${volumes ? ', $shared' : ''}"`,
     // last: the longest part, and nothing above depends on it. A running step reads the packs
     'if [ "$beside" = 0 ]; then',
-    ...gcLines(root),
+    ...gcLines(root, native),
     'fi',
   ].join('\n')
 }
