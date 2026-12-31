@@ -95,7 +95,7 @@ import { sayCure } from './app/limit-cures.ts'
 import { applyReplan, fileReplan } from './app/planning-replan.ts'
 import type { GatePorts } from './domains/planning/gates.ts'
 import { projectOf } from './domains/planning/sync.ts'
-import { loadIssue } from './app/leads.ts'
+import { endedLeadsAmong, loadIssue } from './app/leads.ts'
 import { type IssueId, issueId, issueNumber } from './kernel/ids.ts'
 import { throwIfStopping } from './kernel/pass-stop.ts'
 import { localLine, reportLine } from './kernel/telemetry.ts'
@@ -246,17 +246,7 @@ export function composePlanning(input: {
   }
   // a lead checkout whose attempt has ended: its Issue is closed, or the Issue is on a later attempt; an unreadable one is kept
   async function endedLeads(keys: readonly string[]): Promise<readonly LeadEnd[]> {
-    const ended = await writes.uow.run(async ({ work }) => {
-      const out: LeadEnd[] = []
-      for (const key of keys) {
-        const [number, attempt] = key.split('-').map(Number)
-        if (number === undefined || attempt === undefined) continue
-        const loaded = await loadIssue(work, issueId(number))
-        if (loaded && (loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt))
-          out.push({ key, repo: loaded.issue.repo })
-      }
-      return ok(out)
-    })
+    const ended = await writes.uow.run(async ({ work }) => ok(await endedLeadsAmong(keys, (id) => loadIssue(work, id))))
     if (!ended.ok) throw new Error(String(ended.error))
     return ended.value
   }

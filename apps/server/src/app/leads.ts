@@ -33,7 +33,7 @@ import { portError, type PortError, type Result } from '../kernel/result.ts'
 import type { MemberName } from '../kernel/events.ts'
 import type { SpoolLine } from '@software-factory/contract/spool'
 import type { IssueWriteError } from './issues.ts'
-import type { IdSource, IssueId } from '../kernel/ids.ts'
+import { type IdSource, type IssueId, issueId } from '../kernel/ids.ts'
 import type { LeadGuard } from './lead-guard.ts'
 import type { LeadRevivals } from './lead-revivals.ts'
 import type { SessionEvents } from './session-events.ts'
@@ -134,6 +134,26 @@ export async function loadIssue(
 ): Promise<{ issue: Issue; history: AppliedRecord[] } | null> {
   const history = await work.history(id)
   return history ? { issue: replay(id, history), history } : null
+}
+
+/**
+ * The lead checkouts among `keys` (`<issue>-<attempt>`) whose attempt has ended: the Issue is closed, or it is on a later
+ * attempt. A key that names no Issue (`0-1`) is skipped, and one whose Issue cannot be read is kept; the rest are still read.
+ */
+export async function endedLeadsAmong(
+  keys: readonly string[],
+  load: (id: IssueId) => Promise<{ issue: Pick<Issue, 'state' | 'attempt' | 'repo'> } | null>,
+): Promise<{ key: string; repo: string }[]> {
+  const out: { key: string; repo: string }[] = []
+  for (const key of keys) {
+    const [number, attempt] = key.split('-').map(Number)
+    if (number === undefined || attempt === undefined) continue
+    if (!Number.isSafeInteger(number) || number < 1) continue
+    const loaded = await load(issueId(number))
+    if (loaded && (loaded.issue.state === 'closed' || loaded.issue.attempt !== attempt))
+      out.push({ key, repo: loaded.issue.repo })
+  }
+  return out
 }
 
 /**
