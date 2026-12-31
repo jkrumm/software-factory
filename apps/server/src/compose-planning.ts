@@ -19,9 +19,10 @@ import { gitIn } from './adapters/process.ts'
 import { LEAD_HOST_ROOT, leadLateRef } from './kernel/lead-layout.ts'
 import { pressureThreshold } from './kernel/remote-pressure.ts'
 import type { StepHostSample } from './kernel/host-lines.ts'
-import { DISK_FULL_REASON } from './kernel/host-lines.ts'
+import { DISK_FULL_REASON, MAC_DISK_REASON } from './kernel/host-lines.ts'
 import {
   diskFullWhy,
+  macDiskWhy,
   hostLabel,
   LEGACY_HOST,
   REMOTE_READING_MAX_AGE_MS,
@@ -603,6 +604,7 @@ export function composePlanning(input: {
             answer !== null && writes.clock.now().getTime() - answer.reading.at.getTime() <= REMOTE_READING_MAX_AGE_MS
           const offer = answered ? answer.offer : undefined
           const full = answered && diskFullWhy(answer.reading) !== null
+          const macFull = answered && macDiskWhy(answer.reading) !== null
           return {
             host: entry.name,
             offering: !full && answered && (offer === undefined || (offer.serving && offer.offered > 0)),
@@ -610,7 +612,7 @@ export function composePlanning(input: {
             offered: offer?.offered,
             // a host that says it does not serve gives a placeholder reading of its load
             ...(answered && (offer === undefined || offer.serving) ? loadOf(answer.reading) : {}),
-            reasons: [...(offer?.reasons ?? []), ...(full ? [DISK_FULL_REASON] : [])],
+            reasons: [...(offer?.reasons ?? []), ...(full ? [macFull ? MAC_DISK_REASON : DISK_FULL_REASON] : [])],
           }
         }),
       ),

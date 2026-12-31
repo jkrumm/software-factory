@@ -4,7 +4,7 @@
  * (`read/host-lines.ts`) and the self-watch that files the second both ask these.
  */
 import { whenWords } from '@software-factory/contract'
-import { DISK_FULL_PCT, hostLabel } from './step-hosts.ts'
+import { DISK_FULL_PCT, hostLabel, MAC_DISK_MIN_FREE_BYTES } from './step-hosts.ts'
 
 /** A step host that has offered nothing this long, while the mini's steps wait, is a line. */
 export const STEP_HOST_IDLE_MS = 12 * 3_600_000
@@ -17,6 +17,8 @@ export const STEP_HOST_STATE_FRESH_MS = 10 * 60_000
 
 /** The reason a host's state carries while its docker disk is over `DISK_FULL_PCT`: a line at once. */
 export const DISK_FULL_REASON = 'disk-full'
+/** The reason while a MacBook's own disk is under `MAC_DISK_MIN_FREE_BYTES`: a line at once, only he frees it. */
+export const MAC_DISK_REASON = 'mac-disk-low'
 
 /** One step host at one minute: whether it gives a slot, whether it answered, and why it says it gives none. */
 export interface StepHostSample {
@@ -49,6 +51,8 @@ export function stepHostLineText(state: StepHostState, miniWaitP50Ms: number | n
   if (idleSince === null) return null
   if (answered && reasons.includes(DISK_FULL_REASON))
     return `Step host ${hostLabel(host)}: its docker disk is over ${DISK_FULL_PCT} % full, it takes no step (since ${whenWords(idleSince)} it gave no slot)`
+  if (answered && reasons.includes(MAC_DISK_REASON))
+    return `Step host ${hostLabel(host)}: its own disk has under ${MAC_DISK_MIN_FREE_BYTES / 1000 ** 3} GB free, it takes no step (since ${whenWords(idleSince)} it gave no slot)`
   if (now.getTime() - idleSince.getTime() < STEP_HOST_IDLE_MS) return null
   if (miniWaitP50Ms === null || miniWaitP50Ms <= STEP_HOST_WAIT_MS) return null
   if (reasons.some((reason) => SILENT_REASONS.includes(reason))) return null

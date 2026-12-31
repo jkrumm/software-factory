@@ -19,7 +19,9 @@ import {
   CPU_COMMAND,
   holdsLines,
   offerOf,
+  parseMacDisk,
   parseMacReading,
+  parseTrimmed,
   readRunnerStatus,
   type RunnerStatus,
   runnerScript,
@@ -27,6 +29,7 @@ import {
 } from './runner-mode.ts'
 import { LEAD_HOST_ROOT, newestLines } from '../../kernel/lead-layout.ts'
 import { askedProbe } from './asked.ts'
+import { trimDrain } from './trim-due.ts'
 import { leadKeysScript, leadPassScript, parseScratch, scratchScript, sweepScript, trimScript, viaSh } from './trim.ts'
 
 /** A lead checkout whose attempt ended: the Issue it belongs to repo-wise, for the mini to hold its save under. */
@@ -275,6 +278,8 @@ export function sshProbe(input: {
   const busy = busyWindow()
   const macBusy = busyWindow()
   let trimmedAt = 0
+  // when the last trim began that saw no step running
+  let idleTrimAt = 0
   let trimming = false
   // the trims a MacBook's lost connection cut in a row
   let trimsCut = 0
@@ -437,7 +442,11 @@ export function sshProbe(input: {
     const mean = macBusy.mean(parsed.reading.at.getTime(), mac?.cpuBusyPct)
     return {
       ...parsed,
-      reading: { ...parsed.reading, mac: mac && mean !== undefined ? { ...mac, cpuBusyMeanPct: mean } : mac },
+      reading: {
+        ...parsed.reading,
+        mac: mac && mean !== undefined ? { ...mac, cpuBusyMeanPct: mean } : mac,
+        macDiskFreeBytes: parseMacDisk(stdout),
+      },
     }
   }
   // the steps VM probes that failed in a row while the MacBook's status said it serves
@@ -452,6 +461,9 @@ export function sshProbe(input: {
     if (vmFailed === 1) input.state?.(fault)
     if (vmFailed === FAULT_AFTER) input.log?.(`${fault}, ${FAULT_AFTER} times in a row`)
   }
+  // a MacBook whose trim is overdue takes no new step until it ran; `drainFrom` is when that began
+  const drain = trimDrain()
+  let drainFrom: number | null = null
   /** The newest reading of the host, or null with the failure logged (a server's once an outage). */
   const read = async (): Promise<RemoteProbeAnswer | null> => {
     if (kind === 'server') {
@@ -493,9 +505,13 @@ export function sshProbe(input: {
       return null
     }
     reachVm(null)
+    drainFrom = drain.since(parseTrimmed(result.stdout), now().getTime())
     return {
       ...withMac(withMean(parsed), result.stdout),
-      offer,
+      offer:
+        drainFrom === null
+          ? offer
+          : { ...offer, offered: 0, native: 0, why: 'it takes no new step until its caches are trimmed, once a day' },
       docker: status.vm.docker,
     }
   }
@@ -512,12 +528,18 @@ export function sshProbe(input: {
     if (!over) trimmedOver = false
     const since = now().getTime() - trimmedAt
     const soon = (wanted || (over && !trimmedOver)) && since >= TRIM_SOON_MS
+    // a host emptied for its trim is trimmed as soon as its last step ended. A trim beside steps leaves no stamp, so it
+    // does not count; one the script itself put off (a step began under it) is asked again after `TRIM_SOON_MS`
+    const idle = parsed.steps.length === 0
+    const drained =
+      drainFrom !== null && idle && (idleTrimAt < drainFrom || now().getTime() - idleTrimAt >= TRIM_SOON_MS)
     // a server is trimmed beside its steps (the script leaves what they read), a host with volumes only over its line: a
     // busy day has no quiet moment, and the VPS's warm boxes never end all at once (`trim.ts`)
     const clear = kind === 'server' || parsed.steps.length === 0 || (kind === 'runner-mode' && over)
-    if (!trimming && clear && (soon || since >= TRIM_EVERY_MS)) {
+    if (!trimming && clear && (soon || since >= TRIM_EVERY_MS || drained)) {
       trimming = true
       trimmedAt = now().getTime()
+      if (idle) idleTrimAt = trimmedAt
       trimmedOver = over
       wanted = false
       void trim(docker).finally(() => {

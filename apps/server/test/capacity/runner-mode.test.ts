@@ -3,7 +3,9 @@ import type { RunProcess } from '../../src/adapters/intake/process.ts'
 import { sshProbe } from '../../src/adapters/remote/probe.ts'
 import {
   offerOf,
+  parseMacDisk,
   parseMacReading,
+  parseTrimmed,
   parseRunnerStatus,
   readRunnerStatus,
   runnerScript,
@@ -17,6 +19,8 @@ import { ok } from '../../src/kernel/result.ts'
 import { trimScript } from '../../src/adapters/remote/trim.ts'
 import { decideRemote, type RemoteReading } from '../../src/domains/capacity/remote.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
+import { DRAIN_MAX_MS, TRIM_OVERDUE_MS, trimDrain } from '../../src/adapters/remote/trim-due.ts'
+import { MAC_DISK_REASON, stepHostLineText } from '../../src/kernel/host-lines.ts'
 import { diskFullWhy, idleCores } from '../../src/kernel/step-hosts.ts'
 import { loadOf } from '../../src/read/machines.ts'
 
@@ -443,6 +447,38 @@ describe('the probe of the MacBook', () => {
     expect(await trims(VM_OUT.replace('994662584320 583527256064', '100000000000 80000000000'))).toBe(1)
   })
 
+  test('an overdue MacBook takes no new step, and is trimmed once its last one ended', async () => {
+    const idle = VM_OUT.replace('step 11-abc 1764590000', '')
+    const h = harness(JSON.stringify(status()), `${VM_OUT}\ntrimmed never`)
+    const trims = () => h.calls.filter((c) => c.includes('unregister()')).length
+    expect((await h.ask())?.offer).toMatchObject({
+      serving: true,
+      offered: 0,
+      why: 'it takes no new step until its caches are trimmed, once a day',
+    })
+    // a step still runs
+    expect(trims()).toBe(0)
+    h.setVm(`${idle}\ntrimmed never`)
+    await h.ask()
+    await Bun.sleep(20)
+    expect(trims()).toBe(1)
+    h.setVm(`${idle}\ntrimmed ${Math.round((AT.getTime() + 90_000) / 1000)}`)
+    expect((await h.ask())?.offer?.offered).toBe(4)
+  })
+
+  test('a trim beside steps during the drain does not stand for the whole one', async () => {
+    const full = VM_OUT.replace('994662584320 583527256064', '100000000000 80000000000')
+    const h = harness(JSON.stringify(status()), `${full}\ntrimmed never`)
+    const trims = () => h.calls.filter((c) => c.includes('unregister()')).length
+    await h.ask()
+    await Bun.sleep(20)
+    expect(trims()).toBe(1)
+    h.setVm(`${full.replace('step 11-abc 1764590000', '')}\ntrimmed never`)
+    await h.ask()
+    await Bun.sleep(20)
+    expect(trims()).toBe(2)
+  })
+
   test('its retention leaves the home alone, works on the step root, and uses the VM socket', async () => {
     const h = harness(JSON.stringify(status()), VM_OUT.replace('step 11-abc 1764590000', ''))
     await h.ask()
@@ -460,6 +496,88 @@ describe('the probe of the MacBook', () => {
     await h.ask(new Set(['someone-else']))
     expect(h.calls.at(-1)).toContain('docker rm -f factory-step-11-abc')
     expect(h.calls.at(-1)).toContain(DOCKER)
+  })
+})
+
+describe("the Mac's own disk (the steps VM's disk file and the step folder lie on it)", () => {
+  const GB = 1000 ** 3
+  const reading = (macDiskFreeBytes: number | null): RemoteReading => ({
+    at: AT,
+    cores: 8,
+    load1: 0,
+    ramMib: 16_000,
+    availableMib: 15_000,
+    diskSizeBytes: 100 * GB,
+    diskUsedBytes: 50 * GB,
+    memoryPressure: 0,
+    ioPressure: 0,
+    macDiskFreeBytes,
+  })
+  const decide = (free: number | null) =>
+    decideRemote({
+      reading: reading(free),
+      now: AT,
+      holders: [],
+      step: { peakMib: 500, cores: 1 },
+      copyExists: true,
+      pressure: pressureThreshold(null),
+      host: 'laptop',
+      offer: { serving: true, offered: 4, why: 'offers 4' },
+    })
+
+  test('under 50 GB free no step is placed, and the refusal names its disk; over it steps go there', () => {
+    expect(decide(42 * GB)).toEqual({
+      grant: false,
+      kind: 'disk',
+      why: 'laptop: its own disk has 42 GB free, under 50 GB: it takes no step',
+    })
+    expect(diskFullWhy(reading(42 * GB))).toContain('its own disk has 42 GB free')
+    expect(decide(51 * GB).grant).toBe(true)
+    // unread is said on the machine's page, and holds no step
+    expect(decide(null).grant).toBe(true)
+  })
+
+  test("is read from the data volume's df line, never zero", () => {
+    expect(parseMacDisk('mac-disk /dev/disk3s1 971350180 866305304 80516320 92% /System/Volumes/Data')).toBe(
+      80516320 * 1024,
+    )
+    expect(parseMacDisk('mac-disk ')).toBeNull()
+  })
+
+  test('a host state with a low Mac disk is a line at once', () => {
+    const state = { host: 'laptop', idleSince: AT, reasons: [MAC_DISK_REASON], answered: true }
+    expect(stepHostLineText(state, null, AT)).toContain('its own disk has under 50 GB free')
+  })
+})
+
+describe('a trim that was put off because steps ran', () => {
+  const HOUR = 3_600_000
+  const at = AT.getTime()
+
+  test('empties the host after a day without a whole trim, and gives up when none comes of it', () => {
+    const drain = trimDrain()
+    expect(drain.since(at - HOUR, at)).toBeNull()
+    expect(drain.since(at - TRIM_OVERDUE_MS, at)).toBe(at)
+    // the trim ran: its stamp is fresh
+    expect(drain.since(at + 60_000, at + 120_000)).toBeNull()
+    // no stamp ever, and nothing comes of the drain: the host takes steps again, and drains again later
+    expect(drain.since('never', at + HOUR)).toBe(at + HOUR)
+    expect(drain.since('never', at + HOUR + DRAIN_MAX_MS)).toBeNull()
+    expect(drain.since('never', at + 2 * HOUR)).toBeNull()
+    expect(drain.since('never', at + 6 * HOUR)).toBe(at + 6 * HOUR)
+  })
+
+  test('the stamp is read from the probe, and a probe that does not say it holds nothing', () => {
+    expect(parseTrimmed('trimmed 1764590000')).toBe(1764590000_000)
+    expect(parseTrimmed('trimmed never')).toBe('never')
+    expect(parseTrimmed('8')).toBeUndefined()
+  })
+
+  test("a whole trim leaves the stamp, and every trim of a MacBook gives the VM's freed blocks back", () => {
+    const mac = trimScript({ stepLabel: 'factory.step', volumes: true, root: '.factory-steps', scratch: false })
+    expect(mac).toContain('touch .factory-steps/.trimmed')
+    expect(mac).toContain('colima ssh -p steps -- sudo -n fstrim /var/lib/docker')
+    expect(trimScript({ stepLabel: 'factory.step' })).not.toContain('fstrim')
   })
 })
 

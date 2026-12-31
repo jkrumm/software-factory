@@ -86,6 +86,7 @@ function presenceOf(offer: RemoteProbeAnswer['offer']): MachineEntry['presence']
 
 /** What a machine read says of a MacBook whose own figures were not read. */
 const MAC_UNREAD = "the Mac's own load and busy share could not be read"
+const MAC_DISK_UNREAD = "the free space of the Mac's own disk could not be read"
 
 /**
  * The load, cores and busy share a host is shown and sampled by: a MacBook's are its Mac's, never its VM's, and are
@@ -207,7 +208,13 @@ function stepHostEntry(input: {
     ...verdict,
     // no line is crossed by a figure that was not read, so the state stays; the words say why the figures are missing
     reason:
-      reading.mac === null ? [verdict.reason, MAC_UNREAD].filter((why) => why !== null).join('; ') : verdict.reason,
+      [
+        verdict.reason,
+        reading.mac === null ? MAC_UNREAD : null,
+        reading.macDiskFreeBytes === null ? MAC_DISK_UNREAD : null,
+      ]
+        .filter((why) => why !== null)
+        .join('; ') || null,
     usage: {
       cpuBusyPct: shown.busyPct ?? null,
       memoryUsedPct: pct(reading.ramMib - reading.availableMib, reading.ramMib),

@@ -5,7 +5,7 @@
  */
 import { BOX_DIR_LABEL, BOX_LABEL, MACBOOK_MODES, type MacbookMode } from '@software-factory/contract'
 import { helperEnv, type RunProcess } from '../intake/process.ts'
-import { viaSh } from './trim.ts'
+import { TRIM_STAMP, viaSh } from './trim.ts'
 import type { MacbookControl } from '../../domains/capacity/ports.ts'
 import { type MacReading, NATIVE_STEPS, type RemoteOffer } from '../../kernel/step-hosts.ts'
 
@@ -129,6 +129,8 @@ export function offerOf(status: RunnerStatus): RemoteOffer {
 const MAC_LINES = [
   'echo "mac $(sysctl -n hw.ncpu) $(sysctl -n vm.loadavg)"',
   'echo "mac-cpu $(top -l 2 -n 0 -s 1 | grep "^CPU usage" | tail -1)"',
+  // the Mac's own data volume, in KiB blocks: the steps VM's disk file and the step folder lie on it
+  'echo "mac-disk $(df -Pk /System/Volumes/Data | tail -1)"',
 ]
 
 /** The Mac's figures from those lines; null when one is missing. */
@@ -139,6 +141,18 @@ export function parseMacReading(stdout: string): MacReading | null {
   const idlePct = figure(/^mac-cpu CPU usage: .* (\d+(?:\.\d+)?)% idle/m)
   if (!(cores > 0) || !Number.isFinite(load1) || !Number.isFinite(idlePct)) return null
   return { cores, load1, cpuBusyPct: Math.round((100 - idlePct) * 10) / 10 }
+}
+
+/** The free bytes of the Mac's data volume from its `mac-disk` line; null when it was not read. */
+export function parseMacDisk(stdout: string): number | null {
+  const free = /^mac-disk \S+ +\d+ +\d+ +(\d+) /m.exec(stdout)?.[1]
+  return free === undefined ? null : Number(free) * 1024
+}
+
+/** When the last whole trim of the host ran, from the `trimmed` line; 'never': no stamp there; undefined: not read. */
+export function parseTrimmed(stdout: string): number | 'never' | undefined {
+  const said = /^trimmed (\d+|never)$/m.exec(stdout)?.[1]
+  return said === undefined ? undefined : said === 'never' ? said : Number(said) * 1000
 }
 
 /**
@@ -159,6 +173,8 @@ export function runnerScript(input: { docker: string; root: string; stepLabel: s
     'echo "psi-memory some avg10=$p"',
     'echo "psi-io some avg10=0.00"',
     ...MAC_LINES,
+    // the stamp a whole trim leaves (`trim.ts`), so a restart of the server forgets no trim that was put off
+    `if [ -e ${input.root}/${TRIM_STAMP} ]; then echo "trimmed $(stat -f %m ${input.root}/${TRIM_STAMP})"; else echo "trimmed never"; fi`,
     `echo "copies $(ls -d ${input.root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
     `docker ps --filter label=${input.stepLabel} --format 'step {{.Label "${input.stepLabel}"}} {{.Label "${input.startedLabel}"}}' || exit 1`,
     ...holdsLines(input.stepLabel),
