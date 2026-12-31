@@ -1,10 +1,12 @@
 title: "A chat's agent reads what really holds each waiting step"
 repo: software-factory
-after: ['#12990', 'in-rhythm']
+after: [ '#12990', 'in-rhythm' ]
 paths:
   - apps/server/src/read/thread-state.ts
   - apps/server/src/read/step-waits.ts
   - apps/server/src/main.ts
+issue: 13058
+outcome: done
 facts:
   why: |-
     A chat told him steps were "free to start" while the host held them for 3.5 hours. readThreadState reads with queue: null, and host, account and pace holds have no root in the graph, so they fall through to "free to start".
