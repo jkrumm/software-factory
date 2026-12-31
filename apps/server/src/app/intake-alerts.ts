@@ -1,4 +1,4 @@
-import { alertEndedBy, didNotHold, type Evidence, evidenced } from '../domains/intake/evidence.ts'
+import { alertEndedBy, alertWindowStart, didNotHold, type Evidence, evidenced } from '../domains/intake/evidence.ts'
 import {
   type Alert,
   type HealRule,
@@ -58,7 +58,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   /**
    * A `down` while the watch runs is the change breaking something: the Issue goes back to a lead. True when recorded. Not
    * one whose own window ended before the watch began (the ship, which a lead's deploy comes before): a route's grace or a
-   * late delivery brings it in during the watch, and it never saw the change.
+   * late delivery brings it in during the watch, and it never saw the change. Nor a repeat on the Issue's own subject whose
+   * window began before the ship (`ownRepeat`): it may show only what the ship fixed, so the Watch's `alert` check judges it.
    */
   async function regressIfWatching(
     s: Stores,
@@ -66,11 +67,13 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     alert: Alert,
     issue: Issue,
     detail: string,
-    keyPart?: string,
+    { keyPart, ownRepeat }: { keyPart?: string; ownRepeat?: boolean } = {},
   ): Out<boolean> {
     if (issue.state !== 'watching') return ok(false)
     const shipped = (await s.work.history(issue.id))?.findLast((record) => record.kind === 'shipped')?.at
     if (shipped && alertEndedBy(alert.facts, shipped)) return ok(false)
+    const began = ownRepeat ? alertWindowStart(alert.facts) : null
+    if (shipped && began && began < shipped) return ok(false)
     if (!(await chargeable(s, r, alert, issue))) return ok(false)
     // A light lead's first watch that breaks moves the Issue up instead of going back to that lead.
     const moved = await moveUpIfDue({ work: s.work }, deps, {
@@ -99,7 +102,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     for (const id of await s.intake.watchedIn(r.signal.repo as string)) {
       const issue = await loadIssue(s.work, id)
       if (!issue) continue
-      const recorded = await regressIfWatching(s, r, alert, issue, noteText(r), issue.id)
+      const recorded = await regressIfWatching(s, r, alert, issue, noteText(r), { keyPart: issue.id })
       if (!recorded.ok) return recorded
     }
     return ok(undefined)
@@ -108,7 +111,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
   async function amendOpen(s: Stores, r: Received, alert: Alert, issue: Issue, subject: SubjectRow): Out<Triaged> {
     const now = clock.now()
     const evKey = eventKeyOf(r) as Key
-    const regression = await regressIfWatching(s, r, alert, issue, noteText(r))
+    const regression = await regressIfWatching(s, r, alert, issue, noteText(r), { ownRepeat: true })
     if (!regression.ok) return regression
     const recorded = regression.value
     const detail: Triaged['detail'] = recorded ? 'regression' : 'repeat'
