@@ -599,11 +599,12 @@ describe('the probe starts the step host trim', () => {
     expect(scripts.filter((s) => s.includes('removed $exps idle exp dirs'))).toHaveLength(2)
   })
 
-  test('not while a step container runs', async () => {
+  // the VPS's warm boxes are never all idle: the script itself leaves what a running step reads
+  test('on a server while a step container runs too', async () => {
     const { calls, tick } = harness(`${PROBE_OUT}\nstep 123-abc 1763380000`)
     await tick(0)
     await tick(TRIM_EVERY_MS)
-    expect(calls).not.toContain('trim')
+    expect(calls).toContain('trim')
   })
 })
 

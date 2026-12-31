@@ -230,12 +230,12 @@ describe('the step host trim', () => {
     expect(existsSync(month)).toBe(false)
   })
 
-  test('removes nothing while a step container runs or when docker does not answer', () => {
+  test('keeps the bun cache while a step container runs, and everything when docker does not answer', () => {
     slot('basalt-ui', 1, 30)
     const stale = entry('left-pad@1.3.0@@@1', 20)
-    expect(run('echo abc123').out).toContain('a step is running')
     expect(run('exit 1').out).toContain('docker did not answer')
     expect(existsSync(join(home, 'factory-steps/basalt-ui/1'))).toBe(true)
+    expect(run('echo abc123').out).toContain('a step is running')
     expect(existsSync(stale)).toBe(true)
   })
 
@@ -480,7 +480,7 @@ describe("the step host's docker disk", () => {
     )
     expect(result.out).toContain('trim: removed 3 step images')
     expect(calls()).toContain('images --filter label=factory.image=step')
-    expect(calls()).toContain('builder prune -f --max-used-space 10gb')
+    expect(calls()).toContain('builder prune -af --max-used-space 5gb')
     expect(result.out).toContain('trim: removed 1.2GB of build cache')
     expect(existsSync(join(home, 'factory-steps/.images', tags.unseen))).toBe(true)
   })
@@ -491,13 +491,34 @@ describe("the step host's docker disk", () => {
     used('repo-bbbb', 0.5)
     run(host(['factory-step:repo-aaaa', 'factory-step:repo-bbbb']), trim({ diskPct: -1 }))
     expect(removed()).toEqual(['factory-step:repo-aaaa'])
-    expect(calls()).toContain('--max-used-space 5gb')
+    expect(calls()).toContain('--max-used-space 3gb')
   })
 
-  test('removes nothing of it while a step runs', () => {
+  test('beside a running step idle images and the build cache go, the bun cache and a young copy stay', () => {
+    slot('basalt-ui', 1, 0.1)
+    slot('basalt-ui', 2, 30)
+    const stale = entry('left-pad@1.3.0@@@1', 20)
     used('repo-aaaa', 30)
-    expect(run('echo abc123').out).toContain('a step is running')
-    expect(existsSync(join(home, 'factory-steps/.images/repo-aaaa'))).toBe(true)
+    const docker = `case "$1 $2" in "ps -q") echo abc123; exit 0 ;; esac\n${host(['factory-step:repo-aaaa'])}`
+    const result = run(docker)
+    expect(result.out).toContain('a step is running')
+    expect(removed()).toEqual(['factory-step:repo-aaaa'])
+    expect(calls()).toContain('builder prune -af')
+    expect(existsSync(join(home, 'factory-steps/basalt-ui/1'))).toBe(true)
+    expect(existsSync(join(home, 'factory-steps/basalt-ui/2'))).toBe(false)
+    expect(existsSync(stale)).toBe(true)
+  })
+
+  test('over the ceiling of the step images those idle the longest go, never one used in the last hour', () => {
+    slot('basalt-ui', 1, 0.1)
+    used('repo-old', 0.5)
+    used('repo-older', 0.6)
+    used('repo-fresh', 0)
+    const sizes = `case "$*" in "images --filter label=factory.image=step --format {{.Size}}") printf '6GB\\n6GB\\n6GB\\n'; exit 0 ;; "images --format {{.Size}} factory-step:"*) echo 6GB; exit 0 ;; esac`
+    const images = ['repo-old', 'repo-older', 'repo-fresh'].map((tag) => `factory-step:${tag}`)
+    const result = run(`${sizes}\n${host(images)}`)
+    expect(removed()).toEqual(['factory-step:repo-older'])
+    expect(result.out).toContain('trim: removed 1 step images')
   })
 
   test("removes the volume of a platform the slot's copy no longer has, keeps the one it has", () => {
@@ -634,7 +655,7 @@ describe('the trim of a host with volumes', () => {
 })
 
 describe('the lead checkouts of a lead host', () => {
-  const leads = { root: 'factory-leads', days: 14 }
+  const leads = { root: 'factory-leads', minutes: 14 * 1440 }
   // the Issues the factory says have ended: every key the tests use, unless a test names fewer
   const ALL = ['1-1', '2-1', '3-1', '4-1', '5-1', '6-1', '7-1', '8-1', '9-1']
   // the save pass, then the remove pass for the same keys: the mini is taken to hold every save the save pass made

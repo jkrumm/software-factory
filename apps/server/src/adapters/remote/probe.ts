@@ -5,7 +5,7 @@
  * The same call removes a step container whose holder is gone (a `factory slot run` killed with its ssh still up).
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
-import { DISK_TRIM_PCT, LEAD_IDLE_DAYS, TRIM_EVERY_MS, TRIM_SOON_MS } from '../../domains/capacity/remote.ts'
+import { DISK_TRIM_PCT, LEAD_IDLE_MINUTES, TRIM_EVERY_MS, TRIM_SOON_MS } from '../../domains/capacity/remote.ts'
 import { diskPctOf, hostLabel, LEGACY_HOST, type StepHostKind, STEP_ROOT, stepRootOf } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import {
@@ -311,7 +311,7 @@ export function sshProbe(input: {
         leadPassScript(
           {
             root: LEAD_HOST_ROOT,
-            days: LEAD_IDLE_DAYS,
+            minutes: LEAD_IDLE_MINUTES,
             phase: 'save',
             ended: ends.map((end) => end.key),
           },
@@ -341,7 +341,10 @@ export function sshProbe(input: {
     if (held.length === 0) return
     leadLines(
       await run(
-        [...ssh, leadPassScript({ root: LEAD_HOST_ROOT, days: LEAD_IDLE_DAYS, phase: 'remove', keys: held }, docker)],
+        [
+          ...ssh,
+          leadPassScript({ root: LEAD_HOST_ROOT, minutes: LEAD_IDLE_MINUTES, phase: 'remove', keys: held }, docker),
+        ],
         TRIM_TIMEOUT_MS,
         helperEnv(),
       ),
@@ -474,8 +477,9 @@ export function sshProbe(input: {
     if (!over) trimmedOver = false
     const since = now().getTime() - trimmedAt
     const soon = (wanted || (over && !trimmedOver)) && since >= TRIM_SOON_MS
-    // a host with volumes over its line is trimmed beside its steps (`trim.ts`): a busy night has no quiet moment
-    const clear = parsed.steps.length === 0 || (kind === 'runner-mode' && over)
+    // a server is trimmed beside its steps (the script leaves what they read), a host with volumes only over its line: a
+    // busy day has no quiet moment, and the VPS's warm boxes never end all at once (`trim.ts`)
+    const clear = kind === 'server' || parsed.steps.length === 0 || (kind === 'runner-mode' && over)
     if (!trimming && clear && (soon || since >= TRIM_EVERY_MS)) {
       trimming = true
       trimmedAt = now().getTime()
