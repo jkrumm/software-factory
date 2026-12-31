@@ -453,7 +453,13 @@ export interface ImproveReads {
   admissions(
     since: Date,
   ): Promise<
-    { at: Date; issue: string; load: number | null; memory: { swapoutMbPer300s: number; swapUsedPct: number } | null }[]
+    {
+      at: Date
+      issue: string
+      load: number | null
+      memory: { swapoutMbPer300s: number; swapUsedPct: number } | null
+      exempt: 'lead_host' | 'landing' | null
+    }[]
   >
   /** the test slots' minutes since `since`, oldest first (self-watch: the slot line) */
   slotMinutes(since: Date): Promise<SlotMinute[]>

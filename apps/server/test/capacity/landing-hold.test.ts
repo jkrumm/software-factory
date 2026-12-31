@@ -106,6 +106,10 @@ describe('a queued landing is held neither by the places count nor by the lead a
     const result = await pass()
     expect(result.admitted.map((a) => a.issue)).toEqual([issue])
     expect(result.queue.find((e) => e.issue === fresh)?.reason?.kind).toBe('load')
+    const [event] = await world.db.sql`
+      SELECT payload->>'exempt' AS exempt FROM factory.issue_events
+      WHERE issue_id = ${issue} AND kind = 'admitted' ORDER BY at DESC LIMIT 1`
+    expect(event).toEqual({ exempt: 'landing' })
   })
 
   test('memory pressure and a paused queue still hold a queued landing', async () => {

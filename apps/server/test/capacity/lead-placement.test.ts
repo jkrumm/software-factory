@@ -172,6 +172,10 @@ describe('admission', () => {
     const one = await world.queued({ repo: 'app' })
     expect(await admit(withHost())).toMatchObject([{ issue: one, host: 'vps', account: 'me' }])
     expect(await placedOn(one)).toEqual({ claim: 'vps', assignment: 'vps' })
+    // the self-watch reads it: no rule of the mini held this lead
+    const [event] = await world.db.sql`
+      SELECT payload->>'exempt' AS exempt FROM factory.issue_events WHERE issue_id = ${one} AND kind = 'admitted'`
+    expect(event).toEqual({ exempt: 'lead_host' })
   })
 
   test('a red or unchecked host gets no new lead, and the lead it runs stays', async () => {

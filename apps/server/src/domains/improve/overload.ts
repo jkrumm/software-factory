@@ -163,6 +163,8 @@ export interface Admission {
   load?: number | null
   /** The memory reading admission decided with, recorded as `load` is; absent or null: the minute samples stand in, read as the gate reads them. */
   memory?: AdmissionMemory | null
+  /** the mini's rules it was not asked: all of them on a lead host, the load rule for a queued landing */
+  exempt?: 'lead_host' | 'landing' | null
 }
 
 const loadOver = (m: CapacityMinute, rules: AdmissionRules): boolean =>
@@ -233,7 +235,8 @@ function judgedMemory(
  * of it, within `MINUTE_GAP_MS`: it passed the load rule when the tripwire admission reads (the load over its ceiling in each
  * of the newest 5 minute samples, and over in the reading admission recorded, or in the sample after for an admission that recorded none) held, not for one or two minutes over it, which the rule lets
  * through by design; the memory rule on the reading `judgedMemory` names. Judged over the ten minutes
- * before the newest sample; one signal, the passed gates are its facts.
+ * before the newest sample; one signal, the passed gates are its facts. An admission the mini's rules did not hold (`exempt`)
+ * passed none of them.
  */
 export function gatesPassedFindings(
   minutes: readonly CapacityMinute[],
@@ -249,13 +252,14 @@ export function gatesPassedFindings(
   const passed: { load?: string; memory?: string } = {}
   for (const admission of byTime(admissions)) {
     if (newest.at.getTime() - admission.at.getTime() > GATE_WINDOW_MS) continue
+    if (admission.exempt === 'lead_host') continue
     const t = admission.at.getTime()
     const before = [...ordered].reverse().find((m) => m.at.getTime() <= t)
     const after = ordered.find((m) => m.at.getTime() >= t)
     if (!before || !after || t - before.at.getTime() > MINUTE_GAP_MS || after.at.getTime() - t > MINUTE_GAP_MS) continue
     const memory = judgedMemory(ordered, before, after, admission, rules)
     const seen = `${admission.issue} admitted at ${iso(admission.at)}: load ${(typeof admission.load === 'number' ? admission.load : after.load)?.toFixed(1) ?? 'unread'}${typeof admission.load === 'number' ? ' at admission' : ''} (ceiling ${after.loadCeiling ?? 'unread'}), swap ${memory?.swapUsedPct ?? 'unread'}%, swapouts ${memory?.swapoutMbPer300s ?? 'unread'} MiB/300s${admission.memory ? ' at admission' : ' over the window'}, ${after.leads ?? 'unread'} leads`
-    if (loadRuleRefused(ordered, t, after, admission, rules)) passed.load ??= seen
+    if (admission.exempt !== 'landing' && loadRuleRefused(ordered, t, after, admission, rules)) passed.load ??= seen
     if (memory && rules.overMemory(memory)) passed.memory ??= seen
   }
   if (passed.load) {
