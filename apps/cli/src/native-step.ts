@@ -68,7 +68,6 @@ const subpaths = (...params: string[]): string => params.map((name) => `(subpath
 export function sandboxProfile(network: boolean): string {
   // DTMP and DCACHE are the step's own Darwin user dirs, SOCK its short folder for unix sockets
   const scratch = ['COPY', 'JUNIT', 'HOMEDIR', 'TMP', 'CACHE', 'DTMP', 'DCACHE', 'SOCK']
-  const local = subpaths('TMP', 'HOMEDIR', 'COPY', 'SOCK')
   return [
     '(version 1)',
     '(allow default)',
@@ -105,9 +104,12 @@ export function sandboxProfile(network: boolean): string {
           '(allow network-outbound (literal "/private/var/run/mDNSResponder"))',
         ]
       : ['(deny network*)']),
-    `(allow network-outbound (remote unix-socket ${local}))`,
-    `(allow network-bind (local unix-socket ${local}))`,
-    `(allow network-inbound (local unix-socket ${local}))`,
+    // a rule each: a socket filter takes one path, and drops the ones after it
+    ...['TMP', 'HOMEDIR', 'COPY', 'SOCK'].flatMap((name) => [
+      `(allow network-outbound (remote unix-socket ${subpaths(name)}))`,
+      `(allow network-bind (local unix-socket ${subpaths(name)}))`,
+      `(allow network-inbound (local unix-socket ${subpaths(name)}))`,
+    ]),
   ].join('\n')
 }
 

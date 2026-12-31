@@ -458,7 +458,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Native steps** (`steps.<name>.native: true` with `needs: [mac]`, `apps/cli/src/native-step.ts`): the step runs on the
   MacBook's macOS itself, in no container, and on no other host. Nothing goes there until a step says so. The tree travels
   as for a container step into `~/.factory-steps/native`, and every run gets a fresh copy, its own `HOME`, `TMPDIR` and
-  JUnit directory, and a cache per project (emptied over 5 GiB). `sandbox-exec` lets the step write those alone, read
+  JUnit directory, and a cache per project (emptied over 5 GiB). `sandbox-exec` lets the step write those (and the folders of "Swift in a native step" below) alone, read
   nothing else under `/Users` or `/Volumes`, and reach no network, loopback included, unless it `needs: [network]`; with it,
   loopback reaches the Mac's own services. bun is the pinned release, downloaded once; other tools are the Mac's (`/opt/homebrew`,
   `/usr/bin`), and `bun install --frozen-lockfile --ignore-scripts` runs first, sandboxed, with the network. At most two
