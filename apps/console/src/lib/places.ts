@@ -210,6 +210,12 @@ export interface PlacesView {
 
 const GITHUB_COLUMN_ABOVE = 0.8
 
+/** The limit is our setting, not GitHub's answer: a peak above it says the setting is low. */
+const testsWords = (peak: number, limit: number): string =>
+  peak > limit
+    ? `our GitHub limit of ${whole(limit)} looks too low: ${whole(peak)} CI jobs ran at once in 24 h`
+    : `tests at most ${whole(peak)} of ${whole(limit)} at once in 24 h`
+
 function githubView(places: readonly Place[], now: number): PlacesView['github'] {
   const words: string[] = []
   const over: PlaceBlock[] = []
@@ -222,11 +228,7 @@ function githubView(places: readonly Place[], now: number): PlacesView['github']
       continue
     }
     if (top / place.limit > GITHUB_COLUMN_ABOVE) over.push(placeBlock(place, now))
-    words.push(
-      reads
-        ? `${percent(top / place.limit)} of its reads this hour`
-        : `tests at most ${whole(top)} of ${whole(place.limit)} at once in 24 h`,
-    )
+    words.push(reads ? `${percent(top / place.limit)} of its reads this hour` : testsWords(top, place.limit))
   }
   return { line: words.toSorted((a) => (a.includes('reads') ? -1 : 1)).join(' · '), over }
 }

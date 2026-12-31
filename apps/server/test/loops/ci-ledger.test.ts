@@ -588,6 +588,26 @@ describe('the job spans the store keeps', () => {
     )
     expect(await stored()).toEqual([kept, { job_count: null, job_spans: null }])
   })
+
+  test('a rerun stores only the spans of the jobs it ran again', async () => {
+    const store = postgresLoopStore(db.sql)
+    const read = await github([run(502)])('carried-app', NOW)
+    expect(read.ok).toBe(true)
+    if (!read.ok) return
+    await store.recordCiRuns('carried-app', read.value)
+    // two jobs of one matrix, started and completed in the same seconds
+    const twins: [Date, Date][] = [...spans, ...spans]
+    await store.recordCiJobs('carried-app', 502, { ...stats, jobs: 2, spans: twins }, NOW)
+    await store.recordCiRuns(
+      'carried-app',
+      read.value.map((r) => ({ ...r, runAttempt: 2 })),
+    )
+    // the rerun lists one of the two again with its old times, and the one it ran anew
+    const again: [Date, Date] = [new Date('2026-11-07T10:20:00Z'), new Date('2026-11-07T10:25:00Z')]
+    await store.recordCiJobs('carried-app', 502, { ...stats, jobs: 2, spans: [...spans, again] }, NOW)
+    const rows = await db.sql`SELECT job_spans FROM factory.ci_runs WHERE repo = 'carried-app' AND run_attempt = 2`
+    expect(rows).toEqual([{ job_spans: [['2026-11-07T10:20:00.000Z', '2026-11-07T10:25:00.000Z']] }])
+  })
 })
 
 test('a stop ends the pass at once, in the middle of a GitHub read that does not come back, and reads no further repo', async () => {

@@ -32,6 +32,14 @@ describe('the places', () => {
     })
   })
 
+  test('a peak above the limit says which figure is the odd one', () => {
+    const model = placesFixture()
+    const places = model.places.map((p) => (p.key === 'github-jobs' ? { ...p, peak: 54 } : p))
+    expect(placesView({ ...model, places }, now()).github.line).toBe(
+      '25 % of its reads this hour · our GitHub limit of 40 looks too low: 54 CI jobs ran at once in 24 h',
+    )
+  })
+
   test('a block says its usage, the time at the limit and the work repo only as a count', () => {
     const [mini] = placesFixture().places
     const block = placeBlock(mini as never, now())
