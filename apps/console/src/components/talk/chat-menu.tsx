@@ -120,7 +120,7 @@ function JoinChoices({ chat, close }: { chat: MenuChat; close: () => void }) {
   const view = useThreads().data
   const run = useWrite(chat.thread)
   const on = view?.on ?? []
-  const open = view?.threads.filter((other) => other.thread !== chat.thread && other.state !== 'ended') ?? []
+  const open = view?.threads.filter((other) => other.thread !== chat.thread && other.endedAt === null) ?? []
   return (
     <Choices
       title={`Join “${chat.title}” with`}

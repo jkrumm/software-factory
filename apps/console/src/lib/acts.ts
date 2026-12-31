@@ -296,7 +296,7 @@ export const talkActs = (installed: boolean): Act[] => [
 
 export type ChatFacts = Pick<
   ThreadListItemView,
-  'thread' | 'title' | 'state' | 'pinned' | 'product' | 'newProduct' | 'new' | 'endWhy'
+  'thread' | 'title' | 'state' | 'pinned' | 'product' | 'newProduct' | 'new' | 'endWhy' | 'endedAt'
 > & { installed: boolean }
 
 export interface DocumentFacts {
@@ -360,7 +360,8 @@ export function chatActs(chat: ChatFacts): Act[] {
     },
   }
   const move = pageWay('move', 'Move to', { go: 'move' }, { more: true })
-  if (chat.state === 'ended')
+  // by `endedAt`: an ended chat whose question is open reads as asking
+  if (chat.endedAt !== null)
     return [
       {
         id: 'open-again',
@@ -376,7 +377,7 @@ export function chatActs(chat: ChatFacts): Act[] {
         },
       },
       pageWay('continue', 'Continue in a new chat', { go: 'new-chat', product: chat.product ?? '' }),
-      // an ended chat is in no list: it keeps a pin he set and offers no new one
+      // an ended chat keeps a pin he set and offers no new one
       ...(pinned ? [pin] : []),
       ...end.filter((act) => act.id !== 'ask'),
       move,

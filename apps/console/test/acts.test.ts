@@ -40,8 +40,10 @@ const chat: ChatFacts = {
   newProduct: null,
   new: false,
   endWhy: null,
+  endedAt: null,
   installed: false,
 }
+const ended = { ...chat, state: 'ended' as const, endedAt: '2026-12-25T10:00:00.000Z' }
 const product: ProductFacts = {
   slug: 'argo',
   name: 'Argo',
@@ -66,8 +68,9 @@ const LISTS: Record<string, Act[]> = {
   dropped: changeActs({ ...change, state: 'closed', outcome: 'dropped' }),
   chat: chatActs(chat),
   quietChat: chatActs({ ...chat, state: 'quiet', pinned: true }),
-  endedChat: chatActs({ ...chat, state: 'ended' }),
-  joinedChat: chatActs({ ...chat, state: 'ended', endWhy: `${WENT_ON}Fix the import` }),
+  endedChat: chatActs(ended),
+  askingEndedChat: chatActs({ ...ended, state: 'asks' }),
+  joinedChat: chatActs({ ...ended, endWhy: `${WENT_ON}Fix the import` }),
   talkPage: talkActs(false),
   product: productActs(product),
   stoppedProduct: productActs({ ...product, stop: null }),
@@ -136,6 +139,10 @@ describe('every list', () => {
     // no chat takes it: the command is copied instead
     expect(grey('silentProduct', 'copy-stop')).toBeUndefined()
   })
+})
+
+test('an ended chat that still asks has the acts of an ended one', () => {
+  expect(LISTS.askingEndedChat).toEqual(LISTS.endedChat)
 })
 
 test('a product with no repo names no project and says why it cannot be stopped', () => {

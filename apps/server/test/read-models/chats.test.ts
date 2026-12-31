@@ -210,6 +210,72 @@ describe('where a chat stands and its sentence', () => {
     expect(await order()).toEqual([other, talk])
   })
 
+  test('a chat he ended with an open question asks for 14 days, unless it was joined or he answered', async () => {
+    const end = (thread: number, days: number, joined: number | null = null) =>
+      db.sql`UPDATE factory.threads SET ended_at = ${ago(days * 24 * 60)}, end_why = 'Closed by you',
+        joined_into = ${joined}, joined_at = ${joined === null ? null : ago(days * 24 * 60)} WHERE thread = ${thread}`
+    const asked = async (id: string, days: number) => {
+      const thread = await chat(id)
+      // read, so nothing new keeps it in the list
+      await read(thread, await say(thread, 'question', 'Which one?', { minutes: 40 * 24 * 60 }))
+      await end(thread, days)
+      return thread
+    }
+    const open = await asked('open', 1)
+    const old = await asked('old', 15)
+    const joined = await asked('joined', 1)
+    await end(joined, 1, open)
+    const answered = await asked('answered', 1)
+    await say(answered, 'message', 'The first.', { minutes: 30, answered: true })
+
+    const listed = (await list()).threads
+    expect(listed.map((item) => item.thread)).toEqual([open])
+    expect(listed[0]).toMatchObject({
+      state: 'asks',
+      sentence: 'Which one?',
+      since: ago(40 * 24 * 60).toISOString(),
+      endedAt: ago(24 * 60).toISOString(),
+    })
+    for (const thread of [old, joined, answered]) expect((await one(thread)).state).toBe('ended')
+  })
+
+  test('a chat that ended with only open work is ended', () => {
+    // the facts alone: what it ordered and its plans do not bring it back
+    const stands = standingOf(
+      {
+        chat: {
+          thread: 1,
+          title: 't',
+          product: 'poker',
+          products: ['poker'],
+          newProduct: null,
+          standing: false,
+          madeAt: ago(100),
+          endedAt: ago(5),
+        },
+        endWhy: null,
+        endWords: null,
+        pinned: false,
+        question: null,
+        held: null,
+        openSince: null,
+        session: null,
+        unread: null,
+        new: false,
+        lastAt: ago(10),
+        hisAt: ago(20),
+        openedAt: null,
+        plans: [],
+        workCounts: { asks: 1, atWork: 1, waits: 1, done: 0 },
+        workAsk: { text: 'Go?', at: ago(8) },
+        workWait: null,
+        workStuck: 0,
+      },
+      NOW,
+    )
+    expect(stands.state).toBe('ended')
+  })
+
   test('a chat that ended by itself keeps its dot until he has opened it', async () => {
     const thread = await chat('unopened')
     const answer = await say(thread, 'answer', 'All built.')
