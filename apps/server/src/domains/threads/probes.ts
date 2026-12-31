@@ -1,8 +1,5 @@
 import { THREAD_PROBES } from '@software-factory/contract'
 
-/** The start of the ids of a probe's messages, and so of its chat's `made_id`: the server's own. */
-export const PROBE_IDS = 'probe:'
-
 /**
  * What a probe says, by case (`THREAD_PROBES`) and message. Fixed here and never a caller's: any lead may start a probe, and
  * its agent does what the text says.
