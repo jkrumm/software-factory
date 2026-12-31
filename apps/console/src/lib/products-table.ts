@@ -16,7 +16,7 @@ import { hoursWords } from './runway.ts'
 export const HOURS = 24
 export const ONLY = ['', 'atWork', 'yours'] as const
 export type Only = (typeof ONLY)[number]
-export const ORDERS = ['moves', 'shipped', 'queued', 'name'] as const
+export const ORDERS = ['moves', 'name'] as const
 export type Order = (typeof ORDERS)[number]
 
 /** The open sign before a name: a fault that lasts, a stuck change, an incident or a regression. */
@@ -49,7 +49,13 @@ export interface TableRow {
   queued: number | null
   /** '' says nothing: no work, or no pace */
   lasts: string
+  /** every repo of it is stopped by him and changes wait */
+  stopped: boolean
   plan: NextPlan | null
+  /** open chats about it */
+  chats: number
+  /** its newest ship of the last month; null: none, or the work repos */
+  lastShipAt: string | null
   /** when its newest live change started; null: not known */
   liveSince: string | null
   upkeep: number
@@ -74,11 +80,16 @@ export interface TableSources {
 const stuckOf = (work: AtWork | undefined, key: string, name: string): number =>
   work?.agents.filter((a) => a.stuck && (a.product === name || a.product === key)).length ?? 0
 
+/** Every repo of it stopped by his own hand, not by the factory's switch. */
+function stoppedByHim(head: ProductHead, queues: ReadonlyMap<string, ProjectQueue>): boolean {
+  const stopped = stoppedOf(head.repos, queues)
+  return stopped.all && !stopped.whole
+}
+
 function lastsWords(head: ProductHead, queues: ReadonlyMap<string, ProjectQueue>): string {
   const { queued, atWork } = head.counts
   if (queued === 0 && atWork === 0) return ''
-  const stopped = stoppedOf(head.repos, queues)
-  if (stopped.all && !stopped.whole) return 'Paused by you'
+  if (stoppedByHim(head, queues)) return 'Paused by you'
   return head.lastsHours === null ? '' : hoursWords(head.lastsHours)
 }
 
@@ -121,7 +132,10 @@ function rowOf(head: ProductHead, sources: TableSources, queues: ReadonlyMap<str
     atWork: head.counts.atWork,
     queued: head.counts.queued,
     lasts: lastsWords(head, queues),
+    stopped: (head.counts.queued ?? 0) > 0 && stoppedByHim(head, queues),
     plan: planOf(head, sources.roadmap),
+    chats: head.chats.open,
+    lastShipAt: head.lastShippedAt,
     liveSince: newest(sources.live?.products.find((p) => p.product === head.name)?.repos.map((r) => r.since) ?? []),
     upkeep: head.findings,
     his: head.his,
@@ -144,7 +158,10 @@ export function workRow(other: NowModel['other'] | undefined): TableRow | null {
     atWork: other.atWork,
     queued: other.queued,
     lasts: '',
+    stopped: false,
     plan: null,
+    chats: 0,
+    lastShipAt: null,
     liveSince: null,
     upkeep: 0,
     his: 0,
@@ -161,38 +178,60 @@ export function tableRows(sources: TableSources): TableRow[] {
   return other ? [...rows, other] : rows
 }
 
-/** A product with an agent at work or a matter of his; the others stand below the line. */
-const moves = (row: TableRow): boolean => (row.atWork ?? 0) > 0 || row.his > 0
+const QUIET = 4
+
+/** Where a row stands: what is broken, what asks him, what has agents, what shipped today, then the quiet ones. */
+const groupOf = (row: TableRow): number => {
+  if (row.work) return 5
+  if (row.sign === 'broken') return 0
+  if (row.his > 0) return 1
+  if ((row.atWork ?? 0) > 0) return 2
+  return (row.day ?? 0) > 0 ? 3 : QUIET
+}
 
 const SORTS: Record<Order, (a: TableRow, b: TableRow) => number> = {
   moves: (a, b) =>
-    Number(moves(b)) - Number(moves(a)) ||
-    b.his - a.his ||
-    b.stuck - a.stuck ||
-    (b.atWork ?? 0) - (a.atWork ?? 0) ||
-    (b.day ?? 0) - (a.day ?? 0),
-  shipped: (a, b) => (b.day ?? 0) - (a.day ?? 0),
-  queued: (a, b) => (b.queued ?? 0) - (a.queued ?? 0),
-  name: () => 0,
+    groupOf(a) - groupOf(b) || b.his - a.his || (b.atWork ?? 0) - (a.atWork ?? 0) || (b.day ?? 0) - (a.day ?? 0),
+  // the work repos stay last under every order
+  name: (a, b) => Number(a.work) - Number(b.work),
+}
+
+/** The order of one reading of the table, kept while the page is open so no row moves under the pointer. */
+export interface Held {
+  order: Order
+  keys: readonly string[]
+  /** the products below the line "Quiet for a day" */
+  quiet: ReadonlySet<string>
+}
+
+const sorted = (rows: readonly TableRow[], order: Order): TableRow[] =>
+  rows.toSorted((a, b) => SORTS[order](a, b) || a.name.localeCompare(b.name))
+
+export function holdOrder(rows: readonly TableRow[], order: Order): Held {
+  return {
+    order,
+    keys: sorted(rows, order).map((row) => row.key),
+    quiet: new Set(rows.filter((row) => groupOf(row) === QUIET).map((row) => row.key)),
+  }
 }
 
 export interface Shown {
   rows: TableRow[]
-  /** the row the group without an agent starts at; -1: no such line */
+  /** the row the quiet group starts at; -1: no such line */
   split: number
 }
 
-/** The rows as picked: the work repos stay last, under no order but the name of their row. */
-export function shownRows(
-  all: readonly TableRow[],
-  { q, only, order }: { q: string; only: Only; order: Order },
-): Shown {
+/** The rows as picked, in the held order; a product that appeared since stands after them. */
+export function shownRows(all: readonly TableRow[], { q, only }: { q: string; only: Only }, held: Held): Shown {
   const typed = q.trim().toLowerCase()
-  const rows = all
+  const at = new Map(held.keys.map((key, i) => [key, i]))
+  const place = (row: TableRow): number => at.get(row.key) ?? held.keys.length
+  const rows = sorted(all, held.order)
     .filter((row) => row.name.toLowerCase().includes(typed))
     .filter((row) => only === '' || (only === 'yours' ? row.his > 0 : (row.atWork ?? 0) > 0))
-    .toSorted((a, b) => Number(a.work) - Number(b.work) || SORTS[order](a, b) || a.name.localeCompare(b.name))
-  const split = order === 'moves' && only === '' ? rows.findIndex((row) => !row.work && !moves(row)) : -1
+    .toSorted((a, b) => Number(a.work) - Number(b.work) || place(a) - place(b))
+  const split =
+    held.order === 'moves' && only === '' ? rows.findIndex((row) => !row.work && held.quiet.has(row.key)) : -1
   return { rows, split }
 }
 
@@ -203,18 +242,34 @@ export const shadeOf = (atWork: number): 0 | 1 | 2 | 3 => {
   return atWork < 3.5 ? 2 : 3
 }
 
-/** `read`: the faults were read; without them nothing is said of what is broken. */
-export function headSentence(rows: readonly TableRow[], read: boolean): string {
+/** How many products have agents at work; where that was not read, how many there are. */
+export function headSentence(rows: readonly TableRow[]): string {
   const products = rows.filter((row) => !row.work)
-  const broken = products.filter((row) => row.sign === 'broken').map((row) => row.name)
-  if (broken.length > 0) return `Something is broken in ${broken.join(', ')}`
   const count = `${products.length} ${products.length === 1 ? 'product' : 'products'}`
-  return read ? `Nothing is broken in ${count}` : count
+  if (products.some((row) => row.atWork === null)) return count
+  const busy = products.filter((row) => (row.atWork ?? 0) > 0).length
+  return `${busy} of ${count} ${busy === 1 ? 'has' : 'have'} agents at work`
 }
 
-export function stuckWords(rows: readonly TableRow[]): string {
-  const stuck = rows.filter((row) => row.stuck > 0)
-  const n = stuck.reduce((sum, row) => sum + row.stuck, 0)
-  if (n === 0) return 'No change is stuck.'
-  return `${n === 1 ? 'One change is' : `${n} changes are`} stuck in ${stuck.map((row) => row.name).join(', ')}.`
+export interface HeadFigures {
+  /** matters that wait for the owner */
+  yours: number
+  /** null: the faults were not read, so nothing is said of what is broken */
+  broken: string | null
+  /** in 24 hours, the work repos with them, as the list behind the number counts */
+  shipped: number
+}
+
+export function headFigures(rows: readonly TableRow[], read: boolean): HeadFigures {
+  const broken = rows.filter((row) => row.sign === 'broken').map((row) => row.name)
+  return {
+    yours: rows.reduce((sum, row) => sum + row.his, 0),
+    broken:
+      broken.length > 0
+        ? `${broken.join(', ')} ${broken.length === 1 ? 'is' : 'are'} broken`
+        : read
+          ? 'none is broken'
+          : null,
+    shipped: rows.reduce((sum, row) => sum + (row.day ?? 0), 0),
+  }
 }

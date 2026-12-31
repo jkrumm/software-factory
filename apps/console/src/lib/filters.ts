@@ -79,9 +79,7 @@ export const productsFilters = defineControls({
   fields: {
     q: field.string(''),
     only: field.enum(ONLY, '').labels({ '': 'All', atWork: STATE_LABELS.atWork, yours: 'Yours' }),
-    order: field
-      .enum(ORDERS, 'moves')
-      .labels({ moves: 'What moves', shipped: 'Shipped', queued: STATE_LABELS.queued, name: 'Name' }),
+    order: field.enum(ORDERS, 'moves').labels({ moves: 'What moves', name: 'A to Z' }),
   },
 })
 

@@ -19,8 +19,8 @@ export interface Hour {
 const SHADES = [
   { key: 'none', label: 'No agent', color: SERIES.none },
   { key: 'one', label: '1', color: SERIES.shade1 },
-  { key: 'few', label: '2 to 3', color: SERIES.shade2 },
-  { key: 'many', label: '4 or more', color: SERIES.shade3 },
+  { key: 'few', label: '2–3', color: SERIES.shade2 },
+  { key: 'many', label: '4+', color: SERIES.shade3 },
 ] as const
 
 /** The one focus of the table's hours. */
@@ -82,8 +82,8 @@ export function ProductDay({
 /** The key of the strip's shades. */
 export function ShadeKey() {
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      Bars: shipped in 24 hours. Under them agents at work:
+    <span className="flex items-center justify-center gap-x-2 whitespace-nowrap">
+      shipped · agents
       {SHADES.slice(1).map((shade) => (
         <span key={shade.key} className="flex items-center gap-1">
           <span aria-hidden className="h-1.5 w-3 bg-(--shade)" style={vars({ '--shade': shade.color.light })} />
