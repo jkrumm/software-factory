@@ -1,10 +1,12 @@
 title: "Picture cards no longer push his words off a chat's page"
 repo: software-factory
-after: ['in-packet']
+after: [ 'in-packet' ]
 paths:
   - apps/server/src/app/threads.ts
   - apps/server/src/adapters/postgres/thread-store.ts
   - apps/server/src/main.ts
+issue: 13621
+outcome: done
 facts:
   why: |-
     The page a chat's agent reads first shows the ten last messages. In chat 110, 14 of 25 messages are picture cards; they fill the ten and push his words out. The page also does not say how old its notes are, or where the Console answers.
