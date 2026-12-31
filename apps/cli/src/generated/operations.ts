@@ -6167,6 +6167,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'text', flag: 'text', kind: 'string', repeatable: false, required: true, untyped: false },
       { name: 'to', flag: 'to', kind: 'integer', repeatable: false, required: false, untyped: false },
       { name: 'options', flag: 'options', kind: 'json', repeatable: false, required: false, untyped: false },
+      { name: 'tell', flag: 'tell', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'thread', 'hermes'],
