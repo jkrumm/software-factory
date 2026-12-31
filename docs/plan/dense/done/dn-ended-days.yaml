@@ -1,7 +1,9 @@
 title: "Ended agents of thirty days, by day, product and word"
 name: "Ended agents, all days"
 repo: "software-factory"
-after: ["dn-ended"]
+after: [ "dn-ended" ]
+issue: 13410
+outcome: done
 facts:
   why: |-
     One day is one page; an agent of last week is found only by whoever remembers its change.

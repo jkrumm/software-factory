@@ -27,7 +27,7 @@ export const PLACES = [
       },
       ROOM.flow,
       { name: 'Chain', sentence: 'Who waits on whom, as a drawing', to: '/work/chain' },
-      { name: 'Ended', sentence: 'The agents whose change is closed, the last 24 hours', to: '/work/ended' },
+      { name: 'Ended', sentence: 'The agents whose change is closed, the last 30 days', to: '/work/ended' },
     ],
   },
   {

@@ -44,6 +44,17 @@ const PAGE_WAY_WINDOWS = ['24h', '7d'] as const
 /** The windows the Overview's tool row offers; 30 days is in Results. */
 export const OVERVIEW_WINDOWS = ['24h', '7d', '14d'] as const
 
+/** The Ended page's: `?outcome=dropped&product=argo&q=cache`. */
+export const endedFilters = defineControls({
+  id: 'ended',
+  scope: 'page',
+  fields: {
+    outcome: field.enum(['', 'shipped', 'dropped'], '').labels({ '': 'All', shipped: 'Shipped', dropped: 'Dropped' }),
+    product: field.string(''),
+    q: field.string(''),
+  },
+})
+
 /** The filters of each screen, as URL fields: the page bar draws them and the address keeps them, so a filtered view is
  * linkable (`/?window=7d`). An empty string is "All". */
 /** The Overview's window, and the bucket of the clock that is kept open (its start, `2026-12-26T09:00Z`; empty: none). */

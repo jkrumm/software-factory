@@ -37,16 +37,23 @@ show yet. A work repo's changes read "Other work" for callers who may not see th
 
 `/work/ended`, the tab beside List, Flow and Chain (`components/work/ended.tsx`, `lib/ended.ts`).
 
-**Who and question.** The owner: which agents ended, and did their changes ship.
+**Who and question.** The owner: which agents ended, did their changes ship, and where is the one he remembers by a word.
 
 **Answering figures.** "N agents ended today", then "M in 24 hours: X shipped, Y dropped". Today starts at local midnight.
 
-**Surface.** One table of the changes closed in the last 24 hours that had a lead, newest first, in the groups Today and
-Yesterday: sign, title, product, plan or ordering chat, worked time, end. Shipped is a grey square and says no word.
-Dropped is a crossed square with its reason; a cancelled or healed change counts as dropped. A row opens the change.
-A work repo's change carries no words, as on the list. Set-aside agents are not on it. The rail's row "Ended agents, N today" counts the same rows.
+**Surface.** One table of the changes closed in the last 30 days that had a lead, newest first, one group a day (Today,
+Yesterday, then the date): sign, title, product, plan or ordering chat, worked time, end. A group says how many it has in
+all while not all are loaded, and how many were dropped. 50 rows are read at a time; the next are read as he scrolls.
+Shipped is a grey square and says no word. Dropped is a crossed square with its reason; a cancelled or healed change
+counts as dropped. A row opens the change. A work repo's change carries no words, as on the list. Set-aside agents are
+not on it. The rail's row "Ended agents, N today" counts the same rows as the head.
+
+**Filters and search.** Outcome, product and the search stand in the address (`?outcome=dropped&product=argo&q=cache`).
+The search finds words from their start, all in the title, the name or one sentence the agent said; a work repo's change
+is never found by it. Words are kept 30 days, so the list goes back as far. Find (`⌘K`) shows an ended change with its
+sign and day, and does not search sentences.
 
 **Addresses.** `/work?station=closed` and a project's old Shipped tab lead here. "N dropped" on Results links here in the
 window of 24 hours with no product chosen, when a lead worked on every dropped one; else it keeps Results' own list.
 
-**Not here yet.** Older days, filters and search. The agent block in a change's panel.
+**Not here yet.** The agent block in a change's panel.

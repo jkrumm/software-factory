@@ -252,6 +252,7 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/at-work', SHARED),
   // the agents that ended: titles, plans and chat titles, as the read of the agents at work
   rule('GET', '/v1/ended', SHARED),
+  rule('GET', '/v1/ended/days', SHARED),
   rule('GET', '/v1/flow-map', SHARED),
   rule('GET', '/v1/flow-map/list/:of', SHARED),
   rule('GET', '/v1/flow-map/standing/:id', SHARED),

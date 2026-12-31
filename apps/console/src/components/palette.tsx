@@ -22,6 +22,7 @@ import {
   RobotIcon,
   SunIcon,
   WarningIcon,
+  XSquareIcon,
 } from '@phosphor-icons/react'
 import { planPage } from '@/lib/plan-page'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -70,7 +71,8 @@ import { plainDays } from '@/lib/library'
 import { createTypedQuery } from '@/lib/typed-query'
 import { SEARCH_MIN } from '@/queries/library'
 import { useThreads } from '@/queries/threads'
-import { STATE_LABELS } from '@software-factory/contract'
+import { ISSUE_OUTCOMES, STATE_LABELS } from '@software-factory/contract'
+import { SHIPPED_SIGN } from '@/components/work/marks'
 
 /** The page of a thing the palette lists; the shell records the visit as the address changes. */
 const pageOf: Record<RecentType, (id: string) => NavTarget> = {
@@ -203,6 +205,13 @@ function foundTo(hit: FindHit, query: string): NavTarget {
   return navTarget(linkOptions({ to: '/agents/$id', params: { id: hit.ref } }))
 }
 
+/** An ended change wears its sign, as on the Ended page: its `state` is then `shipped` or how it was dropped. */
+const foundSign = (hit: FindHit) => {
+  if (hit.kind !== 'change') return KIND_FOUND[hit.kind]
+  if (hit.state === 'shipped') return SHIPPED_SIGN
+  return ISSUE_OUTCOMES.some((outcome) => outcome === hit.state) ? XSquareIcon : KIND_FOUND.change
+}
+
 function foundRow(hit: FindHit, query: string, names: ReadonlyMap<string, string>, openChange: OpenChange): PaletteRow {
   const passage = hit.passage === '' ? '' : plainDays(fromWord(hit.passage, query))
   const product = names.get(hit.product ?? '') ?? hit.product ?? ''
@@ -211,7 +220,7 @@ function foundRow(hit: FindHit, query: string, names: ReadonlyMap<string, string
   return {
     id: findRowId(hit),
     title: titleFor(hit.title, passage, query),
-    icon: KIND_FOUND[hit.kind],
+    icon: foundSign(hit),
     // the column beside the title is narrow: the product alone there, or the change's number
     reference: hit.kind === 'change' ? `#${hit.ref}` : hit.kind === 'product' ? hit.state : product,
     ...(facts === '' || hit.kind === 'product' ? {} : { detail: facts }),
