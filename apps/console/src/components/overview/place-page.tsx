@@ -3,7 +3,8 @@ import { ControlHome } from 'basalt-ui/controls'
 import { EmptyState, Section } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
 import { Segmented } from 'basalt-ui/ui/segmented'
-import type { ReactNode } from 'react'
+import { lazy, type ReactNode, Suspense } from 'react'
+import { Loading } from '@/components/loading'
 import { LoadMeter } from '@/components/overview/load-meter'
 import { Hours } from '@/components/overview/machines'
 import { Part } from '@/components/overview/part'
@@ -11,6 +12,9 @@ import { useRoomPhone } from '@/lib/pane'
 import { MODE_WORDS, type PlaceView, type ProductRuns } from '@/lib/place-page'
 import type { Reading } from '@/lib/sealed'
 import { useGithubReadsReading, useMacbookReading, useMacbookSwitch, useMiniChecksReading } from '@/queries/now'
+
+// its own chunk: only the mini's page draws it
+const MiniHost = lazy(() => import('@/components/overview/mini-host'))
 
 const MODES = (['on', 'auto', 'off'] as const).map((value) => ({ value, label: MODE_WORDS[value] }))
 
@@ -45,7 +49,14 @@ export function PlacePage({
                 <Work view={view} />
               </>
             )}
-            {view.block.key === 'mini' ? <Mini /> : null}
+            {view.block.key === 'mini' ? (
+              <>
+                <Suspense fallback={<Loading height={228} />}>
+                  <MiniHost />
+                </Suspense>
+                <Mini />
+              </>
+            ) : null}
             {view.block.key === 'github-reads' ? <Reads /> : null}
           </div>
         )

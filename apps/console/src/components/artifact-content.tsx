@@ -503,6 +503,13 @@ function MarkdownContent({
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
         const next = measureMarks(element, quotes, images)
+        // a web font still on its way will move the text: a place said now is one the card would have to leave
+        if (document.fonts.status === 'loading') {
+          void document.fonts.ready.then(() => {
+            if (element.isConnected) measure()
+          })
+          return
+        }
         setPins(next.pins)
         report(next.places)
       })

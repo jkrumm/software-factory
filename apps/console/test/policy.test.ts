@@ -40,7 +40,6 @@ test('every root the stream feeds has a pace or is read at once on purpose', () 
 describe('affected', () => {
   const keys = {
     needs: ['needs'],
-    flow: ['flow'],
     cards: ['issue-cards'],
     chain: ['chain'],
     pulse: ['pulse'],
@@ -63,7 +62,6 @@ describe('affected', () => {
   test('an Issue event alters the lists, the aggregates and its own page, not another Issue', () => {
     const names = hits({ kind: 'issue', ref: 'issue_12' })
     expect(names).toContain('needs')
-    expect(names).toContain('flow')
     expect(names).toContain('chain')
     expect(names).toContain('pulse')
     expect(names).toContain('kpis')
@@ -77,11 +75,10 @@ describe('affected', () => {
     expect(hits({ kind: 'session', ref: 'issue_12' })).not.toContain('cards')
   })
 
-  test('a session event leaves needs, flow, chain and the pulse alone', () => {
+  test('a session event leaves needs, chain and the pulse alone', () => {
     const names = hits({ kind: 'session', ref: 'issue_13' })
     expect(names).toEqual(expect.arrayContaining(['issue13', 'kpis', 'friction']))
     expect(names).not.toContain('needs')
-    expect(names).not.toContain('flow')
     expect(names).not.toContain('chain')
     expect(names).not.toContain('pulse')
     expect(names).not.toContain('issue12')
@@ -126,7 +123,7 @@ describe('affected', () => {
   test('a reading of the host or an account alters the reads drawn from it, and no list of Issues', () => {
     const load = { kind: 'place', ref: null, subject: 'load' }
     const account = { kind: 'place', ref: null, subject: 'account' }
-    for (const root of ['places', 'host', 'machines']) {
+    for (const root of ['places', 'host', 'machine-use']) {
       expect(affected(load)([root])).toBe(true)
       expect(affected(account)([root])).toBe(false)
     }
@@ -143,7 +140,7 @@ describe('affected', () => {
 
   test('the aggregates are the slow tier; an Issue id is read with or without its prefix', () => {
     expect(STREAM_ROOTS).toEqual(expect.arrayContaining(AGGREGATE_ROOTS))
-    expect(AGGREGATE_ROOTS).toContain('flow-trend')
+    expect(AGGREGATE_ROOTS).toContain('kpis')
     expect(AGGREGATE_ROOTS).not.toContain('needs')
     expect(issueNumber('issue_12')).toBe(12)
     expect(issueNumber('12')).toBe(12)

@@ -56,7 +56,7 @@ export const LANGUAGE = {
   claim:
     "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A lead in its watch keeps its claim (the host still counts its session) but holds no place of the repo (NL93). A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
   class:
-    "The group a host process works for: lead, step, tenant, factory, system, owner, other, and unseen for the busy CPU no process holds (Memory by class on the Figures page). The word's one sense in prose; a Decision's class is a field name only",
+    "The group a host process works for: lead, step, tenant, factory, system, owner, other, and unseen for the busy CPU no process holds (Memory by class in factory read throughput). The word's one sense in prose; a Decision's class is a field name only",
   'closed without you':
     'An Errand that ended with no action from the owner: its check, which had said it was needed before, found it no longer needed, a lead whose Issue raised or joined it closed it as not needed, it expired, a newer request replaced it, or the factory ran its MacBook command through a fixed verb. Nothing to do, and its title says which',
   'comment ask':
@@ -149,7 +149,7 @@ export const LANGUAGE = {
   member:
     "One standing role of a team (the Queue Manager, the Basalt maintainer, the Throughput Manager) with its own token and its own actor. Its acts are neither the owner's nor the orchestrator's: owner_acts does not count them, and the friction read shows them apart as the group team_act",
   'memory pressure':
-    "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class on the Figures page to see what holds the memory; new test slots are held back until it is normal again",
+    "The kernel's own verdict on memory: normal, warning or critical. It is the one memory figure that says the host is struggling now: a host can hold 90 % of its RAM at normal pressure. What to do: at warning or critical, read Memory by class in factory read throughput to see what holds the memory; new test slots are held back until it is normal again",
   'memory used':
     "The RAM in use, in GB of the RAM installed, as Activity Monitor's Memory Used counts it: app memory plus wired plus compressed. Cached files are not in it, so a high figure is real use, not a full cache. GB here is 1024 x 1024 x 1024 bytes. What to do: nothing at normal pressure; read Memory pressure before acting on a high figure",
   mend: 'The verbs that repair a broken edge',
@@ -265,7 +265,7 @@ export const LANGUAGE = {
     "The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence",
   shipped: 'Changes that closed as done or healed in this window.',
   'shipped this week':
-    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Queued means something holds them; open the Figures page and read what keeps Issues from starting',
+    'How many Issues closed done in the last 7 days across all projects, against the 7 days before. What to do: a fall while Issues are Queued means something holds them; open Work and read what keeps Issues from starting',
   signal: 'Anything that arrives and may become work. Has a kind, an origin and a trust level',
   sitting: 'One planning session with the owner, run by the /plan skill: he decides before the work, not inside it',
   size: "Triage's judgment of how much work an Issue is: small, medium, large. Kept on the Issue when triage settles it; none for an Issue the rules settled",
@@ -291,7 +291,7 @@ export const LANGUAGE = {
     "One Claude Code subscription as the leads use it. A lane is the kind of work asking (interactive, bulk, other) and a place is the account's turn in that lane. Fill first spends it before the others, Hold for a model keeps it for that model and Pause gives it no new lead; each ends by itself",
   surface: 'Console, Herdr, Iris, Argo, ntfy',
   'swap used':
-    "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class on the Figures page to find what writes memory out; a full but steady swap needs nothing",
+    "The part of the swap file the host has written memory out to, in GB of the swap's current size (macOS grows it on demand, so the size is not a limit). Swap stays full after its cause is gone, so a high figure alone is not a fault: swap that keeps growing is the alarm, and admission turns new leads away above 75 % of the RAM in swap or a fast rate of swapouts. What to do: if it keeps growing, read Memory by class in factory read throughput to find what writes memory out; a full but steady swap needs nothing",
   sweep:
     "The weekly pass that checks the project's default branch: build, dependencies, links, security advisories. What it finds is a finding and gets an Issue. A check that could not run is no finding. A finding's chip says how long it has stood, red over 7 days",
   switch:

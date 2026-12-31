@@ -21,12 +21,9 @@ const SCREENS = [
   { name: 'work-ended', path: '/work/ended' },
   { name: 'product-argo', path: '/products/argo' },
   { name: 'product-argo-setup', path: '/products/argo/setup' },
-  { name: 'chain', path: '/work/chain' },
-  { name: 'factory', path: '/factory' },
   { name: 'subscriptions', path: '/limits/subscriptions' },
   { name: 'limits', path: '/limits' },
   { name: 'fast-targets', path: '/results/fast?open=targets&days=30d' },
-  { name: 'factory-7d', path: '/factory?hours=168' },
 ] as const
 
 /** The artifact page: a Report in the shared HTML template, a Report compared with its first revision. */
@@ -242,7 +239,7 @@ export function screenshotSuite(variantName: VariantName) {
       }
     })
 
-    test('the peek: an Issue over the Overview and the Chain, an artifact over Yours, the panel on each tab', async ({
+    test('the peek: an Issue over the Overview and Work, an artifact over Yours, the panel on each tab', async ({
       page,
     }) => {
       const shotFull = (name: string) =>
@@ -265,8 +262,8 @@ export function screenshotSuite(variantName: VariantName) {
       await shotFull('peek-overview-issue')
       await open(`/?peek=issues/${rich}&peekTab=activity`)
       await shotFull('peek-overview-issue-activity')
-      await open(`/work/chain?peek=issues/${middle}&peekTab=checkpoints`)
-      await shotFull('peek-chain-issue')
+      await open(`/work?peek=issues/${middle}&peekTab=checkpoints`)
+      await shotFull('peek-work-issue')
       await open(`/yours?peek=artifacts/${shotSpec}`)
       await shotFull('peek-needs-artifact')
     })

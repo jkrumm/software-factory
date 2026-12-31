@@ -1,35 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import type { AccountRow, MachineEntry, PulseModel } from '@software-factory/contract'
-import { fullRange, limitHeadline, miniSeries } from '../src/lib/capacity.ts'
-import { resourceReasons } from '../src/lib/machines.ts'
+import type { AccountRow } from '@software-factory/contract'
+import { fullRange, miniSeries } from '../src/lib/capacity.ts'
 
 const NOW = new Date('2026-12-04T12:00:00Z')
 
-const machine = (patch: Partial<MachineEntry> = {}): MachineEntry => ({
-  name: 'vps',
-  leads: null,
-  leadSeats: null,
-  role: 'step-host',
-  state: 'available',
-  reason: null,
-  usage: { cpuBusyPct: 3, memoryUsedPct: 17, memoryPressure: 'normal' },
-  load: 1,
-  loadCeiling: 12,
-  swapUsedPct: 4,
-  steps: { running: [], waiting: [], slots: null },
-  lastContactAt: NOW.toISOString(),
-  presence: null,
-  ...patch,
-})
-
-describe('the subscriptions as a resource', () => {
-  test('a machine names its reason when it is not available', () => {
-    expect(resourceReasons([machine({ state: 'constrained', reason: 'memory pressure is warning' })])).toEqual([
-      { label: 'VPS', value: 'memory pressure is warning' },
-    ])
-    expect(resourceReasons([machine()])).toEqual([])
-  })
-})
+describe('the subscriptions as a resource', () => {})
 
 const forecast = (
   full_at: string | null,
@@ -66,15 +41,7 @@ describe('likely full', () => {
   })
 })
 
-describe('the likely limit', () => {
-  test('is said as a sentence starts', () => {
-    const limit = { words: 'the merge line' } as PulseModel['limit']
-    expect(limitHeadline(limit)).toBe('The merge line')
-  })
-  test('one that was not read is not known', () => {
-    expect(limitHeadline(null)).toBe('Not known')
-  })
-})
+describe('the likely limit', () => {})
 
 test('the mini series pairs CPU and memory as percents, and a missing reading stays missing', () => {
   const model = {

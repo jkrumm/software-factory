@@ -372,12 +372,6 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   const counted = view.accounts.filter((a) => a.fresh)
   const left = counted.reduce((sum, a) => sum + (a.units.weekly * (100 - Number(a.limits[0]?.percent))) / 100, 0)
   expect(left).toBeCloseTo(view.pool?.left_now ?? -1, 6)
-  // the Figures page says the same sentence, and it leads here
-  const said = await answer(page).innerText()
-  await page.goto('/factory')
-  await expect(page.getByTestId('page-head')).toContainText(said)
-  await page.getByTestId('page-head').getByRole('link', { name: 'Subscriptions' }).click()
-  await expect(page).toHaveURL(/\/limits\/subscriptions$/)
 })
 
 test('all closed at once says until when', async ({ page, apiUrl }) => {

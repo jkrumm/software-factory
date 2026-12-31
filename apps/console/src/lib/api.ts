@@ -8,7 +8,6 @@ import {
   AccountsView,
   ArtifactChanges,
   ArtifactDetail,
-  CapacityLoopModel,
   ArtifactList,
   ArtifactReply,
   ArtifactSearch,
@@ -35,8 +34,6 @@ import {
   FlowListModel,
   type FlowListKey,
   FlowMapModel,
-  FlowModel,
-  FlowTrendSeries,
   FindersModel,
   DecisionResultsModel,
   FixFollowModel,
@@ -61,7 +58,6 @@ import {
   LookedAnswer,
   ResolvedView,
   MachineModel,
-  MachinesModel,
   PlacesModel,
   HostHistoryModel,
   MacbookModeModel,
@@ -458,16 +454,8 @@ export const fetchProjectHygiene = (name: string, signal?: AbortSignal) =>
 /** The project's plan rows with their derived state (`done`, `open`, `filable`, `waiting`). */
 export const fetchProjectPlan = (name: string, signal?: AbortSignal) =>
   getJson(`/v1/projects/${encodeURIComponent(name)}/plan`, ProjectPlanModel, signal)
-export const fetchFlow = (signal?: AbortSignal) => getJson('/v1/flow', FlowModel, signal, pollHeaders())
-/** The three counts per bucket, peak and average, over a window (`/v1/flow/trend`). */
-export const fetchFlowTrend = (
-  window: FlowTrendSeries['window'],
-  bucket: FlowTrendSeries['bucket'],
-  signal?: AbortSignal,
-) => getJson(`/v1/flow/trend?window=${window}&bucket=${bucket}`, FlowTrendSeries, signal)
+
 export const fetchKpis = (days: number, signal?: AbortSignal) => getJson(`/v1/kpis?days=${days}`, KpiModel, signal)
-export const fetchCapacityLoop = (days: number, signal?: AbortSignal) =>
-  getJson(`/v1/capacity-loop?days=${days}`, CapacityLoopModel, signal)
 /** Where the host's memory and CPU and the leads' hours went over the last `hours` hours. */
 export const fetchThroughput = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/throughput?hours=${hours}`, ThroughputModel, signal)
@@ -493,7 +481,7 @@ export const fetchHost = (signal?: AbortSignal) => getJson('/v1/host', HostHisto
 export const fetchMacbookMode = (signal?: AbortSignal) => getJson('/v1/machines/macbook/mode', MacbookModeModel, signal)
 export const setMacbookMode = (mode: MacbookMode) =>
   sendJson('POST', '/v1/machines/macbook/mode', { mode }, MacbookModeModel)
-export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
+
 /** CI by product; with a repo, its jobs and test steps too. */
 export const fetchCiProducts = (repo: string, signal?: AbortSignal) =>
   getJson(`/v1/ci-products${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`, CiProductsModel, signal)

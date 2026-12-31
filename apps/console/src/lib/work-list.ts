@@ -144,6 +144,14 @@ export function workItems({ work, queue, matters }: WorkReads, clock: number): W
   // what he put first stands first at once, before the factory's next look orders it
   const inLine = [...line.filter((entry) => entry.next), ...line.filter((entry) => !entry.next)]
   const agents = (work?.agents ?? []).toSorted((a, b) => (b.hereMinutes ?? -1) - (a.hereMinutes ?? -1))
+  // the rows that wait for a date stand soonest first, in the places the queue gave that cause
+  const dated = entries
+    .filter((entry) => !entry.canStart && causeKeyOf(entry.reasons[0]?.kind) === 'date')
+    .toSorted((a, b) => Date.parse(a.waitCause.until ?? '9999') - Date.parse(b.waitCause.until ?? '9999'))
+  let nextDated = 0
+  const byTime = entries.map((entry) =>
+    !entry.canStart && causeKeyOf(entry.reasons[0]?.kind) === 'date' ? (dated[nextDated++] ?? entry) : entry,
+  )
   const open: Row[] = [
     ...agents.filter((agent) => agent.stuck).map(agentItem),
     ...agents.filter((agent) => !agent.stuck).map(agentItem),
@@ -158,7 +166,7 @@ export function workItems({ work, queue, matters }: WorkReads, clock: number): W
       after: null,
     })),
     ...inLine.map((entry) => queueItem(entry, line, now)),
-    ...entries.filter((entry) => !entry.canStart).map((entry) => queueItem(entry, line, now)),
+    ...byTime.filter((entry) => !entry.canStart).map((entry) => queueItem(entry, line, now)),
     ...(work?.aside ?? []).map((change): Row => ({
       ...base,
       id: change.issue,
@@ -233,24 +241,6 @@ export function workSentence(items: readonly WorkItem[], known: Known): string {
     return ready === 0 ? 'No agent is at work, nothing can start' : `${ready} can start, no agent is at work`
   if (ready === 0 && of('cannot').length > 0) return `${count(agents, 'agent', 'agents')} at work, nothing can start`
   return 'Everything moves'
-}
-
-/**
- * Which nodes of the chain a filter picks. A change passes as a row of the list, or, where only products narrow, by its
- * repo: a repo of no product is "Other work" on its rows, so its own name, as an old address has it, matches no row.
- */
-export function chainPicks(by: {
-  ids: ReadonlySet<string>
-  /** only products narrow: plan rows are no rows of the list, so they pass by their repo alone */
-  productsOnly: boolean
-  products: readonly unknown[]
-  productOf: (repo: string) => string
-}): (node: { id: string; kind: string; repo: string | null }) => boolean {
-  return ({ id, kind, repo }) => {
-    const named = by.productsOnly && repo !== null && by.products.includes(repo)
-    if (kind !== 'row') return named || by.ids.has(id)
-    return named || (by.productsOnly && repo !== null && by.products.includes(by.productOf(repo)))
-  }
 }
 
 export type Reads = { state: 'answered' } | { state: 'loading' } | { state: 'failed'; message: string }

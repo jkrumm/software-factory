@@ -22,6 +22,15 @@ test('the page says which machine is full, what runs there and who waits, the fu
   ).toHaveAttribute('aria-current', 'page')
 })
 
+test("the mini's page draws its processor, memory and pressure", async ({ page }) => {
+  await servePlaces(page)
+  await page.goto('/limits/machines/mini')
+  const host = page.getByRole('region', { name: 'Processor and memory in the last 24 hours' })
+  await expect(host.getByRole('heading', { name: 'CPU busy' })).toBeVisible()
+  await expect(host.getByRole('heading', { name: 'Memory used' })).toBeVisible()
+  await expect(host).toContainText('Memory pressure')
+})
+
 test('a machine full below its load says why where the figure stands', async ({ page }) => {
   const model = placesFixture()
   await servePlaces(page, {

@@ -64,10 +64,6 @@
       "address": "/work?station=cannot",
       "from": "work"
     },
-    "work-chain": {
-      "address": "/work/chain",
-      "from": "work"
-    },
     "yours": {
       "address": "/yours"
     }

@@ -410,7 +410,7 @@ test('consoleLink', () => {
     'http://c.example.com/yours?item=a%20b%2Fc%3Fd',
   )
   expect(lib.consoleLink('https://c.example.com/', 'flow', { id: 'x' })).toBe('https://c.example.com/work/flow')
-  expect(lib.consoleLink('https://c.example.com', 'chain', null)).toBe('https://c.example.com/work?as=chain')
+  expect(lib.consoleLink('https://c.example.com', 'chain', null)).toBe('https://c.example.com/work')
   expect(lib.consoleLink('https://c.example.com', 'project', 'argo')).toBe('https://c.example.com/work?project=argo')
   expect(lib.consoleLink('https://c.example.com', 'shipped', 'argo')).toBe(
     'https://c.example.com/work?project=argo&as=done',

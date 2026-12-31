@@ -84,7 +84,7 @@ test('the addresses of Queued and At work open the list narrowed as they were', 
   await page.goto('/at-work?station=landing')
   await expect(page).toHaveURL(/\/work\?station=landing$/)
   await page.goto('/work?as=chain')
-  await expect(page).toHaveURL(/\/work\/chain$/)
+  await expect(page).toHaveURL(/\/work$/)
 })
 
 // the owner's note: a row's right click gave the list's own menu, with none of the change's acts. The acts are read off

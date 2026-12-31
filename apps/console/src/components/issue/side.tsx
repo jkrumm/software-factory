@@ -26,8 +26,8 @@ const count = (helpers: number) => (helpers === 1 ? '1 helper' : `${helpers} hel
 function Around({ issue }: { issue: Issue }) {
   const chain = useChain()
   const around = chain.data ? chainAround({ chain: chain.data, ref: issue.ref }) : null
-  const linked = around !== null && around.blockedBy.length + around.blocks.length > 0
   // the holder of the repo's claim is no chain edge
+  const linked = around !== null && around.blockedBy.length + around.blocks.length > 0
   const holder = issue.heldBy
   const held = holder === null ? null : chain.data?.nodes.find((node) => node.id === `issue_${holder}`)
   if (!linked && holder === null && !issue.plan && !chain.isError) return null
@@ -39,7 +39,7 @@ function Around({ issue }: { issue: Issue }) {
             {issue.planName ?? issue.plan.split('/').at(-1)}
           </Link>
         ) : null}
-        {chain.isError && !chain.data ? <p className="text-muted-foreground">The Chain did not load.</p> : null}
+        {chain.isError && !chain.data ? <p className="text-muted-foreground">What it waits on did not load.</p> : null}
         {holder === null ? null : (
           <div className="flex flex-col gap-1">
             <p className="text-muted-foreground">Waits behind</p>
@@ -53,11 +53,6 @@ function Around({ issue }: { issue: Issue }) {
             <ChainGroup title="Waits on" links={around.blockedBy} />
             <ChainGroup title="Blocks" links={around.blocks} />
           </>
-        ) : null}
-        {linked ? (
-          <Link to="/work/chain" className={TAP_LINK}>
-            Open Chain
-          </Link>
         ) : null}
       </div>
     </Section>

@@ -9,9 +9,7 @@ import { WENT_BY, WENT_BY_LABELS } from './impact.ts'
 import { listStateOf } from './flow.ts'
 import { DOCUMENT_KINDS } from './library.ts'
 import { PERIOD_LABELS, SPEND_PERIODS } from './week-spend.ts'
-import { CHART_SERIES, CHART_WINDOWS, SERIES_WORD, WINDOW_WORD } from './pulse-page.ts'
 import { DEFAULT_WINDOW, WINDOW_DAYS, type WindowDays } from './improve.ts'
-import { DEFAULT_THROUGHPUT_WINDOW, THROUGHPUT_WINDOWS, type ThroughputWindow, windowName } from './throughput.ts'
 
 /** What stands beside the talk of a chat: the tab, the plan of the Plan tab (empty: the default) and the tabs whose talk is folded. */
 export const talkControls = defineControls({
@@ -176,11 +174,9 @@ export const chatsSearch = chatsFilters.extend(z.object({ for: z.string().option
 
 /** The window tabs are words (`30d`) so the address stays readable; the old numbers (`?days=30`, `?hours=168`) still open. */
 const daysWord = (days: WindowDays) => `${days}d` as const
-const hoursWord = (hours: ThroughputWindow) => (hours === 24 ? ('24h' as const) : (`${hours / 24}d` as const))
 
 type DaysWord = ReturnType<typeof daysWord>
 const DAYS_WORDS = WINDOW_DAYS.map(daysWord)
-const HOURS_WORDS = THROUGHPUT_WINDOWS.map(hoursWord)
 
 /** The Flow room narrows nothing: its fields are the count whose list is open and the standing agent that is. */
 export const flowFilters = defineControls({
@@ -236,30 +232,6 @@ export const subscriptionFilters = defineControls({
   },
 })
 
-/**
- * The Figures page's filters: the machines' window
- * (`hours`) and the queue-over-time chart's series. The old Capacity and Targets
- * addresses redirect here with theirs.
- */
-export const factoryFilters = defineControls({
-  id: 'factory',
-  scope: 'page',
-  fields: {
-    hours: field
-      .enum(HOURS_WORDS, hoursWord(DEFAULT_THROUGHPUT_WINDOW), {
-        aliases: Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [String(hours), hoursWord(hours)])),
-      })
-      .labels(Object.fromEntries(THROUGHPUT_WINDOWS.map((hours) => [hoursWord(hours), windowName(hours)]))),
-    /** what the queue-over-time chart draws */
-    series: field.enum(CHART_SERIES, 'shipped').labels(SERIES_WORD),
-  },
-  // over how long: the chart card's own choice (`w.trend.window`)
-  widgets: { trend: { window: field.enum(CHART_WINDOWS, '7d').labels(WINDOW_WORD) } },
-})
-
 export const daysOf = (word: string): WindowDays =>
   WINDOW_DAYS.find((days) => daysWord(days) === word) ?? DEFAULT_WINDOW
 export const windowOfDays = (days: WindowDays): DaysWord => daysWord(days)
-export const hoursOf = (word: string): ThroughputWindow =>
-  THROUGHPUT_WINDOWS.find((hours) => hoursWord(hours) === word) ?? DEFAULT_THROUGHPUT_WINDOW
-export const windowOfHours = (hours: ThroughputWindow) => hoursWord(hours)

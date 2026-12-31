@@ -1,7 +1,9 @@
 title: "The tabs Chain and Figures are gone and nothing on them is lost"
 name: "Two tabs gone"
 repo: "software-factory"
-after: ["cl-products","dn-limits"]
+after: [ "cl-products", "dn-limits" ]
+issue: 13529
+outcome: done
 facts:
   why: |-
     Chain costs 8,969 words and 480 controls and repeats a plan's order. Figures holds four topics and no question; its headline is the one of Subscriptions.

@@ -1,16 +1,6 @@
 // The Pulse screen's figures and words, as pure functions over the reads (`GET /v1/pulse`, `/v1/flow`,
 // `/v1/flow/trend`). Nothing here fetches or draws.
-import { type FlowModel, type FlowTrendSeries, type PulseState, STATE_LABELS } from '@software-factory/contract'
-
-// -- the four states ------------------------------------------------------------------------------------------------------
-
-export const STATE_WORD = {
-  running: STATE_LABELS.atWork,
-  proving: STATE_LABELS.proving,
-  waiting: 'Waiting',
-  ready: STATE_LABELS.canStart,
-  held: STATE_LABELS.cannotYet,
-} as const satisfies Record<PulseState, string>
+import type { FlowModel } from '@software-factory/contract'
 
 // -- ages ------------------------------------------------------------------------------------------------------------------
 
@@ -24,32 +14,8 @@ export function ageShort(since: string, now: number): string {
 
 // -- the time chart ---------------------------------------------------------------------------------------------------------
 
-export const CHART_SERIES = ['shipped', 'running', 'waiting', 'notStarted'] as const
-export type ChartSeries = (typeof CHART_SERIES)[number]
-export const CHART_WINDOWS = ['24h', '7d', '30d'] as const
+const CHART_WINDOWS = ['24h', '7d', '30d'] as const
 export type ChartWindow = (typeof CHART_WINDOWS)[number]
-
-export const SERIES_WORD = {
-  shipped: 'Shipped',
-  running: 'Running',
-  waiting: 'Waiting',
-  notStarted: STATE_LABELS.queued,
-} as const satisfies Record<ChartSeries, string>
-
-export const WINDOW_WORD = { '24h': '24 h', '7d': '7 d', '30d': '30 d' } as const satisfies Record<ChartWindow, string>
-
-export interface CountPoint {
-  at: number
-  peak: number
-  avg: number
-}
-
-/** The peak and the average per bucket of one count. */
-export const countPoints = (series: FlowTrendSeries, key: Exclude<ChartSeries, 'shipped'>): CountPoint[] =>
-  series.buckets.map((b) => {
-    const point = b[key]
-    return { at: Date.parse(b.at), peak: point.peak, avg: point.avg }
-  })
 
 export interface ShippedPoint {
   at: number

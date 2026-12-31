@@ -1,26 +1,10 @@
-import {
-  causeOf,
-  type FlowIssue,
-  type FlowModel,
-  type IssueKind,
-  type IssueOrigin,
-  type IssueOutcome,
-  OPEN_ISSUE_STATES,
-  PULSE_STATES,
-  REASONS,
-  pulseReasonOf,
-  pulseStateOf,
-  type ReasonKind,
-} from '@software-factory/contract'
+import { causeOf, type IssueOutcome, PULSE_STATES, REASONS, type ReasonKind } from '@software-factory/contract'
 import type { ListState } from '@/lib/flow'
-import { listStateOf, numberOf } from '@/lib/flow'
-import { STATE_WORD } from '@/lib/pulse-page'
+import { listStateOf } from '@/lib/flow'
 
 /** The states of a row read off the flow: the Pulse's four for an open Issue, and what closed in the last day. */
 const WORK_STATES = [...PULSE_STATES, 'closed'] as const
-export type WorkState = (typeof WORK_STATES)[number]
-
-export const STATE_WORDS: Record<WorkState, string> = { ...STATE_WORD, closed: 'Closed' }
+type WorkState = (typeof WORK_STATES)[number]
 
 /** The reason in the words the list shows: its cause's, as on the belt. */
 export const REASON_WORDS = Object.fromEntries(
@@ -37,66 +21,6 @@ const OUTCOME_WORDS: Record<IssueOutcome, string> = {
 
 /** What the "why" column says: the reason an open Issue stands where it does, the outcome of a closed one. */
 export const WHY_WORDS: Record<string, string> = { ...REASON_WORDS, ...OUTCOME_WORDS }
-
-/** One Issue as the list and the chain read it. */
-export interface WorkRow {
-  id: string
-  number: number
-  title: string
-  project: string
-  origin: IssueOrigin
-  kind: IssueKind
-  state: WorkState
-  /** the stored reason (`?reason=`), or for a closed Issue how it ended */
-  reason: string | null
-  seat: FlowIssue['seat']
-  /** when it entered its state (closed: when it closed) */
-  since: string
-  /** the time in that state, ms, and the longest of all listed rows, filtered ones too: a filter keeps the bar's length */
-  age: number
-  oldest: number
-}
-
-type Unaged = Omit<WorkRow, 'age' | 'oldest'>
-
-/** The open Issues, and with `closed` what closed in the last day. */
-export function workRows(data: FlowModel, now: number, closed: boolean): WorkRow[] {
-  const open = OPEN_ISSUE_STATES.flatMap((stored) =>
-    data.states[stored].issues.map((issue): Unaged => {
-      const queueKind = issue.hold ?? issue.queue?.kind ?? null
-      const input = { state: stored, waitReason: issue.waitReason, queueKind }
-      return {
-        id: issue.id,
-        number: numberOf(issue.id),
-        title: issue.title,
-        project: issue.repo,
-        origin: issue.origin,
-        kind: issue.kind,
-        state: pulseStateOf(input),
-        reason: pulseReasonOf(input),
-        seat: issue.seat,
-        since: issue.since,
-      }
-    }),
-  )
-  const done = closed
-    ? data.closedRecently.map((issue): Unaged => ({
-        id: issue.id,
-        number: numberOf(issue.id),
-        title: issue.title,
-        project: issue.repo,
-        origin: issue.origin,
-        kind: issue.kind,
-        state: 'closed',
-        reason: issue.outcome,
-        seat: issue.seat,
-        since: issue.closedAt,
-      }))
-    : []
-  const rows = [...open, ...done].map((row) => ({ ...row, age: Math.max(0, now - Date.parse(row.since)) }))
-  const oldest = rows.reduce((most, row) => Math.max(most, row.age), 0)
-  return rows.map((row) => ({ ...row, oldest }))
-}
 
 const IN_WORK_REASONS = [
   'working',

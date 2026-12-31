@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { atWorkFixture } from '../../../tests/e2e/now-fixture.ts'
 import { queueFixture } from '../../../tests/e2e/queue-fixture.ts'
-import { CAUSES, cannotGroups, chainPicks, readsOf, workItems, workSentence } from '../src/lib/work-list.ts'
+import { CAUSES, cannotGroups, readsOf, workItems, workSentence } from '../src/lib/work-list.ts'
 import { oldWorkSearch, productFilterOfRepos } from '../src/lib/work-url.ts'
 
 const NOW = Date.parse('2026-12-26T14:10:00Z')
@@ -67,19 +67,21 @@ describe('the one list of Work', () => {
     expect([...new Set(rows.map((row) => row.product))]).toEqual(['Other work'])
   })
 
-  test('carries every project of an old address over as its product', () => {
-    const productOf = (repo: string) => ({ 'argo-web': 'Argo', argo: 'Argo' })[repo] ?? 'Other work'
-    expect(productFilterOfRepos('argo,argo-web,secret', productOf, false)).toBe('Argo,Other work')
-    expect(productFilterOfRepos('argo,secret', productOf, true)).toBe('Argo,secret')
+  test('lists the changes that wait for a date soonest first', () => {
+    const later = (days: number) => new Date(NOW + days * 86_400_000).toISOString()
+    let days = 3
+    const entries = (queue.entries ?? []).map((entry) =>
+      entry.reasons[0]?.kind === 'date' ? { ...entry, waitCause: { ...entry.waitCause, until: later(days--) } } : entry,
+    )
+    const rows = workItems({ work, queue: { ...queue, entries }, matters: [] }, NOW)
+    const dated = rows.filter((row) => row.cause === 'date').map((row) => row.id)
+    const asked = entries.filter((entry) => entry.reasons[0]?.kind === 'date').map((entry) => entry.issue)
+    expect(dated).toEqual(asked.toReversed())
   })
 
-  test('picks the changes of a repo of no product into the chain by the repo its filter names', () => {
-    const productOf = () => 'Other work'
-    const picks = chainPicks({ ids: new Set(['issue_1']), productsOnly: true, products: ['secret'], productOf })
-    expect(picks({ id: 'issue_2', kind: 'issue', repo: 'secret' })).toBe(true)
-    expect(picks({ id: 'secret/row', kind: 'row', repo: 'secret' })).toBe(true)
-    expect(picks({ id: 'issue_1', kind: 'issue', repo: 'argo' })).toBe(true)
-    expect(picks({ id: 'issue_3', kind: 'issue', repo: 'argo' })).toBe(false)
+  test('carries every project of an old address over as its product', () => {
+    const productOf = (repo: string) => ({ 'argo-web': 'Argo', argo: 'Argo' })[repo] ?? 'Other work'
+    expect(productFilterOfRepos('argo,argo-web,secret', productOf)).toBe('Argo,Other work')
   })
 
   test('says nothing is there only when every read a row can come from answered', () => {

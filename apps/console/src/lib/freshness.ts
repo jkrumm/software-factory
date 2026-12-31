@@ -60,10 +60,8 @@ const LABELS: Record<string, string> = {
   // the open cards Needs you titles its items with; the palette's full list shares the root and never polls
   'issue-cards': 'Yours',
   done: 'Done',
-  flow: 'Pulse',
   faults: 'What is broken',
   pulse: 'Pulse',
-  'flow-trend': 'Issues over time',
   chain: 'Work',
   kpis: 'KPIs',
   friction: 'Friction',
@@ -79,7 +77,6 @@ const LABELS: Record<string, string> = {
   'ship-went': 'Where the work went',
   'impact-finders': 'Helpers',
   machine: 'Host load',
-  machines: 'Machines',
   places: 'Machine loads',
   'machine-use': 'Machine use',
   'ci-products': 'CI',

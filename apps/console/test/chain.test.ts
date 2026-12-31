@@ -54,8 +54,6 @@ const model: ChainModel = {
   blocking: {},
 }
 
-const ofRepo = (repo: string) => ({ own: (n: { repo: string | null }) => n.repo === repo })
-
 test('a satisfied edge is drawn only while its blocker is done: a reopened blocker holds nobody', () => {
   // issue_2 waits for issue_1 (open, blocking) and issue_9 (satisfied)
   expect(blockersOf(model.edges, new Set(['issue_9'])).get('issue_2')).toEqual(['issue_1', 'issue_9'])
@@ -68,18 +66,6 @@ test('nodes without an edge are counted, not drawn', () => {
   expect(view.isolated).toBe(2)
   expect(isolatedNote(1)).toBe('1 more Issue has no dependencies, so it is not drawn')
   expect(isolatedNote(2)).toBe('2 more Issues have no dependencies, so they are not drawn')
-})
-
-test('a project keeps its nodes and the nodes an edge joins them to', () => {
-  const view = chainOf(model, ofRepo('orion'))
-  expect(view.nodes.map((n) => n.id).sort()).toEqual(['issue_1', 'issue_2', 'issue_3', 'issue_9'])
-  const harbor = chainOf(model, ofRepo('harbor'))
-  expect(harbor.nodes).toEqual([])
-  expect(harbor.edges).toEqual([])
-  expect(harbor.isolated).toBe(2)
-  const argo = chainOf(model, ofRepo('argo'))
-  expect(argo.edges).toHaveLength(2)
-  expect(argo.nodes.map((n) => n.id)).not.toContain('issue_9')
 })
 
 test('words and links: no ids, a number for an Issue only', () => {
@@ -104,7 +90,6 @@ const dated = (key: string, days: number, repo = 'quartz') => ({
 test('a row with a date is on the schedule, not isolated', () => {
   const withDates: ChainModel = { ...model, nodes: [...model.nodes, dated('later-report', 3, 'harbor')] }
   expect(chainOf(withDates).isolated).toBe(2)
-  expect(chainOf(withDates, ofRepo('harbor')).isolated).toBe(2)
 })
 
 test('the schedule is in date order with the axis from now to the last date', () => {

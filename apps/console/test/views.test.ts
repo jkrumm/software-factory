@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { MOVED_SAID_UNTIL } from '../src/lib/moved.ts'
 import { leadsTo } from '../src/lib/old-addresses.ts'
 import { ROOMS } from '../src/lib/rooms.ts'
 import { PLACES, placeAt, viewTitle } from '../src/lib/views.ts'
@@ -43,7 +44,6 @@ describe('an old address', () => {
     for (const [from, search, to] of [
       ['/shipped/', { window: '7d' }, '/results'],
       ['/accounts', { account: 'me' }, '/limits/subscriptions'],
-      ['/capacity', { hours: '7d' }, '/factory'],
       ['/machines/mini', { at: 'x' }, '/limits/machines/mini'],
       ['/changes/act-1', {}, '/results/changes/act-1'],
       ['/flow', { list: 'plans' }, '/work/flow'],
@@ -77,7 +77,26 @@ describe('an old address', () => {
       search: { as: 'done', peek: 'issues/3' },
     })
     expect(leadsTo('/flow', { q: 'mail' })).toEqual({ to: '/', search: {} })
-    expect(leadsTo('/chain', { project: 'argo' })).toEqual({ to: '/work/chain', search: { project: 'argo' } })
+  })
+
+  test('of the tabs Chain and Figures opens the new home, and says what moved for one week', () => {
+    const early = MOVED_SAID_UNTIL - 1
+    const chain = expect.stringContaining('Chain is gone')
+    const figures = expect.stringContaining('Figures is gone')
+    for (const [from, search, hash, to, kept, moved] of [
+      ['/work/chain', { product: 'argo' }, '', '/work', { product: 'argo' }, chain],
+      ['/chain', { project: 'argo' }, '', '/work', { project: 'argo' }, chain],
+      ['/work', { as: 'chain', q: 'mail' }, '', '/work', { q: 'mail' }, chain],
+      ['/factory', { hours: '7d', series: 'shipped', peek: 'issues/3' }, '', '/limits', { peek: 'issues/3' }, figures],
+      ['/capacity', { hours: '7d' }, '', '/limits', {}, figures],
+      ['/throughput', { hours: '336' }, '', '/limits', {}, figures],
+    ] as const) {
+      expect(leadsTo(from, search, hash, early)).toEqual({ to, search: kept, moved })
+      expect(leadsTo(from, search, hash, MOVED_SAID_UNTIL)).toEqual({ to, search: kept })
+      expect(leadsTo(to, kept)).toBeNull()
+    }
+    expect(leadsTo('/factory', {}, 'projects', early)).toEqual({ to: '/products', search: {}, moved: figures })
+    expect(leadsTo('/factory', {}, 'projects', MOVED_SAID_UNTIL)).toEqual({ to: '/products', search: {} })
   })
 
   test('of Needs you leads to Yours, with the matter it names', () => {

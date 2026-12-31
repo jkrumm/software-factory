@@ -79,30 +79,17 @@ test('a definition of more than two sentences links to the guide', () => {
   expect(needsGuide(LANGUAGE.load)).toBe(true)
 })
 
-test('the cards of the host, an Issue, a project and Capacity hint a word that says what to do', () => {
+test('the cards of the mini and an Issue hint a word that says what to do', () => {
   const markdown = readFileSync(join(root, '../../docs/language.md'), 'utf8')
   const figures = new Set([...sectionWords(markdown, 'The host'), ...sectionWords(markdown, 'The figures on a card')])
   const files = ['src/components/issue/agent.tsx']
   const hints = files.flatMap((file) =>
     openingTags(readFileSync(join(root, file), 'utf8'), 'StatCard').map(({ tag }) => /\shint="([^"]+)"/.exec(tag)?.[1]),
   )
-  // Capacity's cards are basalt-ui's: their hints are `info` from the same glossary
-  const capacity = ['capacity/machine-work', 'capacity/machines', 'capacity/detail', 'factory/machines'].flatMap(
-    (name) => {
-      const source = readFileSync(join(root, `src/components/${name}.tsx`), 'utf8')
-      const direct = [
-        ...[...source.matchAll(/LANGUAGE\[?'?\.?([a-z][a-z ]+[a-z])'?\]?/g)].map((m) => m[1]),
-        ...[...source.matchAll(/<InfoHint word="([a-z ]+)"/g)].map((m) => m[1]),
-      ]
-      // a closed part names its hint words as a list
-      const listed = [...source.matchAll(/words=\{\[([^\]]+)\]\}/g)].flatMap((m) =>
-        [...(m[1] ?? '').matchAll(/'([^']+)'/g)].map((word) => word[1]),
-      )
-      return [...direct, ...listed]
-    },
-  )
-  hints.push(...capacity.filter((word) => figures.has(word ?? '')))
-  expect(hints.length).toBeGreaterThan(10)
+  // the mini's charts are basalt-ui's: their hints are `info` from the same glossary
+  const host = readFileSync(join(root, 'src/components/overview/mini-host.tsx'), 'utf8')
+  const charts = [...host.matchAll(/LANGUAGE\['([a-z ]+)'\]/g)].map((m) => m[1])
+  hints.push(...charts)
+  expect(charts.length).toBeGreaterThan(2)
   for (const hint of hints) expect(figures.has(hint ?? '')).toBe(true)
-  expect(hints).toContain('binding reason')
 })

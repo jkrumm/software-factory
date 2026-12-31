@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { type FlowModel, limitName, QUEUE_REASONS } from '@software-factory/contract'
-import { ageShort, countPoints, shippedPoints } from '../src/lib/pulse-page.ts'
+import { ageShort, shippedPoints } from '../src/lib/pulse-page.ts'
 import { REASON_WORDS } from '../src/lib/work.ts'
 
 test('an Issue being filed is named where a limit is named', () => {
@@ -14,22 +14,6 @@ test('every limit has a name of its own, never the stored key', () => {
 
 test('how long since is said short', () => {
   expect(ageShort('2026-11-22T00:00:00Z', Date.parse('2026-12-04T00:00:00Z'))).toBe('12 d')
-})
-
-test('At work over time leaves the watch out', () => {
-  const point = (peak: number) => ({ peak, avg: peak })
-  const bucket = {
-    at: '2026-12-04T10:00:00.000Z',
-    running: point(1),
-    withLead: point(3),
-    startable: point(2),
-    waiting: point(0),
-    notStarted: point(0),
-    checking: point(2),
-    inWork: point(1),
-    shipped: 4,
-  }
-  expect(countPoints({ at: bucket.at, window: '24h', bucket: 'hour', buckets: [bucket] }, 'running')[0]?.peak).toBe(1)
 })
 
 test('shipped per hour or day from the flow read’s windows, ending at its time', () => {

@@ -3,11 +3,9 @@ import { liveQuery } from 'basalt-ui/data'
 import {
   fetchAccounts,
   fetchWeekSpend,
-  fetchCapacityLoop,
   fetchCiProducts,
   fetchFriction,
   fetchKpis,
-  fetchMachines,
   fetchMachineUse,
   fetchThroughput,
 } from '@/lib/api'
@@ -21,17 +19,6 @@ const kpisQuery = (days: number) =>
 
 export function useKpis(days: number) {
   return useQuery(kpisQuery(days))
-}
-
-/** What the capacity loop did over the last `days` days. */
-const capacityLoopQuery = (days: number) =>
-  liveQuery(
-    queryOptions({ queryKey: ['capacity-loop', days], queryFn: ({ signal }) => fetchCapacityLoop(days, signal) }),
-    streamFed,
-  )
-
-export function useCapacityLoop(days: number) {
-  return useQuery(capacityLoopQuery(days))
 }
 
 /** The host's memory and CPU by class, the leads' hours and the improvement findings over the last `hours` hours. It costs the database seconds, so no change refetches it: it polls. */
@@ -96,14 +83,4 @@ const weekSpendQuery = liveQuery(
 
 export function useWeekSpend() {
   return useQuery(weekSpendQuery)
-}
-
-/** The machines that run work. */
-const machinesQuery = liveQuery(
-  queryOptions({ queryKey: ['machines'], queryFn: ({ signal }) => fetchMachines(signal) }),
-  fed(POLL_MS),
-)
-
-export function useMachines() {
-  return useQuery(machinesQuery)
 }

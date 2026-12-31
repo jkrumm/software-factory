@@ -42,7 +42,7 @@ test('the places come first: a word of a room or a screen names it', () => {
   expect(placesFor('bottleneck')[0]).toEqual({ to: '/limits', name: 'Limits' })
   expect(placesFor('flow')[0]).toEqual({ to: '/work/flow', name: 'Flow' })
   expect(placesFor('queued')[0]).toEqual({ to: '/work', name: 'Work' })
-  expect(placesFor('figures')[0]).toEqual({ to: '/factory', name: 'Figures' })
+  expect(placesFor('figures')).toEqual([])
   expect(placesFor('ottleneck')).toEqual([])
   expect(searchPalette('flow', source()).places[0]?.name).toBe('Flow')
   expect(searchPalette('', source()).places).toEqual([])

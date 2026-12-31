@@ -1,39 +1,14 @@
-import {
-  type AccountRow,
-  type AccountsView,
-  type MachineEntry,
-  type PulseModel,
-  type ThroughputModel,
-} from '@software-factory/contract'
+import { type AccountRow, type AccountsView, type ThroughputModel } from '@software-factory/contract'
 import { loginAlerts, loginMark } from './accounts.ts'
 import { resetWords } from './strip.ts'
 
-// The Capacity screen's words and the choice of the series it draws. Every verdict is the server's or the accounts
+// The machines' words and the choice of the series it draws. Every verdict is the server's or the accounts
 // package's (a machine's state, a lane's place, a forecast): this file only words them.
 
-export type ResourceState = MachineEntry['state']
-
-export const STATE_WORDS: Record<ResourceState, string> = {
-  available: 'Available',
-  constrained: 'Constrained',
-  off: 'Off',
-}
-
-/** The tone of each state, decided here and nowhere else. A machine that is off is quiet: nothing waits for it. */
-export const STATE_TONES: Record<ResourceState, 'good' | 'warn' | 'neutral'> = {
-  available: 'good',
-  constrained: 'warn',
-  off: 'neutral',
-}
-
 /** CPU busy as drawn: the sampler reads a hair over a whole host now and then, and busy is never more than all of it. */
-export const busyPct = (value: number | null): number | null => (value === null ? null : Math.min(value, 100))
+const busyPct = (value: number | null): number | null => (value === null ? null : Math.min(value, 100))
 
 export const pctWords = (value: number | null): string => (value === null ? '–' : `${Math.round(value)} %`)
-
-/** The figure of the limit line: the judged limit's words as a sentence starts, or that none was read. */
-export const limitHeadline = (limit: PulseModel['limit']): string =>
-  limit === null ? 'Not known' : `${limit.words.charAt(0).toUpperCase()}${limit.words.slice(1)}`
 
 /** One point of the mini's CPU and memory together, percent. */
 export interface MiniPoint {
@@ -71,4 +46,18 @@ export function fullRange(row: Pick<AccountRow, 'forecast'>, now: Date): { text:
 export function loginWarning(view: Pick<AccountsView, 'health' | 'machine'>, id: string, now: Date): string | null {
   const mark = loginMark(loginAlerts(view, id, now))
   return mark === null ? null : `${mark.label.toLowerCase()} warning`
+}
+
+/** The mini's host over a window, as its own page draws it: the two charts' points and what it reads now. */
+export function miniHost(model: ThroughputModel) {
+  const now = model.host.now
+  return {
+    points: miniSeries(model),
+    pressure: model.host.timeline.points,
+    cpuNow: busyPct(now?.cpuBusyPct ?? null),
+    memoryNow:
+      now?.memoryUsedBytes != null && now.ramBytes != null && now.ramBytes > 0
+        ? (now.memoryUsedBytes / now.ramBytes) * 100
+        : null,
+  }
 }

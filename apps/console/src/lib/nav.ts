@@ -1,7 +1,6 @@
 import {
   ChartBarIcon,
   ChatsIcon,
-  CpuIcon,
   CreditCardIcon,
   HouseIcon,
   FileTextIcon,
@@ -23,7 +22,6 @@ const ICON = {
   '/results': ChartBarIcon,
   '/limits': GaugeIcon,
   '/documents': FileTextIcon,
-  '/factory': CpuIcon,
   '/limits/subscriptions': CreditCardIcon,
   '/chats': ChatsIcon,
 } as const satisfies Record<ScreenTarget, Icon>
@@ -47,8 +45,8 @@ const inPlace =
 /**
  * The places, one group. Chats and Find are places of the phone's bar alone (the wide rail lists the chats and has its own
  * Find), so the shell hides them there. What the bar has no room for, a phone reaches through Find. A place's views are
- * the tabs of its pages (`views.ts`). A project's page is reached from a chat's product, the Figures page's Projects
- * section, the roadmap and the palette. The ids are the keys of the shell's badges.
+ * the tabs of its pages (`views.ts`). A project's page is reached from a chat's product, the Products list,
+ * the roadmap and the palette. The ids are the keys of the shell's badges.
  */
 export const NAV = defineNav({
   sections: [

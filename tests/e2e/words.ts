@@ -17,7 +17,6 @@ const PLACES: Record<string, string> = {
   Yours: '/yours',
   Work: '/work',
   'How fast': '/results/fast',
-  Figures: '/factory',
 }
 
 /** Outside the test runner an `expect.poll` has no suite timeout: a place's figures get as long as the deleted loop of 20 tries a second apart gave them. */
