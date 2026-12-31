@@ -29,6 +29,7 @@ import {
   type PlanPageStep,
   planSteps,
   shippedByDay,
+  finishedWords,
 } from '@/lib/plan-page'
 import { endDay } from '@/lib/plan-roadmap'
 import { keyOfProduct, productAt } from '@/lib/product'
@@ -75,7 +76,7 @@ function factsOf({ entry, done, later }: Found, steps: readonly PlanPageStep[], 
   if (done) {
     // the same days the chart beside it draws, the quiet ones between included
     const days = shippedByDay(steps, (at) => at.slice(0, 10)).length
-    return [`Finished on ${date(done.at)}: ${done.shipped} steps${days > 1 ? ` in ${days} days` : ''}.`]
+    return [finishedWords(done, steps.length, date(done.at), days)]
   }
   if (later) return ['Not being built yet', ...(later.when ? [later.when] : [])]
   return []
@@ -249,7 +250,7 @@ function Body({ found, graph }: { found: Found; graph: PlanGraphModel }) {
           {order && long ? <Section title="Order">{order}</Section> : null}
           {order && drawn && compact ? <Fold title="Order">{order}</Fold> : null}
           {!entry && steps.length > 0 ? (
-            <Fold title={`All ${steps.length} steps`}>
+            <Fold title={`All ${steps.length} ${done ? 'changes' : 'steps'}`}>
               <RowList
                 size={32}
                 label="Every step"

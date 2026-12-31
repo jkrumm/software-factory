@@ -250,7 +250,7 @@ describe('how far a plan is and when it ends', () => {
   test('comes from the roadmap: open, finished lately, later, else unknown', () => {
     const roadmap = {
       entries: [{ plan: 'app/open', built: 14, buildTotal: 18, now: soon, end }],
-      recent: [{ plan: 'app/done', shipped: 5, now: soon }],
+      recent: [{ plan: 'app/done', shipped: 7, built: 5, total: 5, now: soon }],
       later: [{ plan: 'app/later', rows: 3, now: soon }],
     } as unknown as PlanRoadmapModel
     expect(planFigures(roadmap, 'app/open')).toMatchObject({ built: 14, total: 18, end })

@@ -256,8 +256,11 @@ export const PlanRoadmapDone = z.strictObject({
   outcome: z.string().nullable(),
   now: PlanNow,
   card: PlanClosingCard,
-  /** its Issues that closed shipped */
+  /** its Issues that closed shipped, follow-ups included */
   shipped: z.number().int().min(0),
+  /** its build rows done, of `total`: the count a chat's row gives for it (`ThreadChatPlan`) */
+  built: z.number().int().min(0),
+  total: z.number().int().min(0),
   /** when its last row closed (its last Issue, for a plan with no row file) */
   at: z.string().describe('an ISO timestamp'),
   /** as on an entry */

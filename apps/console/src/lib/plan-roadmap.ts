@@ -14,6 +14,14 @@ import {
 } from '@software-factory/contract'
 import { format } from './format.ts'
 
+/** A finished plan's count, as its chat row gives it: its build rows done; a plan with none counts what it shipped. */
+export const doneCount = ({
+  built,
+  total,
+  shipped,
+}: Pick<PlanRoadmapDone, 'built' | 'total' | 'shipped'>): { built: number; total: number } =>
+  total > 0 ? { built, total } : { built: shipped, total: shipped }
+
 /** The one count of a plan's bar; null: the roadmap no longer carries the plan. */
 export const planCount = ({ built, total }: { built: number | null; total: number | null }): string | null =>
   built === null || total === null ? null : `${built} of ${total} shipped`
@@ -277,8 +285,7 @@ export function doneRows(model: PlanRoadmapModel): DoneRow[] {
         name: one.name,
         product: one.product,
         outcome: one.outcome,
-        built: one.shipped,
-        total: one.shipped,
+        ...doneCount(one),
         ...over(Date.parse(one.at)),
       })),
     ...shownPlanGroups(model).flatMap((group): DoneRow[] =>

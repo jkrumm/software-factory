@@ -29,7 +29,7 @@ import * as z from 'zod'
 import { ApiError } from './api.ts'
 import type { DraftPoint } from './points.ts'
 import { format } from './format.ts'
-import { endWords, endDay } from './plan-roadmap.ts'
+import { doneCount, endWords, endDay } from './plan-roadmap.ts'
 
 type Message = ThreadView['messages'][number]
 
@@ -982,7 +982,7 @@ export function planFigures(roadmap: PlanRoadmapModel | undefined, ref: string):
     return { built, total, steps, now, end }
   }
   const done = roadmap?.recent.find((one) => one.plan === ref)
-  if (done) return { built: done.shipped, total: done.shipped, steps: null, now: done.now, end: null }
+  if (done) return { ...doneCount(done), steps: null, now: done.now, end: null }
   const later = roadmap?.later.find((one) => one.plan === ref)
   if (later) return { built: 0, total: later.rows, steps: null, now: later.now, end: null }
   return { built: null, total: null, steps: null, now: null, end: null }

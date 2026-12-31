@@ -985,7 +985,12 @@ export async function readPlanRoadmap(
   const counts = entriesOnly
     ? new Map<string, never>()
     : await requestPart('roadmap.groups', () =>
-        readGroupCounts(sql, { plans: grouped, issues: planRowsOf.issues, shared, projects }),
+        readGroupCounts(sql, {
+          plans: [...new Set([...ended.map((one) => one.plan), ...grouped])],
+          issues: planRowsOf.issues,
+          shared,
+          projects,
+        }),
       )
   const closedPlans = new Set(slated.flatMap((entry) => (entry.status === 'closed' ? [entry.plan] : [])))
   const members = new Map(
@@ -1003,15 +1008,18 @@ export async function readPlanRoadmap(
     const product = productOfAbout(found.read.products, { about, project })
     // a project's plan.yaml is named by its product, as an open one is below
     const title = folder === 'plan.yaml' ? product : (synced?.title ?? folder)
+    const { built = 0, total = 0 } = counts.get(one.plan) ?? {}
     return [
       {
         plan: one.plan,
         product,
         name: synced?.name ?? shortNameOf(title, folder === 'plan.yaml' ? product : folder),
         outcome: synced?.outcome ?? null,
-        now: planOver({ now, at: one.at, built: one.shipped }),
+        now: planOver({ now, at: one.at, built: total > 0 ? built : one.shipped }),
         card,
         shipped: one.shipped,
+        built,
+        total,
         at: one.at.toISOString(),
         documents: [],
         documentCount: 0,
