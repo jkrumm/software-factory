@@ -5,6 +5,7 @@
  */
 import {
   CHATS_SHOWN_MAX,
+  CHAT_HEAD_MAX,
   CHAT_SENTENCE_MAX,
   NOTHING_NEW,
   RHYTHM_IDS,
@@ -145,7 +146,7 @@ export interface ChatFacts {
   workWait: WorkWait | null
 }
 
-/** A sentence of the list: one line, cut at a word wherever the last one ends. */
+/** A sentence of the list, cut at a word only past what the wire takes: the page cuts it by its width. */
 const short = (text: string): string => cut(text, CHAT_SENTENCE_MAX, 0)
 
 /** What the runner holds a message back for, in words; a reason it has no word for is said as written. */
@@ -301,7 +302,9 @@ export function headOf(
   return {
     head: progress ?? HEAD_WORDS[stands.state],
     ...(progress === null || wrong === null ? {} : { headWrong: wrong }),
-    headFacts: answering ? `Working on your words of ${whenWords(answering, now, zone)}.` : stands.sentence,
+    headFacts: answering
+      ? `Working on your words of ${whenWords(answering, now, zone)}.`
+      : cut(stands.sentence, CHAT_HEAD_MAX, 0),
   }
 }
 

@@ -1,6 +1,6 @@
 import type { ThreadListItemView, ThreadsView } from '@software-factory/contract'
 import { CircleIcon } from '@phosphor-icons/react'
-import { linkOptions } from '@tanstack/react-router'
+import { Link, linkOptions } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
 import { RowList, type RowListGroup, type RowListItem } from 'basalt-ui/cards'
 import { useSizeClass } from 'basalt-ui/page'
@@ -8,7 +8,7 @@ import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { useState, type ReactNode } from 'react'
 import { useActs } from '@/components/acts/context'
-import { Marks } from '@/components/mark'
+import { MarksOrBar } from '@/components/mark'
 import { chatTime, DOT_WORDS, dotOf } from '@/lib/chat-rail'
 import { type ChatGroup, ENDED_AT_REST, productOfChat, rowPlan } from '@/lib/chats-page'
 import { useKept } from '@/lib/held'
@@ -41,14 +41,28 @@ function Cells({ held }: { held: NonNullable<ReturnType<typeof rowPlan>> }): Rea
   ].filter((part) => part !== null)
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="chat-plan" data-plan={plan.plan}>
-      <Marks name={plan.name} marks={planMarks(plan.plan, { ...plan, now: null })} />
+      <MarksOrBar plan={plan.plan} name={plan.name} marks={planMarks(plan.plan, { ...plan, now: null })} />
       <p className="shrink-0 text-xs text-muted-foreground tabular-nums">{[planCount(plan), ...beside].join(', ')}</p>
     </div>
   )
 }
 
+/** A phone's question, under its row's one line: what he should answer, whole in two lines at most. */
+function Question({ chat }: { chat: ThreadListItemView }): ReactNode {
+  return (
+    <Link
+      to="/chats/$id"
+      params={{ id: String(chat.thread) }}
+      className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground pointer-coarse:min-h-11"
+      data-testid="chat-question"
+    >
+      {chat.sentence}
+    </Link>
+  )
+}
+
 /**
- * `narrow`: a phone's row is one line, its title, its time and its "...": no plan squares, as the rail draws none.
+ * `narrow`: a phone's row is one line, its title, its time and its "...": no plan squares, as the rail draws none; a chat that asks him adds its question.
  * `talks`: a talk has no product, seat or plan to say: title, one line, time.
  */
 function rowOf(
@@ -72,6 +86,7 @@ function rowOf(
     value: chatTime(chat, now),
     href: navTarget(linkOptions({ to: '/chats/$id', params: { id: String(chat.thread) } })),
     ...(plan ? { below: <Cells held={plan} /> } : {}),
+    ...(narrow && !talks && chat.state === 'asks' ? { below: <Question chat={chat} /> } : {}),
     data: { 'data-chat': String(chat.thread), ...(dot ? { 'data-dot': dot } : {}) },
   }
 }

@@ -54,7 +54,8 @@ const ROW = '[data-slot="row-list-row"], tbody tr, [data-thing-row]'
  * stays.
  */
 export function thingOfElement(target: EventTarget | null): ThingRef | null {
-  if (!(target instanceof Element)) return null
+  // a part with a menu of its own (a bar's count) is not the row's thing
+  if (!(target instanceof Element) || target.closest('[data-own-menu]')) return null
   const link = target.closest('a[href]')
   if (link) return linked(link)
   const row = target.closest(ROW)

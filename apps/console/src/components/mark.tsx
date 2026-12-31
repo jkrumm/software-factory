@@ -1,9 +1,11 @@
 import type { PlanStep, PlanStepKind } from '@software-factory/contract'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { cn } from 'basalt-ui/core/cn'
 import { ChangeMark, changeMarkVariants, type ChangeState, useChangeHover } from 'basalt-ui/ui/change-mark'
+import { Menu, MenuContent, MenuGroup, MenuItem } from 'basalt-ui/ui/menu'
+import { vars } from 'basalt-ui'
 import { type ComponentProps, type KeyboardEvent, type ReactNode, useState } from 'react'
-import { changeId, planMarks, STEP_STATE, type PlanMark } from '@/lib/mark'
+import { barParts, changeId, MARKS_MOST, PART_WORDS, planMarks, STEP_STATE, type PlanMark } from '@/lib/mark'
 import { planCount } from '@/lib/plan-roadmap'
 import { planPage } from '@/lib/plan-page'
 import { legendOf, type PlanFigures } from '@/lib/talk'
@@ -96,6 +98,66 @@ export function Marks({ name, marks }: { name: string; marks: PlanMark[] }) {
         ),
       )}
     </div>
+  )
+}
+
+/** A plan too long for a mark each: one bar, a mark's height, its parts in the marks' looks and order. */
+function MarksBar({ plan, name, marks }: { plan: string; name: string; marks: PlanMark[] }) {
+  const parts = barParts(marks)
+  const { roving, onKeyDown } = useMarkKeys(parts.map((part) => part.state))
+  const navigate = useNavigate()
+  /** where a right click asked, and on which part */
+  const [asked, setAsked] = useState<{ words: string; x: number; y: number } | null>(null)
+  return (
+    <div
+      role="toolbar"
+      tabIndex={-1}
+      aria-label={`Steps of ${name}`}
+      onKeyDown={onKeyDown}
+      data-testid="marks-bar"
+      className="flex max-w-160 min-w-0 flex-1 basis-40 gap-px"
+    >
+      {parts.map(({ state, count }) => (
+        <ChangeMark
+          key={state}
+          change={`${plan}:${state}`}
+          state={state}
+          label={`${count} ${count === 1 ? 'change' : 'changes'}`}
+          data-square={state}
+          data-own-menu=""
+          tabIndex={roving.focused === state ? 0 : -1}
+          onFocus={() => roving.onFocus(state)}
+          onContextMenu={(event) => {
+            // this press is on a count: the chat's menu of the row is not asked
+            event.preventDefault()
+            event.stopPropagation()
+            const words = `${count} ${PART_WORDS[state]}`
+            setAsked({ words, x: event.clientX, y: event.clientY })
+          }}
+          // above the row's own link; its share of the bar, never thinner than 4 px
+          className="z-1 w-auto min-w-1 basis-0 grow-(--share)"
+          style={vars({ '--share': String(count) })}
+        />
+      ))}
+      {asked === null ? null : (
+        <Menu open onOpenChange={(open) => (open ? undefined : setAsked(null))}>
+          <MenuContent anchor={{ getBoundingClientRect: () => new DOMRect(asked.x, asked.y, 0, 0) }}>
+            <MenuGroup label={asked.words}>
+              <MenuItem onClick={() => void navigate(planPage(plan))}>Open the plan</MenuItem>
+            </MenuGroup>
+          </MenuContent>
+        </Menu>
+      )}
+    </div>
+  )
+}
+
+/** A mark each up to `MARKS_MOST`, else one bar. */
+export function MarksOrBar({ plan, name, marks }: { plan: string; name: string; marks: PlanMark[] }) {
+  return marks.length > MARKS_MOST ? (
+    <MarksBar plan={plan} name={name} marks={marks} />
+  ) : (
+    <Marks name={name} marks={marks} />
   )
 }
 
