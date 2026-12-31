@@ -450,9 +450,7 @@ export interface ImproveReads {
   /** the host's minute samples with their capacity facts since `since`, oldest first (self-watch: load, gates passed) */
   capacityMinutes(since: Date): Promise<CapacityMinute[]>
   /** the leads admitted since `since` (an Issue's applied `admitted` events), oldest first (self-watch: gates passed) */
-  admissions(
-    since: Date,
-  ): Promise<
+  admissions(since: Date): Promise<
     {
       at: Date
       issue: string
