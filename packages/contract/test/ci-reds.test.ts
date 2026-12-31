@@ -48,6 +48,57 @@ describe('bun', () => {
   })
 })
 
+describe('Vitest', () => {
+  const RED = '\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m '
+  const CHROMIUM = '\u001b[30m\u001b[43m chromium \u001b[49m\u001b[39m '
+  const THEN = '\u001b[2m > \u001b[22m'
+  const banner = (title: string): string =>
+    `\u001b[31m⎯⎯⎯⎯⎯⎯⎯\u001b[39m\u001b[1m\u001b[41m ${title} \u001b[49m\u001b[22m\u001b[31m⎯⎯⎯⎯⎯⎯⎯\u001b[39m`
+  const NAME = 'PhotoStage from a tile > close() 60 ms after opening turns round without a jump and ends in the tile'
+  const summary = '\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m'
+
+  test('a failure of a browser run stands under its test file', () => {
+    const log = stamped(
+      banner('Failed Tests 1'),
+      '',
+      `${RED}${CHROMIUM}photo-stage.browser.test.ts${THEN}${NAME.replace(' > ', THEN)}`,
+      '\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 0 to be greater than or equal to 3\u001b[39m',
+      '\u001b[36m \u001b[2m❯\u001b[22m photo-stage.browser.test.ts:\u001b[2m434:28\u001b[22m\u001b[39m',
+      '\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m',
+      summary,
+    )
+    expect(failedTests(log)).toEqual([{ file: 'photo-stage.browser.test.ts', name: NAME }])
+  })
+
+  test('no project, one without colour, and the tries of a retried test', () => {
+    const log = stamped(
+      banner('Failed Tests 3'),
+      ' FAIL  src/a.test.ts > one',
+      ' FAIL  |browser (chromium)| src/b.spec.tsx:12 > suite > two (2 times)',
+      ' FAIL  src/c.test.ts > three (returns (1)) (initial run, 1st retry)',
+    )
+    expect(failedTests(log)).toEqual([
+      { file: 'src/a.test.ts', name: 'one' },
+      { file: 'src/b.spec.tsx', name: 'suite > two' },
+      { file: 'src/c.test.ts', name: 'three (returns (1))' },
+    ])
+  })
+
+  test('a line after FAIL that names no test file, or stands outside the block, is no failure', () => {
+    const log = stamped(
+      '(pass) gradeLogin: PASS > 7 d, WARN <= 7 d, FAIL <= 2 d or past, unknown = WARN [0.12ms]',
+      ' FAIL <= 2 d or past, unknown = WARN',
+      ' FAIL  src/a.test.ts > printed by a script',
+      banner('Failed Tests 1'),
+      ' FAIL <= 2 d or past, unknown = WARN',
+      ' FAIL  src/a.test.ts [ src/a.test.ts ]',
+      summary,
+      ' FAIL  src/a.test.ts > after the figures',
+    )
+    expect(failedTests(log)).toEqual([])
+  })
+})
+
 describe('Playwright', () => {
   test('a padded short title loses its padding, and a flaky test is one that failed', () => {
     const log = stamped(

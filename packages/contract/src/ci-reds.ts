@@ -28,6 +28,18 @@ const BUN_TIME = /\s*\[[\d.]+\s?(?:ns|µs|us|ms|s|m)\]\s*$/
 const BUN_ATTEMPT = /\s*\(attempt \d+\)$/
 const BUN_REPEAT = /^\s*\d+ tests? failed:\s*$/
 
+/** Vitest lists its failures under this banner, up to its closing figures or its next banner. */
+const VITEST_BLOCK = /^⎯+ Failed Tests \d+ ⎯+/
+const VITEST_END = /^⎯+ [A-Za-z ]+?(?: \d+)? ⎯+|^\s*Test Files\s/
+/**
+ * ` FAIL   chromium  a.browser.test.ts > suite > test`: the project's name may be absent, or stand between bars without
+ * colour. A line after FAIL that names no test file is no failure.
+ */
+const VITEST_FAIL = /^ FAIL +(?:\S.*? )??([^\s|]+[._](?:test|spec)\.[cm]?[jt]sx?)(?::\d+)? > (.+)$/
+/** Which try of a retried or repeated test gave the error, or how often it did. */
+const VITEST_ATTEMPT =
+  / \((?:(?:\d+ times(?: in )?)?(?:initial run|\d+(?:st|nd|rd|th) (?:retry|repeat)(?: of \d+(?:st|nd|rd|th) repeat)?)?(?:, )?)+\)$/
+
 /** An entry of Playwright's numbered list while its block is read. */
 interface Entry {
   file: string
@@ -37,8 +49,8 @@ interface Entry {
 
 /**
  * The tests a CI job's log says failed, each once, in the log's order; an empty list when it names none (a type error, a
- * job that never got to its tests). Reads the two shapes our CI writes: Playwright's numbered list and bun's `(fail)`
- * lines, from GitHub's own log or from `gh run view --log-failed`. A test that failed and then passed on a retry is in it:
+ * job that never got to its tests). Reads the three shapes our CI writes: Playwright's numbered list, bun's `(fail)`
+ * lines and Vitest's "Failed Tests" block, from GitHub's own log or from `gh run view --log-failed`. A test that failed and then passed on a retry is in it:
  * Playwright lists it, and with `failOnFlakyTests` it is what turned the run red.
  */
 export function failedTests(log: string): FailedTest[] {
@@ -47,6 +59,7 @@ export function failedTests(log: string): FailedTest[] {
   const summary = new Map<string, string[]>()
   let columns = ''
   let bunFile: string | null = null
+  let vitest = false
   // the numbered entry whose block is being read, until its first retry: what an interruption takes back
   let open: Entry | null = null
 
@@ -56,12 +69,24 @@ export function failedTests(log: string): FailedTest[] {
       // another job or step: its lines stand under no file yet
       columns = own
       bunFile = null
+      vitest = false
       open = null
     }
     const line = raw
       .slice(own?.length ?? 0)
       .replace(STAMP, '')
       .replace(TERMINAL, '')
+
+    if (VITEST_BLOCK.test(line)) {
+      vitest = true
+      continue
+    }
+    if (VITEST_END.test(line)) vitest = false
+    const red = vitest ? VITEST_FAIL.exec(line) : null
+    if (red) {
+      found.push({ file: red[1] ?? '', place: '', name: (red[2] ?? '').replace(VITEST_ATTEMPT, '').trim() })
+      continue
+    }
 
     const entry = PLAYWRIGHT_ENTRY.exec(line)
     if (entry) {
