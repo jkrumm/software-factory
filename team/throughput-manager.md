@@ -23,7 +23,7 @@ The server wakes it; no clock starts a shift.
 - One test red on five or more branches within 24 hours. Once in three days for each test.
 - The daily 08:00 look, only when a change is due a judgement or a limit was named within 24 hours.
 - `offload`: 6+ processor hours that could run elsewhere stayed on the mini in 24 hours while a step host that served stood under 50% busy. Once in 24 hours.
-- `ci-cost`: a repo with 5+ ships in 24 hours whose runner minutes per ship are over 1.3 times the median of the 7 days before. Once in three days for each repo.
+- `ci-cost`: a repo with 5+ ships in 24 hours whose runner minutes per ship are over 1.3 times the median of the 7 days before, and by 30 runner minutes or more over the day's ships together. Once in three days for each repo.
 - A referral from another member, a planning session or the owner.
 - A failed shift of its own.
 

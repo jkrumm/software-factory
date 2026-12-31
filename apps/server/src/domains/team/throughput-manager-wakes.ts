@@ -36,6 +36,8 @@ const OFFLOAD_APART_MS = 24 * HOUR_MS
 const CI_GROWTH = 1.3
 /** A repo with fewer shipped changes in the day says nothing. */
 const CI_SHIPS = 5
+/** The growth times the ships is at least this many runner minutes in the day, or a repo with little CI would wake. */
+const CI_EXCESS_MINUTES = 30
 const CI_APART_MS = 72 * HOUR_MS
 const LOOK_FROM_HOUR = 8
 const LOOK_TO_HOUR = 10
@@ -73,6 +75,8 @@ export const isLookTime = (now: Date): boolean => now.getHours() >= LOOK_FROM_HO
 
 /** A name as a wake key holds it: the team packet prints keys, and a work repo's words stay out of it. */
 const digest = (...names: string[]): string => Bun.hash(JSON.stringify(names)).toString(36)
+
+const tenth = (n: number): number => Math.round(n * 10) / 10
 
 /** Whether no wake under `prefix` arrived within `apartMs`. */
 const apart = (events: readonly TeamEvent[], prefix: string, apartMs: number, now: Date): boolean =>
@@ -143,11 +147,12 @@ function ciCostWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: 
   return facts.ciCost.flatMap(({ repo, ships, perShip, median }) => {
     const subject = `ci-cost:${digest(repo)}`
     if (ships < CI_SHIPS || perShip === null || median === null || perShip <= median * CI_GROWTH) return []
+    if ((perShip - median) * ships < CI_EXCESS_MINUTES) return []
     if (!apart(events, subject, CI_APART_MS, now)) return []
     return [
       {
         wake: `${subject}:${now.getTime()}`,
-        reason: `runner minutes per shipped change in one repo are over ${CI_GROWTH} times the median of the week before`,
+        reason: `runner minutes per shipped change in one repo are ${tenth(perShip)} on ${ships} ships, against a median of ${tenth(median)} the week before`,
       },
     ]
   })
