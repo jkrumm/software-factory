@@ -335,7 +335,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   let held: HeldRun | undefined
   const output: string[] = []
   const failedFiles = new Set<string>()
-  const disk = { full: false, noMemory: false }
+  const disk = { full: false, noMemory: false, lacking: false }
   let noJunit = false
   let startedAt: number | undefined
   // one reader for the line from the stream and from the kept file: a run that wrote nothing has no second word
@@ -451,6 +451,7 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
       failedFiles: [...failedFiles],
       full: disk.full || end.reason === 'disk',
       noMemory: disk.noMemory,
+      lacking: disk.lacking,
       ...(end.reason === 'memory' ? { oomKilled: true } : {}),
     }
     if (end.reason === 'agent_gone' || isHostFailure(exitCode))

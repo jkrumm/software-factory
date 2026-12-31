@@ -341,6 +341,7 @@ describe('factory slot run with two step hosts', () => {
   test.each([
     ['wanted the network', { SAY: 'error: getaddrinfo EAI_AGAIN example.com' }, false],
     ['wrote files a host does not return', { WRITES: '1' }, true],
+    ['could not download a dependency', { SAY: 'error: DNSResolveFailed downloading tarball ms@2.1.3' }, false],
   ])('a red that %s is for the mini, not for another host', async (_, env, isLearned) => {
     learned = isLearned
     const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', env)
@@ -348,6 +349,15 @@ describe('factory slot run with two step hosts', () => {
     expect(runs()).toHaveLength(1)
     expect(asked.at(-1)?.confirms).toBeUndefined()
     expect(asked.at(-1)?.remote).toBeUndefined()
+  })
+
+  test('a red for a package that was not installed is not confirmed by another host: the mini judges', async () => {
+    const run = await slotRun({ alpha: 1, beta: 1 }, [], '', '', {
+      SAY: "error: Cannot find package 'pele' from '/repo/server/src/adapters/diagram.ts'",
+    })
+    expect(run.exitCode).toBe(0)
+    expect(run.stderr).not.toContain('is confirmed')
+    expect(run.stderr).toContain('ended on mini (exit 0)')
   })
 
   test("a renewal answered after the run's end leaves no holder", async () => {
@@ -389,6 +399,16 @@ describe('factory slot run --off-mini', () => {
     expect(runs()).toHaveLength(1)
     expect(costs).toMatchObject([{ host: 'alpha', exitCode: 1 }])
     expect(run.stderr).not.toContain('runs on mini')
+  })
+
+  test('a red for a dependency a host did not get goes to the other host, and records no red', async () => {
+    const run = await slotRun({ alpha: 1, beta: 1 }, ['--off-mini'], '', '', {
+      SAY: 'error: DNSResolveFailed downloading tarball ms@2.1.3',
+    })
+    expect(run.exitCode).toBe(75)
+    expect(runs()).toHaveLength(2)
+    expect(run.stderr).toContain('alpha did not get a dependency of the step')
+    expect(costs).toEqual([])
   })
 
   test('a child killed at the memory ceiling judges nothing, though make exits 2', async () => {
