@@ -334,6 +334,7 @@ describe('the policy table', () => {
       'member',
       'thread',
     ])
+    expect(allowed('GET', '/v1/accounts/lines')).toEqual(allowed('GET', '/v1/accounts'))
     for (const method of ['POST', 'DELETE'] as const) {
       expect(allowed(method, '/v1/accounts/:id/mode')).toEqual(['owner', 'orchestrator', 'hermes'])
     }

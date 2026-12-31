@@ -214,6 +214,42 @@ export const ShortOrderView = z
   .meta({ id: 'ShortOrderView' })
 export type ShortOrderView = z.infer<typeof ShortOrderView>
 
+const AccountResetAt = z.object({ at: z.string(), before: z.number() })
+
+/**
+ * `GET /v1/accounts/lines`: the weekly percent used by the hour, 14 days back and 14 ahead at the usual pace, of each
+ * account and of the pool together. Its own read, so `GET /v1/accounts` does not grow with it.
+ */
+export const AccountLines = z
+  .object({
+    at: z.string(),
+    /** the time of the first value of every `used`; each next one is `step_h` hours later */
+    start: z.string(),
+    step_h: z.number(),
+    /** the place of `at` in every `used`; the values after it are the forecast */
+    now: z.number().int(),
+    accounts: z.array(
+      z.object({
+        id: z.string(),
+        /** null: not known then. An account outside the forecast ends at `now` */
+        used: z.array(z.number().nullable()),
+        /** the falls to zero at their exact time, with the value before each */
+        resets: z.array(AccountResetAt),
+      }),
+    ),
+    /** the accounts of the pool together; null: no account takes work */
+    all: z
+      .object({
+        used: z.array(z.number().nullable()),
+        resets: z.array(AccountResetAt.extend({ after: z.number() })),
+      })
+      .nullable(),
+    /** why nothing is forecast, null when it is */
+    reason: z.string().nullable(),
+  })
+  .meta({ id: 'AccountLines' })
+export type AccountLines = z.infer<typeof AccountLines>
+
 /** `POST /v1/accounts/short-order`: turn the order on or off, or store a new one; what is left out stays. */
 export const ShortOrderBody = z
   .object({

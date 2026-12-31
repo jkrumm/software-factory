@@ -1,4 +1,5 @@
 import type {
+  AccountLines,
   AccountMode,
   AccountModeBody,
   AccountsView,
@@ -52,6 +53,11 @@ export async function accountsView(deps: CapacityDeps): Promise<Result<AccountsV
     accounts,
     pool: pool && { ...pool, speaks: poolSpeaks({ ...rest, pool }, seen.value.plansOpen, now) },
   })
+}
+
+/** `GET /v1/accounts/lines`: the package's own, every account by the hour. */
+export function accountLines(deps: CapacityDeps): Result<AccountLines, PortError> {
+  return deps.desk.lines(deps.clock.now())
 }
 
 /**

@@ -498,6 +498,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/marks/holds', OWNER_AND_DELEGATE),
   rule('POST', '/v1/marks/holds', OWNER_AND_DELEGATE),
   rule('POST', '/v1/marks/holds/release', OWNER_AND_DELEGATE),
+  // every account by the hour, the same callers as the accounts' status
+  rule('GET', '/v1/accounts/lines', READ),
   // a mode override on an account (packages/accounts/docs/accounts.md §Modes): owner and orchestrator, written through packages/accounts so claude-account sees it
   rule('POST', '/v1/accounts/:id/mode', byConsole(OWNER)),
   rule('DELETE', '/v1/accounts/:id/mode', byConsole(OWNER)),

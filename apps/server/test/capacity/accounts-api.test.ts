@@ -1,11 +1,17 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { ledgerPath, liveAccounts, loadRegistry, sampleLogPath, writeHealthCache } from '@software-factory/accounts'
-import { AccountsView, ReadAccountList } from '@software-factory/contract'
+import { AccountLines, AccountsView, ReadAccountList } from '@software-factory/contract'
 import { createApp } from '../../src/api/app.ts'
 import type { CapacityApi } from '../../src/api/capacity.ts'
 import { deskAccountSource, packageAccountDesk } from '../../src/adapters/planning/accounts-source.ts'
-import { accountsView, clearAccountMode, setAccountMode, setShortOrder } from '../../src/app/accounts-view.ts'
+import {
+  accountLines,
+  accountsView,
+  clearAccountMode,
+  setAccountMode,
+  setShortOrder,
+} from '../../src/app/accounts-view.ts'
 import { admissionPass, pickNextAccount, refreshAccounts } from '../../src/app/capacity-admit.ts'
 import { syncProjects } from '../../src/app/planning-sync.ts'
 import { account, startWorld, value, type World } from '../planning/support.ts'
@@ -32,6 +38,7 @@ beforeAll(async () => {
   const deps = { ...world.deps, desk: packageAccountDesk({ paths }) }
   const capacity = {
     accounts: () => accountsView(deps),
+    accountLines: async () => accountLines(deps),
     setAccountMode: (account: string, body: Parameters<CapacityApi['setAccountMode']>[1]) =>
       setAccountMode(deps, account, body),
     clearAccountMode: (account: string) => clearAccountMode(deps, account),
@@ -56,6 +63,16 @@ const call = (method: string, path: string, token: string, body?: unknown) =>
       ...(body ? { body: JSON.stringify(body) } : {}),
     }),
   )
+
+describe('GET /v1/accounts/lines', () => {
+  test('every account by the hour, to the read token too', async () => {
+    const answer = await call('GET', '/v1/accounts/lines', READER)
+    expect(answer.status).toBe(200)
+    const lines = AccountLines.parse(await answer.json())
+    expect(lines.accounts.map((a) => a.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(lines.accounts.every((a) => a.used.length >= lines.now + 1)).toBe(true)
+  })
+})
 
 describe('GET /v1/accounts', () => {
   test("is the package's status with the leads running beside it", async () => {
