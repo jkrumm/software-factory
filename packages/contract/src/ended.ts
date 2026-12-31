@@ -51,6 +51,11 @@ export const EndedDaysQuery = z.object({
   product: z.string().max(200).optional(),
   /** words, each from its start: in the change's title or name, or in one sentence its agent said */
   q: z.string().max(200).optional(),
+  /** one day of `days`, `YYYY-MM-DD` in `zone`: `rows` and `next` are that day's alone, the counts stay whole */
+  day: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   /** the reader's IANA time zone, for the days' counts; default the server's */
   zone: z.string().max(64).optional(),
 })

@@ -41,14 +41,17 @@ show yet. A work repo's changes read "Other work" for callers who may not see th
 
 **Answering figures.** "N agents ended today", then "M in 24 hours: X shipped, Y dropped". Today starts at local midnight.
 
-**Surface.** One table of the changes closed in the last 30 days that had a lead, newest first, one group a day (Today,
-Yesterday, then the date): sign, title, product, plan or ordering chat, worked time, end. A group says how many it has in
-all while not all are loaded, and how many were dropped. 50 rows are read at a time; the next are read as he scrolls.
-Shipped is a grey square and says no word. Dropped is a crossed square with its reason; a cancelled or healed change
-counts as dropped. A row opens the change. A work repo's change carries no words, as on the list. Set-aside agents are
-not on it. The rail's row "Ended agents, N today" counts the same rows as the head.
+**Surface.** The changes closed in the last 30 days that had a lead, under one head a day (Today, Yesterday, then the
+date), newest first. Every head stands closed from the start and says how many agents its day has and how many were
+dropped; a day with none has no head. Opening a head reads that day's rows, 50 at a time and the next as he scrolls, so
+any day is two presses from the side bar however much another one holds. The open days stand in the address
+(`?open=`). A row: sign, title, product, plan or ordering chat, worked time, end. Shipped is a grey square and says no
+word. Dropped is a crossed square with its reason; a cancelled or healed change counts as dropped. A row opens the
+change. A work repo's change carries no words, as on the list. Set-aside agents are not on it. The rail's row "Ended
+agents, N today" counts the same rows as the head.
 
 **Filters and search.** Outcome, product and the search stand in the address (`?outcome=dropped&product=argo&q=cache`).
+With a search word the days are not closed: one table of what was found, grouped by day.
 The search finds words from their start, all in the title, the name or one sentence the agent said; a work repo's change
 is never found by it. Words are kept 30 days, so the list goes back as far. Find (`⌘K`) shows an ended change with its
 sign and day, and does not search sentences.

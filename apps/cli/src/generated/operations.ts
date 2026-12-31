@@ -2585,7 +2585,7 @@ export const OPERATIONS: readonly Operation[] = [
     summary:
       "the agents that ended in the last 30 days, 50 a page, newest first, as `read ended`; `outcome` and `product` filter, `q` keeps changes whose title or name or a sentence their agent said holds every word (a work repo's never matches), `days` counts every match by day in `zone`, `next` is the `cursor` of the older page",
     pathParams: [],
-    queryParams: ['cursor', 'outcome', 'product', 'q', 'zone'],
+    queryParams: ['cursor', 'outcome', 'product', 'q', 'day', 'zone'],
     body: false,
     queryFlags: [],
     queryBounds: [
