@@ -62,6 +62,28 @@ export function planMarks(plan: string, { steps, built, total }: PlanFigures): P
   }))
 }
 
+/** More changes than this are one bar and not a mark each. */
+export const MARKS_MOST = 40
+
+/** The order of a plan's parts, the one the server sends its steps in. */
+const PART_ORDER = ['shipped', 'stuck', 'working', 'ready', 'blocked'] as const satisfies readonly ChangeState[]
+
+export const PART_WORDS = {
+  shipped: NOW_WORDS.shipped.word,
+  stuck: 'stuck',
+  working: NOW_WORDS.atWork.word,
+  ready: WAITING_WORDS.ready,
+  blocked: WAITING_WORDS.blocked,
+} as const satisfies Record<ChangeState, string>
+
+/** A bar's parts: how many marks stand in each state, the states nobody is in left out. */
+export function barParts(marks: readonly Pick<PlanMark, 'state'>[]): { state: ChangeState; count: number }[] {
+  return PART_ORDER.flatMap((state) => {
+    const count = marks.filter((mark) => mark.state === state).length
+    return count > 0 ? [{ state, count }] : []
+  })
+}
+
 /** The marks of the steps not yet built: what a plan's row draws beside the length of the built ones. */
 export const openMarks = (plan: string, figures: PlanFigures): PlanMark[] =>
   planMarks(plan, figures).filter((mark) => mark.state !== 'shipped')

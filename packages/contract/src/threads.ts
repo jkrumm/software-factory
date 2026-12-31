@@ -479,8 +479,8 @@ export type ThreadChatPlan = z.infer<typeof ThreadChatPlan>
 export const CHAT_STATES = ['asks', 'stuck', 'works', 'waits', 'back', 'quiet', 'ended'] as const
 export type ChatState = (typeof CHAT_STATES)[number]
 
-/** The most characters of a chat's line; a longer one is cut at a word. */
-export const CHAT_SENTENCE_MAX = 60
+/** The most characters of a chat's line. A page cuts it by the width of its column, so this only bounds the wire. */
+export const CHAT_SENTENCE_MAX = 240
 /** The most characters of the sentence at a chat's head. */
 export const CHAT_HEAD_MAX = 90
 
@@ -832,7 +832,7 @@ export const ThreadView = z
     /** its head: where the chat stands as a sentence, what is wrong beside it, and facts of it, all made by code */
     head: z.string().max(CHAT_HEAD_MAX).optional(),
     headWrong: z.string().max(CHAT_HEAD_MAX).optional(),
-    headFacts: z.string().max(CHAT_SENTENCE_MAX).optional(),
+    headFacts: z.string().max(CHAT_HEAD_MAX).optional(),
     /** each with what it led to */
     messages: z.array(
       ThreadMessageView.extend({

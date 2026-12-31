@@ -142,7 +142,7 @@ export const MAIL_PLAN = {
 } satisfies Parameters<typeof holdPlan>[2]
 
 /** A closed Issue that shipped, for a built step of a plan. */
-async function builtIssue(sql: SQL, number: number, title: string, at: Date): Promise<string> {
+export async function builtIssue(sql: SQL, number: number, title: string, at: Date): Promise<string> {
   const id = `issue_${number}`
   await sql`
     INSERT INTO factory.issues (id, repo, state, version, outcome) VALUES (${id}, ${THREAD_PRODUCT}, 'closed', 2, 'done')`
