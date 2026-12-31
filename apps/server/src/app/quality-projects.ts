@@ -33,6 +33,7 @@ function checksOfFile(project: ProjectFile): Omit<ProjectChecks, 'makeVerify'> &
     windowMs: durationMs(hold) ?? 0,
     deployMode: mode,
     ...(paths.length > 0 ? { deployPaths: paths } : {}),
+    ...(project.views?.length ? { views: project.views } : {}),
     ...(targets.length > 0 ? { makeVerify: targets.some((target) => target.verify === MAKE_VERIFY) } : {}),
     ...(makeTargets.length > 0 ? { makeTargets: [...new Set(makeTargets)] } : {}),
     ...(project.ship.some((rule) => rule.via === 'pr') ? { ci: true } : {}),

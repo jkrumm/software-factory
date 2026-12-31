@@ -72,6 +72,26 @@ test('a ship touching no path of the project’s deploy.paths records deploys fa
   expect(plain.accepted && plain.commits.deploys).toBe(true)
 })
 
+test('a ship touching a path of the project’s views takes a picture or a reason for none', () => {
+  const judged = (extra: { views?: string[]; pictured?: boolean }) =>
+    judgeShip({
+      reported: ['abc'],
+      commits: ok({ ...read, paths: ['docs/a.md', 'App/Sources/HistoryList.swift'] }),
+      review: none,
+      ci: none,
+      acceptance: { statements: [] },
+      ...extra,
+    })
+  expect(judged({ views: ['App/Sources/History*.swift'] })).toEqual({
+    accepted: false,
+    error:
+      'ship refused: App/Sources/HistoryList.swift changes what a user sees: add --picture <file> or --no-picture "<why>"',
+  })
+  expect(judged({ views: ['App/Sources/History*.swift'], pictured: true }).accepted).toBe(true)
+  expect(judged({ views: ['App/Sources/Settings*.swift'] }).accepted).toBe(true)
+  expect(judged({}).accepted).toBe(true)
+})
+
 test('merged commits are evidence: what landed, what it touched, whether it deploys', () => {
   const verdict = judgeShip({
     reported: ['abc'],

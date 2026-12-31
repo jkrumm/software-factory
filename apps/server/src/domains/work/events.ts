@@ -326,6 +326,8 @@ export const PAYLOADS = {
     seenByFrom: z.literal('code').optional(),
     /** the stored name of the lead's picture, `<sha256>.<type>` under the data directory's `ships/` */
     picture: z.string().max(100).optional(),
+    /** why the lead says there is no picture of a change to the project's `views` */
+    noPicture: z.string().max(300).optional(),
   }),
   /** verify ended the watch green */
   watch_passed: z.object({ watch: z.number().int().min(1) }),

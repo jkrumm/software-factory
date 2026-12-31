@@ -126,6 +126,8 @@ export interface ShipInput {
   seenBy?: string
   /** the picture file in base64; a bad one is left out, never refuses the ship */
   picture?: string
+  /** why the ship carries no picture, for a project that declares `views`; stored as given */
+  noPicture?: string
 }
 
 export interface ShipAnswer {
@@ -227,14 +229,15 @@ const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, pict
     ...(input.tried ? { tried: input.tried } : {}),
     ...seen,
     ...(picture ? { picture } : {}),
+    ...(input.noPicture ? { noPicture: input.noPicture } : {}),
   },
   actor: 'lead',
 })
 
-/** Whether a repeat states a result, look, live, tried, seenBy or picture the stored `shipped` event does not hold. */
+/** Whether a repeat states a result, look, live, tried, seenBy, picture or no-picture the stored `shipped` event does not hold. */
 function statesOtherShown(
   payload: unknown,
-  input: Pick<ShipInput, 'result' | 'look' | 'live' | 'tried' | 'seenBy' | 'picture'>,
+  input: Pick<ShipInput, 'result' | 'look' | 'live' | 'tried' | 'seenBy' | 'picture' | 'noPicture'>,
 ): boolean {
   const stored = (payload ?? {}) as {
     result?: unknown
@@ -243,11 +246,12 @@ function statesOtherShown(
     tried?: unknown
     seenBy?: unknown
     picture?: unknown
+    noPicture?: unknown
   }
   const picture = input.picture === undefined ? null : readPicture(input.picture)
   const stated = { ...input, result: resultSentence(input.result)?.text, seenBy: seenWord(input.seenBy) }
   return (
-    (['result', 'look', 'live', 'tried', 'seenBy'] as const).some(
+    (['result', 'look', 'live', 'tried', 'seenBy', 'noPicture'] as const).some(
       (field) => stated[field] !== undefined && stated[field] !== stored[field],
     ) ||
     (picture?.ok === true && picture.value.name !== stored.picture)
@@ -594,6 +598,9 @@ async function judge(
     ci,
     acceptance: input.acceptance,
     ...(project.ok && project.value.deployPaths ? { deployPaths: project.value.deployPaths } : {}),
+    ...(project.ok && project.value.views ? { views: project.value.views } : {}),
+    // a picture the store leaves out later still counts: a bad file never refuses a ship
+    pictured: input.picture !== undefined || input.noPicture !== undefined,
   })
   if (!verdict.accepted) return answer(verdict)
   // The last Watch regressed on the default branch's CI: a ship is held while that CI is still red for the commit it

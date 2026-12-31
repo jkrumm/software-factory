@@ -132,6 +132,7 @@ export const qualityRoutes = (writes: QualityWrites) =>
           ...(body.tried ? { tried: body.tried } : {}),
           ...(body.seenBy !== undefined ? { seenBy: body.seenBy } : {}),
           ...(body.picture !== undefined ? { picture: body.picture } : {}),
+          ...(body.noPicture !== undefined ? { noPicture: body.noPicture } : {}),
         })
         if (!shipped.ok) {
           const out = failed(shipped.error)

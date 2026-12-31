@@ -305,7 +305,7 @@ export const SHOWN_AT_SHIP = `## What the ship says
 
 Every \`factory issue ship\` takes \`--result "<sentence>"\`: what he or another user has now, in the present tense, at most 140 characters. Good: \`A chat shows which model answers.\` Bad: \`Refactored thread settings; checks green.\`
 
-A change the owner can see also takes \`--picture <file>\` (the one frame you looked at), \`--look <url>\` (the page's whole address; in software-factory its path, \`/mail\`, is enough), and \`--tried live\` (with \`--live "<where it runs>"\`) or \`--tried tested\`.
+A change the owner can see also takes \`--picture <file>\` (the one frame you looked at), \`--look <url>\` (the page's whole address; in software-factory its path, \`/mail\`, is enough), and \`--tried live\` (with \`--live "<where it runs>"\`) or \`--tried tested\`. Where the project lists \`views\` and a landed change touches one, a ship with no \`--picture\` is refused unless \`--no-picture "<why>"\` says why.
 
 Add \`--seen-by\`, the widest that fits: \`others\`, \`him\` (owner only), \`library\` (its users), \`agents\`, \`nobody\`.`
 
