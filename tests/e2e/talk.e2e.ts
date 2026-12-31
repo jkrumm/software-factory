@@ -213,6 +213,63 @@ test('a written answer closes the question', async ({ page }) => {
   await expect(page.getByText('Closed: you wrote instead')).toBeVisible()
 })
 
+/** A question with sixty lines of the agent after it: the page that holds it is not loaded. */
+async function askedLongAgo(title: string): Promise<{ thread: number; question: number }> {
+  const asked = await asking(title)
+  await withSql(
+    async (sql) => sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      SELECT ${`${title}-`} || i, ${asked.thread}, 'thread', 'news', 'Line number ' || i, now() + i * interval '1 second'
+      FROM generate_series(1, 60) AS i`,
+  )
+  return asked
+}
+
+test('a question sixty messages old is answered from the chat without scrolling', async ({ page }) => {
+  const { thread, question } = await askedLongAgo('LongChat')
+  await page.goto(`/chats/${thread}`)
+  await expect(card(page)).toContainText('LongChat asks')
+  await expect(card(page)).toBeInViewport()
+  await choice(page, 'Sunday').click()
+  await answerButton(page).click()
+  await expect(card(page)).toHaveCount(0)
+  await expect.poll(() => his(thread)).toEqual([{ text: 'Sunday', answers: question }])
+})
+
+test('the same question is answered from Yours, by its card or in words of his own', async ({ page }) => {
+  const { thread, question } = await askedLongAgo('LongYours')
+  await page.goto(`/yours?item=chat_${thread}_${question}`)
+  await expect(card(page)).toContainText('LongYours asks')
+  await expect(card(page)).toBeInViewport()
+  await expect(page.getByRole('link', { name: 'Show it in the chat' })).toHaveAttribute(
+    'href',
+    new RegExp(`at=(%22)?${question}`),
+  )
+  await card(page).getByRole('textbox').fill('Only on Friday.')
+  await answerButton(page).click()
+  await expect.poll(() => his(thread)).toEqual([{ text: 'Only on Friday.', answers: null }])
+})
+
+test('answered in one tab, the other says so', async ({ page, context }) => {
+  const { thread, question } = await askedLongAgo('TwoTabs')
+  await page.goto(`/chats/${thread}`)
+  await expect(card(page)).toBeVisible()
+  const other = await context.newPage()
+  await other.goto(`/yours?item=chat_${thread}_${question}`)
+  await expect(card(other)).toBeVisible()
+  await choice(page, 'Next week').click()
+  await answerButton(page).click()
+  await expect(other.getByText('That one is already answered.')).toBeVisible({ timeout: 40_000 })
+
+  const next = await asking('TwoChats')
+  await page.goto(`/chats/${next.thread}`)
+  await expect(card(page)).toBeVisible()
+  await other.goto(`/chats/${next.thread}`)
+  await choice(other, 'Sunday').click()
+  await answerButton(other).click()
+  await expect(card(page)).toContainText('Answered elsewhere: Sunday', { timeout: 40_000 })
+})
+
 test('words of his own in the card are a message that closes the question', async ({ page }) => {
   const { thread } = await asking('Own')
   await page.goto(`/chats/${thread}`)

@@ -561,7 +561,7 @@ export const shownMessage = (
 
 /** The newest question of the chat `t` with no message of the owner after it: what "Asks you" and Yours both read. */
 export const openQuestion = (sql: SQL) => sql`
-  SELECT m.n, m.text, m.stored_at FROM factory.thread_messages m
+  SELECT m.n, m.text, m.options, m.stored_at FROM factory.thread_messages m
   WHERE m.thread = t.thread AND m.kind = 'question' AND NOT EXISTS (
     SELECT 1 FROM factory.thread_messages r
     WHERE r.thread = t.thread AND r.n > m.n AND r.author = 'owner' AND r.kind IN ('message', 'marks', 'comment')

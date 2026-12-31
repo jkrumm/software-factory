@@ -15,8 +15,8 @@ One panel (`components/yours/panel.tsx`), 560 px over the right edge, the full s
 from a row (`/yours?item=<id>`) or over any page (`?yours=<id>`), up and down step through the list, Escape and Back close
 it, and "..." and the right click give its acts (not now, ask about it, open, copy). In it, in this order: when asked; the
 act; minutes, place, what it needs; Why you; If you leave it; the numbered steps with Open and Copy; who looks; what was
-said before; one main act with one field. A Decision is the question card (`talk.md`), a chat's question has its field and
-"Open its chat", a quarantined signal its quoted words, "Let it in" and "Turn it away". A field nobody filled is left out;
+said before; one main act with one field. A Decision and a chat's question are the question card (`talk.md`), the latter with
+"Show it in the chat", which leads to its message; a quarantined signal its quoted words, "Let it in" and "Turn it away". A field nobody filled is left out;
 hashes, paths, flags and check output stand only in the closed "The whole text". On a phone a command reads as the
 MacBook's, and after an answer the next matter opens. An answer without a connection is kept on the device and sent once;
 unsent words stay on the device.

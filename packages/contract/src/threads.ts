@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { Question } from './question.ts'
+import { ThreadAsked, ThreadOption } from './thread-asked.ts'
 import { AtWorkSay, AT_WORK_STATIONS } from './at-work.ts'
 import { aboutCommand, ThreadAbout } from './about.ts'
 import { Fault } from './faults.ts'
@@ -146,15 +147,6 @@ export const THREAD_AGENT_TITLE_RULE = `its agent names a chat in two to four wo
 /** How many answers a question may give to tap. */
 export const THREAD_OPTIONS_MIN = 2
 export const THREAD_OPTIONS_MAX = 4
-
-/** One answer of a question: the words a tap sends, and what they mean. */
-export const ThreadOption = z
-  .strictObject({
-    answer: z.string().trim().min(1).max(200).refine(isStorable, 'holds a NUL or a lone surrogate'),
-    means: z.string().trim().min(1).max(300).refine(isStorable, 'holds a NUL or a lone surrogate'),
-  })
-  .meta({ id: 'ThreadOption' })
-export type ThreadOption = z.infer<typeof ThreadOption>
 
 /** How many places of a picture one message points at. */
 export const THREAD_POINTS_MAX = 20
@@ -883,6 +875,8 @@ export const ThreadView = z
     agent: ThreadAgentView.nullable(),
     /** what the chat ordered or holds: asks him, at work, waits, then done newest first */
     work: z.array(ThreadWorkView),
+    /** the chat's own open question, in a loaded message or not; null: it asks nothing */
+    asked: ThreadAsked.nullable().default(null),
     /** what the agents under the chat ask him, the oldest first */
     questions: z.array(Question).default([]),
     workCounts: ThreadWorkCounts,

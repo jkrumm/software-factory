@@ -1,7 +1,9 @@
 title: "A chat that asks shows its question, however long ago it asked"
 name: "The question card"
 repo: "software-factory"
-after: ["dn-cut-talk"]
+after: [ "dn-cut-talk" ]
+issue: 13395
+outcome: done
 facts:
   why: |-
     The worst flow of the walk: the rail says "Asks you", the chat opens without a question, and Yours sends him back to that same place. He cannot answer an older question without scrolling far up.
