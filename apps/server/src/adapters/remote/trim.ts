@@ -318,7 +318,8 @@ function imageLines(root: string, cache: { gb: number; pressureGb: number; image
 
 /**
  * A `node_modules` volume whose copy is gone (this pass's removals, or one an earlier pass could not remove), or has
- * another platform now (the slot's `factory-platform-<n>` in the bare repository names it), is removed. One line per pass
+ * another platform now (the slot's `factory-platform-<n>` in the bare repository names it), is removed; one a container
+ * holds is left, since docker refuses it (a warm box's was tried and counted as a failure). One line per pass
  * for those docker would not remove: each line is an error record, and a slow VM fails every volume at once.
  */
 function orphanVolumeLines(root: string): string[] {
@@ -333,7 +334,7 @@ function orphanVolumeLines(root: string): string[] {
     '    has=$(tr / - < "$marker")',
     `    [ "\${volume##*.}" = "\${has:-native}" ] || keep=0`,
     '  fi',
-    '  [ "$keep" = 1 ] || docker volume rm "$volume" >/dev/null 2>&1 || { lost=$((lost + 1)); lostone=$volume; }',
+    '  [ "$keep" = 1 ] || [ -n "$(docker ps -aq --filter volume="$volume")" ] || docker volume rm "$volume" >/dev/null 2>&1 || { lost=$((lost + 1)); lostone=$volume; }',
     'done',
     '[ "$lost" -eq 0 ] || echo "trim: $lost node_modules volumes were not removed, the next pass tries again, one is $lostone"',
   ]
