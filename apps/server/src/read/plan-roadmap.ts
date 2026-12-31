@@ -825,6 +825,8 @@ export async function readPlanRoadmap(
     entriesOnly?: boolean
     /** the unredacted chain the caller read at the same `now`; absent, it is read here */
     chainRead?: ChainRead
+    /** `readPlans` over that chain, for a caller that counts more plans off the same reading; absent, it is read here */
+    plansRead?: Awaited<ReturnType<typeof readPlans>>
   },
 ): Promise<PlanRoadmapModel> {
   const { now, entriesOnly = false, alone = false } = options
@@ -832,7 +834,8 @@ export async function readPlanRoadmap(
   const read = options.shared
     ? undefined
     : (options.chainRead ?? (await requestPart('roadmap.chain', () => readChainRead(sql, options))))
-  const found = await requestPart('roadmap.plans', () => readPlans(sql, { ...options, chain: read?.chain }))
+  const found =
+    options.plansRead ?? (await requestPart('roadmap.plans', () => readPlans(sql, { ...options, chain: read?.chain })))
   // a plan the owner closed with no open Issue is in play nowhere: asked for by itself, it is put on the slate
   const asked = alone ? found.read.plans.map((plan) => plan.id).filter((id) => options.only?.has(id) === true) : []
   const inPlay = { ...found, read: { ...found.read, standing: [...found.read.standing, ...asked] } }
