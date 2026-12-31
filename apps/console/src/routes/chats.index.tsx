@@ -17,7 +17,7 @@ import { pick } from '@/lib/pick-control'
 import { railChats } from '@/lib/rail-list'
 import { CHATS_OFF } from '@/lib/talk'
 import { useCameFromRepo } from '@/queries/came-from'
-import { useAllThreads, useThreadSearch } from '@/queries/threads'
+import { useAllThreads, useThreads, useThreadSearch } from '@/queries/threads'
 import { SEARCH_MIN } from '@/queries/library'
 
 /**
@@ -48,10 +48,12 @@ function Start({ from, writing }: { from: string | undefined; writing: boolean }
     if (writing) box.current?.querySelector<HTMLTextAreaElement>('textarea:not([aria-hidden])')?.focus()
   }, [writing])
   const threads = useAllThreads()
+  // "Goes on" reads what the rail reads: the year's list would rank talks the rail never sees
+  const rail = useThreads()
   const on = threads.data?.on ?? []
   const came = productOfRepo(useCameFromRepo(), on)
   const now = useNow(60_000)
-  const going = railChats({ threads: threads.data?.threads ?? [], on }, now)
+  const going = railChats({ threads: rail.data?.threads ?? [], on }, now)
     .filter((chat) => chat.state !== 'ended')
     .slice(0, GOING_ON)
   return (
