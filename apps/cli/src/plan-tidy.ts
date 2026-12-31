@@ -21,7 +21,7 @@ export function parsePlanTidyArgs(argv: readonly string[]) {
   return parseArgs({ args: [...argv], options: { format: { type: 'string' } }, allowPositionals: true })
 }
 
-/** The checkout's project: `project.yaml`'s name, else the main checkout's directory. A named other one is refused. */
+/** The checkout's project: `project.yaml`'s name, else `repoNameOfCheckout`'s. A named other one is refused. */
 async function projectOf(repo: string, named: string | undefined, io: Io): Promise<string> {
   const file = join(repo, 'project.yaml')
   const read = existsSync(file) ? parseYamlText(await io.readFile(file)) : null

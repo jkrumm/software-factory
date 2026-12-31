@@ -14,6 +14,7 @@ import {
   readProject,
 } from '@software-factory/contract/project'
 import { type Document, LineCounter, parseDocument } from 'yaml'
+import { repoNameOfHubOrigin } from './repo-name.ts'
 import { type Problem, positionOf, schemaProblems, yamlProblems } from './yaml-problems.ts'
 
 export { type Problem, problemLines } from './yaml-problems.ts'
@@ -230,13 +231,10 @@ async function mainCheckout(directory: string): Promise<string> {
   return path.endsWith('.git') ? path.slice(0, -'.git'.length) : directory
 }
 
-/**
- * The repo's name. A lead on another machine works in a clone named for its attempt (`work/<issue>-<attempt>`), so there
- * the name is the one of its origin, the host's `hub/<name>.git`. Every other checkout is named by its directory.
- */
+/** The repo's name: the one its origin names where it is a hub clone, else the directory's. */
 async function repoNameAt(main: string): Promise<string> {
   const origin = await gitLine(main, ['config', '--get', 'remote.origin.url'])
-  return /(?:^|\/)hub\/([^/]+)\.git$/.exec(origin)?.[1] ?? basename(main)
+  return repoNameOfHubOrigin(origin) ?? basename(main)
 }
 
 /** The comment at the end of a line, if the line has one before no quote opens (the values this reads are plain scalars). */

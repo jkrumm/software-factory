@@ -12,7 +12,7 @@ import {
   toLegacyRow,
 } from '@software-factory/contract/plan-folder'
 import { stringify } from 'yaml'
-import { repoNameOfCheckout } from './checkout.ts'
+import { checkoutNameOf } from './checkout.ts'
 import { EXIT, usage } from './exit.ts'
 import type { Io } from './operation.ts'
 import { render } from './output.ts'
@@ -148,16 +148,19 @@ function roundTrip(input: { rows: readonly PlanRow[]; files: ReadonlyMap<string,
   return mismatches
 }
 
-/** The project the plan belongs to: `project.yaml`'s name, else the directory name of the repo's main checkout. */
+/** The project the plan belongs to: `project.yaml`'s name, else the checkout's, or outside one the directory's. */
 async function projectName(file: string, io: Io): Promise<string> {
   const repo = dirname(dirname(file))
   const path = join(repo, 'project.yaml')
-  const directory = repoNameOfCheckout(repo) ?? basename(repo)
-  if (!existsSync(path)) return directory
-  const read = parseYamlText(await io.readFile(path))
-  if (!read.ok) throw usage(`${path}: ${read.message}`, `factory project check ${path}`)
-  const name = (read.value as { name?: unknown } | null)?.name
-  return typeof name === 'string' ? name : directory
+  if (existsSync(path)) {
+    const read = parseYamlText(await io.readFile(path))
+    if (!read.ok) throw usage(`${path}: ${read.message}`, `factory project check ${path}`)
+    const name = (read.value as { name?: unknown } | null)?.name
+    if (typeof name === 'string') return name
+  }
+  const found = checkoutNameOf(repo)
+  if (found === null) throw usage(`the checkout of ${repo} names no repo: set name in ${path}`, '')
+  return found ?? basename(repo)
 }
 
 /** Refuses a split over a folder that already holds one of the keys with another text or in another place. */
