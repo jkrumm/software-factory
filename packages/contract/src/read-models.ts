@@ -1952,7 +1952,7 @@ export const MachineEntry = z
     role: z.enum(['factory', 'step-host', 'runner-mode']),
     /** `constrained`: it runs but is over a line; `off`: no step goes there */
     state: z.enum(['available', 'constrained', 'off']),
-    /** why it is constrained or off, in words; null while available */
+    /** why it is constrained or off, or which of its figures could not be read, in words; null: nothing to say */
     reason: z.string().nullable(),
     /** CPU and memory together; a figure the machine did not give is null */
     usage: z.strictObject({
@@ -1961,7 +1961,7 @@ export const MachineEntry = z
       /** the mini's kernel level; a server host's stall against its placement line; the MacBook says only `critical` */
       memoryPressure: z.enum(['normal', 'warning', 'critical']).nullable(),
     }),
-    /** the 1-minute load average and the ceiling it is held to (a step host: its cores) */
+    /** the 1-minute load average and the ceiling it is held to (a step host: by its cores; the MacBook: the Mac's own) */
     load: z.number().nullable(),
     loadCeiling: z.number().nullable(),
     /** swap in use as a share of RAM, percent */

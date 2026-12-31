@@ -64,6 +64,20 @@ export interface RemoteOffer {
   native?: number
 }
 
+/**
+ * The Mac's own figures, of a MacBook step host alone: the rest of its reading is its steps VM's, which does not see what
+ * runs on macOS beside it.
+ */
+export interface MacReading {
+  cores: number
+  /** the 1-minute load average */
+  load1: number
+  /** the share of all cores busy over one second, percent */
+  cpuBusyPct: number
+  /** the mean of the last served busy shares, as a reading's own `cpuBusyMeanPct`; absent: not enough readings */
+  cpuBusyMeanPct?: number
+}
+
 /** The native steps a serving MacBook takes at once: one while somebody is at its keyboard. */
 export const NATIVE_STEPS = { idle: 2, 'in-use': 1 } as const
 
@@ -99,25 +113,59 @@ export const STEP_LOAD_PER_CORE = 2
 /** A holder granted this recently has its learned cores not yet in the host's busy mean, which lags about a minute. */
 const GRANT_LAG_MS = 120_000
 
+interface CoreHolder {
+  cores: number
+  grantedAt?: Date | null
+  native?: boolean
+}
+
+const coresOf = (holders: readonly CoreHolder[]): number => holders.reduce((sum, holder) => sum + holder.cores, 0)
+
+/** The holders a busy mean does not hold yet. */
+const startingOf = (holders: readonly CoreHolder[], now: Date): readonly CoreHolder[] =>
+  holders.filter((holder) => {
+    const granted = holder.grantedAt?.getTime()
+    return granted !== undefined && now.getTime() - granted < GRANT_LAG_MS
+  })
+
+/**
+ * The cores the Mac under a MacBook's VM has free: its own busy share holds every settled step, native or in the VM.
+ * Undefined: the host is no MacBook, or its own figures could not be read.
+ */
+export function macIdleCores(input: {
+  reading: { mac?: MacReading | null }
+  holders: readonly CoreHolder[]
+  now: Date
+}): number | undefined {
+  const { mac } = input.reading
+  if (!mac) return undefined
+  const busyPct = mac.cpuBusyMeanPct ?? mac.cpuBusyPct
+  return mac.cores * (1 - busyPct / 100) - coresOf(startingOf(input.holders, input.now))
+}
+
 /**
  * The cores a host has free now. Without a busy mean: the cores less the 1-minute load, as before (the load counts the
  * threads waiting for a core too, so it reads busier than the cores are). With one: the cores less their mean busy share,
- * less the learned cores of each holder granted in the last `GRANT_LAG_MS`, which the mean does not hold yet. A native
- * step runs beside the VM the reading is of, so its learned cores count as long as it holds its place.
+ * less the learned cores of each holder granted in the last `GRANT_LAG_MS`, which the mean does not hold yet.
+ *
+ * A MacBook has the fewer of its VM's and its Mac's (`macIdleCores`). A native step runs beside the VM: the Mac's figure
+ * holds it, so the VM's is charged with its learned cores only while the Mac's cannot be read.
  */
 export function idleCores(input: {
-  reading: { cores: number; load1: number; cpuBusyMeanPct?: number }
-  holders: readonly { cores: number; grantedAt?: Date | null; native?: boolean }[]
+  reading: { cores: number; load1: number; cpuBusyMeanPct?: number; mac?: MacReading | null }
+  holders: readonly CoreHolder[]
   now: Date
 }): number {
   const { reading, holders, now } = input
-  const native = holders.reduce((sum, holder) => (holder.native ? sum + holder.cores : sum), 0)
-  if (reading.cpuBusyMeanPct === undefined) return reading.cores - reading.load1 - native
-  const starting = holders.reduce((sum, holder) => {
-    const granted = holder.grantedAt?.getTime()
-    return !holder.native && granted !== undefined && now.getTime() - granted < GRANT_LAG_MS ? sum + holder.cores : sum
-  }, 0)
-  return reading.cores * (1 - reading.cpuBusyMeanPct / 100) - starting - native
+  const mac = macIdleCores(input)
+  const native = mac === undefined ? coresOf(holders.filter((holder) => holder.native)) : 0
+  const vm =
+    reading.cpuBusyMeanPct === undefined
+      ? reading.cores - reading.load1 - native
+      : reading.cores * (1 - reading.cpuBusyMeanPct / 100) -
+        coresOf(startingOf(holders, now).filter((holder) => !holder.native)) -
+        native
+  return mac === undefined ? vm : Math.min(vm, mac)
 }
 
 /** The share of a step host's docker disk that is used, percent. */

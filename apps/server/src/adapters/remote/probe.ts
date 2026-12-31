@@ -19,6 +19,7 @@ import {
   CPU_COMMAND,
   holdsLines,
   offerOf,
+  parseMacReading,
   parseRunnerStatus,
   runnerScript,
   STATUS_COMMAND,
@@ -188,6 +189,23 @@ export function parseProbe(stdout: string, at: Date): RemoteProbeAnswer | null {
   }
 }
 
+/** The mean of a host's last served busy shares, once enough of them are kept. */
+function busyWindow() {
+  let shares: { at: number; pct: number }[] = []
+  return {
+    clear() {
+      shares = []
+    },
+    mean(at: number, pct: number | undefined): number | undefined {
+      const kept = shares.filter((share) => at - share.at < BUSY_SAMPLE_MAX_AGE_MS)
+      shares = (pct === undefined ? kept : [...kept, { at, pct }]).slice(-BUSY_SAMPLES)
+      if (shares.length < BUSY_MEAN_MIN) return undefined
+      const mean = shares.reduce((sum, share) => sum + share.pct, 0) / shares.length
+      return Math.round(mean * 10) / 10
+    },
+  }
+}
+
 /** The shell line that points every docker call of a script at the host's endpoint; null: its default. */
 const dockerHostLine = (docker: string | null | undefined): string => (docker ? `export DOCKER_HOST='${docker}'\n` : '')
 
@@ -251,15 +269,10 @@ export function sshProbe(input: {
   const ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', input.target]
   const root = kind === 'server' ? STEP_ROOT : stepRootOf(kind)
   const label = hostLabel(input.name ?? LEGACY_HOST)
-  // the busy shares of the host's last served readings, for the mean the placement reads (`cpuBusyMeanPct`)
-  let busyShares: { at: number; pct: number }[] = []
-  const busyMeanOf = (at: number, pct: number | undefined): number | undefined => {
-    const kept = busyShares.filter((share) => at - share.at < BUSY_SAMPLE_MAX_AGE_MS)
-    busyShares = (pct === undefined ? kept : [...kept, { at, pct }]).slice(-BUSY_SAMPLES)
-    if (busyShares.length < BUSY_MEAN_MIN) return undefined
-    const mean = busyShares.reduce((sum, share) => sum + share.pct, 0) / busyShares.length
-    return Math.round(mean * 10) / 10
-  }
+  // the busy shares of the host's last served readings, for the mean the placement reads (`cpuBusyMeanPct`): the
+  // reading's own (a MacBook's VM) and its Mac's
+  const busy = busyWindow()
+  const macBusy = busyWindow()
   let trimmedAt = 0
   let trimming = false
   // the trims a MacBook's lost connection cut in a row
@@ -414,8 +427,17 @@ export function sshProbe(input: {
   }
   /** The reading with the mean of the host's last busy shares beside it, once enough of them are kept. */
   const withMean = (parsed: RemoteProbeAnswer): RemoteProbeAnswer => {
-    const mean = busyMeanOf(parsed.reading.at.getTime(), parsed.reading.cpuBusyPct)
+    const mean = busy.mean(parsed.reading.at.getTime(), parsed.reading.cpuBusyPct)
     return mean === undefined ? parsed : { ...parsed, reading: { ...parsed.reading, cpuBusyMeanPct: mean } }
+  }
+  /** A MacBook's reading with its Mac's own figures, null where they were not read. */
+  const withMac = (parsed: RemoteProbeAnswer, stdout: string): RemoteProbeAnswer => {
+    const mac = parseMacReading(stdout)
+    const mean = macBusy.mean(parsed.reading.at.getTime(), mac?.cpuBusyPct)
+    return {
+      ...parsed,
+      reading: { ...parsed.reading, mac: mac && mean !== undefined ? { ...mac, cpuBusyMeanPct: mean } : mac },
+    }
   }
   // the steps VM probes that failed in a row while the MacBook's status said it serves
   let vmFailed = 0
@@ -451,7 +473,8 @@ export function sshProbe(input: {
     const offer = offerOf(status)
     if (!offer.serving || status.vm.docker === null) {
       vmFailed = 0
-      busyShares = []
+      busy.clear()
+      macBusy.clear()
       return unservedAnswer({ status, offer, at: now() })
     }
     const result = await run(
@@ -469,7 +492,7 @@ export function sshProbe(input: {
     }
     reachVm(null)
     return {
-      ...withMean(parsed),
+      ...withMac(withMean(parsed), result.stdout),
       offer,
       docker: status.vm.docker,
     }

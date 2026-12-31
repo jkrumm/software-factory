@@ -117,12 +117,40 @@ test('load over its ceiling or a pressure warning is constrained, with the reaso
   ])
 })
 
+test("the MacBook shows its Mac's load against its own ceiling, and says so when it was not read", async () => {
+  const seen = answer(ago(0))
+  const macbook = (mac: { cores: number; load1: number; cpuBusyPct: number } | null) =>
+    host({ name: 'laptop', kind: 'runner-mode', answer: { ...seen, reading: { ...seen.reading, mac } } })
+  const [busy, unread] = [{ cores: 12, load1: 40, cpuBusyPct: 67.5 }, null]
+  expect((await read([macbook(busy)])).machines[1]).toMatchObject({
+    state: 'constrained',
+    reason: 'load 40 is over its ceiling of 24',
+    usage: { cpuBusyPct: 67.5 },
+    load: 40,
+    loadCeiling: 24,
+  })
+  expect((await read([macbook(unread)])).machines[1]).toMatchObject({
+    state: 'available',
+    reason: "the Mac's own load and busy share could not be read",
+    usage: { cpuBusyPct: null, memoryUsedPct: 25 },
+    load: null,
+    loadCeiling: null,
+  })
+})
+
 test('a step host with a step running and no idle core is constrained, however far under its load ceiling', async () => {
   await slot('a', 'app unit', 'vps', 1)
   const at = async (cpuBusyMeanPct: number) =>
     (await read([host({ answer: answer(ago(0), { load1: 10, cpuBusyMeanPct }) })])).machines[1]
   expect(await at(95)).toMatchObject({ state: 'constrained', reason: 'under 1 of its 8 cores is idle' })
   expect(await at(60)).toMatchObject({ state: 'available', reason: null })
+  // a MacBook names the side that is full
+  const onMac = async (cpuBusyMeanPct: number, macBusyPct: number) => {
+    const seen = answer(ago(0), { cpuBusyMeanPct, mac: { cores: 12, load1: 4, cpuBusyPct: macBusyPct } })
+    return (await read([host({ kind: 'runner-mode', answer: seen })])).machines[1]?.reason
+  }
+  expect(await onMac(95, 70)).toBe("under 1 of its steps VM's 8 cores is idle")
+  expect(await onMac(60, 95)).toBe("under 1 of the Mac's 12 cores is idle")
 })
 
 test('a runner-mode host not seen for 10 minutes is off and names what waits for it', async () => {
