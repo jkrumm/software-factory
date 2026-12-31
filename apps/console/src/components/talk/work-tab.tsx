@@ -58,7 +58,9 @@ const stationWords = ({ station }: WorkRow['one']): string => {
   return station === 'set_aside' ? 'Set aside' : STATION_NAMES[station]
 }
 
-/** What stands at the end of a row: how long it asks or is stuck, where it is, or the change or date it waits for. */
+const reasonOf = (one: WorkRow['one']): string | null => reasonWords(one, (at) => format.date(at, 'day'))
+
+/** What stands at the end of a row: how long it asks or is stuck, where it is, or the date it waits for. */
 function endOf({ one, agent, stuck }: WorkRow, state: Cell['state'], now: number): string | null {
   const since = agent?.since ?? one.since
   if (state === 'asks')
@@ -66,14 +68,16 @@ function endOf({ one, agent, stuck }: WorkRow, state: Cell['state'], now: number
   if (stuck && since !== null)
     return format.duration(Math.max(0, Math.round((now - Date.parse(since)) / 60_000)) * 60_000, 'words')
   if (state === 'working' || state === 'stuck') return stationWords(one)
-  return state === 'blocked' ? reasonWords(one, (at) => format.date(at, 'day')) : null
+  return state === 'blocked' && one.waitCause?.kind !== 'change' ? reasonOf(one) : null
 }
-
 function rowOf(row: WorkRow, state: Cell['state'], now: number): RowListItem {
   const { one, stuck } = row
   const issue = issueOf(row)
   const value = endOf(row, state, now)
+  // a change's name is as long as a title: in the value it would take that width in every row of the list
+  const after = state === 'blocked' && one.waitCause?.kind === 'change' ? reasonOf(one) : null
   const item = {
+    ...(after === null ? {} : { detail: after }),
     key: one.ref.issue ?? `${one.ref.plan}:${one.ref.key}`,
     label: one.ref.short,
     sign: signOf(stuck ? 'Stuck' : stationWords(one), LOOK[state]),
