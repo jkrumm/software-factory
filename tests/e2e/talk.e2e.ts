@@ -814,7 +814,7 @@ test('older messages load on scrolling up and the line he reads stays', async ({
 
 test('with no product on, the list and a chat say that chats are off', async ({ page }) => {
   await page.route(/\/v1\/threads(\?ended=\d+)?$/, (route) =>
-    route.fulfill({ json: { threads: [], rest: [], used: [], newProducts: [], on: [] } }),
+    route.fulfill({ json: { threads: [], talks: 0, rest: [], used: [], newProducts: [], on: [] } }),
   )
   await page.route('**/v1/threads/999999', (route) =>
     route.fulfill({ status: 404, json: { error: 'no chat 999999', code: 'not_found' } }),
