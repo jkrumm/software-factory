@@ -484,7 +484,18 @@ export async function readChatPlans(
 
 async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOptions & { slate: SlateOf }) {
   const chain = await requestPart('roadmap.chain', () => readChainRead(sql, options))
-  const roadmap = await readPlanRoadmap(sql, { ...options, only: new Set(refs), entriesOnly: true, chainRead: chain })
+  // the roadmap's entries and the count of the plans with none are off one reading: a second one is the costliest work twice
+  const plans = await requestPart('roadmap.plans', () => readPlans(sql, { ...options, chain: chain.chain }))
+  const shared = await requestPart('roadmap.shared', () =>
+    readPlanGraphShared(sql, { ...options, groups: { order: [], of: () => 'Other' }, redact: true }, chain),
+  )
+  const roadmap = await readPlanRoadmap(sql, {
+    ...options,
+    only: new Set(refs),
+    entriesOnly: true,
+    shared,
+    plansRead: plans,
+  })
   const found = new Map<string, PlanFigures>(
     roadmap.entries.map((entry) => [
       entry.plan,
@@ -504,9 +515,7 @@ async function planFigures(sql: SQL, refs: readonly string[], options: HorizonOp
   // a plan with no open row has no entry: its rows are counted as the roadmap counts a group's
   const over = refs.filter((ref) => !found.has(ref))
   if (over.length === 0) return { roadmap, found, named: new Map<string, z.infer<typeof PlanNameRow>>() }
-  const [plans, shared, projects, stored] = await Promise.all([
-    readPlans(sql, { ...options, chain: chain.chain }),
-    readPlanGraphShared(sql, { ...options, groups: { order: [], of: () => 'Other' }, redact: true }, chain),
+  const [projects, stored] = await Promise.all([
     loadProjects(sql),
     sql`SELECT id, plan, name, title, outcome, not_looked_at FROM factory.plans WHERE id IN ${sql([...over])}` as Promise<
       unknown[]

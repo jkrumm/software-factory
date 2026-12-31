@@ -493,29 +493,30 @@ export const threadRoutes = (
     const screen = screenMode(request) === 'poll'
     const acts = [...done.own, ...done.messages.flatMap((m) => m.acts)]
     const refs = [...new Set(acts.flatMap((act) => landedPlan(act) ?? []))]
-    const plans =
+    const named = [...new Set(done.messages.flatMap((m) => m.card ?? []))]
+    const factory = await threads?.factorySeat()
+    if (!factory?.ok) return factory ? refused(factory.error) : unwired()
+    // the page's parts are read beside each other: the plans are the slowest, and only the standing waits for them
+    const planned =
       reads && refs.length > 0
-        ? await requestPart('thread.plan_cards', async () => {
+        ? requestPart('thread.plan_cards', async () => {
             const held = await readHeldPlans(reads.sql, done.thread.thread)
             return planPage(JSON.stringify([...new Set([...refs, ...held])].toSorted()))
           })
-        : undefined
-    const cards = plans?.cards ?? new Map<string, ThreadPlanCard>()
-    const named = [...new Set(done.messages.flatMap((m) => m.card ?? []))]
-    const shown =
+        : Promise.resolve(undefined)
+    const [plans, shown, work, stands, traces, figure] = await Promise.all([
+      planned,
       reads && named.length > 0
-        ? await requestPart('thread.shown', () =>
+        ? requestPart('thread.shown', () =>
             readShownCards(reads.sql, named, { minutesOf, keptPicture: reads.keptPicture }),
           )
-        : new Map<string, ThreadShownView>()
-    const factory = await threads?.factorySeat()
-    if (!factory?.ok) return factory ? refused(factory.error) : unwired()
-    const [work, stands, traces, figure] = await Promise.all([
+        : new Map<string, ThreadShownView>(),
       requestPart('thread.work', () => workOf(done.thread.thread, screen)),
-      requestPart('thread.standing', () => standingNow(done.thread, plans?.states)),
+      requestPart('thread.standing', async () => standingNow(done.thread, (await planned)?.states)),
       requestPart('thread.traces', () => traceViews(done.messages)),
       requestPart('thread.figure', () => figureNow(done)),
     ])
+    const cards = plans?.cards ?? new Map<string, ThreadPlanCard>()
     return page(done, work, figure, stands, factory.value, cards, traces, shown)
   }
   /** Stores a choice and answers the seat as it now stands. */
