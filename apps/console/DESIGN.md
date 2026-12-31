@@ -449,7 +449,8 @@ select; on a phone and an upright tablet it is a sheet from below. "For" in New 
 a link). Only what waits for him is a raised card: a plan the side already shows is one line of 40 px with its stop, a plan held before a
 step began is a card with "Start n steps" and "Change it in words", a running plan has "Stop the plan". The line over the box
 says what the agent is at, with "Stop answering"; where it says nothing, the box's own waiting line says what the chat waits
-for. A rhythm has its line with "Stop looking". After Send there is never an
+for. A rhythm has its line with "Stop looking"; on a narrow line it gives way to
+"Stop answering" while an answer runs. After Send there is never an
 empty place. A handover is one thin line, "A fresh agent goes
 on", with "What it was told". A chat ends by itself in three lines and keeps its address. Drafts belong to their chat.
 
