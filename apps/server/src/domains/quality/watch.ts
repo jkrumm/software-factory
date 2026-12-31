@@ -42,6 +42,8 @@ export interface AlertState {
   subject: string
   upAt: Date | null
   windowMs: number
+  /** where the window the newest `down` was evaluated over began; unset where the payload names none */
+  downFrom?: Date
   /** why its source could not be read lately: a `down` that may be long over */
   unread?: string
 }
@@ -52,19 +54,34 @@ const minutes = (ms: number): string => `${Math.round(ms / 60_000)} min`
  * The check named `alert` of a Watch on an Issue that an alert filed: the change is not live until the alert's subject says so.
  * Red while any subject is `down` (retried, then a regression, as any red check); blocked while every subject is up but one for
  * less than its window (looked at again, never a regression); green once each has been up through one window. Null: the Issue
- * has no alert subject to wait for. While every `down` subject's source could not be read, it is blocked too, until
- * `unreadUntil`: past it the red counts as any other.
+ * has no alert subject to wait for.
+ *
+ * A `down` subject says nothing yet, and leaves the check blocked while every `down` one does, in two cases: its source
+ * could not be read, until `unreadUntil`; or its window began before `shippedAt`, so it may still show what the ship fixed,
+ * for two of its windows after the ship. Without `shippedAt` none counts as old.
  */
-export function alertCheck(alerts: readonly AlertState[], now: Date, unreadUntil?: Date): Check | null {
+export function alertCheck(
+  alerts: readonly AlertState[],
+  now: Date,
+  unreadUntil?: Date,
+  shippedAt?: Date,
+): Check | null {
   if (alerts.length === 0) return null
   const name = 'alert'
   const down = alerts.filter((alert) => alert.upAt === null)
   if (down.length > 0) {
-    if (unreadUntil && now < unreadUntil && down.every((alert) => alert.unread)) {
+    const unread = (alert: AlertState): boolean => Boolean(alert.unread && unreadUntil && now < unreadUntil)
+    const old = ({ downFrom, windowMs }: AlertState): boolean =>
+      Boolean(downFrom && shippedAt && downFrom < shippedAt && now.getTime() < shippedAt.getTime() + 2 * windowMs)
+    const subjects = down.map((alert) => alert.subject).join(', ')
+    if (down.every(unread)) {
       const why = down.map((alert) => `${alert.subject} (${alert.unread})`).join(', ')
       return { name, ok: false, blocked: true, detail: `still down, but its source was not read: ${why}` }
     }
-    return { name, ok: false, detail: `still down: ${down.map((alert) => alert.subject).join(', ')}` }
+    if (down.every((alert) => old(alert) || unread(alert))) {
+      return { name, ok: false, blocked: true, detail: `still down, but its window began before the ship: ${subjects}` }
+    }
+    return { name, ok: false, detail: `still down: ${subjects}` }
   }
   const waiting = alerts.filter((alert) => alert.upAt !== null && now.getTime() < alert.upAt.getTime() + alert.windowMs)
   if (waiting.length > 0) {

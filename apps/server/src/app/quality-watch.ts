@@ -309,13 +309,15 @@ async function checkOne(
   // The proof answers an error only when the server is stopping: the checks say nothing, the next server asks again.
   if (!ran.ok || deps.signal.aborted) return releaseThen(release, ok(undefined))
   const reachableUntil = new Date(watch.startedAt.getTime() + watch.windowMs + REACHABILITY_MAX_MS)
+  const read = markInherited(markReachability(ran.value, { now, until: reachableUntil }), baseline)
+  const others = markUnreached(watch.ran, read, project.value.deployMode !== 'make' || reaches)
+  // A blocked alert blocks the whole watch: beside a red check it gets no grace for an old window, which would hide it.
+  const red = others.some((check) => !check.ok && !check.blocked && !check.inherited)
   // After the checks: a subject that comes back while they ran counts. An Issue no alert filed has none.
-  const alert = deps.alerts ? alertCheck(await deps.alerts(watch.issueId), deps.clock.now(), reachableUntil) : null
-  const read = markInherited(
-    markReachability([...ran.value, ...(alert ? [alert] : [])], { now, until: reachableUntil }),
-    baseline,
-  )
-  const checks = markUnreached(watch.ran, read, project.value.deployMode !== 'make' || reaches)
+  const alert = deps.alerts
+    ? alertCheck(await deps.alerts(watch.issueId), deps.clock.now(), reachableUntil, red ? undefined : watch.startedAt)
+    : null
+  const checks = [...others, ...(alert ? [alert] : [])]
   // A deploy that began while the checks ran: a red they saw may be its own, so it counts for nothing.
   if (outcomeOf(checks) !== 'green') {
     const since = await deploying()

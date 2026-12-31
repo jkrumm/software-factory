@@ -325,7 +325,7 @@ export const LANGUAGE = {
   verified:
     'A shipped change whose watch passed: it is live and Verify and the probes found nothing broken. The Pulse counts these as shipped, one per Issue',
   verify:
-    "The check that ends the watch: make verify, probes, and for an Issue an alert filed the alert check: red while one of its subjects is down (retried, then a regression), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up",
+    "The check that ends the watch: make verify, probes, and for an Issue an alert filed the alert check: red while one of its subjects is down (retried, then a regression; held instead, for two of its windows after the ship, where the down is from a window that began before the ship and no other check is red), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up",
   visit:
     "The owner's run of visit marks (his touches of the Console) with no gap of 30 minutes. The visit mark starts the desk pass when he returns after two hours away",
   wait: 'A pause with a named exit',

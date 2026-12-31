@@ -519,6 +519,32 @@ test('the alert check: red while a subject is down, blocked inside its window, g
   expect(outcomeOf([green, alertCheck([alert('a', null)], at(30)) as Check])).toBe('red')
 })
 
+test('the alert check: a down whose window began before the ship is blocked for two windows, then red', () => {
+  const shipped = at(30)
+  const before = { ...alert('a', null), downFrom: at(27) }
+  // before and after the first end of its window
+  for (const minute of [31, 36, 39]) {
+    expect(alertCheck([before], at(minute), undefined, shipped)).toEqual({
+      name: 'alert',
+      ok: false,
+      blocked: true,
+      detail: 'still down, but its window began before the ship: a',
+    })
+  }
+  const red = { name: 'alert', ok: false, detail: 'still down: a' }
+  expect(alertCheck([before], at(40), undefined, shipped)).toEqual(red)
+  expect(alertCheck([{ ...before, downFrom: at(31) }], at(32), undefined, shipped)).toEqual(red)
+  expect(alertCheck([alert('a', null)], at(31), undefined, shipped)).toEqual(red)
+  expect(alertCheck([before], at(31))).toEqual(red)
+  // one new down subject beside an old one keeps the check red; an unread one beside it does not
+  const fresh = { ...alert('b', null), downFrom: at(31) }
+  expect(alertCheck([before, fresh], at(32), undefined, shipped)?.blocked).toBeUndefined()
+  const unread = { ...alert('c', null), unread: "GitHub's rate limit" }
+  expect(alertCheck([before, unread], at(32), at(60), shipped)?.blocked).toBe(true)
+  // up again still waits one window
+  expect(alertCheck([{ ...alert('a', 4), downFrom: at(27) }], at(30), undefined, shipped)?.blocked).toBe(true)
+})
+
 test('a change that reaches nothing that runs cannot excuse a subject that is down', () => {
   const down = alertCheck([alert('a', null)], at(30)) as Check
   const retried = Array.from({ length: MAX_RETRIES }, () => ({ at: at(0), outcome: 'red' as const }))
