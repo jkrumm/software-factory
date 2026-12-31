@@ -41,8 +41,8 @@ those that needed a word of his, the owner-load figures of `read needs`), and wh
 
 ## What he told it to keep to
 
-One closed line, "What you told it to keep to, 7". Open: his standing words (his words, what they cover, since when, how
-often used, Undo), then what he set himself (switches, pauses, settings) with the command that lifts each. Under it the
+One closed line, "What you told it to keep to, 7". Open: his standing words (his answer with what it covers, or "Not asked again: <matter>"
+with his note below it from a turned-back Errand; since when, how often used, Remove, whose toast has Undo), then what he set himself (switches, pauses, settings) with the command that lifts each. Under it the
 line of the kept marks. Beside a Decision's options the tick "And from now on", off each time, with the line that says
 what it covers; a work project shows none. "Do it yourself" leaves a word by itself and its toast takes it back.
 

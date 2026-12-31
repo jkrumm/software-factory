@@ -439,6 +439,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/decisions/:id/answer', byConsole(OWNER)),
   // taking a word back starts nothing: the Console's Undo and the Undo of its toast
   rule('POST', '/v1/permissions/:id/withdraw', byConsole(OWNER_AND_DELEGATE)),
+  // the Undo of that take-back, for ten minutes after it
+  rule('POST', '/v1/permissions/:id/restore', byConsole(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/decisions/:id/change', byConsole(OWNER)),
   rule('POST', '/v1/artifacts/:id/annotations', byConsole(PERSON)),
   // his look at an artifact: his own, or relayed by the orchestrator on his word; never a lead's

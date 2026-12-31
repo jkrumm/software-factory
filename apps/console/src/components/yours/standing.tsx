@@ -1,4 +1,5 @@
 import type { SetByYou } from '@software-factory/contract'
+import { XIcon } from '@phosphor-icons/react'
 import { useFormat, useNow } from 'basalt-ui'
 import { DividedItem, DividedList } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
@@ -51,7 +52,7 @@ export function Standing() {
 const usedWords = (used: number): string =>
   used === 0 ? 'not used yet' : used === 1 ? 'used once' : `used ${used} times`
 
-/** One standing word: his words, what they cover, since when and how often used, and the way to take it back. */
+/** One standing word: what it is and the words below it, since when and how often used, and the way to remove it. */
 function Word({ word }: { word: SetByYou }) {
   const f = useFormat()
   const takeBack = useTakeBack()
@@ -61,7 +62,7 @@ function Word({ word }: { word: SetByYou }) {
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 py-3">
       <div className="grid min-w-0 flex-1 basis-60 gap-1">
         <p className="font-medium wrap-anywhere whitespace-pre-line">{word.title}</p>
-        <p className="text-sm wrap-anywhere text-muted-foreground">{word.summary}</p>
+        <p className="text-sm wrap-anywhere whitespace-pre-line text-muted-foreground">{word.summary}</p>
         <p className="text-sm text-muted-foreground">{`${since}${usedWords(word.used ?? 0)}`}</p>
       </div>
       <Button
@@ -70,10 +71,11 @@ function Word({ word }: { word: SetByYou }) {
         disabled={busy}
         onClick={() => {
           setBusy(true)
-          void takeBack([word.id], `Taken back. It comes to you again: ${word.summary}`).finally(() => setBusy(false))
+          void takeBack([word.id], 'Removed. It comes to you again.').finally(() => setBusy(false))
         }}
       >
-        Undo
+        <XIcon />
+        Remove
       </Button>
     </div>
   )

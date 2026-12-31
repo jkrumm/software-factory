@@ -245,6 +245,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory permission list [project]` | the standing words: what he answered from now on, the taken back ones too |
+| `factory permission restore <id>` | open a word taken back in the last ten minutes again |
 | `factory permission withdraw <id>` | take a standing word back: the next ask reaches him again, and what was done stays |
 
 ## plan

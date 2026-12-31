@@ -60,6 +60,16 @@ export async function readCovers(
   )
 }
 
+const MATTER_MAX = 72
+
+/** The Errand's matter in one short line: its first sentence, cut at a word. A comma or colon may stand before the matter. */
+function matterOf(question: string): string {
+  const sentence = question.replace(/^[A-Z][a-z]+ act:\s*/, '').split(/(?<=\w{2})[.!?](?:\s|$)/)[0] ?? ''
+  const line = plain(sentence, 1000)
+  if (line.length <= MATTER_MAX) return line
+  return `${line.slice(0, line.lastIndexOf(' ', MATTER_MAX))}…`
+}
+
 const WordRow = z.object({
   id: z.string(),
   kind: z.enum(['answer', 'hands']),
@@ -93,25 +103,25 @@ export async function readStandingWords(
   return rows.map((raw): ScopedSetting => {
     const row = WordRow.parse(raw)
     const name = nameOf(products, row.project)
+    // his answer, then the note beside it: a line each
+    const said = row.words
+      .split('\n')
+      .map((line) => plain(line, 240))
+      .join('\n')
     return {
       kind: 'permission',
       id: row.id,
       repo: row.project,
       issue: null,
       state: null,
-      // his answer, then the note beside it: a line each
-      title: row.words
-        .split('\n')
-        .map((line) => plain(line, 240))
-        .join('\n'),
-      summary:
-        row.kind === 'answer' && row.class !== null
-          ? answerCovers(row.class, name)
-          : plain(`The same thing in ${name}: ${row.question}`, 240),
+      // a turned-back Errand under his whole note read as that Errand still open: the matter names it, the note is below
+      ...(row.kind === 'answer' && row.class !== null
+        ? { title: said, summary: answerCovers(row.class, name) }
+        : { title: `Not asked again: ${matterOf(row.question)}`, summary: `Your note in ${name}: ${said}` }),
       since: row.given_at.toISOString(),
       until: null,
       used: row.used,
-      doThis: liftOf({ kind: 'permission', id: row.id, repo: row.project, issue: null, until: null }, false),
+      doThis: liftOf({ kind: 'permission', repo: row.project, issue: null, until: null }, false),
       work: isWorkRepo(row.project, open),
     }
   })

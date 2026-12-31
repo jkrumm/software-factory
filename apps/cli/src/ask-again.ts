@@ -54,6 +54,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'errand.request',
   // a word taken back stays so: a repeat changes nothing and answers the same word
   'permission.withdraw',
+  // a word that stands stays so: a repeat answers the same word
+  'permission.restore',
   'issue.ask',
   // the same limit for the same Issue is stored once: a repeat answers `stored: false`
   'issue.cures',

@@ -111,6 +111,13 @@ export function postgresPermissionStore(tx: SQL): PermissionStore {
       return rows.length === 1
     },
 
+    async restore(id, since) {
+      const rows: unknown[] = await tx`
+        UPDATE factory.permissions SET withdrawn_at = NULL, withdrawn_filer = NULL
+        WHERE id = ${id} AND withdrawn_at > ${since} RETURNING id`
+      return rows.length === 1
+    },
+
     async projectOf(repo) {
       const projects = z
         .array(z.object({ name: z.string(), repo: z.string() }))
