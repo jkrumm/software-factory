@@ -44,7 +44,7 @@ describe('waitsOf', () => {
 })
 
 describe('holdWords', () => {
-  test('the queue line keeps the held-by link for a test place', () => {
+  test('holdWords names a test place with held by; a queue line reads stepHoldWords instead', () => {
     expect(holdWords('tests')).toBe('held by its test place is taken')
   })
 })

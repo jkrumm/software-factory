@@ -144,6 +144,23 @@ describe('the state of a chat', () => {
     expect(since.gone).toEqual([])
   })
 
+  test.each([
+    ['tests', 'its test place is taken'],
+    ['aim', 'held back by the pace of starts'],
+  ] as const)('a queued step held by %s reads as English in the queue line', async (kind, words) => {
+    await queuedSteps()
+    const lines = packetLines({
+      facts: await read(['iris/one'], new Map([['issue_11', { kind, message: '', opensAt: null }]]), [
+        'issue_11',
+        'issue_12',
+      ]),
+      chats: [],
+      settled: [],
+      files: [],
+    })
+    expect(lines.find((one) => one.key === 'queue:iris')?.text).toContain(`First: #11 ${words}; #12 next in line`)
+  })
+
   test('an ask with no Issue is printed in full, a plan of the product not held in one line', async () => {
     await plan('iris', 'held', false)
     await plan('iris', 'loose', false)
