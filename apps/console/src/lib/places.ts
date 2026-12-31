@@ -60,12 +60,14 @@ export interface HourPoint {
   pct: number | null
 }
 
+const PRODUCT_LINES = 12
+
 export interface LanePoint {
   at: Date
   checks: number | null
   agents: number | null
-  /** the products whose checks ran, "a, b"; null: none */
-  products: string | null
+  /** the products whose checks ran, a line each for the hover; past `PRODUCT_LINES` the last line counts the rest */
+  products: string[]
 }
 
 export interface RunLine {
@@ -182,7 +184,10 @@ export function placeBlock(place: Place, now: number): PlaceBlock {
       at: new Date(point.at),
       checks: point.checks,
       agents: point.agents,
-      products: point.products.length === 0 ? null : point.products.join(', '),
+      products:
+        point.products.length <= PRODUCT_LINES
+          ? point.products
+          : [...point.products.slice(0, PRODUCT_LINES - 1), `and ${point.products.length - PRODUCT_LINES + 1} more`],
     })),
     laneTop: Math.max(
       1,

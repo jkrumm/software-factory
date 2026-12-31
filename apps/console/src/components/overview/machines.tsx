@@ -281,7 +281,8 @@ function Lane({ block, height }: { block: PlaceBlock; height: number | 'fill' })
       naming="legend"
       tooltip={{
         follow: true,
-        rows: (point) => (point.products === null ? [] : [{ label: 'Checks of', value: point.products }]),
+        // one product a row: a joined list is wider than the card and pushes the counts out of it
+        rows: (point) => point.products.map((product, i) => ({ label: i === 0 ? 'Checks of' : '', value: product })),
       }}
       series={[
         {
