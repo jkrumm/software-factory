@@ -400,6 +400,17 @@ describe('factory slot run --off-mini', () => {
     expect(runs().at(-1)).toContain('/sys/fs/cgroup/memory.events > /factory/oom')
   })
 
+  test('a command that cannot start in the factory image is told the calls of the steps with their own image', async () => {
+    writeFileSync(
+      join(repo, 'project.yaml'),
+      'steps:\n  ui-shots: { make: ui-shots-update, dockerfile: step.Dockerfile }\n  lab: { make: lab, remote: false }\n',
+    )
+    const run = await slotRun({ alpha: 127, beta: 0 }, ['--off-mini'])
+    expect(run.exitCode).toBe(75)
+    expect(run.stderr).toContain('factory slot run --off-mini -- <call>: make ui-shots-update\n')
+    expect(run.stderr).not.toContain("back in the mini's line")
+  })
+
   test('both hosts lost and a server that then grants the mini: exit 75, the command never runs here', async () => {
     const run = await slotRun({ alpha: 255, beta: 125 }, ['--off-mini'])
     expect(run.exitCode).toBe(75)

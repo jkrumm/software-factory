@@ -51,6 +51,14 @@ export function declaredRemote(name: string, make: MakeCall | null, root: string
   return named !== undefined && steps[named]?.remote === true
 }
 
+/** The steps of the project at `root`, whole, as the factory reads them (`steps.defaults.image` included); throws where the file cannot be read. */
+function projectSteps(root: string): z.output<typeof ProjectSteps>['steps'] {
+  const file = z
+    .object({ steps: ProjectSteps.nullish() })
+    .parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8')))
+  return file.steps?.steps ?? {}
+}
+
 export type MiniStep =
   | { kind: 'no' }
   | { kind: 'yes'; step: string; vars: string[]; carry: string[]; returns: string[] }
@@ -64,13 +72,10 @@ export type MiniStep =
  * the step does not name, which beats running the step where it fails.
  */
 export function miniStepOf(name: string | undefined, target: string | null, root: string): MiniStep {
-  const path = join(root, 'project.yaml')
-  if (!existsSync(path)) return { kind: 'no' }
+  if (!existsSync(join(root, 'project.yaml'))) return { kind: 'no' }
   let steps: z.output<typeof ProjectSteps>['steps']
   try {
-    // the whole step as the factory reads it: `steps.defaults.image` gives a step its Dockerfile too
-    const file = z.object({ steps: ProjectSteps.nullish() }).parse(parse(readFileSync(path, 'utf8')))
-    steps = file.steps?.steps ?? {}
+    steps = projectSteps(root)
   } catch (error) {
     return { kind: 'unread', why: (error instanceof Error ? error.message : String(error)).split('\n')[0] ?? '' }
   }
@@ -99,10 +104,7 @@ export function relayStepOf(
 ): Extract<MiniStep, { kind: 'yes' }> | null {
   let steps: z.output<typeof ProjectSteps>['steps']
   try {
-    const file = z
-      .object({ steps: ProjectSteps.nullish() })
-      .parse(parse(readFileSync(join(root, 'project.yaml'), 'utf8')))
-    steps = file.steps?.steps ?? {}
+    steps = projectSteps(root)
   } catch {
     return null
   }
@@ -120,6 +122,26 @@ export function relayStepOf(
   const { vars = [], carry, returns = [] } = step
   if (![...assigned, ...Object.keys(make.env)].every((variable) => vars.includes(variable))) return null
   return { kind: 'yes', step: only, vars, carry, returns }
+}
+
+/**
+ * The `make` calls of the steps that run off the mini in an image of the repo's own (`dockerfile`), for a command that could
+ * not start in the factory's image (no Docker, no browser). The command's own target is listed too: a call with a variable
+ * its step does not declare is not that step. Empty where `project.yaml` is absent or cannot be read: it only words a hint.
+ */
+export function ownImageCalls(root: string): string[] {
+  let steps: z.output<typeof ProjectSteps>['steps']
+  try {
+    steps = projectSteps(root)
+  } catch {
+    return []
+  }
+  const targets = new Set(
+    Object.entries(steps)
+      .filter(([, step]) => step.dockerfile !== undefined && step.remote !== false)
+      .map(([name, step]) => step.make ?? name),
+  )
+  return [...targets].map((target) => `make ${target}`)
 }
 
 export type OwnSlots = { kind: 'no' } | { kind: 'yes' } | { kind: 'unread'; why: string }
