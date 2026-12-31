@@ -82,6 +82,7 @@ const LABELS: Record<string, string> = {
   machines: 'Machines',
   places: 'Machine loads',
   'machine-use': 'Machine use',
+  'ci-products': 'CI',
   host: 'Host history',
   'macbook-mode': 'MacBook mode',
   'plan-roadmap': 'Roadmap',

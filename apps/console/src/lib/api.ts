@@ -83,6 +83,7 @@ import {
   type WayWindow,
   YoursModel,
   BottleneckModel,
+  CiProductsModel,
   LimitNowReply,
   QueueLendReply,
   QueuePlacesReply,
@@ -493,6 +494,9 @@ export const fetchMacbookMode = (signal?: AbortSignal) => getJson('/v1/machines/
 export const setMacbookMode = (mode: MacbookMode) =>
   sendJson('POST', '/v1/machines/macbook/mode', { mode }, MacbookModeModel)
 export const fetchMachines = (signal?: AbortSignal) => getJson('/v1/machines', MachinesModel, signal)
+/** CI by product; with a repo, its jobs and test steps too. */
+export const fetchCiProducts = (repo: string, signal?: AbortSignal) =>
+  getJson(`/v1/ci-products${repo ? `?repo=${encodeURIComponent(repo)}` : ''}`, CiProductsModel, signal)
 export const fetchMachineUse = (hours: number, signal?: AbortSignal) =>
   getJson(`/v1/machine-use?hours=${hours}`, MachineUseModel, signal)
 /** Issue cards, newest activity first: every one, open and closed, for the command palette (`all`, 550 KB at 500 Issues); only the open ones (a twentieth of that) for a title lookup. */

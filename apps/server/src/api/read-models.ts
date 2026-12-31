@@ -14,6 +14,8 @@ import {
   CI_WINDOW_DEFAULT_HOURS,
   CI_WINDOW_MAX_HOURS,
   CiModel,
+  CiProductsModel,
+  CiProductsQuery,
   CiQuery,
   DaysQuery,
   DEFAULT_DAYS,
@@ -152,6 +154,7 @@ import { readFollowUps } from '../read/follow-ups.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
+import { readCiProducts } from '../read/ci-products.ts'
 import { readCi } from '../read/ci-window.ts'
 import { machineUseReader } from '../read/machine-use.ts'
 import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
@@ -1812,6 +1815,27 @@ export const readModelRoutes = (
           operationId: 'read.ci',
           summary:
             'CI from the stored runs: per repo, for a window (default the last 12 hours) and the same hours of the days before: runs, reds, runner minutes, minutes a shipped change, the median and slowest green pull request run and its longest job',
+        },
+      },
+    )
+    .get(
+      '/ci-products',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        const model = await readCiProducts(deps.sql, {
+          now: now(),
+          repo: query.repo,
+          open: await loadOpenProjects(deps.sql),
+        })
+        return Response.json(CiProductsModel.parse(model))
+      },
+      {
+        query: CiProductsQuery,
+        response: { 200: CiProductsModel, ...errorResponses(400, 503) },
+        detail: {
+          operationId: 'read.ci-products',
+          summary:
+            'CI by product: the median green run of the last 24 hours against the three days before, red runs, minutes a ship and the usual slowest job, slowest change first; with --repo also its jobs and test steps over 7 days',
         },
       },
     )

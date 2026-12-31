@@ -226,6 +226,8 @@ export interface CiJobStats {
   selfHosted: boolean
   /** the only job that ran is the stand-in `proven` */
   stoodIn: boolean
+  /** each job that ran, by its name */
+  jobTimes: { name: string; minutes: number }[]
   /** the job that ran longest; null when no job ran */
   slowestJob: { name: string; minutes: number } | null
 }

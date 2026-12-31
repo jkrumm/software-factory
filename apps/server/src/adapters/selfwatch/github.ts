@@ -267,12 +267,14 @@ export function githubCiJobs(options: GithubCiOptions): CiJobs {
     let longest: number | null = null
     const spans: CiJobStats['spans'] = []
     let slowest: CiJobStats['slowestJob'] = null
+    const jobTimes: CiJobStats['jobTimes'] = []
     for (const job of jobs) {
       const started = new Date(job.started_at ?? '')
       const completed = new Date(job.completed_at ?? '')
       if (Number.isNaN(started.getTime()) || Number.isNaN(completed.getTime())) continue
       const own = Math.max(0, completed.getTime() - started.getTime()) / MINUTE_MS
       minutes += own
+      jobTimes.push({ name: job.name, minutes: own })
       if (slowest === null || own > slowest.minutes) slowest = { name: job.name, minutes: own }
       const ended = completed < started ? started : completed
       spans.push(job.labels?.some((label) => MACOS_LABEL.test(label)) ? [started, ended, 'macos'] : [started, ended])
@@ -289,6 +291,7 @@ export function githubCiJobs(options: GithubCiOptions): CiJobs {
       longestWaitSeconds: longest,
       selfHosted: jobs.some((j) => j.labels?.includes('self-hosted')),
       stoodIn: jobs.length === 1 && jobs[0]?.name === STAND_IN_JOB,
+      jobTimes,
       slowestJob: slowest,
     }
     return ok(stats)

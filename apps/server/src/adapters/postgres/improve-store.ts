@@ -327,7 +327,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
           runner_wait_seconds = ${stats.longestWaitSeconds}, self_hosted = ${stats.selfHosted},
           stood_in = ${stats.stoodIn},
           slowest_job = ${stats.slowestJob?.name ?? null}, slowest_job_minutes = ${stats.slowestJob?.minutes ?? null},
-          job_spans = ${JSON.stringify(stats.spans)}::text::jsonb
+          job_spans = ${JSON.stringify(stats.spans)}::text::jsonb, jobs = ${JSON.stringify(stats.jobTimes)}::text::jsonb
         WHERE repo = ${repo} AND run_id = ${runId} AND run_attempt = (SELECT max(run_attempt) FROM factory.ci_runs WHERE repo = ${repo} AND run_id = ${runId})`
     },
 

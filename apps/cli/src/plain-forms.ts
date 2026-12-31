@@ -79,6 +79,7 @@ import type {
   ThreadFindView,
   ThreadSaidView,
   CiModel,
+  CiProductsModel,
   ThreadsView,
   ThreadTakeView,
   ThreadView,
@@ -964,6 +965,29 @@ export function ciPlain(data: unknown): string {
     ]),
     ...(idle.length ? [`no run in the asked window\t${idle.map(({ repo }) => repo).join(', ')}`] : []),
     ...ci.notes.map((note) => `note\t${note}`),
+  ].join('\n')
+}
+
+/** `read ci-products --format plain`: a line per row, then the asked repo's jobs and steps. */
+export function ciProductsPlain(data: unknown): string {
+  const model = data as CiProductsModel
+  const minutes = (value: number | null) => (value === null ? '-' : `${value} min`)
+  return [
+    ...model.rows.map((row) =>
+      [
+        row.repo,
+        `${minutes(row.medianMinutes)} in ${row.greenRuns}`,
+        `usually ${minutes(row.usualMinutes)}`,
+        `red ${row.red} of ${row.runs}`,
+        `${minutes(row.minutesPerShipped)} a ship`,
+        row.slowestJob ? `${row.slowestJob.name} ${row.slowestJob.minutes} min` : 'no job named',
+      ].join('\t'),
+    ),
+    ...(model.detail?.jobs ?? []).map((job) => `job\t${job.name}\t${job.medianMinutes} min in ${job.runs}`),
+    ...(model.detail?.steps ?? []).map(
+      (step) =>
+        `step\t${step.step}\t${step.machines.map((m) => `${m.host} ${m.medianMinutes} min in ${m.runs}`).join(', ')}`,
+    ),
   ].join('\n')
 }
 

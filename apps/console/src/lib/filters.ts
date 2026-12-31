@@ -96,6 +96,8 @@ export const machinesFilters = defineControls({
   scope: 'page',
   fields: {
     at: field.string('', { history: 'push' }),
+    /** Limits' CI panel: `*` the table of products, a repo that product's jobs, `''` closed */
+    ci: field.string('', { history: 'push' }),
     /** the Overview's stretch, carried through the room and back */
     from: field.string(''),
     to: field.string(''),

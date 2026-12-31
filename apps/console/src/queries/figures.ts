@@ -4,6 +4,7 @@ import {
   fetchAccounts,
   fetchWeekSpend,
   fetchCapacityLoop,
+  fetchCiProducts,
   fetchFriction,
   fetchKpis,
   fetchMachines,
@@ -53,6 +54,17 @@ const machineUseQuery = (hours: number) =>
 
 export function useMachineUse(hours: number) {
   return useQuery(machineUseQuery(hours))
+}
+
+/** CI by product: the ledger reads GitHub about every 15 minutes, so no change refetches it sooner. */
+const ciProductsQuery = (repo: string) =>
+  liveQuery(
+    queryOptions({ queryKey: ['ci-products', repo], queryFn: ({ signal }) => fetchCiProducts(repo, signal) }),
+    fed(60_000),
+  )
+
+export function useCiProducts(repo: string) {
+  return useQuery(ciProductsQuery(repo))
 }
 
 /** The friction counts of the last `days` days. */

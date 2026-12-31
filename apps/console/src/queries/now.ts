@@ -82,7 +82,7 @@ import { weekView } from '@/lib/week'
 import { POLL_MS } from '@/lib/policy'
 import { fed, fedMinutely, streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
-import { useAccounts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
+import { useAccounts, useCiProducts, useKpis, useMachineUse, useWeekSpend } from './figures.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useTeam } from './team.ts'
 import { useYours } from './yours.ts'
@@ -830,6 +830,13 @@ export function useBottleneckReading(at: string) {
   const now = useNow(CLOCK_MS)
   const { query, note } = useMain(shotState(useQuery(bottleneckQuery(at))))
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: model })), note }
+}
+
+/** CI by product; `repo` adds that product's jobs and test steps, `''` is the table alone. */
+export function useCiProductsReading(repo: string) {
+  const at = useNow(CLOCK_MS)
+  const query = shotState(useCiProducts(repo))
+  return readingOf(query, at, (model) => ({ at: model.to, value: model }))
 }
 
 /** Where the checks of the mini's last day stayed, by their reason. */

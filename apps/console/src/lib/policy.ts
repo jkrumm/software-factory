@@ -161,6 +161,7 @@ export const UNPACED: ReadonlySet<string> = new Set([
   'macbook-mode',
   'machines',
   'machine-use',
+  'ci-products',
   'accounts',
   'thread-tiers',
   // the slow tier: the binding debounces these longer
@@ -273,6 +274,8 @@ const BY_ROOT: Record<string, RootRule> = {
   'macbook-mode': machines,
   machines,
   'machine-use': machines,
+  // the CI ledger writes no change of its own: a ship is the nearest one
+  'ci-products': on('issue'),
   accounts,
   'thread-tiers': either(accounts, said),
   limit: history,

@@ -1,5 +1,6 @@
 import type { BottleneckModel } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
+import { CiLine, CiPanel } from '@/components/overview/ci-products'
 import { LimitCureLine } from '@/components/overview/limit-cure'
 import { LimitPanel, titleOf } from '@/components/overview/limit'
 import { LimitStrip } from '@/components/overview/limit-strip'
@@ -35,8 +36,10 @@ export function LimitsRoom() {
           <LimitStrip reading={reading} onAt={setAt} />
           <LimitCureLine reading={reading} />
           <Machines reading={places.reading} uses={reading} at={at} onAt={(hour) => setAt(panelAt(hour, now))} />
+          <CiLine />
         </div>
         <LimitPanel />
+        <CiPanel />
       </RoomHead>
     </Page>
   )
