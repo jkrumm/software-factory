@@ -5,7 +5,13 @@
  * The same call removes a step container whose holder is gone (a `factory slot run` killed with its ssh still up).
  */
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
-import { DISK_TRIM_PCT, LEAD_IDLE_MINUTES, TRIM_EVERY_MS, TRIM_SOON_MS } from '../../domains/capacity/remote.ts'
+import {
+  DISK_TRIM_PCT,
+  LEAD_IDLE_MINUTES,
+  RENTED_TRIM,
+  TRIM_EVERY_MS,
+  TRIM_SOON_MS,
+} from '../../domains/capacity/remote.ts'
 import { diskPctOf, hostLabel, LEGACY_HOST, type StepHostKind, STEP_ROOT, stepRootOf } from '../../kernel/step-hosts.ts'
 import { helperEnv, type RunProcess, runHelper } from '../intake/process.ts'
 import {
@@ -222,6 +228,8 @@ export function sshProbe(input: {
   /** the docker endpoint on the host */
   docker?: string | null
   kind?: StepHostKind
+  /** a rented host's 20 GB disk: the retention runs on `RENTED_TRIM` in place of the VPS's lines */
+  smallDisk?: boolean
   run?: RunProcess
   now?: () => Date
   log?: (line: string) => void
@@ -238,6 +246,7 @@ export function sshProbe(input: {
 }): RemoteHostProbe {
   const run = input.run ?? runHelper
   const kind = input.kind ?? 'server'
+  const limits = input.smallDisk ? RENTED_TRIM : undefined
   const now = input.now ?? (() => new Date())
   const ssh = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', input.target]
   const root = kind === 'server' ? STEP_ROOT : stepRootOf(kind)
@@ -368,6 +377,7 @@ export function sshProbe(input: {
         root,
         scratch: kind === 'server',
         volumes: kind === 'runner-mode',
+        ...limits,
       })
     const result = await run([...ssh, kind === 'server' ? script : viaSh(script)], TRIM_TIMEOUT_MS, helperEnv())
     // stdout and stderr arrive joined: the script's own lines are the ones that start with `trim:`
@@ -473,7 +483,7 @@ export function sshProbe(input: {
     if (parsed === null) return
     if (parsed.offer?.serving === false) return
     const docker = dockerOf(parsed)
-    const over = diskPctOf(parsed.reading) > DISK_TRIM_PCT
+    const over = diskPctOf(parsed.reading) > (limits?.diskPct ?? DISK_TRIM_PCT)
     if (!over) trimmedOver = false
     const since = now().getTime() - trimmedAt
     const soon = (wanted || (over && !trimmedOver)) && since >= TRIM_SOON_MS

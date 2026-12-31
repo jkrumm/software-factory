@@ -310,6 +310,7 @@ export function composePlanning(input: {
         docker: entry.docker,
         // the rented machine is asked over ssh as a server is, without the passes that are the VPS's own
         kind: entry.kind === 'rented' ? 'server' : entry.kind,
+        smallDisk: entry.kind === 'rented',
         log,
         removed: (line) => localLine('warn', `steps: ${line}`),
         state,

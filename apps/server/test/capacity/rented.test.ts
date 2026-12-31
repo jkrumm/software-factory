@@ -6,7 +6,9 @@ import type { RunProcess } from '../../src/adapters/intake/process.ts'
 import type { InstaboxApi, RentedConnection } from '../../src/adapters/remote/instabox-api.ts'
 import { instaboxApi } from '../../src/adapters/remote/instabox-api.ts'
 import { type RentedAccess, rentedAccess } from '../../src/adapters/remote/instabox-ssh.ts'
+import { sshProbe } from '../../src/adapters/remote/probe.ts'
 import { rentedProbe } from '../../src/adapters/remote/rented.ts'
+import { trimScript } from '../../src/adapters/remote/trim.ts'
 import { planningSettings } from '../../src/app/planning-settings.ts'
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../src/domains/capacity/ports.ts'
 import {
@@ -16,7 +18,7 @@ import {
   type RentedMachine,
   type RentedSample,
 } from '../../src/domains/capacity/rented.ts'
-import { decideRemote } from '../../src/domains/capacity/remote.ts'
+import { decideRemote, RENTED_TRIM } from '../../src/domains/capacity/remote.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
 
@@ -367,5 +369,37 @@ describe('the settings', () => {
     expect(() => planningSettings(hosts({ kind: 'rented', docker: 'unix:///var/run/docker.sock' }))).toThrow(
       'a rented host takes no lead',
     )
+  })
+})
+
+const PROBE_OUT = [
+  '12',
+  '0.81 1.02 1.20 2/900 12345',
+  'MemTotal:       24607744 kB',
+  'MemAvailable:   18874368 kB',
+  '190052302848 133136662528',
+  'psi-memory some avg10=0.00',
+  'psi-io some avg10=0.00',
+  'copies ',
+].join('\n')
+
+describe('what a rented machine keeps on its small disk', () => {
+  test('the probe over ssh trims with the lines it is given', async () => {
+    const scripts: string[] = []
+    const run: RunProcess = async (command) => {
+      scripts.push(command.at(-1) ?? '')
+      return { exit: 0, stdout: PROBE_OUT }
+    }
+    const probe = sshProbe({ target: 'rented', smallDisk: true, run })
+    await probe.look?.()
+    await Bun.sleep(5)
+    expect(scripts.join('\n')).toContain('limit=2gb; [ "$tight" = 0 ] || limit=1gb')
+  })
+
+  test('its build cache is held far under the VPS ceiling, and trimmed hard from an earlier line', () => {
+    const script = trimScript({ stepLabel: 'factory.step', ...RENTED_TRIM })
+    expect(script).toContain('limit=2gb; [ "$tight" = 0 ] || limit=1gb')
+    expect(script).toContain('-le 60 ] || tight=1')
+    expect(script).toContain(`-gt ${RENTED_TRIM.imagesCapGib * 1024 * 1024} ] || break`)
   })
 })
