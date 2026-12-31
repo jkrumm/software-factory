@@ -861,7 +861,8 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A 
   container started as a lead's, without Claude, on a throwaway checkout of this repo (branch `factory/check-room-<host>`) and
   a socket that takes hook lines, `factory relay` and the hand-back of one pushed file. `lead-kit.ts` runs it for each lead host
   after the kit (deploy log: `~/Library/Logs/factory-lead-kit.log`). The result is stored per host and kit
-  (`factory.lead_checks`): a host whose newest kit and image have no green row takes no new lead, its running leads stay, and a
+  (`factory.lead_checks`); the first read of the host is tried three times, 10 s apart, so one failed read does not leave the
+  kit unchecked. A host whose newest kit and image have no green row takes no new lead, its running leads stay, and a
   red one is a health line naming the first red probe. A new shim, relayed program or image package needs a probe
   (`apps/server/test/leads/parity.test.ts`); a new kind of entry in the agent bundle turns the check red until a probe covers it.
 - **The other repos** `~/factory-leads/ref/<repo>`, mounted read-only at the lead's `~/SourceRoot` (the image links the mini's
