@@ -14,7 +14,7 @@ import {
   modeUntil,
   reachLines,
 } from '../src/lib/accounts.ts'
-import { answer, chartPoints, doneWithoutYou, offerLines, subscriptionRows } from '../src/lib/subscriptions.ts'
+import { allRow, answer, doneWithoutYou, offerLines, subscriptionRows } from '../src/lib/subscriptions.ts'
 
 const NOW = new Date('2026-11-19T12:00:00Z')
 const mode = (patch: Partial<AccountMode> = {}): AccountMode => ({
@@ -355,7 +355,7 @@ describe('subscriptions', () => {
       0,
     )
     const v = view(rows, { units: 3, left_now: left })
-    expect(chartPoints(v.pool as NonNullable<typeof v.pool>).at(-1)?.usual).toBeCloseTo((1.5 / 3) * 100, 1)
+    expect(allRow(v, NOW).used).toBe(50)
   })
 
   test('done without you: what ends by itself, with its end', () => {

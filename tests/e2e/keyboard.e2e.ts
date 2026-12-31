@@ -85,6 +85,9 @@ test("? opens the shortcut list, with the Console's keys in it", async ({ page }
   await expect(keynav(page).nth(0)).toBeFocused()
 })
 
+/** basalt-ui writes a remembered list into the address also when it is empty (`lines=[]` on Subscriptions). */
+const REMEMBERED = String.raw`(\?lines=%5B%5D)?`
+
 test('every key does what it says', async ({ page, apiUrl }) => {
   const press = keys(page)
 
@@ -93,7 +96,7 @@ test('every key does what it says', async ({ page, apiUrl }) => {
   await expect(page.getByTestId('yours-list')).toBeVisible()
   for (const item of [...NAV].reverse()) {
     await press(`G ${item.key}`)
-    await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}$`))
+    await expect(page).toHaveURL(item.to === '/' ? /\/$/ : new RegExp(`${item.to}${REMEMBERED}$`))
     // a screen with no rail row is named by its page alone
     if (!item.nav || item.to === '/chats')
       await expect(page.getByRole('heading', { level: 1, name: item.label })).toBeVisible()

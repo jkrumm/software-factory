@@ -74,7 +74,7 @@ test('the palette opens on Mod+K, filters, navigates on Enter, closes on Escape 
   await expect(dialog.getByRole('option', { name: /Go to Subscriptions/ })).toHaveAttribute('data-highlighted', '')
   await page.keyboard.press('Enter')
   await expect(dialog).toBeHidden()
-  await expect(page).toHaveURL(/\/limits\/subscriptions$/)
+  await expect(page).toHaveURL(/\/limits\/subscriptions(\?lines=%5B%5D)?$/)
 
   await trigger.focus()
   await page.keyboard.press('ControlOrMeta+K')

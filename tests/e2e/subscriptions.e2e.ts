@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import type { AccountRow, AccountsView, ShortOrderBody, WeekSpendModel } from '@software-factory/contract'
+import type { AccountLines, AccountRow, AccountsView, ShortOrderBody, WeekSpendModel } from '@software-factory/contract'
 import { expect, suiteNow, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
@@ -229,9 +229,38 @@ function spent(now = suiteNow()): WeekSpendModel {
   }
 }
 
+/** The hourly lines of a seeded view: each account rising to what it has used now, on at its usual pace, one reset each. */
+function linesOf(view: AccountsView): AccountLines {
+  const at = Date.parse(view.at)
+  const span = 14 * 24
+  const start = at - span * HOUR
+  const each = view.pool?.each ?? []
+  const line = (used: number, reset: number) => ({
+    used: Array.from({ length: 2 * span + 1 }, (_, i) =>
+      Math.max(0, Math.min(100, Math.round(used + ((i - span) * 100) / 168 / 2 + (i - span >= reset ? -used : 0)))),
+    ),
+    resets: [{ at: new Date(at + reset * HOUR).toISOString(), before: Math.min(100, used + 10) }],
+  })
+  const accounts = each.map((e) => {
+    const hours = SEEDS.find((s) => s.id === e.id)?.resetIn ?? 48
+    return { id: e.id, ...line(e.used, hours) }
+  })
+  const all = view.pool ? Math.round(100 - (view.pool.left_now * 100) / view.pool.units) : null
+  return {
+    at: view.at,
+    start: new Date(start).toISOString(),
+    step_h: 1,
+    now: span,
+    accounts,
+    all: all === null ? null : { used: line(all, 54).used, resets: [] },
+    reason: view.pool_reason,
+  }
+}
+
 async function serve(page: Page, apiUrl: string, over: { full?: boolean; forecast?: boolean } = {}) {
   const view = seeded(await api<AccountsView>(apiUrl, '/v1/accounts'), over)
   await page.route('**/v1/accounts', (route) => route.fulfill({ json: view }))
+  await page.route('**/v1/accounts/lines', (route) => route.fulfill({ json: linesOf(view) }))
   await page.route('**/v1/accounts/short-order', async (route) => {
     const short = view.short_order
     if (!short) throw new Error('the seeded view has no order')
@@ -341,7 +370,7 @@ test('the usage records away say since when, and the rest of the page stands', a
   await expect(row(page, 'iu')).toContainText('43 % goes unused')
 })
 
-const row = (page: Page, id: string) => page.locator(`[data-account="${id}"]`).locator('..')
+const row = (page: Page, id: string) => page.locator(`[data-account="${id}"]`)
 const answer = (page: Page) => page.getByTestId('subscriptions-answer')
 
 test('each account says its word, and the rows add up to the pool', async ({ page, apiUrl }) => {
@@ -352,6 +381,7 @@ test('each account says its word, and the rows add up to the pool', async ({ pag
   await expect(row(page, 'me')).toContainText('Full and others have room')
   await expect(row(page, 'old')).toContainText('No reading')
   await expect(row(page, 'old')).toContainText('read ')
+  await expect(row(page, 'iu')).toContainText('double')
   await expect(answer(page)).toHaveText(/^Enough until \d+ \w+$/)
   await expect(page.getByTestId('subscriptions-unused')).toHaveText(
     /^About \d+\s% of this week goes unused at your usual pace\. Research stops first, then building, you last\.$/,
@@ -396,9 +426,9 @@ test('an old reading is grey with its time, draws no forecast and offers no Fill
   await page.goto('/limits/subscriptions')
   const pool = page.locator('[data-part="pool"]')
   const accounts = page.locator('[data-part="accounts"]')
-  await expect(pool).toContainText('At your usual pace')
+  await expect(pool).toContainText('dashed is the usual pace')
   await expect(accounts.locator('[data-act]')).toHaveCount(4)
-  await accounts.getByRole('button', { name: 'iu', exact: true }).click()
+  await accounts.getByRole('button', { name: /^iu\b/ }).click()
   await expect(page.getByRole('dialog').locator('[data-act]')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await page.unroute('**/v1/accounts')
@@ -408,19 +438,56 @@ test('an old reading is grey with its time, draws no forecast and offers no Fill
   await expect(accounts).toContainText(/read .*\d{1,2}:\d\d$/)
   await expect(accounts.locator('[data-act]')).toHaveCount(0)
   await expect(pool).toContainText(/Not known after .*\d{1,2}:\d\d/)
-  await expect(pool).not.toContainText('At your usual pace')
+  await expect(pool).not.toContainText('usual pace')
   await expect(answer(page)).toHaveText('No forecast yet: the accounts were not read again.')
   await expect(accounts).toContainText('18 %')
   await expect(accounts).not.toContainText('goes unused')
   await expect(accounts).not.toContainText('have room')
   // the sheet opens outside the page and holds to the same
-  await accounts.getByRole('button', { name: 'iu', exact: true }).click()
+  await accounts.getByRole('button', { name: /^iu\b/ }).click()
   const detail = page.getByRole('dialog')
   await expect(detail.getByRole('article', { name: 'Account iu' })).toBeVisible()
   await expect(detail).toContainText(/Old, read .*\d{1,2}:\d\d/)
   await expect(detail.locator('[data-part="account"]')).toHaveAttribute('data-reading', 'old')
   await expect(detail.locator('[data-act]')).toHaveCount(0)
   await expect(detail.getByTestId('forecast')).toHaveCount(0)
+})
+
+const drawn = (page: Page, name: string) => page.getByRole('checkbox', { name: `Draw ${name}`, exact: true })
+
+test('two picked accounts stand after a reload, and the chart says the figure of their rows', async ({
+  page,
+  apiUrl,
+}) => {
+  await serve(page, apiUrl)
+  await page.goto('/limits/subscriptions')
+  const chart = page.locator('[data-part="pool"]')
+  const all = page.locator('[data-line="*"]')
+  // at rest all together alone, with the band
+  await expect(drawn(page, 'All together')).toBeChecked()
+  await expect(drawn(page, 'iu')).not.toBeChecked()
+  const figure = (await all.innerText()).match(/(\d+) %/)?.[1] ?? 'none'
+  await expect(chart).toContainText(`All together ${figure} %`)
+  await drawn(page, 'iu').click()
+  await drawn(page, 'me2').click()
+  await drawn(page, 'All together').click()
+  await expect(chart).toContainText('iu 18 %')
+  await expect(chart).toContainText('me2 82 %')
+  await expect(chart).not.toContainText('All together')
+  await expect(row(page, 'iu')).toContainText('18 %')
+  await page.reload()
+  await expect(drawn(page, 'iu')).toBeChecked()
+  await expect(drawn(page, 'me2')).toBeChecked()
+  await expect(drawn(page, 'All together')).not.toBeChecked()
+  // without the address the device remembers
+  await page.goto('/limits/subscriptions')
+  await expect(drawn(page, 'me2')).toBeChecked()
+  await expect(drawn(page, 'All together')).not.toBeChecked()
+  await page.getByRole('button', { name: 'me', exact: true }).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Only this one' }).click()
+  await expect(drawn(page, 'me')).toBeChecked()
+  await expect(drawn(page, 'iu')).not.toBeChecked()
+  await expect(chart).toContainText('me 100 %')
 })
 
 test('at 1280 by 800 the last account row is inside the first screen', async ({ page, apiUrl }) => {
@@ -446,12 +513,11 @@ for (const view of [
       await serve(page, apiUrl)
       await page.goto('/limits/subscriptions')
       await expect(row(page, 'iu')).toBeVisible()
-      await expect(page.getByRole('img', { name: 'What is left in all accounts together' }).first()).toBeVisible()
+      await expect(page.getByRole('img', { name: 'Used of each week' }).first()).toBeVisible()
       await expect(page.getByTestId('week-spend')).toContainText('Not known')
       // the shade says all of its words wherever they fit, which is everywhere but on the phone
       const chart = page.locator('[data-part="pool"]')
       await expect(chart).toContainText(view.width < 600 ? 'In full' : 'Counts in full again')
-      await expect(page.getByRole('list', { name: 'Week bar' })).toHaveText(/Expected at the reset.*Even use by now/)
       await networkQuiet(page)
       await page.screenshot({
         path: join(OUT, `subscriptions-${view.name}.png`),

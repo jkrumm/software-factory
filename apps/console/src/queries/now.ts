@@ -83,7 +83,15 @@ import { weekView } from '@/lib/week'
 import { POLL_MS } from '@/lib/policy'
 import { fed, fedMinutely, streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
-import { useAccounts, useCiProducts, useKpis, useMachineUse, useThroughput, useWeekSpend } from './figures.ts'
+import {
+  useAccountLines,
+  useAccounts,
+  useCiProducts,
+  useKpis,
+  useMachineUse,
+  useThroughput,
+  useWeekSpend,
+} from './figures.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useTeam } from './team.ts'
 import { useYours } from './yours.ts'
@@ -546,6 +554,12 @@ export function useAccountsReading() {
   const now = useNow(CLOCK_MS)
   const { query, note } = useMain(shotState(useAccounts()))
   return { reading: readingOf(query, now, (view) => ({ at: view.at, value: view })), note }
+}
+
+export function useAccountLinesReading() {
+  const now = useNow(CLOCK_MS)
+  const query = shotState(useAccountLines())
+  return readingOf(query, now, (lines) => ({ at: lines.at, value: lines }))
 }
 
 /** The read is kept two minutes by the server and asked every two: it is old after three missed. */

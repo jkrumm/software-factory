@@ -84,10 +84,14 @@ const MOVED: readonly (readonly [from: string, to: string, view: string | null])
   ['/work?station=closed', '/work/ended', 'Ended'],
 ]
 
-/** The parts of an address, its filters in no order. */
+/**
+ * The parts of an address, its filters in no order. A remembered field that holds nothing is still written by
+ * basalt-ui (`lines=[]` on Subscriptions), and says no more than its absence.
+ */
 const partsOf = (address: string) => {
   const url = new URL(address, 'http://console')
-  return { path: url.pathname, search: Object.fromEntries(url.searchParams), hash: url.hash }
+  const search = [...url.searchParams].filter(([, value]) => value !== '[]')
+  return { path: url.pathname, search: Object.fromEntries(search), hash: url.hash }
 }
 
 /** The tabs of a place's views; a project's and a product's sections are link tabs of the same band. */

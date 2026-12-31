@@ -1,4 +1,5 @@
 import type { AccountRow, AccountsPool, AccountsView, Kpi } from '@software-factory/contract'
+import { ALL } from './account-lines.ts'
 import { limitsOf, modeLabel, modeUntil, quotaAtReset } from './accounts.ts'
 import { format } from './format.ts'
 import { resetWords } from './strip.ts'
@@ -9,6 +10,7 @@ import { resetWords } from './strip.ts'
 const HOUR = 3_600_000
 const WEEK = 168 * HOUR
 /** Under this share of its week an account is fine: a few points left over are no news. */
+const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six']
 const UNUSED_NEWS = 10
 const FULL = 99.5
 /** A weekday names one day this far ahead; past it a time takes its date, and a run out is no news for now. */
@@ -63,6 +65,20 @@ const evenUse = (reset: string | null, now: Date): number | null => {
   return left <= 0 || left > WEEK ? null : Math.round((1 - left / WEEK) * 100)
 }
 
+/** Why an account takes no work, for a person; the package's own words stay in the account's sheet. */
+const CLOSED_WORDS: Record<NonNullable<AccountRow['closed']>['closed'], string> = {
+  disabled: 'it is not in service',
+  auth: 'it needs a new login',
+  blocked: 'the provider refuses it',
+  paused: 'it is paused',
+  'no-sample': 'there is no reading',
+  'session-max': 'its five hours are used up',
+  'weekly-ceiling': 'its week is full',
+  exhausted: 'it is used up',
+  'reserve-budget': 'it is kept for a model',
+  'short-order': 'the week is short',
+}
+
 function rowOf(view: AccountsView, account: AccountRow, now: Date): SubscriptionRow {
   const week = weekly(account, view.at)
   const base = {
@@ -92,7 +108,11 @@ function rowOf(view: AccountsView, account: AccountRow, now: Date): Subscription
     }
   }
   if (account.mode.kind === 'paused') return { ...base, word: 'paused', words: modeLabel(account.mode) }
-  if (ahead === undefined) return { ...base, word: 'open', words: 'No forecast' }
+  // outside the forecast: the row says why, so its line's end is no riddle
+  if (ahead === undefined) {
+    const why = view.pool && account.closed ? `, ${CLOSED_WORDS[account.closed.closed]}` : ''
+    return { ...base, word: 'open', words: `No forecast${why}` }
+  }
   const used = 100 - ahead.unused
   return ahead.unused >= UNUSED_NEWS
     ? { ...base, ahead: used, word: 'unused', words: `${ahead.unused} % goes unused` }
@@ -153,62 +173,35 @@ export function answer(view: AccountsView, now: Date): Answer {
 export const changeWords = (change: AccountsPool['changes'][number]): string =>
   change.factor === 1 ? 'Counts in full again' : `Counts ${change.factor} times`
 
-export interface ChartPoint {
-  at: Date
-  past: number | null
-  usual: number | null
-  low: number | null
-  high: number | null
+/** A line of the chart by its row's name. */
+export const lineName = (id: string): string => (id === ALL ? 'All together' : id)
+
+/** What a double account says in its name; empty for one week's worth. */
+export const sizeWords = (units: number): string => (units <= 1 ? '' : units === 2 ? 'double' : `${units} times`)
+
+export interface AllRow {
+  /** percent used of every account's week together; null with no forecast */
+  used: number | null
+  of: string
+  words: string
 }
 
-const COUNTS = ['one', 'two', 'three', 'four', 'five', 'six']
-
-/** What the chart's solid line is, naming how many accounts it sums. */
-export const leftLabel = (accounts: number): string =>
-  `Left in ${accounts === 1 ? 'the account' : `all ${COUNTS[accounts - 1] ?? accounts}`}, of one full week`
-
-/** How far ahead the chart draws: as far as it looks back. */
-const AHEAD_DAYS = 14
-
-/** What is left in all, as the percent of one full week of every account together. */
-export function chartPoints(pool: AccountsPool): ChartPoint[] {
-  const share = (units: number) => (pool.units === 0 ? 0 : Math.round((units / pool.units) * 1000) / 10)
-  const past = pool.past
-    .slice(0, -1)
-    .map((p) => ({ at: new Date(p.at), past: share(p.left), usual: null, low: null, high: null }))
-  const now = new Date(pool.past.at(-1)?.at ?? Date.now())
-  const here = share(pool.left_now)
-  return [
-    ...past,
-    { at: now, past: here, usual: here, low: here, high: here },
-    ...pool.days.slice(0, AHEAD_DAYS).map((d) => ({
-      at: new Date(d.at),
-      past: null,
-      usual: share(d.left.usual),
-      low: share(d.left.low),
-      high: share(d.left.high),
-    })),
-  ]
+/** The row "All together": the head's answer beside the one figure of the pool. */
+export function allRow(view: AccountsView, now: Date): AllRow {
+  const { pool } = view
+  const count = pool?.accounts ?? 0
+  const head = answer(view, now).head.replace(/\.$/, '')
+  return {
+    used: pool && pool.units > 0 ? Math.round(100 - (pool.left_now * 100) / pool.units) : null,
+    of: !pool ? '' : count === 1 ? 'of the one week' : `of all ${COUNTS[count - 1] ?? count} weeks`,
+    words: head.charAt(0).toLowerCase() + head.slice(1),
+  }
 }
 
 export interface Standing {
   key: string
   words: string
   ends: string
-}
-
-/** Why an account takes no work, for a person; the package's own words stay in the account's sheet. */
-const CLOSED_WORDS: Record<NonNullable<AccountRow['closed']>['closed'], string> = {
-  disabled: 'it is not in service',
-  auth: 'it needs a new login',
-  blocked: 'the provider refuses it',
-  paused: 'it is paused',
-  'no-sample': 'there is no reading',
-  'session-max': 'its five hours are used up',
-  'weekly-ceiling': 'its week is full',
-  exhausted: 'it is used up',
-  'reserve-budget': 'it is kept for a model',
-  'short-order': 'the week is short',
 }
 
 /** What holds by itself and ends by itself: the modes in force and the accounts that open again, each with its end. */

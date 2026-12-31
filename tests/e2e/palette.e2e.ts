@@ -423,6 +423,6 @@ test.describe('the palette', () => {
     await open(page, 'subscriptions')
     await expect(option(page, 'Find does not answer')).toBeVisible()
     await option(page, 'Subscriptions').first().click()
-    await expect(page).toHaveURL(/\/limits\/subscriptions$/)
+    await expect(page).toHaveURL(/\/limits\/subscriptions(\?lines=%5B%5D)?$/)
   })
 })

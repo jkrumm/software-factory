@@ -1,7 +1,9 @@
 title: "The chart shows the subscriptions he picks"
 name: "Subscriptions, the chart"
 repo: "software-factory"
-after: ["dn-accounts","dn-ui-fix"]
+after: [ "dn-accounts", "dn-ui-fix" ]
+issue: 13690
+outcome: done
 facts:
   why: |-
     Three accounts are one line, and the chart says left while the rows below say used.
