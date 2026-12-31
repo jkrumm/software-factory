@@ -191,10 +191,15 @@ test('on a load a card is first seen where it stays', async ({ page, apiUrl }) =
     }
     requestAnimationFrame(look)
   })()`)
+  // the web fonts arrive late, as on a cold load: they move the text under a card that was placed before them
+  await page.route(/\.woff2/, async (route) => {
+    await new Promise((done) => setTimeout(done, 700))
+    await route.continue()
+  })
   await page.goto(`/artifacts/${review}`)
   await expect(card(page, 'Placed at once.')).toBeVisible()
   // as long as the slide takes and more: nothing to wait on where nothing moves
-  await page.evaluate('new Promise((done) => setTimeout(done, 600))')
+  await page.evaluate('new Promise((done) => setTimeout(done, 1500))')
   expect(await page.evaluate('window.seenAt.size')).toBe(1)
   await card(page, 'Placed at once.').scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(OUT, '..', 'look', 'cards-placed.png'), animations: 'disabled' })
