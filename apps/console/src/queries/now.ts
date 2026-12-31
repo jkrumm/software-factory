@@ -69,7 +69,6 @@ import { flowPicture } from '@/lib/flow-picture'
 import { flowListView } from '@/lib/flow-room'
 import { format } from '@/lib/format'
 import { miniHost } from '@/lib/capacity'
-import { machineWords } from '@/lib/machines'
 import { type TeamRow, teamRows } from '@/lib/team-page'
 import { cardSignal, nowReadings, poolWords, railBlind, yoursOf } from '@/lib/now'
 import { placesView } from '@/lib/places'
@@ -84,15 +83,7 @@ import { weekView } from '@/lib/week'
 import { POLL_MS } from '@/lib/policy'
 import { fed, fedMinutely, streamFed } from './client.ts'
 import { useLookAtQuery } from './look-at.ts'
-import {
-  useAccounts,
-  useCiProducts,
-  useKpis,
-  useMachines,
-  useMachineUse,
-  useThroughput,
-  useWeekSpend,
-} from './figures.ts'
+import { useAccounts, useCiProducts, useKpis, useMachineUse, useThroughput, useWeekSpend } from './figures.ts'
 import { usePlanRoadmap } from './roadmap.ts'
 import { useTeam } from './team.ts'
 import { useYours } from './yours.ts'
@@ -849,9 +840,10 @@ export function useBottleneckReading(at: string) {
   return { reading: readingOf(query, now, (model) => ({ at: model.at, value: model })), note }
 }
 
-/** A step host's name on screen: only the machines' reading says which key is the MacBook. */
+/** A step host's name on screen: only the places' reading says which key is the MacBook. */
 export function useHostWords() {
-  return machineWords(useMachines().data?.machines)
+  const places = useQuery(placesQuery).data?.places ?? []
+  return (host: string) => places.find((place) => place.key === host)?.name ?? host
 }
 
 /** CI by product; `repo` adds that product's jobs and test steps, `''` is the table alone. */
