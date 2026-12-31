@@ -37,7 +37,7 @@ import {
   recordLeadStepStart,
   touchLeadSlot,
 } from './app/lead-slots.ts'
-import type { StepHostReading } from './read/machines.ts'
+import { loadOf, type StepHostReading } from './read/machines.ts'
 import type { CapacityApi } from './api/capacity.ts'
 import type { PlanningApi } from './api/planning.ts'
 import {
@@ -619,9 +619,7 @@ export function composePlanning(input: {
             answered,
             offered: offer?.offered,
             // a host that says it does not serve gives a placeholder reading of its load
-            ...(answered && (offer === undefined || offer.serving)
-              ? { load: answer.reading.load1, cores: answer.reading.cores, busyPct: answer.reading.cpuBusyPct }
-              : {}),
+            ...(answered && (offer === undefined || offer.serving) ? loadOf(answer.reading) : {}),
             reasons: [...(offer?.reasons ?? []), ...(full ? [DISK_FULL_REASON] : [])],
           }
         }),

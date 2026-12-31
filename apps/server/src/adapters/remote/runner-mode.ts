@@ -7,7 +7,7 @@ import { BOX_DIR_LABEL, BOX_LABEL, MACBOOK_MODES, type MacbookMode } from '@soft
 import { helperEnv, type RunProcess } from '../intake/process.ts'
 import { viaSh } from './trim.ts'
 import type { MacbookControl } from '../../domains/capacity/ports.ts'
-import { NATIVE_STEPS, type RemoteOffer } from '../../kernel/step-hosts.ts'
+import { type MacReading, NATIVE_STEPS, type RemoteOffer } from '../../kernel/step-hosts.ts'
 
 /** The two readings of the kernel's CPU counters a second apart that a probe's `cpuBusyPct` is made of. */
 export const CPU_COMMAND = 'head -1 /proc/stat; sleep 1; head -1 /proc/stat'
@@ -109,10 +109,30 @@ export function offerOf(status: RunnerStatus): RemoteOffer {
 }
 
 /**
+ * The Mac's own cores and load, and its busy share between two of its samples a second apart (`top`'s first says nothing).
+ * No sudo, and no `2>/dev/null`: a command that fails leaves its line without the figure, which reads as not read.
+ */
+const MAC_LINES = [
+  'echo "mac $(sysctl -n hw.ncpu) $(sysctl -n vm.loadavg)"',
+  'echo "mac-cpu $(top -l 2 -n 0 -s 1 | grep "^CPU usage" | tail -1)"',
+]
+
+/** The Mac's figures from those lines; null when one is missing. */
+export function parseMacReading(stdout: string): MacReading | null {
+  const figure = (pattern: RegExp): number => Number(pattern.exec(stdout)?.[1])
+  const cores = figure(/^mac (\d+) \{/m)
+  const load1 = figure(/^mac \d+ \{ (\d+(?:\.\d+)?) /m)
+  const idlePct = figure(/^mac-cpu CPU usage: .* (\d+(?:\.\d+)?)% idle/m)
+  if (!(cores > 0) || !Number.isFinite(load1) || !Number.isFinite(idlePct)) return null
+  return { cores, load1, cpuBusyPct: Math.round((100 - idlePct) * 10) / 10 }
+}
+
+/**
  * The readings of a serving MacBook, in the lines `parseProbe` reads (POSIX sh: the login shell is zsh). The VM's own cores, load
  * and memory come through `colima ssh`; there is no production inside the VM, so the pressure line is the Mac's: its kernel's
  * memory pressure level, 100 % at critical (4) and 0 % below it, which trips the placement's pressure check. A busy laptop sits
- * at warning (2) all day, so warning alone would keep every step away. The disk is the VM's docker disk.
+ * at warning (2) all day, so warning alone would keep every step away. The disk is the VM's docker disk. What runs on macOS
+ * beside the VM shows in none of that: the Mac's own cores, load and busy share are lines of their own (`MAC_LINES`).
  */
 export function runnerScript(input: { docker: string; root: string; stepLabel: string; startedLabel: string }): string {
   return [
@@ -124,6 +144,7 @@ export function runnerScript(input: { docker: string; root: string; stepLabel: s
     'if [ "$(sysctl -n kern.memorystatus_vm_pressure_level 2>/dev/null)" = 4 ]; then p=100.00; else p=0.00; fi',
     'echo "psi-memory some avg10=$p"',
     'echo "psi-io some avg10=0.00"',
+    ...MAC_LINES,
     `echo "copies $(ls -d ${input.root}/*/[0-9]* 2>/dev/null | tr '\\n' ' ')"`,
     `docker ps --filter label=${input.stepLabel} --format 'step {{.Label "${input.stepLabel}"}} {{.Label "${input.startedLabel}"}}' || exit 1`,
     ...holdsLines(input.stepLabel),

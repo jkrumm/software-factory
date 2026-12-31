@@ -3,6 +3,7 @@ import type { RunProcess } from '../../src/adapters/intake/process.ts'
 import { sshProbe } from '../../src/adapters/remote/probe.ts'
 import {
   offerOf,
+  parseMacReading,
   parseRunnerStatus,
   runnerScript,
   sshMacbookControl,
@@ -15,7 +16,8 @@ import { ok } from '../../src/kernel/result.ts'
 import { trimScript } from '../../src/adapters/remote/trim.ts'
 import { decideRemote, type RemoteReading } from '../../src/domains/capacity/remote.ts'
 import { pressureThreshold } from '../../src/kernel/remote-pressure.ts'
-import { diskFullWhy } from '../../src/kernel/step-hosts.ts'
+import { diskFullWhy, idleCores } from '../../src/kernel/step-hosts.ts'
+import { loadOf } from '../../src/read/machines.ts'
 
 /** The MacBook as a step host (issue 4024): its runner mode's word on whether it serves, and how the probe and the retention treat it. */
 const AT = new Date('2026-12-01T12:00:00Z')
@@ -235,6 +237,16 @@ describe('the probe of the MacBook', () => {
     expect(await mean(10)).toBeUndefined()
   })
 
+  test("a served reading carries the Mac's figures, and null where they did not come", async () => {
+    const h = harness(
+      JSON.stringify(status()),
+      `${VM_OUT}\nmac 12 { 40.00 39.00 41.00 }\nmac-cpu CPU usage: 50.0% user, 20.0% sys, 30.0% idle`,
+    )
+    expect((await h.ask())?.reading.mac).toEqual({ cores: 12, load1: 40, cpuBusyPct: 70 })
+    h.setVm(VM_OUT)
+    expect((await h.ask())?.reading.mac).toBeNull()
+  })
+
   test('a host that stops serving empties its busy shares', async () => {
     const h = harness(JSON.stringify(status()))
     for (const pct of [20, 40]) {
@@ -413,6 +425,79 @@ describe('the probe of the MacBook', () => {
   })
 })
 
+describe("the Mac's own processors (the VM sees nothing of what runs beside it)", () => {
+  // as macOS 26 prints them, read while other work ran beside an idle VM
+  const MAC_OUT = ['mac 12 { 40.00 39.00 41.00 }', 'mac-cpu CPU usage: 52.10% user, 15.40% sys, 32.50% idle '].join(
+    '\n',
+  )
+  const mac = parseMacReading(MAC_OUT)
+  const reading: RemoteReading = {
+    at: AT,
+    cores: 8,
+    load1: 0.5,
+    ramMib: 16_000,
+    availableMib: 15_000,
+    diskSizeBytes: 900 * 1024 ** 3,
+    diskUsedBytes: 500 * 1024 ** 3,
+    memoryPressure: 0,
+    ioPressure: 0,
+    cpuBusyMeanPct: 5,
+    mac,
+  }
+  const decide = (cores: number, over: Partial<RemoteReading> = {}) =>
+    decideRemote({
+      reading: { ...reading, ...over },
+      now: AT,
+      holders: [],
+      step: { peakMib: 500, cores },
+      copyExists: true,
+      pressure: pressureThreshold(null),
+      host: 'laptop',
+      offer: { serving: true, offered: 4, why: 'offers 4' },
+    })
+
+  test('are read from their two lines', () => {
+    expect(mac).toEqual({ cores: 12, load1: 40, cpuBusyPct: 67.5 })
+  })
+
+  test.each([
+    ['no line', ''],
+    ['a failed sysctl', MAC_OUT.replace('mac 12 { 40.00 39.00 41.00 }', 'mac  ')],
+    ['a failed top', MAC_OUT.replace(/CPU usage.*/, '')],
+  ])('are not read, never zero, with %s', (_name, text) => {
+    expect(parseMacReading(text)).toBeNull()
+  })
+
+  test('a VM idle beside a busy Mac takes no step that needs more than the Mac has idle, not even the first', () => {
+    expect(decide(6)).toMatchObject({
+      grant: false,
+      kind: 'cores',
+      why: "laptop's Mac has 3.9 idle cores, the step is learned to take 6",
+    })
+    expect(decide(3).grant).toBe(true)
+    // unread, the VM's figures alone judge
+    expect(decide(6, { mac: null }).grant).toBe(true)
+  })
+
+  test('a native step is counted once: by the Mac where it is read, by the VM where it is not', () => {
+    const native = { cores: 3, grantedAt: new Date(AT.getTime() - 600_000), native: true }
+    const free = (over: Partial<RemoteReading>, holder = native) =>
+      idleCores({ reading: { ...reading, ...over }, holders: [holder], now: AT })
+    // the Mac's 3.9 already hold the step; the VM's 7.6 are not charged with it a second time
+    expect(free({})).toBeCloseTo(3.9)
+    expect(free({ mac: { cores: 12, load1: 1, cpuBusyPct: 10 } })).toBeCloseTo(7.6)
+    expect(free({ mac: null })).toBeCloseTo(4.6)
+    // one just granted is in no mean yet
+    expect(free({}, { ...native, grantedAt: AT })).toBeCloseTo(0.9)
+  })
+
+  test("are shown as the host's load, and the VM's never in their place", () => {
+    expect(loadOf(reading)).toEqual({ load: 40, cores: 12, busyPct: 67.5 })
+    expect(loadOf({ ...reading, mac: null })).toEqual({})
+    expect(loadOf({ ...reading, mac: undefined, cpuBusyPct: 5 })).toEqual({ load: 0.5, cores: 8, busyPct: 5 })
+  })
+})
+
 describe('the scripts', () => {
   test('the VM reading is POSIX sh the zsh login shell never parses', () => {
     const script = runnerScript({
@@ -423,6 +508,8 @@ describe('the scripts', () => {
     })
     expect(script).toContain('colima ssh -p steps --')
     expect(script).toContain('kern.memorystatus_vm_pressure_level')
+    expect(script).toContain('sysctl -n vm.loadavg')
+    expect(script).toContain('top -l 2 -n 0 -s 1')
     expect(script).toContain('colima ssh -p steps -- df -Pk /var/lib/docker')
     expect(script).toContain('ls -d .factory-steps/*/[0-9]*')
     expect(script).toContain('factory-steps.slice/*')

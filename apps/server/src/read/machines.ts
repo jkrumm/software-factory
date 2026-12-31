@@ -6,6 +6,7 @@ import {
   diskFullWhy,
   idleCores,
   isStepHost,
+  macIdleCores,
   MINI,
   SAMPLE_MAX_AGE_MS,
   STEP_LOAD_PER_CORE,
@@ -83,6 +84,26 @@ function presenceOf(offer: RemoteProbeAnswer['offer']): MachineEntry['presence']
   return offer.why.includes('in-use') ? 'in_use' : 'idle'
 }
 
+/** What a machine read says of a MacBook whose own figures were not read. */
+const MAC_UNREAD = "the Mac's own load and busy share could not be read"
+
+/**
+ * The load, cores and busy share a host is shown and sampled by: a MacBook's are its Mac's, never its VM's, and are
+ * absent while the Mac's could not be read.
+ */
+export function loadOf(reading: RemoteProbeAnswer['reading']): { load?: number; cores?: number; busyPct?: number } {
+  const { mac } = reading
+  if (mac === undefined) return { load: reading.load1, cores: reading.cores, busyPct: reading.cpuBusyPct }
+  return mac === null ? {} : { load: mac.load1, cores: mac.cores, busyPct: mac.cpuBusyPct }
+}
+
+/** That under 1 core is idle, naming the side of a MacBook that is full: its Mac, or its steps VM. */
+function noIdleCoreWhy(reading: RemoteProbeAnswer['reading'], now: Date): string {
+  const onMac = macIdleCores({ reading, holders: [], now })
+  if (reading.mac && onMac !== undefined && onMac < 1) return `under 1 of the Mac's ${reading.mac.cores} cores is idle`
+  return `under 1 of ${reading.mac === undefined ? 'its' : "its steps VM's"} ${reading.cores} cores is idle`
+}
+
 /** The words for the lines a running machine is over; none: available. */
 function judged(input: { load: number | null; ceiling: number | null; pressure: Pressure; more?: string | null }) {
   const { load, ceiling, pressure } = input
@@ -153,6 +174,9 @@ function stepHostEntry(input: {
   const stall = reading.memoryPressure
   // placement's cores rule for the smallest step: beside a running one, it needs a core that is idle
   const busyOut = steps.running.length > 0 && idleCores({ reading, holders: [], now }) < 1
+  const shown = loadOf(reading)
+  const load = shown.load ?? null
+  const loadCeiling = shown.cores === undefined ? null : STEP_LOAD_PER_CORE * shown.cores
   // the MacBook's line is 0 or 100 (its kernel at critical): below that it says nothing of normal against warning
   const pressure: Pressure =
     stall === null
@@ -164,29 +188,33 @@ function stepHostEntry(input: {
         : stall > host.memoryPressureLine
           ? 'warning'
           : 'normal'
+  const verdict = judged({
+    load,
+    ceiling: loadCeiling,
+    pressure,
+    more:
+      [
+        busyOut ? noIdleCoreWhy(reading, now) : null,
+        offered === 0 ? `it offers no step slot: ${answer.offer?.why}` : null,
+        diskFullWhy(reading),
+      ]
+        .filter((why) => why !== null)
+        .join('; ') || null,
+  })
   return {
     ...base,
     presence: host.kind === 'runner-mode' ? presenceOf(answer.offer) : null,
-    ...judged({
-      load: reading.load1,
-      ceiling: STEP_LOAD_PER_CORE * reading.cores,
-      pressure,
-      more:
-        [
-          busyOut ? `under 1 of its ${reading.cores} cores is idle` : null,
-          offered === 0 ? `it offers no step slot: ${answer.offer?.why}` : null,
-          diskFullWhy(reading),
-        ]
-          .filter((why) => why !== null)
-          .join('; ') || null,
-    }),
+    ...verdict,
+    // no line is crossed by a figure that was not read, so the state stays; the words say why the figures are missing
+    reason:
+      reading.mac === null ? [verdict.reason, MAC_UNREAD].filter((why) => why !== null).join('; ') : verdict.reason,
     usage: {
-      cpuBusyPct: reading.cpuBusyPct ?? null,
+      cpuBusyPct: shown.busyPct ?? null,
       memoryUsedPct: pct(reading.ramMib - reading.availableMib, reading.ramMib),
       memoryPressure: pressure,
     },
-    load: reading.load1,
-    loadCeiling: STEP_LOAD_PER_CORE * reading.cores,
+    load,
+    loadCeiling,
     swapUsedPct: reading.swapUsedMib === undefined ? null : pct(reading.swapUsedMib, reading.ramMib),
     steps: { ...steps, slots: offered },
   }

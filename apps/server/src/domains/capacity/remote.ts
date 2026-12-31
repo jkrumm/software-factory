@@ -13,6 +13,8 @@ import {
   hostLabel,
   idleCores,
   LEGACY_HOST,
+  type MacReading,
+  macIdleCores,
   REMOTE_READING_MAX_AGE_MS,
   type RemoteOffer,
   STEP_LOAD_PER_CORE,
@@ -45,6 +47,8 @@ export interface RemoteReading {
    * with over time. Absent: not enough readings.
    */
   cpuBusyMeanPct?: number
+  /** a MacBook alone: the Mac's own figures; null: they could not be read; absent: any other host */
+  mac?: MacReading | null
   /** swap in use, MiB; absent: not read */
   swapUsedMib?: number
   /** the host's swap, MiB; absent: not read, counted as none */
@@ -341,6 +345,9 @@ export function hostRefusal(input: {
   return null
 }
 
+const coresWords = (who: string, idle: number, needs: number): string =>
+  `${who} has ${Math.max(0, Math.round(idle * 10) / 10)} idle cores, the step is learned to take ${Math.round(needs * 10) / 10}`
+
 /**
  * Whether the VPS has room for `step` now, by its reading. Memory: the step's peak fits in what is available after what
  * the running steps will still take and the headroom (the mini's rule: 2 GiB or 8 % of RAM). What a running step holds
@@ -404,13 +411,13 @@ export function decideRemote(input: {
       kind: 'cores',
       why: `${label} has a load of ${Math.round(reading.load1 * 10) / 10} on ${reading.cores} cores`,
     }
+  // a MacBook's own processors also run what is no step of the factory's: not even the first step passes them
+  const onMac = macIdleCores({ reading, holders: input.holders, now })
+  if (onMac !== undefined && step.cores > onMac)
+    return { grant: false, kind: 'cores', why: coresWords(`${label}'s Mac`, onMac, step.cores) }
   const idle = idleCores({ reading, holders: input.holders, now })
   if (input.holders.length > 0 && step.cores > idle)
-    return {
-      grant: false,
-      kind: 'cores',
-      why: `${label} has ${Math.max(0, Math.round(idle * 10) / 10)} idle cores, the step is learned to take ${Math.round(step.cores * 10) / 10}`,
-    }
+    return { grant: false, kind: 'cores', why: coresWords(label, idle, step.cores) }
   return { grant: true }
 }
 
