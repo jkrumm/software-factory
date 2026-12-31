@@ -202,6 +202,12 @@ export const ShipBody = z
       .string()
       .optional()
       .describe('a png, jpeg or webp file of the change, at most 2 MB; a bad one is left out'),
+    noPicture: z
+      .string()
+      .min(1)
+      .max(300)
+      .optional()
+      .describe('why no picture, where the ship changes a file the project lists under `views`'),
   })
   .meta({ id: 'ShipBody' })
 
@@ -216,7 +222,7 @@ export const ShipAnswer = z
     decidedKept: z.boolean().optional(),
     /** an answer given despite a flaw: a measurement row shipped without figures */
     notice: z.string().optional(),
-    /** a repeat of the call that states another result, look, live, tried, seenBy or picture than the first ship stored: the stored ones stand */
+    /** a repeat of the call that states another result, look, live, tried, seenBy, picture or no-picture than the first ship stored: the stored ones stand */
     shownKept: z.boolean().optional(),
     /** why the picture the call carried was not stored; the ship itself went through */
     pictureLeftOut: z.string().optional(),

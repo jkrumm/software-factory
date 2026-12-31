@@ -175,6 +175,10 @@ factory never edits another repo's file. The server also serves the schema it pa
 - **`ship`**: `- { via: pr }` for a repo whose changes land through a pull request; the Watch then expects CI on the
   head. One rule is enough: the factory reads only whether any rule says `pr`. Left out, the server reads `push`, but
   `factory land` asks GitHub whether the branch takes pull requests only (`docs/operations.md` "Merging").
+- **`views`**: globs of the files that draw what a user sees (`[App/Sources/History*.swift]`). A ship whose landed
+  commits change one of them takes `--picture <file>`, or `--no-picture "<why>"` (1 to 300 characters), else it is
+  refused with the path named. A picture the store then leaves out still counts; a repeat of an accepted ship is not
+  asked again. Name views with wildcards, so a new file of the same view is covered. Left out, no ship is asked.
 - **`hygiene`**: the weekly pass runs every built-in probe and the repo's `make check`. `only: [dependabot]` sweeps the repo for
   those opt-in probes alone, with no check, no document judgment and none of its documents read; it is the one way a work or
   host-local repo is swept (NL78), and without it those stay skipped. Switch one off only with a
@@ -394,6 +398,7 @@ without shows its own name, and `make check` names it in a notice.
 | `deploy.probes[].name` | string | required | the probe's name in the Watch's evidence |
 | `deploy.probes[].http` | string | required | the URL the Watch GETs |
 | `deploy.probes[].expect` | integer 100–599 | `200` | the HTTP status the probe expects |
+| `views` | list of string | — | globs of the files that draw what a user sees (`App/Sources/History*.swift`). A ship that landed one of them takes `--picture <file>` or `--no-picture "<why>"`, else it is refused. Unset: no ship is asked |
 | `ship` | list of object | `[{"via":"push"}]` | how a change lands: a list of `{ via }` rules; any `via: pr` makes the Watch expect CI |
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
 | `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |

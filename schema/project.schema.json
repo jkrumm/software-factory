@@ -178,6 +178,15 @@
       "additionalProperties": false,
       "default": {}
     },
+    "views": {
+      "description": "globs of the files that draw what a user sees (`App/Sources/History*.swift`). A ship that landed one of them takes `--picture <file>` or `--no-picture \"<why>\"`, else it is refused. Unset: no ship is asked",
+      "consumer": "the ship gate (apps/server/src/domains/quality/gate.ts)",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "ship": {
       "description": "how a change lands: a list of `{ via }` rules; any `via: pr` makes the Watch expect CI",
       "consumer": "the Watch (apps/server/src/app/quality-projects.ts)",

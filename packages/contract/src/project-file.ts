@@ -1343,6 +1343,16 @@ const projectObject = () =>
       deploy: Deploy.default(() => Deploy.parse({})).meta(
         about('how a shipped change is deployed and watched', WATCH, { shownDefault: {} }),
       ),
+      // no schema default, like `deploy.public`: a stored row carries the key only when the file names it
+      views: z
+        .array(z.string().min(1))
+        .optional()
+        .meta(
+          about(
+            'globs of the files that draw what a user sees (`App/Sources/History*.swift`). A ship that landed one of them takes `--picture <file>` or `--no-picture "<why>"`, else it is refused. Unset: no ship is asked',
+            'the ship gate (apps/server/src/domains/quality/gate.ts)',
+          ),
+        ),
       ship: z
         .array(ShipRule)
         .min(1)

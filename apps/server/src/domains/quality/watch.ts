@@ -137,6 +137,8 @@ export interface ProjectChecks {
   makeTargets?: string[]
   /** `deploy.paths` of the project file; unset or empty: every path that is not inert deploys */
   deployPaths?: string[]
+  /** `views` of the project file: a ship landing one of them shows a picture or says why not; unset: none is asked */
+  views?: string[]
   /** the project ships by pull request, so CI is read for the landed commit; set only when true */
   ci?: boolean
   probes: Probe[]

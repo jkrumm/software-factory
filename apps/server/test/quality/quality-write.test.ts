@@ -2499,6 +2499,26 @@ describe('the picture a ship carries', () => {
   /** An Issue of this server's own repo: only its pages may be named by their path. */
   const workingHere = () => working({ repo: '/repo/software-factory' })
 
+  test('a view lands with a picture or a stated reason, and a repeat of the accepted ship is not asked again', async () => {
+    project = { ...project, views: ['src/*.ts'] }
+    const issueId = await working()
+    const refused = value(await shipShown(issueId, 'call-1', {}))
+    expect(refused.result).toBe('refused')
+    expect(refused.detail).toContain('src/a.ts changes what a user sees: add --picture <file> or --no-picture')
+    expect(await shippedPayloads(issueId)).toHaveLength(0)
+    expect(value(await shipShown(issueId, 'call-2', { noPicture: 'only a log line' })).result).toBe('applied')
+    const [stored] = await shippedPayloads(issueId)
+    expect(stored.payload).toEqual({ attempt: 1, noPicture: 'only a log line' })
+    expect(value(await shipShown(issueId, 'call-2', {})).result).toBe('replayed')
+  })
+
+  test('a picture the store leaves out still counts for a view', async () => {
+    project = { ...project, views: ['src/*.ts'] }
+    const answer = value(await shipShown(await working(), 'call-1', { picture: b64(new Uint8Array([1, 2, 3])) }))
+    expect(answer.result).toBe('applied')
+    expect(answer.pictureLeftOut).toBeDefined()
+  })
+
   test("a page's path is stored as the Console's address, and the same call again is a plain replay", async () => {
     const issueId = await workingHere()
     value(await shipShown(issueId, 'call-1', { look: '/mail' }))

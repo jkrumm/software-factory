@@ -890,6 +890,7 @@ export const OPERATIONS: readonly Operation[] = [
       { name: 'tried', flag: 'tried', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'seenBy', flag: 'seen-by', kind: 'string', repeatable: false, required: false, untyped: false },
       { name: 'picture', flag: 'picture', kind: 'string', repeatable: false, required: false, untyped: false },
+      { name: 'noPicture', flag: 'no-picture', kind: 'string', repeatable: false, required: false, untyped: false },
     ],
     args: [],
     callers: ['owner', 'orchestrator', 'agent'],

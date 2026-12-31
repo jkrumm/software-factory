@@ -22,6 +22,7 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `deploy.probes[].name` | string | required | the probe's name in the Watch's evidence |
 | `deploy.probes[].http` | string | required | the URL the Watch GETs |
 | `deploy.probes[].expect` | integer 100–599 | `200` | the HTTP status the probe expects |
+| `views` | list of string | — | globs of the files that draw what a user sees (`App/Sources/History*.swift`). A ship that landed one of them takes `--picture <file>` or `--no-picture "<why>"`, else it is refused. Unset: no ship is asked |
 | `ship` | list of object | `[{"via":"push"}]` | how a change lands: a list of `{ via }` rules; any `via: pr` makes the Watch expect CI |
 | `ship[].via` | `push`, `pr` | required | `pr`: changes land through a pull request, so the Watch expects CI on the head; `push`: straight to the default branch |
 | `work` | boolean | `false` | `true`: the repo stays a work repo though it has a project.yaml: the read token never sees its words and it hears the owner and the lead of an Issue only. For a repo of another organisation the factory builds in |

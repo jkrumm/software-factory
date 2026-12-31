@@ -1,3 +1,4 @@
+import { globMatches } from '../../kernel/glob.ts'
 import type { Result } from '../../kernel/result.ts'
 import {
   type CommitRead,
@@ -52,6 +53,10 @@ export function judgeShip(input: {
   acceptance: AcceptanceEvidence
   /** the project's `deploy.paths`; empty: every path that is not inert deploys */
   deployPaths?: readonly string[]
+  /** the project's `views`; empty: no ship is asked for a picture */
+  views?: readonly string[]
+  /** the call carries a picture, or why there is none */
+  pictured?: boolean
   /** the other repo the commits landed in, by name; unset: the Issue's own */
   elsewhere?: string
 }): ShipVerdict {
@@ -63,6 +68,10 @@ export function judgeShip(input: {
   }
   const read = input.commits.value
   if (read.commits.length === 0) return refuse('ship names no merged commit')
+  const seen = input.pictured
+    ? undefined
+    : read.paths.find((path) => input.views?.some((glob) => globMatches(glob, path)))
+  if (seen) return refuse(`${seen} changes what a user sees: add --picture <file> or --no-picture "<why>"`)
   const pull = input.ci?.read
   const workflows = workflowFiles(read.paths)
   const head =

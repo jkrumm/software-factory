@@ -1216,7 +1216,7 @@ export function shipNotice(data: unknown): string {
       : []),
     ...(shownKept
       ? [
-          'shown: this repeat of the call states another look, live, tried, seen-by or picture than the first ship stored: the stored ones stand',
+          'shown: this repeat of the call states another look, live, tried, seen-by, picture or no-picture than the first ship stored: the stored ones stand',
         ]
       : []),
     ...(pictureLeftOut ? [`picture left out, the ship went through: ${pictureLeftOut}`] : []),

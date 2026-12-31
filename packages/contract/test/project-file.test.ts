@@ -28,6 +28,17 @@ const fixtures = async (): Promise<{ name: string; value: unknown }[]> => {
   )
 }
 
+describe('views', () => {
+  const file = { apiVersion: 'factory/v2', name: 'p' }
+
+  test('parses a list of globs and leaves a file without it alone', () => {
+    const views = ['App/Sources/History*.swift']
+    expect(ProjectFile.parse({ ...file, views }).views).toEqual(views)
+    expect('views' in ProjectFile.parse(file)).toBe(false)
+    expect(ProjectFile.safeParse({ ...file, views: [''] }).success).toBe(false)
+  })
+})
+
 describe('a step that may run natively off the mini', () => {
   const parsed = (step: Record<string, unknown>) =>
     ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'p', steps: { build: { make: 'build', ...step } } })
