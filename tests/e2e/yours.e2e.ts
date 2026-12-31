@@ -360,10 +360,8 @@ test('an answer with the tick is kept to until he takes it back; without the tic
     // the toast's Undo opens the same word again, and Remove takes it for good
     await page.getByRole('region', { name: 'Notifications' }).getByRole('button', { name: 'Undo' }).click()
     await expect.poll(async () => (await wordsOf(apiUrl)).length).toBe(before + 1)
-    await keptTo(page)
-      .and(page.locator('[aria-expanded="false"]'))
-      .click({ timeout: 1000 })
-      .catch(() => undefined)
+    await expect(standing(page).getByRole('button', { name: /^What you told it to keep to/ })).toBeVisible()
+    if ((await keptTo(page).getAttribute('aria-expanded')) !== 'true') await keptTo(page).click()
     await standing(page).getByRole('button', { name: 'Remove' }).click()
     await expect(standing(page).getByRole('button', { name: 'Remove' })).toHaveCount(0)
     expect(await wordsOf(apiUrl)).toHaveLength(before)
