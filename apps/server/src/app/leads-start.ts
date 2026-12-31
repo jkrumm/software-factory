@@ -470,8 +470,11 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
             ]),
           )
         : undefined
+    // unknown counts as public
+    const publicRepo = deps.repoPrivate !== undefined && (await deps.repoPrivate(repoPath)) !== true
     const prompt = buildBrief({
       ...(fixed ? { fixed } : {}),
+      ...(publicRepo ? { publicRepo } : {}),
       issue: {
         id: issue,
         number: issueNumber(issue),

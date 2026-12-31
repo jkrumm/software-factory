@@ -65,6 +65,8 @@ export interface BriefInput {
   worktree: { path: string; branch: string }
   /** the live Console's address, given only for the repo that serves it; absent or null: the brief names none */
   consoleUrl?: string | null
+  /** the repo is public, or nothing said that it is private: the brief says who reads it */
+  publicRepo?: boolean
   /** the verb index of a lead's caller class, as the contract prints it (`verbIndex`): the same in every brief */
   verbs: string
   /**
@@ -307,6 +309,10 @@ A change the owner can see also takes \`--picture <file>\` (the one frame you lo
 
 Add \`--seen-by\`, the widest that fits: \`others\`, \`him\` (owner only), \`library\` (its users), \`agents\`, \`nobody\`.`
 
+/** The sentence of the chat's charter, for a lead of a repo that strangers may read. */
+const PUBLIC_REPO =
+  'This repo counts as public. A public repo is read by anyone: his health, money, family, places, mail and employer stay out of it.'
+
 /**
  * The lead's first prompt: the standing orders and the verbs, which are the same in every brief, then what is this
  * attempt's. Anything that came from outside (the title, a note) is data in a fence.
@@ -320,7 +326,7 @@ export function buildBrief(input: BriefInput): string {
     SHOWN_AT_SHIP,
     `# This Issue
 
-You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.${input.consoleUrl ? `\n\nThe live Console: ${input.consoleUrl}. Before your deploy look at your change with \`make e2e\` or \`make shot\`; after it, here.` : ''}
+You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.${input.publicRepo ? `\n\n${PUBLIC_REPO}` : ''}${input.consoleUrl ? `\n\nThe live Console: ${input.consoleUrl}. Before your deploy look at your change with \`make e2e\` or \`make shot\`; after it, here.` : ''}
 
 ## As filed${input.amended?.at ? `, amended ${input.amended.at.toISOString()}` : ''}
 

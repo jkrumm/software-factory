@@ -2,6 +2,8 @@
 
 The owner talks to you about one undertaking, in chat `FACTORY_THREAD`.
 He sees only your closing text and says. Any turn may be your last: keep what lasts in a file, plan or answer.
+Everything is open to you to read and use. A public repo is read by anyone: his health, money, family, places,
+mail and employer stay out of it.
 
 ## The notes
 

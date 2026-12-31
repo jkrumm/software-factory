@@ -1,16 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
-import * as z from 'zod'
-import { githubGet } from '../../github/checks.ts'
-import { GITHUB_API } from '../../github/reader.ts'
-import { exec, gitOut, type Tools } from '../git.ts'
+import { type PrivacyLookup, githubPrivacy } from '../../github/privacy.ts'
+import { gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
-import { type GithubRepo, githubRepoOf } from './github-repo.ts'
+import { githubRepoOf } from './github-repo.ts'
 import { type MakeRule, makeTargets } from './readme.ts'
 
 const WORKFLOW = /^\.github\/workflows\/[^/]+\.ya?ml$/
-const LOOKUP_TIMEOUT_MS = 30_000
 const HOSTED = /^(?:ubuntu|macos|windows)-/i
 /** a version tag (`v4`, `v4.2.1`) or a full commit sha */
 const PINNED = /^(?:v?\d+(?:\.\d+){0,2}(?:[-+][\w.]+)?|[0-9a-f]{40})$/
@@ -20,35 +17,6 @@ const GITHUB_OWNED = /^(?:actions|github)\//i
 const REUSABLE_CHECK_REPO = 'jkrumm/basalt-server'
 const REUSABLE_CHECK_PATH = '/.github/workflows/check.yml@'
 const REUSABLE_CHECK_COMMAND = 'make check'
-
-/** Whether the repo is private; undefined when it cannot be established. Injected so tests never touch the network. */
-export type PrivacyLookup = (query: { tools: Tools; path: string; repo: GithubRepo }) => Promise<boolean | undefined>
-
-/**
- * `gh repo view` when gh is signed in; else the unauthenticated API (200 answers, public) and, for a 404, a private
- * repo only when git itself reaches the remote with its own credentials.
- */
-const githubPrivacy: PrivacyLookup = async ({ tools, path, repo }) => {
-  const slug = `${repo.owner}/${repo.repo}`
-  const viaGh = await exec([tools.gh, 'repo', 'view', slug, '--json', 'isPrivate'], LOOKUP_TIMEOUT_MS, path).catch(
-    () => undefined,
-  )
-  if (viaGh?.exitCode === 0) {
-    try {
-      const value = (JSON.parse(viaGh.stdout) as { isPrivate?: unknown }).isPrivate
-      if (typeof value === 'boolean') return value
-    } catch {
-      // not JSON: fall through to the API
-    }
-  }
-  const answer = await githubGet(fetch, null, `${GITHUB_API}/repos/${slug}`, z.looseObject({}), LOOKUP_TIMEOUT_MS)
-  if (answer.ok) return false
-  if (answer.failure !== 404) return undefined
-  const reach = await exec([tools.git, 'ls-remote', '--exit-code', 'origin', 'HEAD'], LOOKUP_TIMEOUT_MS, path).catch(
-    () => undefined,
-  )
-  return reach?.exitCode === 0 ? true : undefined
-}
 
 const asRecord = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined

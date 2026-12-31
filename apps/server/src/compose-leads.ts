@@ -202,6 +202,8 @@ export function composeLeads(input: {
   checks: LeadDeps['checks']
   /** the live Console's address (`FACTORY_CONSOLE_URL`), for the briefs of this repo's own leads */
   consoleUrl: string
+  /** `RepoPrivacy.read`, the lookup the chats' state shares */
+  repoPrivate: NonNullable<LeadDeps['repoPrivate']>
   /** the project's declared `steps:`, read from the stored project */
   steps: NonNullable<LeadRequestDeps['steps']>['declared']
   /** quality's port: opens the Watch after a ship. The one outbox runs it with the leads' ports. */
@@ -329,6 +331,7 @@ export function composeLeads(input: {
     mergeGuard: makefileMergeGuard(),
     basaltUi: basaltUiSkill(),
     consoleUrl: input.consoleUrl,
+    repoPrivate: input.repoPrivate,
     fixedBefore: githubFixedBefore(input.github),
     roles: fileRoles(
       s.rolesFile,

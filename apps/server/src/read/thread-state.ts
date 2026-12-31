@@ -85,6 +85,8 @@ export interface ThreadFacts {
   ships: { ref: string; key: string; issue: number | null; title: string; at: Date }[]
   /** the queue of each of the chat's products */
   queue?: QueueFact[]
+  /** the repos of the chat's products by who can read them */
+  repos?: { public: string[]; private: string[] }
 }
 
 export interface QueueFact {
@@ -109,6 +111,8 @@ export interface ThreadStateInput {
   queue: QueueReasons | null
   /** the queued Issues in queue order; null: unread */
   order: readonly string[] | null
+  /** whether a checkout is private, from what is known now; unread or undefined counts as public */
+  isPrivate?: ((repo: string) => boolean | undefined) | undefined
 }
 
 const PlanRow = z.object({ id: z.string(), project: z.string(), name: z.string().nullable(), about: z.unknown() })
@@ -120,6 +124,19 @@ const nameOfKey = (node: Pick<PlanGraphNode, 'key' | 'issue' | 'id'>): string =>
   node.key ?? (node.issue === null ? node.id : `#${node.issue}`)
 
 const QueuedRow = z.object({ id: z.string(), repo: z.string(), state: z.string() })
+
+/** Which repos of the chat's products strangers read; a work project is in neither list. */
+function reposOf(
+  input: ThreadStateInput,
+  projects: Awaited<ReturnType<typeof loadProjects>>,
+  products: Products,
+): NonNullable<ThreadFacts['repos']> {
+  const mine = projects.filter((project) => !project.work && input.inProducts(products.productOf(project.name)))
+  const [hidden, open] = [true, false].map((wanted) =>
+    mine.filter((project) => (input.isPrivate?.(project.repo) === true) === wanted).map((project) => project.name),
+  )
+  return { public: open ?? [], private: hidden ?? [] }
+}
 
 /** One line's facts for each of the chat's products; a work project is in none. */
 async function readQueues(
@@ -318,14 +335,16 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
     }),
     ships: ships.toSorted((a, b) => b.at.getTime() - a.at.getTime()).slice(0, SHIPS),
     queue: queues,
+    repos: reposOf(input, projects, products),
   }
 }
 
 // -- the lines -------------------------------------------------------------------------------------------------------
 
-export type PacketSection = 'plans' | 'queue' | 'needs' | 'chats' | 'others' | 'ships' | 'messages' | 'files'
+export type PacketSection = 'repos' | 'plans' | 'queue' | 'needs' | 'chats' | 'others' | 'ships' | 'messages' | 'files'
 
 const HEADINGS: Readonly<Record<PacketSection, string>> = {
+  repos: 'The repos of these products',
   plans: 'The plans of this chat',
   queue: 'The queue of these products',
   needs: 'Waiting for him, in these plans and products',
@@ -402,6 +421,15 @@ export function packetLines(input: {
 }): PacketLine[] {
   const { facts, chats, settled, files } = input
   const lines: PacketLine[] = []
+  const repos = facts?.repos
+  if (repos && repos.public.length + repos.private.length > 0) {
+    const hidden = repos.private.length > 0 ? ` Private: ${repos.private.join(', ')}.` : ''
+    lines.push({
+      key: 'repos:products',
+      section: 'repos',
+      text: `- Public repos here: ${repos.public.join(', ') || 'none'}.${hidden}`,
+    })
+  }
   lines.push(...(facts?.plans ?? []).flatMap(planLines))
   for (const queue of facts?.queue ?? []) {
     const first = queue.first.map((one) => `#${one.issue} ${one.holds}`).join('; ')
@@ -476,7 +504,7 @@ export const marksOf = (lines: readonly PacketLine[]): ToldMarks =>
   Object.fromEntries(lines.map((line) => [line.key, { hash: hashOf(line.text), label: line.key }]))
 
 /** The keys a reading of the state speaks for: without one, what was told of them stands. */
-const STATE_KEYS = /^(?:plan|row|dropped|need|other|ship|queue):/
+const STATE_KEYS = /^(?:repos|plan|row|dropped|need|other|ship|queue):/
 
 /** The lines that are new or changed, those gone, and what the session holds after them. */
 export function changesOf(
