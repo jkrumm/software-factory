@@ -258,6 +258,23 @@ export function leftWords(end: PlanRoadmapEntry['end'], day: (at: string) => str
   return [work, at === null ? 'It ends today.' : `It ends on ${at}.`].filter(Boolean).join(' ')
 }
 
+/**
+ * The line of a finished plan. Its count is the one its chat row gives, its build rows done; where the page draws more
+ * than those (`changes`, follow-ups included), the larger number is named as that.
+ */
+export function finishedWords(
+  done: Pick<PlanRoadmapDone, 'built' | 'total'>,
+  changes: number,
+  on: string,
+  days: number,
+): string {
+  const { built, total } = done
+  const after = days > 1 ? ` after ${days} days` : ''
+  if (total === 0) return `Finished on ${on}${after}: ${changes} changes.`
+  const more = changes > total ? `, ${changes} changes with follow-ups` : ''
+  return `Finished on ${on}${after}: ${built} of ${total} steps shipped${more}.`
+}
+
 /** The shipped steps by day, every day from the first to the last one; `days` are `YYYY-MM-DD`. */
 export function shippedByDay(
   steps: readonly PlanPageStep[],

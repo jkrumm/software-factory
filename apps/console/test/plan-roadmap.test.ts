@@ -159,6 +159,8 @@ test('Done lists the finished plans latest first, then the open ones by their ne
           outcome: null,
           now,
           shipped: 7,
+          built: 5,
+          total: 5,
           documents: [],
           documentCount: 0,
           at: '2026-12-01T10:00:00Z',
@@ -169,7 +171,7 @@ test('Done lists the finished plans latest first, then the open ones by their ne
     ),
   )
   expect(rows.map((row) => [row.name, row.standing, row.when, `${row.built}/${row.total}`])).toEqual([
-    ['Old', 'over', 'on 1 Dec', '7/7'],
+    ['Old', 'over', 'on 1 Dec', '5/5'],
     ['Proof', 'proving', 'until 20 Dec', '4/4'],
     ['Late', 'waiting', 'until 31 Dec', '2/4'],
     ['Release', 'waiting', 'for a release', '2/4'],
@@ -191,6 +193,8 @@ test('the panel finds an open plan, then a finished one, else none; its title is
         outcome: null,
         now,
         shipped: 2,
+        built: 2,
+        total: 2,
         documents: [],
         documentCount: 0,
         at: '2026-12-01T10:00:00Z',

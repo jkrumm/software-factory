@@ -22,6 +22,7 @@ import {
   NOW_WORDS,
   STATE_LABELS,
   ACT_WORDS,
+  doneCount,
 } from '@software-factory/contract'
 import { persisted } from 'basalt-ui'
 import { useSyncExternalStore } from 'react'
@@ -982,7 +983,7 @@ export function planFigures(roadmap: PlanRoadmapModel | undefined, ref: string):
     return { built, total, steps, now, end }
   }
   const done = roadmap?.recent.find((one) => one.plan === ref)
-  if (done) return { built: done.shipped, total: done.shipped, steps: null, now: done.now, end: null }
+  if (done) return { ...doneCount(done), steps: null, now: done.now, end: null }
   const later = roadmap?.later.find((one) => one.plan === ref)
   if (later) return { built: 0, total: later.rows, steps: null, now: later.now, end: null }
   return { built: null, total: null, steps: null, now: null, end: null }

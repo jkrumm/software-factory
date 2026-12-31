@@ -97,7 +97,7 @@ test('Done lists the plans finished lately, latest first, then the ones built or
   await expect(rows).toHaveCount(5)
   await expect(rows.nth(0)).toContainText('Search')
   await expect(rows.nth(0)).toContainText('Over')
-  await expect(rows.nth(0)).toContainText('12 of 12 shipped')
+  await expect(rows.nth(0)).toContainText('10 of 10 shipped')
   await expect(rows.nth(3)).toContainText('Billing on the new ledger')
   await expect(rows.nth(3)).toContainText('Proving')
   await expect(rows.nth(3)).toContainText('until')

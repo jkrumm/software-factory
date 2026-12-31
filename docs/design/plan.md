@@ -19,6 +19,6 @@ Narrow (800, 390), one column: head, bar, what the end hangs on in one line (how
 ## Pass criteria
 
 1. Plans of 5, 17 and 98 steps are readable; from 25 open steps a finished chapter is one line.
-2. One count of the steps, the same as on the chat's card and the product's list.
+2. One count of the steps, the same as on the chat's card and the product's list. A finished plan that shipped more than its steps names that number as changes, follow-ups included.
 3. With no known end no chain is drawn bold.
 4. At 390 the line "The end waits for …" stands under the bar.

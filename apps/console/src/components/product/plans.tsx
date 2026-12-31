@@ -1,3 +1,4 @@
+import { doneCount } from '@software-factory/contract'
 import type { PlanRoadmapDone, PlanRoadmapEntry, PlanRoadmapLater, ProductModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
@@ -152,7 +153,7 @@ function DoneRow({ plan }: { plan: PlanRoadmapDone }) {
       name={plan.name}
       outcome={plan.outcome}
       steps={targets ? <span className="text-sm tabular-nums">{targets} targets met</span> : null}
-      count={plan.shipped}
+      count={doneCount(plan).built}
       next={broughtWords(plan)}
       end={day(plan.at)}
     />

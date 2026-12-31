@@ -256,8 +256,11 @@ export const PlanRoadmapDone = z.strictObject({
   outcome: z.string().nullable(),
   now: PlanNow,
   card: PlanClosingCard,
-  /** its Issues that closed shipped */
+  /** its Issues that closed shipped, follow-ups included */
   shipped: z.number().int().min(0),
+  /** its build rows done, of `total`: the count a chat's row gives for it (`ThreadChatPlan`) */
+  built: z.number().int().min(0),
+  total: z.number().int().min(0),
   /** when its last row closed (its last Issue, for a plan with no row file) */
   at: z.string().describe('an ISO timestamp'),
   /** as on an entry */
@@ -267,6 +270,14 @@ export const PlanRoadmapDone = z.strictObject({
   initiative: z.string().nullable(),
 })
 export type PlanRoadmapDone = z.infer<typeof PlanRoadmapDone>
+
+/** A finished plan's count, as its chat row gives it: its build rows done; a plan with none counts what it shipped. */
+export const doneCount = ({
+  built,
+  total,
+  shipped,
+}: Pick<PlanRoadmapDone, 'built' | 'total' | 'shipped'>): { built: number; total: number } =>
+  total > 0 ? { built, total } : { built: shipped, total: shipped }
 
 /** The months aimed at (`YYYY-MM`): a target, never a gate. */
 export const PlanRoadmapWindow = z.strictObject({ from: z.string(), to: z.string().nullable() })

@@ -11,6 +11,7 @@ import {
   plansAt,
   planSteps,
   shippedByDay,
+  finishedWords,
 } from '../src/lib/plan-page.ts'
 import { thingAt } from '../src/lib/thing.ts'
 
@@ -151,4 +152,14 @@ test('an address names a plan by its product or project, and one the roadmap los
 test('a link to a plan page has the menu of a plan', () => {
   expect(thingAt('/products/argo/plans/sites')).toEqual({ kind: 'plan', plan: 'argo/sites' })
   expect(thingAt('/products/argo')).toEqual({ kind: 'product', slug: 'argo' })
+})
+
+test('a finished plan counts what its chat row counts, and names what else shipped as that', () => {
+  const words = (built: number, total: number, changes: number) =>
+    finishedWords({ built, total }, changes, '23 December', 4)
+  expect(words(81, 81, 207)).toBe(
+    'Finished on 23 December after 4 days: 81 of 81 steps shipped, 207 changes with follow-ups.',
+  )
+  expect(words(81, 81, 81)).toBe('Finished on 23 December after 4 days: 81 of 81 steps shipped.')
+  expect(words(0, 0, 12)).toBe('Finished on 23 December after 4 days: 12 changes.')
 })

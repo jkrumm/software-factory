@@ -154,6 +154,8 @@ describe('planRoadmapOf: four plans of 9 December', () => {
         name: 'A',
         outcome: null,
         shipped: 3,
+        built: 3,
+        total: 3,
         at: NOW.toISOString(),
         now: over,
         card,
@@ -166,6 +168,8 @@ describe('planRoadmapOf: four plans of 9 December', () => {
         name: 'B',
         outcome: 'B works',
         shipped: 1,
+        built: 1,
+        total: 1,
         at: NOW.toISOString(),
         now: over,
         card,
@@ -882,6 +886,8 @@ describe('GET /v1/plan-roadmap', () => {
         now: planOver({ now: NOW, at: days(3), built: 1 }),
         card: { verdict: 'not_measured', figures: [], notReached: [], elsewhere: [], left: [], pictures: [] },
         shipped: 1,
+        built: 1,
+        total: 1,
         at: days(3).toISOString(),
         documents: [],
         documentCount: 0,
@@ -914,9 +920,10 @@ describe('GET /v1/plan-roadmap', () => {
     await sql`INSERT INTO factory.issues (id, repo, state, outcome, plan, version) VALUES ('issue_9008', 'app', 'closed', 'done', 'app/rowed', 2)`
     await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, from_state, to_state)
       VALUES ('ev_9008', 'issue_9008', 'k_9008', 'closed', '{}'::jsonb, 'factory', ${NOW}, 'applied', 2, 'working', 'closed')`
-    expect((await read()).recent.map((plan) => [plan.plan, plan.now.state, plan.shipped, plan.at])).toEqual([
-      ['app/rowed', 'over', 2, days(1).toISOString()],
-      ['app/fresh', 'over', 1, days(3).toISOString()],
+    // the count a chat's row gives is of the rows, the joined Issue beside them
+    expect((await read()).recent.map((plan) => [plan.plan, plan.built, plan.total, plan.shipped, plan.at])).toEqual([
+      ['app/rowed', 1, 1, 2, days(1).toISOString()],
+      ['app/fresh', 1, 1, 1, days(3).toISOString()],
     ])
     await sql`DELETE FROM factory.plan_rows WHERE plan = 'rowed'`
     await sql`DELETE FROM factory.issues WHERE id = 'issue_9007'`

@@ -9,6 +9,7 @@ import {
   type PlanRoadmapWindow,
   type PlanRoadmapModel,
   type PlanNow,
+  doneCount,
   shownPlanGroups,
   STATE_LABELS,
 } from '@software-factory/contract'
@@ -277,8 +278,7 @@ export function doneRows(model: PlanRoadmapModel): DoneRow[] {
         name: one.name,
         product: one.product,
         outcome: one.outcome,
-        built: one.shipped,
-        total: one.shipped,
+        ...doneCount(one),
         ...over(Date.parse(one.at)),
       })),
     ...shownPlanGroups(model).flatMap((group): DoneRow[] =>
