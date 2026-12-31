@@ -128,11 +128,12 @@ export async function readEndedDays(
     .toSorted(byNewest)
   const isDropped = (row: Candidate): boolean => row.outcome !== 'done'
   const listed = ask.outcome ? narrowed.filter((row) => isDropped(row) === (ask.outcome === 'dropped')) : narrowed
+  const paged = ask.day ? listed.filter((row) => day(row.closed_at) === ask.day) : listed
   const [at, number] = (ask.cursor ?? '').split('_').map(Number)
-  const from = ask.cursor ? listed.findIndex((row) => byNewest(row, { at: at ?? 0, number: number ?? 0 }) > 0) : 0
-  const page = from === -1 ? [] : listed.slice(from, from + ENDED_PAGE)
+  const from = ask.cursor ? paged.findIndex((row) => byNewest(row, { at: at ?? 0, number: number ?? 0 }) > 0) : 0
+  const page = from === -1 ? [] : paged.slice(from, from + ENDED_PAGE)
   const last = page.at(-1)
-  const more = last !== undefined && from + page.length < listed.length
+  const more = last !== undefined && from + page.length < paged.length
   return {
     at: input.now.toISOString(),
     rows: await endedRows(

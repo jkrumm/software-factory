@@ -146,6 +146,14 @@ test('outcome and product filter, and a cursor goes on after its row', async () 
   expect(after.rows.map((row) => row.number)).toEqual([6, 7, 4, 8])
 })
 
+test('one day is paged alone while the counts stay whole', async () => {
+  const day = await days('?zone=UTC&day=2026-12-05')
+  expect(day.rows).toHaveLength(1)
+  expect(day.next).toBeNull()
+  expect(day.days.map((one) => one.day)).toEqual(['2026-12-06', '2026-12-05', '2026-12-01'])
+  expect((await get(TOKENS.owner, '/v1/ended/days?day=yesterday')).status).toBe(422)
+})
+
 test('an unknown zone is refused, and the read token', async () => {
   expect((await get(TOKENS.owner, '/v1/ended/days?zone=Mars')).status).toBe(422)
   expect((await get(TOKENS.read, '/v1/ended/days')).status).toBe(403)

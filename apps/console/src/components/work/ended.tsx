@@ -1,17 +1,27 @@
 import { ArrowClockwiseIcon, XSquareIcon } from '@phosphor-icons/react'
 import { Link, linkOptions, useNavigate } from '@tanstack/react-router'
-import type { EndedRow } from '@software-factory/contract'
+import type { EndedDaysModel, EndedRow } from '@software-factory/contract'
 import { useControl, useNow } from 'basalt-ui'
 import { filter, filters } from 'basalt-ui/controls'
 import { useSizeClass } from 'basalt-ui/page'
 import { col, DataTable, useDataTable } from 'basalt-ui/table'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from 'basalt-ui/ui/accordion'
 import { Button } from 'basalt-ui/ui/button'
 import { Answer, Page, PageHead } from '@/components/page'
 import { usePeekedIssue } from '@/components/peek/use-peeked'
 import { viewTabs } from '@/components/views'
 import { SHIPPED_SIGN as Shipped } from '@/components/work/marks'
 import { MoreOnScroll } from '@/components/work/more-on-scroll'
-import { endedDay, endedDaySummary, endedTime, endedWords, workedWords } from '@/lib/ended'
+import {
+  type EndedAsk,
+  endedDay,
+  endedDayCount,
+  endedDayName,
+  endedDaySummary,
+  endedTime,
+  endedWords,
+  workedWords,
+} from '@/lib/ended'
 import { endedFilters } from '@/lib/filters'
 import { useEnded, useEndedDays } from '@/queries/ended'
 
@@ -92,40 +102,21 @@ const columns = [
   }),
 ]
 
-/** The tab Ended of Work: the agents that ended, the last 24 hours in the head, the last 30 days below. */
-export function EndedAgents() {
-  const [outcome] = useControl(endedFilters.field.outcome)
-  const [product] = useControl(endedFilters.field.product)
-  const [q] = useControl(endedFilters.field.q)
-  const head = useEnded()
-  const query = useEndedDays({ outcome, product, q: q.trim() })
-  const now = useNow(MINUTE_MS)
+/**
+ * Rows of ended agents, read a page at a time: one day's under its head, or all 30 days grouped by day (a search, and
+ * the loading, failed and empty states of the days).
+ */
+function EndedTable({ ask, now }: { ask: EndedAsk; now: number }) {
+  const query = useEndedDays(ask)
   const navigate = useNavigate()
   const narrow = useSizeClass() === 'compact'
   const peeked = usePeekedIssue()
-  const lastDay = head.data?.rows
-  const failed = lastDay === undefined && head.isError
-  const words = lastDay ? endedWords(lastDay, now) : null
   const first = query.data?.pages[0]
   const rows = query.data?.pages.flatMap((page) => page.rows)
-  const names = [...new Set([...(first?.products ?? []), ...(product ? [product] : [])])]
-  const controls = filters([
-    filter(endedFilters.field.outcome, 'Outcome', {
-      as: 'segmented',
-      options: [
-        { value: '', label: 'All' },
-        { value: 'shipped', label: 'Shipped' },
-        { value: 'dropped', label: first ? `Dropped ${first.dropped}` : 'Dropped' },
-      ],
-    }),
-    filter(endedFilters.field.product, 'Product', {
-      options: [{ value: '', label: 'All' }, ...names.map((name) => ({ value: name, label: name }))],
-    }),
-  ])
-  const filtered = Boolean(outcome || product || q.trim())
+  const filtered = Boolean(ask.outcome || ask.product || ask.q)
   const table = useDataTable({
-    id: 'ended',
-    label: 'Ended agents',
+    id: ask.day ? `ended-${ask.day}` : 'ended',
+    label: ask.day ? `Agents ended ${endedDayName(ask.day, now)}` : 'Ended agents',
     errorTitle: 'Ended agents could not be read',
     columns,
     // a phone has no width for the reason beside the title: it takes the plan's place under it
@@ -144,16 +135,95 @@ export function EndedAgents() {
     restColumn: 'title',
     columnMenu: false,
     resizable: false,
-    group: {
-      by: 'day',
-      summary: (group) => (group[0] ? endedDaySummary(first?.days ?? [], group[0].endedAt, group.length) : null),
-    },
+    ...(ask.day
+      ? {}
+      : {
+          group: {
+            by: 'day',
+            summary: (group: readonly Row[]) =>
+              group[0] ? endedDaySummary(first?.days ?? [], group[0].endedAt, group.length) : null,
+          },
+        }),
     empty: {
       cause: filtered ? 'No ended agent matches. Clear a filter to see more.' : 'No agent ended in the last 30 days.',
     },
     onRowActivate: (row) => void navigate(changeLink(row)),
     ...(peeked ? { activeRowId: `issue_${peeked}` } : {}),
   })
+  return (
+    <>
+      <DataTable table={table} />
+      {query.isFetchNextPageError ? (
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="self-center"
+          onClick={() => void query.fetchNextPage()}
+        >
+          <ArrowClockwiseIcon />
+          Load older again
+        </Button>
+      ) : null}
+      <MoreOnScroll
+        when={query.hasNextPage && !query.isFetching && !query.isError}
+        more={() => void query.fetchNextPage()}
+      />
+    </>
+  )
+}
+
+/** A head for every day an agent ended, all closed until he opens one; only an open day reads its rows. */
+function EndedByDay({ ask, days, now }: { ask: EndedAsk; days: EndedDaysModel['days']; now: number }) {
+  const [open, setOpen] = useControl(endedFilters.field.open)
+  return (
+    <Accordion multiple value={open} onValueChange={(next: string[]) => setOpen(next)}>
+      {days.map((day) => (
+        <AccordionItem key={day.day} value={day.day}>
+          <AccordionTrigger>
+            <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 text-left">
+              <span>{endedDayName(day.day, now)}</span>
+              <span className="text-sm font-normal text-muted-foreground tabular-nums">
+                {endedDayCount(day, ask.outcome)}
+              </span>
+            </span>
+          </AccordionTrigger>
+          <AccordionContent>
+            <EndedTable ask={{ ...ask, day: day.day }} now={now} />
+          </AccordionContent>
+        </AccordionItem>
+      ))}
+    </Accordion>
+  )
+}
+
+/** The tab Ended of Work: the agents that ended, the last 24 hours in the head, the last 30 days below. */
+export function EndedAgents() {
+  const [outcome] = useControl(endedFilters.field.outcome)
+  const [product] = useControl(endedFilters.field.product)
+  const [q] = useControl(endedFilters.field.q)
+  const head = useEnded()
+  const ask = { outcome, product, q: q.trim() }
+  const query = useEndedDays(ask)
+  const now = useNow(MINUTE_MS)
+  const lastDay = head.data?.rows
+  const failed = lastDay === undefined && head.isError
+  const words = lastDay ? endedWords(lastDay, now) : null
+  const first = query.data?.pages[0]
+  const names = [...new Set([...(first?.products ?? []), ...(product ? [product] : [])])]
+  const controls = filters([
+    filter(endedFilters.field.outcome, 'Outcome', {
+      as: 'segmented',
+      options: [
+        { value: '', label: 'All' },
+        { value: 'shipped', label: 'Shipped' },
+        { value: 'dropped', label: first ? `Dropped ${first.dropped}` : 'Dropped' },
+      ],
+    }),
+    filter(endedFilters.field.product, 'Product', {
+      options: [{ value: '', label: 'All' }, ...names.map((name) => ({ value: name, label: name }))],
+    }),
+  ])
   return (
     <Page>
       <PageHead
@@ -172,23 +242,12 @@ export function EndedAgents() {
           testId="ended-answer"
         />
       </PageHead>
-      <DataTable table={table} />
-      {query.isFetchNextPageError ? (
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          className="self-center"
-          onClick={() => void query.fetchNextPage()}
-        >
-          <ArrowClockwiseIcon />
-          Load older again
-        </Button>
-      ) : null}
-      <MoreOnScroll
-        when={query.hasNextPage && !query.isFetching && !query.isError}
-        more={() => void query.fetchNextPage()}
-      />
+      {/* a search shows what it found at once, never behind closed days */}
+      {!ask.q && first && first.days.length > 0 ? (
+        <EndedByDay ask={ask} days={first.days} now={now} />
+      ) : (
+        <EndedTable ask={ask} now={now} />
+      )}
     </Page>
   )
 }

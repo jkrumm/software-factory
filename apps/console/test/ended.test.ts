@@ -1,6 +1,14 @@
 import type { EndedRow } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { endedDay, endedDaySummary, endedSearch, endedWords, workedWords } from '../src/lib/ended.ts'
+import {
+  endedDay,
+  endedDayCount,
+  endedDayName,
+  endedDaySummary,
+  endedSearch,
+  endedWords,
+  workedWords,
+} from '../src/lib/ended.ts'
 
 const now = new Date(2026, 11, 30, 11, 30).getTime()
 const row = (hour: number, day: number, outcome: EndedRow['outcome'] = 'shipped') =>
@@ -20,8 +28,19 @@ describe('ended', () => {
     expect(endedDaySummary(days, row(10, 29).endedAt, 4)).toBeNull()
   })
 
+  test('a closed day is named by its own key and counted', () => {
+    expect(endedDayName('2026-12-29', now)).toBe('Yesterday')
+    expect(endedDayName('2026-12-28', now)).toBe('Mon 28 Dec')
+    expect(endedDayCount({ day: '2026-12-29', ended: 1, dropped: 0 }, '')).toBe('1 agent')
+    expect(endedDayCount({ day: '2026-12-29', ended: 443, dropped: 3 }, '')).toBe('443 agents, 3 dropped')
+    expect(endedDayCount({ day: '2026-12-29', ended: 3, dropped: 3 }, 'dropped')).toBe('3 agents')
+  })
+
   test('a page asks only for what is picked', () => {
     expect(endedSearch({ outcome: '', product: '', q: '' }, '', 'UTC')).toBe('zone=UTC')
+    expect(endedSearch({ outcome: '', product: '', q: '', day: '2026-12-29' }, '', 'UTC')).toBe(
+      'zone=UTC&day=2026-12-29',
+    )
     expect(endedSearch({ outcome: 'dropped', product: 'argo', q: 'a b' }, '5_1', 'UTC')).toBe(
       'zone=UTC&outcome=dropped&product=argo&q=a+b&cursor=5_1',
     )

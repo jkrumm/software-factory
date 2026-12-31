@@ -50,6 +50,8 @@ export const endedFilters = defineControls({
     outcome: field.enum(['', 'shipped', 'dropped'], '').labels({ '': 'All', shipped: 'Shipped', dropped: 'Dropped' }),
     product: field.string(''),
     q: field.string(''),
+    /** the days that stand open, `YYYY-MM-DD` */
+    open: field.openMulti([], { history: 'push' }),
   },
 })
 

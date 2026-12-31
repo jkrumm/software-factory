@@ -22,6 +22,19 @@ export function endedDay(endedAt: string, now: number): string {
   return format.date(new Date(at), 'day', { weekday: 'short' })
 }
 
+/** The name of a day of the days model, whose key is already in the reader's zone. */
+export function endedDayName(key: string, now: number): string {
+  const [year = 0, month = 1, day = 1] = key.split('-').map(Number)
+  // noon: no change of the clock moves it into another day
+  return endedDay(new Date(year, month - 1, day, 12).toISOString(), now)
+}
+
+/** What a closed day says of itself; `dropped` is left out where only dropped ones are asked. */
+export function endedDayCount(day: EndedDaysModel['days'][number], outcome: EndedAsk['outcome']): string {
+  const agents = `${day.ended} ${day.ended === 1 ? 'agent' : 'agents'}`
+  return day.dropped > 0 && outcome !== 'dropped' ? `${agents}, ${day.dropped} dropped` : agents
+}
+
 /**
  * What stands beside a day and the table's own count of its rows: how many the day really has while not all are
  * loaded, and how many of them were dropped.
@@ -37,6 +50,8 @@ export interface EndedAsk {
   outcome: '' | 'shipped' | 'dropped'
   product: string
   q: string
+  /** one day of the days model; absent: all 30 */
+  day?: string
 }
 
 /** The query string of one page of the 30 days. */
@@ -45,6 +60,7 @@ export function endedSearch(ask: EndedAsk, cursor: string, zone: string): string
   if (ask.outcome) search.set('outcome', ask.outcome)
   if (ask.product) search.set('product', ask.product)
   if (ask.q) search.set('q', ask.q)
+  if (ask.day) search.set('day', ask.day)
   if (cursor) search.set('cursor', cursor)
   return search.toString()
 }
