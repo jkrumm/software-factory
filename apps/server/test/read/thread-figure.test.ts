@@ -14,6 +14,13 @@ describe('the figure a chat measures', () => {
     expect(figureNamed(['Errands that needed him'])).toBeNull()
   })
 
+  test('the bare verb names no figure, a count or a rate of what shipped does', () => {
+    expect(figureNamed(['Look at what shipped since the last look'])).toBeNull()
+    expect(figureNamed(['Tokens per shipped Issue'])).toBeNull()
+    expect(figureNamed(['Read changes shipped a day'])).toBe('shipped')
+    expect(figureNamed(['Issues shipped per week'])).toBe('shipped')
+  })
+
   test('full days from a week before the chat, and the usual mean of that week', () => {
     const days = figureDays({ madeAt: at('2026-12-27T04:00:00Z'), now: at('2026-12-29T17:00:00Z'), epoch: null })
     expect(days.shown).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28].map((day) => `2026-12-${day}`))

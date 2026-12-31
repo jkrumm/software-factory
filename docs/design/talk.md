@@ -81,7 +81,8 @@ one line. The document's own page says "In the chat <title>". The drawing is sce
 - A chat that measures something shows one 120 px chart of that figure after the newest of the talk: a bar a full day,
   the last against the mean of the week before the chat began (`figure` of the chat's read, `read/thread-figure.ts`).
   The figure is one the factory already counts, step wait on the mini or changes shipped, named by the words of the
-  chat's rhythm, else of an open measure row of a plan it holds. Words that name neither draw none.
+  chat's rhythm, else of an open measure row of a plan it holds. Changes shipped is named as a count or a rate
+  ("changes shipped", "shipped a day", "closed Issues"), never by the verb alone. Words that name neither draw none.
 - Not built: a tick beside the talk for each turn from the fourth on (no basalt-ui part).
 
 A question is one card (basalt-ui's `QuestionCard`, `components/questions/card.tsx`), docked over the box until it is
