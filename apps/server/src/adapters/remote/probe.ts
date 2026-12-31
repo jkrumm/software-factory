@@ -20,7 +20,8 @@ import {
   holdsLines,
   offerOf,
   parseMacReading,
-  parseRunnerStatus,
+  readRunnerStatus,
+  type RunnerStatus,
   runnerScript,
   STATUS_COMMAND,
 } from './runner-mode.ts'
@@ -211,7 +212,7 @@ const dockerHostLine = (docker: string | null | undefined): string => (docker ? 
 
 /** The reading of a MacBook that does not serve (or whose VM is down): its figures from the status alone, never a sample of its load. */
 function unservedAnswer(input: {
-  status: NonNullable<ReturnType<typeof parseRunnerStatus>>
+  status: RunnerStatus
   offer: NonNullable<RemoteProbeAnswer['offer']>
   at: Date
 }): RemoteProbeAnswer {
@@ -464,9 +465,10 @@ export function sshProbe(input: {
     }
     // an offline MacBook is the expected case: its status failure is a warning, not an error record
     const said = await run([...ssh, viaSh(STATUS_COMMAND)], PROBE_TIMEOUT_MS, helperEnv(), { expectedFailure: true })
-    const status = said.exit === 0 ? parseRunnerStatus(said.stdout) : null
-    if (status === null) {
-      reach(`runner-mode status of ${label} failed (exit ${said.exit ?? 'timeout'})`)
+    // a command that failed has no status to refuse: its exit is the word
+    const status = said.exit === 0 ? readRunnerStatus(said.stdout) : null
+    if (status === null || typeof status === 'string') {
+      reach(`runner-mode status of ${label} failed (exit ${said.exit ?? 'timeout'})${status ? `: ${status}` : ''}`)
       return null
     }
     reach(null)
