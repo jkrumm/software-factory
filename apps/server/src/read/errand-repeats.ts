@@ -12,6 +12,7 @@ const Row = z.object({
   reached_owner_at: z.date(),
   request_key: z.string().nullable(),
   replaced: z.boolean(),
+  returned_by: z.string().nullable(),
 })
 
 /**
@@ -24,7 +25,10 @@ export async function readReachedErrands(sql: SQL, options: { now: Date; days: n
   const from = new Date(options.now.getTime() - options.days * 86_400_000)
   const rows: unknown[] = await sql`
     SELECT e.id, e.summary, e.match_key, i.repo, e.raised_at, e.reached_owner_at, e.request_key,
-      (e.closed_kind IS NOT DISTINCT FROM 'superseded' AND e.closed_by IS NOT DISTINCT FROM 'request') AS replaced
+      (e.closed_kind IS NOT DISTINCT FROM 'superseded' AND e.closed_by IS NOT DISTINCT FROM 'request') AS replaced,
+      -- the return's own line is the one said when the row was raised; a later join adds lines behind it
+      (SELECT line->>'who' FROM jsonb_array_elements(e.exchange) line
+        WHERE e.returns IS NOT NULL AND (line->>'at')::timestamptz = e.raised_at LIMIT 1) AS returned_by
     FROM factory.errands e LEFT JOIN factory.issues i ON i.id = e.issue_id
     WHERE e.reached_owner_at IS NOT NULL AND e.reached_owner_at <= ${options.now} AND (e.reached_owner_at >= ${from}
       -- and the versions a newer request replaced, whatever their age: a revision is dated at its first
@@ -44,6 +48,7 @@ export async function readReachedErrands(sql: SQL, options: { now: Date; days: n
       reachedAt: row.reached_owner_at,
       requestKey: row.request_key,
       replaced: row.replaced,
+      returnedBy: row.returned_by,
     }
   })
 }
