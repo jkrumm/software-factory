@@ -1,4 +1,5 @@
 import type { CiProductRow, CiProductsModel, CiProductStep } from '@software-factory/contract'
+import { MACBOOK } from '@software-factory/contract'
 import { theMachine } from '@/lib/machine-names'
 
 /** The words and rows of CI by product on Limits, as pure functions over `/v1/ci-products`. */
@@ -43,9 +44,12 @@ export const ciRows = (rows: readonly CiProductRow[]): CiRow[] =>
     job: row.slowestJob ? `${row.slowestJob.name} ${whole(row.slowestJob.minutes)} min` : '–',
   }))
 
-/** "vps 3.4 min · The mini 1.2 min", slowest machine first. */
-export const stepWords = ({ machines }: CiProductStep): string =>
+/** "The VPS 3.4 min · The mini 1.2 min", slowest machine first. `word` names a host as the machines' reading does. */
+export const stepWords = ({ machines }: CiProductStep, word: (host: string) => string): string =>
   machines
     .toSorted((a, b) => b.medianMinutes - a.medianMinutes)
-    .map((machine) => `${theMachine(machine.host)} ${whole(machine.medianMinutes)} min`)
+    .map(
+      (machine) =>
+        `${theMachine(word(machine.host) === MACBOOK ? 'macbook' : machine.host)} ${whole(machine.medianMinutes)} min`,
+    )
     .join(' · ')

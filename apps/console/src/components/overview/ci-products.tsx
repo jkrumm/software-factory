@@ -8,7 +8,7 @@ import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { Part } from '@/components/overview/part'
 import { type CiRow, ciLine, ciRows, opens, productName, stepWords } from '@/lib/ci-products'
 import { machinesFilters } from '@/lib/filters'
-import { useCiProductsReading } from '@/queries/now'
+import { useCiProductsReading, useHostWords } from '@/queries/now'
 
 /** The line under the machines: the product whose CI got slowest, and the way to every product's. */
 export function CiLine() {
@@ -103,6 +103,7 @@ function Product({ model }: { model: CiProductsModel }) {
     empty: { cause: 'No job of a green run is stored yet.' },
   })
   const steps = model.detail?.steps ?? []
+  const word = useHostWords()
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <div>
@@ -122,7 +123,7 @@ function Product({ model }: { model: CiProductsModel }) {
             {steps.map((step) => (
               <DividedItem key={step.step} className="flex min-w-0 flex-col text-sm tabular-nums">
                 <span className="break-words">{step.step}</span>
-                <span className="text-muted-foreground">{stepWords(step)}</span>
+                <span className="text-muted-foreground">{stepWords(step, word)}</span>
               </DividedItem>
             ))}
           </DividedList>
