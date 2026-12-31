@@ -313,15 +313,13 @@ describe('the Queue Manager packet of a busy day', () => {
     expect(oneRaisePerRequest(reached).find((errand) => errand.id === 'errand_015')?.raiseId).toBe('errand_014')
   })
 
-  test("a member's return is read as its own, a later join aside, and section 6 still lists both", async () => {
-    const said = (who: string, at: number) => ({ who, at: ago(at).toISOString(), words: 'I tried: the run' })
+  test("a member's return is read as its own, and section 6 still lists both", async () => {
     await db.sql`INSERT INTO factory.errands
         (id, key, source, summary, raised_at, reached_owner_at, match_key, closed_kind, closed_by, done_at)
       VALUES ('errand_020', 'ek020', 'macbook', 'run it', ${ago(3)}, ${ago(3)}, 'need:back', 'turned_back', 'owner', ${ago(2.5)})`
     await db.sql`INSERT INTO factory.errands
-        (id, key, source, summary, raised_at, reached_owner_at, match_key, returns, exchange)
-      VALUES ('errand_021', 'ek021', 'macbook', 'run it', ${ago(2)}, ${ago(2)}, 'need:back', 'errand_020',
-        ${[said('owner', 2.5), said('team:queue-manager', 2), said('lead of issue_1', 1)]}::jsonb)`
+        (id, key, source, summary, raised_at, reached_owner_at, match_key, returns, returned_by)
+      VALUES ('errand_021', 'ek021', 'macbook', 'run it', ${ago(2)}, ${ago(2)}, 'need:back', 'errand_020', 'team:queue-manager')`
     const { text } = await build()
     const reached = await readReachedErrands(db.sql, { now: NOW, days: 14 })
     await db.sql`DELETE FROM factory.errands WHERE id IN ('errand_021', 'errand_020')`

@@ -201,6 +201,7 @@ export function postgresErrandStore(tx: SQL): ErrandStore {
         id: p.id,
         key: p.key,
         returns: from,
+        returned_by: p.returnedBy,
         issue_id: p.issueId,
         attempt: p.attempt,
         raised_at: p.raisedAt,

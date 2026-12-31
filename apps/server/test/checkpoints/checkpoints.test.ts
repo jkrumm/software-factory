@@ -4055,6 +4055,9 @@ describe('a handed-back Errand comes back with what was tried', () => {
       [`lead of ${issueId}`, 'I tried: ran the login: 403'],
     ])
     expect(returned.errand.reachedOwnerAt).not.toBeNull()
+    // kept on the row, where the six-line exchange cannot trim it
+    const [row] = await db.sql`SELECT returned_by FROM factory.errands WHERE id = ${returned.errand.id}`
+    expect(row.returned_by).toBe(`lead of ${issueId}`)
     const needs = (await readNeeds(db.sql, clock.now())).items.filter((item) => item.kind === 'errand')
     expect(needs).toMatchObject([{ id: returned.errand.id, tried: 'I tried: ran the login: 403' }])
     // the same call again is a replay, and no rule for a declined need held it back
