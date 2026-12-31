@@ -21,6 +21,8 @@ const WAIT_MS = 300_000
 /** Run on the machine, each part written so that a second run changes nothing. */
 export const SETUP_SCRIPT = `set -eu
 sudo mkdir -p /data/docker /etc/docker /etc/systemd/system/docker.service.d
+# the mini copies a step's files back with rsync, which the template leaves out
+command -v rsync >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends rsync && sudo apt-get clean && sudo rm -rf /var/lib/apt/lists/*; }
 printf '[Unit]\\nRequiresMountsFor=/data\\n' | sudo tee /etc/systemd/system/docker.service.d/data.conf >/dev/null
 if ! grep -q '/data/docker' /etc/docker/daemon.json 2>/dev/null; then
   [ ! -e /etc/docker/daemon.json ] || { echo 'an unknown /etc/docker/daemon.json is there: set data-root by hand' >&2; exit 1; }
