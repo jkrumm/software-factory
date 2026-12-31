@@ -18,7 +18,8 @@ const FIGURES = {
     name: 'Changes shipped',
     unit: 'changes',
     better: 'up',
-    words: /\b(shipped|closed issues|issues closed)\b/i,
+    // a count or a rate, never the bare verb: "what shipped since the last look" measures nothing
+    words: /\b(changes shipped|shipped (a|an|per|each) (hour|day|week)|closed issues|issues closed)\b/i,
   },
 } as const satisfies Record<Key, Pick<ThreadFigureView, 'name' | 'unit' | 'better'> & { words: RegExp }>
 
