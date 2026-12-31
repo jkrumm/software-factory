@@ -726,7 +726,7 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
       const alpha = found[4] === undefined ? 1 : found[5] ? Number(found[4]) / 100 : Number(found[4])
       if (alpha > 0.5) return [Number(found[1]), Number(found[2]), Number(found[3])]
     }
-    return document.documentElement.dataset.theme === 'dark' ? [15, 15, 17] : [255, 255, 255]
+    return document.documentElement.dataset.theme === 'dark' ? [39, 39, 42] : [255, 255, 255]
   }
 
   /** The viewer takes the picture's surface, and ink, controls and lines to suit it. */
@@ -736,11 +736,11 @@ dialog.factory-lightbox[open] { display: flex; flex-direction: column; }
     const vars = dark
       ? {
           bg: `rgb(${r} ${g} ${b})`,
-          fg: '#ededf0',
-          faint: '#8f8f96',
+          fg: '#e5e5e9',
+          faint: '#a1a1a5',
           line: '#444447',
-          control: '#1f1f23',
-          hover: '#232327',
+          control: '#2b2b2e',
+          hover: '#323235',
         }
       : {
           bg: `rgb(${r} ${g} ${b})`,

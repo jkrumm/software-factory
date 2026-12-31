@@ -85,7 +85,7 @@
       "format": "css",
       "flags": [
         "--surfaces",
-        "deep"
+        "bright"
       ]
     },
     {
