@@ -1,7 +1,9 @@
 title: "Each machine shows its running checks and agents as a line beside its load"
 name: "Lines for the machines"
 repo: "software-factory"
-after: ["dn-limits","dn-series"]
+after: [ "dn-limits", "dn-series" ]
+issue: 13528
+outcome: done
 facts:
   why: |-
     The owner on the plan: "those line graphs of epseically working agents are maybe useful for machines as well eventually?" The load bars say how full a machine is, not with how much work.

@@ -16,6 +16,8 @@ import { boundedRead } from './bounded.ts'
 import { readGithubBudget, sameWindows } from './github-budget.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { slotRowsOn } from './machines.ts'
+import { intervalEdges, levelsOf } from './now-means.ts'
+import { machineOf, readAgentSpans, readMachineRows, SERIES_LEAD_MS, seriesPoints } from './now-series.ts'
 import { overlapOf } from './throughput-account.ts'
 import { stepProject } from './throughput-redact.ts'
 import { isWorkRepo, type OpenProject } from './work.ts'
@@ -161,6 +163,39 @@ function readHours(rows: readonly z.infer<typeof Reading>[], now: Date): z.infer
   }))
 }
 
+/**
+ * A machine's running checks and agents at work per point, each the mean of the hour around it, with the products whose
+ * checks ran in that hour. The checks and the gaps are the Overview's (`machineOf`).
+ */
+function lanesOf(
+  points: ReturnType<typeof seriesPoints>,
+  key: string,
+  rows: Awaited<ReturnType<typeof readMachineRows>>,
+  agents: Awaited<ReturnType<typeof readAgentSpans>>,
+  open: readonly OpenProject[],
+): NonNullable<Place['lane']> {
+  const machine = machineOf(points, rows, { key, name: key })
+  const held = rows.holds.get(key)
+  const working = levelsOf(points, intervalEdges(agents.get(key) ?? []))
+  return points.map(({ at, from, to }, i) => {
+    const read = machine.load[i] !== null
+    const names = new Set<string>()
+    let work = false
+    for (const [n, name] of (read ? (held?.name ?? []) : []).entries()) {
+      if ((held?.from[n] ?? to) >= to || (held?.to[n] ?? from) <= from) continue
+      const product = stepProject(name)
+      if (isWorkRepo(product, open)) work = true
+      else names.add(product)
+    }
+    return {
+      at: new Date(at).toISOString(),
+      checks: machine.checks[i] ?? null,
+      agents: read ? (working[i]?.mean ?? 0) : null,
+      products: [...[...names].toSorted(), ...(work ? ['other work'] : [])],
+    }
+  })
+}
+
 /** GitHub's jobs per hour: the job seconds of each hour over an hour of the limit. */
 function jobHours(
   starts: readonly Date[],
@@ -246,7 +281,13 @@ export async function readPlaces(
   const { now, window, open } = input
   const starts = hourStarts(now, window)
   const from = starts[0] as Date
-  const [found, github] = await Promise.all([
+  // the lanes under the load bars are the last day's alone, as the Overview's series
+  const points = window === '24h' ? seriesPoints(now, window, WINDOW_HOURS[window] * HOUR_MS) : []
+  const origin = new Date(now.getTime() - WINDOW_HOURS[window] * HOUR_MS - SERIES_LEAD_MS)
+  const [lanes, found, github] = await Promise.all([
+    points.length === 0
+      ? null
+      : Promise.all([readMachineRows(sql, { now, origin }), readAgentSpans(sql, { now, origin })]),
     boundedRead(sql, 5_000, async (tx) => {
       const slots: unknown[] = await tx`
         SELECT name, host, slot, leased_until, seen_at, requested_at, granted_at, why_kind, cwd
@@ -357,6 +398,7 @@ export async function readPlaces(
         hourRows.filter((row) => row.host === entry.name),
       ),
       peak: null,
+      ...(lanes === null ? {} : { lane: lanesOf(points, entry.name, lanes[0], lanes[1], open) }),
     }
   }
 

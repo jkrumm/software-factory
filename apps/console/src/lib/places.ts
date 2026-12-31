@@ -10,7 +10,7 @@ export const METER_END = 1.25
 
 export const whole = (n: number): string => format.number(n, { maximumFractionDigits: 0 })
 const percent = (share: number): string => `${whole(Math.round(share * 100))} %`
-const one = (n: number): string => format.number(n, { maximumFractionDigits: 1 })
+export const one = (n: number): string => format.number(n, { maximumFractionDigits: 1 })
 const plural = (n: number, word: string): string => `${whole(n)} ${word}${n === 1 ? '' : 's'}`
 
 /** How long a step has run or waited: "under 1 min", "4 min", "3 h". */
@@ -55,6 +55,14 @@ export interface HourPoint {
   pct: number | null
 }
 
+export interface LanePoint {
+  at: Date
+  checks: number | null
+  agents: number | null
+  /** the products whose checks ran, "a, b"; null: none */
+  products: string | null
+}
+
 export interface RunLine {
   key: string
   words: string
@@ -80,6 +88,10 @@ export interface PlaceBlock {
   points: HourPoint[]
   /** the top of the chart, percent */
   top: number
+  /** the checks and agents under the load bars; empty: an older server or a GitHub column */
+  lane: LanePoint[]
+  /** the top of their axis */
+  laneTop: number
   running: RunLine[]
   waiting: RunLine[]
   /** why the waiting work stands there, from the record */
@@ -161,6 +173,16 @@ export function placeBlock(place: Place, now: number): PlaceBlock {
           : `at its limit, ${whole(unread)} h not read`,
     points,
     top: Math.max(125, ...points.map((p) => p.pct ?? 0)),
+    lane: (place.lane ?? []).map((point) => ({
+      at: new Date(point.at),
+      checks: point.checks,
+      agents: point.agents,
+      products: point.products.length === 0 ? null : point.products.join(', '),
+    })),
+    laneTop: Math.max(
+      1,
+      ...(place.lane ?? []).map((point) => Math.ceil(Math.max(point.checks ?? 0, point.agents ?? 0))),
+    ),
     running: running.lines,
     runningMore: running.more,
     waiting: waiting.lines,
