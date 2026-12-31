@@ -10,6 +10,7 @@ import {
   LETTER_LINE_MAX,
   LETTER_MAX_LINES,
   type LetterFacts,
+  type LetterNight,
   letterOf,
   type LetterPlan,
 } from '../../src/domains/team/letter.ts'
@@ -19,7 +20,7 @@ import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { readCommentAsks } from '../../src/read/comment-asks.ts'
-import { readLetter, readQueuePauses } from '../../src/read/letter.ts'
+import { readLetter, readNight, readQueuePauses } from '../../src/read/letter.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 
 const HOUR = 3_600_000
@@ -185,6 +186,113 @@ describe('letterOf', () => {
       { name: 'Asks', state: 'waiting_on_you' },
       { name: 'Ended', state: 'over', verdict: 'missed' },
     ])
+  })
+})
+
+/** the day before at `hour`:`minute`, or the morning's own for an hour before 12 */
+const atNight = (hour: number, minute = 0): Date => new Date(2026, 11, hour < 12 ? 7 : 6, hour, minute)
+const night = (over: Partial<LetterNight> = {}): LetterNight => ({
+  since: atNight(23),
+  shipped: 111,
+  idle: { from: atNight(3, 30), to: atNight(7) },
+  idleNow: false,
+  ...over,
+})
+
+const emptyReferral = (n: number, about: string, to = 'planning'): TeamEvent => ({
+  key: key('night-referral', n),
+  member: 'queue-manager',
+  at: ago(30),
+  kind: 'referred',
+  payload: { to: to as 'planning', about, ask: 'plan', by: ago(2).toISOString() },
+})
+
+describe('letterOf: the night', () => {
+  const second = (over: Partial<LetterNight>): string =>
+    letterOf(facts({ night: night(over) })).split('\n')[1] as string
+
+  test('the night is the second line, with what shipped and when nothing was ready', () => {
+    expect(second({})).toBe('Night: 111 shipped since 23:00; nothing was ready from 03:30 to 07:00')
+    expect(second({ idle: { from: atNight(3, 30), to: null }, idleNow: true })).toBe(
+      'Night: 111 shipped since 23:00; nothing was ready from 03:30 until now',
+    )
+  })
+
+  test('a night with work ready all along has only its ships', () => {
+    expect(second({ idle: null, shipped: 0 })).toBe('Night: 0 shipped since 23:00')
+  })
+
+  test("planning's referral about the empty queue at night goes once something is ready, no other does", () => {
+    const events = [
+      emptyReferral(1, 'the whole queue: ready 0 since 14:22'),
+      emptyReferral(2, 'weatherorb: no next step'),
+      emptyReferral(3, 'the whole queue: ready 0 too', 'queue-manager'),
+    ]
+    const line = (over: Partial<LetterFacts>): string =>
+      letterOf(facts({ events, ...over }))
+        .split('\n')
+        .find((text) => text.startsWith('Needs you: ')) as string
+    expect(line({ night: night() })).toContain('2 referrals past due: weatherorb')
+    expect(line({ night: night({ idleNow: true }) })).toContain('3 referrals past due')
+    expect(line({})).toContain('3 referrals past due')
+  })
+})
+
+describe('readNight: the night', () => {
+  let db: TestCluster
+  beforeAll(async () => {
+    db = await startMigratedCluster()
+  })
+  afterAll(async () => {
+    await db.stop()
+  })
+  beforeEach(async () => {
+    await resetMigrated(db.sql)
+  })
+
+  const stretch = (kind: string, since: Date, endedAt: Date | null) => db.sql`
+    INSERT INTO factory.limit_now (kind, since, ended_at, figures, seen_at)
+    VALUES (${kind}, ${since}, ${endedAt}, '{}', ${since})`
+
+  test('the longest idle stretch of the night, cut to it', async () => {
+    await stretch('idle', atNight(20), atNight(23, 30))
+    await stretch('idle', atNight(3, 30), atNight(7))
+    await stretch('host', atNight(0), atNight(3, 30))
+    expect(await readNight(db.sql, MORNING)).toEqual({
+      since: atNight(23),
+      shipped: 0,
+      idle: { from: atNight(3, 30), to: atNight(7) },
+      idleNow: false,
+    })
+  })
+
+  test('an open stretch counts to now; under an hour it is not named', async () => {
+    await stretch('idle', atNight(7), null)
+    expect(await readNight(db.sql, MORNING)).toMatchObject({ idle: null, idleNow: true })
+    expect((await readNight(db.sql, atNight(9))).idle).toEqual({ from: atNight(7), to: null })
+  })
+
+  const letterOfPass = async (night: LetterDeps['night']): Promise<string> => {
+    await letterPass({
+      uow: composeUow(db.sql),
+      clock: fixedClock(MORNING),
+      notifier: { send: async () => ok(undefined) },
+      link: 'http://127.0.0.1:1',
+      headline: async () => HEADLINE,
+      plans: async () => [],
+      queuePauses: async () => [],
+      commentAsks: async () => [],
+      night,
+    })
+    return (await readLetter(db.sql, WEEK)).letter?.text as string
+  }
+
+  test('a night that cannot be read leaves its line out, not the letter', async () => {
+    expect(await letterOfPass(async () => Promise.reject(new Error('down')))).toBe(HEADLINE)
+  })
+
+  test('the pass writes the night it read', async () => {
+    expect(await letterOfPass((now) => readNight(db.sql, now))).toBe(`${HEADLINE}\nNight: 0 shipped since 23:00`)
   })
 })
 

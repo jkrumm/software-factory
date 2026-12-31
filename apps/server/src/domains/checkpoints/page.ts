@@ -43,6 +43,10 @@ const MAX_ACTIONS = 3
 const QUIET_FROM = 23
 
 /** Whether a page waits: from 23:00 to 07:00 local only an incident's goes out. */
+/** The host-local instant the quiet hours last began, at or before `at`. */
+export const quietStart = (at: Date): Date =>
+  new Date(at.getFullYear(), at.getMonth(), at.getDate() - (at.getHours() < QUIET_FROM ? 1 : 0), QUIET_FROM)
+
 export const isQuiet = (at: Date): boolean => at.getHours() >= QUIET_FROM || at.getHours() < OWNER_DAY_HOUR
 
 /** A Decision pages once, however often its steps replay. */
