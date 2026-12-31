@@ -11,6 +11,7 @@ import {
   type RentedSample,
 } from '../../domains/capacity/rented.ts'
 import type { RemoteHostProbe, RemoteProbeAnswer } from '../../domains/capacity/ports.ts'
+import { DISK_TRIM_PCT, TRIM_EVERY_MS } from '../../domains/capacity/remote.ts'
 import { hostLabel, REMOTE_READING_MAX_AGE_MS, RENTED_MACHINE, type RemoteOffer } from '../../kernel/step-hosts.ts'
 import { askedProbe } from './asked.ts'
 import type { InstaboxApi } from './instabox-api.ts'
@@ -39,6 +40,7 @@ export function rentedProbe(input: {
   const label = hostLabel(input.name)
   let resumedAt = 0
   let steppedAt = 0
+  let cleanedAt = 0
   let failed = false
   // the figures of the last samples that had them, for the reading of a paused machine
   let disk: { size: number; used: number } | null = null
@@ -143,8 +145,16 @@ export function rentedProbe(input: {
     // a step is on it, or one whose slot is gone still has its container there: ssh is asked, which keeps it awake
     const orphan = live !== null && (input.inner.peek?.()?.steps.some((s) => !live.has(s.id)) ?? false)
     if ((live?.size ?? 0) > 0) steppedAt = at.getTime()
+    // over the line no step is sent there, so no step's end would trim it: once an hour it is asked for that alone
+    const full = disk !== null && (disk.used / disk.size) * 100 > DISK_TRIM_PCT
+    if (full && offer.serving && at.getTime() - cleanedAt >= TRIM_EVERY_MS) {
+      cleanedAt = at.getTime()
+      input.inner.trim?.()
+    }
+    const cleaning = at.getTime() - cleanedAt < AFTER_STEP_MS
     const due = (live?.size ?? 0) > 0 || orphan || at.getTime() - steppedAt < AFTER_STEP_MS
-    if (machine.state !== 'running' || !offer.serving || !due) return made
+    // cleaning resumes a machine that paused itself (ssh does), a step's end does not
+    if (!offer.serving || !(cleaning || (due && machine.state === 'running'))) return made
     const asked = input.inner.latest(live)
     const fresh = asked !== null && at.getTime() - asked.reading.at.getTime() <= REMOTE_READING_MAX_AGE_MS
     return fresh ? { ...asked, offer } : made
