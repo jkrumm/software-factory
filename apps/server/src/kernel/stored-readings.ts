@@ -24,6 +24,8 @@ export interface ReadingSpec<T> {
   everyMs: number
   /** the keys kept; absent, one answer is kept for whatever key was asked last */
   keys?: readonly string[]
+  /** with one answer kept: whether it may be given to another key while that key is read; absent, to any */
+  serves?: (kept: string, asked: string) => boolean
   /** a stored value back from JSON; throws on one of an older shape */
   parse: (value: unknown) => T
   /** null: not wired, which is never kept */
@@ -150,7 +152,8 @@ export function storedReadings(options: { store: ReadingStore; now?: () => numbe
       know(key)
       const stamp = await stampOf()
       // one answer for the last key asked: another key's is served once while its own is read
-      const one = kept.get(key) ?? (only ? [...kept.values()][0] : undefined)
+      const other = only ? [...kept].find(([held]) => spec.serves?.(held, key) !== false)?.[1] : undefined
+      const one = kept.get(key) ?? other
       const waits = one?.writes !== writes() && !(spec.behindAfterWrite === true && kept.has(key))
       if (!one || waits || one.stamp !== stamp || now() - one.at >= SERVE_AT_MOST_MS)
         return recent(key, stamp)?.value ?? renew(key, stamp)

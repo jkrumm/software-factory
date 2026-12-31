@@ -415,6 +415,11 @@ export const threadRoutes = (
       name: 'chat-plan-states',
       everyMs: PLANS_STORED_MS,
       parse: (value) => PlanStates.parse(value),
+      // figures of other plans would draw a chat that just took one without its bar until the next poll
+      serves: (kept, asked) => {
+        const held = new Set(JSON.parse(kept) as string[])
+        return (JSON.parse(asked) as string[]).every((ref) => held.has(ref))
+      },
       // a write outdates the figures, yet the list after his own click does not wait 2 s for them: what the click did to a
       // chat is read with the chat's facts, and a plan's progress is at most one poll behind
       freshAfterWrite: true,
