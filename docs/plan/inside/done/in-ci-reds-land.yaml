@@ -1,7 +1,9 @@
 title: "A lead whose CI is red reads who else has the same red test"
 kind: feature
 lane: spine
-after: [in-ci-reds-read]
+after: [ in-ci-reds-read ]
+issue: 13694
+outcome: done
 facts:
   why: |-
     Of 85 red software-factory runs in the day to 27 December, 46 failed only on tests that were red on other branches (docs/ci-patterns.md). factory land prints the end of the log and stops there, so four leads once repaired the same test. On 29 December 14 merge windows were held by a CI wait that ended red, 128 minutes together.
