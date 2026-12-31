@@ -204,6 +204,23 @@ describe('the step host trim', () => {
     expect(calls).not.toContain('volume rm kept')
   })
 
+  // issue 13847: one line a volume was one error record each, and a slow VM set the error alert off alone
+  test('volumes docker would not remove are one line with their count', () => {
+    slot('basalt-ui', 1, 1)
+    const docker = [
+      'case "$1 $2" in',
+      '  "volume ls") echo first; echo second ;;',
+      '  "volume inspect") echo basalt-ui/2 ;;',
+      '  "volume rm") exit 1 ;;',
+      'esac',
+    ].join('\n')
+    const result = run(docker, trim({ volumes: true }))
+    expect(result.code).toBe(0)
+    expect(result.out.split('\n').filter((line) => line.includes('not removed'))).toEqual([
+      'trim: 2 node_modules volumes were not removed, the next pass tries again, one is second',
+    ])
+  })
+
   test('removes a cache entry no install read for the age, whole, and keeps a read one', () => {
     const fresh = entry('internmap@1.0.1@@@1', 2)
     const stale = entry('left-pad@1.3.0@@@1', 20)
