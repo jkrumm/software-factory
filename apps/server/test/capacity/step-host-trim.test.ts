@@ -318,8 +318,8 @@ describe("the step host's bare repositories", () => {
   }
 
   /** A bare repository that took `count` snapshot pushes, each a pack of its own that nothing references afterwards. */
-  function stepRepo(name: string, count: number): { bare: string; push: () => string } {
-    const bare = join(home, 'factory-steps', `${name}.git`)
+  function stepRepo(name: string, count: number, root = 'factory-steps'): { bare: string; push: () => string } {
+    const bare = join(home, root, `${name}.git`)
     const work = join(home, 'work', name)
     mkdirSync(bare, { recursive: true })
     mkdirSync(work, { recursive: true })
@@ -382,6 +382,53 @@ describe("the step host's bare repositories", () => {
     const result = run('exit 0')
     expect(result.code).toBe(0)
     expect(result.out).toContain('trim: git gc of broken.git failed')
+  })
+
+  /** A native step's bare repository, pinned as its prepare leaves it. */
+  function nativeRepo(name: string, count: number): string {
+    const { bare } = stepRepo(name, count, 'factory-steps/native')
+    writeFileSync(join(bare, 'commondir'), '.\n')
+    return bare
+  }
+
+  test('packs a native bare repository over the line and leaves one no step made', () => {
+    const native = nativeRepo('big', 22)
+    const other = stepRepo('other', 22, 'factory-steps/native').bare
+    age(native)
+    const result = run('exit 0')
+    expect(packs(native)).toBe(1)
+    expect(packs(other)).toBe(22)
+    expect(result.out).toContain('trim: removed garbage from big.git: 22 to 1 packs')
+  })
+
+  test('removes what a crash left of an idle native copy and nothing else under native', () => {
+    const root = join(home, 'factory-steps/native')
+    const bare = nativeRepo('proj', 1)
+    const made = (path: string, days: number): string => {
+      const dir = join(root, path)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'file'), 'x')
+      touch(dir, days)
+      return dir
+    }
+    const record = (n: number): string => {
+      const entry = join(bare, 'worktrees', String(n))
+      mkdirSync(entry, { recursive: true })
+      writeFileSync(join(entry, 'gitdir'), `${root}/proj/${n}/.git\n`)
+      return entry
+    }
+    const idle = [made('proj/1', 9), made('proj/1.run', 9), made('proj/2.done', 9), made('proj/3', 9)]
+    // its `.run` was written today: the copy beside it is in use, however old its own folder is
+    const live = [made('proj/4', 9), made('proj/4.run', 0)]
+    // no bare repository of a step beside these
+    const foreign = [made('home/1', 30), made('repo/1.run', 30), made('tmp/2', 30), made('proj.cache', 30)]
+    const [gone, kept] = [record(1), record(4)]
+    // also while a step container runs, and while docker does not answer
+    const result = run('exit 1')
+    expect(result.out).toContain('trim: removed 3 idle native copies')
+    expect(idle.filter((dir) => existsSync(dir))).toEqual([])
+    expect([...live, ...foreign].filter((dir) => !existsSync(dir))).toEqual([])
+    expect([existsSync(gone), existsSync(kept)]).toEqual([false, true])
   })
 })
 

@@ -466,6 +466,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   VM's, and their whole learned peak against its free memory. macOS sets no memory ceiling, so the run is killed when its
   process group holds more than its grant. A host that hears nothing from the caller for 60 s ends the step. A MacBook that
   closes or leaves is a host failure, as for a container step. A warm box, an install and `--mac` are no part of it.
+  The retention (`trim.ts`) takes what a crash left of a copy after 7 days and packs a grown bare repository; it
+  touches only what lies in or beside a repository a step's prepare pinned, and never `.tools` or a project's cache.
 - **Docker's disk** is what counts on a host with volumes: the probe reads `df /var/lib/docker` inside the steps VM, never
   the Mac's volume (the VPS: the home's, the same disk). Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS
   already stops at 85 %), `factory read machines` says why and the health line `step-host:<name>` stands at once. A red off
