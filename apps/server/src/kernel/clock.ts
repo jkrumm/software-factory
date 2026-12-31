@@ -6,6 +6,13 @@ export interface Clock {
 /** The host-local hour the owner's day begins: the end of his quiet hours. */
 export const OWNER_DAY_HOUR = 7
 
+/** The owner's quiet hours, in the host's local time: from this hour until `OWNER_DAY_HOUR`. */
+export const QUIET_FROM = 23
+
+/** The host-local instant the quiet hours last began, at or before `at`. */
+export const quietStart = (at: Date): Date =>
+  new Date(at.getFullYear(), at.getMonth(), at.getDate() - (at.getHours() < QUIET_FROM ? 1 : 0), QUIET_FROM)
+
 /** The host's calendar day (local time) of an instant, `YYYY-MM-DD`: where a day-bounded count starts over. */
 export const localDay = (at: Date): string =>
   `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`

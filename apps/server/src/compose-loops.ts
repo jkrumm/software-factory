@@ -96,7 +96,7 @@ import { SHIFTS_LOOP, shiftsLoop } from './app/loops/shifts.ts'
 import { LETTER_LOOP, type LetterDeps, letterLoop } from './app/loops/letter.ts'
 import { readCommentAsks } from './read/comment-asks.ts'
 import { restingIds } from './app/matters-later.ts'
-import { readQueuePauses } from './read/letter.ts'
+import { readNight, readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { readThroughputFacts, returnWakePass, TEAM_LOOP, type TeamLoopDeps, teamLoop } from './app/loops/team.ts'
 import { gitBlobText } from './adapters/planning/git-projects.ts'
@@ -642,6 +642,7 @@ export function composeLoops(ctx: LoopContext) {
       plans: ctx.letter.plans,
       hostLines: ctx.letter.hostLines,
       queuePauses: (now) => readQueuePauses(sql, now),
+      night: (now) => readNight(sql, now),
       // a document he put off is not named until it is back
       commentAsks: async () => {
         const resting = await uow.run(async ({ errands, later }) =>

@@ -1,7 +1,14 @@
 import { groupedPlans, type PlanRoadmapModel, shownPlanGroups } from '@software-factory/contract'
 import { isQuiet, redact } from '../../domains/checkpoints/page.ts'
 import type { Line } from '../../domains/checkpoints/ports.ts'
-import { type LetterAsk, letterLink, letterOf, type LetterPlan, type QueuePause } from '../../domains/team/letter.ts'
+import {
+  type LetterAsk,
+  letterLink,
+  type LetterNight,
+  letterOf,
+  type LetterPlan,
+  type QueuePause,
+} from '../../domains/team/letter.ts'
 import type { Letter, LetterStore, TeamStore } from '../../domains/team/ports.ts'
 import { type Clock, localDay } from '../../kernel/clock.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
@@ -21,6 +28,8 @@ export interface LetterDeps {
   plans(now: Date, since: Date): Promise<LetterPlan[]>
   /** the queue switches that are not `run` */
   queuePauses(now: Date): Promise<QueuePause[]>
+  /** what the night since the quiet hours did (`readNight`); absent or failing: no line */
+  night?(now: Date): Promise<LetterNight>
   /** the unopened Reports that ask for his comments (`read/comment-asks.ts`) */
   commentAsks(): Promise<LetterAsk[]>
   /** the step-host health lines; absent: no step hosts */
@@ -89,10 +98,12 @@ async function todaysLetter(deps: LetterDeps, now: Date): Promise<Result<Letter,
   const since = before?.at ?? new Date(now.getTime() - FIRST_LETTER_MS)
   const plans = await deps.plans(now, since).catch(() => [])
   const queuePauses = await deps.queuePauses(now)
+  const night = await deps.night?.(now).catch(() => undefined)
   // names, titles and reasons are somebody's words: redacted as a page's are
   const commentAsks = await deps.commentAsks()
   const hostLines = (await deps.hostLines?.(now).catch(() => [])) ?? []
-  const text = letterOf({ now, headline, plans, events: events ?? [], queuePauses, commentAsks, hostLines }, redact)
+  const facts = { now, headline, plans, events: events ?? [], queuePauses, commentAsks, hostLines, night }
+  const text = letterOf(facts, redact)
   return deps.uow.run(async ({ letters }) => ok(await letters.keep({ day, text, at: now })))
 }
 

@@ -1,7 +1,7 @@
 import { pauseWords, PLAN_VERDICT_WORDS, type PlanVerdict } from '@software-factory/contract'
 import { localDay } from '../../kernel/clock.ts'
 import type { MemberName } from '../../kernel/events.ts'
-import { ALL, openReferrals, pauseState, type TeamEvent } from './record.ts'
+import { ALL, openReferrals, pauseState, PLANNING, type TeamEvent } from './record.ts'
 
 /**
  * The owner's daily letter (row tm-letter): built in code from the reads and the team record, so no model writes a word
@@ -42,6 +42,16 @@ export interface LetterAsk {
   by: Date
 }
 
+/** What the night since the quiet hours began did (`read/letter.ts`). */
+export interface LetterNight {
+  since: Date
+  shipped: number
+  /** the longest stretch of an hour or more with nothing ready to start; `to` null: it still runs */
+  idle: { from: Date; to: Date | null } | null
+  /** nothing is ready to start right now */
+  idleNow: boolean
+}
+
 /** A plan the letter names, by where it stands (`kernel/plan-state.ts`); a waiting one only when the owner holds it. */
 export type LetterPlan = { name: string } & (
   | { state: 'building'; built: number; buildTotal: number }
@@ -65,6 +75,8 @@ export interface LetterFacts {
   queuePauses: readonly QueuePause[]
   /** the step hosts that give nothing while the mini waits (`read/host-lines.ts`): only he can open a lid */
   hostLines?: readonly string[]
+  /** absent: it could not be read */
+  night?: LetterNight
 }
 
 export interface LetterSection {
@@ -84,6 +96,18 @@ function listLine(head: string, items: readonly string[]): string[] {
   let count = items.length
   while (count > 1 && listing(count).length > LETTER_LINE_MAX) count--
   return [listing(count)]
+}
+
+const clockTime = (at: Date): string =>
+  `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+
+function nightLines({ night }: LetterFacts): string[] {
+  if (!night) return []
+  const { since, shipped, idle } = night
+  const empty = idle
+    ? `; nothing was ready from ${clockTime(idle.from)} ${idle.to ? `to ${clockTime(idle.to)}` : 'until now'}`
+    : ''
+  return [`Night: ${shipped} shipped since ${clockTime(since)}${empty}`]
 }
 
 const buildingLines = ({ plans }: LetterFacts): string[] =>
@@ -131,7 +155,7 @@ function pauseLines({ events, now, queuePauses }: LetterFacts): string[] {
 }
 
 /** What waits on the owner from the team, in one line: shifts that ended `needs-owner` and referrals past their date. */
-function ownerLines({ events, now }: LetterFacts): string[] {
+function ownerLines({ events, now, night }: LetterFacts): string[] {
   const asking = new Set(
     events.flatMap((event) =>
       event.kind === 'shift_logged' && event.payload.endState === 'needs-owner' && recent(event.at, now)
@@ -139,7 +163,13 @@ function ownerLines({ events, now }: LetterFacts): string[] {
         : [],
     ),
   )
-  const overdue = openReferrals(events, now).filter((referral) => referral.overdue)
+  // planning's referral that nothing is ready is old news once something is ready again
+  const readyAgain = night !== undefined && !night.idleNow
+  const overdue = openReferrals(events, now).filter(
+    (referral) =>
+      referral.overdue &&
+      !(readyAgain && referral.to === PLANNING && referral.about.startsWith('the whole queue: ready 0')),
+  )
   const parts = [
     ...(asking.size > 0 ? [`${[...asking].join(' and ')} ended needs-owner`] : []),
     ...(overdue.length > 0
@@ -159,15 +189,14 @@ function commentLines({ commentAsks, now }: LetterFacts): string[] {
   if (!first) return []
   const head = commentAsks.length === 1 ? '1 Report asks' : `${commentAsks.length} Reports ask`
   const when =
-    first.by.getTime() > now.getTime()
-      ? `defaults from ${localDay(first.by)} ${String(first.by.getHours()).padStart(2, '0')}:${String(first.by.getMinutes()).padStart(2, '0')}`
-      : 'defaults due'
+    first.by.getTime() > now.getTime() ? `defaults from ${localDay(first.by)} ${clockTime(first.by)}` : 'defaults due'
   return [`Your comments: ${head}, ${when}: ${commentAsks.map((ask) => ask.title).join('; ')}`]
 }
 
 /** The registry: the letter's sections in their order. */
 const LETTER_SECTIONS: readonly LetterSection[] = [
   { key: 'headline', lines: ({ headline }) => [headline ?? 'The headline could not be read'] },
+  { key: 'night', lines: nightLines },
   { key: 'waiting', lines: waitingLines },
   { key: 'building', lines: buildingLines },
   { key: 'proving', lines: provingLines },
