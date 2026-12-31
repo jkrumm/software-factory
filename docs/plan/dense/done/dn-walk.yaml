@@ -1,7 +1,9 @@
 title: "Thirty everyday tasks walked on the live Console, with speed and a phone"
 name: "The walk"
 repo: "software-factory"
-after: ["dn-chat-side","dn-chat-new","dn-tabs","dn-accounts-chart","dn-products","dn-change-agent","dn-talk","dn-verdicts","cl-docs","cl-yours-settled","dn-machine-lines","dn-ci-products"]
+after: [ "dn-chat-side", "dn-chat-new", "dn-tabs", "dn-accounts-chart", "dn-products", "dn-change-agent", "dn-talk", "dn-verdicts", "cl-docs", "cl-yours-settled", "dn-machine-lines", "dn-ci-products" ]
+issue: 13937
+outcome: done
 facts:
   why: |-
     The last plan shipped page by page and he still called the whole not clean. Someone has to use it as he does.
