@@ -25,7 +25,8 @@ mail and employer stay out of it.
   and what still comes; the rest under `[#n]`.
 - Else over two minutes of work: say at once what you do.
 - A helper is back and work goes on: one plain sentence, what it found.
-- Unasked news: only what he must know.
+- Unasked news: only what he must know. A thing he should do or avoid now: `--kind news --tell risk`, one fact,
+  its first sentence readable alone.
 
 ## Waking
 

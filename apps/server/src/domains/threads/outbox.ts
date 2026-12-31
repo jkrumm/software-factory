@@ -5,7 +5,8 @@ import { ORDER_IDS } from './orders.ts'
 
 /**
  * What of a chat goes back to Iris as a post: the answer or question to a message he spoke there, the answer to the news of
- * what that message ordered (`orders.ts`), and once that it is stuck. Each lands in the conversation he spoke in. Pure, bar the ports.
+ * what that message ordered (`orders.ts`), news marked as a risk, and once that it is stuck. Each lands in the conversation he
+ * spoke in; a risk, in that of the chat's newest message he spoke. Pure, bar the ports.
  */
 
 /** Nothing stored before this is posted: every answer of the days before would else arrive at once. */
@@ -13,6 +14,9 @@ export const OUTBOX_SINCE = new Date('2026-12-30T16:00:00Z')
 
 /** A message younger than this waits: he may be reading it in the Console. */
 export const OUTBOX_SETTLE_MS = 30_000
+
+/** While he wrote in the chat this long ago, a risk does not wait out his quiet hours. */
+const OUTBOX_PRESENT_MS = 30 * 60_000
 
 /** Iris's limit for a title. */
 const TITLE_MAX = 100
@@ -43,6 +47,13 @@ export interface Undecided {
   readN: number
   /** his last message in the chat before this one */
   lastHis: number | null
+  /** of news marked as a risk, else null: what says where it goes and when */
+  risk: {
+    /** his messages of the chat that may have been spoken into Iris, newest first */
+    spoken: number[]
+    /** when he last wrote in the chat */
+    wroteAt: Date | null
+  } | null
 }
 
 /** The body of `POST /v1/posts` of Iris. */
@@ -140,7 +151,7 @@ const passedFrom = (id: string): number | null => numberIn(/(?:^|:)pass:(\d+)$/.
 const orderedOn = ({ author, id }: Pick<OutboxMessage, 'author' | 'id'>): number | null =>
   author === 'factory' && id.startsWith(ORDER_IDS) ? numberIn(/^(\d+):/.exec(id.slice(ORDER_IDS.length))) : null
 
-/** The messages a message leads to: they are read before `relayOf` is asked. */
+/** The messages a message leads to: they are read before `relaysOf` is asked. */
 export const leadsTo = (message: OutboxMessage): number[] =>
   [message.to, passedFrom(message.id), orderedOn(message)].filter((n) => n !== null)
 
@@ -168,8 +179,7 @@ function relayed(n: number, found: Found, byDay: boolean): Relay | null {
   return message && memo !== null ? { memo, conversation: `chat-${message.fromThread ?? message.thread}`, byDay } : null
 }
 
-/** The memo and conversation a message goes back to, if Iris knows the memo; null: it is nothing for Iris. */
-export function relayOf({ message, stuck, lastHis }: Undecided, found: Found): Relay | null {
+function relayOf({ message, stuck, lastHis }: Undecided, found: Found): Relay | null {
   if (stuck) return relayed(message.n, found, true)
   // a question that names no message follows his last one; one that names a message stands for its answer
   const about = message.kind === 'question' ? (message.to ?? lastHis) : message.to
@@ -177,6 +187,17 @@ export function relayOf({ message, stuck, lastHis }: Undecided, found: Found): R
   const asked = found.get(about)
   const order = asked ? orderedOn(asked) : null
   return order === null ? relayed(about, found, false) : relayed(order, found, true)
+}
+
+/**
+ * Where a message may go back to: the first whose memo Iris knows, and none is nothing for Iris. A risk waits out his quiet
+ * hours unless he wrote in the chat just now.
+ */
+export function relaysOf(item: Undecided, found: Found, now: Date): Relay[] {
+  const { risk } = item
+  if (risk === null) return [relayOf(item, found)].filter((relay) => relay !== null)
+  const present = risk.wroteAt !== null && now.getTime() - risk.wroteAt.getTime() <= OUTBOX_PRESENT_MS
+  return risk.spoken.map((n) => relayed(n, found, !present)).filter((relay) => relay !== null)
 }
 
 export const outboxKey = (n: number, stuck: boolean): string => `thread:${n}${stuck ? ':stuck' : ''}`

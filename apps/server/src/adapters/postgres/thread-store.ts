@@ -1074,12 +1074,12 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
         await tx`
           INSERT INTO factory.thread_messages
             (id, thread, plan, author, kind, to_n, text, options, via, answers_n, files, about, points, card, source_sha,
-             trace, stored_at)
+             trace, tell, stored_at)
           VALUES (${m.id}, ${m.thread}, ${m.plan}, ${m.author}, ${m.kind}, ${m.to}, ${m.text}, ${m.options ?? null}::jsonb,
             ${m.via ?? null}::jsonb,
             ${m.answers ?? null}, ${m.files?.length ? m.files : null}::jsonb,
             ${m.about?.length ? m.about : null}::jsonb, ${m.points ?? null}::jsonb, ${m.card ?? null}, ${m.sourceSha ?? null},
-            ${m.trace ?? null}::jsonb, ${m.at})
+            ${m.trace ?? null}::jsonb, ${m.tell ?? null}, ${m.at})
           ON CONFLICT DO NOTHING
           RETURNING *`,
       )

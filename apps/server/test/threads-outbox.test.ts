@@ -276,6 +276,65 @@ describe('his quiet hours', () => {
   })
 })
 
+describe('news marked as a risk', () => {
+  const tell = async (thread: number) =>
+    value(await chats().say(thread, { kind: 'news', tell: 'risk', text: 'Do not restart it now.' })).message.n
+
+  test('is posted once, into the conversation of the newest message he spoke; plain news is not', async () => {
+    const { thread } = await spoken()
+    value(await chats().say(thread, { kind: 'news', text: 'It runs.' }))
+    memos.add('memo-2')
+    value(await chats().send(thread, { id: 'memo-2', text: 'and this', author: 'owner' }))
+    value(await chats().send(thread, { id: 'typed-2', text: 'typed', author: 'owner' }))
+    const n = await tell(thread)
+    expect(await passSoon()).toMatchObject({ stored: 1, sent: 1, problems: [] })
+    expect(await passSoon()).toMatchObject({ stored: 0, sent: 0 })
+    expect(bodies()).toMatchObject([
+      { key: `thread:${n}`, notify: 'push', replyTo: 'memo-2', conversation: `chat-${thread}` },
+    ])
+    expect(bodies()[0]?.body.split('\n')[0]).toBe('Do not restart it now.')
+  })
+
+  test('a chat with no message he spoke posts nothing', async () => {
+    const typed = await begun('typed-1')
+    const n = await tell(typed.thread)
+    await passSoon()
+    expect([posts.size, await outcomes()]).toEqual([0, [[`thread:${n}`, 'none']]])
+  })
+
+  test('at 02:00 it waits for 07:00', async () => {
+    const { thread } = await spoken()
+    now = new Date(2027, 0, 6, 2)
+    await tell(thread)
+    expect(await passSoon()).toMatchObject({ stored: 1, sent: 0 })
+    now = new Date(2027, 0, 6, 7)
+    expect(await pass()).toMatchObject({ sent: 1 })
+  })
+
+  test('at 02:00 it goes at once when he wrote in the chat 10 minutes before', async () => {
+    const { thread } = await spoken()
+    now = new Date(2027, 0, 6, 1, 50)
+    value(await chats().send(thread, { id: 'x:1', text: 'still here', author: 'owner' }))
+    now = new Date(2027, 0, 6, 2)
+    await tell(thread)
+    expect(await passSoon()).toMatchObject({ stored: 1, sent: 1 })
+  })
+
+  test('what he read is dropped', async () => {
+    const { thread } = await spoken()
+    const n = await tell(thread)
+    value(await chats().markRead(thread, n))
+    await passSoon()
+    expect([posts.size, await outcomes()]).toEqual([0, [[`thread:${n}`, 'read']]])
+  })
+
+  test('only news is marked', async () => {
+    const { thread } = await spoken()
+    const asked = await chats().say(thread, { kind: 'question', tell: 'risk', text: 'Now?' })
+    expect(asked).toMatchObject({ ok: false, error: { kind: 'text' } })
+  })
+})
+
 describe('a chat that is stuck', () => {
   test('is told once, also when he has read the chat, and its answer still comes', async () => {
     const { thread, n } = await spoken()
