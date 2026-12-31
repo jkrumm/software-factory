@@ -1,7 +1,8 @@
 import { ENDED_CHAT_DAYS, type ThreadNotesView, type ThreadView } from '@software-factory/contract'
 import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
-import { useCallback, useState } from 'react'
+import { useControl } from 'basalt-ui'
+import { useCallback, useEffect, useState } from 'react'
 import {
   fetchEndedThreads,
   fetchMarks,
@@ -18,7 +19,7 @@ import {
 } from '@/lib/api'
 import { fed, streamFed } from '@/lib/live'
 import { RESULT_DAYS, stillArriving } from '@/lib/result'
-import { mergeThread, placeStore } from '@/lib/talk'
+import { mergeThread, placeStore, visitStore } from '@/lib/talk'
 import { retryUnlessMissing } from './client.ts'
 import { SEARCH_MIN, useRested } from './library.ts'
 
@@ -78,10 +79,41 @@ export function useThread(thread: number) {
         queryKey: ['thread', thread],
         queryFn: ({ signal }) => readThread(client, thread, signal),
         retry: retryUnlessMissing,
+        // a visit takes what is new from an answer of its own, never from the cache
+        refetchOnMount: 'always',
       }),
       fed(THREAD_POLL_MS),
     ),
   )
+}
+
+/**
+ * This visit's mark of what is new, taken once from its first fetched answer and dropped when he leaves the chat. It
+ * reads older pages until the message he had read is held, else the line would stand too low.
+ */
+export function useVisit(thread: number, query: ReturnType<typeof useThread>) {
+  const client = useQueryClient()
+  const store = visitStore(thread)
+  const [visit] = useControl(store)
+  const { data } = query
+  // a page put in by hand also counts as an answer, so wait for the fetch to be done
+  const fetched = query.isFetchedAfterMount && !query.isFetching && !query.isError
+  useEffect(() => {
+    const newest = data?.messages.at(-1)?.n
+    if (!fetched || newest === undefined || store.get() !== null) return
+    store.set({ readN: data?.readN ?? newest, upto: newest, stood: false })
+  }, [store, data, fetched])
+  useEffect(() => () => store.reset(), [store])
+  const held =
+    visit !== null &&
+    data !== undefined &&
+    (visit.readN === 0 || !data.more || (data.messages[0]?.n ?? 0) <= visit.readN)
+  useEffect(() => {
+    if (visit === null || held || data === undefined) return
+    // a failed read is asked again by the next answer
+    holdFrom(client, thread, visit.readN).catch(() => undefined)
+  }, [client, thread, visit, held, data])
+  return { visit, held, fetched }
 }
 
 /**

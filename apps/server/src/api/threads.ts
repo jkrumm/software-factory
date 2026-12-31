@@ -269,7 +269,7 @@ const landedPlan = (act: ThreadPage['own'][number]): string | null =>
   act.act === LANDED_ACT && typeof act.detail.plan === 'string' ? act.detail.plan : null
 
 const page = (
-  { thread, messages, own, renewals, more, plans, rhythm, ending, agent, seat }: ThreadPage,
+  { thread, messages, own, renewals, more, plans, rhythm, ending, agent, seat, readN }: ThreadPage,
   work: Pick<ThreadView, 'work' | 'workCounts' | 'questions' | 'asked'>,
   figure: ThreadView['figure'],
   stands: Pick<ThreadView, 'state' | 'sentence' | 'since' | 'head' | 'headFacts'>,
@@ -307,6 +307,7 @@ const page = (
       figure,
       plans: plans.map((plan) => ({ ...plan, since: plan.since.toISOString() })),
       pinned: ending.pinned,
+      readN,
       rhythm: rhythmView(rhythm),
       agent: agent && {
         ...agent,

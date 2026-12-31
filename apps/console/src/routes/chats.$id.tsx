@@ -54,6 +54,10 @@ import {
   openMessage,
   placeIn,
   placeStore,
+  visitStore,
+  firstNew,
+  messageAnchor,
+  newSinceWords,
   type KeptPlace,
   plansInOrder,
   refusalOf,
@@ -86,6 +90,7 @@ import {
   useThreadDocuments,
   useThreadNotes,
   useThreads,
+  useVisit,
 } from '@/queries/threads'
 import { Button } from 'basalt-ui/ui/button'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
@@ -162,6 +167,7 @@ function Chat({ thread }: { thread: number }) {
   const query = useThread(thread)
   const added = useDraftAdded(thread)
   const older = useOlder(thread)
+  const { visit, held: heldToLine } = useVisit(thread, query)
   const threads = useThreads().data
   const names = threads?.on
   const data = query.data
@@ -229,6 +235,8 @@ function Chat({ thread }: { thread: number }) {
       ended: data?.ended && data.endedAt ? { ...data.ended, at: data.endedAt } : undefined,
     })
   }, [data, entries, pending])
+  // the line over the first of them, once the message he had read is held
+  const fresh = visit !== null && heldToLine ? firstNew(items, visit) : null
   // a refused answer answered nothing
   const asked = useMemo(
     () =>
@@ -484,6 +492,7 @@ function Chat({ thread }: { thread: number }) {
     })),
   ]
   const newest = data?.messages.at(-1)?.n
+  const taken = visit !== null
   // the chat a chip goes to is the one he was in last
   const there = data !== undefined && names?.length !== 0
   useEffect(() => {
@@ -491,12 +500,13 @@ function Chat({ thread }: { thread: number }) {
   }, [there, thread])
   useEffect(() => {
     // his read mark; a page with no way to write (opened on the server's host) sends none
-    if (newest !== undefined && !writesRefused())
+    // after the visit's mark is taken: the read this posts would hide what is new
+    if (taken && newest !== undefined && !writesRefused())
       markThreadRead(thread, newest).then(
         () => client.invalidateQueries({ queryKey: ['threads'] }),
         () => undefined,
       )
-  }, [client, thread, newest])
+  }, [client, thread, newest, taken])
 
   // folded looks can leave a page too short to scroll, so nothing would ask for the older one: each is asked once
   const short = data?.more === true && items.length < FILL_ITEMS && items.some((one) => one.kind === 'looks')
@@ -593,7 +603,7 @@ function Chat({ thread }: { thread: number }) {
 
   // read as the pane is drawn, not once a visit: a change of tab or a fold draws it again
   const talk = () => (
-    <TalkPane thread={thread}>
+    <TalkPane thread={thread} lined={fresh !== null} end={items.at(-1)?.id}>
       {({ kept, at, draft, place }) => (
         <div
           className="mx-auto flex h-full min-h-0 w-full max-w-180 flex-1 flex-col gap-2 px-3 pb-2"
@@ -625,6 +635,7 @@ function Chat({ thread }: { thread: number }) {
             refused={refused}
             onDrop={drop}
             linked={linked}
+            {...(fresh ? { newFrom: messageAnchor(fresh.n), newLabel: newSinceWords(fresh.storedAt, now) } : {})}
             asked={asked}
             place={at}
             more={data.more}
@@ -947,9 +958,15 @@ function Chat({ thread }: { thread: number }) {
 /** What of a chat stays on the device while its pane is not drawn: the text typed and the place read. */
 function TalkPane({
   thread,
+  lined,
+  end,
   children,
 }: {
   thread: number
+  /** the line of what is new stands in the talk */
+  lined: boolean
+  /** the last item of the talk */
+  end: string | undefined
   children: (held: {
     kept: string
     at: KeptPlace | null
@@ -961,5 +978,14 @@ function TalkPane({
   const place = placeStore(thread)
   const [kept] = useState(() => draft.get())
   const [at] = useState(() => place.get())
-  return <>{children({ kept, at, draft, place })}</>
+  // the line opens a talk once a visit: after that the place he went to holds, the end too, which keeps none
+  const [resumed] = useState(() => visitStore(thread).get()?.stood === true)
+  useEffect(() => {
+    const store = visitStore(thread)
+    const visit = store.get()
+    if (lined && visit && !visit.stood) store.set({ ...visit, stood: true })
+  }, [thread, lined])
+  // further down than any talk is long: the conversation holds it at the end
+  const atEnd = resumed && at === null && end !== undefined ? { id: end, offset: 1e6 } : null
+  return <>{children({ kept, at: at ?? atEnd, draft, place })}</>
 }
