@@ -1,5 +1,5 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
-import { ArrowCounterClockwiseIcon, HammerIcon } from '@phosphor-icons/react'
+import { ArrowCounterClockwiseIcon, CaretDownIcon, HammerIcon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Stepper } from 'basalt-ui/controls'
@@ -14,7 +14,7 @@ import { linkedWord, STATIONS } from '@/lib/change-entry'
 import { splitDecided, splitLeft } from '@/lib/change-page'
 import { productOfRepo } from '@/lib/for-picker'
 import { issueNumber } from '@/lib/chain'
-import type { ChainLink } from '@/lib/issue-page'
+import { type ChainLink, foldedLinks } from '@/lib/issue-page'
 import { atWorkQuery } from '@/queries/now'
 import { useThreads } from '@/queries/threads'
 
@@ -172,13 +172,15 @@ export function LeftOver({ issue, lines }: { issue: ReadIssueDetail; lines: stri
   )
 }
 
-export function ChainGroup({ title, links }: { title: string; links: ChainLink[] }) {
+export function ChainGroup({ title, links, fold }: { title: string; links: ChainLink[]; fold?: boolean }) {
+  const [all, setAll] = useState(false)
+  const { shown, rest } = fold && !all ? foldedLinks(links) : { shown: links, rest: [] }
   const work = useQuery({ ...atWorkQuery, enabled: links.some((link) => link.node.state === 'working') })
   if (links.length === 0) return null
   return (
     <Section divided title={title} headingLevel={3}>
       <DividedList padding="compact">
-        {links.map((link) => {
+        {shown.map((link) => {
           const number = issueNumber(link.node)
           return (
             <DividedItem key={link.node.id}>
@@ -205,6 +207,12 @@ export function ChainGroup({ title, links }: { title: string; links: ChainLink[]
           )
         })}
       </DividedList>
+      {rest.length > 0 ? (
+        <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
+          <CaretDownIcon />
+          {rest.every((link) => linkedWord(link.node) === 'Shipped') ? `${rest.length} shipped` : `${rest.length} more`}
+        </Button>
+      ) : null}
     </Section>
   )
 }

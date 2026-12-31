@@ -23,7 +23,7 @@ type Issue = ReadIssueDetail
 const count = (helpers: number) => (helpers === 1 ? '1 helper' : `${helpers} helpers`)
 
 /** The plan it was filed into and what it waits on and blocks. */
-function Around({ issue }: { issue: Issue }) {
+function Around({ issue, fold }: { issue: Issue; fold?: boolean }) {
   const chain = useChain()
   const around = chain.data ? chainAround({ chain: chain.data, ref: issue.ref }) : null
   // the holder of the repo's claim is no chain edge
@@ -50,8 +50,8 @@ function Around({ issue }: { issue: Issue }) {
         )}
         {around ? (
           <>
-            <ChainGroup title="Waits on" links={around.blockedBy} />
-            <ChainGroup title="Blocks" links={around.blocks} />
+            <ChainGroup title="Waits on" links={around.blockedBy} fold={fold} />
+            <ChainGroup title="Blocks" links={around.blocks} fold={fold} />
           </>
         ) : null}
       </div>
@@ -166,7 +166,7 @@ export function ChangeSide({
       ) : null}
       {decided.length > 0 ? <Decided issue={issue} lines={decided} /> : null}
       {left.length > 0 ? <LeftOver issue={issue} lines={left} /> : null}
-      <Around issue={issue} />
+      <Around issue={issue} fold={running} />
       <About issue={issue} entry={entry} now={now} />
       {children}
     </aside>
