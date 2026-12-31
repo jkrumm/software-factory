@@ -41,6 +41,9 @@ import { storedPlanName } from './short-name.ts'
 
 const DAY_MS = 86_400_000
 
+/** How long a chat he ended stays in the list for the question it left open. */
+const ASKS_AFTER_END_DAYS = 14
+
 /** A plan a chat holds, as far as the list reads it. */
 export interface ChatPlan {
   /** `<project>/<plan>` */
@@ -181,10 +184,14 @@ function planOf(plans: readonly ChatPlan[]): ChatPlan | undefined {
 
 const planAsks = (plan: ChatPlan | undefined): boolean => plan?.now?.state === 'waiting' && plan.now.holder === 'you'
 
-function stateOfChat(facts: ChatFacts): { state: ChatState; since: Date } {
+/** An ended chat with an open question still asks for a while; its open work and plans do not. */
+const asksAfterEnd = ({ chat, question }: ChatFacts, now: Date): boolean =>
+  chat.endedAt !== null && question !== null && now.getTime() - chat.endedAt.getTime() < ASKS_AFTER_END_DAYS * DAY_MS
+
+function stateOfChat(facts: ChatFacts, now: Date): { state: ChatState; since: Date } {
   const { chat, question, workAsk, held, workCounts: counts } = facts
   const quietSince = facts.lastAt ?? chat.madeAt
-  if (chat.endedAt) return { state: 'ended', since: chat.endedAt }
+  if (chat.endedAt && !asksAfterEnd(facts, now)) return { state: 'ended', since: chat.endedAt }
   if (question) return { state: 'asks', since: question.at }
   if (workAsk) return { state: 'asks', since: workAsk.at }
   const plan = planOf(facts.plans)
@@ -259,7 +266,7 @@ export function standingOf(
   now: Date,
   zone?: string,
 ): { state: ChatState; sentence: string; since: string } {
-  const stands = stateOfChat(facts)
+  const stands = stateOfChat(facts, now)
   return { state: stands.state, sentence: sentenceOf(facts, stands, now, zone), since: stands.since.toISOString() }
 }
 
@@ -324,7 +331,10 @@ interface Listed {
   facts: ChatFacts
 }
 
-/** The list of the chats given; an ended one with nothing new is in it only when it ended in the last `ended` days. */
+/**
+ * The list of the chats given; an ended one with nothing new and no question left to ask is in it only when it ended in
+ * the last `ended` days.
+ */
 export function chatsOf(input: {
   now: Date
   chats: readonly ChatFacts[]
@@ -335,10 +345,15 @@ export function chatsOf(input: {
   const { now, ended, zone } = input
   const endedFrom = ended === undefined ? null : now.getTime() - ended * DAY_MS
   const listed = input.chats
-    .filter(
-      ({ chat, new: unseen }) =>
-        chat.endedAt === null || unseen || (endedFrom !== null && chat.endedAt.getTime() >= endedFrom),
-    )
+    .filter((facts) => {
+      const { chat, new: unseen } = facts
+      return (
+        chat.endedAt === null ||
+        unseen ||
+        asksAfterEnd(facts, now) ||
+        (endedFrom !== null && chat.endedAt.getTime() >= endedFrom)
+      )
+    })
     .toSorted((a, b) => inPlace(a.chat, b.chat))
     .map((facts): Listed => {
       return {
@@ -588,7 +603,8 @@ export async function readChatFacts(
           WHERE m.thread = t.thread AND m.author = 'owner' ORDER BY m.n DESC LIMIT 1) AS his_at
       FROM factory.threads t
       LEFT JOIN factory.thread_sessions s ON s.thread = t.thread AND s.ended_at IS NULL
-      LEFT JOIN LATERAL (${openQuestion(sql)}) q ON true
+      -- a joined chat's questions went with it
+      LEFT JOIN LATERAL (${openQuestion(sql)}) q ON t.joined_into IS NULL
       LEFT JOIN LATERAL (
         SELECT m.held_why, m.stored_at FROM factory.thread_messages m
         WHERE m.thread = t.thread AND m.held_why IS NOT NULL AND m.answered_at IS NULL
