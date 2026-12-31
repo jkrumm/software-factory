@@ -2032,6 +2032,17 @@ export const PlaceRun = z
 export type PlaceRun = z.infer<typeof PlaceRun>
 
 /** One place where work runs: a machine, GitHub's hosted jobs or GitHub's API reads. */
+/** A machine's running checks and agents at work at one instant, each the mean of the hour around it; null: not read. */
+export const PlaceLanePoint = z
+  .strictObject({
+    at,
+    checks: z.number().min(0).nullable(),
+    agents: z.number().min(0).nullable(),
+    /** the products whose checks ran in that hour; a work repo's are "other work" */
+    products: z.array(z.string()),
+  })
+  .meta({ id: 'PlaceLanePoint' })
+
 export const Place = z
   .strictObject({
     /** `mini`, a step host's name, `github-jobs` or `github-reads` */
@@ -2064,6 +2075,8 @@ export const Place = z
     minutesAtLimit: z.number().int().nullable(),
     /** of GitHub's jobs: the most at once in the window; null elsewhere and with nothing read */
     peak: z.number().int().nullable(),
+    /** a machine's last 24 hours, a point every 20 minutes; absent for GitHub, another window and an older server */
+    lane: z.array(PlaceLanePoint).optional(),
   })
   .meta({ id: 'Place' })
 export type Place = z.infer<typeof Place>

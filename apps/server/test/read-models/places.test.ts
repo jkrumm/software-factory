@@ -21,6 +21,10 @@ beforeAll(async () => {
 })
 afterAll(() => db.stop())
 beforeEach(async () => {
+  await sql`DELETE FROM factory.slot_holds`
+  await sql`DELETE FROM factory.lead_attempts`
+  await sql`DELETE FROM factory.issue_events`
+  await sql`DELETE FROM factory.issues`
   await sql`DELETE FROM factory.host_samples`
   await sql`DELETE FROM factory.step_host_samples`
   await sql`DELETE FROM factory.capacity_slots`
@@ -66,6 +70,50 @@ async function read(hosts: readonly StepHostReading[] = [], load: number | null 
   const machines = await readMachines(sql, { now: NOW, mini: { load, loadCeiling: 12, slots: 3 }, hosts })
   return PlacesModel.parse(await readPlaces(sql, { now: NOW, window: '24h', machines, ciCapJobs: 40, open: OPEN }))
 }
+test('the lane of a machine is the mean of the checks the ledger held there, and names their products', async () => {
+  // on the mini: one check through the whole hour around 11:30, a second for half of it; a work repo's on the VPS
+  await sql`INSERT INTO factory.host_samples (at, load, load_ceiling) VALUES (${ago(60)}, 4, 12)`
+  await sql`INSERT INTO factory.step_host_samples (host, at, answered, offering, load, cores)
+    VALUES ('vps', ${ago(60)}, true, true, 1, 8)`
+  const hold = (id: string, name: string, host: string | null, from: number, to: number) => sql`
+    INSERT INTO factory.slot_holds (slot_id, granted_at, name, host, leased_until, released_at)
+    VALUES (${id}, ${ago(from)}, ${name}, ${host}, ${ago(to)}, ${ago(to)})`
+  await hold('a', 'app unit', null, 100, 20)
+  await hold('b', 'other e2e', null, 90, 60)
+  await hold('c', 'secret unit', 'vps', 90, 30)
+  const model = await read([host('vps')])
+  const at = (key: string) => place(model, key).lane?.find((point) => point.at === '2026-11-07T11:30:00.000Z')
+
+  expect(at('mini')).toEqual({
+    at: '2026-11-07T11:30:00.000Z',
+    checks: 1.5,
+    agents: 0,
+    products: ['app', 'other work'],
+  })
+  expect(at('vps')).toMatchObject({ checks: 1, products: ['other work'] })
+  // no stored minute in the stretch: a gap, not zero
+  expect(place(model, 'mini').lane?.at(0)).toMatchObject({ checks: null, agents: null })
+  expect(place(model, 'github-jobs').lane).toBeUndefined()
+})
+
+test('the lane counts each lead at work on the machine its attempt ran on', async () => {
+  await sql`INSERT INTO factory.host_samples (at, load, load_ceiling) VALUES (${ago(60)}, 4, 12)`
+  await sql`INSERT INTO factory.step_host_samples (host, at, answered, offering, load, cores)
+    VALUES ('vps', ${ago(60)}, true, true, 1, 8)`
+  await sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_1', 'app', 'working', 1)`
+  await sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+    VALUES ('ev_1', 'issue_1', 'k_1', 'filed', ${JSON.stringify({ title: 't', origin: 'you' })}::text::jsonb,
+      'factory', ${ago(150)}, 'applied', 1, 'working')`
+  // on the mini until 11:30, then on the VPS
+  await sql`INSERT INTO factory.lead_attempts (issue_id, attempt, branch, first_try_at, host)
+    VALUES ('issue_1', 1, 'factory/1-1', ${ago(150)}, NULL), ('issue_1', 2, 'factory/1-2', ${ago(60)}, 'vps')`
+  const model = await read([host('vps')])
+  const agents = (key: string) =>
+    place(model, key).lane?.find((point) => point.at === '2026-11-07T11:30:00.000Z')?.agents
+
+  expect([agents('mini'), agents('vps')]).toEqual([0.5, 0.5])
+})
+
 const place = (model: PlacesModel, key: string) => {
   const found = model.places.find((p) => p.key === key)
   if (!found) throw new Error(`no place ${key}`)

@@ -42,7 +42,9 @@ export const untouchable = (page: Page): Promise<string[]> =>
       '[data-slot="collapsible-trigger"], [data-slot="table-head"] *, [data-slot="table-row"] *, ' +
       '[data-split-back], [data-slot="composer-input"].h-6, ' +
       // a linked Meter legend entry, issue_12980
-      '[data-meter-legend] a'
+      '[data-meter-legend] a, ' +
+      // a chart legend toggle, issue_13866
+      'button[data-legend-key]'
     for (const el of document.querySelectorAll(CONTROLS)) {
       if (el.matches(LIBRARY)) continue
       if (el.disabled || el.getAttribute('aria-disabled') === 'true' || inSentence(el) || srOnly(el)) continue

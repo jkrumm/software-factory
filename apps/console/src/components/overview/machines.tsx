@@ -1,6 +1,6 @@
 import type { BottleneckModel } from '@software-factory/contract'
 import { Link } from '@tanstack/react-router'
-import { Bars, ChartCard } from 'basalt-ui/charts'
+import { Bars, ChartCard, Lines } from 'basalt-ui/charts'
 import { cn } from 'basalt-ui/core/cn'
 import { Heading } from 'basalt-ui/page'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from 'basalt-ui/ui/collapsible'
@@ -13,8 +13,17 @@ import { Part } from '@/components/overview/part'
 import { capital } from '@/lib/limit-room'
 import { useRoomPhone } from '@/lib/pane'
 import { placeAddress } from '@/lib/place-page'
-import type { PlaceBlock, PlacesView, RunLine } from '@/lib/places'
+import { one, type PlaceBlock, type PlacesView, type RunLine } from '@/lib/places'
 import { hhmm, type Reading } from '@/lib/sealed'
+
+/** The left margin of the bars and the lines under them, in px: one column, so both run on the same hours. */
+const GUTTER = 40
+
+const LANE_LEGEND = [
+  // a square for the filled area, a line for the line: the two greys alone do not tell them apart
+  { key: 'agents', label: 'Agents', color: SERIES.quiet, swatch: 'bar' as const },
+  { key: 'checks', label: 'Checks', color: SERIES.ink, swatch: 'solid' as const },
+]
 
 /** One block per machine with the fullest first, then GitHub's jobs and reads in small. */
 export function Machines({
@@ -118,7 +127,7 @@ function Block({
   const note = [block.memory, why === null ? block.reason : null].filter((words) => words !== null).join(' · ')
   const rest: ReactNode = (
     <>
-      <Hours block={block} at={at} onAt={onAt} small={small} />
+      <Hours block={block} at={at} onAt={onAt} small={small} lanes />
       <Runs title="Runs now" lines={block.running} more={block.runningMore} />
       <Runs title="Waits" why={block.waitingWhy} lines={block.waiting} more={block.waitingMore} />
       {children}
@@ -175,50 +184,120 @@ export function Hours({
   onAt,
   small,
   tall = false,
+  lanes = false,
 }: {
   block: PlaceBlock
   at: string
   onAt: (at: string) => void
   small: boolean
   tall?: boolean
+  /** the checks and agents under the bars, on the same hours */
+  lanes?: boolean
 }) {
+  const lane = lanes ? block.lane : []
+  // one cursor per machine: a hover on either pane reads both at that time
+  const shared = lane.length === 0 ? {} : { cursor: `place-${block.key}`, tooltip: { follow: true } }
   const kept = block.points.find((point) => point.key === at) ?? null
+  const bars = (box: { height: number | 'fill' }) => (
+    <Bars
+      {...shared}
+      label={`${block.name}: share of its limit, by the hour`}
+      height={box.height}
+      data={block.points}
+      x={{ value: (point) => point.at, format: (x) => hhmm(+x) }}
+      y={{
+        domain: [0, block.top],
+        format: (n) => `${n} %`,
+        ...(lane.length === 0 ? {} : { gutter: GUTTER }),
+      }}
+      series={[
+        {
+          mark: 'bar',
+          key: 'used',
+          label: 'Of its limit',
+          color: SERIES.bar,
+          y: (point) => point.pct,
+          highlight: (point) => (point.pct ?? 0) >= 100,
+        },
+      ]}
+      refLines={[{ value: 100, color: SERIES.warn, dashed: true }]}
+      selection={{ selected: kept, onSelect: (point) => onAt(point?.key ?? '') }}
+    />
+  )
+  const head = {
+    title: tall ? 'Load against its limit, last 24 hours' : 'Last 24 hours',
+    headingLevel: small ? (4 as const) : (3 as const),
+    flat: true,
+    // a place's own page says the hours at the limit in its head, so its chart names only a clicked hour
+    figure:
+      tall && kept === null
+        ? undefined
+        : {
+            value: kept === null ? block.atLimit : kept.pct === null ? '–' : `${kept.pct} %`,
+            period: kept === null ? block.atLimitWords : `at ${hhmm(kept.at)}`,
+          },
+  }
+  if (lane.length === 0) return <ChartCard {...head} height={tall ? 'tall' : 'short'} chart={bars} />
   return (
     <ChartCard
-      title={tall ? 'Load against its limit, last 24 hours' : 'Last 24 hours'}
-      headingLevel={small ? 4 : 3}
-      flat
-      height={tall ? 'tall' : 'short'}
-      // a place's own page says the hours at the limit in its head, so its chart names only a clicked hour
-      {...(tall && kept === null
-        ? {}
-        : {
-            figure: {
-              value: kept === null ? block.atLimit : kept.pct === null ? '–' : `${kept.pct} %`,
-              period: kept === null ? block.atLimitWords : `at ${hhmm(kept.at)}`,
-            },
-          })}
-      chart={(box) => (
-        <Bars
-          label={`${block.name}: share of its limit, by the hour`}
-          height={box.height}
-          data={block.points}
-          x={{ value: (point) => point.at, format: (x) => hhmm(+x) }}
-          y={{ domain: [0, block.top], format: (n) => `${n} %` }}
-          series={[
-            {
-              mark: 'bar',
-              key: 'used',
-              label: 'Of its limit',
-              color: SERIES.bar,
-              y: (point) => point.pct,
-              highlight: (point) => (point.pct ?? 0) >= 100,
-            },
-          ]}
-          refLines={[{ value: 100, color: SERIES.warn, dashed: true }]}
-          selection={{ selected: kept, onSelect: (point) => onAt(point?.key ?? '') }}
-        />
-      )}
+      {...head}
+      height="tall"
+      legend={LANE_LEGEND}
+      panes={[
+        { weight: 3, chart: bars },
+        { weight: 2, chart: (box) => <Lane block={block} height={box.height} /> },
+      ]}
+    />
+  )
+}
+
+/** The checks and agents of a machine, a point every 20 minutes on the hours of the bars above. */
+function Lane({ block, height }: { block: PlaceBlock; height: number | 'fill' }) {
+  const first = block.points[0]
+  const last = block.points.at(-1)
+  return (
+    <Lines
+      cursor={`place-${block.key}`}
+      label={`${block.name}: checks running and agents at work`}
+      height={height}
+      data={block.lane}
+      x={{
+        value: (point) => point.at,
+        format: (x) => hhmm(+x),
+        // the hours are named on the bars above
+        ticks: [],
+        ...(first && last ? { domain: [first.at, new Date(last.at.getTime() + 3_600_000)] as const } : {}),
+      }}
+      y={{ domain: [0, block.laneTop], ticks: [0, block.laneTop], gutter: GUTTER }}
+      // the card's legend row names the two lines
+      naming="legend"
+      tooltip={{
+        follow: true,
+        rows: (point) => (point.products === null ? [] : [{ label: 'Checks of', value: point.products }]),
+      }}
+      series={[
+        {
+          mark: 'line',
+          curve: 'linear',
+          area: 'fade',
+          legend: false,
+          key: 'agents',
+          label: 'Agents',
+          color: SERIES.quiet,
+          format: one,
+          y: (point) => point.agents,
+        },
+        {
+          mark: 'line',
+          curve: 'linear',
+          legend: false,
+          key: 'checks',
+          label: 'Checks',
+          color: SERIES.ink,
+          format: one,
+          y: (point) => point.checks,
+        },
+      ]}
     />
   )
 }

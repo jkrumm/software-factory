@@ -12,6 +12,21 @@ const hours = (share: (i: number) => number | null) => {
   return Array.from({ length: 24 }, (_, i) => ({ at: new Date(start + i * HOUR).toISOString(), share: share(i) }))
 }
 
+/** A day of points every 20 minutes, the last one now. */
+const lane = (checks: (i: number) => number | null, agents: number, products: string[]) => {
+  const step = 20 * 60_000
+  const end = Math.floor((Date.now() - step / 2) / step) * step + step / 2
+  return Array.from({ length: 72 }, (_, i) => {
+    const running = checks(i)
+    return {
+      at: new Date(end - (71 - i) * step).toISOString(),
+      checks: running,
+      agents: running === null ? null : agents + Math.round((1 + Math.sin(i / 5)) * 10) / 10,
+      products: running === null || running === 0 ? [] : products,
+    }
+  })
+}
+
 const place = (key: string, patch: Partial<Place>): Place => ({
   key,
   kind: 'machine',
@@ -69,8 +84,14 @@ export const placesFixture = (): PlacesModel => ({
       waitingWhy: 'for memory; 2 of them need something only the mini has',
       hours: hours((i) => (i > 17 ? 1.05 : 0.4 + (i % 5) * 0.1)),
       minutesAtLimit: 310,
+      lane: lane((i) => (i > 54 ? 6 : Math.round((2 + Math.sin(i / 3)) * 10) / 10), 4, ['argo', 'software-factory']),
     }),
-    place('vps', { name: 'VPS', used: 3, running: [run('basalt-ui', 'unit-fast', 2)] }),
+    place('vps', {
+      name: 'VPS',
+      used: 3,
+      lane: lane((i) => Math.round((1 + Math.sin(i / 4)) * 5) / 10, 1, ['basalt-ui']),
+      running: [run('basalt-ui', 'unit-fast', 2)],
+    }),
     place('macbook', {
       name: 'MacBook',
       state: 'off',
@@ -82,6 +103,7 @@ export const placesFixture = (): PlacesModel => ({
       memoryUsedPct: null,
       memoryPressure: null,
       hours: hours((i) => (i < 18 ? 0.1 : null)),
+      lane: lane((i) => (i < 54 ? 0 : null), 0, []),
     }),
     place('github-jobs', {
       kind: 'github',

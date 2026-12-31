@@ -17,7 +17,7 @@ const BIN_MINUTES = 20
 /** How far before the window the first point's stretch can reach: what the intervals must be read back to. */
 export const SERIES_LEAD_MS = 90 * MINUTE_MS
 
-interface Point {
+export interface Point {
   at: number
   from: number
   /** cut at the reading */
@@ -25,7 +25,7 @@ interface Point {
 }
 
 /** The points of the window that ends at `now`: the middles of the steps on UTC multiples, none after the reading. */
-function seriesPoints(now: Date, window: keyof typeof NOW_SERIES, windowMs: number): Point[] {
+export function seriesPoints(now: Date, window: keyof typeof NOW_SERIES, windowMs: number): Point[] {
   const step = NOW_SERIES[window].stepMinutes * MINUTE_MS
   const half = (NOW_SERIES[window].hours * 60 * MINUTE_MS) / 2
   const end = now.getTime()
@@ -36,7 +36,8 @@ function seriesPoints(now: Date, window: keyof typeof NOW_SERIES, windowMs: numb
 }
 
 const LoadBin = z.object({ host: z.string(), bin: z.date(), sum: z.number(), n: z.coerce.number(), most: z.number() })
-const Hold = z.object({ host: z.string(), from: z.date(), to: z.date() })
+const Hold = z.object({ host: z.string(), name: z.string(), from: z.date(), to: z.date() })
+const AgentSpan = z.object({ host: z.string(), from: z.date(), to: z.date().nullable() })
 
 export interface SeriesHost {
   name: string
@@ -57,18 +58,48 @@ export async function readMachineRows(sql: SQL, { now, origin }: { now: Date; or
       ) samples WHERE share IS NOT NULL GROUP BY host, bin`
     // a hold nobody gave back ended with its lease
     const holds: unknown[] = await tx`
-      SELECT coalesce(host, ${MINI}) AS host, granted_at AS "from",
+      SELECT coalesce(host, ${MINI}) AS host, name, granted_at AS "from",
         coalesce(released_at, LEAST(leased_until, ${now}::timestamptz)) AS "to"
       FROM factory.slot_holds WHERE leased_until > ${origin} AND granted_at < ${now}`
-    const byHost = new Map<string, { from: number[]; to: number[] }>()
+    const byHost = new Map<string, { from: number[]; to: number[]; name: string[] }>()
     for (const raw of holds) {
-      const { host, from, to } = Hold.parse(raw)
-      const mine = byHost.get(host) ?? { from: [], to: [] }
+      const { host, name, from, to } = Hold.parse(raw)
+      const mine = byHost.get(host) ?? { from: [], to: [], name: [] }
       mine.from.push(from.getTime())
       mine.to.push(to.getTime())
+      mine.name.push(name)
       byHost.set(host, mine)
     }
     return { loads: loads.map((raw) => LoadBin.parse(raw)), holds: byHost }
+  })
+}
+
+/**
+ * When an agent was at work on which machine: the Issues' `working` stretches, as the Overview counts them, each cut to
+ * the lead attempts it ran under (`lead_attempts.host`, null: the mini). The first attempt reaches back to the start.
+ */
+export async function readAgentSpans(sql: SQL, { now, origin }: { now: Date; origin: Date }) {
+  return boundedRead(sql, 5_000, async (tx) => {
+    const rows: unknown[] = await tx`
+      SELECT coalesce(a.host, ${MINI}) AS host, greatest(e.at, a.since) AS "from", least(e.next_at, a.until) AS "to"
+      FROM factory.issues i
+      CROSS JOIN LATERAL (
+        SELECT x.to_state, x.at, lead(x.at) OVER (ORDER BY x.version) AS next_at
+        FROM factory.issue_events x
+        WHERE x.issue_id = i.id AND x.result = 'applied' AND x.at <= ${now}::timestamptz
+      ) e
+      JOIN LATERAL (
+        SELECT host, CASE WHEN lag(attempt) OVER w IS NULL THEN '-infinity'::timestamptz ELSE first_try_at END AS since,
+          lead(first_try_at) OVER w AS until
+        FROM factory.lead_attempts WHERE issue_id = i.id WINDOW w AS (ORDER BY attempt)
+      ) a ON (a.until IS NULL OR a.until > e.at) AND (e.next_at IS NULL OR a.since < e.next_at)
+      WHERE (i.state <> 'closed' OR i.closed_at IS NULL OR i.closed_at > ${origin}::timestamptz)
+        AND EXISTS (SELECT 1 FROM factory.lead_attempts had WHERE had.issue_id = i.id)
+        AND e.to_state = 'working' AND (e.next_at IS NULL OR e.next_at > ${origin}::timestamptz)`
+    return Map.groupBy(
+      rows.map((raw) => AgentSpan.parse(raw)),
+      (span) => span.host,
+    )
   })
 }
 
