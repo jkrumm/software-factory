@@ -82,6 +82,8 @@ export const ChangeView = z.object({
   verdict: z.enum(CHANGE_WORDS),
   judgedAt: z.string().nullable(),
   source: z.string().nullable(),
+  /** the first reading of an act read a second time, whose own `verdict`, `after` and `judgedAt` are the newest */
+  first: z.object({ verdict: z.enum(CHANGE_WORDS), after: ChangeValue.nullable(), judgedAt: z.string() }).nullable(),
   kind: z.enum(ACT_KINDS),
   /** when an order ended; null for a tuning, and while the order stands */
   endedAt: z.string().nullable(),

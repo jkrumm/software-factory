@@ -19,13 +19,26 @@ const ChangeRow = z.object({
   verdict: z.enum(CHANGE_WORDS).nullable(),
   judged_at: z.date().nullable(),
   source: z.string().nullable(),
+  first_verdict: z.enum(CHANGE_WORDS).nullable(),
+  first_after: ChangeValue.nullable(),
+  first_judged_at: z.date().nullable(),
   kind: z.enum(ACT_KINDS),
   ended_at: z.date().nullable(),
 })
 
 function changeOf(raw: unknown): MachineChange {
-  const { issue_id, limit_kind, judged_at, ended_at, ...row } = ChangeRow.parse(raw)
-  return { ...row, issue: issue_id, limit: limit_kind, judgedAt: judged_at, endedAt: ended_at }
+  const { issue_id, limit_kind, judged_at, ended_at, first_verdict, first_after, first_judged_at, ...row } =
+    ChangeRow.parse(raw)
+  return {
+    ...row,
+    issue: issue_id,
+    limit: limit_kind,
+    judgedAt: judged_at,
+    firstVerdict: first_verdict,
+    firstAfter: first_after,
+    firstJudgedAt: first_judged_at,
+    endedAt: ended_at,
+  }
 }
 
 const first = (rows: unknown[]): MachineChange | null => (rows[0] === undefined ? null : changeOf(rows[0]))
@@ -52,11 +65,15 @@ export function postgresChangeStore(tx: SQL): ChangeStore {
     async byId(id) {
       return first(await tx`SELECT * FROM factory.machine_changes WHERE id = ${id} FOR UPDATE`)
     },
-    async judge(id, verdict, after, at) {
+    async judge(id, { verdict, after, at, keepFirst }) {
       return first(
         await tx`
         UPDATE factory.machine_changes
-        SET verdict = ${verdict}, after = ${jsonOf(after)}::text::jsonb, judged_at = ${at}
+        SET verdict = ${verdict}, after = ${jsonOf(after)}::text::jsonb, judged_at = ${at},
+          -- the right-hand sides read the row as it was
+          first_verdict = CASE WHEN ${keepFirst} THEN verdict ELSE first_verdict END,
+          first_after = CASE WHEN ${keepFirst} THEN after ELSE first_after END,
+          first_judged_at = CASE WHEN ${keepFirst} THEN judged_at ELSE first_judged_at END
         WHERE id = ${id}
         RETURNING *`,
       )

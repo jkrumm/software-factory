@@ -8,7 +8,7 @@ import {
 import type { SQL } from 'bun'
 import { type ChangeStore, judgmentOf, type MachineChange } from '../domains/improve/changes.ts'
 import type { Clock } from '../kernel/clock.ts'
-import { valueOf, wordOfAct } from '../kernel/machine-change.ts'
+import { secondReadingDue, valueOf, wordOfAct } from '../kernel/machine-change.ts'
 import { err, ok, type PortError, type Result } from '../kernel/result.ts'
 import { readMachineChanges } from '../read/machine-changes.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
@@ -27,8 +27,15 @@ export interface Written {
   notice: string | null
 }
 
-const viewOf = ({ at, judgedAt, endedAt, verdict, ...change }: MachineChange, now: Date): ChangeView => ({
+const viewOf = (
+  { at, judgedAt, endedAt, verdict, firstVerdict, firstAfter, firstJudgedAt, ...change }: MachineChange,
+  now: Date,
+): ChangeView => ({
   ...change,
+  first:
+    firstVerdict === null || firstJudgedAt === null
+      ? null
+      : { verdict: firstVerdict, after: firstAfter, judgedAt: firstJudgedAt.toISOString() },
   origin: 'hand',
   at: at.toISOString(),
   judgedAt: judgedAt?.toISOString() ?? null,
@@ -69,8 +76,15 @@ export function machineChanges({ uow, sql, clock }: MachineChangesDeps) {
         const now = clock.now()
         const act = await changes.byId(id)
         if (!act) return err({ kind: 'unknown_change' as const, id })
-        const judgment = judgmentOf(act, body.verdict, body.after === undefined ? null : valueOf(body.after))
-        const change = await changes.judge(id, judgment.verdict, judgment.after, now)
+        const second = secondReadingDue(act, now)
+        // a second reading takes its own figure: the first one's says nothing about today
+        const judgment = judgmentOf(
+          second ? { after: null } : act,
+          body.verdict,
+          body.after === undefined ? null : valueOf(body.after),
+        )
+        const { verdict, after } = judgment
+        const change = await changes.judge(id, { verdict, after, at: now, keepFirst: second })
         if (!change) return err({ kind: 'unknown_change' as const, id })
         const notice = judgment.missingAfter
           ? `worked needs the figure after: stored as never measured; factory change judge ${id} --verdict worked --after <figure>`

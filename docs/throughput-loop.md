@@ -46,6 +46,8 @@ The cost cap of one call cannot be sent: the CLI reads the packet from stdin onl
 
 **Changes by hand** (`factory.machine_changes`): an agent or the owner that turns a pace, a limit or a setting records it with `factory change add` and judges it with `factory change judge`.
 `factory read changes` lists these with the loop's findings. Each reads worked, no effect, worse, taken back, waiting or never measured (also after 7 days with no verdict).
+An act judged worked, not an imported one, is due once more 7 days after that verdict. The judgment made then is the second reading; the first is kept
+(`first` in the view). A second reading of no effect or worse is one line with both figures in the Throughput Manager's packet for 7 days.
 
 **The limit of an hour** (`factory.limit_hours`): what held the factory back, by a fixed rule with no model (`domains/improve/limit-hour.ts`, its marks under `RULE_VERSION`), from
 the hour's `wait_samples`, merge windows and CI job spans. The host loop judges each hour once, 90 minutes after its end, and catches up on missed ones. `factory read limits`

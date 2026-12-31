@@ -153,6 +153,7 @@ const change = (id: number, at: number, verdict: ChangeWord, over: Partial<Chang
   verdict,
   judgedAt: null,
   source: null,
+  first: null,
   kind: 'tuning',
   endedAt: null,
   ...over,
