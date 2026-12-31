@@ -1,7 +1,7 @@
 {
   "format": 1,
   "profile": "app",
-  "version": "3.89.0",
+  "version": "3.90.0",
   "roots": {
     "apps/console/src": "app"
   },
@@ -51,9 +51,6 @@
   },
   "deepRender": [],
   "authoredContent": [],
-  "words": {
-    "/work": 671
-  },
   "viewports": [
     "1800x1200",
     "1280x800",
@@ -70,6 +67,9 @@
     "yours": {
       "address": "/yours"
     }
+  },
+  "words": {
+    "/work": 671
   },
   "bespoke": [
     "apps/console/src/components/marks-margin",
