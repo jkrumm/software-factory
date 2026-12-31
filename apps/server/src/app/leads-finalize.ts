@@ -100,6 +100,8 @@ async function clearHost(
   }
   const checkout = { ...input.checkout, repo: located.value }
   if (input.lost) {
+    const dropped = await checkouts.dropStepTwin(checkout)
+    if (!dropped.ok) return dropped
     // the next attempt lands from the mini's own branch: what only the silent host holds comes later, as the late ref
     const there = input.twin ? await checkouts.twinThere(checkout) : ok(null)
     return there.ok ? ok(`its checkout on ${host} stayed: the host is silent`) : there

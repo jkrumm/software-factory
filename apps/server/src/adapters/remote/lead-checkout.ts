@@ -476,7 +476,7 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     return { ref: returned, sha }
   }
 
-  /** The step twin holds nothing that is not in a snapshot or already given back. */
+  /** The step twin holds nothing that is not in a snapshot or already given back, so it goes with its attempt. */
   async function dropStepTwin(checkout: LeadCheckout): Promise<void> {
     const at = names(checkout)
     if (existsSync(at.stepTwin)) {
@@ -504,9 +504,10 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     const { repo, host, branch } = checkout
     const at = names(checkout)
     if (await requestRuns(checkout.issue, checkout.attempt, 'any')) return { kept: 'a request of it runs' }
+    // before any reason to keep the clone: that is about work on the host, and the step copy on the mini holds none
+    await dropStepTwin(checkout)
     const there = await onHost(host, [`[ ! -d ${shq(at.work)} ] && [ ! -d ${shq(at.out)} ] || echo there`])
     if (!there) {
-      await dropStepTwin(checkout)
       return { removed: true }
     }
     const sha = await take(checkout)
@@ -556,7 +557,6 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       `  git -C ${shq(at.hub)} update-ref -d ${shq(at.returned)}`,
       `fi`,
     ])
-    await dropStepTwin(checkout)
     await git(repo, ['update-ref', '-d', at.taken])
     // the tracking ref goes once the branch holds what it held
     if (sha && (await rev(repo, `refs/heads/${branch}`)) === sha) await git(repo, ['update-ref', '-d', at.fetched])
@@ -688,6 +688,16 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
     giveBack: (checkout) => guarded(checkout, () => giveBack(checkout)),
     // a removal waits for a step twin being made or read, and they wait for it
     remove: (checkout) => guarded(checkout, () => stepGuarded(checkout, () => remove(checkout))),
+    // a step that runs works in the copy: refused, so the finalize asks again once it ended
+    dropStepTwin: (checkout) =>
+      guarded(checkout, () =>
+        stepGuarded(checkout, async () => {
+          if (await requestRuns(checkout.issue, checkout.attempt, 'any')) {
+            throw new Failed('a request of it runs', 'refused')
+          }
+          await dropStepTwin(checkout)
+        }),
+      ),
     stepTwin: (checkout, sha) => guarded(checkout, () => stepTwin(checkout, sha), '-step'),
     stepReturns: (checkout, returns) => guarded(checkout, () => stepReturns(checkout, returns), '-step'),
     upSince: (host) => {
