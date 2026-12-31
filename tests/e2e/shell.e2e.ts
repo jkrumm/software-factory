@@ -31,7 +31,8 @@ test('the six places open from the rail, and from G then O, Y, C, R, H and L', a
       .click()
     await expect(page).toHaveURL(new RegExp(`${path}$`))
   }
-  await page.locator('main').click()
+  // focus, never a click: whatever stands at the middle of `main` takes a click, and on Documents that can be the chat box
+  await page.locator('main').focus()
   for (const { path, key } of [...PLACES].reverse()) {
     await page.keyboard.press('g')
     await page.keyboard.press(key.toLowerCase())
