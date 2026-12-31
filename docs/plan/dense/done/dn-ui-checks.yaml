@@ -1,6 +1,9 @@
 title: "The shot detector counts words, repeated words and cut names"
 name: "Library: density checks"
 repo: "basalt-ui"
+issue: 13297
+outcome: done
+closed: 2026-12-31T01:23:23.357Z
 facts:
   why: |-
     Pages with no finding were loaded all the same: the checks ask whether a page is drawn cleanly, never whether it says too much.

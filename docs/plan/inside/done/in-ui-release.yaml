@@ -1,6 +1,9 @@
 title: "A basalt-ui release takes the full run that is already green"
 kind: feature
 repo: "basalt-ui"
+issue: 13080
+outcome: done
+closed: 2026-12-30T10:03:19.508Z
 facts:
   why: |-
     A release needs a green full CI run on the exact newest commit. master moves while that run goes, so the next release starts another. 22 to 29 December: 8, 11, 20, 0, 30, 16, 9 and 50 full runs a day; the 50 of the 29th cost 4,195 job minutes of the pool all public repos share, for 12 releases.

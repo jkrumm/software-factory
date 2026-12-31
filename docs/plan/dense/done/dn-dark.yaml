@@ -1,6 +1,9 @@
 title: "Dark is near black: frame, page, wells and cards are four clear steps"
 name: "Near-black dark"
 repo: "basalt-ui"
+issue: 13290
+outcome: done
+closed: 2026-12-30T18:56:20.342Z
 facts:
   why: |-
     The owner on the plan: "BsaltUI has tokens for that all", and "looks really good LFG". The pictures he linked are near black; the Console's dark is a mid grey whose surfaces barely differ.

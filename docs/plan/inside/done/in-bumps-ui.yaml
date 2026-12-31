@@ -1,7 +1,10 @@
 title: "A release files a bump only where an app must act on it"
 repo: basalt-ui
-after: [in-ui-release]
-needs: [in-bumps]
+after: [ in-ui-release ]
+needs: [ in-bumps ]
+issue: 13631
+outcome: done
+closed: 2026-12-31T07:00:00.736Z
 facts:
   why: |-
     Each release files at once for an app whose own ask it fixes, whose waiver it ends or that a migration entry touches. With several releases a day that was 36 bumps on 29 December (14 cancelled); one app got eleven in a day. Since in-bumps the factory's daily loop knows the asks and the waivers and files one bump per app and week.

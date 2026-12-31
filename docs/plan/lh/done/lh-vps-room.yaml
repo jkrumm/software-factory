@@ -1,6 +1,9 @@
 title: "The VPS holds a walled, capped room for lead containers"
 repo: "vps"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
+issue: 10338
+outcome: done
+closed: 2026-12-30T11:23:17.704Z
 facts:
   why: |-
     Lead containers run beside production: they must not reach the host, the tailnet or the database, nor take more than half the machine, also after a reboot.

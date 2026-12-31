@@ -1,6 +1,9 @@
 title: "The rail list draws one line a row, with a sign for its state and facts on hover"
 name: "Library: rail list"
 repo: "basalt-ui"
+issue: 13300
+outcome: done
+closed: 2026-12-30T14:31:28.683Z
 facts:
   why: |-
     The owner: "I dont need the subtitles but rather dense sharp few word titles". Seven chats stand where thirteen fit, six of them cut.

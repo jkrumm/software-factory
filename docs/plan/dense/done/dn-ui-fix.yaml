@@ -1,6 +1,9 @@
 title: "Three silent defaults of basalt-ui are said out loud"
 name: "Library: three defaults"
 repo: "basalt-ui"
+issue: 13298
+outcome: done
+closed: 2026-12-30T15:53:24.869Z
 facts:
   why: |-
     Each caused a fault the owner named: steps in a chart, two chats sharing one scroll place, headings with gaps between words.

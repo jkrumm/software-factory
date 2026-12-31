@@ -1,5 +1,8 @@
 title: "One script writes the agent files a lead container mounts"
 repo: "dotfiles"
+issue: 10334
+outcome: done
+closed: 2026-12-30T10:06:31.623Z
 facts:
   why: |-
     A lead on another machine needs the same hooks, skills, agents, rules and settings as one on the mini, without secrets, mini paths or hooks that need the mini.

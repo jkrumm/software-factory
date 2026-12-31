@@ -1,7 +1,10 @@
 title: "The design skill asks what a page leaves out"
 name: "Library: density in the skill"
 repo: "basalt-ui"
-after: ["dn-ui-checks"]
+after: [ "dn-ui-checks" ]
+issue: 13588
+outcome: done
+closed: 2026-12-31T06:29:21.113Z
 facts:
   why: |-
     Three items of the rubric reward adding and none asks what could go. He names density for the third time in three days.

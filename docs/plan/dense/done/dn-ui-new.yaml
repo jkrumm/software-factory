@@ -1,6 +1,9 @@
 title: "A conversation marks what is new and holds the start of an answer"
 name: "Library: new since"
 repo: "basalt-ui"
+issue: 13299
+outcome: done
+closed: 2026-12-31T05:28:12.734Z
 facts:
   why: |-
     The end of a turn is when text moves under the reader: the open work folds and the answer is put above it.

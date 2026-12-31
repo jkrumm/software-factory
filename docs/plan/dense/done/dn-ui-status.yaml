@@ -1,6 +1,9 @@
 title: "A small meter and a panel that opens on hover"
 name: "Library: status parts"
 repo: "basalt-ui"
+issue: 13301
+outcome: done
+closed: 2026-12-30T14:42:25.626Z
 facts:
   why: |-
     The owner wants the status "very dense" and a "super rich hover modal". Popover can open on hover, yet no app was found that uses it.
