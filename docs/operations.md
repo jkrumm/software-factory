@@ -876,6 +876,7 @@ proves a branch live before it is merged.
 - The health wait is `HEALTH_WAIT_SECS` (180). Before it stops anything, a deploy or rollback waits up to `LOAD_WAIT_SECS`
   (600) for the one-minute load to fall to `LOAD_MAX` (8 per core, 0 = off) and otherwise refuses with the live service
   untouched (issue 885: at load 200+ the new release and its rollback both missed 60 s).
+- After a lost disk the steps are in the vps repo, `docs/disaster-recovery.md`, "The mini: its Postgres and the factory's files"; never start the factory on an old dump before reading them.
 
 ## Lead hosts
 
@@ -959,13 +960,13 @@ it there:
   one transaction each.
 - **Shipped pictures** (`ships/<sha256>.<type>`, apart from the blobs, which are backed up) hold what the ships of the last
   90 days name; once a day the host loop deletes every other file older than a day (`app/quality-read.ts` `sweepShipPictures`).
-- **Pictures of chats** (`thread-files/<sha256>.<type>`, not backed up) stay as long as a message names them; the same daily
+- **Pictures of chats** (`thread-files/<sha256>.<type>`, backed up nightly, never pruned there) stay as long as a message names them; the same daily
   pass deletes every other one older than a day (`app/thread-files.ts` `sweepThreadFiles`).
 - **Picture copies** (`pictures/<sha256>.<type>`, and `pictures/by-src/<sha256 of the address>` naming it) hold every picture
   an artifact links from a `FACTORY_CONSOLE_IMAGE_HOSTS` host, copied at hand-over (`adapters/blobs/picture-copies.ts`),
   because a presigned link ends after seven days. Nothing sweeps them. A picture with no copy shows a line that says so; for
   one whose object is still in the bucket, fetch it through a fresh presigned link and keep it under the old address
-  (25 December 2026: all 751 ended links of the older documents came back this way).
+  (25 December 2026: all 751 ended links of the older documents came back this way). Backed up nightly, never pruned there.
 - **One-off material** (`spikes/`, `snapshots/`, or any new measurement or export) is kept compressed, one `.tar.zst` per
   directory, never as loose files: nothing bounds it by itself. Read one back with
   `zstd -dc <name>.tar.zst | tar -xf - -C <an empty directory>`.
