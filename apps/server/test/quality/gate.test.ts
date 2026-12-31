@@ -324,3 +324,13 @@ test('no check, or none that concluded, is missing: a cancelled run alone proves
   expect(ciStateOf([])).toEqual({ status: 'missing', url: null, reason: 'no check ran' })
   expect(ciStateOf([line('a', 'completed', 'cancelled')]).status).toBe('missing')
 })
+
+test('one success beside a cancelled job is not green; a success of the same name covers it', () => {
+  const ok = line('a', 'completed', 'success')
+  expect(ciStateOf([ok, line('b', 'completed', 'cancelled')])).toEqual({
+    status: 'missing',
+    url: null,
+    reason: 'b was cancelled',
+  })
+  expect(ciStateOf([ok, line('a', 'completed', 'cancelled')]).status).toBe('green')
+})
