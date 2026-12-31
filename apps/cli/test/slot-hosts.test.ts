@@ -391,6 +391,56 @@ describe('factory slot run with two step hosts', () => {
   })
 })
 
+describe('factory slot run --off-mini --relayed', () => {
+  const RELAYED = ['--off-mini', '--relayed']
+
+  test('a red that the second host answers green is no answer: exit 75, and the mini runs nothing', async () => {
+    const run = await slotRun({ alpha: 1, beta: 0 }, RELAYED)
+    expect(run.exitCode).toBe(75)
+    expect(runs()).toHaveLength(2)
+    expect(run.stderr).toContain('neither is the answer')
+    expect(run.stderr).toContain('no second step host confirmed it')
+    expect(run.stderr).not.toContain('running it again on the mini')
+  })
+
+  test('a red on the second host too is the answer', async () => {
+    const run = await slotRun({ alpha: 1, beta: 1 }, RELAYED)
+    expect(run.exitCode).toBe(1)
+    expect(runs()).toHaveLength(2)
+    expect(run.stderr).toContain('is confirmed')
+    expect(costs.at(-1)).toMatchObject({ host: 'beta', disagreed: false, disagreedWith: 'alpha' })
+  })
+
+  test('a red with no second host is no answer', async () => {
+    hosts = ['alpha']
+    const run = await slotRun({ alpha: 1, beta: 0 }, RELAYED)
+    expect(run.exitCode).toBe(75)
+    expect(runs()).toHaveLength(1)
+    expect(run.stderr).toContain('no verdict: red on alpha')
+  })
+
+  test('a red while the second host is busy is no answer', async () => {
+    busy = 1
+    const run = await slotRun({ alpha: 1, beta: 1 }, RELAYED)
+    expect(run.exitCode).toBe(75)
+    expect(runs()).toHaveLength(1)
+    expect(run.stderr).toContain('no second step host confirmed it')
+  })
+
+  test('a full disk judges nothing: exit 75, and the lead runs the step itself', async () => {
+    const run = await slotRun({ alpha: 1, beta: 0 }, RELAYED, '', '', { SAY: 'ENOSPC: mkdtemp' })
+    expect(run.exitCode).toBe(75)
+    expect(run.stderr).toContain('had no disk left')
+    expect(costs).toEqual([])
+  })
+
+  test('--relayed goes with --off-mini alone', async () => {
+    const run = await slotRun({ alpha: 0, beta: 0 }, ['--relayed'])
+    expect(run.exitCode).not.toBe(0)
+    expect(run.stderr).toContain('--relayed goes with --off-mini')
+  })
+})
+
 describe('factory slot run --off-mini', () => {
   test('a red on a host is the answer: the mini runs nothing', async () => {
     const run = await slotRun({ alpha: 1, beta: 0 }, ['--off-mini'])

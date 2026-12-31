@@ -220,7 +220,11 @@ describe('a remote: true step of a lead whose host is full', () => {
     hostFull = true
     const ran = await slotRun('make', '--no-print-directory', 'quick-check', 'N=4')
     expect(ran).toMatchObject({ code: 3, said: 'e2e: 1 failed\n' })
-    expect(asked[0]).toMatchObject({ kind: 'step', flags: ['--off-mini'], step: { name: 'quick', vars: { N: '4' } } })
+    expect(asked[0]).toMatchObject({
+      kind: 'step',
+      flags: ['--off-mini', '--relayed'],
+      step: { name: 'quick', vars: { N: '4' } },
+    })
   })
 
   test('stays in the container while its host has room', async () => {

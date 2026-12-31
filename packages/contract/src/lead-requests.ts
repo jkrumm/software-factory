@@ -21,7 +21,7 @@ export type LeadRequestKind = z.infer<typeof LeadRequestKind>
 const ObjectId = z.string().regex(/^[0-9a-f]{40,64}$/)
 
 /** The flags of `factory slot run` a step request may carry. */
-export const STEP_REQUEST_FLAGS = ['--again', '--confirm', '--off-mini'] as const
+export const STEP_REQUEST_FLAGS = ['--again', '--confirm', '--off-mini', '--relayed'] as const
 
 /** A declared step as a lead asks for it: what it is called and what it sees, never the command. */
 export const LeadStepRequest = z.strictObject({
