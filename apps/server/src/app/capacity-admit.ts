@@ -71,7 +71,7 @@ import type { QueueLooks } from './queue-look.ts'
 import { type WaitTime } from '@software-factory/contract'
 import { type ChainReason, isUrgent, type OpenIssue, orderQueue, type PendingWait } from '../domains/planning/queue.ts'
 import type { NextEntry } from '../domains/capacity/queue-next.ts'
-import { endNext, reopenMovedUp, sweepNext } from './queue-next.ts'
+import { endNext, reopenMoved, sweepNext } from './queue-next.ts'
 import { type PlanHold, planHolds, slateOf, UPKEEP_RANK } from '../domains/planning/slate.ts'
 import { projectOf, type StoredProject } from '../domains/planning/sync.ts'
 import { stepsBehind } from '../domains/planning/plan.ts'
@@ -1161,7 +1161,7 @@ async function admitOne(
     const now = deps.clock.now()
     const satisfied = await satisfyEdges(stores, deps)
     if (!satisfied.ok) return satisfied
-    await reopenMovedUp(stores)
+    await reopenMoved(stores)
     const snap = await snapshotOf(stores, now, landing)
     await sweepClaims(stores, snap)
     await sweepStretches(stores, snap)
@@ -1197,7 +1197,7 @@ async function admitOne(
       host: next.host ?? null,
     })
     if (next.lent && next.project !== null) await openStretch(stores, snap, next.project, next.issue)
-    // at the start's own time: `reopenMovedUp` reads which attempt spent the entry
+    // at the start's own time: `reopenMoved` reads which attempt spent the entry
     await endNext(stores, next.issue, 'started', recorded.value.event.at)
     await stores.capacity.assign({
       issue: next.issue,

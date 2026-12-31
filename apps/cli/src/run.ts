@@ -208,7 +208,7 @@ export const HAND_WRITTEN: readonly [string, string][] = [
   ],
   [
     'queue next [<issue> --why <words> | --undo <issue>] [--format json|plain]',
-    'put a queued Issue, and what must close before it, ahead of every plan rank (after incidents and landings; a full repo, a date, a gate or the host still hold it); it ends when the Issue starts, closes or is held by a pause, and counts again after a lead moves up a seat; --undo takes it back; no argument lists the entries, oldest first',
+    'put a queued Issue, and what must close before it, ahead of every plan rank (after incidents and landings; a full repo, a date, a gate or the host still hold it); it ends when the Issue starts, closes or is held by a pause, and counts again after a lead moves up a seat or off its machine or account; --undo takes it back; no argument lists the entries, oldest first',
   ],
   [
     'queue places <n> --project <name> --until <time> [--why <words>] | --clear --project <name>',
