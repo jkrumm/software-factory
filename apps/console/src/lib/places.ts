@@ -90,8 +90,8 @@ export interface PlaceBlock {
   usage: string
   memory: string | null
   atLimit: string
-  /** what `atLimit` counts, with the hours nobody read */
-  atLimitWords: string
+  /** the hours nobody read, under `atLimit`; undefined: all were read */
+  atLimitWords: string | undefined
   points: HourPoint[]
   /** the top of the chart, percent */
   top: number
@@ -114,7 +114,7 @@ const STATE_WORDS: Record<Place['state'], string> = {
   unread: 'Not counted',
 }
 /** How many steps of a list a block names before the rest is a count. */
-const LISTED = 3
+const LISTED = 2
 
 function linesOf(runs: Place['running'], work: number, now: number) {
   const lines = runs.slice(0, LISTED).map((run, i) => ({
@@ -127,7 +127,7 @@ function linesOf(runs: Place['running'], work: number, now: number) {
   const more = [rest > 0 ? `${whole(rest)} more` : null, work > 0 ? plural(work, 'work step') : null].filter(
     (words) => words !== null,
   )
-  return { lines, more: more.length === 0 ? null : more.join(' and ') }
+  return { lines, more: more.length === 0 ? null : more.join(', ') }
 }
 
 function usageOf(place: Place): string {
@@ -173,11 +173,7 @@ export function placeBlock(place: Place, now: number): PlaceBlock {
           ? `${whole(place.minutesAtLimit)} min`
           : `${whole(Math.round(place.minutesAtLimit / 60))} h`,
     atLimitWords:
-      place.minutesAtLimit === null
-        ? 'hours not read'
-        : unread === 0
-          ? 'at its limit'
-          : `at its limit, ${whole(unread)} h not read`,
+      place.minutesAtLimit === null ? 'hours not read' : unread === 0 ? undefined : `${whole(unread)} h not read`,
     points,
     top: Math.max(125, ...points.map((p) => p.pct ?? 0)),
     lane: (place.lane ?? []).map((point) => ({
@@ -213,8 +209,8 @@ const GITHUB_COLUMN_ABOVE = 0.8
 /** The limit is our setting, not GitHub's answer: a peak above it says the setting is low. */
 const testsWords = (peak: number, limit: number): string =>
   peak > limit
-    ? `our GitHub limit of ${whole(limit)} looks too low: ${whole(peak)} CI jobs ran at once in 24 h`
-    : `tests at most ${whole(peak)} of ${whole(limit)} at once in 24 h`
+    ? `our limit of ${whole(limit)} looks too low: ${whole(peak)} jobs at once in 24 h`
+    : `tests peak ${whole(peak)} of ${whole(limit)} in 24 h`
 
 function githubView(places: readonly Place[], now: number): PlacesView['github'] {
   const words: string[] = []

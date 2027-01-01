@@ -27,7 +27,7 @@ describe('the places', () => {
     expect(order(other)).toEqual(order(model))
     const view = placesView(model, now())
     expect(view.github).toEqual({
-      line: '25 % of its reads this hour · tests at most 30 of 40 at once in 24 h',
+      line: '25 % of its reads this hour · tests peak 30 of 40 in 24 h',
       over: [],
     })
   })
@@ -36,7 +36,7 @@ describe('the places', () => {
     const model = placesFixture()
     const places = model.places.map((p) => (p.key === 'github-jobs' ? { ...p, peak: 54 } : p))
     expect(placesView({ ...model, places }, now()).github.line).toBe(
-      '25 % of its reads this hour · our GitHub limit of 40 looks too low: 54 CI jobs ran at once in 24 h',
+      '25 % of its reads this hour · our limit of 40 looks too low: 54 jobs at once in 24 h',
     )
   })
 
@@ -45,7 +45,7 @@ describe('the places', () => {
     const block = placeBlock(mini as never, now())
     expect(block.usage).toBe('33 of 36 load')
     expect(block.atLimit).toBe('5 h')
-    expect(block.runningMore).toBe('1 work step')
+    expect(block.runningMore).toBe('1 more, 1 work step')
     expect(block.points[0]?.key).toMatch(/T\d\d:00Z$/)
   })
 })

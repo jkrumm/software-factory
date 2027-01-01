@@ -16,7 +16,7 @@ test('the page says which machine is full, what runs there and who waits', async
   await expect(page.getByTestId('place-macbook')).toContainText('Does not answer')
   await expect(page.locator('[data-testid^="place-"]').first()).toHaveAttribute('data-testid', 'place-mini')
   await expect(page.getByRole('region', { name: 'GitHub' })).toContainText('25 % of its reads this hour')
-  await expect(page.getByRole('region', { name: 'GitHub' })).toContainText('tests at most 30 of 40 at once')
+  await expect(page.getByRole('region', { name: 'GitHub' })).toContainText('tests peak 30 of 40')
   await expect(
     page.getByRole('navigation', { name: 'Limits' }).getByRole('link', { name: 'Machines' }),
   ).toHaveAttribute('aria-current', 'page')
@@ -79,7 +79,7 @@ test("GitHub's jobs with no count of this hour are a column of their hours alone
   })
   await page.goto('/limits')
   const jobs = page.getByTestId('place-github-jobs')
-  await expect(jobs).toContainText('Last 24 hours')
+  await expect(jobs).toContainText('At limit, 24 h')
   await expect(jobs.getByText('not counted')).toBeHidden()
   await expect(jobs.getByText('Not counted', { exact: true })).toHaveCount(0)
 })

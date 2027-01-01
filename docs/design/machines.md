@@ -8,9 +8,9 @@ Two tabs, Machines (this page) and Subscriptions. From the top:
 
 | Part | What it answers |
 |-|-|
-| What held it back | the limit of each hour as one strip with names, 24 hours or 3 days, and the hours by limit |
+| What held it back | the limit of each hour as one strip, 24 hours or 3 days, its legend naming each limit with its hours |
 | Against it | the cure, where it stands, Undo or "Build it next", and "Tried before", which is How fast's changes |
-| A column a machine: mini, MacBook, then the others by name, never reordered | load against the limit, the last 24 hours, under it the checks running there and the agents at work (a point every 20 minutes, the mean of its hour; a hover reads both and names the checks' products), what runs and waits (three of each, a running check links its change); in the mini's column who holds its cores, as one bar. A machine full for another reason than load says it where the figure stands |
+| A column a machine: mini, MacBook, then the others by name, never reordered | load against the limit, the last 24 hours, under it the checks running there and the agents at work (a point every 20 minutes, the mean of its hour; a hover reads both and names the checks' products), what runs and waits (two of each, a running check links its change); in the mini's column who holds its cores, as one bar. A machine full for another reason than load says it where the figure stands |
 | GitHub | one line on its reads and hosted jobs; a column only for what is over 80 % |
 
 A click on the strip or a load chart opens the panel of that hour (`?at=<hour>` in UTC, `at=now` for this minute): why the

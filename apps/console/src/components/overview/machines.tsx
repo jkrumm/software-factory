@@ -60,7 +60,6 @@ export function Machines({
                 </Block>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">Mark and dashed line: the limit.</p>
           </div>
         )}
       </Part>
@@ -85,11 +84,11 @@ export function Machines({
   )
 }
 
-/** Who holds the mini's cores, as one bar; the largest four by name, the others in one. */
+/** Who holds the mini's cores, as one bar; the largest two by name, the others in one. */
 function WhoUses({ mini }: { mini: NonNullable<BottleneckModel['mini']> }) {
   const rows = mini.rows.toSorted((a, b) => b.value - a.value)
-  const rest = Math.round(rows.slice(4).reduce((sum, row) => sum + row.value, 0) * 10) / 10
-  const parts = [...rows.slice(0, 4), ...(rest > 0 ? [{ name: 'rest', value: rest }] : [])]
+  const rest = Math.round(rows.slice(2).reduce((sum, row) => sum + row.value, 0) * 10) / 10
+  const parts = [...rows.slice(0, 2), ...(rest > 0 ? [{ name: 'others', value: rest }] : [])]
   const words = parts.map((part) => `${part.name} ${part.value}`).join(' · ')
   return (
     <div data-testid="who-uses" className="flex min-w-0 flex-col gap-1 text-sm">
@@ -212,10 +211,11 @@ export function Hours({
       label={`${block.name}: share of its limit, by the hour`}
       height={box.height}
       data={block.points}
-      x={{ value: (point) => point.at, format: (x) => hhmm(+x) }}
+      x={{ value: (point) => point.at, format: (x) => hhmm(+x), ticks: 2 }}
       y={{
         domain: [0, block.top],
         format: (n) => `${n} %`,
+        ticks: [0, 100],
         ...(lane.length === 0 ? {} : { gutter: GUTTER }),
       }}
       series={[
@@ -233,7 +233,7 @@ export function Hours({
     />
   )
   const head = {
-    title: tall ? 'Load against its limit, last 24 hours' : 'Last 24 hours',
+    title: tall ? 'Load against its limit, last 24 hours' : kept === null ? 'At limit, 24 h' : 'Last 24 hours',
     headingLevel: small ? (4 as const) : (3 as const),
     flat: true,
     // a place's own page says the hours at the limit in its head, so its chart names only a clicked hour
@@ -276,7 +276,7 @@ function Lane({ block, height }: { block: PlaceBlock; height: number | 'fill' })
         ticks: [],
         ...(first && last ? { domain: [first.at, new Date(last.at.getTime() + 3_600_000)] as const } : {}),
       }}
-      y={{ domain: [0, block.laneTop], ticks: [0, block.laneTop], gutter: GUTTER }}
+      y={{ domain: [0, block.laneTop], ticks: [block.laneTop], gutter: GUTTER }}
       // the card's legend row names the two lines
       naming="legend"
       tooltip={{
@@ -345,7 +345,7 @@ function Runs({
             <span className="shrink-0 text-muted-foreground">{line.since}</span>
           </li>
         ))}
-        {more === null ? null : <li className="text-muted-foreground">{lines.length === 0 ? more : `and ${more}`}</li>}
+        {more === null ? null : <li className="text-muted-foreground">{lines.length === 0 ? more : `+ ${more}`}</li>}
       </ul>
     </div>
   )
