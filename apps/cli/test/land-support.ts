@@ -279,6 +279,8 @@ export function land(args: string[] = [], env: Record<string, string> = {}, cwd 
     env: {
       ...process.env,
       ...GIT_ENV,
+      // the land words its times in this zone; a test that quotes one words it in the same zone
+      TZ: 'UTC',
       PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
       LAND_STATE: state,
       LAND_ORIGIN: origin,
