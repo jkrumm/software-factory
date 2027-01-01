@@ -416,6 +416,8 @@ const THROUGHPUT_FRESH_MS = 60_000
 
 /** The polled screens (needs, flow, pulse, friction): a finished answer serves the polls for this long. */
 const POLLED_FRESH_MS = 30_000
+/** One reading of what waits on him serves `needs` and `yours` this long: how much older than its ask either answer may be. */
+const SCOPED_FRESH_MS = 15_000
 /** A Console poll sends this header and may be served a finished answer; on the polled screens every other reader (the CLI, a script) reads fresh. `/v1/finders` and `/v1/capacity-loop` serve their kept answer to every caller. */
 const POLL_HEADER = 'x-factory-poll'
 export const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
@@ -480,37 +482,49 @@ export const readModelRoutes = (
   /** the last week-spend read that found the usage database, else when this server started (not `now()`: tests count its calls) */
   let weekSpendReadAt = new Date()
   /** the polled screens: concurrent asks for one answer share one run (a key is what the answer depends on) */
+  /** the one reading of what waits on him, unredacted: `needs` and `yours` both answer from it */
+  const scopedRun = sharedRun(
+    async (_key: string) => {
+      if (!deps) return null
+      const [queue, groups, productsFile] = await Promise.all([
+        deps.queueReasons?.().catch(() => null),
+        readProjectGroups(deps.projectGroupsFile),
+        readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
+      ])
+      const needs = await requestPart('needs.read', () =>
+        readNeeds(deps.sql, now(), {
+          longWaitMs: deps.longWaitMs,
+          timed: deps.timed,
+          seatTable: deps.seatTable,
+          epoch: deps.epoch,
+          queue,
+          roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
+        }),
+      )
+      return { needs, productsFile }
+    },
+    { keepMs: SCOPED_FRESH_MS, keeps: polled.keeps, movedBy: KEPT_READS.needs },
+  )
+  /**
+   * The mark of `needs`' stored reading is in the key: one asked for because a thing was just written is never answered
+   * from a reading made before it.
+   */
+  const scopedNeeds = async (key: string) =>
+    deps ? scopedRun(`needs|${await askedStamp(deps.sql)}|${key.endsWith('|poll') ? 'poll' : 'fresh'}`) : null
   const readNeedsAnswer = async (key: string) => {
-    if (!deps) return null
-    const [queue, groups, productsFile] = await Promise.all([
-      deps.queueReasons?.().catch(() => null),
-      readProjectGroups(deps.projectGroupsFile),
-      readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-    ])
-    const needs = await requestPart('needs.read', () =>
-      readNeeds(deps.sql, now(), {
-        longWaitMs: deps.longWaitMs,
-        timed: deps.timed,
-        seatTable: deps.seatTable,
-        epoch: deps.epoch,
-        queue,
-        roadmap: { plans: deps.roadmapPlans ?? (async () => []), groups, productsFile },
-      }),
-    )
+    const scoped = await scopedNeeds(key)
+    if (!scoped) return null
     const options = { redact: key.startsWith('redact') }
-    return { model: NeedsModel.parse(needsModel(needs, options)), matters: matterProducts(needs, options) }
+    return {
+      model: NeedsModel.parse(needsModel(scoped.needs, options)),
+      matters: matterProducts(scoped.needs, options),
+    }
   }
   const needsRun = sharedRun(readNeedsAnswer, keptRead('needs'))
-  const readYoursAnswer = async (_key: string) => {
-    if (!deps) return null
-    const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
-    const needs = await readNeeds(deps.sql, now(), {
-      longWaitMs: deps.longWaitMs,
-      seatTable: deps.seatTable,
-      epoch: deps.epoch,
-      productsFile,
-    })
-    return YoursModel.parse(await readYours(deps.sql, needs, deps.blobs, productsFile))
+  const readYoursAnswer = async (key: string) => {
+    const scoped = await scopedNeeds(key)
+    if (!deps || !scoped) return null
+    return YoursModel.parse(await readYours(deps.sql, scoped.needs, deps.blobs, scoped.productsFile))
   }
   const yoursRun = sharedRun(readYoursAnswer, keptRead('yours'))
   const settledRun = sharedRun(async (key: string) => {
