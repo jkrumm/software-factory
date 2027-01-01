@@ -6,13 +6,14 @@ facts:
   why: |-
     The trial ends with a figure, not an impression.
   what: |-
-    factory read landing for both windows; the ship note of ld-trial.
+    factory read landing for both windows; the ship note of ld-trial. Median red time, waits for a host at p90, red batches and broken releases are not in that read: query them by hand and put each query in the Report.
   change: |-
     Compare the 48 hours with the 7 days before and apply this table:
-    - CI minutes per change under 50, median red time under 90 minutes, no broken release, and at least as many changes closed per agent hour: the rules stay, and stage two is ready for the owner's yes.
+    - CI minutes per change under 50, median red time under 90 minutes, no broken release, and at least as many changes closed per agent hour: the rules stay. Ship this row; stage two starts with it.
     - Red time over 90 minutes: batches of 5, 48 hours more.
     - Waits for a host over 15 minutes at p90: the mini switch ends, the rest stays, and the Report names the missing machine with its price.
     - A broken release, or fewer closed per agent hour: back to the old way, with the cause.
+    Ship this row also on the line about waits for a host. The lines about red time and about a broken release hold it: do what the line says and measure again, because all of stage two waits for this row.
     One Report to the owner: both windows in one picture, the line of the table that applied, and the real share of batches that were red.
   acceptance: |-
     - The Report names each of the four figures before and after, and which line of the table applied.

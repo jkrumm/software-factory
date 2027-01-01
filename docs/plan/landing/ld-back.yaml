@@ -1,0 +1,22 @@
+title: "A change that broke master is taken back by itself"
+repo: software-factory
+after: [ld-trial-read]
+seat: {tier: opus, effort: medium, why: "a server that pushes reverts to a default branch is novel and hard to undo when its rules are wrong"}
+facts:
+  why: |-
+    In stage one a person presses the revert after 30 minutes without a repair. With push landing in several repos the server has to do it.
+  what: |-
+    What ld-red and ld-cause built; apps/server/src/adapters/hygiene/fixes/deps.ts is the path that pushes to a default branch today.
+  change: |-
+    1. 30 minutes after the named change broke master, with no repair landed, and only in repos that ship by push, the server pushes its revert in place of the request of ld-red and opens the Issue again. It reads master again before the push.
+    2. Never by the server: a migration, a revert that conflicts, a revert of a revert, a change whose files a later one touched, a verdict "by chance". Those stay a repair.
+    3. At most one an hour per repo.
+    4. First it is run over the red batches of the 48 hours without pushing; the ship note judges each case.
+  acceptance: |-
+    - Scenarios: repair in time, none, a migration, a conflict, later changes to the same files.
+    - The list of the dry run is in the ship note.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Naming the cause (ld-cause).

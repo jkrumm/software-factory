@@ -1,0 +1,22 @@
+title: "A daily check finds a repo that leaves the rules"
+repo: software-factory
+after: [ld-land, ld-release]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The owner: "wir müssen auch den Hygiene-Ding da bauen". Checks grow back: a second run, a release on push, a job without a limit.
+  what: |-
+    apps/server/src/adapters/hygiene/probes/ci.ts:149 (runsMake) and :200-280, packages/contract/src/hygiene-catalogue.ts:151-160, packages/contract/src/project-file.ts:935 (waivers), docs/hygiene.md.
+  change: |-
+    1. One finding per repo, key ci:landing, with a line for each fault: a job without a time limit; a deploy on push beside a cadence; the workflow the batch block names still started by a push.
+    2. It judges only repos that have a batch or a cadence. The others are judged on time limits alone.
+    3. A waiver gets `until`, and ends by itself.
+    4. One Issue per repo, which repairs all its lines.
+  acceptance: |-
+    - Probe fixtures for each line, for a repo outside the rules and for a waiver that ended.
+    - The first live pass files at most 5 Issues.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    How long a check takes and how often a batch is red: runs, not files (ld-quick-budget, ld-manager).

@@ -1,0 +1,22 @@
+title: "The last state with all tests green has a mark"
+repo: software-factory
+after: [ld-trial-read]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    scripts/deploy.sh ships the newest master without asking CI. With batches a release has to know the last tested state.
+  what: |-
+    scripts/deploy.sh:45 and declare_commit at :529, scripts/verify.sh:17, the verdict of a batch from ld-cause.
+  change: |-
+    1. After the server judged a batch green, the server itself pushes that commit to the branch `green`, in every repo with a batch block. A workflow cannot: its token may not move a branch over a change of .github/workflows.
+    2. Forward along master only. A ruleset forbids deleting it and force pushes.
+    3. scripts/deploy.sh and scripts/verify.sh read green only where project.yaml has deploy.cadence (ld-release) and the branch exists; FACTORY_REF still wins. Without a cadence nothing changes, or each ship of this repo would be refused as not deployed.
+    4. A batch that was red by chance and is judged green moves it too.
+  acceptance: |-
+    - Tests: red leaves it, green moves it, backwards is refused.
+    - With a cadence set `DRY_RUN=1 make deploy` prints the commit of green, without one the newest master.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    When a release happens (ld-release).

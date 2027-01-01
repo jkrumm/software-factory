@@ -1,0 +1,22 @@
+title: "basalt-native-lab tests only the apps the last ten changes touched"
+repo: basalt-native-lab
+after: [ld-batch-repos, ld-native]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    Each push builds each arm it touches, 3,870 job minutes in 7 days. Since ld-native an Apple change also waits 27 to 42 minutes for a hosted run before it lands.
+  what: |-
+    .github/workflows/arm-*.yml and tauri.yml (on.push), .github/workflows/rerun-unacquired.yml:8, project.yaml, AGENTS.md.
+  change: |-
+    1. One new workflow for the batch: it finds the arms touched since the last batch and calls only those.
+    2. The arm workflows lose push and get workflow_call and workflow_dispatch, both with the input sha, which they check out.
+    3. project.yaml: batch of 10 or 60m with that workflow.
+    4. The rule of ld-native, a green hosted run before landing, goes: the batch judges.
+    5. rerun-unacquired.yml names the new caller. check.yml stays on push.
+  acceptance: |-
+    - A batch with changes in one arm starts one arm.
+    - Two days live: fewer Apple job minutes per landing than the 36 of the week to 1 January.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Measurements and signed builds on the mini.

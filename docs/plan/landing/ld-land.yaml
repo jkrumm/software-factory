@@ -1,0 +1,23 @@
+title: "A change lands by one quick check and a push"
+repo: software-factory
+after: [ld-trial-read, ld-quick-budget]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The owner: "einfach auf Main immer rebasen und ... pushen". A lead runs about 9 partial checks per landed change today.
+  what: |-
+    landOnce and gatePush in apps/cli/src/land.ts:4231-4305 and :3700-3735, push() at :3026; apps/cli/src/green.ts; the brief in apps/server/src/domains/leads/brief.ts:22 and checksSection at :196-212.
+  change: |-
+    1. In push mode, work repos excepted, land runs the quick check (checks.quick, else checks.fast) before it takes the line, unless this exact tree passed.
+    2. In the line it only rebases and pushes. A rebase without a conflict needs no second check. After a conflict: out of the line, quick check, again.
+    3. After the review check the commits of one change become one commit with the same tree, so that a batch counts changes and a take-back takes all of it. Their messages and Decided lines are joined, and the review counts for it (apps/cli/src/land.ts:2836 refuses it today).
+    4. A section of the brief for projects that ship by push, never the standing orders, which every lead gets: while working run the tests you touched, the landing runs the check; no pull request, no wait for CI.
+  acceptance: |-
+    - Land tests in push mode: red refuses before the line; a clean rebase lands without a second check; a conflict checks again; three commits land as one.
+    - A landing of a push repo holds the line no longer than before, and a brief for a pull request repo and for a work repo is unchanged (test).
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - A break that only a rebase makes (1.27 % here) is accepted: the batch finds it before a release.
+  not: |-
+    Switching this repo to push (ld-self).

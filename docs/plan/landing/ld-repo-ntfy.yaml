@@ -1,0 +1,21 @@
+title: "ntfy-mac lands by push, its Mac tests run once for ten changes"
+repo: ntfy-mac
+after: [ld-batch-repos, ld-land, ld-standard, ld-ntfy]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    1,703 job minutes on pull requests and 741 on master in 7 days, for 110 landings.
+  what: |-
+    .github/workflows/ci.yml:3-7, :191-298 (warm, warm-plan), project.yaml:11-12 and :31, AGENTS.md:43, docs/gate.md.
+  change: |-
+    1. project.yaml: ship via push, checks.ci false, batch of 10 or 60m.
+    2. ci.yml on push runs lint only. check and app run in the batch and keep the caches warm; warm, warm-plan, scripts/ci-warm-plan.sh and its test go. ci.yml gets workflow_dispatch with the input sha, checks it out and names it in its run-name; jobs that ask for a push run on it too; the batch block says `workflow: ci.yml`.
+    3. The batch also compiles the Release build, which only warm did.
+    4. The pictures a lead reads come from a hand start of the app job on its branch; docs/gate.md says how.
+  acceptance: |-
+    - Two days live: under 60 Mac job minutes a day per ten landings, and a batch run that compiled the Release build.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The weekly release, which stays.

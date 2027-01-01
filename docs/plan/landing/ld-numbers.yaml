@@ -1,0 +1,19 @@
+title: "The figures show where a rule breaks"
+repo: software-factory
+after: [ld-release, ld-figures]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The Throughput Manager can only hold what is measured. Batch runs are started by hand in GitHub's eyes, so today's CI figures leave them out.
+  what: |-
+    `factory read landing` of ld-figures; ci_gate_minutes in apps/server/src/domains/improve/throughput.ts:549-581; apps/server/src/read/deploy-log.ts.
+  change: |-
+    1. factory read landing gains, per repo: landed changes without a finished batch after 2 hours, minutes a red batch had no named change, changes the quick check let through, releases against the cadence, how far live is behind green, movable test hours on the mini.
+    2. ci_gate_minutes also reads batch runs, limit 15 minutes.
+  acceptance: |-
+    - Each figure has a test with a broken and a kept rule.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Who acts on them (ld-manager).

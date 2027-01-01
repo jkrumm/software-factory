@@ -1,0 +1,21 @@
+title: "Any repo can run its full tests once for ten changes"
+repo: software-factory
+after: [ld-trial-read]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    ld-batch-run built the batch for this repo and its full.yml. Six other repos use it, each with its own workflow.
+  what: |-
+    The batch loop and the batch key of ld-batch-run (packages/contract/src/project-file.ts, apps/server/src/app/loops/), docs/project.md. Workflows that will use it: ci.yml in basalt-ui (input sha exists), apple.yml in iris, the arm workflows in basalt-native-lab.
+  change: |-
+    1. The batch key takes `workflow: <file>`, default full.yml, and `inputs` besides sha.
+    2. `paths`: a batch whose changes touch none of them is counted as tested without a run.
+    3. A repo whose tests all run in the quick check needs no batch: docs/project.md says so, with the line "full check under 5 minutes: no batch".
+    4. Cause search, the Watch, baseRunFilter (packages/contract/src/landing.ts:285), scripts/merge-guard.ts:15, apps/server/src/adapters/hygiene/fixes/landing.ts:218 and land read the same key. A batch workflow names the sha in its run-name. A repo without a cause workflow gets one incident with the range of changes.
+  acceptance: |-
+    - Loop tests: another workflow file, a batch outside the paths, `after: 6h`.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The repos themselves (ld-repo-ui, ld-repo-iris, ld-repo-ntfy, ld-repo-native, ld-repo-agw, ld-repo-rollhook, ld-repo-fpp).

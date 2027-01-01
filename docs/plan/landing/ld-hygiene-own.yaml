@@ -1,0 +1,16 @@
+title: "The hygiene run keeps the rules itself"
+repo: software-factory
+after: [ld-batch-repos]
+facts:
+  why: |-
+    The weekly hygiene check runs each repo's full tests on the mini, also where a batch has just run them.
+  what: |-
+    packages/contract/src/hygiene-catalogue.ts:72-82, apps/server/src/adapters/hygiene/probes/.
+  change: |-
+    1. The check probe skips a repo with a batch: the batch is that run. Elsewhere it runs on a step host where the repo allows it.  acceptance: |-
+    - Tests: a repo with a batch is skipped, one without is placed on a host.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    New findings (ld-hygiene).

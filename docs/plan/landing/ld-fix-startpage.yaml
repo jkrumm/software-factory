@@ -1,0 +1,22 @@
+title: "The start page's browser check leaves the mini"
+repo: basalt-ui-startpage
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    It ran 95 times in 7 days on the mini, 438 minutes, and 50 runs were red. Its paint times are measured on a busy machine.
+  what: |-
+    Makefile:26 (`browser`, --mac), project.yaml steps.browser (where: mini), .github/workflows/image.yml (drives Chrome on a hosted Linux machine).
+  change: |-
+    1. Read the logs of ten red runs first and say in the ship note how many were paint time.
+    2. Split browser-run: what checks behaviour, and what measures paint time.
+    3. Behaviour runs as a job in check.yml, which the factory waits for, on push and pull_request when apps/web, apps/extension, apps/server, packages or bun.lock changed.
+    4. Paint time runs once a night on the mini, and by hand.
+    5. project.yaml and AGENTS.md follow.
+  acceptance: |-
+    - The hosted job is green on master, and red on a branch that breaks the painting on purpose.
+    - No `browser` step of a lead on the mini in the two days after.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The releases of this repo, which stay as they are.

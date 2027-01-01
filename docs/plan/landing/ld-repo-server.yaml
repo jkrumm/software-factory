@@ -1,0 +1,19 @@
+title: "basalt-server lands by push and is tested once"
+repo: basalt-server
+after: [ld-land, ld-standard]
+facts:
+  why: |-
+    The full gate runs on the pull request and again on master: 37 pull requests in 7 days.
+  what: |-
+    .github/workflows/ci.yml:3-6, .github/workflows/release.yml:56 (needs the run on push), project.yaml (ship).
+  change: |-
+    1. project.yaml: ship via push.
+    2. ci.yml: pull_request only for forks; the run on push stays, since release.yml reads it and only it runs template-check and image.
+    3. Packages leave at most once a day; AGENTS.md says so, a fix for a broken published version excepted.
+  acceptance: |-
+    - One CI run per landed change in the two days after.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    A batch: its whole gate takes under two minutes.

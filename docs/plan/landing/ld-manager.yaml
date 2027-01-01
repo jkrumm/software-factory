@@ -1,0 +1,25 @@
+title: "The Throughput Manager holds the landing rules"
+repo: software-factory
+after: [ld-numbers]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The owner: "schauen, dass der Throughput Agent das alles richtig etabliert". Its charter measures waits on the mini, and its wake for flaky tests counts local runs only, so it goes blind with batches.
+  what: |-
+    team/throughput-manager.md; apps/server/src/domains/team/throughput-manager-wakes.ts:26, :29, :133-144; apps/server/src/read/team-wake-facts.ts:91-96; apps/server/src/read/packet-throughput-manager.ts:32-42; apps/server/src/app/team-read.ts:157; apps/server/src/read/team.ts.
+  change: |-
+    1. Charter: "The landing rules hold in every repo but the work repos". Its figure becomes CI minutes per landed change and minutes master was red.
+    2. New wakes, one a day per figure: a batch 2 hours overdue; a red batch over 2 hours or 60 minutes without a name; two days running master red over 60 minutes, releases over the cadence, or over 5 % red by chance; over 4 % let through in 7 days.
+    3. A test that is red then green on one commit three times in 7 days wakes, read from ci_failed_tests, in place of the count of local branches.
+    4. Movable tests on the mini wake at 2 hours a day, from 6, whether a host stood idle or not.
+    5. Its packet starts with the section "Landing rules" and lists muted finders.
+    6. All of these wakes of one day are one shift. One repair per figure, read again after three days; never what the server or hygiene filed already.
+  acceptance: |-
+    - Wake tests for each figure, one day and two days.
+    - `factory read packet throughput-manager` starts with the landing rules.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - Its weekly budget stays 60 dollars; it used 50.43 in the week to 1 January.
+  not: |-
+    The findings in files (ld-hygiene).

@@ -1,0 +1,20 @@
+title: "The mail gateway deploys only after its check is green"
+repo: email-gateway
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    Check and deploy start together on each push, so a red master is deployed all the same.
+  what: |-
+    .github/workflows/deploy.yml (on.push, job email-gateway) and .github/workflows/ci.yml:3-9, :20-24 (the reusable check).
+  change: |-
+    1. deploy.yml gets the job `check`, the reusable workflow as ci.yml calls it, and the deploy job gets `needs: check` and `if: github.ref == 'refs/heads/master'`. AGENTS.md "Deploy" says the check gates it.
+    2. ci.yml no longer runs on push to master; it stays for pull requests and by hand.
+    3. deploy.yml gets `paths-ignore: ['docs/**', '**.md']`.
+  acceptance: |-
+    - A run on master shows check, then deploy.
+    - The deploy job has both lines. Do not start deploy.yml on a branch: today that deploys the branch to production.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    A release timer: the whole check takes half a minute, so each push may leave.

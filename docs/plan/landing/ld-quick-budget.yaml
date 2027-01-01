@@ -1,0 +1,19 @@
+title: "A quick check that grows over five minutes is noticed"
+repo: software-factory
+after: [ld-quick]
+facts:
+  why: |-
+    The only limit on a check measures checks.fast, not the new quick check, is opt-in, and its finder is muted until 8 January.
+  what: |-
+    budgetsOf in packages/contract/src/project-file.ts:624; the budget breach in apps/server/src/read/throughput-loop.ts:790-806; `factory read finders`.
+  change: |-
+    1. Add checks.quick to the schema (the object Checks, project-file.ts:668-718), set `quick: make quick` in project.yaml and record its run as a step named quick. budgetsOf measures it, else checks.fast. A project with a batch block gets 5 minutes without writing it.
+    2. Its breach gets a finder of its own, quick_slow, so that muting budget_breach does not mute it.
+    3. Run time counts, waiting for a place does not. At least 5 runs in the day.
+  acceptance: |-
+    - Tests: with and without checks.quick, 4 runs, 5 runs, a muted budget_breach.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    What the Throughput Manager does with it (ld-manager).

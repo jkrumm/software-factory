@@ -1,0 +1,18 @@
+title: "The factory starts basalt-ui's releases, a few a day"
+repo: software-factory
+facts:
+  why: |-
+    In the week to 1 January 127 full test runs were started for 36 releases of basalt-ui, 10,491 runner minutes, because agents release after their own change. The factory already files a release when an asked change waited 8 hours, which is too late for the promise of 8 hours.
+  what: |-
+    apps/server/src/domains/basalt/release-due.ts (RELEASE_DUE_MS, releaseDue), its port in ports.ts beside it, the basalt-drift loop that calls it.
+  change: |-
+    1. RELEASE_DUE_MS becomes 5 hours: a release takes 30 to 60 minutes and waits in line, so an asked change is out within 8.
+    2. Also due: any pending fragment, asked or not, that waited 24 hours. The port then returns all fragments, not only asked ones.
+    3. Still one open release Issue at a time. Its text names all waiting changes.
+  acceptance: |-
+    - Tests: asked 4 and 6 hours, not asked 23 and 25 hours, an open release Issue.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    What basalt-ui tells its agents (ld-fix-ui).

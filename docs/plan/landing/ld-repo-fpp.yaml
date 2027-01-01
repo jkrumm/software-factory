@@ -1,0 +1,25 @@
+title: "Planning Poker releases only what passed all tests"
+repo: free-planning-poker
+after: [ld-batch-repos, ld-release, ld-fix-fpp]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    Its three deploy workflows start on each push to master and do not wait for a test. Only the pull request protects them.
+  what: |-
+    .github/workflows/ci.yml:152-193 and :272-332, .github/gate.sh (lane_of), deploy-next.yml:13-15, deploy-site.yml:24-26, publish-image.yml:13-15, project.yaml:10 and :15.
+  change: |-
+    1. New full.yml with the sha as input: ui, polish, e2e, site and check.
+    2. ui and polish leave the pull request.
+    3. project.yaml: batch of 10 changes or 6h.
+    4. The three deploy workflows lose push and take the last green sha: the preview app every 2 hours, the website twice a day, the image once a day. publish-image keeps workflow_call.
+    5. The smoke test after a deploy stays. The jobs check and site-browser leave nightly.yml, since full.yml runs them.
+  acceptance: |-
+    - No deploy of a sha without a green full run in the two days after.
+    - A pull request runs under 4 minutes at the median.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - 6 hours and not 60 minutes: at 39 changes a week hourly batches would save nothing.
+    - It keeps its pull requests until a week of batches is green.
+  not: |-
+    The released version, which the owner starts.

@@ -1,0 +1,23 @@
+title: "New repos start with the new rules"
+repo: dotfiles
+after: [ld-trial-read]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The standard says deploy on every merge and names eight repos that need a pull request, so each new repo starts the old way.
+  what: |-
+    skills/repo-standards/SKILL.md:3, skills/rollhook/SKILL.md, config/pr-required-repos.json, hooks/protect-branches.ts (its fallback list), scripts/github-config.sh.
+  change: |-
+    1. repo-standards: quick check under 5 minutes, batch or "full check under 5 minutes: no batch", cadence, a time limit on each job, push landing, no full tests and no release on push.
+    2. rollhook: a deploy is a release on the timer or by hand.
+    3. The pull request list keeps basalt-ui, free-planning-poker and weatherorb; the others leave, in the hook's fallback list too.
+    4. scripts/github-config.sh only tightens in a factory session (:61-70): file one Errand for the owner to run it for the repos that left.
+  acceptance: |-
+    - `make check` passes, with the test that holds list and hook equal.
+    - `rg -n "deploy on every merge" skills` finds nothing.
+    - After the Errand no repo that left has a pull_request rule on GitHub.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - Outside pull requests still get CI.
+  not: |-
+    The repos' own files (ld-self, ld-repo-server, ld-repo-ntfy, ld-repo-agw, ld-repo-rollhook, ld-repo-action).

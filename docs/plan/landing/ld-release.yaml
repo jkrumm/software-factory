@@ -1,0 +1,24 @@
+title: "Releases leave on a timer, from the last green state"
+repo: software-factory
+after: [ld-green, ld-land]
+seat: {tier: opus, effort: medium, why: "it splits landed from live, a state every later row, page and figure reads"}
+facts:
+  why: |-
+    The owner: "nicht immer deployen, obwohl es nicht wirklich nötig ist". 313 releases a day over all repos, 73 % replaced within 30 minutes; this server restarted 125 times a day.
+  what: |-
+    apps/server/src/domains/leads/brief.ts:22 and :235; notDeployed in apps/server/src/domains/quality/watch.ts:374; packages/contract/src/project-file.ts:140-185; apps/server/src/adapters/quality/proof.ts:194; docs/language.md:306-314.
+  change: |-
+    1. deploy gets `cadence`, such as 2h, allowed only with deploy.mode make and a `make version`; without it nothing changes.
+    2. A release loop: cadence over and green moved, then one `make deploy`, detached, under the deploy lock. This server claims first and reads the result at its next start.
+    3. With a cadence `issue ship` accepts a commit that is not live yet (apps/server/src/app/quality-ship.ts:624-649). A new event holds the Issue, which reads "landed, waits for its release", and the agent ends. When the live version holds the commit, the release loop starts the Watch (apps/server/src/app/quality-watch.ts). A red release wakes the lead. The brief says so in a section for these projects only.
+    4. At once: an incident, a security fix, a change taken back, `factory deploy now <repo>`. What leaves is the newest master after a full batch run on it; that batch starts at once.
+    5. A red verify goes back by `make rollback` where the Makefile has it, else releases stop; either way it files one incident and keeps the refused commit, so that the next timer does not ship it again.
+    6. A migration that contracts says `-- contract: <file of its expand>` in its first line; a release that holds both is refused.
+    7. Each release is stored with its reason.
+  acceptance: |-
+    - Scenarios: seven landings give one release; an incident leaves at once; a red verify goes back and is not repeated; both halves of a migration are refused.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The cadence of this repo (ld-self) and of others (their own rows).

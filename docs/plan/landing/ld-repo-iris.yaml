@@ -1,0 +1,22 @@
+title: "Iris tests its Apple apps once for ten changes"
+repo: iris
+after: [ld-batch-repos]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The Apple workflow took 5,781 job minutes on push in 7 days. GitHub gives about five Macs at once to all repos, and up to 21 jobs waited for them.
+  what: |-
+    .github/workflows/apple.yml:4-5 and :12-13, scripts/release-hooks.sh:17-19, :39, :154, scripts/release-hooks.sh:184 and :226, project.yaml, AGENTS.md:19-21.
+  change: |-
+    1. apple.yml loses push and gets the input sha; every job checks it out and the run name holds it. The file keeps its name: the release hooks read it by name. release-hooks.sh:184 and :226 read the tested commit from the run name, not head_sha, which is the tip of master; with a test.
+    2. project.yaml: batch, 10 changes or 60m, workflow apple.yml, paths of the Apple side.
+    3. check.yml stays on push: it is the gate of the server's deploy.
+    4. RELEASE_MIN_INTERVAL_SECS in release-hooks.sh becomes 86400: Mac and phone app once a day.
+    5. A release takes the last commit with a green batch.
+  acceptance: |-
+    - Two days live: about 7 Apple runs a day, from 23, and a release left from a batch's commit.
+    - A branch that breaks an Apple test on purpose is named by the next batch.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The server of Iris, whose release stays per change.

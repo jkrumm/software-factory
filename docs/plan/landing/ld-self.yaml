@@ -1,0 +1,20 @@
+title: "The factory's own repo lands by push and releases every two hours"
+repo: software-factory
+after: [ld-land, ld-release, ld-back, ld-standard]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    This repo has the most landings. It is the first to use all rules together; the others follow its shape.
+  what: |-
+    project.yaml (ship, deploy), .github/workflows/ci.yml, scripts/merge-guard.ts.
+  change: |-
+    1. project.yaml: ship via push, `cadence: 2h`.
+    2. ci.yml runs for pull requests from a fork only; the batch keeps the caches warm.
+    3. The way back is one commit; write it in docs/operations.md.
+  acceptance: |-
+    - Two days live: at most 15 restarts of the server a day, from 125; each landed change is in a finished batch within 2 hours.
+    - `factory read landing` shows CI minutes per change no higher than in the 48 hours.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Other repos.

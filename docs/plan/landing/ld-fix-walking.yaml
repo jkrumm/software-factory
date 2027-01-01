@@ -1,0 +1,18 @@
+title: "walkingpad-mac tests a push once, not three times"
+repo: walkingpad-mac
+facts:
+  why: |-
+    The Go tests with the race detector run in the commit hook, the push hook and the fast check, then in CI.
+  what: |-
+    lefthook.yml:38-41 (pre-push), lefthook.yml:33 (pre-commit), Makefile:87 (check-fast).
+  change: |-
+    1. Delete the pre-push block of lefthook.yml.
+    2. The pre-commit test runs without the race detector.
+    3. check-fast and CI keep it.
+  acceptance: |-
+    - `rg -n "pre-push" lefthook.yml` finds nothing.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    CI and releases, which stay as they are.

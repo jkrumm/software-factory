@@ -1,0 +1,21 @@
+title: "agent-workflows lands by push and deploys every two hours from green"
+repo: agent-workflows
+after: [ld-batch-repos, ld-release, ld-standard]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    An agent waits 4.6 minutes for the pull request run, and the service restarted 83 times in 7 days, 54 times within 30 minutes of the restart before.
+  what: |-
+    .github/workflows/ci.yml:115, Makefile:127-135, scripts/deploy.sh:727-734 (takes the newest master), project.yaml.
+  change: |-
+    1. scripts/deploy.sh takes the branch green; AGW_DEPLOY_SHA still wins.
+    2. project.yaml: ship via push, batch of 10 or 60m, `cadence: 2h`.
+    3. ci.yml: pull_request for forks only, no run on push; the batch keeps the caches warm. ci.yml gets workflow_dispatch with the input sha, checks it out and names it in its run-name; jobs that ask for a push run on it too; the batch block says `workflow: ci.yml`.
+  acceptance: |-
+    - A test of the commit choice in scripts/deploy.sh: green, and AGW_DEPLOY_SHA before it. Start no deploy to prove it: DRY_RUN is refused there (:690).
+    - Two days live: at most 12 restarts a day, and no deploy of an untested commit.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    What the workflows do.

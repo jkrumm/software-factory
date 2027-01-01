@@ -1,0 +1,20 @@
+title: "Planning Poker repeats only the night test that failed"
+repo: free-planning-poker
+facts:
+  why: |-
+    Five hand starts of the nightly run in 7 days each ran all of it, about 75 job minutes. 66 preview sites were built.
+  what: |-
+    .github/workflows/nightly.yml (ten jobs), .github/workflows/deploy-site.yml:46-48 and :105 (preview).
+  change: |-
+    1. nightly.yml gets the input `jobs`, a list of job names; empty means all. All ten jobs ask for their exact name.
+    2. Destroy every open preview while the job destroy-preview still exists, then take the preview and its destroy out of deploy-site.yml.
+    3. docs/shipping.md, infra/AGENTS.md:5 and apps/site/AGENTS.md follow; AGENTS.md says how to repeat one night job.
+  acceptance: |-
+    - A hand start with one job name runs that job alone.
+    - A pull request that touches the site starts no deploy.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - The previews go: no reader of them was found.
+  not: |-
+    The jobs check and site-browser of the night, the tests of a pull request and the releases (ld-repo-fpp).

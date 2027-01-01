@@ -1,0 +1,21 @@
+title: "One page holds the rules"
+repo: software-factory
+after: [ld-self]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The rules stand in six documents and grew by about ten exceptions since November. The owner: "once and for all".
+  what: |-
+    docs/operations.md "Check tiers" and "Merging", AGENTS.md "Validate and ship", docs/decisions.md NL28, NL29, NL66, NL83, NL86, NL88, NL89, NL109, docs/project.md, apps/server/src/domains/leads/brief.ts.
+  change: |-
+    1. docs/shipping.md: when a check runs, where, its limit, what a red does, when a release leaves, and which repos are exempt and why. One table, under 120 lines.
+    2. The named parts become a pointer to it; brief, charter and hygiene catalogue link it.
+    3. One new decision replaces the eight; the old ones say so.
+    4. Delete only code that no project.yaml of any repo can still reach: basalt-ui and free-planning-poker keep pull requests and the merge window.
+  acceptance: |-
+    - "Check tiers" and "Merging" in docs/operations.md are each under 15 lines and point to docs/shipping.md.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The standard for new repos (ld-standard).

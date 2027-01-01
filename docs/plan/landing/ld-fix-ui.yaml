@@ -1,0 +1,21 @@
+title: "Agents of basalt-ui no longer release after each change"
+repo: basalt-ui
+after: [ld-fix-due]
+facts:
+  why: |-
+    36 releases in the week to 1 January started 127 full test runs: most proofs were too old when a release got its turn behind others. One starter ends that.
+  what: |-
+    AGENTS.md "Release Process" ("Release when an app waits ... no permission is needed"), docs/release.md:1-20, the release-notes skill of this repo.
+  change: |-
+    1. AGENTS.md and docs/release.md: a lead lands its change with its fragment and ends. The release is its own Issue, which the factory files (ld-fix-due); only its lead runs `make release`.
+    2. Excepted: a broken published version, a security fix and a half release, each at once.
+    3. The promise of 8 hours for an asked change stays as it is.
+  acceptance: |-
+    - `rg -n "Release when an app waits" AGENTS.md docs` finds nothing.
+    - Two days later `git log` shows at most 4 releases a day, each from a release Issue or an exception named in its ship note.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - No refusal in release.sh: words first, and ld-last-read counts.
+  not: |-
+    The tests before landing (ld-repo-ui). The website (ld-site).

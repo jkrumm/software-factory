@@ -1,0 +1,24 @@
+title: "basalt-ui tests only what a change reaches"
+repo: basalt-ui
+after: [ld-batch-repos, ld-fix-ui, ld-site]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The Astro and browser parts took 20,431 of 42,522 pull request minutes in 7 days, and run whole as soon as package source or the lockfile changed. 509 changes landed.
+  what: |-
+    scripts/ci-plan.ts:10 and :15, .github/workflows/ci.yml:19-20, :149, :413, :553, Makefile:97-106 (check-fast), project.yaml.
+  change: |-
+    1. ci-plan.ts, mode selected: Astro parts and browser tests by what the change reaches; the jobs gate and site only when their inputs are reached. Full mode stays.
+    2. project.yaml: batch, 10 changes or 60m, workflow ci.yml.
+    3. ci.yml no longer runs on push to master; the batch keeps the caches warm. The run name keeps naming the sha: scripts/release-proof.ts reads it.
+    4. check-fast runs its static part, size budgets and unit tests side by side.
+    5. scripts/release-proof.ts:87-90 no longer asks for a push run: a green batch run on the head, or on an ancestor under its age and no-red rules, is a proof. scripts/ci-proven.ts:597, scripts/ci-astro-red.ts:50 and deploy.yml read the tested commit from the run name.
+  acceptance: |-
+    - The selection replayed on the 124 red pull request runs of the week to 1 January: it finds at least 90 of 100 own faults, listed in the ship note.
+    - CI minutes per landed change under 60 over two days, from 109.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - This repo keeps its pull requests: its fast check runs no browser test, so without the hosted run most batches would be red.
+  not: |-
+    Releases (ld-fix-ui).

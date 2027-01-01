@@ -1,0 +1,17 @@
+title: "Iris runs its web check once per push"
+repo: iris
+facts:
+  why: |-
+    The check job runs `WEB_E2E=0 make check`, which includes check-web; the web job beside it runs `make check-web` again.
+  what: |-
+    .github/workflows/check.yml:46 and :65; Makefile:36 (check: ... check-web ...).
+  change: |-
+    1. Makefile: new target web-e2e, only the install and the Playwright part of check-web.
+    2. check.yml: the web job runs `make web-e2e` with WEB_VISUAL=1. The check job stays as it is, because the server's deploy waits for that job alone (scripts/mini-deploy.sh:32-34).
+  acceptance: |-
+    - The log of the web job shows no lint and no typecheck step.
+    - The check run on master is green with both jobs.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The Apple tests (ld-repo-iris).

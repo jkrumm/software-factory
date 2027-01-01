@@ -1,0 +1,20 @@
+title: "rollhook.com is released twice a day"
+repo: rollhook
+facts:
+  why: |-
+    The website was released 44 times in 7 days, and each pull request built a preview that no one opens as far as the record shows (30 job minutes).
+  what: |-
+    .github/workflows/deploy-marketing.yml (on, concurrency, the preview jobs); .github/workflows/release.yml:298 starts it after a release; docs/ci.md "Marketing site".
+  change: |-
+    1. Triggers: schedule at 06:00 and 18:00 UTC, and workflow_dispatch. No push, no pull_request.
+    2. A scheduled run compares the old list of paths with the commit of the last successful run and ends when nothing of it changed; a hand start always deploys.
+    3. First destroy every open preview while the job for it exists, then take both jobs out.
+    4. docs/ci.md, AGENTS.md:25-29 and Makefile:147-148 say it.
+  acceptance: |-
+    - A hand start deploys; the next scheduled run without a change ends without a deploy.
+    - `gh api` shows no run of this workflow from a push in the day after.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The server of this repo and its tests (ld-repo-rollhook).

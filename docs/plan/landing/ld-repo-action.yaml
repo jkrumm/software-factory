@@ -1,0 +1,20 @@
+title: "rollhook-action lands by push and releases once a day"
+repo: rollhook-action
+after: [ld-standard, ld-land]
+facts:
+  why: |-
+    The same push is tested in two workflows, and each of 10 landings started a release.
+  what: |-
+    .github/workflows/ci.yml:4-6, .github/workflows/release.yml:3-5 and :46-56, project.yaml:9.
+  change: |-
+    1. release.yml: once a day and by hand, no push. Its own tests stay.
+    2. ci.yml: push, and pull_request for forks.
+    3. project.yaml: ship via push.
+  acceptance: |-
+    - A hand start releases; the daily run without a change releases nothing.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - The hand start stays for an urgent fix: other repos deploy through this action.
+  not: |-
+    The action's behaviour.
