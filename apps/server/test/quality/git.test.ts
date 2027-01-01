@@ -444,6 +444,17 @@ test('landed: the default branch fast-forwarded into the branch is not the leadâ
   expect(value(await landed(repo, branches)).commits).toEqual([squashed])
 })
 
+test('read: a branch fetched forward into the default branch (git says fast-forward in lower case) owns its own commit alone', async () => {
+  const repo = await fresh()
+  const { cut, sha } = await branchWith(repo, 'factory/1-1', 'mine.ts')
+  await repo.git('merge', '-q', '--no-ff', '-m', 'Merge', 'factory/1-1')
+  await repo.git('push', '-q', 'origin', 'master')
+  await (await repo.other()).commit('theirs.ts', 'x\n', 'feat: theirs')
+  await repo.git('pull', '-q', '--ff-only', 'origin', 'master')
+  await repo.git('fetch', '-q', '.', 'origin/master:factory/1-1')
+  expect(value(await read(repo, [sha], { branch: 'factory/1-1', cut })).commits).toEqual([sha])
+})
+
 test('read: a branch only fast-forwarded to a newer default branch before its commit owns that commit alone', async () => {
   const repo = await fresh()
   const cut = await repo.git('rev-parse', 'HEAD')

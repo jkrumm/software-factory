@@ -69,11 +69,12 @@ function readReflog(stdout: string): {
     const [tip, ...words] = entry.split(' ')
     if (!tip) continue
     const message = words.join(' ')
-    if (/^(commit|cherry-pick|revert|am|merge)\b[^:]*:/.test(message) && !message.endsWith(': Fast-forward'))
+    // git writes a fast-forward as `: Fast-forward` (merge, pull) or `: fast-forward` (a fetch into the ref)
+    if (/^(commit|cherry-pick|revert|am|merge)\b[^:]*:/.test(message) && !/: fast-forward$/i.test(message))
       made.add(tip)
     const onto = /\(finish\): \S+ onto ([0-9a-f]{40})\b/.exec(message)?.[1]
     if (onto) rebased.push({ onto, tip })
-    if (message.endsWith(': Fast-forward')) forwarded.push(tip)
+    if (/: fast-forward$/i.test(message)) forwarded.push(tip)
     const to = /^(?:reset: moving to|branch: Reset to|branch: Created from) (?:refs\/remotes\/)?(\S+)$/.exec(
       message,
     )?.[1]
