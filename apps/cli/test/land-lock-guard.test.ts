@@ -66,6 +66,25 @@ describe('factory land', () => {
     expect(await masterOf()).toBe(before)
   })
 
+  test('a conflict where CI waits names only the tests of the resolution, not the whole check', async () => {
+    await masterMoves('feature.txt', 'theirs\n')
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('stopped on a conflict')
+    expect(result.err).toContain('land: next: ')
+    expect(result.err).toContain('run only the tests of the files the resolution changed, then factory land again')
+    expect(result.err).not.toContain("run the repo's check")
+  })
+
+  test('a conflict under --no-ci still names the repo check, the only check that runs', async () => {
+    await masterMoves('feature.txt', 'theirs\n')
+    const result = await land(['--no-ci']).done
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('stopped on a conflict')
+    expect(result.err).toContain("resolve the conflict, run the repo's check, then factory land again")
+    expect(result.err).not.toContain('run only the tests of the files')
+  })
+
   test('master moving under a wait for the window: a clean move is rebased onto, a conflict ends the wait at once', async () => {
     const holder = Bun.spawn(['sleep', '60'])
     sleepers.push(holder)

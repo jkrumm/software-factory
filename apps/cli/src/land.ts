@@ -2487,7 +2487,7 @@ class Lander {
         throw new Refused(
           'rebase',
           `the rebase onto ${this.origin} stopped on a conflict, and was aborted: ${lastLines(ran.out + ran.err)}`,
-          `git ${regenerates ? `${shellWords([...GENERATED_DRIVER, ...BLOCKS_DRIVER])} ` : ''}rebase ${range.join(' ')}, resolve the conflict, run the repo's check, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
+          `git ${regenerates ? `${shellWords([...GENERATED_DRIVER, ...BLOCKS_DRIVER])} ` : ''}rebase ${range.join(' ')}, resolve the conflict, ${this.resolutionCheck}, then factory land again (a resolution that only settles each conflict as one side or both keeps its review: always for one commit, for several only under the squash method)`,
         )
       }
       // no merge base reads as a failed comparison: the branch goes back
@@ -2716,7 +2716,7 @@ class Lander {
     throw new Refused(
       'rebase',
       `the rebase onto ${this.origin} made the merge commits anew and the result is not the branch's change, so it was undone: a merge commit holds content of its own`,
-      `git rebase --rebase-merges ${this.origin}, put back what the merge held (git show --remerge-diff <merge>), run the repo's check, /review the range --min standard, then factory land again`,
+      `git rebase --rebase-merges ${this.origin}, put back what the merge held (git show --remerge-diff <merge>), ${this.resolutionCheck}, /review the range --min standard, then factory land again`,
     )
   }
 
@@ -2901,6 +2901,18 @@ class Lander {
     return answer.uncovered
       .map((sha) => bySha.get(sha) ?? { sha, required: 'unknown' })
       .filter((commit) => commit.required !== 'light' && commit.required !== 'none')
+  }
+
+  /**
+   * What a lead runs on its own resolution of a conflict before `factory land` again. Where a CI run waits for the pushed head (a
+   * pull request repo without `--no-ci`, or a push repo whose checkout holds its CI workflow, which runs on the push), only the
+   * tests of the files the resolution changed: CI runs the rest. Elsewhere nothing else runs it, so the repo's check.
+   */
+  private get resolutionCheck(): string {
+    const ciRuns =
+      !this.options.noCi &&
+      (this.repo.mode === 'pr' || existsSync(join(this.repo.root, '.github', 'workflows', this.repo.ciWorkflow)))
+    return ciRuns ? 'run only the tests of the files the resolution changed' : "run the repo's check"
   }
 
   /** `--no-ci` and a push repo's moved head: the repo's check on the rebased head, before it is pushed. */
