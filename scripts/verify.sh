@@ -13,12 +13,15 @@ SHA_FILE="$ROOT/data/deployed-sha"
 PORT=7793
 DOOR_PORT=8796
 DOOR_TOKENS_FILE="${FACTORY_DOOR_TOKENS_FILE:-$HOME/.config/factory/door-tokens.json}"
-# Must be the ref `make deploy` was given (FACTORY_REF, default master).
+# Must be the ref `make deploy` was given (FACTORY_REF; unset, both ask release-ref.sh below).
 REF="${FACTORY_REF:-master}"
 [[ "$REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "FACTORY_REF is not a plain branch name: $REF" >&2; exit 1; }
 HEALTH_URL="http://127.0.0.1:$PORT/health"
 
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+
+# shellcheck source=scripts/release-ref.sh
+source "$(dirname "${BASH_SOURCE[0]}")/release-ref.sh"
 
 fail() { echo "verify: FAIL: $*" >&2; exit 1; }
 ok() { echo "verify: ok: $*"; }
@@ -52,6 +55,9 @@ ok "/health ok (version ${version:0:12})"
 
 # 2. the deployed build is origin/$REF, and it is the one serving
 deployed=$(cat "$SHA_FILE" 2>/dev/null) || fail "$SHA_FILE missing: nothing was deployed"
+if [[ -z "${FACTORY_REF:-}" ]]; then
+  REF=$(release_ref "$REPO_DIR" remote) || fail "cannot tell which branch is released (project.yaml or green of origin/master unreadable in $REPO_DIR)"
+fi
 remote=$(git -C "$REPO_DIR" ls-remote origin "refs/heads/$REF" | awk '{print $1}')
 [[ -n "$remote" ]] || fail "cannot read origin/$REF from $REPO_DIR (run make deploy first)"
 [[ "$version" == "$deployed" ]] || fail "the running server reports ${version:0:12}, deployed is ${deployed:0:12}"

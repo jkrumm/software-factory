@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { GREEN_BRANCH } from '@software-factory/contract'
 import { leadBranchIssue } from '../../../kernel/ids.ts'
 import { originDefault } from '../checkout.ts'
 import { exec, gitOut, gitTry, type Tools } from '../git.ts'
@@ -190,7 +191,8 @@ export async function scanStale(tools: Tools, path: string): Promise<StaleScan |
     .split('\n')
     .map((l) => l.trim().split(' '))
     .flatMap(([name, ts, tip]) =>
-      name?.startsWith('origin/') && name !== 'origin/HEAD' && name !== target && ts && tip
+      // `green` trails the default branch on purpose (the batch loop moves it): merged, and never a leftover
+      name?.startsWith('origin/') && !['origin/HEAD', target, `origin/${GREEN_BRANCH}`].includes(name) && ts && tip
         ? [{ name: name.slice(7), ts: Number(ts), tip }]
         : [],
     )
