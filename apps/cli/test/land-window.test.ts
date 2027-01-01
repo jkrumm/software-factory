@@ -139,10 +139,14 @@ exec "$LAND_REAL_GIT" "$@"
     const { main, wt } = await mainAndWorktree(null)
     await git(main, 'commit', '--quiet', '--allow-empty', '-m', 'chore: local')
     const before = await git(main, 'rev-parse', 'HEAD')
+    const short = await git(main, 'rev-parse', '--short', 'HEAD')
     const result = await land([], {}, wt).done
     expect(result.code).toBe(0)
     expect(await git(main, 'rev-parse', 'HEAD')).toBe(before)
     expect(result.err).toContain(`land: report: main checkout ${main} could not fast-forward to `)
+    expect(result.err).toContain(
+      `it holds 1 commit(s) that master does not: ${short} chore: local. Land them from a branch`,
+    )
   })
 
   test('a main checkout the owner moved off the default branch is left as it is, and the report says what to run', async () => {
