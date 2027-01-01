@@ -66,7 +66,16 @@ async function splitBatches(page: Page): Promise<void> {
   })
 }
 
-export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({
+export const test = base.extend<{ apiUrl: string; consoleUrl: string; freshAnswers: undefined }>({
+  // rows written straight into the tables while no page is open are told to nobody: the server would answer a test's
+  // first ask with what it kept from the test before. A change a page names drops every kept answer
+  freshAnswers: [
+    async ({ apiUrl }, use) => {
+      await fetch(`${apiUrl}/health`, { headers: { 'x-factory-since': String(Date.now()) } })
+      await use(undefined)
+    },
+    { auto: true },
+  ],
   // every page is followed from its first request, for `networkQuiet`
   // and its routes are dropped before it closes: a handler still in `route.fetch` would fail the next test
   page: async ({ page }, use) => {
