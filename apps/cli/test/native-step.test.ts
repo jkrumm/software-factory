@@ -115,6 +115,25 @@ describe('a native step', () => {
     expect(existsSync(join(at.home, 'factory-steps/native/p.cache'))).toBe(true)
   }, 60_000)
 
+  test('two slots of one project see different XDG_CACHE_HOME values, and one bun cache', async () => {
+    const at = world()
+    const probe = ['sh', '-c', 'echo "xdg=$XDG_CACHE_HOME"; echo "bun=$BUN_INSTALL_CACHE_DIR"']
+    // the first use of a project creates its bare repository: two prepares racing on that is not what this tests
+    await run(at, ['true'], { dir: 'factory-steps/native/p/3' })
+    const [first, second] = await Promise.all([
+      run(at, probe, { dir: 'factory-steps/native/p/1' }),
+      run(at, probe, { dir: 'factory-steps/native/p/2' }),
+    ])
+    const read = (out: string[], key: string) => out.join('\n').match(new RegExp(`^${key}=(.+)$`, 'm'))?.[1] ?? ''
+    const xdgOne = read(first.result.output, 'xdg')
+    const xdgTwo = read(second.result.output, 'xdg')
+    expect(xdgOne).toMatch(/\/p\.cache\/xdg\/1$/)
+    expect(xdgTwo).toMatch(/\/p\.cache\/xdg\/2$/)
+    expect(xdgOne).not.toBe(xdgTwo)
+    expect(read(first.result.output, 'bun')).toBe(read(second.result.output, 'bun'))
+    expect(read(first.result.output, 'bun')).toMatch(/\/p\.cache\/bun$/)
+  }, 60_000)
+
   test('has a short folder for unix sockets and Darwin dirs of its own, both gone after it', async () => {
     const at = world()
     const { result } = await run(at, [
