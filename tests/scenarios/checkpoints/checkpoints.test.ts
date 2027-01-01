@@ -11,9 +11,11 @@ import {
   ErrandList,
   ErrandReply,
   NeedsModel,
-  PageList,
   PassReply,
 } from '@software-factory/contract'
+import { postgresCheckpointStore } from '../../../apps/server/src/adapters/postgres/checkpoint-store.ts'
+import { postgresUnitOfWork } from '../../../apps/server/src/adapters/postgres/unit-of-work.ts'
+import { ok as okResult } from '../../../apps/server/src/kernel/result.ts'
 import { admitted, fileIssue, tick } from '../flow.ts'
 import { factory, mustRoute, type ServerProcess, type World } from '../harness.ts'
 import { type Lab, startLab } from '../planning/lab.ts'
@@ -116,7 +118,12 @@ async function ok<T>(parse: (json: unknown) => T, ...args: string[]): Promise<T>
 }
 
 const pass = async () => PassReply.parse(await mustRoute(server, 'POST', '/v1/checkpoints/pass'))
-const pages = async () => PageList.parse(await mustRoute(server, 'GET', '/v1/pages')).pages
+const pages = async () => {
+  const stores = postgresUnitOfWork(world.db.sql, (tx) => ({ checkpoints: postgresCheckpointStore(tx) }))
+  const listed = await stores.run(async ({ checkpoints }) => okResult(await checkpoints.pages(500)))
+  if (!listed.ok) throw new Error(listed.error.kind)
+  return listed.value
+}
 const decisionPages = () => published.filter((p) => p.tags === 'decision')
 
 const FORM = (question: string, patch: Record<string, unknown> = {}) => ({

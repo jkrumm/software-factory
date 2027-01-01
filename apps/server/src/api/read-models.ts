@@ -74,7 +74,6 @@ import {
   PlanWordsQuery,
   ReadyModel,
   ReadyQuery,
-  HorizonModel,
   RunwayModel,
   PlanListModel,
   PlanListQuery,
@@ -82,7 +81,6 @@ import {
   PlanRoadmapServed,
   type PlanRoadmapShort,
   PlanStatsModel,
-  StaleWaitsModel,
   TeamModel,
   LetterModel,
   LibraryModel,
@@ -133,7 +131,7 @@ import { readPlanGraph } from '../read/plan-graph.ts'
 import { readPlanWords } from '../read/plan-words.ts'
 import { planStamp, readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
-import { readHorizon, readPlanList } from '../read/horizon.ts'
+import { readPlanList } from '../read/horizon.ts'
 import * as shelf from '../app/library-shelf.ts'
 import { askedStamp } from '../read/asked-stamp.ts'
 import { readLibrary } from '../read/library.ts'
@@ -173,7 +171,6 @@ import type { SlotsReading } from '../read/pulse.ts'
 import { readPulseModel } from '../read/pulse-headline.ts'
 import { productNamed, readProductsFile, type RoadmapPlans } from '../read/roadmap.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
-import { readStaleWaits } from '../read/stale-waits.ts'
 import { readTeamFacts } from '../read/team.ts'
 import { readThroughput } from '../read/throughput.ts'
 import { redactCapacityLoop, redactThroughput } from '../read/throughput-redact.ts'
@@ -990,26 +987,6 @@ export const readModelRoutes = (
       },
     )
     .get(
-      '/stale-waits',
-      async ({ request }) => {
-        if (!deps) return unavailable
-        const queue = await deps.queueReasons?.().catch(() => null)
-        return Response.json(
-          StaleWaitsModel.parse(
-            await readStaleWaits(deps.sql, { now: now(), queue, redact: caller(request) === 'read' }),
-          ),
-        )
-      },
-      {
-        response: { 200: StaleWaitsModel, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.stale-waits',
-          summary:
-            "the Issues held or waiting for 72 hours or more with no act on them in that time (an act: any applied event of an actor that is not one of the factory's own loops, a plan's facts amendment, or a new after edge from a plan row or a verb), grouped by project, kind (timer, gate, dependency, review, stalled) and setter, with the root each wait names, the hours and the last act; parked ones (a drain, a timer, date or date gate still ahead, a pause, a chain whose every blocker is open and not stale) are only counted, by kind, under parked; the read token gets counts and no words for a work project",
-        },
-      },
-    )
-    .get(
       '/letter',
       async ({ query }) => {
         if (!deps) return unavailable
@@ -1460,21 +1437,6 @@ export const readModelRoutes = (
       response: { 200: ReadyModel, ...errorResponses(422, 503) },
       detail: { operationId: 'plan.ready', summary: READY_SUMMARY },
     })
-    .get(
-      '/horizon',
-      async () => {
-        if (!deps) return unavailable
-        return Response.json(HorizonModel.parse(await readHorizon(deps.sql, await horizonOptions())))
-      },
-      {
-        response: { 200: HorizonModel, ...errorResponses(503) },
-        detail: {
-          operationId: 'read.horizon',
-          summary:
-            "days of planned supply per product and in all: the plans' ready and work-blocked Issues over the Issues shipped a day in the last 7 days, floored by the longest remaining chain, on which a date wait adds nothing; it promises no date. Work repos are never on it",
-        },
-      },
-    )
     .get(
       '/runway',
       async ({ request }) => {

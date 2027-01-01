@@ -25,7 +25,6 @@ const ARTIFACTS: Record<string, { issue: string | null; links: string[]; filedBy
 /** Every route a lead on another machine may call, as Elysia names them. A route added to the list is added here. */
 const ALLOWED = [
   'GET /health',
-  'GET /v1/schema/project',
   'POST /v1/issues/:id/close',
   'POST /v1/issues/:id/defer',
   'POST /v1/issues/:id/block',
@@ -37,7 +36,6 @@ const ALLOWED = [
   'POST /issues/:id/ship',
   'POST /issues/:id/note',
   'GET /v1/issues/:id',
-  'GET /v1/issues/:id/lead',
   'GET /v1/issues/:id/spans',
   'GET /v1/issues/:id/picture',
   'GET /issues/:id/quality',

@@ -159,7 +159,7 @@ function splitOf(ships: Record<string, { planned: number; upkeep: number }>): Sh
   }
 }
 
-/** A product's figure as `read horizon` would hand it in. */
+/** A product's figure as the horizon read would hand it in. */
 const figure = (supply: number, shipped7d: number): HorizonFigure => ({
   days: horizonOf({ supply, shipped7d, criticalPathDays: 0 }),
   supply,

@@ -206,8 +206,6 @@ describe('as the owner', () => {
     })
     expect((await json('/v1/sessions?role=reviewer')).body.sessions).toEqual([])
     expect((await json('/v1/sessions')).body.sessions).toHaveLength(2)
-    expect((await json('/v1/sessions/lead-1-1')).body.id).toBe('lead-1-1')
-    expect((await json('/v1/sessions/lead-9-1')).status).toBe(404)
   })
 
   test('asks are Decisions, the human queue is the Errands', async () => {

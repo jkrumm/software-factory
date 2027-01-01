@@ -8,7 +8,6 @@ import {
   ReadIssueSet,
   IssueSetQuery,
   ReadOverview,
-  ReadSessionCard,
   ReadSessionCards,
   STREAM_ASKS,
 } from '@software-factory/contract'
@@ -201,21 +200,6 @@ export const readRoutes = (
             summary:
               "lead sessions: an Issue's, or the newest 200 (limit up to 1000); live=1 leaves ended ones out; `next` is the `before` of the next page",
           },
-        },
-      )
-      .get(
-        '/sessions/:id',
-        async ({ request, params }) => {
-          if (!read) return unavailable()
-          const card = await read.session({ ...surfaceOf(request), id: params.id })
-          return card
-            ? Response.json(ReadSessionCard.parse(card))
-            : failure(404, `no session ${params.id}`, 'not_found')
-        },
-        {
-          params: Id,
-          response: { 200: ReadSessionCard, ...errorResponses(404, 503) },
-          detail: { operationId: 'read.session', summary: 'one lead session by its key (lead-<n>-<attempt>)' },
         },
       )
       .get(

@@ -1347,24 +1347,6 @@ export type ErrandList = z.infer<typeof ErrandList>
 
 // -- The owner's line -------------------------------------------------------------------------------------------------
 
-const PageView = z.object({
-  key: z.string(),
-  kind: z.enum(['decision', 'review', 'errand', 'letter']),
-  checkpoint: z.string(),
-  /** empty on the away letter, which belongs to no Issue */
-  issueId: z.string(),
-  title: z.string(),
-  body: z.string(),
-  link: z.string(),
-  plannedAt: iso,
-  attempts: z.number().int(),
-  sentAt: iso.nullable(),
-  error: z.string().nullable(),
-  status: z.enum(['pending', 'sent', 'failing', 'cancelled']),
-})
-
-export const PageList = z.object({ pages: z.array(PageView) }).meta({ id: 'PageList' })
-
 /** One settle-and-page pass: what it looked at and what it sent. */
 export const PassReply = z
   .object({

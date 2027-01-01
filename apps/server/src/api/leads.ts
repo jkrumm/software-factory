@@ -9,11 +9,9 @@ import {
   LeadChanges,
   HandOverBody,
   LeadLive,
-  LeadSession,
   LeadVerbAnswer,
   RelayAnswer,
   RelayBody,
-  type LeadSession as LeadSessionType,
   SessionScreen,
 } from '@software-factory/contract'
 import { Elysia } from 'elysia'
@@ -40,7 +38,6 @@ export interface LeadRoutes {
   block(issue: IssueId, body: BlockBody): Promise<Written>
   toMini(issue: IssueId, body: ToMiniBody): Promise<Written>
   handOver(issue: IssueId, body: HandOverBody): Promise<Result<HandOverAnswer, IssueWriteError | PortError>>
-  session(issue: IssueId): Promise<Result<LeadSessionType | null, PortError>>
   live(session: string): Promise<Result<LiveRead, PortError>>
   screen(session: string): Promise<Result<ScreenRead, PortError>>
   changes(session: string): Promise<Result<ChangesRead, PortError>>
@@ -115,7 +112,6 @@ const unwired: LeadRoutes = {
   block: async () => err(portError('gone', 'the leads are not wired into this server')),
   handOver: async () => err(portError('gone', 'the leads are not wired into this server')),
   toMini: async () => err(portError('gone', 'the leads are not wired into this server')),
-  session: async () => err(portError('gone', 'the leads are not wired into this server')),
   live: async () => err(portError('gone', 'the leads are not wired into this server')),
   screen: async () => err(portError('gone', 'the leads are not wired into this server')),
   changes: async () => err(portError('gone', 'the leads are not wired into this server')),
@@ -124,7 +120,7 @@ const unwired: LeadRoutes = {
 }
 
 /**
- * The lead's verbs (`factory issue close|defer|block`) and the read of its session (`factory lead get`).
+ * The lead's verbs (`factory issue close|defer|block`) and what a person reads of its session (`factory lead live|screen|changes`).
  */
 export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenProjects) => {
   const routes = wired ?? unwired
@@ -302,22 +298,6 @@ export const leadRoutes = (wired: LeadRoutes | undefined, openProjects?: OpenPro
           summary:
             'a lead on a lead host asks for the mini: its attempt ends and a new one there goes on from its work',
         },
-      },
-    )
-    .get(
-      '/v1/issues/:id/lead',
-      async ({ params, status }) => {
-        const issue = issueOf(params.id)
-        if (!issue) return status(404, failure(`no Issue ${params.id}`, 'not_found'))
-        const session = await routes.session(issue)
-        if (!session.ok) return status(503, failure(`the database: ${session.error.detail}`, 'unavailable'))
-        if (!session.value) return status(404, failure(`Issue ${issue} has no lead yet`, 'not_found'))
-        return status(200, LeadSession.parse(session.value))
-      },
-      {
-        params: z.object({ id: z.string() }),
-        response: { 200: LeadSession, ...errorResponses(404, 503) },
-        detail: { operationId: 'lead.get', summary: "the current attempt's lead and its session state" },
       },
     )
     .get(

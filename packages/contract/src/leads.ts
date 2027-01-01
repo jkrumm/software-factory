@@ -171,22 +171,6 @@ export type LeadVerbAnswer = z.infer<typeof LeadVerbAnswer>
 
 export const SESSION_STATES = ['starting', 'working', 'idle', 'compacted', 'gone'] as const
 
-/** One lead as the factory follows it: where it runs and the session state its hook events derive. */
-export const LeadSession = z
-  .object({
-    issue: z.string(),
-    attempt: z.number().int(),
-    key: z.string(),
-    terminal: z.string().nullable(),
-    worktree: z.string().nullable(),
-    branch: z.string(),
-    state: z.enum(SESSION_STATES),
-    turns: z.number().int(),
-    lastEventAt: z.string().nullable(),
-  })
-  .meta({ id: 'LeadSession' })
-export type LeadSession = z.infer<typeof LeadSession>
-
 /** What a lead said and did last (`GET /v1/sessions/:id/live`), each list in the order it happened, the newest last. */
 export const LeadLive = z
   .object({

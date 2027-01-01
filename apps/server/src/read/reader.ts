@@ -73,7 +73,6 @@ export interface ReadApi {
   sessions(
     input: Surface & { issue?: string; role?: string; live?: boolean; limit?: number; before?: Date },
   ): Promise<SessionPage | null>
-  session(input: Surface & { id: string }): Promise<ReadSessionCard | null>
   health(input: Surface): Promise<ReadHealthLine[]>
   accounts(): Promise<ReadAccountQuota[]>
   /** opens the stream after validating its cursor, so a bad one is an error before any byte is sent */
@@ -234,13 +233,6 @@ export function createReader(deps: ReadDeps): ReadApi {
           }
         }),
       }
-    },
-
-    async session({ redact, id }) {
-      const match = /^lead-([1-9][0-9]*)-[1-9][0-9]*$/.exec(id)
-      if (!match?.[1]) return null
-      const found = await sessions({ redact, issue: match[1] })
-      return found?.sessions.find((card) => card.id === id) ?? null
     },
 
     async health({ redact }) {

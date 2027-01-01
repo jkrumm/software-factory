@@ -1,7 +1,7 @@
 import * as z from 'zod'
 
 /**
- * The horizon: the days of planned supply, per product and in all (`GET /v1/horizon`, in `GET /v1/pulse`), and the
+ * The horizon: the days of planned supply, per product and in all (in `GET /v1/pulse`), and the
  * slate as a table (`GET /v1/plans`). Supply is the plans' ready and work-blocked Issues; it promises no date.
  */
 

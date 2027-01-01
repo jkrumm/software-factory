@@ -1693,7 +1693,7 @@ export function parseProject(raw: unknown, directoryName: string): ProjectParse 
 /**
  * The JSON Schema of the file as an author writes it (draft-07, the widest editor support): the descriptions are the
  * hover text, `consumer` names what reads a key, `deprecated` marks a retired one. Committed as
- * `schema/project.schema.json` and served at `GET /v1/schema/project`.
+ * `schema/project.schema.json`.
  */
 export function projectJsonSchema(): Record<string, unknown> {
   const schema = z.toJSONSchema(ProjectFile, {

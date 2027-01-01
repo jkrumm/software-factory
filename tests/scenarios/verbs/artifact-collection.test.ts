@@ -143,7 +143,6 @@ test('pin and unpin work for a lead and the owner, pinned ones are listed first,
   expect((await route(v.w.server, 'POST', `/v1/artifact-collections/${id}/unpin`)).json).toMatchObject({
     result: 'replayed',
   })
-  expect((await v.run(['artifact', 'collection-show', 'collection_nope'])).code).not.toBe(0)
 })
 
 test("a collection counts the owner's comments the lead has not answered", async () => {
@@ -154,8 +153,9 @@ test("a collection counts the owner's comments the lead has not answered", async
     'owner',
   )
   expect(annotate.code).toBe(0)
-  const shown = await v.run(['artifact', 'collection-show', String(row?.id)])
-  expect(collectionOf(shown).openComments).toBe(1)
+  const shown = await v.run(['artifact', 'collection-list'], 'agent')
+  const collection = ((shown.json?.collections ?? []) as Collection[]).find((c) => c.id === String(row?.id))
+  expect(collection?.openComments).toBe(1)
 })
 
 test('the same title with other pages is another collection, not a replay', async () => {

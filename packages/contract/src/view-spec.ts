@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { CapacityView } from './capacity.ts'
 import { DoneModel, DoneQuery } from './done.ts'
-import { HorizonModel, PlanListModel, PlanListQuery, PlanStatsModel } from './horizon.ts'
+import { PlanListModel, PlanListQuery, PlanStatsModel } from './horizon.ts'
 import { RunwayModel } from './runway.ts'
 import { OpenForYouModel } from './open-for-you.ts'
 import { LibraryModel, LibraryQuery } from './library.ts'
@@ -86,7 +86,6 @@ export const VIEW_READS = {
   'read.follow-ups': { params: [], query: FollowUpsQuery, answer: FollowUpsModel },
   'read.friction': { params: [], query: DaysQuery, answer: FrictionModel },
   'read.health': { params: [], query: NONE, answer: ReadHealthList },
-  'read.horizon': { params: [], query: NONE, answer: HorizonModel },
   'read.host': { params: [], query: NONE, answer: HostHistoryModel },
   'read.judgments': { params: [], query: DaysQuery, answer: JudgmentsModel },
   'read.kpis': { params: [], query: DaysQuery, answer: KpiModel },

@@ -19,7 +19,6 @@ const NOT_A_CHANGE: Record<string, readonly string[]> = {
     'PlanDocument.title',
     'ProductBoard.products.documents.title',
     'ReadArtifactLine.title',
-    'PageList.pages.title',
     'BarListBlock.title',
     'ChainViewBlock.title',
     'DataTableBlock.title',

@@ -90,7 +90,7 @@ export interface RoadmapFacts {
   products: Products
   groups: ProjectGroups
   split: ShipSplitModel
-  /** the days of planned supply per product and in all, as `read horizon` reads them */
+  /** the days of planned supply per product and in all, as the horizon read gives them */
   horizon: HorizonFigures
   /** the live drains: when each was set, by project ('' is the whole queue's) */
   drains: ReadonlyMap<string, Date>

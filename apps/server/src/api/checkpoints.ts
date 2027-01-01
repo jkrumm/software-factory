@@ -34,7 +34,6 @@ import {
   ISSUE_ID_META,
   MatterLaterBody,
   MatterLaterReply,
-  PageList,
   PassReply,
   PermissionList,
   PermissionReply,
@@ -61,7 +60,6 @@ import {
   type AnnotationRecord,
   type ArtifactRecord,
   type DecisionRecord,
-  type PageRecord,
   type RevisionRecord,
   statusOf,
   type VerdictRecord,
@@ -306,21 +304,6 @@ const joinedNothing = (written: { open?: ErrandWritten['errand'][]; unnamed?: bo
           'no --about: name the thing in two to six plain words (--about "light switch bedroom battery"), so another Errand about it is joined to one instead of asked twice',
       }
     : {}),
-})
-
-const pageView = (p: PageRecord) => ({
-  key: p.key,
-  kind: p.kind,
-  checkpoint: p.checkpoint,
-  issueId: p.issueId,
-  title: p.title,
-  body: p.body,
-  link: p.link,
-  plannedAt: iso(p.plannedAt),
-  attempts: p.attempts,
-  sentAt: p.sentAt ? iso(p.sentAt) : null,
-  error: p.error,
-  status: p.status,
 })
 
 const failure = (status: number, error: string, code: string, details?: Record<string, unknown>): Response =>
@@ -1415,23 +1398,6 @@ export const checkpointRoutes = (
       },
     )
     // -- The owner's line and the pass -------------------------------------------------------------------------------
-    .get(
-      '/pages',
-      async ({ query }) => {
-        const result = await uses.pages(query.limit ?? 50)
-        if (!result.ok) return failed(result.error)
-        return Response.json(PageList.parse({ pages: result.value.map(pageView) }))
-      },
-      {
-        query: z.object({ limit: z.coerce.number().int().min(1).max(500).optional() }),
-        response: RESPONSES(PageList, 400, 422, 503),
-        detail: {
-          operationId: 'page.list',
-          summary: "what is on the owner's line: checkpoints only, with whether each was sent",
-          'x-cli': { hidden: true },
-        },
-      },
-    )
     .post(
       '/checkpoints/pass',
       async () => {

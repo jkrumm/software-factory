@@ -68,7 +68,7 @@ export const roadmapRoutes = (deps: RoadmapDeps | undefined) =>
       detail: {
         operationId: 'read.roadmap',
         summary:
-          "the roadmap: one row per product, in the owner's Herdr groups, with the strip of its plan rows (done, in work, ready, waiting on the factory or a clock, on you, held), its horizon in days as read horizon gives it, 7 UTC days of planned and upkeep ships, its health, the root wait that holds the most of it and its next row; the products to plan (runs dry or no plan) with why; products with no open row are folded into one entry per group; the fleet is the horizon's figure in all. Work repos are never on it",
+          "the roadmap: one row per product, in the owner's Herdr groups, with the strip of its plan rows (done, in work, ready, waiting on the factory or a clock, on you, held), its horizon in days as the Pulse gives it, 7 UTC days of planned and upkeep ships, its health, the root wait that holds the most of it and its next row; the products to plan (runs dry or no plan) with why; products with no open row are folded into one entry per group; the fleet is the horizon's figure in all. Work repos are never on it",
       },
     },
   )
