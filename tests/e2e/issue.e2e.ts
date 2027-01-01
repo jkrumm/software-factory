@@ -163,6 +163,31 @@ test('an owner gate stands on the same card on its change, and its answer is the
     const card = page.getByTestId('question-card').filter({ hasText: words })
     await expect(card).toBeVisible()
     await card.getByRole('radio', { name: /hold back/ }).click()
+    // with an answer chosen, Answer is the one blue button to press: the head's act beside it is not
+    const fill = await card
+      .getByRole('button', { name: 'Answer' })
+      .evaluate((button) => getComputedStyle(button).backgroundColor)
+    for (const [width, height] of [
+      [390, 844],
+      [1800, 1200],
+    ] as const) {
+      await page.setViewportSize({ width, height })
+      await expect(page.getByTestId('page-head').getByRole('button', { name: 'Ask about it' })).toBeVisible()
+      await expect
+        .poll(() =>
+          page
+            .getByRole('main')
+            .evaluate(
+              (main, blue) =>
+                [...main.querySelectorAll('button:not(:disabled, [data-disabled], [role="radio"]), a')]
+                  .filter((one) => one.getClientRects().length > 0 && getComputedStyle(one).backgroundColor === blue)
+                  .map((one) => one.textContent?.trim() || one.getAttribute('aria-label')),
+              fill,
+            ),
+        )
+        .toEqual(['Answer'])
+      await page.screenshot({ path: `tests/e2e/out/look/asked-change-${width}.png` })
+    }
     await card.getByRole('button', { name: 'Answer' }).click()
     await expect
       .poll(async () => (await sql`SELECT outcome FROM factory.planning_gates WHERE ref = ${words}`)[0])
