@@ -42,6 +42,8 @@ export const PACE_MS: Readonly<Record<string, number>> = {
   ended: LIST_MS,
   products: HISTORY_MS,
   'flow-shipped': LIST_MS,
+  // the rail's count of new documents is on every page; a new document still shows within 10 s
+  library: DUE_SPACING_MS,
 }
 
 /** The list of chats is read at most this often after a chat changed: a dot he read away goes on his other pages too. */
@@ -150,7 +152,6 @@ export const UNPACED: ReadonlySet<string> = new Set([
   'shipped',
   'errands',
   'marks',
-  'library',
   'issue-cards',
   'artifact-list',
   'artifact-collections',

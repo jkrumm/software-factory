@@ -565,10 +565,20 @@ test('another list a change alters is read no more than once a minute', async ()
 })
 
 test('the lists a page shows together go out in at most six requests a minute', async () => {
-  const requests = [...new Set((await busyReads('needs', 'yours', 'settled', 'queue')).flat())].sort((a, b) => a - b)
+  const requests = [...new Set((await busyReads('needs', 'yours', 'settled', 'queue', 'library')).flat())].sort(
+    (a, b) => a - b,
+  )
   for (const start of requests) {
     expect(requests.filter((time) => time >= start && time < start + 60_000).length).toBeLessThanOrEqual(6)
   }
+})
+
+test('the library is read at most six times a minute, and still every 10 seconds, however busy the factory is', async () => {
+  // the rail counts new documents on every page; a new one is on screen within about 10 s
+  const [times = []] = await busyReads('library')
+  expect(times.length).toBeGreaterThanOrEqual(11)
+  expect(times.length).toBeLessThanOrEqual(13)
+  expect(closest(times)).toBeGreaterThanOrEqual(DUE_SPACING_MS)
 })
 
 test('the reads due together go out in one request, and then no sooner than the spacing', async () => {
