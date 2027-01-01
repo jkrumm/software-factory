@@ -18,7 +18,13 @@ import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
 import type { AcceptanceEvidence, CommitsEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
 import { type Picture, readPicture } from '../domains/quality/pictures.ts'
-import { citedRunIds, namesWorkflow, proveWorkflows, supersededWorkflows } from '../domains/quality/workflows.ts'
+import {
+  citedRunIds,
+  handStartedWorkflows,
+  namesWorkflow,
+  proveWorkflows,
+  supersededWorkflows,
+} from '../domains/quality/workflows.ts'
 import type {
   BranchCut,
   Ci,
@@ -477,7 +483,8 @@ async function shippedIn(
  * head (the commit that merged the change, and the pull request's head, which a workflow filtered to pull requests ran
  * for), and a met line that names a workflow the ship touched, is no static check of it (`isStaticCheck`) and has no run
  * is stored as not met (`proveWorkflows`); a run the line names by its id stands in for it (`citedRunIds`), and where a
- * newer push cancelled the head's run, a successful run on a later commit that contains it does (`supersededWorkflows`). Asked only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
+ * newer push cancelled the head's run, a successful run on a later commit that contains it does (`supersededWorkflows`), and
+ * so does a later hand-started run of a workflow no push ran on the head (`handStartedWorkflows`). Asked only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
  */
 async function provenAcceptance(
   deps: ShipDeps,
@@ -510,16 +517,21 @@ async function provenAcceptance(
   const unread = runIds.flatMap((id, index) => (named[index]?.ok ? [] : [id]))
   const shipped = input.commits.mergedSha ?? input.commits.landedAt
   const superseded = runs && shipped ? supersededWorkflows({ workflows, runs, heads, shipped }) : []
-  const asked = superseded.filter((path) =>
+  const byHand = runs && shipped ? handStartedWorkflows({ workflows, runs, heads }) : []
+  const asked = [
+    ...superseded.map((path) => ({ path, event: 'push' as const })),
+    ...byHand.map((path) => ({ path, event: 'workflow_dispatch' as const })),
+  ].filter(({ path }) =>
     input.acceptance.statements.some((line) => line.status === 'met' && namesWorkflow(line.text, path)),
   )
   const answers = await Promise.all(
-    asked.map(async (path) => ({
+    asked.map(async ({ path, event }) => ({
       path,
       answer: await deps.ci.greenAfter({
         repo: input.repo,
         sha: shipped ?? '',
         path,
+        event,
         ...(input.base ? { base: input.base } : {}),
       }),
     })),

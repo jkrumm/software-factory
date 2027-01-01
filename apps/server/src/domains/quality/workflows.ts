@@ -191,12 +191,30 @@ export function supersededWorkflows(input: {
 }
 
 /**
+ * The workflows of the ship that only a hand start ran on the heads, if anything did (a skipped run aside), and none
+ * green. GitHub takes a branch or a tag for `workflow_dispatch` and files the run under the tip of that moment, so once the
+ * default branch moved on no run can have the shipped head: a later hand-started run proves such a workflow.
+ */
+export function handStartedWorkflows(input: {
+  workflows: readonly string[]
+  runs: readonly WorkflowRun[]
+  heads: readonly string[]
+}): string[] {
+  const heads = new Set(input.heads)
+  return input.workflows.filter((path) =>
+    input.runs
+      .filter((run) => run.path === path && heads.has(run.sha) && run.conclusion !== 'skipped')
+      .every((run) => run.event === 'workflow_dispatch' && run.conclusion !== 'success'),
+  )
+}
+
+/**
  * A met line on a workflow cites a successful run of it on the shipped head: where it names a workflow file the ship
  * touched, is no static check of the file (`isStaticCheck`) and `runs` (the Actions runs of the head) holds no completed
  * success of that file, the line is stored as not met, with what the runs did say, and its 1-based number is named in
  * `unproven`. Instead of a run of the head, a line may cite by its run id a successful run of that workflow started by an
  * event that cannot fire on the merge (`OFF_MERGE_EVENTS`): it stands, and its stored text names the run that proved it.
- * So does a line whose workflow has a successful run in `later`.
+ * So does a line whose workflow has a successful run in `later`, and its stored text names that run.
  * Lines that are not met, or name no workflow of the ship, stand. A line that says the workflow did not run
  * (`absenceClaim`) is proven the other way: by no run of it on the head, of the events it names, a skipped one aside.
  * Pure; `runs` null (GitHub could not be read) leaves every line as stated (NL23).
@@ -210,7 +228,10 @@ export function proveWorkflows(input: {
   heads: readonly string[]
   /** the run ids a met line names that GitHub could not be asked for: such a line is stated, not judged (NL23) */
   unread?: readonly number[]
-  /** successful runs on commits that contain the shipped one, of `supersededWorkflows` only */
+  /**
+   * successful runs that stand in for one of the head: on a commit that contains the shipped one (`supersededWorkflows`),
+   * or started by hand on it or a later one (`handStartedWorkflows`)
+   */
   later?: readonly WorkflowRun[]
   /** the workflows whose later runs could not be read: a line that names one is stated, not judged (NL23) */
   unreadLater?: readonly string[]
@@ -252,8 +273,13 @@ export function proveWorkflows(input: {
         const file = path.slice(path.lastIndexOf('/') + 1)
         if (cited)
           note ??= `[proof: run ${cited.id}, a ${cited.event ?? 'unknown'} run of ${file} that succeeded; its triggers cannot fire on the shipped head]`
-        if (after)
-          note ??= `[proof: run ${after.id ?? 'unnamed'} of ${file} succeeded on ${after.sha.slice(0, 7)}, which contains the shipped head ${head}; a newer push cancelled its run]`
+        if (after) {
+          const [holds, why] =
+            after.event === 'workflow_dispatch'
+              ? ['is or contains', 'it was started by hand']
+              : ['contains', 'a newer push cancelled its run']
+          note ??= `[proof: run ${after.id ?? 'unnamed'} of ${file} succeeded on ${after.sha.slice(0, 7)}, which ${holds} the shipped head ${head}; ${why}]`
+        }
         continue
       }
       unproven.push(index + 1)

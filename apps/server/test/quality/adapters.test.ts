@@ -503,6 +503,37 @@ test('github CI: the Actions runs of the commits, each with its workflow file wi
   expect(await down.workflowRuns({ repo: repo.path, shas: ['m1'] })).toMatchObject({ ok: false })
 })
 
+test('github CI: a hand-started run filed under a later tip proves the commit its title says it tested', async () => {
+  const repo = await withOrigin('git@github.com:o/app.git')
+  const [older, shipped, tip] = ['a', 'b', 'c'].map((letter) => letter.repeat(40)) as [string, string, string]
+  const run = (tested: string) => ({
+    path: '.github/workflows/full.yml',
+    status: 'completed',
+    conclusion: 'success',
+    head_sha: tip,
+    event: 'workflow_dispatch',
+    display_title: `CI full run of ${tested}`,
+  })
+  const asked = {
+    repo: repo.path,
+    sha: shipped,
+    path: '.github/workflows/full.yml',
+    event: 'workflow_dispatch' as const,
+  }
+  const answer = (tested: string[]) =>
+    githubCi({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      fetch: github({
+        '/repos/o/app': { default_branch: 'master' },
+        '/repos/o/app/actions/workflows/full.yml/runs': { workflow_runs: tested.map(run) },
+        [`/repos/o/app/compare/${shipped}...${older}`]: { status: 'behind' },
+      }),
+    }).greenAfter(asked)
+  expect(await answer([older, shipped])).toMatchObject({ ok: true, value: { sha: shipped } })
+  expect(await answer([older])).toEqual({ ok: true, value: null })
+})
+
 test('github CI: the green run after a dropped one is a push run of the default branch on a commit that contains it', async () => {
   const repo = await withOrigin('git@github.com:o/app.git')
   const run = (head: string, conclusion = 'success') => ({
@@ -519,7 +550,7 @@ test('github CI: the green run after a dropped one is a push run of the default 
     '/repos/o/app/compare/s1...s2': { status: 'ahead' },
   })
   const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch })
-  const asked = { repo: repo.path, sha: 's1', path: '.github/workflows/demo.yml' }
+  const asked = { repo: repo.path, sha: 's1', path: '.github/workflows/demo.yml', event: 'push' as const }
   expect(await ci.greenAfter(asked)).toMatchObject({ ok: true, value: { sha: 's2' } })
   const none = github({ '/repos/o/app/actions/workflows/demo.yml/runs': { workflow_runs: [run('s1')] } })
   expect(
