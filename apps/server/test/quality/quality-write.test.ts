@@ -1911,6 +1911,50 @@ describe('the watch', () => {
       expect(value(await ship(issueId, 'call-2')).result).toBe('applied')
     })
 
+    describe('on a cadence', () => {
+      const waits = { state: 'waiting', wait_reason: 'release' }
+      beforeEach(() => {
+        project = { ...project, deployMode: 'make', cadence: { everyMs: 7_200_000, project: 'demo~1a2b' } }
+      })
+
+      test('is accepted before it is live, waits for its release, and no watch begins', async () => {
+        proofAnswer = () => ok([lacking])
+        const issueId = await working()
+        for (const answer of [value(await ship(issueId)), value(await ship(issueId))]) {
+          expect(answer.notice).toContain('landed, waits for its release')
+        }
+        expect(await stateOf(issueId)).toMatchObject(waits)
+        expect((await outbox(issueId)).map(({ kind }: { kind: string }) => kind)).not.toContain('start_watch')
+        const [shipped] = await shippedPayloads(issueId)
+        expect(shipped.payload.release).toEqual({ commit: 'e'.repeat(40), repo: 'demo~1a2b' })
+      })
+
+      test('waits too while the live version cannot be read, and says why it may not wait for the timer', async () => {
+        proofAnswer = () => ok([{ name: 'deployed version', ok: false, detail: 'make version exit 2' }])
+        const issueId = await working()
+        const urgent = { ...deps(), urgency: async () => 'security' as const }
+        const body = { issueId, attempt: 1, call: 'call-1', commits: [SHA], acceptance: { statements: [] } }
+        expect(value(await shipIssue(urgent, body)).result).toBe('applied')
+        expect(await stateOf(issueId)).toMatchObject(waits)
+        const [shipped] = await shippedPayloads(issueId)
+        expect(shipped.payload.release).toMatchObject({ urgent: 'security' })
+      })
+
+      test('is watched at once where the live version holds it already', async () => {
+        proofAnswer = () => ok([{ name: 'deployed version', ok: true, detail: 'deployed holds', deployed: SHA }])
+        const issueId = await working()
+        const answer = value(await ship(issueId))
+        expect(answer.notice ?? '').not.toContain('waits for its release')
+        expect(await stateOf(issueId)).toMatchObject({ state: 'watching' })
+      })
+
+      test('on another base is refused while it is not live: no timer releases that base', async () => {
+        proofAnswer = () => ok([lacking])
+        const refused = value(await ship(await working(), 'call-1', 1, [SHA], { statements: [] }, 'next'))
+        expect(refused.result).toBe('refused')
+      })
+    })
+
     test('a ship that names no commit is held to its own merge, not to the tip another lead moved', async () => {
       project = { ...project, deployMode: 'make' }
       checkoutAnswer = ok({

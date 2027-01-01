@@ -26,11 +26,12 @@ const MAKE_VERIFY = 'make verify'
  */
 function checksOfFile(
   project: ProjectFile,
-  work: boolean,
+  { name, work }: { name: string; work: boolean },
 ): Omit<ProjectChecks, 'makeVerify'> & { makeVerify?: boolean } {
   const { targets, hold, mode, probes, paths } = project.deploy
   // a work repo, as `isWork` counts one, has no batch runs (`app/loops/batch.ts`)
   const batchAfter = project.batch && !project.work && !work ? durationMs(project.batch.after) : null
+  const everyMs = project.deploy.cadence && !project.work && !work ? durationMs(project.deploy.cadence) : null
   const makeTargets = targets.flatMap((target) => {
     const named = /^make (\S+)$/.exec(target.verify)?.[1]
     return named && named !== 'verify' ? [named] : []
@@ -46,6 +47,7 @@ function checksOfFile(
     ...(batchAfter && project.batch
       ? { batch: { afterMs: batchAfter, workflow: project.batch.workflow, paths: project.batch.paths } }
       : {}),
+    ...(everyMs ? { cadence: { everyMs, project: name } } : {}),
     probes: [
       ...targets
         .filter((target) => /^https?:\/\//.test(target.verify))
@@ -63,9 +65,9 @@ async function withVerify(
   file: ProjectFile,
   repo: string,
   fallback: Projects,
-  work: boolean,
+  stored: { name: string; work: boolean },
 ): ReturnType<Projects['checksOf']> {
-  const checks = checksOfFile(file, work)
+  const checks = checksOfFile(file, stored)
   if (checks.makeVerify !== undefined) return ok({ ...checks, makeVerify: checks.makeVerify })
   const makefile = await fallback.checksOf(repo)
   if (!makefile.ok) return makefile
@@ -87,15 +89,16 @@ export function projectFileProjects(deps: ProjectChecksDeps): Projects {
       if (!known.ok) return known
       const project = projectOf(known.value, repo)
       if (!project) return deps.fallback.checksOf(repo)
+      const stored = { name: project.name, work: isWork(project) }
       if (base) {
         const directory = basename(project.repo)
         const read = await deps.branchFiles.projectOn({ directory, path: project.repo }, base)
         if (!read.ok) return read
         const parsed = read.value.state === 'text' ? parseProject(read.value.value, directory) : null
-        if (parsed?.ok) return withVerify(parsed.project, repo, deps.fallback, isWork(project))
+        if (parsed?.ok) return withVerify(parsed.project, repo, deps.fallback, stored)
       }
       if (project.source === 'defaults') return deps.fallback.checksOf(repo)
-      return withVerify(project.project, repo, deps.fallback, isWork(project))
+      return withVerify(project.project, repo, deps.fallback, stored)
     },
   }
 }

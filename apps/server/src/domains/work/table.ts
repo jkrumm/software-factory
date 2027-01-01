@@ -135,6 +135,8 @@ function waitHint(issue: Issue, event: { kind: EventKind; payload?: unknown }): 
       return `it waits on the review of ${wait.holds.id} (${ends}), so \`${verb}\` is not taken now: end the turn; the poll wakes it with what the reviewer did, ${later}`
     case 'paused':
       return `${wait.by ? 'the agent of a chat' : 'the owner'} paused it (${wait.detail}), so \`${verb}\` is not taken now: end the turn and do not report a block; ${endedBy(wait)} or its time ends the pause, and you hear then, ${later}`
+    case 'release':
+      return `it is landed and waits for its release (${ends}), so \`${verb}\` is not taken now: end the turn; a red release wakes you with what failed`
     default:
       return `it waits (${wait.reason}: ${ends}); \`${verb}\` is taken only from a timed wait or while working: a stall is the steward's to end, so end the turn`
   }
@@ -543,10 +545,31 @@ const stall = (ctx: Ctx<'stalled'>): Cell => {
   return { to: 'waiting', wait: { reason: cause, detail }, effects: [] }
 }
 
-const ship = byLead((ctx: Ctx<'shipped'>): Cell => ({
-  to: 'watching',
-  effects: [startWatch(ctx.issue.id, ctx.issue.attempt, ctx.issue.watch + 1)],
-}))
+const ship = byLead((ctx: Ctx<'shipped'>): Cell => {
+  const { release } = ctx.event.payload
+  if (release) return { to: 'waiting', wait: { reason: 'release', ...release }, effects: [] }
+  return { to: 'watching', effects: [startWatch(ctx.issue.id, ctx.issue.attempt, ctx.issue.watch + 1)] }
+})
+/** A lead that fixed its change before the release left ships again: the later commit is the one that is waited for. */
+const shipWhileWaiting = (ctx: Ctx<'shipped'>): Cell =>
+  ctx.issue.wait?.reason === 'release' ? ship(ctx) : fromOwnWait(ship)(ctx)
+
+/** The watch of the ship begins; its lead hears only what came while the Issue waited, never the release itself. */
+const released = (ctx: Ctx<'released'>): Cell => {
+  const { issue, event } = ctx
+  if (issue.wait?.reason !== 'release') return ignore('it waits for no release')
+  if (event.payload.watch !== issue.watch) {
+    return ignore(`for watch ${event.payload.watch}; the current watch is ${issue.watch}`)
+  }
+  const told = issue.version > issue.wait.since && !leadLeft(issue)
+  return {
+    to: 'watching',
+    effects: [
+      ...(told ? [noteLead(issue.id, issue.attempt, issue.wait.told + 1, next(issue))] : []),
+      startWatch(issue.id, issue.attempt, issue.watch),
+    ],
+  }
+}
 
 /** The lead ends its work without a watch: done (nothing to deploy) or dropped. */
 const closeByLead = (ctx: Ctx<'closed'>): Cell => {
@@ -879,6 +902,7 @@ export const TABLE: Table = {
     handed_over: noLeadYet,
     woken: said('it is not waiting'),
     shipped: noLeadYet,
+    released: said('it waits for no release'),
     watch_passed: said('it is not watching'),
     regressed: said('it is not watching'),
     reopened: notClosed,
@@ -911,6 +935,7 @@ export const TABLE: Table = {
     handed_over: noLeadYet,
     woken: said('it is not waiting'),
     shipped: noLeadYet,
+    released: said('it waits for no release'),
     watch_passed: said('it is not watching'),
     regressed: said('it is not watching'),
     reopened: notClosed,
@@ -943,6 +968,7 @@ export const TABLE: Table = {
     handed_over: handOver,
     woken: said('it is not waiting'),
     shipped: ship,
+    released: said('it waits for no release'),
     watch_passed: said('it is not watching'),
     regressed: said('it is working already: the lead hears it as a note'),
     reopened: notClosed,
@@ -975,7 +1001,8 @@ export const TABLE: Table = {
     moved_host: moveHost,
     handed_over: handOver,
     woken: wake,
-    shipped: fromOwnWait(ship),
+    shipped: shipWhileWaiting,
+    released,
     watch_passed: said('it is not watching'),
     regressed: said('it is not watching'),
     reopened: notClosed,
@@ -1008,6 +1035,7 @@ export const TABLE: Table = {
     handed_over: said('watching: the attempt shipped'),
     woken: said('it is not waiting'),
     shipped: watchIsOn,
+    released: said('it waits for no release'),
     watch_passed: watchPassed,
     regressed: regress,
     reopened: notClosed,
@@ -1040,6 +1068,7 @@ export const TABLE: Table = {
     handed_over: said('it is closed'),
     woken: said('it is closed'),
     shipped: isClosed,
+    released: said('it is closed'),
     watch_passed: said('it is closed'),
     regressed: said('it is closed: a new fault reopens it or files a new Issue'),
     reopened: reopen,

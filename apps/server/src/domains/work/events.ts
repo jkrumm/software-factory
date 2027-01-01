@@ -11,6 +11,7 @@ import {
   MAX_DEFER_GATES,
   OPERATION_MAX_CHARS,
   Measured,
+  RELEASE_URGENCIES,
   RESULT_MAX,
   SEAT_WHY_MAX,
   SEEN_BY,
@@ -332,7 +333,18 @@ export const PAYLOADS = {
     picture: z.string().max(100).optional(),
     /** why the lead says there is no picture of a change to the project's `views` */
     noPicture: z.string().max(300).optional(),
+    /** the change landed and is not live yet: its project releases on a cadence, so the Issue waits for that release */
+    release: z
+      .object({
+        commit: text,
+        urgent: z.enum(RELEASE_URGENCIES).optional(),
+        /** the name of the project that releases it: the Issue's own `repo` may be a path, or another repo */
+        repo: text,
+      })
+      .optional(),
   }),
+  /** the live version holds the change of an Issue that waited for its release: the watch its ship counted begins */
+  released: z.object({ watch: z.number().int().min(1), live: text }),
   /** verify ended the watch green */
   watch_passed: z.object({ watch: z.number().int().min(1) }),
   /** the change broke something: the watch it broke in, or none for a signal that speaks for the Issue as it is */
@@ -424,6 +436,7 @@ export const SENDERS: { [K in EventKind]: readonly Actor[] } = {
   handed_over: ['factory'],
   woken: ['factory', 'steward', 'owner', 'orchestrator', 'owner:hermes'],
   shipped: ['lead'],
+  released: ['factory'],
   watch_passed: ['factory'],
   regressed: ['factory'],
   reopened: ['owner', 'orchestrator', 'owner:hermes', 'factory'],

@@ -75,6 +75,7 @@ The table is generated from the factory's contract: say its words, never the sto
 | paused by you | `paused` | you |
 | waits for a change | `dependency` | the machine |
 | on a reviewer | `external` | another person |
+| landed, waits for its release | `release` | the machine |
 | stalled | `wall`, `unreported`, `blocked`, `lead_gone`, `regressed` | the machine or the clock |
 
 **Proving**

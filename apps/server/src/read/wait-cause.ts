@@ -186,6 +186,7 @@ const STARTED_RULES: Record<WaitKind, (input: StartedWait) => WaitCause> = {
   paused: ({ until }) => wait('paused', [], { until: until ?? null, by: 'you' }),
   external: ({ holds, product }) =>
     wait('elsewhere', holds?.id === undefined ? [] : [awaited(`pr:${holds.id}`, product)]),
+  release: () => wait('release', []),
   wall: ({ until }) => room(until),
   unreported: () => room(null),
   blocked: () => room(null),

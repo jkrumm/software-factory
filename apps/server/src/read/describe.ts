@@ -140,7 +140,11 @@ export function describeEvent(kind: string, payload: unknown, actor?: string): s
     case 'woken':
       return after('Woken', field(payload, 'detail'))
     case 'shipped':
-      return 'Shipped; the watch began.'
+      return isRecord(payload) && isRecord(payload.release)
+        ? 'Landed; it waits for its release.'
+        : 'Shipped; the watch began.'
+    case 'released':
+      return 'Released; the watch began.'
     case 'watch_passed':
       return 'The watch passed.'
     case 'regressed':
@@ -270,5 +274,6 @@ const WAIT_SENTENCE: Record<WaitKind, string> = {
   review: 'on the owner to review.',
   errand: "on the owner's hands.",
   external: "on someone else's review of its pull request.",
+  release: 'the change is landed and goes live with the next release.',
   paused: 'paused; it resumes when it is woken, or at the time given.',
 }

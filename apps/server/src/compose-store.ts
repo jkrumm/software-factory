@@ -4,6 +4,7 @@ import { postgresCollectionStore } from './adapters/postgres/collection-store.ts
 import { postgresDriftStore } from './adapters/postgres/basalt-store.ts'
 import { postgresProductLiveStore } from './adapters/postgres/product-live-store.ts'
 import { postgresBatchStore } from './adapters/postgres/batch-store.ts'
+import { postgresReleaseStore } from './adapters/postgres/release-store.ts'
 import { postgresVerdictStore } from './adapters/postgres/verdict-store.ts'
 import { postgresInsightStore } from './adapters/postgres/insight-store.ts'
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
@@ -61,6 +62,7 @@ export const composeUow = (sql: SQL) =>
     basalt: postgresDriftStore(tx),
     productLive: postgresProductLiveStore(tx),
     batches: postgresBatchStore(tx),
+    releases: postgresReleaseStore(tx),
     verdicts: postgresVerdictStore(tx),
     insights: postgresInsightStore(tx),
     basaltIssues: basaltIssuesReader(tx),

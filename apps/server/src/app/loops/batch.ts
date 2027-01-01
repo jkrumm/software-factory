@@ -10,8 +10,10 @@ import {
   type BatchStore,
   type BatchTarget,
   type LandedChange,
+  releaseNeedsRun,
   untested,
 } from '../../domains/quality/batch.ts'
+import type { ReleaseStore } from '../../domains/quality/release.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { isWork } from '../../domains/planning/signals.ts'
 import type { StoredProject } from '../../domains/planning/sync.ts'
@@ -29,7 +31,7 @@ const UNLISTED_MS = 5 * 60_000
 const RETRY_MS = 10 * 60_000
 
 export interface BatchDeps {
-  uow: UnitOfWork<{ planning: PlanningStore; batches: BatchStore }>
+  uow: UnitOfWork<{ planning: PlanningStore; batches: BatchStore; releases: ReleaseStore }>
   /** what is done about a red run: the verdict of each one (`causeSteps`) */
   cause: CauseDeps
   clock: Clock
@@ -143,8 +145,15 @@ async function startDue(
   const { slug, branch, runs, changes } = looked
   const sha = changes[0]?.after
   if (!sha || !COMMIT_SHA.test(sha)) return ok(null)
-  // one run at a time, and none for a commit that has one
-  if (runs.some((run) => !run.done || run.sha === sha)) return ok(null)
+  // none for a commit that has one
+  if (runs.some((run) => run.sha === sha)) return ok(null)
+  const asked = project.project.deploy.cadence
+    ? await uow.run(async ({ releases }) => ok(await releases.urgent(project.name)))
+    : ok([])
+  if (!asked.ok) return asked
+  const urgent = releaseNeedsRun({ commits: asked.value, changes, runs })
+  // one run at a time, but for a release that may not wait: it starts beside one that lacks its commit
+  if (!urgent && runs.some((run) => !run.done)) return ok(null)
 
   const waiting: LandedChange[] = []
   for (const change of untested(changes, runs)) {
@@ -162,7 +171,7 @@ async function startDue(
     const unlisted = latest && !runs.some((run) => run.sha === latest.sha)
     if (unlisted && now.getTime() - latest.askedAt.getTime() < UNLISTED_MS) return ok(null)
     const repaired = await batches.repairLanded({ project: project.name, slug, since: first.at })
-    const reason = batchDue({ waiting, rule, repaired, now })
+    const reason = batchDue({ waiting, rule, repaired, urgent, now })
     if (!reason) return ok(null)
     const retryBefore = new Date(now.getTime() - RETRY_MS)
     return ok((await batches.claim({ key, repo: project.name, sha, reason, at: now, retryBefore })) ? reason : null)

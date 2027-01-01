@@ -2,6 +2,7 @@ import {
   EFFORTS,
   type Effort,
   type Measurement,
+  type ReleaseUrgency,
   SEEN_BY,
   type SeenBy,
   CAUSELESS_NOTICE,
@@ -96,6 +97,8 @@ export interface ShipDeps {
   signal: AbortSignal
   /** the names of the Issue's alerts that are down now; unset: none is read and no ship is held for an alert */
   alertsDown?: (issueId: IssueId) => Promise<readonly string[]>
+  /** why the release that carries this ship leaves at once (`deploy.cadence`); unset: every one waits for the timer */
+  urgency?: (input: { issue: Issue; repo: string }) => Promise<ReleaseUrgency | null>
 }
 
 export interface ShipInput {
@@ -221,7 +224,20 @@ const sentenceField = (given: string | undefined): { result?: string } => {
   return sentence ? { result: sentence.text } : {}
 }
 
-const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, picture?: string): AnyIssueEvent => ({
+/** A landed change that waits for its project's next release (`deploy.cadence`). */
+interface AwaitedRelease {
+  commit: string
+  urgent?: ReleaseUrgency
+  /** the project that releases it, by name */
+  repo: string
+}
+
+const shipped = (
+  input: Omit<ShipInput, 'picture' | 'seenBy'>,
+  seen?: Seen,
+  picture?: string,
+  release?: AwaitedRelease,
+): AnyIssueEvent => ({
   kind: 'shipped',
   payload: {
     attempt: input.attempt,
@@ -236,6 +252,7 @@ const shipped = (input: Omit<ShipInput, 'picture' | 'seenBy'>, seen?: Seen, pict
     ...seen,
     ...(picture ? { picture } : {}),
     ...(input.noPicture ? { noPicture: input.noPicture } : {}),
+    ...(release ? { release } : {}),
   },
   actor: 'lead',
 })
@@ -347,6 +364,13 @@ export async function recordNotices(
   }
   return notices.length > 0 ? { notice: notices.join('\n') } : {}
 }
+
+/** Said while the Issue waits for its release, so the lead neither deploys nor stays. */
+const RELEASE_WAIT_NOTICE =
+  'landed, waits for its release: the factory deploys this project on its own timer and starts the Watch then. Deploy nothing and end the turn.'
+
+const withReleaseWait = (issue: Issue, said: { notice?: string }): { notice?: string } =>
+  issue.wait?.reason === 'release' ? { notice: [RELEASE_WAIT_NOTICE, said.notice].filter(Boolean).join('\n') } : said
 
 const sameLines = (
   stored: readonly { status: string; text: string }[],
@@ -562,6 +586,8 @@ interface Judged {
   reported: readonly string[]
   /** the deployed commit the ship's own proof saw holding the change; unset: nothing was proven */
   seenLive?: string
+  /** set where the project releases on a cadence and its live version was not seen holding the change */
+  release?: AwaitedRelease
 }
 
 /** The git and agw reads of a ship: outside any transaction, the lead's call waits for them. */
@@ -665,6 +691,7 @@ async function judge(
   const deployedAt =
     (commits.ok ? commits.value.deployAt : null) ?? verdict.commits.mergedSha ?? verdict.commits.landedAt
   let seenLive: string | undefined
+  let release: AwaitedRelease | undefined
   if (deployedAt && verdict.commits.deploys && project.ok && project.value.deployMode === 'make') {
     const ran = await deps.proof.run(
       {
@@ -682,7 +709,12 @@ async function judge(
     )
     const lacking = ran.ok ? ran.value.find((check) => check.name === 'deployed version' && check.lacks) : undefined
     seenLive = ran.ok ? ran.value.find((check) => check.name === 'deployed version' && check.ok)?.deployed : undefined
-    if (lacking)
+    if (project.value.cadence && !input.base) {
+      // the release loop deploys it, and reads the version again: one that could not be read here waits as well
+      const urgent = seenLive ? null : await deps.urgency?.({ issue, repo: project.value.cadence.project })
+      if (!seenLive)
+        release = { commit: deployedAt, repo: project.value.cadence.project, ...(urgent ? { urgent } : {}) }
+    } else if (lacking)
       return answer({ accepted: false, error: notDeployed(lacking.detail, elsewhere?.name ?? repoNameOf(issue.repo)) })
   }
   const proven = answer({
@@ -696,7 +728,7 @@ async function judge(
     }),
     review: await withThreads(deps, { repo, review: verdict.review, jobs: review.read?.jobs ?? [] }),
   })
-  return seenLive ? { ...proven, seenLive } : proven
+  return { ...proven, ...(seenLive ? { seenLive } : {}), ...(release ? { release } : {}) }
 }
 
 /**
@@ -806,20 +838,23 @@ export async function shipIssue(
         ...(decidedKept ? { decidedKept } : {}),
         ...(resultOf(recorded.value) === 'refused'
           ? {}
-          : await recordNotices(
-              { work, planning, intake },
-              {
-                issueId: input.issueId,
-                payload: recorded.value.event.payload,
-                measures: true,
-                sentence: { given: input.result },
-              },
+          : withReleaseWait(
+              recorded.value.issue,
+              await recordNotices(
+                { work, planning, intake },
+                {
+                  issueId: input.issueId,
+                  payload: recorded.value.event.payload,
+                  measures: true,
+                  sentence: { given: input.result },
+                },
+              ),
             )),
       })
     })
   }
 
-  const { verdict, reported, seenLive }: Judged = specOwed
+  const { verdict, reported, seenLive, release }: Judged = specOwed
     ? { verdict: { accepted: false, error: SPEC_OWED }, reported: input.commits }
     : owed.length > 0
       ? { verdict: { accepted: false, error: annotationsOwed(owed) }, reported: input.commits }
@@ -829,7 +864,7 @@ export async function shipIssue(
   // a file write, so before the transaction; one the ship then never names is the clean-up's
   const picture = verdict.accepted && input.picture !== undefined ? await storePicture(deps, input.picture) : null
   const seen = verdict.accepted ? seenOfShip(input, { upkeep, deploys: verdict.commits.deploys }) : undefined
-  const event = shipped(input, seen, picture?.name)
+  const event = shipped(input, seen, picture?.name, release)
   return deps.uow.run<ShipAnswer, IssueWriteError>(async ({ work, quality, planning, intake }) => {
     const at = deps.clock.now()
     const ship = {
@@ -880,7 +915,7 @@ export async function shipIssue(
       detail: null,
       issue: recorded.value.issue,
       evidence,
-      ...notice,
+      ...withReleaseWait(recorded.value.issue, notice),
       ...(picture?.leftOut ? { pictureLeftOut: picture.leftOut } : {}),
       ...unknownSeen(input.seenBy),
     })

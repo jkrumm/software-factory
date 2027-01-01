@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { type TestCluster } from '@software-factory/tests/pg'
 import { githubBatch } from '../../src/adapters/github/batch.ts'
 import { postgresBatchStore } from '../../src/adapters/postgres/batch-store.ts'
+import { postgresReleaseStore } from '../../src/adapters/postgres/release-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { batchPass } from '../../src/app/loops/batch.ts'
 import type { CauseDeps } from '../../src/app/loops/cause.ts'
@@ -114,11 +115,12 @@ function world(
     name: 'app',
     repo: '/work/app',
     source: 'file',
-    project: { work: false, ...(rule ? { batch: { workflow, inputs: {}, paths: [], ...rule } } : {}) },
+    project: { work: false, deploy: {}, ...(rule ? { batch: { workflow, inputs: {}, paths: [], ...rule } } : {}) },
   } as StoredProject
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
     planning: { projects: async () => [project] } as never,
     batches: postgresBatchStore(tx),
+    releases: postgresReleaseStore(tx),
   }))
   return {
     starts,

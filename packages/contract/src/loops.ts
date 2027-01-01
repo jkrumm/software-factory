@@ -385,6 +385,7 @@ export const LOOP_NAMES = [
   'selfwatch',
   'ci-ledger',
   'batch',
+  'release',
   'host',
   'reaper',
   'errands',

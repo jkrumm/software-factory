@@ -95,6 +95,15 @@ describe('project.yaml schema', () => {
     }
   })
 
+  test('a cadence needs a deploy by make, and is absent where none is stated', () => {
+    const of = (deploy: object) => ProjectFile.safeParse({ apiVersion: 'factory/v2', name: 'lab', deploy })
+    expect(of({ mode: 'make', cadence: '2h' }).data?.deploy.cadence).toBe('2h')
+    expect(of({ mode: 'make' }).data?.deploy).not.toHaveProperty('cadence')
+    for (const bad of [{ cadence: '2h' }, { mode: 'none', cadence: '2h' }, { mode: 'make', cadence: 'daily' }]) {
+      expect({ bad, zod: of(bad).success }).toEqual({ bad, zod: false })
+    }
+  })
+
   test('both take a package script as a check, several joined by &&, and no free shell line', () => {
     const validate = validator()
     const of = (full: string) => ({ apiVersion: 'factory/v2', name: 'lab', checks: { fast: 'npm test', full } })

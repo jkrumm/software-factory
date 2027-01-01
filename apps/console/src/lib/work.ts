@@ -36,6 +36,7 @@ const IN_WORK_REASONS = [
   'errand',
   'external',
   'paused',
+  'release',
 ] as const
 
 /** The Work filters a count of an old Overview link opens (`/?state=inWork`): the same Issues, in the Pulse's words. */

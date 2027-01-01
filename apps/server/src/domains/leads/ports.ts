@@ -587,6 +587,8 @@ export interface Checks {
   env(repo: string): Promise<Result<Readonly<Record<string, string>>>>
   /** who merges the repo's changes and where its rules are; `null` where the project file states neither a `merge` nor `rules` */
   merge(repo: string): Promise<Result<MergePolicy | null>>
+  /** how often the factory releases the project (`deploy.cadence`, as the file says it); null: its leads deploy */
+  cadence?(repo: string): Promise<Result<string | null>>
   /** whether the repo is a work project (no `project.yaml` of its own, or `work: true`); a repo no project names is one: it fails closed */
   work(repo: string): Promise<Result<boolean>>
 }

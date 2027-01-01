@@ -66,6 +66,7 @@ test('every timer of packages 3 to 6 runs through the loop runner: every named l
     'selfwatch',
     'ci-ledger',
     'batch',
+    'release',
     'throughput',
     'basalt-drift',
     'product-live',

@@ -63,6 +63,22 @@ describe("a lead's session env", () => {
   })
 })
 
+test('a cadence is told for an own project that states one, never for a work repo', async () => {
+  const deploy = { ...defaultProject('x').deploy, mode: 'make', cadence: '2h' }
+  const checks = checksOf(
+    [stored('own', 'file', { deploy }), stored('team', 'local', { deploy }), stored('bare', 'file')],
+    null,
+  )
+  const cadenceOf = async (repo: string) => {
+    const read = await checks.cadence?.(repo)
+    return read?.ok ? read.value : 'unread'
+  }
+  expect(await cadenceOf('/src/own')).toBe('2h')
+  expect(await cadenceOf('/src/team')).toBeNull()
+  expect(await cadenceOf('/src/bare')).toBeNull()
+  expect(await cadenceOf('/src/unknown')).toBeNull()
+})
+
 describe("a lead's merge policy", () => {
   const projects = [
     stored('plain', 'file'),

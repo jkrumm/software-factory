@@ -146,6 +146,9 @@ export interface ProjectChecks {
   ci?: boolean
   /** all tests run once for many landed changes (`batch`): a commit with no run waits for its batch's verdict */
   batch?: BatchProject
+  /** it ships on a timer (`deploy.cadence`): a landed change waits for its release, and its watch begins there.
+   * `project`: its name, which an Issue's `repo` need not say (`repoTextOf`) */
+  cadence?: { everyMs: number; project: string }
   probes: Probe[]
 }
 

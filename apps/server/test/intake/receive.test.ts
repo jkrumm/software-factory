@@ -3694,6 +3694,27 @@ describe('a down whose own window ended before the watch began', () => {
     expect((await issues())[0]).toMatchObject({ state: 'working' })
   })
 
+  test('after a wait for its release, the watch counts from the release', async () => {
+    projects[1] = project('argo')
+    const own = over('2026-03-01T11:50:00.000Z')
+    const id = done(await intake.receive(own)).issue as IssueId
+    await send(id, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(id, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    const release = { commit: 'a1b2c3d', repo: 'argo' }
+    await send(id, 'shipped', { kind: 'shipped', payload: { attempt: 1, release }, actor: 'lead' })
+    clock.advance(2 * 60 * 60_000)
+    await send(id, 'released', { kind: 'released', payload: { watch: 1, live: 'a1b2c3d' }, actor: 'factory' })
+    const before = { ...down('hyperdx', 'other errors', 'e3', 'argo') }
+    const window = { start: '2026-03-01T12:30:00.000Z', end: '2026-03-01T13:00:00.000Z' }
+    const alert = { ...(before.alert as NonNullable<Received['alert']>), facts: { window } }
+    expect(done(await intake.receive({ ...before, alert }))).toMatchObject({ outcome: 'filed' })
+    const repeat = over('2026-03-01T14:05:00.000Z', '2026-03-01T13:55:00.000Z')
+    expect(done(await intake.receive(repeat))).toMatchObject({ detail: 'repeat' })
+    expect((await issues())[0]).toMatchObject({ state: 'watching' })
+    const after = over('2026-03-01T14:15:00.000Z', '2026-03-01T14:00:00.000Z')
+    expect(done(await intake.receive(after))).toMatchObject({ detail: 'regression' })
+  })
+
   test("held by a route's grace, it keeps its window and files without touching the watch", async () => {
     await watched(down('kuma', 'web', 'e1', 'argo'))
     await intake.setRoute({ source: 'hyperdx', monitor: 'api errors', repo: 'argo' }, 'owner')

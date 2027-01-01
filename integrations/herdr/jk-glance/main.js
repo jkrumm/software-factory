@@ -206,6 +206,7 @@ const REASONS = {
   paused: ['inWork', 'paused by you'],
   dependency: ['inWork', 'waits for a change'],
   external: ['inWork', 'on a reviewer'],
+  release: ['inWork', 'landed, waits for its release'],
   wall: ['inWork', 'stalled'],
   unreported: ['inWork', 'stalled'],
   blocked: ['inWork', 'stalled'],

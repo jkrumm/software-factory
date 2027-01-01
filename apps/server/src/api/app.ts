@@ -50,7 +50,9 @@ import { changeRoutes } from './changes.ts'
 import { macbookRoutes } from './macbook.ts'
 import type { MacbookModes } from '../app/macbook-mode.ts'
 import { queueNextRoutes } from './queue-next.ts'
+import { deployRoutes } from './deploys.ts'
 import { hostRoutes } from './hosts.ts'
+import type { DeployNow } from '../app/deploy-now.ts'
 import type { HostDrainApi } from '../app/host-drain.ts'
 import type { QueuePlacesApi } from './queue-places.ts'
 import type { MachineChanges } from '../app/machine-changes.ts'
@@ -135,6 +137,8 @@ export interface ApiDeps {
   /** `not useful` on an insight; unbound, the route answers 503 */
   insights?: InsightVerbs
   queueNext?: QueueNext
+  /** `factory deploy now` */
+  deploys?: DeployNow
   /** `factory host drain` and `return` */
   hosts?: HostDrainApi
   /** the owner's words behind Hermes' writes; unbound, nothing is recorded and `/v1/words` answers 503 */
@@ -375,6 +379,7 @@ export function createApp(deps: ApiDeps) {
     .use(
       new Elysia()
         .use(queueNextRoutes(deps.queueNext, deps.queuePlaces))
+        .use(deployRoutes(deps.deploys))
         .use(batchRoutes(batch))
         .use(macbookRoutes(deps.macbook))
         .use(wordRoutes(deps.words))

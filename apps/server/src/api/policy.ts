@@ -213,6 +213,8 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/decisions', SHARED),
   rule('GET', '/v1/decisions/:id', SHARED),
   // what a lead says and does now, its own words and its commands: neither a lead nor the read token
+  // an ask the release loop answers with a tested commit; of a chat's agent only on a message of his (`thread-gate.ts`)
+  rule('POST', '/v1/deploys/:project/now', byThread(OWNER_AND_DELEGATE)),
   rule('POST', '/v1/hosts/:host/drain', OWNER_AND_DELEGATE),
   rule('POST', '/v1/hosts/:host/return', OWNER_AND_DELEGATE),
   rule('GET', '/v1/sessions/:id/live', OWNER_AND_DELEGATE),

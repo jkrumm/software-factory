@@ -292,7 +292,7 @@ Admission picks the machine a lead starts on: a passing lead host always beats t
   branches landed (`Commits.landed`, by content, never the lead's word). Refusals: no such commits; an owner gate (`checkpoint: gate`) with no Spec; an unanswered annotation of the owner's on its Spec or Concept, or an unanswered mark of his; `--repo` without `--commit`, or into a work repo from an Issue in none;
   a ship while the default branch's CI is still red for the commit it lands at and no later commit has cleared it (`ciStillRed`, NL42); a repeat ship
   after an alert regression that names nothing new while an alert the Issue itself was filed or joined with is still down (`alertStillDown`; a monitor on another Issue holds neither this ship nor its Watch); under deploy mode `make`, a deploying change while
-  `make version` names a commit without the landed one (`notDeployed`, NL49). `--repo <name>` reads another repo's landed commits, named with `--commit`
+  `make version` names a commit without the landed one (`notDeployed`, NL49), but in a project with `deploy.cadence`: there the ship is accepted and the Issue waits for its release (`docs/loops.md`, `release`). `--repo <name>` reads another repo's landed commits, named with `--commit`
   (`docs/operations.md` "Merging").
 - `landedRange` (`base..head` of what the change added to its base branch) is the join from a commit to the ship that brought it; a squash rewrites the
   branch's commits, so `commits` alone is not it.
@@ -424,6 +424,7 @@ docs-check` fails when it is stale):
 | `selfwatch` | 5 min | none |
 | `ci-ledger` | 15 min | none |
 | `batch` | 2 min | none |
+| `release` | 2 min | none |
 | `host` | 1 min | none |
 | `reaper` | 5 min | none |
 | `errands` | 1 h | `factory-errand` |

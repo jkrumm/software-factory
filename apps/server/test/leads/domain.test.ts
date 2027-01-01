@@ -362,6 +362,14 @@ describe('the brief', () => {
     expect(STANDING_ORDERS).not.toContain('${')
   })
 
+  test('only a project the factory releases is told that its lead deploys nothing', () => {
+    const brief = buildBrief({ ...input, cadence: '2h' })
+    expect(brief).toContain('## Releases in this project')
+    expect(brief).toContain('every 2h at most')
+    expect(buildBrief({ ...input, cadence: null })).toBe(buildBrief(input))
+    expect(buildBrief(input)).not.toContain('## Releases in this project')
+  })
+
   test("the brief names the live Console's address once, and only when given one", () => {
     const brief = buildBrief({ ...input, consoleUrl: 'https://example.com' })
     const line =

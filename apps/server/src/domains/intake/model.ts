@@ -36,7 +36,7 @@ export interface Received {
  * finding's key: intake matches a loop's signal by that key alone, never by its words or the triage workflow.
  */
 export interface LoopFinding {
-  loop: 'friction' | 'hygiene' | 'selfwatch' | 'throughput' | 'retro' | 'telemetry' | 'steward' | 'batch'
+  loop: 'friction' | 'hygiene' | 'selfwatch' | 'throughput' | 'retro' | 'telemetry' | 'steward' | 'batch' | 'release'
   /** the kind of finding (a pattern group, a probe, a selfwatch kind, a KPI) */
   class: string
   /** what it is about inside its class (a pattern key, a probe key, a subject) */
@@ -50,6 +50,8 @@ export interface LoopFinding {
   plan?: string
   /** who a new Issue of this finding is filed as; absent: the factory */
   actor?: Actor
+  /** what production shows broken, filed as an incident; absent: the kind its signal says */
+  kind?: 'incident'
 }
 
 /** A loop's finding with the key intake matches it by (`findingKeyOf`). */

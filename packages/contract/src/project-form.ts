@@ -68,6 +68,7 @@ const LABELS: Record<string, string> = {
   'deploy.targets': 'Verified places',
   'deploy.hold': 'Watch time',
   'deploy.paths': 'Deploying paths',
+  'deploy.cadence': 'Releases every',
   'deploy.public': 'Public version from',
   'deploy.public.branch': 'Public branch',
   'deploy.public.tag': 'Public release tags',

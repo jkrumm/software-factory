@@ -48,7 +48,9 @@ export const EVENT_MEANS: Record<EventKind, string> = {
   handed_over:
     '`factory land` reached the merge window of a lead above the light row: its attempt ends and a session on the light row lands the Issue in the same worktree, once; `back`: that session could not land and gives it to the seat that built it',
   woken: 'A wait that needs no person ended; it names the wait',
-  shipped: 'The lead landed and deployed: the watch begins',
+  shipped:
+    'The lead landed and deployed: the watch begins; where the project releases on a cadence (`release`), the Issue waits for the release that holds its commit',
+  released: 'The live version holds the change of an Issue that waited for its release: the watch begins',
   watch_passed: 'Verify ended the watch green',
   regressed: 'The change broke something; the lead goes back to work twice, the third time it is a stall',
   reopened: 'A closed Issue opens again within 30 days',

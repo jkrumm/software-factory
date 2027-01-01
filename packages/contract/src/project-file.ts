@@ -38,6 +38,8 @@ const DURATION = /^(\d+)(s|m|h|d)$/
 const UNIT_MS = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 } as const
 const MAX_WATCH_MS = 7 * UNIT_MS.d
 const MAX_GRACE_MS = UNIT_MS.d
+/** A release of this server restarts it, and a deploy takes minutes: under ten of them a timer would only follow every landing. */
+const MIN_CADENCE_MS = 10 * UNIT_MS.m
 const MIN_SLOT_RUN_MS = UNIT_MS.m
 const MAX_SLOT_RUN_MS = 6 * UNIT_MS.h
 
@@ -182,6 +184,14 @@ const Deploy = z
         ),
       ),
     // no schema default, like `platforms`: a stored row carries the key only when the file names it
+    cadence: Duration({ min: MIN_CADENCE_MS, max: MAX_WATCH_MS }, 'a duration like 2h, at least 10m and at most 7d')
+      .optional()
+      .meta(
+        about(
+          'how often a release leaves (`2h`), with `mode: make` and a `make version` only. Set: the factory runs `make deploy` itself once this time is over and the newest green commit moved, a lead lands and ships without deploying, and an incident, a security fix, a change taken back or `factory deploy now <repo>` leaves at once. Unset: every lead deploys its own change',
+          'the release loop (apps/server/src/app/loops/release.ts), the ship gate and the brief',
+        ),
+      ),
     public: PublicRef.optional().meta(
       about(
         "the ref the users' version is built from: `{branch: <name>}` or `{tag: <glob>}` (the newest matching tag by version). Set it only when that is not the default branch; unset, a change counts as live once a ship was seen live",
@@ -192,6 +202,10 @@ const Deploy = z
       .array(Probe)
       .default([])
       .meta(about('HTTP probes the Watch runs after every deploy, beside the targets', WATCH)),
+  })
+  .refine((deploy) => deploy.cadence === undefined || deploy.mode === 'make', {
+    path: ['cadence'],
+    message: 'cadence needs `mode: make`: the factory releases with `make deploy` and reads `make version`',
   })
   .transform(({ migrations: _migrations, ...kept }) => kept)
 

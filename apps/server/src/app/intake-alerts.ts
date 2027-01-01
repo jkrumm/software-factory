@@ -57,9 +57,9 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
 
   /**
    * A `down` while the watch runs is the change breaking something: the Issue goes back to a lead. True when recorded. Not
-   * one whose own window ended before the watch began (the ship, which a lead's deploy comes before): a route's grace or a
+   * one whose own window ended before the watch began (the ship, which a lead's deploy comes before, or the release it waited for): a route's grace or a
    * late delivery brings it in during the watch, and it never saw the change. Nor a repeat on the Issue's own subject whose
-   * window began before the ship (`ownRepeat`): it may show only what the ship fixed, so the Watch's `alert` check judges it.
+   * window began before that (`ownRepeat`): it may show only what the ship fixed, so the Watch's `alert` check judges it.
    */
   async function regressIfWatching(
     s: Stores,
@@ -70,10 +70,11 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
     { keyPart, ownRepeat }: { keyPart?: string; ownRepeat?: boolean } = {},
   ): Out<boolean> {
     if (issue.state !== 'watching') return ok(false)
-    const shipped = (await s.work.history(issue.id))?.findLast((record) => record.kind === 'shipped')?.at
-    if (shipped && alertEndedBy(alert.facts, shipped)) return ok(false)
+    const history = await s.work.history(issue.id)
+    const live = history?.findLast(({ kind }) => kind === 'shipped' || kind === 'released')?.at
+    if (live && alertEndedBy(alert.facts, live)) return ok(false)
     const began = ownRepeat ? alertWindowStart(alert.facts) : null
-    if (shipped && began && began < shipped) return ok(false)
+    if (live && began && began < live) return ok(false)
     if (!(await chargeable(s, r, alert, issue))) return ok(false)
     // A light lead's first watch that breaks moves the Issue up instead of going back to that lead.
     const moved = await moveUpIfDue({ work: s.work }, deps, {
@@ -204,6 +205,8 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
       plan?: string
       /** who files it, when the loop acts under its own actor */
       actor?: Actor
+      /** the kind its finding states */
+      kind?: 'incident'
       /** no lead is admitted before it */
       notBefore?: Date | null
     },
@@ -218,7 +221,7 @@ export function createAlerts(d: { deps: IntakeDeps; ledger: Ledger }) {
           repo: signal.repo as string,
           title: signal.title,
           ...(signal.name ? { name: signal.name } : {}),
-          kind: issueKindOf(r),
+          kind: options.kind ?? issueKindOf(r),
           origin: signal.origin,
           filer: { source: signal.source },
           ...(options.notBefore ? { notBefore: options.notBefore.toISOString() } : {}),

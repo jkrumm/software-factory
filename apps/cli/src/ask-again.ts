@@ -118,6 +118,8 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   // one row a host: the same drain again keeps its start, a return with nothing drained answers `drained: false`
   'host.drain',
   'host.return',
+  // one open ask a project: the same call again answers `asked: false`
+  'deploy.now',
 ])
 
 const NO_NAME = 'the body names no call or key, so a repeat is not known as one'
