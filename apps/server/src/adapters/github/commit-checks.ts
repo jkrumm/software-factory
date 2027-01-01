@@ -1,8 +1,11 @@
 import {
+  batchListQuery,
+  batchWorkflowOf,
   type BatchVerdictModel,
   CAUSE_CI_WORKFLOW,
   CAUSE_JOB,
   FULL_CI_WORKFLOW,
+  isBatchRun,
   runIdIn,
   testedShaOf,
 } from '@software-factory/contract'
@@ -21,6 +24,8 @@ const FULL_RUNS = 30
 /** How long the list of full runs answers: one look at many commits asks once, and a repo with no such workflow hourly. */
 const FULL_RUNS_KEPT_MS = 20_000
 const NO_FULL_RUNS_KEPT_MS = 3_600_000
+/** How long the workflow a repo's project file names is kept. */
+const WORKFLOW_KEPT_MS = 3_600_000
 const FULL_SHA = /^[0-9a-f]{40}$/
 const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
 /** How long a red full run waits for the server to take it up before it is read as it is. */
@@ -49,6 +54,8 @@ const WorkflowRuns = z.looseObject({
     }),
   ),
 })
+
+const FileContent = z.looseObject({ content: z.string(), encoding: z.string() })
 
 const Compared = z.looseObject({ status: z.string() })
 const ComparedCommits = Compared.extend({ commits: z.array(GithubCommit).default([]) })
@@ -151,22 +158,43 @@ export function commitChecks(deps: CommitChecksDeps) {
   /** per repo, the jobs of its completed full runs, by run and attempt: they change no more */
   const fullJobs = new Map<string, Map<string, CheckRunItem[]>>()
 
-  /** The newest full runs (`FULL_CI_WORKFLOW`), `head_sha` the commit each tested (empty where its title names none); none in a repo without that workflow. */
+  const workflowNames = new Map<string, { until: number; workflow: string }>()
+
+  /** The batch workflow the project.yaml of the repo's default branch names; full.yml where it names none or is not read. */
+  async function batchWorkflow(repo: string): Promise<string> {
+    const known = workflowNames.get(repo)
+    if (known && known.until > Date.now()) return known.workflow
+    let workflow = FULL_CI_WORKFLOW
+    try {
+      const { content, encoding } = await read(`${api}/repos/${repo}/contents/project.yaml`, FileContent)
+      if (encoding === 'base64') workflow = batchWorkflowOf(Buffer.from(content, 'base64').toString()) ?? workflow
+    } catch (error) {
+      const absent = error instanceof GithubHttpError && error.status === 404
+      if (!absent && !forbidden(error)) throw error
+    }
+    workflowNames.set(repo, { until: Date.now() + WORKFLOW_KEPT_MS, workflow })
+    return workflow
+  }
+
+  /** The newest full runs (the batch workflow's), `head_sha` the commit each tested (empty where its title names none); none in a repo without that workflow. */
   async function fullRunsOf(repo: string): Promise<ListedRun[]> {
     const known = fullRuns.get(repo)
     if (known && known.until > Date.now()) return known.runs
     let runs: ListedRun[] = []
     let keptMs = FULL_RUNS_KEPT_MS
+    const workflow = await batchWorkflow(repo)
     try {
       const listed = await read(
-        `${api}/repos/${repo}/actions/workflows/${FULL_CI_WORKFLOW}/runs?per_page=${FULL_RUNS}`,
+        `${api}/repos/${repo}/actions/workflows/${workflow}/runs?per_page=${FULL_RUNS}${batchListQuery(workflow)}`,
         WorkflowRuns,
       )
-      runs = listed.workflow_runs.map((run) => ({ ...run, head_sha: testedShaOf({ ...run, head_sha: '' }) }))
+      runs = listed.workflow_runs
+        .filter((run) => isBatchRun(workflow, { event: run.event, title: run.display_title }))
+        .map((run) => ({ ...run, head_sha: testedShaOf({ ...run, head_sha: '' }) }))
     } catch (error) {
       const absent = error instanceof GithubHttpError && error.status === 404
       if (!absent && !forbidden(error)) throw error
-      if (!absent) log(repo, `the runs of ${FULL_CI_WORKFLOW} may not be read, they are unseen`)
+      if (!absent) log(repo, `the runs of ${workflow} may not be read, they are unseen`)
       keptMs = NO_FULL_RUNS_KEPT_MS
     }
     fullRuns.set(repo, { until: Date.now() + keptMs, runs })

@@ -281,6 +281,25 @@ describe('a repo with a batch', () => {
     expect(await refusals(false, [red(1), GREEN])).toEqual(REFUSED)
   })
 
+  test('where the CI workflow runs the batch, its push runs are no batch runs', async () => {
+    const seed = await lead('seed-shared')
+    await commit(
+      seed,
+      {
+        '.github/workflows/ci.yml': 'on: [push, workflow_dispatch]\n',
+        'project.yaml': 'batch: { workflow: ci.yml }\n',
+      },
+      'setup',
+    )
+    git(seed, 'push', '-q', 'origin', 'HEAD:master')
+    const dir = await leadAdding('batch-shared', '0003_one.sql')
+    git(dir, 'fetch', '-q', 'origin', 'master')
+    const judged = (runs: CiRun[]) => evaluate({ ...portsFor(dir, runs), now: () => NOW }).refusals
+    const full = { ...red(121), event: 'workflow_dispatch', displayTitle: `CI full run of ${'a'.repeat(40)}` }
+    expect(judged([{ ...red(500), event: 'push', displayTitle: 'feat: x' }])).toEqual([])
+    expect(judged([full])).toEqual(REFUSED)
+  })
+
   test('a green or flaky run ends the streak; a red with no readable end gets no grace', () => {
     const none = () => null
     expect(masterRed([red(3), GREEN, red(500)], none, () => false, NOW)).toBeNull()

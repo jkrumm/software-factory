@@ -179,20 +179,46 @@ export function causeRunOf(title: string | null | undefined): { sha: string; bat
   return sha && batch ? { sha, batch } : null
 }
 
-/** Whether a `project.yaml` declares a `batch`; an unreadable file declares none, as the server syncs it. */
-export function declaresBatch(projectYaml: string): boolean {
+/**
+ * The workflow of a `project.yaml`'s batch runs (`batch.workflow`, else full.yml); undefined where it declares no
+ * `batch`. An unreadable file declares none, as the server syncs it.
+ */
+export function batchWorkflowOf(projectYaml: string): string | undefined {
   try {
-    return (parse(projectYaml) as { batch?: unknown } | null)?.batch !== undefined
+    const batch = (parse(projectYaml) as { batch?: { workflow?: unknown } | null } | null)?.batch
+    if (batch === undefined) return undefined
+    const named = batch?.workflow
+    return typeof named === 'string' && CI_WORKFLOW.test(named) ? named : FULL_CI_WORKFLOW
   } catch {
-    return false
+    return undefined
   }
 }
+
+/**
+ * Whether a listed run of the batch workflow is a batch run. full.yml holds no other kind; any other workflow also runs
+ * for other events, and there only a run started by hand or by the server whose title names its commit is one.
+ */
+export const isBatchRun = (
+  workflow: string,
+  run: { event?: string | null | undefined; title?: string | null | undefined },
+): boolean => workflow === FULL_CI_WORKFLOW || (run.event === 'workflow_dispatch' && namesFullRun(run.title))
+
+/** Narrows `gh run list` of the batch workflow to what can be a batch run, so pushes never fill its page. */
+export const batchListArgs = (workflow: string): string[] =>
+  workflow === FULL_CI_WORKFLOW ? [] : ['--event', 'workflow_dispatch']
+
+/** The same narrowing for the REST list of a workflow's runs, as a query to append. */
+export const batchListQuery = (workflow: string): string =>
+  workflow === FULL_CI_WORKFLOW ? '' : '&event=workflow_dispatch'
 
 /** A whole commit id: the only form a batch run is started with. */
 export const COMMIT_SHA = /^[0-9a-f]{40}$/
 
 /** The title a full run gives itself (`run-name`), in this repo's full.yml and in basalt-ui's ci.yml. */
 const FULL_RUN_TITLE = /^CI full run of ([0-9a-f]{40})$/
+
+/** Whether a run's title is a full run's, naming the commit it tests. */
+export const namesFullRun = (title: string | null | undefined): boolean => FULL_RUN_TITLE.test(title ?? '')
 
 /**
  * The commit a run tested. GitHub files a started run under the tip its branch had then, while it checks out the commit it
@@ -505,18 +531,19 @@ export function runsOnPush(text: string, branch: string): boolean {
  * The CI workflow where a push to the branch starts it, or starts nothing else. Where it does not (its check moved into a
  * deploy workflow), every workflow a push starts: the CI workflow's last run there is from before the move. A branch
  * without the CI workflow's file is one unnamed read of every workflow's runs (`undefined`), as nothing names a CI there.
- * In a repo with a `batch` that holds full.yml, that full run stands in for the CI workflow and the unnamed read.
+ * In a repo with a `batch` whose workflow (`batch`, by file name) the branch holds, its batch run stands in for the CI
+ * workflow and the unnamed read.
  */
 export function baseRunWorkflows(
   texts: ReadonlyMap<string, string>,
   ciWorkflow: string,
   branch: string,
-  batch = false,
+  batch?: string,
 ): (string | undefined)[] {
   const pushed = pushWorkflows(texts, ciWorkflow, branch)
-  if (!batch || !texts.has(FULL_CI_WORKFLOW)) return pushed
-  const others = pushed.filter((file) => file !== undefined && file !== ciWorkflow && file !== FULL_CI_WORKFLOW)
-  return [FULL_CI_WORKFLOW, ...others]
+  if (batch === undefined || !texts.has(batch)) return pushed
+  const others = pushed.filter((file) => file !== undefined && file !== ciWorkflow && file !== batch)
+  return [batch, ...others]
 }
 
 function pushWorkflows(texts: ReadonlyMap<string, string>, ciWorkflow: string, branch: string): (string | undefined)[] {

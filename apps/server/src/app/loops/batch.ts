@@ -6,7 +6,9 @@ import {
   type GreenBranch,
   newestGreen,
   type BatchReason,
+  type BatchRule,
   type BatchStore,
+  type BatchTarget,
   type LandedChange,
   untested,
 } from '../../domains/quality/batch.ts'
@@ -37,8 +39,8 @@ export interface BatchDeps {
   green: GreenBranch
   /** by project, the commit `green` was last brought to; the caller keeps the one map between passes */
   greenAt: Map<string, string>
-  /** by a change's commit, whether it touches plan files alone; the caller keeps the one map between passes */
-  planOnly: Map<string, boolean>
+  /** by a change's commit and the rule's paths, whether a batch tests nothing of it; the caller keeps the one map between passes */
+  inert: Map<string, boolean>
 }
 
 export interface BatchPass {
@@ -51,14 +53,55 @@ export interface BatchPass {
   problems: string[]
 }
 
+type Rule = BatchRule & BatchTarget
+
 /** The project's rule in numbers; null: it has none, or hears the owner only. */
-function ruleOf(project: StoredProject): { changes: number; afterMs: number } | null {
+function ruleOf(project: StoredProject): Rule | null {
   const { batch } = project.project
   const afterMs = batch && durationMs(batch.after)
-  return batch && afterMs && !isWork(project) ? { changes: batch.changes, afterMs } : null
+  if (!batch || !afterMs || isWork(project)) return null
+  return { changes: batch.changes, afterMs, workflow: batch.workflow, inputs: batch.inputs, paths: batch.paths }
 }
 
 type Look = Extract<Awaited<ReturnType<BatchForge['look']>>, { ok: true }>['value']
+
+/** Whether a batch tests nothing of a change, asked once. */
+async function isInert(
+  deps: BatchDeps,
+  slug: string,
+  change: LandedChange,
+  paths: readonly string[],
+): Promise<Result<boolean, PortError>> {
+  const asked = JSON.stringify([change.after, paths])
+  const known = deps.inert.get(asked)
+  if (known !== undefined) return ok(known)
+  const read = await deps.forge.inert(slug, change, paths)
+  if (read.ok) deps.inert.set(asked, read.value)
+  return read
+}
+
+/**
+ * The newest commit counted as tested from `sha`, which passed: the changes after it that touch none of the rule's paths
+ * count with it, up to the first one a run was asked for.
+ */
+async function pastInert(
+  deps: BatchDeps,
+  looked: Look,
+  sha: string,
+  paths: readonly string[],
+): Promise<Result<string, PortError>> {
+  if (paths.length === 0) return ok(sha)
+  let counted = sha
+  const at = looked.changes.findIndex((change) => change.after === sha)
+  for (const change of looked.changes.slice(0, Math.max(at, 0)).reverse()) {
+    if (looked.runs.some((run) => run.sha === change.after)) break
+    const inert = await isInert(deps, looked.slug, change, paths)
+    if (!inert.ok) return inert
+    if (!inert.value) break
+    counted = change.after
+  }
+  return ok(counted)
+}
 
 /**
  * One repo: `green` brought to the newest commit all tests passed on, a red run judged flaky included; where it moved, or
@@ -67,12 +110,17 @@ type Look = Extract<Awaited<ReturnType<BatchForge['look']>>, { ok: true }>['valu
 async function moveGreen(
   deps: BatchDeps,
   project: StoredProject,
+  rule: Rule,
   looked: Look,
 ): Promise<Result<BatchPass['green'][number] | null, PortError>> {
   const flaky = await deps.cause.uow.run(async ({ verdicts }) => ok(await verdicts.flaky(project.name)))
   if (!flaky.ok) return flaky
-  const sha = newestGreen(looked.changes, looked.runs, flaky.value)
-  if (!sha || deps.greenAt.get(project.name) === sha) return ok(null)
+  const passed = newestGreen(looked.changes, looked.runs, flaky.value)
+  if (!passed) return ok(null)
+  const counted = await pastInert(deps, looked, passed, rule.paths)
+  if (!counted.ok) return counted
+  const sha = counted.value
+  if (deps.greenAt.get(project.name) === sha) return ok(null)
   const moved = await deps.green.move({ repo: project.repo, branch: looked.branch, sha })
   if (!moved.ok) return moved
   deps.greenAt.set(project.name, sha)
@@ -87,7 +135,7 @@ async function moveGreen(
 async function startDue(
   deps: BatchDeps,
   project: StoredProject,
-  rule: { changes: number; afterMs: number },
+  rule: Rule,
   looked: Look,
 ): Promise<Result<BatchPass['started'][number] | null, PortError>> {
   const { uow, clock, forge } = deps
@@ -100,14 +148,9 @@ async function startDue(
 
   const waiting: LandedChange[] = []
   for (const change of untested(changes, runs)) {
-    let planOnly = deps.planOnly.get(change.after)
-    if (planOnly === undefined) {
-      const read = await forge.planOnly(slug, change)
-      if (!read.ok) return read
-      planOnly = read.value
-      deps.planOnly.set(change.after, planOnly)
-    }
-    if (!planOnly) waiting.push(change)
+    const inert = await isInert(deps, slug, change, rule.paths)
+    if (!inert.ok) return inert
+    if (!inert.value) waiting.push(change)
     if (waiting.length >= rule.changes) break
   }
   const [first] = waiting
@@ -127,7 +170,7 @@ async function startDue(
   if (!claimed.ok) return claimed
   if (!claimed.value) return ok(null)
 
-  const started = await forge.start({ slug, branch, sha })
+  const started = await forge.start({ slug, branch, sha, workflow: rule.workflow, inputs: rule.inputs })
   const problem = started.ok ? null : started.error.detail
   const settled = await uow.run(async ({ batches }) => ok(await batches.settle(key, clock.now(), problem)))
   if (!settled.ok) return settled
@@ -145,15 +188,15 @@ export async function batchPass(deps: BatchDeps): Promise<Result<BatchPass, Port
     if (!rule) continue
     throwIfStopping()
     pass.repos++
-    const red = await causeSteps(deps.cause, project)
+    const red = await causeSteps(deps.cause, project, rule)
     if (!red.ok) pass.problems.push(`${project.name}: ${red.error.detail}`)
     else pass.red.push(...red.value)
-    const looked = await deps.forge.look(project.repo)
+    const looked = await deps.forge.look(project.repo, rule.workflow)
     if (!looked.ok) {
       pass.problems.push(`${project.name}: ${looked.error.detail}`)
       continue
     }
-    const green = await moveGreen(deps, project, looked.value)
+    const green = await moveGreen(deps, project, rule, looked.value)
     if (!green.ok) pass.problems.push(`${project.name}: ${green.error.detail}`)
     else if (green.value) pass.green.push(green.value)
     const due = await startDue(deps, project, rule, looked.value)

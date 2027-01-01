@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { DEFAULT_SLOT_RUN_MS, RETURN_PATH, SECRET_NAME, STEP_PLATFORMS, STEP_VAR } from './capacity.ts'
 import { HYGIENE_DEFAULTS, ONLY_PROBES, SKIPPABLE_PROBES } from './hygiene-catalogue.ts'
 import { LaneName } from './lane.ts'
-import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW } from './landing.ts'
+import { CI_WORKFLOW, DEFAULT_CI_WORKFLOW, FULL_CI_WORKFLOW } from './landing.ts'
 import { issuesMessage } from './plan-file.ts'
 
 /**
@@ -1144,6 +1144,34 @@ const Batch = z.strictObject({
   after: Duration({ min: UNIT_MS.m, max: UNIT_MS.d }, 'a duration like 30m or 2h, at least 1m and at most 1d')
     .default('60m')
     .meta(about('the oldest untested change waits at most this long for a run', BATCH)),
+  workflow: z
+    .string()
+    .regex(CI_WORKFLOW, 'a workflow file name in .github/workflows, such as full.yml')
+    .default(FULL_CI_WORKFLOW)
+    .meta(
+      about(
+        'the workflow that runs the batch: started with the input `sha`, its run named `CI full run of <sha>`',
+        BATCH,
+      ),
+    ),
+  inputs: z
+    .record(
+      z.string().regex(/^(?!sha$)[A-Za-z_][A-Za-z0-9_-]*$/, 'an input name of the workflow other than sha'),
+      z.string().max(200),
+    )
+    .refine((inputs) => Object.keys(inputs).length <= 9, 'at most 9 inputs besides sha')
+    .default({})
+    .meta(about('inputs the workflow is started with besides `sha`', BATCH)),
+  paths: z
+    .array(z.string().min(1).max(200))
+    .max(50)
+    .default([])
+    .meta(
+      about(
+        'globs of the files the batch tests (`*` within a folder, `**` across folders): a change that touches none counts as tested without a run. Empty: every file',
+        BATCH,
+      ),
+    ),
 })
 
 const HealRule = z.strictObject({
@@ -1512,7 +1540,7 @@ const projectObject = () =>
         ),
       batch: Batch.optional().meta(
         about(
-          'when all tests run on the default branch: the workflow full.yml is started on its newest commit. Unset: never',
+          'when all tests run on the default branch: the batch workflow is started on its newest commit. Unset: never',
           BATCH,
         ),
       ),

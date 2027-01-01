@@ -1,3 +1,4 @@
+import type { BatchProject } from './batch.ts'
 import { type CheckRecord, type CiState, isBuiltinInert, MAX_RECORDED } from './evidence.ts'
 import type { QualityView } from './store.ts'
 import { condense, failingLines, firstFailing, hasCut } from './output.ts'
@@ -144,7 +145,7 @@ export interface ProjectChecks {
   /** the project ships by pull request, so CI is read for the landed commit; set only when true */
   ci?: boolean
   /** all tests run once for many landed changes (`batch`): a commit with no run waits for its batch's verdict */
-  batch?: { afterMs: number }
+  batch?: BatchProject
   probes: Probe[]
 }
 

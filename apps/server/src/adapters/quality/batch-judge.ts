@@ -7,7 +7,7 @@ const JUDGED = new Set(['success', 'failure', 'timed_out'])
 
 type BatchLook = Extract<Awaited<ReturnType<BatchForge['look']>>, { ok: true }>['value']
 
-export interface JudgeForge extends Pick<BatchForge, 'look' | 'planOnly'> {
+export interface JudgeForge extends Pick<BatchForge, 'look' | 'inert'> {
   /** whether `later` has `sha` in its history */
   holds(slug: string, later: string, sha: string): Promise<Result<boolean, PortError>>
 }
@@ -36,7 +36,11 @@ export function batchJudge(options: { forge: JudgeForge; ruling: Ruling }): Batc
     }
   }
 
-  async function judge(look: BatchLook, sha: string): Promise<Result<BatchJudgement, PortError>> {
+  async function judge(
+    look: BatchLook,
+    sha: string,
+    paths: readonly string[],
+  ): Promise<Result<BatchJudgement, PortError>> {
     const { slug, runs, changes } = look
     // the landings, newest first: a run of a newer one holds an older one, with nothing asked
     const landed = new Map(changes.map((change, index) => [change.after, index]))
@@ -63,16 +67,16 @@ export function batchJudge(options: { forge: JudgeForge; ruling: Ruling }): Batc
     }
     if (unruled) return ok(unruled)
     if (change) {
-      const planOnly = await forge.planOnly(slug, change)
-      if (!planOnly.ok) return planOnly
-      if (planOnly.value) return ok({ state: 'inert' })
+      const inert = await forge.inert(slug, change, paths)
+      if (!inert.ok) return inert
+      if (inert.value) return ok({ state: 'inert' })
     }
     return ok({ state: 'waiting', ran: false, words: 'no full run that holds it has ended' })
   }
 
   return {
-    async of({ repo, sha, also = [], base }) {
-      const looked = await forge.look(repo)
+    async of({ repo, sha, also = [], base, workflow, paths }) {
+      const looked = await forge.look(repo, workflow)
       if (!looked.ok) return looked
       const { branch, runs, changes } = looked.value
       if (base && base !== branch) return ok(null)
@@ -81,7 +85,7 @@ export function batchJudge(options: { forge: JudgeForge; ruling: Ruling }): Batc
         .filter((after) => after !== sha && also.some((commit) => after.startsWith(commit)))
       const judged: Judged[] = []
       for (const one of [sha, ...others]) {
-        const judgement = await judge(looked.value, one)
+        const judgement = await judge(looked.value, one, paths)
         if (!judgement.ok) return judgement
         judged.push({ sha: one, tested: runs.some((run) => run.sha === one), judgement: judgement.value })
       }

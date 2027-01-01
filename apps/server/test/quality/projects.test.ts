@@ -56,9 +56,9 @@ test('deploy mode auto: the file’s mode and hold, and make verify from its tar
 })
 
 test('a batch rule gives the watch its longest wait; a work repo has none', async () => {
-  const batch = { after: '30m' }
+  const batch = { after: '30m', workflow: 'apple.yml', paths: ['apps/**'] }
   const ruled = await projectsOf(stored('file', { batch })).checksOf('/roots/app')
-  expect(ruled.ok && ruled.value.batch).toEqual({ afterMs: 30 * 60_000 })
+  expect(ruled.ok && ruled.value.batch).toEqual({ afterMs: 30 * 60_000, workflow: 'apple.yml', paths: ['apps/**'] })
   const work = await projectsOf(stored('file', { batch, work: true })).checksOf('/roots/app')
   expect(work.ok && work.value.batch).toBeUndefined()
   const local = await projectsOf(stored('local', { batch })).checksOf('/roots/app')

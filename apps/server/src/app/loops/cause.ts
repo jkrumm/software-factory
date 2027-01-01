@@ -15,7 +15,7 @@ import {
   takeBackWords,
   type VerdictStore,
 } from '../../domains/quality/cause.ts'
-import type { BatchStore, FullRun, LandedChange } from '../../domains/quality/batch.ts'
+import type { BatchStore, BatchTarget, FullRun, LandedChange } from '../../domains/quality/batch.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -59,6 +59,7 @@ const JUDGED = ['success', 'failure', 'timed_out']
 async function openRed(
   deps: CauseDeps,
   project: StoredProject,
+  target: BatchTarget,
   looked: Look,
 ): Promise<Result<string | null, PortError>> {
   const { slug, branch, runs, changes } = looked
@@ -82,9 +83,9 @@ async function openRed(
   const since = green === -1 ? older : older.slice(0, green)
   const range: string[] = []
   for (const change of since.slice(1, MAX_CHANGES)) {
-    const planOnly = await deps.cause.planOnly(slug, change)
-    if (!planOnly.ok) return planOnly
-    if (!planOnly.value) range.unshift(change.after)
+    const inert = await deps.cause.inert(slug, change, target.paths)
+    if (!inert.ok) return inert
+    if (!inert.value) range.unshift(change.after)
   }
 
   const opened = await deps.uow.run(async ({ verdicts }) =>
@@ -333,9 +334,13 @@ async function askBack(deps: CauseDeps, project: StoredProject, looked: Look): P
  * One repo: a new red full run is taken up, and every one without a verdict is moved on. An error stops none of the others
  * and hides no red: a reader takes an old undecided run as red (`commitChecks`).
  */
-export async function causeSteps(deps: CauseDeps, project: StoredProject): Promise<Result<string[], PortError>> {
-  const looked = await deps.cause.look(project.repo)
-  const opened = looked.ok ? await openRed(deps, project, looked.value) : looked
+export async function causeSteps(
+  deps: CauseDeps,
+  project: StoredProject,
+  target: BatchTarget,
+): Promise<Result<string[], PortError>> {
+  const looked = await deps.cause.look(project.repo, target.workflow)
+  const opened = looked.ok ? await openRed(deps, project, target, looked.value) : looked
   const waiting = await deps.uow.run(async ({ verdicts }) => ok(await verdicts.undecided(project.name)))
   if (!waiting.ok) return waiting
   const steps = opened.ok && opened.value ? [opened.value] : []

@@ -1,6 +1,7 @@
 import {
   DEFAULT_CI_WORKFLOW,
   FULL_CI_WORKFLOW,
+  namesFullRun,
   type LandingFigures,
   LANDING_MAX_DAYS,
   type LandingModel,
@@ -36,7 +37,6 @@ const RED = new Set(['failure', 'timed_out'])
 const DEFAULT_BRANCHES = new Set(['master', 'main'])
 /** A workflow that releases or deploys, by its file: `release.yml`, `deploy-web.yml`; `publish.yml` is a release's own step. */
 const RELEASE_FILE = /(^|-)(release|deploy)(-|\.)/
-const FULL_TITLE = /^CI full run of /
 
 const num = z.coerce.number()
 const Run = z.object({
@@ -157,7 +157,7 @@ function figuresOf(tallies: readonly Tally[]): LandingFigures {
 }
 
 /** A run that runs every test of one commit of the default branch. */
-const isFull = (run: Run): boolean => run.workflow_file === FULL_CI_WORKFLOW || FULL_TITLE.test(run.workflow)
+const isFull = (run: Run): boolean => run.workflow_file === FULL_CI_WORKFLOW || namesFullRun(run.workflow)
 
 interface Red {
   from: number

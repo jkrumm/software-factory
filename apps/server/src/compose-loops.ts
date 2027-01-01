@@ -523,7 +523,7 @@ export function composeLoops(ctx: LoopContext) {
       },
       forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
       low: () => ctx.githubMeter.low(),
-      planOnly: new Map<string, boolean>(),
+      inert: new Map<string, boolean>(),
       green: gitGreen({ locate }),
       greenAt: new Map<string, string>(),
     }),

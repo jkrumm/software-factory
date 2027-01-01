@@ -1,3 +1,4 @@
+import type { BatchProject } from './batch.ts'
 import type { IssueId } from '../../kernel/ids.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { CiRead, CiState, CommitRead, LedgerThread, ReviewRange, ReviewRead } from './evidence.ts'
@@ -137,7 +138,7 @@ export interface ProofInput {
      */
     head?: { sha: string; pushOnly: boolean }
     /** set where the project has a `batch` rule */
-    batch?: { afterMs: number; commits?: readonly string[] }
+    batch?: BatchProject & { commits?: readonly string[] }
   }
   probes: ProjectChecks['probes']
   /** the branch the shipped change landed on when it is not the remote's default: the checkout and the scratch worktree follow `origin/<it>` */

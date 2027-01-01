@@ -137,7 +137,7 @@ export interface CauseRun {
   conclusion: string | null
 }
 
-export interface CauseForge extends Pick<BatchForge, 'look' | 'planOnly'> {
+export interface CauseForge extends Pick<BatchForge, 'look' | 'inert'> {
   /** the red jobs of one full run, with the test files their logs name */
   redJobs(repo: string, runId: number, attempt: number): Promise<Result<RedJob[], PortError>>
   /** the newest runs of the cause workflow */

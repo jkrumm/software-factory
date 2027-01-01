@@ -44,7 +44,22 @@ const noRed: CauseDeps = {
 }
 
 /** A GitHub with one repo: `land` moves its master, `starts` are the commits it was asked to test. */
-function world(rule: { changes: number; after: string } | null = { changes: 10, after: '60m' }) {
+function world(
+  rule: {
+    changes: number
+    after: string
+    workflow?: string
+    inputs?: Record<string, string>
+    paths?: string[]
+  } | null = {
+    changes: 10,
+    after: '60m',
+  },
+) {
+  const workflow = rule?.workflow ?? 'full.yml'
+  const sent: Record<string, string>[] = []
+  /** runs of the batch workflow that other events started */
+  const others: { sha: string; conclusion: string }[] = []
   let now = START
   let landed = 0
   let answer: () => Response = () => new Response(null, { status: 204 })
@@ -52,7 +67,7 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
   const files = new Map<string, string[]>()
   const runs: Run[] = []
   const starts: string[] = []
-  const planOnly = new Map<string, boolean>()
+  const inert = new Map<string, boolean>()
   const moved: string[] = []
   const flaky = new Set<string>()
   const greenAt = new Map<string, string>()
@@ -62,22 +77,34 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
     if (init?.method === 'POST') {
       const body = JSON.parse(String(init.body)) as { ref: string; inputs: { sha: string } }
       expect(body.ref).toBe('master')
+      expect(url.pathname).toEndWith(`/workflows/${workflow}/dispatches`)
+      sent.push(body.inputs)
       starts.push(body.inputs.sha)
       return answer()
     }
     if (url.pathname === '/repos/o/app') return Response.json({ default_branch: 'master' })
     if (url.pathname.endsWith('/activity')) return Response.json(activity)
-    if (url.pathname.endsWith('/workflows/full.yml/runs'))
+    if (url.pathname.endsWith(`/workflows/${workflow}/runs`))
       // GitHub files every started run under the tip of the branch: only the title names the commit
       return Response.json({
-        workflow_runs: runs.map((run, id) => ({
-          id,
-          event: 'workflow_dispatch',
-          head_sha: activity[0]?.after,
-          display_title: `CI full run of ${run.sha}`,
-          status: run.status,
-          conclusion: run.conclusion,
-        })),
+        workflow_runs: [
+          ...others.map((run, id) => ({
+            id: 1000 + id,
+            event: 'push',
+            head_sha: run.sha,
+            display_title: 'feat: a push',
+            status: 'completed',
+            conclusion: run.conclusion,
+          })),
+          ...runs.map((run, id) => ({
+            id,
+            event: 'workflow_dispatch',
+            head_sha: activity[0]?.after,
+            display_title: `CI full run of ${run.sha}`,
+            status: run.status,
+            conclusion: run.conclusion,
+          })),
+        ],
       })
     const after = url.pathname.split('...')[1] ?? ''
     return Response.json({ files: (files.get(after) ?? []).map((filename) => ({ filename })) })
@@ -87,7 +114,7 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
     name: 'app',
     repo: '/work/app',
     source: 'file',
-    project: { work: false, ...(rule ? { batch: rule } : {}) },
+    project: { work: false, ...(rule ? { batch: { workflow, inputs: {}, paths: [], ...rule } } : {}) },
   } as StoredProject
   const uow = postgresUnitOfWork(db.sql, (tx) => ({
     planning: { projects: async () => [project] } as never,
@@ -95,6 +122,8 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
   }))
   return {
     starts,
+    sent,
+    others,
     /** where `green` was asked to move */
     moved,
     /** commits whose red run was judged flaky */
@@ -138,7 +167,7 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
           run: async () => ({ exitCode: 0, stdout: 'git@github.com:o/app.git\n' }),
           fetch: fetchFake,
         }),
-        planOnly,
+        inert,
         green: {
           move: async ({ sha }) => {
             moved.push(sha)
@@ -318,6 +347,54 @@ describe('the batch loop', () => {
     w.flaky.add(w.tip())
     await w.pass()
     expect(w.moved).toEqual([shaOf(1)])
+  })
+
+  test('another workflow file is started with its inputs, and only its runs started under a commit count', async () => {
+    const w = world({ changes: 1, after: '60m', workflow: 'ci.yml', inputs: { suite: 'all' } })
+    w.land()
+    // a push run of the same workflow is no batch run: it tests nothing and holds nothing back
+    w.others.push({ sha: w.tip(), conclusion: 'success' })
+    expect((await w.pass()).green).toEqual([])
+    expect(w.sent).toEqual([{ suite: 'all', sha: shaOf(1) }])
+    w.list(shaOf(1), 'success')
+    expect((await w.pass()).green).toEqual([{ repo: 'app', sha: shaOf(1) }])
+  })
+
+  test('a batch outside the paths is counted as tested without a run, and green moves over it', async () => {
+    const w = world({ changes: 1, after: '60m', paths: ['apps/**'] })
+    w.land(['README.md'])
+    w.land(['docs/guide/a.md', 'site/index.html'])
+    w.wait(600)
+    await w.pass()
+    expect(w.starts).toEqual([])
+    w.land(['README.md', 'apps/web/a.ts'])
+    await w.pass()
+    expect(w.starts).toEqual([shaOf(3)])
+    w.list(shaOf(3), 'success')
+    w.land(['README.md'])
+    await w.pass()
+    expect(w.moved).toEqual([shaOf(4)])
+    expect(w.starts).toEqual([shaOf(3)])
+  })
+
+  test('green does not move past a change in the paths', async () => {
+    const w = world({ changes: 10, after: '60m', paths: ['apps/**'] })
+    w.land()
+    w.list(w.tip(), 'success')
+    w.land()
+    w.land(['README.md'])
+    await w.pass()
+    expect(w.moved).toEqual([shaOf(1)])
+  })
+
+  test('after: 6h waits six hours', async () => {
+    const w = world({ changes: 10, after: '6h' })
+    w.land()
+    w.wait(359)
+    await w.pass()
+    expect(w.starts).toEqual([])
+    w.wait(1)
+    expect((await w.pass()).started).toEqual([{ repo: 'app', sha: shaOf(1), reason: 'age' }])
   })
 
   test('a project without the rule is never read', async () => {

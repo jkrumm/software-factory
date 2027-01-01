@@ -13,9 +13,10 @@ import {
   redRunOnBase,
   baseRunWorkflows,
   redRunWords,
-  declaresBatch,
+  batchListArgs,
+  batchWorkflowOf,
+  isBatchRun,
   batchRedLater,
-  FULL_CI_WORKFLOW,
   FULL_RUNS_LISTED,
   neverRan,
   runIdIn,
@@ -221,15 +222,17 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
     return ran.exitCode === 0 ? ran.stdout : null
   })
   if ('unreadable' in live) return [`the workflow files of ${base} could not be read`]
-  // a repo with a batch is judged by full.yml; one without a project.yaml on the base has none
+  // a repo with a batch is judged by its batch workflow; one without a project.yaml on the base has none
   const project = await exec([tools.git, 'show', `origin/${base}:project.yaml`], GIT_TIMEOUT_MS, cwd)
-  const batch = project.exitCode === 0 && declaresBatch(project.stdout)
+  const batch = project.exitCode === 0 ? batchWorkflowOf(project.stdout) : undefined
   for (const read of baseRunWorkflows(live.texts, workflow, base, batch)) {
     // the batch's full run refuses only once its red streak is past the grace (`batchRed`)
-    const graced = batch && read === FULL_CI_WORKFLOW
+    const graced = batch !== undefined && read === batch
     const limit = String(graced ? FULL_RUNS_LISTED : 10)
-    const list = [tools.gh, 'run', 'list', '--branch', base, ...(read ? ['--workflow', read] : []), '--limit', limit]
-    const fields = `status,conclusion,url,workflowName${graced ? ',updatedAt' : ''}`
+    const narrowed = graced ? batchListArgs(batch) : []
+    const named = read ? ['--workflow', read] : []
+    const list = [tools.gh, 'run', 'list', '--branch', base, ...narrowed, ...named, '--limit', limit]
+    const fields = `status,conclusion,url,workflowName${graced ? ',event,displayTitle,updatedAt' : ''}`
     const runs = await exec([...list, '--json', fields], GH_TIMEOUT_MS, cwd).catch(() => undefined)
     if (runs?.exitCode !== 0) return [`the runs of ${base} could not be read`]
     try {
@@ -239,10 +242,12 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
         )
         return viewed?.exitCode === 0 ? ((JSON.parse(viewed.stdout) as { jobs?: RunJob[] }).jobs ?? null) : null
       }
-      const listed = JSON.parse(runs.stdout) as (NamedRun & { updatedAt?: string })[]
+      type Listed = NamedRun & { event?: string; displayTitle?: string; updatedAt?: string }
+      const listed = JSON.parse(runs.stdout) as Listed[]
       let red: NamedRun | undefined
       if (graced) {
-        const found = await batchRedLater(listed, Date.now(), async (run) => {
+        const own = listed.filter((run) => isBatchRun(batch, { event: run.event, title: run.displayTitle }))
+        const found = await batchRedLater(own, Date.now(), async (run) => {
           const id = runIdIn(run.url)
           return id !== undefined && neverRan(await jobsOf(id)) ? 'skip' : 'red'
         })

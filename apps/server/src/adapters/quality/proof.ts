@@ -199,14 +199,14 @@ export class MakeAndProbes implements Proof {
     base: string | undefined
   }): Promise<Check> {
     const { ci, batches, repo, input, base } = args
-    const { afterMs, commits = [] } = args.batch
+    const { afterMs, workflow, paths, commits = [] } = args.batch
     const sha = input.mergedSha ?? input.landedAt
     const head = input.head
     const has = (read: Result<CiState>) => read.ok && read.value.status !== 'missing' && read.value.byHead?.shown !== 0
     const isGreen = (read: Result<CiState>) => has(read) && read.ok && read.value.status === 'green'
     const read = await ci.ofCommit({ repo, sha, ownOnly: true, ...(head ? { head: head.sha } : {}) })
     const own = has(read) ? await this.judgeCi(ci, repo, input, read, base) : null
-    const asked = await batches.of({ repo, sha, also: commits, ...(base ? { base } : {}) })
+    const asked = await batches.of({ repo, sha, also: commits, workflow, paths, ...(base ? { base } : {}) })
     const when = { since: input.mergedAt ? new Date(input.mergedAt) : null, now: new Date(input.now), afterMs }
 
     let batch: Check | null = null
