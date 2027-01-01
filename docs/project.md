@@ -131,7 +131,7 @@ factory never edits another repo's file. The server also serves the schema it pa
   `<step>`. A lead's own label runs as the step in full where the whole command is `make <target>` with that step's
   target and only assignments named in its `vars`; any other command under it is learned and never taken as `remote: true`. Where the label names a step that runs another target, the call is the step declared with its target, else `<project> make <target>` with no step's rule.
   Entry: `{ make: test, needs: [git], remote: true, carry: [packages/x/dist] }`. `remote: true` is the repo's word that the step passes in the step image, so a step host is preferred for it. Unset, the step is learned on trial; `remote: false` keeps it on the mini for good. The rules and figures: the row `steps.<name>.remote` below and "Steps off the mini" in `operations.md`. Set `true` only for a
-  step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck and Node (the mini's versions), the bun of `packageManager` and the PostgreSQL 16 server
+  step that passes in the step image: Ubuntu 24.04 with git, jq, make, shellcheck and Node (the mini's versions), the bun of `packageManager` and the PostgreSQL 18 server
   binaries (`initdb` and `pg_ctl` on `PATH`, `PG_BIN_DIR` set, so a step starts a private cluster in its container as it
   does on the mini; no cluster runs and no `needs` word is declared for it), the install with the network and the step
   without it. Green on `ubuntu-latest` is not that proof, because GitHub's image has Chrome,
