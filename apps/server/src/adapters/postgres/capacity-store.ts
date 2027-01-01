@@ -152,6 +152,8 @@ const SlotHoldDbRow = z.object({
   released_at: z.date().nullable(),
 })
 
+const MiniRunRow = z.object({ step: z.string(), why: z.string(), runs: z.number() })
+
 const FailedTestRow = z.object({
   suite: z.string(),
   name: z.string(),
@@ -1052,6 +1054,13 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
       await tx`
         INSERT INTO factory.step_placements (at, name, host, reason, why)
         VALUES (${p.at}, ${p.name}, ${p.host}, ${p.reason}, ${p.why ?? null})`
+    },
+
+    async miniRuns(since) {
+      const rows = await tx`
+        SELECT name AS step, coalesce(why, reason) AS why, count(*)::int AS runs FROM factory.step_placements
+        WHERE host = 'mini' AND at >= ${since} GROUP BY 1, 2 ORDER BY 3 DESC, 1 LIMIT 100`
+      return rows.map((raw: unknown) => MiniRunRow.parse(raw))
     },
 
     async recordLeadCheck(c) {

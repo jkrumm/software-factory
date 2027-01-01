@@ -49,6 +49,7 @@ import {
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
 import { keptByWords } from './command-home.ts'
+import { slotHomeNow, slotHomeVerb } from './slot-home.ts'
 import { declaredRemote, declaresNative, ownImageCalls, ownSlotsCheck, relayStepOf } from './own-slots.ts'
 import { callerCwd } from './caller-cwd.ts'
 import { remoteLeadIn } from './lead-remote.ts'
@@ -761,10 +762,19 @@ async function slotRun(
 
   const endpoint = endpointOf(io.env)
   const { token, failure } = await credentialOf(io.env)
+  // `factory slot home --off`: while set, steps wait for a step host, the quick lane among them (it is the mini's)
+  const switchAt = away || offMini ? null : await slotHomeNow(io.env)
+  if (switchAt !== null && 'unread' in switchAt)
+    io.err(`factory: the switch of factory slot home cannot be read, so it does not hold: ${switchAt.unread}\n`)
+  const switchedOff = switchAt !== null && 'until' in switchAt
   // an Apple step is one at a time on the host (its simulators and signing keychain): the quick lane does not hold that
-  const quick = input.quick && !APPLE_STEP.test(name)
+  const quick = input.quick && !APPLE_STEP.test(name) && !switchedOff
   if (input.quick && !quick)
-    io.err('factory: an Apple step takes no quick lane (one at a time on this host); it queues\n')
+    io.err(
+      switchedOff
+        ? 'factory: test steps are off the mini (factory slot home), so --quick queues like any step\n'
+        : 'factory: an Apple step takes no quick lane (one at a time on this host); it queues\n',
+    )
   const newId = (): string => `${process.pid}-${crypto.randomUUID()}`
   const id = part?.id ?? newId()
   const waitMs = number(io.env.FACTORY_SLOT_WAIT_MS, DEFAULT_SLOT_WAIT_MS)
@@ -844,7 +854,11 @@ async function slotRun(
     away && !offMini && !quick && part === undefined && pin === undefined && cwd !== undefined && keptHome() === null
       ? await relayOf(name, command, cwd)
       : null
-  const recordedName = quick ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}` : name
+  // a run of a few test files stays its own step, also where the switch took its lane
+  const recordedName =
+    input.quick && !APPLE_STEP.test(name)
+      ? `${name.slice(0, MAX_SLOT_NAME - QUICK_SUFFIX.length)}${QUICK_SUFFIX}`
+      : name
   // only a call the worktree's tree fully describes is answered by an earlier run, or answers a later one
   const answerable =
     cwd !== undefined &&
@@ -1228,7 +1242,7 @@ async function slotRun(
         path,
         token,
         cost: {
-          name,
+          name: recordedName,
           make,
           cwd: input.cwd,
           // a kill at the ceiling samples below it: the ceiling is what the step is known to reach, so the next one is larger
@@ -1286,6 +1300,15 @@ async function slotRun(
       // nothing confirms it on the mini: a limit's kill is no judgement, and a red is the answer unless it is relayed
       if (offMini && (limited || exitCode === 137 || result.oomKilled === true)) return { exit: EX_TEMPFAIL }
       if (offMini && !relayed) return { exit: exitCode }
+      // no run on the mini would confirm it, and no second host is waited for: the red stands
+      // only a red that judged the code stands: a limit, a memory kill, the host's fault and what only the mini answers do not
+      const judged = !limited && !stopped && exitCode !== 137 && result.oomKilled !== true && !hostsRed && !miniOnlyRed
+      if (switchedOff && !forceConfirm && judged) {
+        io.err(
+          `factory: "${name}" was red on ${label} (exit ${exitCode}); test steps are off the mini, so this red is the answer (--confirm runs it again)\n`,
+        )
+        return { exit: exitCode }
+      }
       if (trusted) {
         io.err(
           `factory: "${name}" was red on ${label} (exit ${exitCode}); the last ${TRUST_AGREEMENTS} judged reds of this step there were confirmed by a second run, so this red is the answer and is not run again (--confirm or FACTORY_SLOT_CONFIRM=1 runs it again)\n`,
@@ -1746,6 +1769,7 @@ async function slotRun(
 
 /** `slot run [--quick | --off-mini] [--mac] [--again] [--confirm] [--name <label>] -- <cmd> [args…]`: the words after `slot`, split at the first `--`. */
 export async function slotVerb(words: readonly string[], io: Io): Promise<number> {
+  if (words[0] === 'home') return slotHomeVerb(words.slice(1), io)
   // Called from a git hook, the checks run here would inherit the hook's repo: git sets it for hooks, and it wins over
   // `git -C` and the working directory, so a test's scratch repo commits into the checkout that is being pushed.
   const { GIT_DIR: _dir, GIT_WORK_TREE: _tree, GIT_INDEX_FILE: _index, [PART_ENV]: told, ...env } = io.env

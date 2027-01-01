@@ -1,6 +1,8 @@
 title: "One switch keeps test steps off the mini"
 repo: software-factory
-seat: {role: lead, moveUp: true}
+seat: { role: lead, moveUp: true }
+issue: 14305
+outcome: done
 facts:
   why: |-
     The owner wants to try "ein, zwei Tage ..., dass gar keine CI mehr auf dem Mac Mini läuft". No setting can do it: FACTORY_SLOTS_MAX is at least 1 and a waiting step falls back to the mini.

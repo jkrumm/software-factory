@@ -107,6 +107,10 @@ export const HAND_WRITTEN: readonly [string, string][] = [
     "run <cmd> in one of the host's test slots; a call already green, or red in tests, on the same tree answers at once, --again runs it; a red off the mini is run again on it unless that step's reds there have proven true, --confirm runs it anyway (exit 75: no slot in time; a server that is down is waited for, then a host-local slot); --quick: a run of a few test files skips that line in a one-place lane and is stopped after 2 min (exit 124); --mac: the command needs macOS, so it stays on the mini and counts as no step a repo could move off it, without taking the apple class. The failed tests of a repo's red runs: factory read test-failures --repo <name>. A test, build or pack run is a step too: slot it under its own step, as --name '<project> test' -- bun test, so its size and its record off the mini are its own. Lint, format and type checks are not slotted by hand: a repo's fast check runs them where it has them. Run a make target that takes its own slots directly, without wrapping it",
   ],
   [
+    'slot home [--off --until <time> | --on] [--format json|plain]',
+    'keeps test steps off the mini until <time> (2027-01-03T18:00:00Z), ended early by --on: a step of an own project waits for a step host and its red stands without a run on the mini (bar a fault of the host and a red only the mini can judge); bare, lists what still runs here, each with its reason',
+  ],
+  [
     'deploy-lock --project <name> -- <cmd>',
     'run <cmd> holding the host-local deploy lock of <name> (waits for a live holder; exit 75: no lock in time or unreadable, closed)',
   ],

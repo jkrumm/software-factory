@@ -25,6 +25,7 @@ import {
   RefreshAnswer,
   type RemoteGrant,
   Slot,
+  SlotHomeView,
   SlotBody,
   SlotRelease,
   StepCost,
@@ -158,6 +159,8 @@ export interface CapacityApi {
   recordStepStart(run: StepStart, lead?: RemoteLead | null): Promise<Result<true, PortError>>
   greenStep(input: GreenStepBody, lead?: RemoteLead | null): Promise<Result<GreenStep, PortError>>
   recordStepAnswer(run: number, lead?: RemoteLead | null): Promise<Result<boolean, PortError>>
+  /** what the switch that keeps test steps off the mini holds (`factory slot home`) */
+  slotHome(): Promise<Result<SlotHomeView, PortError>>
   recordMergeWindow(window: {
     project: string
     cwd?: string | undefined
@@ -684,6 +687,15 @@ export const capacityRoutes = (api?: CapacityApi) => {
           'x-cli': { args: ['prio'] },
         },
       },
+    )
+    .get(
+      '/slots/home',
+      async ({ status }) => {
+        if (!api) return status(503, unbound)
+        const view = await api.slotHome()
+        return view.ok ? status(200, SlotHomeView.parse(view.value)) : status(503, unavailable(view.error))
+      },
+      { response: { 200: SlotHomeView, ...errorResponses(503) }, detail: { hide: true, operationId: 'slots.home' } },
     )
     .put(
       '/slots/:id',

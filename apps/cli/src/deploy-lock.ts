@@ -1,14 +1,8 @@
 import { mkdirSync } from 'node:fs'
-import { constants, homedir } from 'node:os'
+import { constants } from 'node:os'
 import { join } from 'node:path'
 import { send } from '@software-factory/client'
-import {
-  DEPLOY_LOCK_HOME_DIR,
-  FIX_SHIFT_MS,
-  MERGE_LOCK_SUFFIX,
-  MERGE_QUEUE_SUFFIX,
-  whenWords,
-} from '@software-factory/contract'
+import { FIX_SHIFT_MS, MERGE_LOCK_SUFFIX, MERGE_QUEUE_SUFFIX, whenWords } from '@software-factory/contract'
 import { credentialOf } from './credentials.ts'
 import { endpointOf } from './endpoint.ts'
 import { announceHolder, watchHolder } from './deploy-holder.ts'
@@ -16,6 +10,7 @@ import { usage } from './exit.ts'
 import { type Io } from './operation.ts'
 import { callerCwd } from './caller-cwd.ts'
 import { EX_TEMPFAIL, exitCodeOf, signalGroup } from './slot.ts'
+import { lockDirOf } from './lock-dir.ts'
 import { type Line, lineOf } from './merge-heads.ts'
 import { enterLine, leaveLine, lockPid, reason, releaseLock, tryTake, waitersAhead } from './pid-lock.ts'
 
@@ -153,11 +148,6 @@ export async function withLock(
     })
   }
   return code
-}
-
-/** Where the locks, the merge line and what its lands tell each other are kept. */
-export function lockDirOf(env: Record<string, string | undefined>): string {
-  return env.FACTORY_DEPLOY_LOCK_DIR || join(env.HOME || homedir(), DEPLOY_LOCK_HOME_DIR)
 }
 
 /** When a call asked for its lock and when it got it, filled in as it goes. */

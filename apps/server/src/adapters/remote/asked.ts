@@ -17,12 +17,13 @@ export function askedProbe(input: {
   log?: ((line: string) => void) | undefined
   /** one ask of the host; `live` is the slot ids that hold a slot on it now, null where none were read */
   refresh: (live: ReadonlySet<string> | null, keep: Keep) => Promise<void>
-}): Required<Pick<RemoteHostProbe, 'latest' | 'peek' | 'look'>> & {
+}): Required<Pick<RemoteHostProbe, 'latest' | 'peek' | 'look' | 'silentSince'>> & {
   /** whether the last ask got no answer */
   failed: () => boolean
 } {
   let answer: RemoteProbeAnswer | null = null
   let failed = false
+  let silent: Date | null = null
   let askedAt = 0
   let running: Promise<void> | null = null
   // the slot ids of the last slot call, which a read's own ask (`look`) goes by while they are as new as a probe
@@ -30,6 +31,9 @@ export function askedProbe(input: {
   const keep: Keep = (next) => {
     failed = next === null
     if (next !== null) answer = next
+    // a host that answers that it serves nothing is as silent as one that does not answer
+    if (next === null || next.offer?.serving === false) silent ??= input.now()
+    else silent = null
   }
   const ask = (live: ReadonlySet<string> | null): RemoteProbeAnswer | null => {
     const t = input.now().getTime()
@@ -37,7 +41,10 @@ export function askedProbe(input: {
       askedAt = t
       running = input
         .refresh(live === null ? null : new Set(live), keep)
-        .catch((error: unknown) => input.log?.(`remote probe of ${input.label} failed: ${String(error)}`))
+        .catch((error: unknown) => {
+          silent ??= input.now()
+          input.log?.(`remote probe of ${input.label} failed: ${String(error)}`)
+        })
         .finally(() => {
           running = null
         })
@@ -58,5 +65,6 @@ export function askedProbe(input: {
       return answer
     },
     failed: () => failed,
+    silentSince: () => silent,
   }
 }

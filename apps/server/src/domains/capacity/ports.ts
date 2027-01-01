@@ -205,6 +205,8 @@ export interface CapacityStore {
   undrain(host: string): Promise<boolean>
   /** appends where a step its project declared remote was placed, and why it stayed on the mini */
   recordPlacement(placement: PlacementRow): Promise<void>
+  /** the steps placed on the mini from `since` on, by step and reason, most runs first */
+  miniRuns(since: Date): Promise<{ step: string; why: string; runs: number }[]>
   /** the runs each step host ended before the step started, since it last started one, oldest first */
   hostStartFaults(): Promise<HostStartFault[]>
   /** what the newest `check-room` of a host and kit found; the row of an earlier one of that kit is replaced */
@@ -482,6 +484,9 @@ export interface MacbookControl {
   set(mode: MacbookMode): Promise<boolean>
 }
 
+/** The switch that keeps test steps off the mini: null not set or ended, `unread` that its file could not be read. */
+export type SlotHome = { until: Date; since: Date } | { unread: string } | null
+
 export interface RemoteHostProbe {
   /** `live` null: the slots were not read yet in this process, so no container is removed */
   latest(live: ReadonlySet<string> | null): RemoteProbeAnswer | null
@@ -494,6 +499,8 @@ export interface RemoteHostProbe {
    * is too old to place by and the last ask did not fail.
    */
   look?(): Promise<RemoteProbeAnswer | null>
+  /** since when the host has not answered, or answered that it serves no step; null: it does. Absent: never silent */
+  silentSince?(): Date | null
 }
 
 export interface HostReader {

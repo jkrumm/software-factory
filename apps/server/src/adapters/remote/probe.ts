@@ -571,6 +571,7 @@ export function sshProbe(input: {
   return {
     latest: asked.latest,
     peek: asked.peek,
+    silentSince: asked.silentSince,
     look: asked.look,
     trim() {
       wanted = true
