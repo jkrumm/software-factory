@@ -1100,7 +1100,7 @@ test('the reason table: every stored kind has its row and the counts hold the wo
     'host memory': 1,
     'its test place is taken': 1,
     'paused by you': 1,
-    'starts held back': 1,
+    'the pace of starts': 1,
     subscriptions: 2,
     'the boot grace': 1,
     'waits for a change': 1,

@@ -188,7 +188,7 @@ const REASONS = {
   boot: ['notStarted', 'the boot grace'],
   disk: ['notStarted', 'free disk'],
   tests: ['notStarted', 'its test place is taken'],
-  aim: ['notStarted', 'starts held back'],
+  aim: ['notStarted', 'the pace of starts'],
   claim: ['notStarted', 'agents at once'],
   lane: ['notStarted', "a lane's cap"],
   window: ['notStarted', 'subscriptions'],

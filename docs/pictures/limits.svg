@@ -105,6 +105,6 @@
   <a data-to="limits#the-host">
   <rect class="step" x="510" y="448" width="420" height="34" rx="8"/>
   <text class="sub" x="524" y="470">as many leads run as the host takes</text>
-  <text class="title" data-reason="aim" x="916" y="470" text-anchor="end">starts held back</text>
+  <text class="title" data-reason="aim" x="916" y="470" text-anchor="end">the pace of starts</text>
   </a>
 </svg>
