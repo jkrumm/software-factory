@@ -503,6 +503,42 @@ test('github CI: the Actions runs of the commits, each with its workflow file wi
   expect(await down.workflowRuns({ repo: repo.path, shas: ['m1'] })).toMatchObject({ ok: false })
 })
 
+test('github CI: a run named by its id is read whatever its commit; a run GitHub lists none of is no run', async () => {
+  const repo = await withOrigin('git@github.com:o/app.git')
+  const fetch = github({
+    '/repos/o/app/actions/runs/53146181589': {
+      id: 53146181589,
+      path: '.github/workflows/demo.yml@refs/heads/tmp',
+      status: 'completed',
+      conclusion: 'success',
+      head_sha: 't1',
+      event: 'pull_request',
+    },
+  })
+  const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch })
+  expect(await ci.workflowRuns({ repo: repo.path, shas: [], runIds: [53146181589, 111111111] })).toEqual({
+    ok: true,
+    value: [
+      {
+        path: '.github/workflows/demo.yml',
+        status: 'completed',
+        conclusion: 'success',
+        sha: 't1',
+        event: 'pull_request',
+        id: 53146181589,
+      },
+    ],
+  })
+  const broken = (async (_input: string | URL | Request) => new Response('no', { status: 500 })) as typeof fetch
+  expect(
+    await githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: broken }).workflowRuns({
+      repo: repo.path,
+      shas: [],
+      runIds: [53146181589],
+    }),
+  ).toMatchObject({ ok: false })
+})
+
 test('github CI: no pull request is missing; no token, no github origin and a failing github are errors', async () => {
   const repo = await withOrigin('https://github.com/o/app.git')
   const none = github({ '/repos/o/app/commits/c1/pulls': [] })

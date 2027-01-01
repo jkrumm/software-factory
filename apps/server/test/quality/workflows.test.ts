@@ -1,8 +1,10 @@
 import { expect, test } from 'bun:test'
 import {
+  citedRunIds,
   isStaticCheck,
   namesWorkflow,
   proveWorkflows,
+  runIdsOf,
   type WorkflowRun,
   workflowFiles,
 } from '../../src/domains/quality/workflows.ts'
@@ -183,5 +185,59 @@ test('a "no run" phrase about outcomes, or beside a success claim of the workflo
   ]) {
     const acceptance = { statements: [{ status: 'met' as const, text }] }
     expect(proveWorkflows({ acceptance, workflows: [FLOW], runs: [], heads: [HEAD] }).unproven).toEqual([1])
+  }
+})
+
+test('a met line naming a run GitHub could not be asked for is stated, not judged; a proof note keeps 500 characters', () => {
+  const RUN = 53146181589
+  const acceptance = { statements: [{ status: 'met' as const, text: `demo-apps is green, run ${RUN}` }] }
+  expect(proveWorkflows({ acceptance, workflows: [FLOW], runs: [], heads: [HEAD], unread: [RUN] })).toBe(acceptance)
+  const long = { statements: [{ status: 'met' as const, text: `demo-apps ${'x'.repeat(474)} run ${RUN}` }] }
+  const proven = proveWorkflows({
+    acceptance: long,
+    workflows: [FLOW],
+    runs: [run('success', { id: RUN, event: 'pull_request', sha: 'c'.repeat(40) })],
+    heads: [HEAD],
+  })
+  expect(proven.statements[0]?.text.length).toBe(500)
+  expect(proven.statements[0]?.text).toContain(`proof: run ${RUN}`)
+})
+
+test('runIdsOf reads run-id-sized numbers; citedRunIds keeps the met lines about a workflow of the ship', () => {
+  expect(runIdsOf('ran as runs 53146181589 and 53146278193, 8 files')).toEqual([53146181589, 53146278193])
+  expect(
+    citedRunIds(
+      [
+        { status: 'met', text: 'demo-apps renders it, run 53146181589' },
+        { status: 'met', text: 'docs written, see 53146278193' },
+        { status: 'not_met', text: 'demo-apps, run 53146000000' },
+      ],
+      [FLOW],
+    ),
+  ).toEqual([53146181589])
+})
+
+test('a met line cites its run by id: a successful pull_request, schedule or dispatch run of the workflow proves it', () => {
+  const RUN = 53146181589
+  const text = `demo-apps renders the change; run ${RUN} is green on a temporary branch`
+  const acceptance = { statements: [{ status: 'met' as const, text }] }
+  const prove = (runs: WorkflowRun[]) => proveWorkflows({ acceptance, workflows: [FLOW], runs, heads: [HEAD] })
+  for (const event of ['pull_request', 'schedule', 'workflow_dispatch']) {
+    const proven = prove([run('success', { id: RUN, event, sha: 'c'.repeat(40) })])
+    expect(proven.unproven).toBeUndefined()
+    expect(proven.statements[0]).toEqual({
+      status: 'met',
+      text: `${text} [proof: run ${RUN}, a ${event} run of demo-apps.yml that succeeded; its triggers cannot fire on the shipped head]`,
+    })
+  }
+  for (const runs of [
+    [run('success', { id: RUN, event: 'push', sha: 'c'.repeat(40) })],
+    [run('failure', { id: RUN, event: 'pull_request', sha: 'c'.repeat(40) })],
+    [run('success', { id: 1, event: 'pull_request', sha: 'c'.repeat(40) })],
+    [run('success', { id: RUN, event: 'pull_request', path: '.github/workflows/ci.yml', sha: 'c'.repeat(40) })],
+    [run(null, { id: RUN, event: 'pull_request', sha: 'c'.repeat(40) })],
+    [run('success', { event: 'pull_request', sha: 'c'.repeat(40) })],
+  ]) {
+    expect(prove(runs).unproven).toEqual([1])
   }
 })

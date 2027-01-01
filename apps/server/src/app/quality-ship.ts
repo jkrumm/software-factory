@@ -18,7 +18,7 @@ import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
 import type { AcceptanceEvidence, CommitsEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
 import { type Picture, readPicture } from '../domains/quality/pictures.ts'
-import { proveWorkflows } from '../domains/quality/workflows.ts'
+import { citedRunIds, proveWorkflows } from '../domains/quality/workflows.ts'
 import type {
   BranchCut,
   Ci,
@@ -476,7 +476,7 @@ async function shippedIn(
  * A met line on a workflow cites a successful run of it on the shipped head: GitHub is asked for the Actions runs of the
  * head (the commit that merged the change, and the pull request's head, which a workflow filtered to pull requests ran
  * for), and a met line that names a workflow the ship touched, is no static check of it (`isStaticCheck`) and has no run
- * is stored as not met (`proveWorkflows`). Asked only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
+ * is stored as not met (`proveWorkflows`); a run the line names by its id stands in for it (`citedRunIds`). Asked only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
  */
 async function provenAcceptance(
   deps: ShipDeps,
@@ -492,9 +492,16 @@ async function provenAcceptance(
       ),
     ),
   ]
-  if (heads.length === 0) return input.acceptance
-  const runs = await deps.ci.workflowRuns({ repo: input.repo, shas: heads })
-  return proveWorkflows({ acceptance: input.acceptance, workflows, runs: runs.ok ? runs.value : null, heads })
+  const runIds = citedRunIds(input.acceptance.statements, workflows)
+  if (heads.length === 0 && runIds.length === 0) return input.acceptance
+  const headRuns = await deps.ci.workflowRuns({ repo: input.repo, shas: heads })
+  // each named run is asked for alone: one that cannot be read leaves only the lines that name it as stated
+  const named = await Promise.all(
+    runIds.map((id) => deps.ci.workflowRuns({ repo: input.repo, shas: [], runIds: [id] })),
+  )
+  const runs = headRuns.ok ? [...headRuns.value, ...named.flatMap((one) => (one.ok ? one.value : []))] : null
+  const unread = runIds.flatMap((id, index) => (named[index]?.ok ? [] : [id]))
+  return proveWorkflows({ acceptance: input.acceptance, workflows, runs, heads, unread })
 }
 
 /** The directory of the repo a stored ship's commits are in: the one it named, or the lead's checkout's. */

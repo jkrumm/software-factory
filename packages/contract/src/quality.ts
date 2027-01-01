@@ -118,7 +118,7 @@ const AcceptanceEvidence = z.object({
   statements: z.array(z.object({ status: z.enum(['met', 'not_met']), text: z.string() })),
   /** the 1-based lines that stated neither met nor not met and were stored as not met; absent when there were none */
   unstated: z.array(z.number().int().min(1)).optional(),
-  /** the 1-based lines stated met that name a workflow of the ship with no successful run on its head, stored as not met; absent when there were none */
+  /** the 1-based lines stated met that name a workflow of the ship with no successful run on its head and no cited successful run of it by id that cannot fire on the merge, stored as not met; absent when there were none */
   unproven: z.array(z.number().int().min(1)).optional(),
 })
 
