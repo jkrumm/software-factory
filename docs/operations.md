@@ -426,7 +426,7 @@ a head with green CI). In the merge window, where the rebased head is the green 
 replayed onto the default branch with no conflict, no merge driver and nothing added (a renumbered migration or a
 regenerated file gives another tree), `land` merges it without waiting (`ci: skipped-disjoint`), holding the guard's
 other rules (contains the default branch, which is not red; migration numbers). No lands are stacked and no run is made
-ahead. The push that merged it then runs `static` alone (`landedClean` in `scripts/ci-proven.ts`), where the branch's
+ahead (except with `merge: factory`). The push that merged it then runs `static` alone (`landedClean` in `scripts/ci-proven.ts`), where the branch's
 newest judged `pull_request` run is green; a break that only the rebase makes in a test is the batch's to find. Without
 `batch`, both are as below.
 

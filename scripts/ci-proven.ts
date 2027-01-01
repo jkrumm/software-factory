@@ -152,7 +152,13 @@ export function judge({ ports, sha }: { ports: ProvenPorts; sha: string }): Verd
 }
 
 /** The pull request whose head is the pushed commit's tree on top of what the branch was; else why there is none. */
-function mergedHead({ ports, sha }: { ports: ProvenPorts; sha: string }): { pull: PullRef; tree: string; parent: string } | Doubt {
+function mergedHead({
+  ports,
+  sha,
+}: {
+  ports: ProvenPorts
+  sha: string
+}): { pull: PullRef; tree: string; parent: string } | Doubt {
   const master = ports.branchRuns()
   if (master === null) return full("the branch's runs cannot be read")
   const red = redRun(master)

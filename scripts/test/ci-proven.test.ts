@@ -620,16 +620,21 @@ describe('landedClean', () => {
   const tested = { ...green(40, 'pull_request'), headSha: 'e'.repeat(40) }
   const clean = (over: Partial<ProvenPorts> = {}) =>
     landedClean({
-      ports: ports({ runsOn: () => [], pullsOf: () => [{ ...pull, headRef: 'factory/7-1' }], pullRunsOf: () => [tested], ...over }),
+      ports: ports({
+        runsOn: () => [],
+        pullsOf: () => [{ ...pull, headRef: 'factory/7-1' }],
+        pullRunsOf: () => [tested],
+        ...over,
+      }),
       sha: SHA,
     })
 
   test('a merged head with no run of its own, on a branch whose newest judged run is green, runs static alone', () => {
     expect(clean()).toMatchObject({ only: 'static' })
     const cancelled = { ...green(51, 'pull_request'), conclusion: 'cancelled' }
-    expect(
-      clean({ runsOn: () => [cancelled], pullRunsOf: () => [cancelled, tested] }),
-    ).toMatchObject({ only: 'static' })
+    expect(clean({ runsOn: () => [cancelled], pullRunsOf: () => [cancelled, tested] })).toMatchObject({
+      only: 'static',
+    })
   })
 
   test('a red run of the head or of the branch, another tree, a red master or an unread lookup is no clean rebase', () => {
