@@ -357,10 +357,14 @@ for (const viewport of [
       }
       await expect(card(page).getByRole('button', { name: 'Answer' })).toBeInViewport({ ratio: 1 })
 
-      await expect(card(page).getByText('you can resume at any time')).toHaveCount(0)
+      // the reason is clamped by layout: its end is in the text, below what the box draws
+      const reason = card(page).getByText('you can resume at any time')
+      const hidden = () => reason.evaluate((node) => node.scrollHeight - node.clientHeight)
+      expect(await hidden()).toBeGreaterThan(0)
       await card(page).getByRole('radio', { name: 'Lead hosts' }).click()
-      await card(page).getByRole('button', { name: 'Read all of it' }).click()
-      await expect(card(page).getByText('you can resume at any time')).toHaveCount(1)
+      await card(page).getByRole('button', { name: 'More', exact: true }).click()
+      await expect(card(page).getByRole('button', { name: 'Less', exact: true })).toBeVisible()
+      expect(await hidden()).toBe(0)
       await expect(card(page).getByRole('radio', { name: 'Lead hosts' })).toBeChecked()
     })
   })

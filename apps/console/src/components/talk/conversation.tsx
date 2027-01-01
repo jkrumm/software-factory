@@ -713,6 +713,9 @@ export function Talk({
         defaultPlace={place}
         {...(linked === undefined ? {} : { linkedId: linked })}
         {...(newFrom === undefined || newLabel === undefined ? {} : { newFrom, newLabel })}
+        {...(newest === undefined ? {} : { answer: messageAnchor(newest) })}
+        // history from another device or a fresh read moves nothing he reads
+        isSend={(item) => item.kind === 'pending'}
         onPlaceChange={onPlace}
         className="min-h-0 flex-1"
       >

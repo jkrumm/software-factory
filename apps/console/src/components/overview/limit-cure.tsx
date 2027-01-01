@@ -52,7 +52,7 @@ export function CureRow({ cure, past, old }: { cure: BottleneckModel['cure']; pa
 function Undo({ issue, title }: { issue: string; title: string }) {
   const { busy, undo } = useBuildNext(issue, title)
   return (
-    <Button type="button" variant="ghost" size="sm" data-act disabled={busy} onClick={undo}>
+    <Button type="button" variant="quiet" size="sm" data-act disabled={busy} onClick={undo}>
       <ArrowCounterClockwiseIcon />
       Undo
     </Button>

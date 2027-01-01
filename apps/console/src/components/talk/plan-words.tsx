@@ -112,7 +112,7 @@ function Choice({ choice, plan, acts }: { choice: PlanChoice; plan: string; acts
       ) : choice.asked || acts.sending.has(undo.id) ? (
         <span className="shrink-0 text-sm text-muted-foreground">Asked to undo</span>
       ) : (
-        <Button variant="ghost" size="sm" className="shrink-0" onClick={() => acts.onUndo(plan, undo)}>
+        <Button variant="quiet" size="sm" className="shrink-0" onClick={() => acts.onUndo(plan, undo)}>
           <ArrowUUpLeftIcon />
           Undo
         </Button>

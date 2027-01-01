@@ -62,13 +62,3 @@ export function sourceLabel(source: string): string | null {
   if (prefix === 'agent') return rest === '' ? 'Agent' : `Agent in ${rest}`
   return /^[A-Za-z][\w.-]*$/.test(rest) ? rest : value
 }
-
-const PREVIEW_CHARS = 400
-
-/** Cut to `most` characters (a preview's about 400) at a word, with an ellipsis. */
-export function cutAtWord(text: string, most: number = PREVIEW_CHARS): string {
-  if (text.length <= most) return text
-  const head = text.slice(0, most)
-  const space = head.lastIndexOf(' ')
-  return `${(space > most / 2 ? head.slice(0, space) : head).replace(/[\s,;:.-]+$/, '')}…`
-}

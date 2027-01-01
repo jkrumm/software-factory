@@ -268,11 +268,11 @@ test.describe('on a phone', () => {
     await page.goto('/')
     const status = page.getByTestId('live-status')
     await expect(status).toBeVisible()
-    // the box stays as it looks; a finger reaches past it, as far as the frame's 40 px action slot lets it
+    // the box stays as it looks; a finger reaches 44 px around it
     const box = await status.boundingBox()
     const x = (box?.x ?? 0) + (box?.width ?? 0) / 2
     const y = (box?.y ?? 0) + (box?.height ?? 0) / 2
-    for (const reach of [-17, 17])
+    for (const reach of [-21, 21])
       expect(
         await page.evaluate(
           `document.elementFromPoint(${x}, ${y + reach})?.closest('[data-testid="live-status"]') !== null`,
