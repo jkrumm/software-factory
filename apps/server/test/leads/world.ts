@@ -500,7 +500,6 @@ export async function startWorld(): Promise<World> {
     claims: world.claims,
     windows,
     transcripts: world.transcripts,
-    forceNoteAfterMs: 30_000,
     idleScreenMs: 5 * 60_000,
     graceMs: 0,
   }

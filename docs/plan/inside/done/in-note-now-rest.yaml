@@ -2,6 +2,8 @@ title: "Notes to a working lead have no waiting rule any more"
 repo: software-factory
 needs: [{row: in-note-now, days: 2}]
 prio: 6
+issue: 14066
+outcome: done
 facts:
   why: |-
     in-note-now shortened the hold to 30 seconds to see whether text typed into a running turn does harm. If it does none, the hold is a rule with a setting, a timer and a second try that only delay the owner's words.

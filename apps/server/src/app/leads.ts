@@ -94,8 +94,6 @@ export interface LeadDeps {
   live?: LiveFiles
   /** the stories read from them; unset, none is kept */
   stories?: SessionEvents
-  /** a note that waited this long for the lead's turn to end is typed into its working turn */
-  forceNoteAfterMs: number
   /** a lead idle this long by its hooks may be typed to on the screen's word, whatever the core's status reads */
   idleScreenMs: number
   /** a terminal lost this soon after the lead started or last spoke is not yet called gone */

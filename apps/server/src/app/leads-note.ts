@@ -16,8 +16,8 @@ import { openCheckout } from './lead-lines.ts'
 
 type NoteEffect = EffectOf<'note_lead'> & { issueId: IssueId }
 
-/** The wait before a mid-turn lead is tried again while its note may not yet be forced in. */
-const FORCE_RETRY_MS = 30_000
+/** How long a note to a waiting or watching lead waits for its turn to end before it is typed into the turn. */
+const HOLD_MS = 30_000
 
 /** What starting a lead's session again needs (a dormant lead, or one whose terminal fell back to a shell), read in the same look as the delivery. */
 export interface Dormant {
@@ -58,6 +58,8 @@ type Look =
       terminal: string
       delivery: Pick<Delivery, 'claimedAt' | 'sentAt' | 'text'>
       working: boolean
+      /** the Issue is at work: its note goes into a running turn at once */
+      atWork: boolean
       /** the Issue waits on a Decision: a note planned before it and delivered now (any other wait has nothing to take) */
       waiting: boolean
       /** the wait it waits in, when that wait gave its claim up and is no Decision: a dormant lead is not started in it */
@@ -86,8 +88,9 @@ function unheard(record: HistoryRecord, own: readonly (string | null)[]): boolea
 /**
  * `note_lead`: the Issue's events from `from` to `version` typed into the lead's terminal, once. The effect's key is the
  * delivery's key, claimed before the typing, so a replay finds it: typed already is done, a turn begun since `sentAt` (the
- * last call that may have reached the lead) is delivered, and a claim with no `sentAt` or no turn since is typed again. A lead mid-turn is asked again until its turn ends (the outbox
- * waits between tries, 30 s before the force is due), and typed into its working turn after `forceNoteAfterMs`. Before the typing the lead takes its
+ * last call that may have reached the lead) is delivered, and a claim with no `sentAt` or no turn since is typed again. A lead at work is typed to on the first try, into
+ * its running turn too. A waiting or watching lead mid-turn is asked again until its turn ends (the outbox waits between
+ * tries, `HOLD_MS` before the hold is over), and typed into its turn after that. Before the typing the lead takes its
  * repo's claim back (`claims.resume`), which is where a lead whose wait ended gets its place. A lead whose terminal is gone is the
  * lead gone, and the next attempt's brief carries the notes. The lead's guard is held from the first look to the last
  * record, so no other pass ends the lead or starts it in between.
@@ -128,6 +131,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
         terminal: row.terminal,
         delivery: existing,
         working,
+        atWork: state === 'working',
         waiting,
         asleepIn,
         stopped: state === 'waiting' && wait?.reason === 'paused' && wait.stops === true,
@@ -149,6 +153,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
       terminal: row.terminal,
       delivery: { claimedAt, sentAt: null, text },
       working,
+      atWork: state === 'working',
       waiting,
       asleepIn,
       stopped: state === 'waiting' && wait?.reason === 'paused' && wait.stops === true,
@@ -164,7 +169,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
     return err({ ...held, retryAfterMs: WAKE_RETRY_MS })
   }
   if ('turnAt' in looked.value) return settleByTurn(deps, { issue, attempt, name, deliveryKey, ...looked.value })
-  const { delivery, terminal, working, waiting, asleepIn, stopped, dormant, resume, idleSince } = looked.value
+  const { delivery, terminal, working, atWork, waiting, asleepIn, stopped, dormant, resume, idleSince } = looked.value
 
   const found = await deps.terminals.find(name)
   if (!found.ok) return found
@@ -200,7 +205,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   }
 
   // A note he wrote before the stop waits it out: typed into the stopped lead it would start the turn the stop ended.
-  // The claim goes back, so the wait before a note is forced into a turn counts from the pause's end.
+  // The claim goes back, so a waiting lead's hold counts from the pause's end.
   if (stopped) {
     await deps.uow.run(async ({ leads }) => {
       await leads.unclaimDelivery(deliveryKey)
@@ -213,8 +218,8 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   // A wait that ended left the lead without a claim: it takes its repo's place back before it is told, and a full repo
   // refuses so the outbox tries again. A lead that is waiting again by now has nothing to take.
   // Nothing is typed on a refusal, so the delivery's claim goes back: a turn that begins meanwhile (the owner types into
-  // a held lead) is then no proof of delivery, and the note is still told once the lead has its place. The wait before a
-  // note is forced into a mid-turn lead counts from the new claim.
+  // a held lead) is then no proof of delivery, and the note is still told once the lead has its place. A waiting lead's
+  // hold counts from the new claim.
   const takePlace = async () => {
     const taken = await deps.claims.resume({ issue, attempt })
     if (taken.ok || taken.error.kind !== 'refused') return taken
@@ -318,7 +323,7 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   }
 
   const now = deps.clock.now().getTime()
-  const force = now - delivery.claimedAt.getTime() >= deps.forceNoteAfterMs
+  const force = atWork || now - delivery.claimedAt.getTime() >= HOLD_MS
   // The hooks know the turn is over; the core's status can say otherwise for good (issue 1190), so after a longer wait the
   // screen decides: an empty input box takes the note whatever the status reads.
   const idle = idleSince !== null && now - idleSince.getTime() >= deps.idleScreenMs
@@ -327,15 +332,15 @@ async function noteHeldLead(deps: LeadDeps, effect: NoteEffect): Promise<Result<
   if (!sent.ok) return sent
   const typed = await deps.terminals.type({ terminal: live.address, text: delivery.text, force, idle })
   // Only an 'uncertain' error may have typed. Anything else typed nothing: an earlier try's time stands again, and the
-  // claim stays, so the force wait counts from the first try. A failed write still answers what the terminal said.
+  // claim stays, so the hold counts from the first try. A failed write still answers what the terminal said.
   const nothingTyped = typed.ok ? typed.value === 'busy' : !typed.error.detail.startsWith('uncertain')
   if (nothingTyped) await markSent(deps, deliveryKey, delivery.sentAt)
   if (!typed.ok) return typed
   if (typed.value === 'busy') {
     const busy = portError('refused', 'the lead is mid-turn; the note is not typed in yet')
-    // Ask again when the force is due, not after the growing waits. Once it is due, a refusal is a dialog or an unread
+    // Ask again when the hold is over, not after the growing waits. A refusal of a forced note is a dialog or an unread
     // status, and those keep the growing waits.
-    return err(force ? busy : { ...busy, retryAfterMs: FORCE_RETRY_MS })
+    return err(force ? busy : { ...busy, retryAfterMs: HOLD_MS })
   }
   const at = deps.clock.now()
   const marked = await deps.uow.run(async ({ leads }) => {
