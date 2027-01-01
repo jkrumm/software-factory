@@ -1,0 +1,18 @@
+title: "One read shows whether the rules hold"
+repo: software-factory
+after: [ld-batch-run]
+facts:
+  why: |-
+    Nobody watches CI minutes per change, red time or flaky tests, so they grew back. The trial needs the same figures before and after.
+  what: |-
+    ciCostOf in apps/server/src/read/movable-work.ts; factory.ci_runs, factory.step_costs, factory.issues; packages/contract/src/verb-docs-*.ts, apps/server/src/api/policy.ts.
+  change: |-
+    1. New read `factory read landing`, per repo and day: CI minutes per landed change, quick check median and p90, minutes master was red, share of red runs not the change's own, releases, test minutes on the mini, changes closed per agent hour.
+    2. `--from` and `--to` compare two windows.
+  acceptance: |-
+    - For 31 December each figure matches a query by hand, in the ship note.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Waking the Throughput Manager: stage two.

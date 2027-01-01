@@ -1,0 +1,24 @@
+title: "A red batch names the change that broke it"
+repo: software-factory
+after: [ld-batch-run]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    OpenClaw runs its full tests hourly and 15 % of them were green in a week, as nobody is told whose red it is.
+  what: |-
+    factory.ci_failed_tests; redBranchFix in apps/server/src/app/intake-pollers.ts:25-70; baseRunFilter in packages/contract/src/landing.ts:285, which judges a branch by the workflow file alone.
+  change: |-
+    1. New workflow cause.yml with inputs sha and files: only those test files, in one job. Its own file, so a green cause run never counts as a green master.
+    2. After a red batch run the red files again on the same commit. All green: flaky, the batch counts as green, one Issue per flaky file unless one is open.
+    3. Still red: run them on all changes between the last green and the red one at the same time, and name each change where a file turns red. A red without a test name runs the static checks in place of files.
+    4. The server stores the batch's verdict; every reader takes it from there.
+    5. The incident for a red master carries the named change, its lead and the range. No second incident.
+    6. baseRunFilter reads full.yml for a repo with a batch.
+  acceptance: |-
+    - Replay of 10 past red runs with known cause: at least 8 named right, in the ship note.
+    - Scenario: one bad change of ten, two bad changes, a flaky file, a red type check.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Taking a change back by itself: stage two.

@@ -1,0 +1,22 @@
+title: "One switch keeps test steps off the mini"
+repo: software-factory
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The owner wants to try "ein, zwei Tage ..., dass gar keine CI mehr auf dem Mac Mini läuft". No setting can do it: FACTORY_SLOTS_MAX is at least 1 and a waiting step falls back to the mini.
+  what: |-
+    apps/cli/src/slot.ts:755 (before the quick lane), apps/cli/src/local-slots.ts:48, apps/server/src/app/planning-settings.ts:35, stayReason in apps/server/src/kernel/step-hosts.ts:389, apps/server/src/kernel/until.ts.
+  change: |-
+    1. New verb `factory slot home --off --until <time>` and `--on`; the marker is read at each call, also by the quick lane, and ends by itself.
+    2. While it is on, a step runs on the mini only if stayReason gives a reason why no host may take it, or its repo is a work repo. Every other waits for a host.
+    3. `factory slot home` lists the steps that stay, each with its reason.
+    4. All hosts silent for 10 minutes: steps run at home again and the answer says so.
+  acceptance: |-
+    - Slot tests: one per reason of stayReason, the quick lane, all hosts silent, the end of the time.
+    - One hour live with the switch on: factory.step_costs has no new row without a host but the listed ones.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+    - About half of the 80 processor hours a day stay: 40 need Mac tools or local data, most of them for one app the owner gave 4 agents on 1 January.
+  not: |-
+    Moving steps that need a Mac (ld-ntfy, ld-native).

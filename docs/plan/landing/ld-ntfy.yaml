@@ -1,0 +1,17 @@
+title: "The ntfy-mac checks stay on the MacBook"
+repo: ntfy-mac
+facts:
+  why: |-
+    check-fast and test are made for the MacBook, yet took 16 processor hours on the mini in 7 days: after a red on the MacBook alone they are held at home, 173 times in the last 24 hours.
+  what: |-
+    project.yaml:35-36 (native: true). The reds: factory.step_costs, disagreed and disagreement.
+  change: |-
+    1. Read the reds that were green on the mini and find their cause.
+    2. Fix it in the test or the step, so the step is green on both.
+  acceptance: |-
+    - `make check-fast` is green 5 times in a row on the MacBook and once on the mini.
+    - A day live: no step of this repo is held at home after a red.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The app and picture tests, which CI runs.

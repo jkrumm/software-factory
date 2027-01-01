@@ -1,0 +1,26 @@
+title: "A pull request runs only the tests its change can break"
+repo: software-factory
+after: [ld-screens, ld-batch-run]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    A landed change costs 110 CI minutes: about two full runs of 47. A run of the affected tests costs 17 on average. T3 Code lands 317 commits a day with such a check and does not ask for a current branch.
+  what: |-
+    .github/workflows/ci.yml (the matrix and its job proven), scripts/ci-proven.ts, scripts/affected.ts of ld-screens. apps/cli/src/land.ts and scripts/merge-guard.ts read the run as before.
+  change: |-
+    1. On pull_request ci.yml runs scripts/affected.ts and starts only the jobs that have files, split by recorded times so that each ends within 4 minutes. Job names and the run's conclusion stay, so land and merge-guard read it unchanged.
+    2. Only when the repo's batch is on: a rebase without a conflict needs no second run.
+    3. The run's summary says how many of how many tests ran.
+    4. One variable, CI_FULL_ON_PR, brings the full run back at once.
+    5. Pull requests of others run the full tests.
+  acceptance: |-
+    - Ten real pull requests: median under 5 minutes from start to result and under 20 CI minutes, in the ship note.
+    - Land tests: a clean rebase lands without a second run; with the batch off it waits as today.
+    - CI_FULL_ON_PR set: the next pull request runs everything.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+    - The pull request stays as the carrier in this stage: nobody waits on it, and going back is one variable. Landing by push is stage two.
+    - A break that only a rebase makes (1.27 % of changes) is accepted, as the batch finds it.
+  not: |-
+    The full tests (ld-batch-run).

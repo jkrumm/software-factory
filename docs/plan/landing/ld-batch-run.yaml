@@ -1,0 +1,24 @@
+title: "The full tests of master run once for about ten changes"
+repo: software-factory
+seat: {tier: opus, effort: medium, why: "the record of which commit a batch run tested is the shape every later step reads"}
+facts:
+  why: |-
+    The owner: "dann kann man ja auch nur mal alle 10, 15 Commits die CI laufen lassen". Once pull requests run only affected tests, something must run all of them.
+  what: |-
+    Loops: apps/server/src/app/loops/runner.ts (declareLoop), declared.ts beside it, LOOP_NAMES in packages/contract/src/loops.ts:373. Posting to GitHub: apps/server/src/adapters/intake/github.ts:245. Finished runs: factory.ci_runs, keyed by head_sha. How basalt-ui names the tested commit of a started run: testedCommit in scripts/release-proof.ts and run-name in its ci.yml:31.
+  change: |-
+    1. New workflow full.yml, started by hand or by the server with the input sha: all jobs, no fail-fast, no job `proven`, run-name with the sha. GitHub files such a run under the tip of master, so the tested commit is read from the run's name.
+    2. factory.ci_runs gets the column tested_sha, filled from the name, else head_sha. Readers of a commit's verdict use it: coveredBy in apps/server/src/adapters/quality/ci.ts:516 and pollChecks in apps/server/src/adapters/intake/github.ts:645.
+    3. project.yaml gets `batch: { changes: 10, after: 60m }` (packages/contract/src/project-file.ts), optional.
+    4. New loop batch: counts landed changes, not commits, since the last tested one. At 10, or 60 minutes after the first, it starts the newest. It skips a commit that has a batch run; one run at a time per repo; a landed repair starts one at once. Key batch:<repo>:<sha>.
+    5. A schedule every 3 hours starts the same run when the newest commit has none.
+    6. The sha is checked for its form and must be on master; inputs reach the shell only through env.
+    7. First check that the server's token may start workflows. If not, file the Errand for the right and say so.
+  acceptance: |-
+    - Loop test with a fake clock and GitHub: 10th change, 60th minute, a repeated pass, a tested commit, a landed repair.
+    - A day live beside the old way: `factory read ci` lists the batch runs with the right commit, no commit twice.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Cause search (ld-cause), the Watch (ld-watch).

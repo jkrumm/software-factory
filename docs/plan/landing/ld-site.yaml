@@ -1,0 +1,17 @@
+title: "The basalt-ui website is released twice a day"
+repo: basalt-ui
+facts:
+  why: |-
+    The website was released 430 times in 7 days, most often of all. 307 of 439 runs were started by hand or by an agent, because AGENTS.md tells them to. Nobody waits for it.
+  what: |-
+    .github/workflows/deploy.yml; AGENTS.md:97.
+  change: |-
+    1. deploy.yml starts at 06:00 and 18:00 UTC and by hand, no longer on push. It takes the newest commit whose CI run is green and skips when that is live.
+    2. AGENTS.md: the site follows by itself twice a day; start it by hand only when the owner waits for it or the site is broken.
+  acceptance: |-
+    - Two days live: at most 6 runs that release, from about 61 a day.
+    - A hand start releases at once.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The package release.

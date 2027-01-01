@@ -1,0 +1,22 @@
+title: "A landed change counts as proven only after its batch"
+repo: software-factory
+after: [ld-cause]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The Watch passes a commit that has no CI run after 10 minutes. In batches nine of ten commits have none, so changes would close untested.
+  what: |-
+    apps/server/src/domains/quality/watch.ts:170 (CI_VISIBLE_MS) and :290-299 (unread, no_run); coveredBy in apps/server/src/adapters/quality/proof.ts; apps/server/src/adapters/quality/ci.ts:516.
+  change: |-
+    1. For a repo with a batch, no run on the commit is "waits for its batch", not a pass. The stored verdict of the first batch that contains the commit ends it.
+    2. Green: all its changes pass. Red: only the named change goes back to its lead; the others pass.
+    3. The limit of this wait is the longest batch wait plus one run.
+    4. The lead holds no place while it waits.
+  acceptance: |-
+    - Scenario: ten landings, one batch run; green passes all ten, red passes none and wakes one lead.
+    - Scenario: a project without the block behaves as today.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Waiting for a release: stage two.

@@ -1,0 +1,18 @@
+title: "The fast check of basalt-native-lab leaves Apple builds to CI"
+repo: basalt-native-lab
+facts:
+  why: |-
+    Its Apple builds took 65 processor hours on the mini in 7 days, and the one Apple place was busy 1,111 of 1,440 minutes. CI builds the same on hosted Macs.
+  what: |-
+    scripts/apple-slot:161 forces --mac; the workflows arm-*.yml and tauri.yml.
+  change: |-
+    1. `make check-fast` builds no Apple target. It runs the parts that need no Xcode.
+    2. A lead that changes Apple code starts the hosted workflow for its branch and reads the result.
+    3. `make build` and `make apple` stay for a hand start.
+  acceptance: |-
+    - `make check-fast` takes no Apple place: no row with apple in its name in factory.step_costs from it.
+    - A branch with an Apple change has a green hosted run before it lands.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Signed builds and measurements on the console, which stay on the mini.

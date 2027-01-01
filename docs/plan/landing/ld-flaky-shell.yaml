@@ -1,0 +1,17 @@
+title: "The browser tests of the page frame and lists stop failing by chance"
+repo: software-factory
+facts:
+  why: |-
+    These five files were in 75 red runs of 7 days that were not the change's own fault.
+  what: |-
+    tests/e2e: update.e2e.ts (22), shell-rail.e2e.ts (14), products.e2e.ts (13), speed.e2e.ts (13), yours.e2e.ts (13). The failing tests by name: factory.ci_failed_tests.
+  change: |-
+    1. Per failing test find the cause in the run's log: real time, shared state, an animation, a fixed wait, a slow machine. Fix the cause in the test or the page; no retry, no longer timeout.
+    2. A test whose case another test holds is deleted, with that test named.
+  acceptance: |-
+    - `make e2e E2E_FILES="update shell-rail products speed yours"` is green 20 times in a row under load, in the ship note.
+    - Three days live: each file is in at most 2 red runs that are not the change's own.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    ld-flaky-pages, ld-flaky-walks.

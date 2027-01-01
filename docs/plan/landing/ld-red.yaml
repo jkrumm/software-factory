@@ -1,0 +1,22 @@
+title: "A red master no longer stops every landing"
+repo: software-factory
+after: [ld-cause]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    A red master stops all landings at once today (docs/decisions.md:57, NL28). With batches about one in five may be red, so the others must go on, but not for ever.
+  what: |-
+    masterRed in scripts/merge-guard.ts; defaultBranchNotRed in apps/cli/src/land.ts:3525; the guard of the hygiene landings in apps/server/src/adapters/hygiene/fixes/landing.ts:218.
+  change: |-
+    1. For a repo with a batch all three refuse only after 2 hours of red, counted from the first red batch; then only `--allow-red` lands. Without a batch nothing changes.
+    2. After 30 minutes without a landed repair the incident asks the lead of the named change to take it back with a revert, and says how.
+    3. A change with a migration is repaired forward, never taken back.
+  acceptance: |-
+    - Tests at minute 119 and 121, with and without a batch.
+    - Scenario: the lead gets the sentence at minute 30, once; a migration gets the other one.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+    - 30 minutes and 2 hours are this plan's; ld-trial-read may change them.
+  not: |-
+    A server that takes back by itself: stage two.

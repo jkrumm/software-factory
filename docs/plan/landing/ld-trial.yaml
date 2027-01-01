@@ -1,0 +1,22 @@
+title: "48 hours: affected tests only, batches on master, no movable test on the mini"
+repo: software-factory
+after: [ld-quick, ld-watch, ld-red, ld-off-mini, ld-figures, ld-flaky-pages, ld-flaky-shell, ld-flaky-walks, ld-ntfy, ld-native]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The owner, 1 January 2027: "theoreetical replay etc. and then 48 hours without tests on the mini would be interesting".
+  what: |-
+    project.yaml (batch), the variable CI_FULL_ON_PR, `factory slot home`, `factory read landing`.
+  change: |-
+    1. Rehearse the way back once: CI_FULL_ON_PR on, `factory slot home --on`. It takes under 10 minutes.
+    2. Keep the figures of the 7 days before.
+    3. Start at 08:00 with the MacBook on power: `factory slot home --off --until <48 hours>`, CI_FULL_ON_PR off.
+    4. No step of the plan software-factory/lh that changes a host ships within the 48 hours: pause it and start it after.
+    5. Go back at once when master is red for 4 hours, when a broken release reached the owner, or when steps waited over 60 minutes for an hour.
+  acceptance: |-
+    - `factory read landing` has both days; the batches cover each landed change.
+    - The ship note lists what ran on the mini and why.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The judgement (ld-trial-read).

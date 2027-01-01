@@ -1,0 +1,22 @@
+title: "The quick check tries the screens a change touches"
+repo: software-factory
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    Browser tests are in most red runs and nothing picks them by what changed. Replay of 1 January over 1,014 landed changes: picking tests by imports alone catches 56 % of the changes with a mistake of their own; with a rule from screens to browser tests 83 %. Then 1.9 of 100 landed changes slip to the batch.
+  what: |-
+    scripts/unit-changed.sh picks unit tests by imports and by `// scans:` lines. Browser tests: tests/e2e, 79 files. Routes: apps/console/src/routes. The replay with its working rule: replay.py and replay.md in ~/.software-factory/data/threads/151/memos on the mini.
+  change: |-
+    1. scripts/affected.ts prints the test files of a change: the import graph to unit, scenario and browser files, edited tests, and the `// scans:` lines.
+    2. The rule for browser tests: take the quoted paths that start with / in each e2e file and its suite, match them to the route files, add parent routes, take each route's imports inside apps/console/src. A changed file selects each e2e file whose set holds it. Router, main and the generated tree select nothing by themselves.
+    3. An unknown file, a lockfile, the test setup or a CI file selects everything.
+    4. Add the missing `// scans:` lines to the tests the replay lists under "What slips" that read the tree or start a process.
+    5. `make quick` runs format, lint, types and these tests, and prints how many of how many it ran.
+  acceptance: |-
+    - replay.py with the rule of scripts/affected.ts catches at least 80 % of the changes with a mistake of their own; the ship note has the figure.
+    - `make quick` picks no browser file for a docs change, and at most 25 of 79 for a change of one page's own component.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    Running it at GitHub (ld-quick). Repairing flaky tests (ld-flaky).

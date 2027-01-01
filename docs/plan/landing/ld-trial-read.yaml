@@ -1,0 +1,22 @@
+title: "Read what the 48 hours did"
+repo: software-factory
+after: [ld-trial]
+measures: "CI minutes per landed change, minutes master was red, changes closed per agent hour"
+facts:
+  why: |-
+    The trial ends with a figure, not an impression.
+  what: |-
+    factory read landing for both windows; the ship note of ld-trial.
+  change: |-
+    Compare the 48 hours with the 7 days before and apply this table:
+    - CI minutes per change under 50, median red time under 90 minutes, no broken release, and at least as many changes closed per agent hour: the rules stay, and stage two is ready for the owner's yes.
+    - Red time over 90 minutes: batches of 5, 48 hours more.
+    - Waits for a host over 15 minutes at p90: the mini switch ends, the rest stays, and the Report names the missing machine with its price.
+    - A broken release, or fewer closed per agent hour: back to the old way, with the cause.
+    One Report to the owner: both windows in one picture, the line of the table that applied, and the real share of batches that were red.
+  acceptance: |-
+    - The Report names each of the four figures before and after, and which line of the table applied.
+  decided: |-
+    This plan's, from the Report "CI, landing and releases: one set of rules", its replay and a second review of 1 January 2027, unless a line quotes the owner.
+  not: |-
+    New rules beyond the table.
