@@ -1,6 +1,7 @@
 import { COMMIT_SHA, FULL_CI_WORKFLOW, isPlanFolderOnly, testedShaOf } from '@software-factory/contract'
 import * as z from 'zod'
 import type { BatchForge, FullRun, LandedChange } from '../../domains/quality/batch.ts'
+import type { JudgeForge } from '../quality/batch-judge.ts'
 import { err, ok, type PortError, portError, type Result } from '../../kernel/result.ts'
 import { githubHeaders, rateLimited } from './checks.ts'
 import { githubReader, type GithubReaderOptions } from './reader.ts'
@@ -20,6 +21,7 @@ const Runs = z.looseObject({
       run_attempt: z.number().int().nullish(),
       event: z.string(),
       head_sha: z.string(),
+      created_at: z.coerce.date().optional(),
       display_title: z.string().nullish(),
       status: z.string().nullish(),
       conclusion: z.string().nullish(),
@@ -32,6 +34,7 @@ const Activity = z.array(
 )
 const LANDINGS = new Set(['push', 'force_push', 'pr_merge', 'merge_queue_merge'])
 const Compared = z.looseObject({ files: z.array(z.looseObject({ filename: z.string() })).default([]) })
+const Status = z.looseObject({ status: z.string() })
 const Refused = z.looseObject({ message: z.string() })
 
 /** The files between two commits; null where GitHub's list is not whole. */
@@ -49,7 +52,7 @@ export function comparedFiles(options: GithubReaderOptions) {
 }
 
 /** The full runs and landings of a repo as GitHub has them, and the one write: the start of a run (`workflow_dispatch`). */
-export function githubBatch(options: GithubReaderOptions): BatchForge {
+export function githubBatch(options: GithubReaderOptions): BatchForge & JudgeForge {
   const { api, slugOf, read } = githubReader(options)
   const filesOf = comparedFiles(options)
 
@@ -73,6 +76,7 @@ export function githubBatch(options: GithubReaderOptions): BatchForge {
         id: run.id,
         attempt: run.run_attempt ?? 1,
         sha: testedShaOf(run),
+        ...(run.created_at ? { at: run.created_at } : {}),
         done: run.status === 'completed',
         conclusion: run.conclusion ?? null,
         endedAt: run.status === 'completed' && run.updated_at ? new Date(run.updated_at) : null,
@@ -87,6 +91,15 @@ export function githubBatch(options: GithubReaderOptions): BatchForge {
       const files = await filesOf(slug, change)
       if (!files.ok) return files
       return ok(files.value !== null && isPlanFolderOnly(files.value))
+    },
+
+    async holds(slug: string, later: string, sha: string) {
+      const compared = await read(
+        `${api}/repos/${slug}/compare/${encodeURIComponent(sha)}...${encodeURIComponent(later)}?per_page=1`,
+        Status,
+      )
+      if (!compared.ok) return compared
+      return ok(compared.value.status === 'ahead' || compared.value.status === 'identical')
     },
 
     async start({ slug, branch, sha }) {

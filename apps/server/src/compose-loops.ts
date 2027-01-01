@@ -56,6 +56,8 @@ import { loadPageTrialConfig } from './adapters/basalt/trial-config.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { gitGreen } from './adapters/git/green.ts'
 import { githubBatch } from './adapters/github/batch.ts'
+import { batchJudge } from './adapters/quality/batch-judge.ts'
+import { readBatchRuling } from './read/batch-verdict.ts'
 import { githubCause } from './adapters/github/cause.ts'
 import { BATCH_LOOP, batchLoop } from './app/loops/batch.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
@@ -344,7 +346,13 @@ export function composeLoops(ctx: LoopContext) {
           projects,
           checkout,
           repos,
-          proof: new MakeAndProbes({ ci }),
+          proof: new MakeAndProbes({
+            ci,
+            batches: batchJudge({
+              forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
+              ruling: (slug, sha) => readBatchRuling(sql, slug, sha),
+            }),
+          }),
           deploys: mergeLine,
           timing: { ...DEFAULT_TIMING, retryMs: settings.quality.retryMs, recheckMs: settings.quality.recheckMs },
           checksFrom: new Date(ctx.startedAt.getTime() + settings.quality.graceMs),

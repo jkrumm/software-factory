@@ -1,5 +1,7 @@
+import { batchCheck, shipCheck, type BatchJudge } from '../../domains/quality/batch-proof.ts'
 import type { Ci, Proof, ProofInput } from '../../domains/quality/ports.ts'
 import { condense } from '../../domains/quality/output.ts'
+import type { CiState } from '../../domains/quality/evidence.ts'
 import { type Check, ciCheck, NO_VERSION_TARGET, type UnreadCode } from '../../domains/quality/watch.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { type CheckoutSync, deployedHolds, inScratchWorktree, syncCheckout } from './git.ts'
@@ -66,6 +68,8 @@ export class MakeAndProbes implements Proof {
       wait?: (ms: number, signal: AbortSignal) => Promise<void>
       /** GitHub's CI, for a project that ships by pull request; without it that check is left out */
       ci?: Ci
+      /** what the full runs say of a commit, for a project with a `batch` rule */
+      batches?: BatchJudge
     } = {},
   ) {}
 
@@ -136,9 +140,24 @@ export class MakeAndProbes implements Proof {
   private async readCi(repo: string, input: NonNullable<ProofInput['ci']>, base?: string): Promise<Check> {
     const ci = this.options.ci
     if (!ci) throw new Error('readCi is called with a CI port')
+    const { batches } = this.options
+    if (input.batch && batches) return this.batchedCi({ ci, batches, repo, input, batch: input.batch, base })
     const sha = input.mergedSha ?? input.landedAt
     const head = input.head
     const read = await ci.ofCommit({ repo, sha, ...(head ? { head: head.sha } : {}) })
+    return this.judgeCi(ci, repo, input, read, base)
+  }
+
+  /** The check by the commit's own CI. */
+  private async judgeCi(
+    ci: Ci,
+    repo: string,
+    input: NonNullable<ProofInput['ci']>,
+    read: Result<CiState>,
+    base: string | undefined,
+  ): Promise<Check> {
+    const sha = input.mergedSha ?? input.landedAt
+    const head = input.head
     if (!read.ok) {
       const unreadCode: UnreadCode = read.error.detail === 'no token' ? 'no_token' : 'read_error'
       return { name: 'ci', ok: true, unread: true, unreadCode, detail: `CI was not read: ${read.error.detail}` }
@@ -163,6 +182,62 @@ export class MakeAndProbes implements Proof {
     // and has a green run stands in, as a later commit stands in for a red. A search that fails leaves it unread.
     const covered = await ci.coveredBy({ repo, sha, ...(base ? { base } : {}) })
     return covered.ok && covered.value ? ciCheck(read.value, { ...asked, coveredBy: covered.value }) : check
+  }
+
+  /**
+   * The check where the project has a `batch` rule. Two things are judged, each once, and the worse answer stands: what
+   * the commit has of its own (never a full run's jobs, which are not all its own), and the full runs for each landing of
+   * the ship that has no green CI of its own or that a full run tested. Full runs that cannot be read pass nothing
+   * but a single commit with a green CI.
+   */
+  private async batchedCi(args: {
+    ci: Ci
+    batches: BatchJudge
+    repo: string
+    input: NonNullable<ProofInput['ci']>
+    batch: NonNullable<NonNullable<ProofInput['ci']>['batch']>
+    base: string | undefined
+  }): Promise<Check> {
+    const { ci, batches, repo, input, base } = args
+    const { afterMs, commits = [] } = args.batch
+    const sha = input.mergedSha ?? input.landedAt
+    const head = input.head
+    const has = (read: Result<CiState>) => read.ok && read.value.status !== 'missing' && read.value.byHead?.shown !== 0
+    const isGreen = (read: Result<CiState>) => has(read) && read.ok && read.value.status === 'green'
+    const read = await ci.ofCommit({ repo, sha, ownOnly: true, ...(head ? { head: head.sha } : {}) })
+    const own = has(read) ? await this.judgeCi(ci, repo, input, read, base) : null
+    const asked = await batches.of({ repo, sha, also: commits, ...(base ? { base } : {}) })
+    const when = { since: input.mergedAt ? new Date(input.mergedAt) : null, now: new Date(input.now), afterMs }
+
+    let batch: Check | null = null
+    const reads = [read]
+    if (!asked.ok) {
+      if (commits.every((commit) => sha.startsWith(commit))) {
+        // green with a full run's jobs in it, if one tested this commit: nothing of it is left unproven
+        const whole = await ci.ofCommit({ repo, sha, ...(head ? { head: head.sha } : {}) })
+        if (whole.ok && whole.value.status === 'green') return this.judgeCi(ci, repo, input, whole, base)
+      }
+      const words = `the full runs were not read: ${asked.error.detail}`
+      batch = batchCheck({ state: 'waiting', ran: false, words }, { ...when, sha })
+    } else if (asked.value) {
+      const needing = []
+      for (const landing of asked.value) {
+        const theirs = landing.sha === sha ? read : await ci.ofCommit({ repo, sha: landing.sha, ownOnly: true })
+        reads.push(theirs)
+        const green = landing.sha === sha ? own?.ok === true : isGreen(theirs)
+        if (!green || landing.tested) needing.push(landing)
+      }
+      if (needing.length > 0) batch = shipCheck(needing, when)
+    }
+
+    // The worse answer first: a red the batch names this ship for, then the commit's own red or unfinished CI, then a
+    // wait of the batch. A CI that could not be read is no CI, so no pass stands over it.
+    if (batch && !batch.ok && !batch.blocked && !batch.inherited) return batch
+    if (own && !own.ok && !own.inherited) return own
+    const unread = reads.find((one) => !one.ok)
+    if (unread && (!batch || batch.ok || batch.inherited)) return this.judgeCi(ci, repo, input, unread, base)
+    // no batch to answer: a ship on another base, or a commit its own CI proves
+    return batch ?? own ?? this.judgeCi(ci, repo, input, read, base)
   }
 
   private async sync(repo: string, signal: AbortSignal, base?: string): Promise<CheckoutSync> {

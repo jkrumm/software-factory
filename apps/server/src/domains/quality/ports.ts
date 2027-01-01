@@ -69,7 +69,8 @@ export interface Ci {
    * the CI of one commit as the default branch has it. `head` names a head of the same tree: where its CI reads green,
    * the checks it ran count for the commit (`standingOnHead`, `byHead`); one that cannot be read changes nothing
    */
-  ofCommit(input: { repo: string; sha: string; head?: string }): Promise<Result<CiState>>
+  /** `ownOnly`: without what a hand or a clock started on the commit (a full run, a scheduled job) */
+  ofCommit(input: { repo: string; sha: string; head?: string; ownOnly?: boolean }): Promise<Result<CiState>>
   /**
    * every Actions run GitHub lists for the commits, whatever the event (`head_sha`), each with its workflow's file and how
    * it ended: what a met line on a workflow is held against (`proveWorkflows`). `runIds` are runs a met line names: each one
@@ -135,6 +136,8 @@ export interface ProofInput {
      * ledger holds a push run, on the branch merged into, of a workflow that never ran on a pull request.
      */
     head?: { sha: string; pushOnly: boolean }
+    /** set where the project has a `batch` rule */
+    batch?: { afterMs: number; commits?: readonly string[] }
   }
   probes: ProjectChecks['probes']
   /** the branch the shipped change landed on when it is not the remote's default: the checkout and the scratch worktree follow `origin/<it>` */

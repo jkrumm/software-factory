@@ -328,7 +328,16 @@ Admission picks the machine a lead starts on: a passing lead host always beats t
   (`clearingCommit`). Read first: the commits of the newest 3 successful runs, on the branch, of each workflow that ran a
   failed check, of any event and of the failed run's own (a nightly or a dispatch proves a red however far the branch has moved); then the oldest 20 and the newest 10 later commits.
 - **CI of a pull-request repo** (`ship: via: pr`): Verify reads the default branch's CI for the exact merged commit (`mergedSha`). Running or not yet
-  visible is looked at again after `FACTORY_VERIFY_RECHECK_MS`; running past an hour is red (queued for a runner only: past four hours); none after 10 min passes with that said. A pass whose CI
+  visible is looked at again after `FACTORY_VERIFY_RECHECK_MS`; running past an hour is red (queued for a runner only: past four hours); none after 10 min passes with that said. In a project with a `batch` block (not a
+  work repo) it **waits for its batch** instead: a commit with no CI run of its own, or the one a full run tested. Its own CI is
+  every check bar what a hand or a clock started (a scheduled or hand-started job); one that cannot be read is no pass. The first judged full run holding the commit ends the wait (a red one no verdict
+  is ever stored for yields to a later one): green, or red by chance, passes it. A ship of several landings is judged for
+  each, and a green run of the newest answers for all. A run of the newest's own does not answer for an older landing whose
+  own CI is not green or that a full run tested. If that run is red with its
+  verdict, the changes it names (`batch_verdicts.culprits`) go back and the others pass as `inherited`, even when it could
+  name none (the red branch's incident holds that one). The check turns red after `batch.after` plus an hour from landing,
+  extended by two hours while a red run has no verdict. A change of plan files alone waits for no run. Code:
+  `domains/quality/batch-proof.ts`, `adapters/quality/batch-judge.ts`. A pass whose CI
   could not be read is marked `unread` and counted apart (`read/ci-unread.ts`). A pending CI wins over a red `make verify` until it settles.
 - **The head's run stands** where the ship found the merged commit's tree equal to the pull request head's (compared once, stored as `head` on the
   commits evidence) and the head reads green: a check of the merged commit that the head ran green under the same name counts as green, and a check the

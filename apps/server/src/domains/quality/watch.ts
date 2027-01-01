@@ -12,6 +12,8 @@ export interface Check {
    * ours to move, or the default branch's CI for the landed commit has not finished.
    */
   blocked?: boolean
+  /** blocked for a batch run alone (`batchCheck`), which may take hours: it hides no red of another check */
+  waits?: boolean
   /**
    * red, but not this change's, so it neither fails the watch nor is retried: a `make` target or probe still red after the
    * retries when the ships reach nothing that runs (`markUnreached`), a `make` target that failed the same way in
@@ -141,6 +143,8 @@ export interface ProjectChecks {
   views?: string[]
   /** the project ships by pull request, so CI is read for the landed commit; set only when true */
   ci?: boolean
+  /** all tests run once for many landed changes (`batch`): a commit with no run waits for its batch's verdict */
+  batch?: { afterMs: number }
   probes: Probe[]
 }
 
@@ -375,8 +379,14 @@ export function notDeployed(detail: string, project: string): string {
 }
 
 export function outcomeOf(checks: readonly Check[]): Outcome {
-  if (checks.some((check) => check.blocked)) return 'blocked'
-  return checks.every((check) => check.ok || check.inherited) ? 'green' : 'red'
+  if (checks.some((check) => check.blocked && !check.waits)) return 'blocked'
+  if (checks.some((check) => !check.ok && !check.inherited && !check.blocked)) return 'red'
+  return checks.some((check) => check.waits) ? 'blocked' : 'green'
+}
+
+/** What a run stores: a check still waiting is no failure, so a red run, which readers take check by check, leaves it out. */
+export function storedChecks(checks: readonly Check[]): readonly Check[] {
+  return outcomeOf(checks) === 'red' ? checks.filter((check) => !check.waits) : checks
 }
 
 /** The part of a failure's output that says what failed: numbers (times, counts, shas, pids) and spacing are not. */
@@ -549,7 +559,7 @@ const clip = (line: string): string => (line.length <= HEAD_CHARS ? line : `${li
  * marked). A check that printed only a few lines is its name and those lines.
  */
 export function regressionDetail(checks: readonly Check[]): string {
-  const failed = checks.filter((check) => !check.ok && !check.inherited)
+  const failed = checks.filter((check) => !check.ok && !check.inherited && !check.waits)
   const heads = failed.map((check) => firstFailing(check.detail, HEAD_LINES).map(clip))
   const isShort = (check: Check): boolean =>
     failingLines(check.detail).length <= HEAD_LINES && !check.detail.includes('lines cut]')

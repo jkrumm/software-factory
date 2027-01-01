@@ -156,9 +156,13 @@ export function githubCi(options: GithubCiOptions): Ci {
   })
 
   /** The commit's checks; `fromActions` says its check runs were refused, so only Actions' own jobs are among them. */
-  async function checksOf(slug: string, sha: string): Promise<Result<Judged & { fromActions: boolean }, PortError>> {
+  async function checksOf(
+    slug: string,
+    sha: string,
+    ownOnly = false,
+  ): Promise<Result<Judged & { fromActions: boolean }, PortError>> {
     const answered = await asResult(async () => ({
-      checks: await commitReads.runsOf(slug, sha),
+      checks: await commitReads.runsOf(slug, sha, undefined, ownOnly),
       combined: await commitReads.statusesOf(slug, sha),
     }))
     if (!answered.ok) return answered
@@ -254,8 +258,9 @@ export function githubCi(options: GithubCiOptions): Ci {
     slug: string,
     sha: string,
     head?: string,
+    ownOnly = false,
   ): Promise<Result<{ state: CiState; cancelled: number[] }, PortError>> {
-    const checks = await checksOf(slug, sha)
+    const checks = await checksOf(slug, sha, ownOnly)
     if (!checks.ok) return checks
     const { lines, fromActions, cancelled } = checks.value
     const ofHead = head ? await checksOf(slug, head) : null
@@ -269,8 +274,13 @@ export function githubCi(options: GithubCiOptions): Ci {
     return ok({ state: { ...ciStateOf(stood?.lines ?? lines), ...byHead }, cancelled })
   }
 
-  async function stateOf(slug: string, sha: string, head?: string): Promise<Result<CiState, PortError>> {
-    const judged = await judge(slug, sha, head)
+  async function stateOf(
+    slug: string,
+    sha: string,
+    head?: string,
+    ownOnly?: boolean,
+  ): Promise<Result<CiState, PortError>> {
+    const judged = await judge(slug, sha, head, ownOnly)
     return judged.ok ? ok(judged.value.state) : judged
   }
 
@@ -458,10 +468,10 @@ export function githubCi(options: GithubCiOptions): Ci {
       })
     },
 
-    async ofCommit({ repo, sha, head }): Promise<Result<CiState>> {
+    async ofCommit({ repo, sha, head, ownOnly }): Promise<Result<CiState>> {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
-      return stateOf(slug.value, sha, head)
+      return stateOf(slug.value, sha, head, ownOnly)
     },
 
     async workflowRuns({ repo, shas, runIds = [] }): Promise<Result<WorkflowRun[]>> {
