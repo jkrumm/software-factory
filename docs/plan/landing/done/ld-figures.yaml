@@ -1,6 +1,8 @@
 title: "One read shows whether the rules hold"
 repo: software-factory
-after: [ld-batch-run]
+after: [ ld-batch-run ]
+issue: 14355
+outcome: done
 facts:
   why: |-
     Nobody watches CI minutes per change, red time or flaky tests, so they grew back. The trial needs the same figures before and after.

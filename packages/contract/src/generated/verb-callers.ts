@@ -141,6 +141,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'lead to-mini': ['owner', 'orchestrator', 'agent'],
   'read judgments': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read kpis': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
+  'read landing': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read left': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read letter': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
   'read library': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],

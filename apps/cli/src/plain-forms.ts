@@ -77,6 +77,8 @@ import type {
   ThreadFindView,
   ThreadSaidView,
   CiModel,
+  LandingFigures,
+  LandingModel,
   CiProductsModel,
   ThreadsView,
   ThreadTakeView,
@@ -938,6 +940,37 @@ export function ciPlain(data: unknown): string {
     ]),
     ...(idle.length ? [`no run in the asked window\t${idle.map(({ repo }) => repo).join(', ')}`] : []),
     ...ci.notes.map((note) => `note\t${note}`),
+  ].join('\n')
+}
+
+/**
+ * `read landing --format plain`: the window, then per repo one line for the window, one for the days before it and one per
+ * day, every repo together first.
+ */
+export function landingPlain(data: unknown): string {
+  const model = data as LandingModel
+  const or = (value: number | null, unit = '') => (value === null ? '-' : `${value}${unit}`)
+  const line = (label: string, f: LandingFigures) =>
+    [
+      `  ${label}`,
+      `${f.changes} changes`,
+      `CI ${f.ciMinutes} min, ${or(f.ciMinutesPerChange, ' min')} a change`,
+      `quick ${f.quickRuns}: median ${or(f.quickMedianMinutes, ' min')}, p90 ${or(f.quickP90Minutes, ' min')}`,
+      `master red ${f.redMinutes} min`,
+      `red runs ${f.redRuns}, not own ${f.redNotOwn} (${or(f.redNotOwnShare === null ? null : Math.round(f.redNotOwnShare * 100), ' %')})`,
+      `releases ${f.releases}`,
+      `mini ${f.miniTestMinutes} min`,
+      `agents ${f.agentHours} h, ${or(f.changesPerAgentHour)} changes an hour`,
+    ].join('\t')
+  return [
+    `${whenWords(model.from)} to ${whenWords(model.to)}`,
+    ...[model.all, ...model.repos].flatMap((repo) => [
+      repo.repo,
+      line('window', repo.window),
+      ...(repo.before && model.beforeFrom ? [line(`from ${whenWords(model.beforeFrom)}`, repo.before)] : []),
+      ...repo.days.map((day) => line(day.day, day)),
+    ]),
+    ...model.notes.map((note) => `note\t${note}`),
   ].join('\n')
 }
 

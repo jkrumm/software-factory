@@ -50,6 +50,7 @@ import {
   productsPlain,
   ciPlain,
   ciProductsPlain,
+  landingPlain,
   shipSplitPlain,
   weekSpendPlain,
   limitsPlain,
@@ -585,6 +586,11 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.ci': {
     help: '--from and --to are ISO instants (default the last 12 hours, at most 168 hours apart); --before 0..7 (default 3) adds the same hours that many days earlier, --repo narrows to one. Figures come from the stored CI runs, so never list runs from GitHub. --format plain prints one line per repo and window (runs, red, cancelled, pull request runs and reds, runner minutes, minutes a shipped change, the median and slowest green pull request run with its longest job), then what is not stored.',
     plain: ciPlain,
+  },
+  'read.landing': {
+    help: '--from and --to are ISO days or instants (default yesterday and today; at most 30 days apart, a day starting at 00:00Z); --before 0..30 is how many days before --from are added up beside the window (default as many as the window spans), --repo narrows to one. Two windows of different lengths: call it once for each. --format plain prints every repo together first, then per repo a line for the window, the days before it and each day.',
+    plain: landingPlain,
+    narrow: '--repo or a shorter window',
   },
   'read.ship-split': { plain: shipSplitPlain },
   'read.week-spend': { plain: weekSpendPlain },

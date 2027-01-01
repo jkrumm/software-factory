@@ -528,4 +528,5 @@ export {
   TeamTakeBody,
 } from './team.ts'
 export * from './hosts.ts'
+export * from './landing-figures.ts'
 export { machineWords, plainAct, plainText, portalPlace, wordsNotice } from './plain-words.ts'

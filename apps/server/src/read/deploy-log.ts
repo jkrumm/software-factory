@@ -47,15 +47,32 @@ export function deployDays(text: string, window: { from: Date; to: Date }): Depl
   return [...days.values()].sort((a, b) => a.day.localeCompare(b.day))
 }
 
-/** When each deploy in `[from, to)` that stopped the server, failed and put the old release back ended. */
-export function rollbacksIn(text: string, window: { from: Date; to: Date }): Date[] {
+/** When each deploy in `[from, to)` whose `end` line says so in what follows its pid ended. */
+function endsWhere(text: string, window: { from: Date; to: Date }, said: (rest: string) => boolean): Date[] {
   return text.split('\n').flatMap((line) => {
     const match = LINE.exec(line)
     if (match?.[2] !== 'end') return []
     const [, at = '', , , rest = ''] = match
     const ended = new Date(at)
-    if (ended < window.from || ended >= window.to) return []
-    return /\bunreachable_s=/.test(rest) && Number(/\brc=(\d+)/.exec(rest)?.[1] ?? 0) !== 0 ? [ended] : []
+    return ended >= window.from && ended < window.to && said(rest) ? [ended] : []
+  })
+}
+
+const codeOf = (rest: string): number => Number(/\brc=(\d+)/.exec(rest)?.[1] ?? 0)
+
+/** When each deploy in `[from, to)` that put a new commit live ended: `rc=0` and not `skipped=live`. */
+export const releasesIn = (text: string, window: { from: Date; to: Date }): Date[] =>
+  endsWhere(text, window, (rest) => codeOf(rest) === 0 && !/\bskipped=live\b/.test(rest))
+
+/** When each deploy in `[from, to)` that stopped the server, failed and put the old release back ended. */
+export const rollbacksIn = (text: string, window: { from: Date; to: Date }): Date[] =>
+  endsWhere(text, window, (rest) => /\bunreachable_s=/.test(rest) && codeOf(rest) !== 0)
+
+/** The text of the log under `dataDir`: empty where there is none; a log that cannot be read is an error, never no deploys. */
+export async function readDeployLog(dataDir: string): Promise<string> {
+  return readFile(join(dataDir, 'deploys.log'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return ''
+    throw error
   })
 }
 
