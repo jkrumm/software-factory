@@ -185,7 +185,8 @@ export function OpenPlans({ product }: { product: ProductModel }) {
           const end = planEnd({ now: figures.now, end: plan.end }, now)
           const open = openMarks(plan.plan, figures)
           const done = plan.total > 0 && plan.built >= plan.total
-          const next = [plan.next, done ? null : (end ?? 'end not known')].filter(Boolean).join(' · ')
+          // the end stands first: the row cuts its second line, and the step it waits for is on the plan's page
+          const next = [done ? null : (end ?? 'end not known'), plan.next].filter(Boolean).join(' · ')
           return {
             key: plan.plan,
             label: plan.name,

@@ -362,26 +362,30 @@ test('Yours shows at most four matters, counts as the header does, and opens one
 for (const width of [390, 1800])
   test(`what he has to do is never cut, and its time has room of its own, at ${width}`, async ({ page }) => {
     const act =
-      'Unlock the console of the small machine and stay connected until every waiting test row has run through'
+      'Unlock the console of the small machine and stay connected until every waiting test row has run through, then read the last line of its log and say whether the sensor answered again'
     await page.route('**/v1/yours*', async (route) => {
       const response = await route.fetch()
-      const body = (await response.json()) as { matters: { act: string; minutes: number | null }[] }
+      const body = (await response.json()) as { matters: { act: string }[] }
       const [first] = body.matters
-      if (first) Object.assign(first, { act, minutes: 20 })
+      if (first) first.act = act
       await route.fulfill({ response, json: body })
     })
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
     const row = part(page, 'yours').getByRole('listitem').first()
-    const label = row.getByText(act)
-    await expect(label).toBeVisible()
+    const label = row.getByTestId('yours-act')
+    await expect(label).toHaveText(act)
+    // whole, not clamped to some lines
+    expect(await label.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
     const box = await label.boundingBox()
     // one line of the name is 20 px
     expect(box?.height).toBeGreaterThanOrEqual(36)
-    // on a phone too the words keep 14rem and the time stands beside them; the product joins the second line
-    if (width === 390) expect(box?.width).toBeGreaterThanOrEqual(224)
-    const time = await row.getByText('20 min', { exact: true }).boundingBox()
-    expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
+    const time = await row.locator('a > :last-child').boundingBox()
+    // on a phone the end, product and time stand under the words, which keep 14rem; wider they stand beside them
+    if (width === 390) {
+      expect(box?.width).toBeGreaterThanOrEqual(224)
+      expect(time?.y).toBeGreaterThanOrEqual((box?.y ?? 0) + (box?.height ?? 0))
+    } else expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
   })
 
 const rows = (page: Page) => page.getByTestId('product-row')
