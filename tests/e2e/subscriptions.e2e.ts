@@ -518,6 +518,11 @@ for (const view of [
       // the shade says all of its words wherever they fit, which is everywhere but on the phone
       const chart = page.locator('[data-part="pool"]')
       await expect(chart).toContainText(view.width < 600 ? 'In full' : 'Counts in full again')
+      // and keeps them with every line picked, the forecast ones running across the shade
+      for (const name of ['iu', 'me2', 'me']) await drawn(page, name).click()
+      await expect(chart).toContainText('me 100 %')
+      await expect(chart).toContainText(view.width < 600 ? 'In full' : 'Counts in full again')
+      for (const name of ['iu', 'me2', 'me']) await drawn(page, name).click()
       await networkQuiet(page)
       await page.screenshot({
         path: join(OUT, `subscriptions-${view.name}.png`),
