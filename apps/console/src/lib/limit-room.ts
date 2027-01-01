@@ -64,7 +64,7 @@ export function cureSentence(cure: LimitCure | 'none' | null, now: number): stri
       if (at === null || since === null) return 'Its cure is live'
       return sameDay(since, now)
         ? `Its cure went live at ${hhmm(since)}, the figure is read tomorrow`
-        : `Its cure went live ${timeWords(at, now)}, the figure is read now`
+        : `Its cure went live ${timeWords(at, now)}`
     case 'waiting':
       return 'Its cure waits in the queue'
   }

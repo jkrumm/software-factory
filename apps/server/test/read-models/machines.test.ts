@@ -142,15 +142,15 @@ test('a step host with a step running and no idle core is constrained, however f
   await slot('a', 'app unit', 'vps', 1)
   const at = async (cpuBusyMeanPct: number) =>
     (await read([host({ answer: answer(ago(0), { load1: 10, cpuBusyMeanPct }) })])).machines[1]
-  expect(await at(95)).toMatchObject({ state: 'constrained', reason: 'under 1 of its 8 cores is idle' })
+  expect(await at(95)).toMatchObject({ state: 'constrained', reason: 'no idle core' })
   expect(await at(60)).toMatchObject({ state: 'available', reason: null })
   // a MacBook names the side that is full
   const onMac = async (cpuBusyMeanPct: number, macBusyPct: number) => {
     const seen = answer(ago(0), { cpuBusyMeanPct, mac: { cores: 12, load1: 4, cpuBusyPct: macBusyPct } })
     return (await read([host({ kind: 'runner-mode', answer: seen })])).machines[1]?.reason
   }
-  expect(await onMac(95, 70)).toBe("under 1 of its steps VM's 8 cores is idle")
-  expect(await onMac(60, 95)).toBe("under 1 of the Mac's 12 cores is idle")
+  expect(await onMac(95, 70)).toBe('no idle core in its steps VM')
+  expect(await onMac(60, 95)).toBe('no idle core on the Mac')
 })
 
 test('a runner-mode host not seen for 10 minutes is off and names what waits for it', async () => {

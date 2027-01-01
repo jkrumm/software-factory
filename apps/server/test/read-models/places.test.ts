@@ -154,7 +154,7 @@ test('only live waiters are counted among those that need the mini', async () =>
   ] as const)
     await sql`INSERT INTO factory.step_placements (at, name, host, reason, why)
       VALUES (${at}, ${name}, 'mini', 'local', 'an apple step runs on the mini only')`
-  expect(place(await read(), 'mini').waitingWhy).toBe('for memory; 1 of them needs something only the mini has')
+  expect(place(await read(), 'mini').waitingWhy).toBe('for memory; 1 of them needs the mini')
 })
 
 test('a machine that does not answer has since, and no figure of its load', async () => {
@@ -178,7 +178,8 @@ test('a step host that offers no slot takes no work, it is not full', async () =
 
 test('a machine over its ceiling is full', async () => {
   const model = await read([], 14)
-  expect(place(model, 'mini')).toMatchObject({ state: 'full', used: 14, limit: 12 })
+  // its load line would repeat "14 of 12 load"
+  expect(place(model, 'mini')).toMatchObject({ state: 'full', used: 14, limit: 12, reason: null })
   expect(model.head.title).toBe('The mini is full')
 })
 
