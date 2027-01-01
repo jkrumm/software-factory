@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import {
   ChainModel,
   FlowModel,
@@ -28,6 +28,7 @@ import { loopReads } from '../../src/read/loops.ts'
 import { readFriction } from '../../src/read/friction.ts'
 import { readFrictionEvidence } from '../../src/read/friction-evidence.ts'
 import { pointsCache, readKpis } from '../../src/read/kpis.ts'
+import { forgetCauses } from '../../src/read/report-cause.ts'
 import { needsModel, readNeeds } from '../../src/read/needs.ts'
 
 /** The read models over a real Postgres, seeded with SQL: the empty database, a fixture, the `usage` schema absent and present. */
@@ -42,6 +43,18 @@ beforeAll(async () => {
   sql = db.sql
 })
 afterAll(() => db.stop())
+
+/** Runs a read that is meant to fail and keeps its cause lines off the run's output. */
+async function warned<T>(read: () => Promise<T>): Promise<{ result: T; lines: string }> {
+  const lines: string[] = []
+  forgetCauses()
+  const warn = spyOn(console, 'warn').mockImplementation((line) => void lines.push(String(line)))
+  try {
+    return { result: await read(), lines: lines.join('\n') }
+  } finally {
+    warn.mockRestore()
+  }
+}
 
 let keys = 0
 interface EventOptions {
@@ -767,7 +780,9 @@ describe('the fixture', () => {
     expect(usageBeside(full, 'window_points')).toMatchObject({ value: 2 / 9, unit: 'points' })
 
     await sql`ALTER TABLE usage.records_unique RENAME COLUMN cost_usd TO price`
-    const broken = KpiModel.parse(await readKpis(sql, { now: NOW, days: 7 }))
+    const { result, lines } = await warned(() => readKpis(sql, { now: NOW, days: 7 }))
+    expect(lines).toContain('the kpis.usage_cost read is not measured (42703')
+    const broken = KpiModel.parse(result)
     expect(usageBeside(broken, 'cost')).toBeUndefined()
     await sql`DROP SCHEMA usage CASCADE`
   })
@@ -784,9 +799,11 @@ describe('the fixture', () => {
       // the view is slow: it sleeps once per row it returns
       await sql`CREATE VIEW usage.session_window_share AS SELECT account, session_id, five_hour_pct, (pg_sleep(1) IS NULL) AS slept FROM usage.share_rows`
 
-      const slow = KpiModel.parse(
-        await readKpis(sql, { now: NOW, days: 7, usageTimeoutMs: 200, pointsCache: pointsCache() }),
+      const { result, lines } = await warned(() =>
+        readKpis(sql, { now: NOW, days: 7, usageTimeoutMs: 200, pointsCache: pointsCache() }),
       )
+      expect(lines).toContain('the kpis.usage_points read is not measured (57014')
+      const slow = KpiModel.parse(result)
       expect(usageBeside(slow, 'cost')).toMatchObject({ value: 3 / 9 })
       expect(usageBeside(slow, 'window_points')).toBeUndefined()
 
@@ -824,7 +841,9 @@ describe('the fixture', () => {
       await sql
         .begin(async (tx) => {
           await tx`SET LOCAL ROLE kpi_no_usage`
-          model = KpiModel.parse(await readKpis(tx, { now: NOW, days: 7 }))
+          const { result, lines } = await warned(() => readKpis(tx, { now: NOW, days: 7 }))
+          expect(lines).toContain('the kpis.usage_cost read is not measured (42501')
+          model = KpiModel.parse(result)
           throw rollback
         })
         .catch((error: unknown) => {

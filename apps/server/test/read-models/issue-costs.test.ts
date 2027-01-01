@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { installTelemetry, type LogRecord } from '../../src/kernel/telemetry.ts'
@@ -99,11 +99,14 @@ test('a broken usage query answers null and reports its cause in one line for tw
     open: () => ({ end: () => {}, traceparent: () => '' }),
     log: (line) => void lines.push(line),
   })
+  const warn = spyOn(console, 'warn').mockImplementation(() => {})
   await sql`ALTER TABLE usage.records_unique RENAME COLUMN cost_usd TO cost_gone`
   try {
     expect(await issueCosts(sql, 5_000).ofIssues(['issue_1'])).toBeNull()
     expect(await issueCosts(sql, 5_000).ofIssues(['issue_1'])).toBeNull()
+    expect(warn).toHaveBeenCalledTimes(1)
   } finally {
+    warn.mockRestore()
     restore()
     await sql`ALTER TABLE usage.records_unique RENAME COLUMN cost_gone TO cost_usd`
   }
