@@ -318,6 +318,48 @@ function packageScripts(root: string, file: string): Set<string> | undefined {
   }
 }
 
+/** The Makefile a generator copies into every project it makes from a `templates/` directory. */
+const SHARED_TEMPLATE_MAKEFILE = /(?:^|\/)templates\/shared\/Makefile$/
+
+/** The lines of each heading's section, as one text per line; a `#` inside a fence is no heading. */
+function sections(text: string): string[] {
+  const lines = text.split('\n')
+  const out: string[] = []
+  let start = 0
+  let mark: string | undefined
+  const close = (end: number) => {
+    const section = lines.slice(start, end).join('\n')
+    for (let i = start; i < end; i++) out[i] = section
+    start = end
+  }
+  lines.forEach((raw, index) => {
+    const fence = FENCE.exec(raw)?.[2]
+    if (fence) {
+      if (!mark) mark = fence
+      else if (fence[0] === mark[0] && fence.length >= mark.length) mark = undefined
+    } else if (!mark && /^#{1,6}\s/.test(raw)) close(index)
+  })
+  close(lines.length)
+  return out
+}
+
+/**
+ * The generator Makefiles a README speaks of on `line`, besides its own: a README inside the templates directory always,
+ * one above it only in a section that names the templates or a script beside them (the generator).
+ */
+function templateMakefiles(makefiles: string[], readme: string, section: string): string[] {
+  return makefiles.filter((makefile) => {
+    const templates = posix.dirname(posix.dirname(makefile))
+    if (readme.startsWith(`${templates}/`)) return true
+    const beside = posix.dirname(templates) === '.' ? '' : `${posix.dirname(templates)}/`
+    const above = posix.dirname(readme) === '.' ? '' : `${posix.dirname(readme)}/`
+    if (!beside.startsWith(above)) return false
+    const from = escape(beside.slice(above.length))
+    const generator = from ? `|${from}[\\w.-]+\\.(?:ts|js|mjs|sh|py)\\b` : ''
+    return new RegExp(`(?<![\\w./-])(?:${from}templates/${generator})`).test(section)
+  })
+}
+
 /** The README's claims the repo contradicts, as `line: what`. Looks in the README's directory and each parent. */
 async function missing(
   tools: Tools,
@@ -325,18 +367,30 @@ async function missing(
   readme: string,
   text: string,
   siblings: string[],
+  templated: string[],
 ): Promise<string[]> {
+  const inSection = sections(text)
   const dirs = ancestors(posix.dirname(readme) === '.' ? '' : posix.dirname(readme))
   const out: string[] = []
   const seen = new Set<string>()
   for (const claim of readmeClaims(text, siblings)) {
     const mark = `${claim.kind}:${claim.value}`
     if (seen.has(mark)) continue
-    seen.add(mark)
+    // A make target is judged per section, so only a reported one is done with.
+    if (claim.kind !== 'make') seen.add(mark)
     if (claim.kind === 'make') {
-      const makefiles = dirs.map((d) => readText(root, posix.join(d, 'Makefile'))).filter((m) => m !== undefined)
+      const own = dirs.map((d) => readText(root, posix.join(d, 'Makefile'))).filter((m) => m !== undefined)
+      const copied = templateMakefiles(templated, readme, inSection[claim.line - 1] ?? '')
+        .map((file) => readText(root, file))
+        .filter((m) => m !== undefined)
+      const makefiles = [...own, ...copied]
       if (!makefiles.length) continue
-      if (makefiles.map(makeTargets).some((m) => m.includes || m.targets.has(claim.value))) continue
+      if (
+        own.map(makeTargets).some((m) => m.includes) ||
+        makefiles.map(makeTargets).some((m) => m.targets.has(claim.value))
+      )
+        continue
+      seen.add(mark)
       out.push(`${claim.line}: make ${claim.value} (no such target)`)
     } else if (claim.kind === 'script') {
       const scripts = dirs
@@ -499,13 +553,14 @@ export async function readmeProbe(tools: Tools, path: string, options: ReadmeOpt
   )
   if (!readmes.length) return skipped('no README.md')
   const siblings = await siblingNames(tools, path)
+  const templated = tracked.filter((f) => SHARED_TEMPLATE_MAKEFILE.test(f))
   const findings = []
   const sizes: string[] = []
   let aboutUnjudged = false
   for (const readme of readmes) {
     const text = readText(path, readme)
     if (text === undefined) continue
-    const lines = await missing(tools, path, readme, text, siblings)
+    const lines = await missing(tools, path, readme, text, siblings, templated)
     const shape = readmeShape(text)
     sizes.push(`${readme}: ${shape.words} words`)
     const front: string[] = []

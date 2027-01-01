@@ -181,6 +181,36 @@ describe('readmeProbe', () => {
     expect((await readmeProbe(tools, dir)).outcome).toBe('clean')
   })
 
+  test('a generator template Makefile: its READMEs and the section naming the generator; elsewhere a missing target stays', async () => {
+    const dir = repo({
+      Makefile: 'check:\n',
+      'tools/new.ts': '',
+      'tools/templates/shared/Makefile': 'app:\n\ttrue\nsnapshots:\n\ttrue\n',
+      'tools/templates/ios/README.md': '`make app` `make snapshots`\n',
+      'README.md': [
+        '## Use',
+        '',
+        '`make snapshots`',
+        '',
+        '## Starting an app',
+        '',
+        '```sh',
+        '# a comment, no heading',
+        'bun tools/new.ts x',
+        '```',
+        '',
+        'The app has `make app` and `make snapshots`.',
+        '',
+      ].join('\n'),
+      'docs/README.md': '`make app`\n',
+    })
+    const out = await readmeProbe(tools, dir)
+    expect(out.findings.map((f) => [f.key, f.lines])).toEqual([
+      ['readme:README.md', ['3: make snapshots (no such target)']],
+      ['readme:docs/README.md', ['1: make app (no such target)']],
+    ])
+  })
+
   test('a paragraph naming a directory beside the repo is about another repo', async () => {
     const parent = join(base, `pair-${++counter}`)
     const mk = (name: string, readme: string) => {
