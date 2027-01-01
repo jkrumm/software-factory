@@ -359,7 +359,9 @@ function templateMakefiles(tracked: string[], readme: string, section: string): 
     const generators = tracked.filter((f) => posix.dirname(f) === parent && /\.(?:ts|js|mjs|sh|py)$/.test(f))
     // Both ways to write each: from the README's directory and from the root.
     const names = [`${templates}/`, ...generators].flatMap((name) => [name, name.slice(above.length)])
-    return new RegExp(`(?<![\\w./-])(?:${names.map(escape).join('|')})(?![\\w-])`).test(section)
+    // A directory name is followed by anything under it; a script name ends there.
+    const patterns = names.map((name) => (name.endsWith('/') ? escape(name) : `${escape(name)}(?![\\w-])`))
+    return new RegExp(`(?<![\\w./-])(?:${patterns.join('|')})`).test(section)
   })
 }
 
