@@ -5,6 +5,7 @@ import type { EdgeKind } from '../domains/planning/chain.ts'
 import type { IssueReads, PlanningStore } from '../domains/planning/ports.ts'
 import type { WorkStore } from '../domains/work/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
+import type { LentTrees } from '../kernel/lent-trees.ts'
 import type { IdSource, IssueId } from '../kernel/ids.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -27,6 +28,8 @@ export interface PlanningDeps {
   ids: IdSource
   /** the marks `factory land` leaves on the host (`landing-leads.ts`); absent: a lead rests only after its turn */
   standings?: MergeStandings | undefined
+  /** the checkouts the server made outside a project's directory that count as the project's own for a step */
+  trees?: LentTrees | undefined
 }
 
 /** Why a planning verb said no. Each names what it found. */

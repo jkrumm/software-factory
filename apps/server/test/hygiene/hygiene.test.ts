@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -34,6 +35,7 @@ import { retiredScope } from '../../src/adapters/hygiene/probes/retired.ts'
 import { publishedHost } from '../../src/adapters/hygiene/probes/runrules.ts'
 import { staleProbe } from '../../src/adapters/hygiene/probes/stale.ts'
 import { defaultTools } from '../../src/adapters/hygiene/git.ts'
+import { lentTrees } from '../../src/kernel/lent-trees.ts'
 import {
   type DeclaredProbe,
   PROBES,
@@ -132,6 +134,7 @@ async function sweep(
     make?: string
     bun?: string
     slot?: string[]
+    trees?: ReturnType<typeof lentTrees>
     released?: Released
     skipCheck?: string
     probes?: DeclaredProbe[]
@@ -319,6 +322,32 @@ describe('check probe', () => {
     expect(run(late, 'check')?.outcome).toBe('failed')
     expect(run(late, 'check')?.detail).toContain('no test slot came in time')
     expect(findings(late, 'check')).toEqual([])
+  })
+
+  test("the checkout is lent to its repo while its check runs, as the repo's `make check` step", async () => {
+    const marker = join(base, `slot-named-${++counter}`)
+    const named = join(fake, `slot-named-${counter}`)
+    writeFileSync(named, `#!/bin/sh\necho "run $2 $(pwd -P)" >> "${marker}"\nshift 3\nexec "$@"\n`)
+    chmodSync(named, 0o755)
+    const trees = {
+      lend: (tree: string, repo: string) => {
+        appendFileSync(marker, `lent ${tree} ${repo}\n`)
+        return () => appendFileSync(marker, `back ${tree}\n`)
+      },
+    }
+    const repo = makeRepo({ Makefile: 'check:\n\t@exit 1\n' })
+    await sweep(repo.name, { slot: [named, '--name', 'hygiene-fix', '--'], trees: { ...lentTrees(), ...trees } })
+
+    const lines = readFileSync(marker, 'utf8').trim().split('\n')
+    const tree = lines[0]?.split(' ')[1] ?? ''
+    expect(tree).toContain('/hygiene/')
+    // the first run is lent and handed back; the confirmation in the project's own checkout stays the mini's
+    expect(lines.slice(0, 3)).toEqual([
+      expect.stringMatching(`^lent ${tree} `),
+      `run make check ${tree}`,
+      `back ${tree}`,
+    ])
+    expect(lines[3]).toStartWith('run hygiene-fix ')
   })
 
   test('clean, found with the tail of the output, skipped, failed', async () => {

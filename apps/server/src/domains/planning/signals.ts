@@ -47,10 +47,13 @@ const watchesChecks = (project: StoredProject): boolean =>
 
 /**
  * Whether the watch stands for the weekly `check` probe. It files only what CI reports, so only where the file says CI
- * runs the full gate, or asks for the watch itself.
+ * runs the full gate, or asks for the watch itself; and where it has a `batch:` block, whose batch run the watch reads.
  */
 export const watchOwnsRed = (project: StoredProject): boolean =>
-  watchesChecks(project) && (project.project.checks?.ci === true || project.project.signals.github?.checks === true)
+  watchesChecks(project) &&
+  (project.project.checks?.ci === true ||
+    project.project.signals.github?.checks === true ||
+    project.project.batch !== undefined)
 
 export function signalsView(project: StoredProject): RepoSignalsView {
   const file: ProjectFile = project.project

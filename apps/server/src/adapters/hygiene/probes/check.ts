@@ -15,14 +15,17 @@ const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[A-Za-z]`, 'g')
 /**
  * `make <target>` in `cwd`: the exit code, the seconds it took, the tail of its output (ANSI stripped, `MAX_EVIDENCE_LINES` lines) and all of it.
  * `slot`: the command runs inside one of the host's test slots (`tools.slot`), so a whole gate never runs beside the leads' own.
+ * `step`: the name that run goes by, in place of the slot command's own.
  */
-export async function makeTarget(tools: Tools, cwd: string, target: string, options: { slot?: boolean } = {}) {
+export async function makeTarget(
+  tools: Tools,
+  cwd: string,
+  target: string,
+  options: { slot?: boolean; step?: string } = {},
+) {
+  const slot = tools.slot.map((word, i) => (options.step && tools.slot[i - 1] === '--name' ? options.step : word))
   const started = Date.now()
-  const result = await exec(
-    withStderr([...(options.slot ? tools.slot : []), tools.make, target]),
-    CHECK_TIMEOUT_MS,
-    cwd,
-  )
+  const result = await exec(withStderr([...(options.slot ? slot : []), tools.make, target]), CHECK_TIMEOUT_MS, cwd)
   const output = result.stdout
     .replace(ANSI, '')
     .split('\n')
@@ -59,7 +62,10 @@ export async function checkProbe(tools: Tools, checkout: Checkout): Promise<Outc
   const slot = tools.slot[0]
   if (!slot || !installed(slot))
     return failed(`no \`${slot ?? 'slot command'}\` on the PATH: make check needs a test slot`)
-  const first = await makeTarget(tools, path, 'check', { slot: true })
+  // The checkout is lent to its repo while this runs, as the repo's `make check` step: a step host takes it where the repo's
+  // `project.yaml` allows that. A red is confirmed below in the project's own checkout.
+  const back = tools.lend(path, source)
+  const first = await makeTarget(tools, path, 'check', { slot: true, step: 'make check' }).finally(back)
   if (first.exitCode === EX_TEMPFAIL)
     return failed('no test slot came in time: make check did not run, asked again at the next pass')
   if (first.exitCode === EXIT_TIMEOUT) return failed(`make check did not finish in ${CHECK_TIMEOUT_MS / 60_000} min`)

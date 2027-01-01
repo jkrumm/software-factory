@@ -38,7 +38,7 @@ page's Setup view and `factory read project-hygiene <name>` render that one list
   on the lead row (NL101).
 - **One detector per fact.** A red default branch is filed by the intake's check watch where it stands for the probe
   (`checks.ci: true` or `signals.github.checks: true`, and the watch not off: `docs/project.md` "The default branch's
-  checks"); the `check` probe runs (in a test slot) for every other project. A slow route answer is filed by the Kuma monitor alone.
+  checks"); the `check` probe runs (in a test slot, on a step host where the repo allows it) for every other project, and a batch project is the same case: its watch reads the batch run. A slow route answer is filed by the Kuma monitor alone.
 
 ## The dependency refresh
 
@@ -197,7 +197,7 @@ The same from a shell: `printf 'FACTORY-FINDING %s\n' '{"key":"orders-by-day","r
 
 ### check
 
-`make check` on the default branch in a throwaway checkout, inside a test slot; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose red default branch the intake's check watch files (`checks.ci: true` or `signals.github.checks: true`, the watch not off) skips this probe, so the one fact has one detector.
+`make check` on the default branch in a throwaway checkout, inside a test slot, on a step host where the repo allows it; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose red default branch the intake's check watch files (`checks.ci: true` or `signals.github.checks: true`, the watch not off) skips this probe, so the one fact has one detector. A project with a `batch:` block that the checks watch reads skips it too: its batch runs every test and the watch files the red.
 
 - **Default:** on for every project.
 - **Runs:** in the weekly pass; runs the project's own make target.

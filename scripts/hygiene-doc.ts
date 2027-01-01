@@ -92,7 +92,7 @@ page's Setup view and \`factory read project-hygiene <name>\` render that one li
   on the lead row (NL101).
 - **One detector per fact.** A red default branch is filed by the intake's check watch where it stands for the probe
   (\`checks.ci: true\` or \`signals.github.checks: true\`, and the watch not off: \`docs/project.md\` "The default branch's
-  checks"); the \`check\` probe runs (in a test slot) for every other project. A slow route answer is filed by the Kuma monitor alone.
+  checks"); the \`check\` probe runs (in a test slot, on a step host where the repo allows it) for every other project, and a batch project is the same case: its watch reads the batch run. A slow route answer is filed by the Kuma monitor alone.
 
 ## The dependency refresh
 

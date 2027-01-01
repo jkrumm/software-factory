@@ -1,5 +1,6 @@
 import { dayWords } from '@software-factory/contract'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { lentTrees } from '../../src/kernel/lent-trees.ts'
 import { ok } from '../../src/kernel/result.ts'
 import {
   forgetStepReads,
@@ -129,6 +130,20 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
         ['c', 'vps'],
         ['held', null],
       ])
+    })
+
+    test("a run in a checkout lent to a project from outside its directory is placed as the project's step", async () => {
+      await fillMini()
+      const checkout = { name: 'make check', cwd: '/data/factory/hygiene/checkout-1' }
+      expect(value(await step('make check', { id: 'unlent', ...checkout })).granted).toBe(false)
+      await giveSlotBack(world.deps, 'unlent')
+      const trees = lentTrees()
+      world.deps.trees = trees
+      const back = trees.lend(checkout.cwd, '/src/p')
+      expect(value(await step('make check', { id: 'lent', ...checkout })).host).toBe('vps')
+      back()
+      world.deps.trees = undefined
+      expect(trees.place(checkout.cwd)).toBe(checkout.cwd)
     })
 
     test('an install leaves the mini only for a warm box', async () => {
