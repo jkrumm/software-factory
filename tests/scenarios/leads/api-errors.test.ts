@@ -296,8 +296,10 @@ test('a turn that ended on an error with no StopFailure hook is found in the tra
   // the session looks mid-turn; the tail says otherwise
   const found = await tickAnswer()
   expect(found.detected).toBe(1)
-  const view = JSON.parse((await lab.cli(['lead', 'get', issue])).out) as { state: string }
-  expect(view.state).toBe('idle')
+  const view = JSON.parse((await lab.cli(['read', 'sessions', '--issue', issue])).out) as {
+    sessions: { state: string }[]
+  }
+  expect(view.sessions[0]?.state).toBe('idle')
   await age(61)
   expect((await tickAnswer()).resumed).toBe(1)
   expect(terminalOf(session).sent[0]).toContain('Cloudflare challenge 403')

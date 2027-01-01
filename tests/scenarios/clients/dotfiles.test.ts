@@ -410,9 +410,11 @@ describe('hooks', () => {
       // the Stop of a lead that still has work is answered as a send-back and is not spooled
       expect(kinds).toEqual(['session_started', 'turn_started', 'limit_stop', 'session_ended'])
       await v.w.tick()
-      const read = await call(v, ['read', 'session', session])
+      const read = await call(v, ['read', 'sessions', '--issue', issue])
       expect(read.code).toBe(0)
-      expect(read.json).toMatchObject({ id: session, issue: Number(issue.slice('issue_'.length)) })
+      expect(read.json).toMatchObject({
+        sessions: [{ id: session, issue: Number(issue.slice('issue_'.length)) }],
+      })
     },
   )
 })

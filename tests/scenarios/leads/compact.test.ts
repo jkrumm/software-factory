@@ -71,6 +71,7 @@ test('the hooks spooled first and the server derived the session from them', asy
     key: 'lead-1-1:session_started:0',
   })
   // The last event of the sequence above was session-end; the compact start came first.
-  const lead = await w.cli(['lead', 'get', 'issue_1'])
-  expect(JSON.parse(lead.out)).toMatchObject({ state: 'gone', turns: 1 })
+  // the card's word for a session that is gone
+  const lead = await w.cli(['read', 'sessions', '--issue', 'issue_1'])
+  expect(JSON.parse(lead.out)).toMatchObject({ sessions: [{ state: 'dead', turn: 1 }] })
 })

@@ -36,7 +36,9 @@ test('a stop with nothing reported is sent back once; the next is let through an
   expect(first.err).toContain('you stopped with nothing reported')
 
   // The stop that was sent back is no end: the session still reads working.
-  expect(JSON.parse((await w.cli(['lead', 'get', issue])).out)).toMatchObject({ state: 'working' })
+  expect(JSON.parse((await w.cli(['read', 'sessions', '--issue', issue])).out)).toMatchObject({
+    sessions: [{ state: 'working' }],
+  })
   expect(await state(issue)).toEqual({ state: 'working', wait_reason: null })
 
   const second = await w.hook('stop', session, { stop_hook_active: true })
