@@ -80,7 +80,7 @@ function stepDockerfile(): string {
     'FROM ubuntu:24.04',
     // the package's default cluster would be created at build time: no step reads it
     'RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf',
-    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 make rsync unzip postgresql-${POSTGRES_MAJOR} \\`,
+    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 make rsync unzip zip postgresql-${POSTGRES_MAJOR} \\`,
     ' && rm -rf /var/lib/apt/lists/*',
     `RUN ${pick({ amd64: 'x86_64', arm64: 'aarch64' }, SHELLCHECK.sha256)} \\`,
     ` && curl -fsSL -o /tmp/shellcheck.tar.gz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK.version}/${shellcheck}.linux.$arch.tar.gz" \\`,

@@ -139,7 +139,7 @@ describe('lead-kit', () => {
     const run = await leadKit(A)
     expect(run.code).toBe(0)
     const builds = calls().filter((c) => c.startsWith('build '))
-    expect(builds[0]).toBe('build step factory-step:bun-1.5.0-r7')
+    expect(builds[0]).toMatch(/^build step factory-step:bun-1\.5\.0-r\d+$/)
     expect(builds[1]).toMatch(/^build lead factory-lead:[0-9a-f]{16}$/)
     expect(builds).toHaveLength(2)
     expect(calls().filter((c) => c.startsWith('rsync '))).toHaveLength(1)
@@ -198,7 +198,7 @@ describe('lead-kit', () => {
   test('--host gives a step host without leads the image and the kit, and refuses an unknown name', async () => {
     const hosts = [entry({ platform: 'linux/arm64' })]
     expect((await leadKit(A, { hosts, args: ['--host', 'box'] })).code).toBe(0)
-    expect(calls()).toContain('build step factory-step:bun-1.5.0-r7-linux-arm64')
+    expect(calls().some((c) => /^build step factory-step:bun-1\.5\.0-r\d+-linux-arm64$/.test(c))).toBe(true)
     expect(calls()).toContain('compile bun-linux-arm64')
     expect(calls().some((c) => c.startsWith('check '))).toBe(false)
     expect((await leadKit(A, { hosts, args: ['--host', 'nobox'] })).code).toBe(2)

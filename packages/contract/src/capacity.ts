@@ -591,9 +591,9 @@ export type TestResult = z.infer<typeof TestResult>
  * 2: PostgreSQL server binaries and jq (the shell tests of the unit step read JSON with it). 3: shellcheck
  * (software-factory's `check-fast` step runs it). 4: shellcheck at `SHELLCHECK`'s version, not Ubuntu 24.04's.
  * 5: Node at `NODE`'s version (and the libatomic it links). 6: built for arm64 too, so the MacBook runs it natively.
- * 7: rsync (the unit step tests the copy back of a step's `returns`).
+ * 7: rsync (the unit step tests the copy back of a step's `returns`). 8: zip (a browser target's `make extension` zips its bundle).
  */
-export const STEP_IMAGE_REVISION = 7
+export const STEP_IMAGE_REVISION = 8
 
 /**
  * What a red run off the mini failed on: its failing tests (with the run's duration and the timeout its output names), else
