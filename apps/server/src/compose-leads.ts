@@ -1,9 +1,11 @@
 import { leadCollector } from './app/lead-saves.ts'
 import { REMOTE_TRANSCRIPTS_DIR } from './kernel/lead-layout.ts'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { relayAgwAdapter } from './adapters/agw/relay.ts'
 import { checkRoom, followedRefNames, readParityList } from './app/check-room.ts'
 import { relayProgram } from './app/relay.ts'
+import { consoleCamera } from './adapters/remote/console-camera.ts'
 import { relayProgramsAdapter } from './adapters/remote/relay-programs.ts'
 import { githubFixedBefore } from './adapters/github/fixed-before.ts'
 import type { SQL } from 'bun'
@@ -207,6 +209,8 @@ export function composeLeads(input: {
   checks: LeadDeps['checks']
   /** the live Console's address (`FACTORY_CONSOLE_URL`), for the briefs of this repo's own leads */
   consoleUrl: string
+  /** the Console listener's port on loopback, where a lead on a lead host has its pictures taken */
+  consolePort: number
   /** `RepoPrivacy.read`, the lookup the chats' state shares */
   repoPrivate: NonNullable<LeadDeps['repoPrivate']>
   /** the project's declared `steps:`, read from the stored project */
@@ -226,6 +230,7 @@ export function composeLeads(input: {
   const { settings: s } = input
   const programs = leadPrograms(s)
   const live = liveFiles(defaultLiveDir(s.home))
+  const consolePictures = { repo: SELF_REPO, camera: consoleCamera({ dataDir: tmpdir(), port: input.consolePort }) }
   const stories = sessionEvents({ uow: input.storiesUow, live, clock: input.clock })
   if (!s.agentToken)
     reportLine(
@@ -450,6 +455,7 @@ export function composeLeads(input: {
             checkouts,
             agw: relayAgwAdapter({ bin: input.agwBin }),
             programs: relayProgramsAdapter({ gh: 'gh', rollhook: 'rollhook' }),
+            console: consolePictures,
           },
           lead,
           body,
@@ -465,6 +471,7 @@ export function composeLeads(input: {
         relay: {
           agw: relayAgwAdapter({ bin: input.agwBin }),
           programs: relayProgramsAdapter({ gh: 'gh', rollhook: 'rollhook' }),
+          console: consolePictures,
         },
         refs: async () => {
           const problems = await refs()

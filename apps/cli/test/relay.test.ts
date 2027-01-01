@@ -96,6 +96,22 @@ describe('factory relay', () => {
     }
   })
 
+  test('a picture the answer carries is written here, and its path printed', async () => {
+    const at = join(base, 'shot.sock')
+    const shot: RelayAnswer = {
+      exit: 0,
+      stdout: 'words\n',
+      stderr: '',
+      files: [{ name: 'limits.png', base64: 'cG5n' }],
+    }
+    const pictures = Bun.serve({ unix: at, fetch: () => Response.json(shot) })
+    const ran = await factory(['relay', 'console-shot', '--', '/limits'], '', at)
+    await pictures.stop(true)
+    const path = join(tmp, 'factory-shots', 'limits.png')
+    expect(ran).toEqual({ exit: 0, out: `picture: ${path}\nwords\n`, err: '' })
+    expect(readFileSync(path, 'utf8')).toBe('png')
+  })
+
   test('submit sends the reply it reads on stdin', async () => {
     asked.length = 0
     await factory(['relay', 'agw', '--', 'review', 'submit', 'rv_abc', '--commit'], 'the reply')

@@ -5,7 +5,7 @@ import * as z from 'zod'
  * (`docs/plan/lh`). The server holds the allow list and picks the working directory and the account.
  */
 /** The programs with an allow list on the mini. Any other name is taken too, so its refusal is counted. */
-export const RELAY_PROGRAMS = ['agw', 'gh', 'rollhook', 'make'] as const
+export const RELAY_PROGRAMS = ['agw', 'gh', 'rollhook', 'make', 'console-shot'] as const
 
 export const RelayBody = z.object({
   program: z.string().regex(/^[a-z][a-z0-9-]{0,30}$/),
@@ -57,5 +57,7 @@ export const RelayAnswer = z.object({
   stdout: z.string(),
   stderr: z.string(),
   job: RelayJob.optional(),
+  /** files the program made, which the caller writes into its own temp dir: a picture of the Console */
+  files: z.array(z.object({ name: z.string().regex(/^[a-z0-9][a-z0-9-]*\.png$/), base64: z.string() })).optional(),
 })
 export type RelayAnswer = z.infer<typeof RelayAnswer>

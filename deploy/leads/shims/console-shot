@@ -1,0 +1,3 @@
+#!/bin/sh
+# The mini takes a picture of a page of the live Console for a lead on a lead host (`factory relay`).
+exec factory relay console-shot -- "$@"

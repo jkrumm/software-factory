@@ -231,7 +231,15 @@ export async function relayVerb(argv: readonly string[], io: Io): Promise<number
   const relayed = RelayAnswer.safeParse(answer)
   if (!relayed.success) throw new FactoryError('contract_mismatch', 'the relayed answer does not match the contract')
 
-  const { exit, stdout, stderr, job } = relayed.data
+  const { exit, stdout, stderr, job, files = [] } = relayed.data
+  if (files.length) {
+    const dir = join(io.env.TMPDIR || '/tmp', 'factory-shots')
+    await mkdir(dir, { recursive: true })
+    for (const file of files) {
+      await writeFile(join(dir, file.name), Buffer.from(file.base64, 'base64'))
+      io.out(`picture: ${join(dir, file.name)}\n`)
+    }
+  }
   const rewrite = job
     ? await unpack(job, { cwd: flagOf(args, '--cwd') ?? io.cwd?.() ?? '.', tmp: io.env.TMPDIR || '/tmp' })
     : (text: string) => text

@@ -32,6 +32,22 @@ export interface RelayPrograms {
 
 export type RelayedProgram = 'gh' | 'rollhook'
 
+/** A picture of a page of the live Console, as the mini takes it. */
+export interface ConsoleShot {
+  /** path and query on the Console, from its root */
+  path: string
+  width: number
+  height: number
+  theme: 'dark' | 'light'
+  /** names of things clicked in turn before the picture */
+  taps: readonly string[]
+}
+
+export interface ConsoleCamera {
+  /** loads the page in a browser that can only read, and answers the PNG (base64) and the words of its main area */
+  take(shot: ConsoleShot): Promise<Result<{ png: string; text: string }>>
+}
+
 /** A prepared job's dir: every file of it but the tree, which the caller checks out itself. */
 export interface JobFile {
   path: string
@@ -76,7 +92,18 @@ export interface Relayed {
   argv(at: { cwd: string; account: string | null }): string[]
 }
 
-export type RelayPlan = Refused | Relayed | Streamed
+export interface Shot {
+  kind: 'shot'
+  shot: ConsoleShot
+}
+
+/** Answered by the server itself, with nothing run. */
+export interface Help {
+  kind: 'help'
+  text: string
+}
+
+export type RelayPlan = Refused | Relayed | Streamed | Shot | Help
 
 interface Verb {
   values: readonly string[]
@@ -156,6 +183,7 @@ const PROGRAMS: Readonly<Record<string, (argv: readonly string[]) => RelayPlan>>
   agw: planAgw,
   gh: planGh,
   rollhook: planRollhook,
+  'console-shot': planConsoleShot,
   // `make verify` is a request of its own (`lead-requests.ts`); what reaches the relay is what that one does not take
   make: (argv) =>
     refused(`make ${argv.join(' ').slice(0, 80)}: the mini runs verify and verify-* targets alone, with no other word`),
@@ -173,6 +201,40 @@ export function planRelay(program: string, argv: readonly string[]): RelayPlan {
     if (file) return refused(file)
   }
   return plan(argv)
+}
+
+const SHOT_HELP = `console-shot <path> [--width 1800] [--height 1200] [--theme dark|light] [--tap <name>]...
+A picture of a page of the live Console, taken on the mini, and the words of its main area. The browser only reads.
+--tap clicks the button, link, tab or text of that name, in the order given, before the picture.
+`
+
+const SHOT: Verb = { values: ['width', 'height', 'theme', 'tap'] }
+const MAX_TAPS = 8
+
+function planConsoleShot(argv: readonly string[]): RelayPlan {
+  if (argv.some(isHelp)) return { kind: 'help', text: SHOT_HELP }
+  const words = wordsOf('console-shot', SHOT, argv)
+  if ('kind' in words) return words
+  const [path, ...more] = words.positionals
+  if (path === undefined || more.length) return refused('console-shot: name one path of the Console, like /limits')
+  // a second slash or a backslash would name another host
+  if (!/^\/(?![/\\])[^\\\s]*$/.test(path))
+    return refused(`console-shot: ${path.slice(0, 80)} is not a path of the Console`)
+  const value = (name: string) => words.flags.findLast(([one]) => one === name)?.[1]
+  const size = (name: string, fallback: number, most: number): number | null => {
+    const given = value(name)
+    const read = given === undefined ? fallback : Number(given)
+    return Number.isInteger(read) && read >= 320 && read <= most ? read : null
+  }
+  const width = size('width', 1800, 2560)
+  const height = size('height', 1200, 4000)
+  if (width === null || height === null)
+    return refused('console-shot: --width is 320 to 2560 and --height 320 to 4000, in CSS pixels')
+  const theme = value('theme') ?? 'dark'
+  if (theme !== 'dark' && theme !== 'light') return refused('console-shot: --theme is dark or light')
+  const taps = words.flags.flatMap(([name, tap]) => (name === 'tap' && tap ? [tap] : []))
+  if (taps.length > MAX_TAPS) return refused(`console-shot: at most ${MAX_TAPS} taps`)
+  return { kind: 'shot', shot: { path, width, height, theme, taps } }
 }
 
 function planAgw(argv: readonly string[]): RelayPlan {

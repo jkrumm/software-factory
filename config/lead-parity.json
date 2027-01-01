@@ -145,6 +145,11 @@
       "covers": ["shim:rollhook"]
     },
     {
+      "name": "shim console-shot",
+      "run": "[ \"$(command -v console-shot)\" = /factory/kit/bin/console-shot ]",
+      "covers": ["shim:console-shot"]
+    },
+    {
       "name": "shim make",
       "run": "[ \"$(command -v make)\" = /factory/kit/bin/make ]",
       "covers": ["shim:make"]
@@ -263,6 +268,12 @@
       "name": "relayed rollhook",
       "run": "rollhook version",
       "covers": ["relay:rollhook"],
+      "timeoutS": 300
+    },
+    {
+      "name": "relayed console-shot",
+      "run": "console-shot --help >/dev/null",
+      "covers": ["relay:console-shot"],
       "timeoutS": 300
     },
     {
