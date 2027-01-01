@@ -106,7 +106,7 @@ export function RunningMain({
           </div>
         </ChangeSide>
       </div>
-      <div className="sticky bottom-0 z-bar w-full bg-surface pt-4 pb-2">
+      <div data-foot-box="" className="sticky bottom-0 z-bar w-full bg-surface pt-4 pb-2">
         <LeadBox issue={issue} session={session} controls={controls} />
       </div>
     </>

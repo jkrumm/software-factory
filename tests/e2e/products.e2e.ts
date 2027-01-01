@@ -8,6 +8,7 @@ import { libraryFixture, productFixture } from './a-product-fixture.ts'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import { api } from './seed.ts'
+import { KEYNAV_SELECTOR } from '../../apps/console/src/lib/shortcuts.ts'
 import { PROJECT } from './seed-projects.ts'
 import { pictureFixture } from './shipped-fixture.ts'
 import { shellReady } from './shell-support.ts'
@@ -343,3 +344,32 @@ for (const shot of SHOTS) {
     })
   })
 }
+
+test('j and k keep the focused row clear of the writing box', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 })
+  await page.route(new RegExp(`/v1/products/${PROJECT}$`), async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: productFixture((await response.json()) as ProductModel) })
+  })
+  await page.goto(`/products/${PROJECT}`)
+  await settle(page)
+  const box = page.getByTestId('page-box')
+  await expect(box).toBeVisible()
+  const rows = page.locator(KEYNAV_SELECTOR)
+  const count = await rows.count()
+  expect(count).toBeGreaterThan(4)
+  // how far the focused row reaches into the box or out of the top of the window
+  const covered = () =>
+    page.evaluate(() => {
+      const focused = document.activeElement as HTMLElement
+      const row = (focused.closest('li, tr') ?? focused).getBoundingClientRect()
+      const foot = document.querySelector('main [data-foot-box]')?.getBoundingClientRect().top ?? 0
+      return Math.max(0, Math.ceil(row.bottom - foot - 1), Math.ceil(-row.top - 1))
+    })
+  for (const key of ['j', 'k']) {
+    for (let i = 0; i < count; i++) {
+      await page.keyboard.press(key)
+      expect(await covered(), `${key} press ${i + 1}`).toBe(0)
+    }
+  }
+})
