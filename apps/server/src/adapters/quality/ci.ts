@@ -89,17 +89,29 @@ const Branch = z.array(
 
 const Commit = z.looseObject({ parents: z.array(z.looseObject({ sha: z.string().min(1) })) })
 
-const Runs = z.looseObject({
-  workflow_runs: z.array(
-    z.looseObject({
-      path: z.string().min(1),
-      status: z.string().nullish(),
-      conclusion: z.string().nullish(),
-      head_sha: z.string().min(1),
-      event: z.string().nullish(),
-    }),
-  ),
+/** One Actions run as GitHub lists it: in a commit's list of runs, or by its id. */
+const ListedRun = z.looseObject({
+  id: z.number().int().nullish(),
+  path: z.string().min(1),
+  status: z.string().nullish(),
+  conclusion: z.string().nullish(),
+  head_sha: z.string().min(1),
+  event: z.string().nullish(),
 })
+
+const Runs = z.looseObject({ workflow_runs: z.array(ListedRun) })
+
+/** A run as the Ci port names it: its workflow's file without the ref it ran at, how it ended, its commit. */
+function workflowRunOf(run: z.output<typeof ListedRun>): WorkflowRun {
+  return {
+    path: run.path.replace(/@.*$/, ''),
+    status: run.status ?? 'unknown',
+    conclusion: run.conclusion ?? null,
+    sha: run.head_sha,
+    ...(run.event ? { event: run.event } : {}),
+    ...(typeof run.id === 'number' ? { id: run.id } : {}),
+  }
+}
 
 const Tree = z.looseObject({ commit: z.looseObject({ tree: z.looseObject({ sha: z.string().min(1) }) }) })
 
@@ -435,7 +447,7 @@ export function githubCi(options: GithubCiOptions): Ci {
       return stateOf(slug.value, sha, head)
     },
 
-    async workflowRuns({ repo, shas }): Promise<Result<WorkflowRun[]>> {
+    async workflowRuns({ repo, shas, runIds = [] }): Promise<Result<WorkflowRun[]>> {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
       const found: WorkflowRun[] = []
@@ -447,15 +459,17 @@ export function githubCi(options: GithubCiOptions): Ci {
         if (!listed.ok) return listed
         if (listed.value.workflow_runs.length >= PAGE_SIZE)
           log(`github ci: ${slug.value} a full page of workflow runs, more may be unseen`)
-        for (const run of listed.value.workflow_runs)
-          // a run's path may carry the ref it ran at: `.github/workflows/ci.yml@refs/heads/main`
-          found.push({
-            path: run.path.replace(/@.*$/, ''),
-            status: run.status ?? 'unknown',
-            conclusion: run.conclusion ?? null,
-            sha: run.head_sha,
-            ...(run.event ? { event: run.event } : {}),
-          })
+        for (const run of listed.value.workflow_runs) found.push(workflowRunOf(run))
+      }
+      for (const id of runIds) {
+        const one = await read(`${api}/repos/${slug.value}/actions/runs/${id}`, ListedRun)
+        // a run the token may not see, or a number that is no run (GitHub answers 404 or 403), is no run; any other failure is unread
+        if (!one.ok) {
+          if (one.error.kind !== 'refused') return one
+          log(`github ci: ${slug.value} run ${id} is not listed: ${one.error.detail}`)
+          continue
+        }
+        found.push(workflowRunOf(one.value))
       }
       return ok(found)
     },

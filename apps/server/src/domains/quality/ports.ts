@@ -72,9 +72,14 @@ export interface Ci {
   ofCommit(input: { repo: string; sha: string; head?: string }): Promise<Result<CiState>>
   /**
    * every Actions run GitHub lists for the commits, whatever the event (`head_sha`), each with its workflow's file and how
-   * it ended: what a met line on a workflow is held against (`proveWorkflows`)
+   * it ended: what a met line on a workflow is held against (`proveWorkflows`). `runIds` are runs a met line names: each one
+   * GitHub lists is added whatever its commit; one GitHub lists no run for is no run
    */
-  workflowRuns(input: { repo: string; shas: readonly string[] }): Promise<Result<WorkflowRun[]>>
+  workflowRuns(input: {
+    repo: string
+    shas: readonly string[]
+    runIds?: readonly number[]
+  }): Promise<Result<WorkflowRun[]>>
   /** the CI of the first parent of one commit: the default branch as it stood before that commit landed */
   ofParent(input: { repo: string; sha: string }): Promise<Result<CiState>>
   /**

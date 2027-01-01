@@ -12,6 +12,8 @@ export interface WorkflowRun {
   sha: string
   /** what started it, as GitHub names it (`push`, `pull_request`, `schedule`); absent where unread */
   event?: string
+  /** the run's id as GitHub numbers it: a met line names a run by it (`citedRun`); absent where unread */
+  id?: number
 }
 
 /** The workflow files among `paths`. */
@@ -123,11 +125,56 @@ function summary(runs: readonly WorkflowRun[]): string {
 }
 
 /**
+ * The events that cannot start a workflow on the merge of a change into the default branch: a pull request's (its head
+ * only), a schedule and a dispatch. A successful run of one of them is the proof a met line may cite by its run id.
+ */
+const OFF_MERGE_EVENTS: ReadonlySet<string> = new Set(['pull_request', 'schedule', 'workflow_dispatch'])
+
+/** The Actions run ids a text names: numbers of the length GitHub gives them. A number GitHub lists no run for is no run. */
+export function runIdsOf(text: string): number[] {
+  return [...text.matchAll(/(?<!\d)\d{9,12}(?!\d)/g)].map((match) => Number(match[0]))
+}
+
+/** The run ids the met lines name that are about a workflow the ship touched: the ones GitHub is asked for. */
+export function citedRunIds(
+  lines: readonly { status: string; text: string }[],
+  workflows: readonly string[],
+): number[] {
+  const ids = new Set<number>()
+  for (const line of lines) {
+    if (line.status !== 'met' || !workflows.some((path) => namesWorkflow(line.text, path))) continue
+    for (const id of runIdsOf(line.text)) ids.add(id)
+  }
+  return [...ids]
+}
+
+/**
+ * A successful run of `path` whose id the line names, started by an event that cannot fire on the merge: the proof the
+ * line cites in place of a run of the shipped head.
+ */
+function citedRun(text: string, path: string, runs: readonly WorkflowRun[]): WorkflowRun | undefined {
+  const named = runIdsOf(text)
+  return runs.find(
+    (run) =>
+      run.path === path &&
+      run.id !== undefined &&
+      named.includes(run.id) &&
+      run.status === 'completed' &&
+      run.conclusion === 'success' &&
+      run.event !== undefined &&
+      OFF_MERGE_EVENTS.has(run.event),
+  )
+}
+
+/**
  * A met line on a workflow cites a successful run of it on the shipped head: where it names a workflow file the ship
- * touched, is no static check of the file (`isStaticCheck`) and `runs` (the Actions runs of the head) holds no completed success of that file, the line is stored as not
- * met, with what the runs did say, and its 1-based number is named in `unproven`. Lines that are not met, or name no
- * workflow of the ship, stand. A line that says the workflow did not run (`absenceClaim`) is proven the other way: by no
- * run of it on the head, of the events it names, a skipped one aside. Pure; `runs` null (GitHub could not be read) leaves every line as stated (NL23).
+ * touched, is no static check of the file (`isStaticCheck`) and `runs` (the Actions runs of the head) holds no completed
+ * success of that file, the line is stored as not met, with what the runs did say, and its 1-based number is named in
+ * `unproven`. Instead of a run of the head, a line may cite by its run id a successful run of that workflow started by an
+ * event that cannot fire on the merge (`OFF_MERGE_EVENTS`): it stands, and its stored text names the run that proved it.
+ * Lines that are not met, or name no workflow of the ship, stand. A line that says the workflow did not run
+ * (`absenceClaim`) is proven the other way: by no run of it on the head, of the events it names, a skipped one aside.
+ * Pure; `runs` null (GitHub could not be read) leaves every line as stated (NL23).
  */
 export function proveWorkflows(input: {
   acceptance: AcceptanceEvidence
@@ -136,13 +183,22 @@ export function proveWorkflows(input: {
   runs: readonly WorkflowRun[] | null
   /** the commits the shipped head is: what a run must have run for */
   heads: readonly string[]
+  /** the run ids a met line names that GitHub could not be asked for: such a line is stated, not judged (NL23) */
+  unread?: readonly number[]
 }): AcceptanceEvidence {
   const { acceptance, runs } = input
   if (!runs || input.workflows.length === 0) return acceptance
   const heads = new Set(input.heads)
+  const unread = input.unread ?? []
   const unproven: number[] = []
   const statements = acceptance.statements.map((line, index) => {
     if (line.status !== 'met') return line
+    if (
+      runIdsOf(line.text).some((id) => unread.includes(id)) &&
+      input.workflows.some((path) => namesWorkflow(line.text, path))
+    )
+      return line
+    let proof: WorkflowRun | undefined
     for (const path of input.workflows) {
       if (!namesWorkflow(line.text, path)) continue
       if (isStaticCheck(line.text, input.workflows)) continue
@@ -155,16 +211,26 @@ export function proveWorkflows(input: {
           run.conclusion !== 'skipped' && (!absent?.events.length || !run.event || absent.events.includes(run.event)),
       )
       const succeeded = own.some((run) => run.status === 'completed' && run.conclusion === 'success')
+      const cited = succeeded ? undefined : citedRun(line.text, path, runs)
       let lack: string | null = null
       if (absent && forbidden.length > 0) lack = `a run of ${path} on the shipped head ${head} (${summary(forbidden)})`
-      else if ((!absent || absent.alsoRan) && !succeeded)
+      else if ((!absent || absent.alsoRan) && !succeeded && !cited)
         lack = `no successful run of ${path} on the shipped head ${head} (${summary(own)})`
-      if (!lack) continue
+      if (!lack) {
+        if (cited && (!absent || absent.alsoRan)) proof ??= cited
+        continue
+      }
       unproven.push(index + 1)
       const why = `${lack}; stated met: `
       return { status: 'not_met' as const, text: (why + line.text).slice(0, MAX_STATEMENT_CHARS) }
     }
-    return line
+    if (!proof) return line
+    const file = proof.path.slice(proof.path.lastIndexOf('/') + 1)
+    const note = `[proof: run ${proof.id}, a ${proof.event ?? 'unknown'} run of ${file} that succeeded; its triggers cannot fire on the shipped head]`
+    const room = MAX_STATEMENT_CHARS - note.length - 1
+    return { ...line, text: `${line.text.slice(0, room)} ${note}` }
   })
-  return unproven.length > 0 ? { ...acceptance, statements, unproven } : acceptance
+  if (unproven.length > 0) return { ...acceptance, statements, unproven }
+  const annotated = statements.some((line, index) => line !== acceptance.statements[index])
+  return annotated ? { ...acceptance, statements } : acceptance
 }
