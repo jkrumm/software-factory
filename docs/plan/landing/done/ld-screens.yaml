@@ -1,6 +1,8 @@
 title: "The quick check tries the screens a change touches"
 repo: software-factory
-seat: {role: lead, moveUp: true}
+seat: { role: lead, moveUp: true }
+issue: 14306
+outcome: done
 facts:
   why: |-
     Browser tests are in most red runs and nothing picks them by what changed. Replay of 1 January over 1,014 landed changes: picking tests by imports alone catches 56 % of the changes with a mistake of their own; with a rule from screens to browser tests 83 %. Then 1.9 of 100 landed changes slip to the batch.
