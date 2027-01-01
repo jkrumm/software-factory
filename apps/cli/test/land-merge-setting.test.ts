@@ -1,8 +1,21 @@
 // heavy: apps/cli/test/landing.paths
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BRANCH, calls, dir, git, land, locks, masterOf, onMaster, state, useLandWorld, work } from './land-support.ts'
+import {
+  BRANCH,
+  calls,
+  dir,
+  git,
+  land,
+  locks,
+  masterOf,
+  onMaster,
+  origin,
+  state,
+  useLandWorld,
+  work,
+} from './land-support.ts'
 
 /** `factory land` against a scratch repo (land-support.ts). A land spawns bun, git and the fakes many times: seconds each on a loaded host. */
 setDefaultTimeout(60_000)
@@ -46,6 +59,19 @@ describe("factory land follows the project's merge setting", () => {
     expect(result.err).toContain("waits for a person's approval")
     expect(await lockFiles()).toEqual([])
     expect(await masterOf()).toBe(before)
+  })
+
+  test("a lead's clone is named by its hub origin, so the repo's host-local file is found", async () => {
+    await onMaster(null)
+    await mkdir(join(dir, 'hub'))
+    await symlink(origin, join(dir, 'hub', 'app.git'))
+    await git(work, 'remote', 'set-url', 'origin', join(dir, 'hub', 'app.git'))
+    await writeFile(join(dir, 'projects', 'app.yaml'), 'name: app\nmerge: person\n')
+    await writeFile(join(state, 'review-decision'), 'REVIEW_REQUIRED')
+    const result = await land().done
+    expect(result.code).toBe(0)
+    expect(await calls()).toContain('factory issue defer issue_7')
+    expect(await calls()).not.toContain('gh pr merge')
   })
 
   test('person, approved: the window is held and the pull request merges, never as admin', async () => {

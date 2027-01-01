@@ -1330,7 +1330,7 @@ const projectObject = () =>
         ),
       name: Slug.meta(
         about(
-          "the repo's directory name; a file whose name is not its directory's is refused",
+          "the repo's directory name; in a lead's clone `project check` and `land` read the one its `hub/<name>.git` origin names; any other name is refused",
           'sync (apps/server/src/domains/planning/sync.ts)',
         ),
       ),

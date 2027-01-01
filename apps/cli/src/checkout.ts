@@ -21,9 +21,15 @@ function originOf(main: string): string | null {
   }
 }
 
-function nameOfMain(main: string): string | null {
+/** The repo a main checkout is: what its hub origin names, else its directory. Null where its config cannot be read. */
+export function repoNameOfMain(main: string): string | null {
   const origin = originOf(main)
-  return origin === null ? null : valid(repoNameOfHubOrigin(origin) ?? basename(main))
+  return origin === null ? null : (repoNameOfHubOrigin(origin) ?? basename(main))
+}
+
+function signalNameOfMain(main: string): string | null {
+  const name = repoNameOfMain(main)
+  return name === null ? null : valid(name)
 }
 
 /** The repo of the checkout in `dir` itself: undefined when `dir` holds no `.git`, null when it holds one that names no repo. */
@@ -35,14 +41,14 @@ function nameAt(dir: string): string | null | undefined {
   } catch {
     return undefined
   }
-  if (isDirectory) return nameOfMain(dir)
+  if (isDirectory) return signalNameOfMain(dir)
   // A worktree's `.git` is a file pointing into the main checkout: `gitdir: <main>/.git/worktrees/<name>`.
   try {
     const pointer = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim()
     if (!pointer) return null
     const target = resolve(dir, pointer)
     const at = target.lastIndexOf(`${sep}.git${sep}worktrees${sep}`)
-    return at === -1 ? null : nameOfMain(target.slice(0, at))
+    return at === -1 ? null : signalNameOfMain(target.slice(0, at))
   } catch {
     return null
   }

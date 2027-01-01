@@ -12,7 +12,7 @@ file" below.
 ```yaml
 # yaml-language-server: $schema=https://raw.githubusercontent.com/jkrumm/software-factory/master/schema/project.schema.json
 apiVersion: factory/v2
-name: my-repo # the repo's directory name
+name: my-repo # the repo's directory name (a lead's clone: the name of its hub/<name>.git origin)
 deploy:
   mode: make # `make deploy` releases it; the Watch runs `make verify`
   targets:
@@ -32,7 +32,7 @@ the next reader learns why the value is not the default.
 
 - `factory project check [file]` checks a file offline (default `project.yaml`, `-` is stdin). An error names its line
   and column and exits 2; the factory would refuse that file and keep the last valid one. A warning exits 0 and names:
-  a retired key, a `make <target>` the Makefile beside the file lacks, a check script its `package.json` lacks, a `name` that is not the repo's directory, and a
+  a retired key, a `make <target>` the Makefile beside the file lacks, a check script its `package.json` lacks, a `name` that is not the repo's (its directory's, or what a `hub/<name>.git` origin names), and a
   comment that cites a document that does not exist. Three more name what the file leaves unsaid or contradicts: a
   `doctor` target the Makefile defines but `doctor` does not name; a `verify` target the Makefile defines while the
   mode deploys and no `deploy.targets` entry says `verify: make verify`; `deploy.targets` listed under `deploy.mode:
@@ -53,7 +53,7 @@ the next reader learns why the value is not the default.
 
 A team repo whose colleagues review every PR should not carry factory config, and a gitignored file is invisible to the
 factory (it reads the default branch). For such a repo the owner keeps the same file on the host instead:
-`<projects dir>/<repo-directory-name>.yaml`, the directory being `FACTORY_PROJECTS_DIR` (default
+`<projects dir>/<repo-name>.yaml` (the name as `name` below reads it), the directory being `FACTORY_PROJECTS_DIR` (default
 `$HOME/.config/software-factory/projects`, `docs/settings.md`). Same schema, same checks (`factory project check <file>
 --repo <repo checkout>`), same keys in force: `ship`, `leads`, `lanes`, `checks`, `doctor`, `deploy`.
 
@@ -381,7 +381,7 @@ without shows its own name, and `make check` names it in a notice.
 | Key | Type | Default | What it means |
 |-|-|-|-|
 | `apiVersion` | `factory/v2` | required | the file format; `factory/v2`, any other is a broken file |
-| `name` | string | required | the repo's directory name; a file whose name is not its directory's is refused |
+| `name` | string | required | the repo's directory name; in a lead's clone `project check` and `land` read the one its `hub/<name>.git` origin names; any other name is refused |
 | `host` | string | — | the host the repo's alerts sit on, a key of config/infra.json's hosts (`macmini`, which `mini` also names), so its Kuma and HyperDX alerts join that host's incident; it wins over the hosts of `deploy.targets` |
 | `deploy` | object | `{}` | how a shipped change is deployed and watched |
 | `deploy.mode` | `auto`, `make`, `agentic`, `none` | `"none"` | how a shipped change reaches production. `auto`: a push to the default branch deploys (CI, Vercel, RollHook), the Watch asks no `make version`; `make`: the lead runs `make deploy` and `make version` reads the live sha; `agentic`: the lead deploys by its own steps; `none`: nothing deploys, done is merged with CI green |
