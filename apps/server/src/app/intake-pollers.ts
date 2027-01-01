@@ -96,8 +96,10 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
   async function noteTakeBack(ask: TakeBack): Out<number> {
     return uow.run(async (s) => {
       const own = ask.issue === null ? null : await loadIssue(s.work, issueId(ask.issue))
-      // a lead that waits on something would read it too late
-      let target = own && (own.state === 'watching' || (own.state === 'working' && !own.wait)) ? own : null
+      // a lead that waits on something would read it too late, and one whose terminal is gone never does
+      const row = own ? await s.leads.attempt(own.id, own.attempt) : null
+      const atWork = own && (own.state === 'watching' || (own.state === 'working' && !own.wait))
+      let target = atWork && row?.terminal && !row.goneAt ? own : null
       for (const job of target ? [] : ask.jobs) {
         const subject = await s.intake.latestSubject('checks', `${ask.slug}:${job}`)
         const incident = subject ? await loadIssue(s.work, subject.issueId) : null

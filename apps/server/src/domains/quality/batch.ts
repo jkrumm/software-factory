@@ -82,6 +82,9 @@ export interface BatchStore {
   settle(key: string, at: Date, problem: string | null): Promise<void>
   /** the newest run asked for that did not fail */
   latest(repo: string): Promise<{ sha: string; askedAt: Date } | null>
-  /** whether an Issue filed for a red check of `slug` landed on the project's branch since then */
-  repairLanded(input: { project: string; slug: string; since: Date }): Promise<boolean>
+  /**
+   * Whether an Issue filed for a red check of `slug` landed on the project's branch since then. `later`: only one whose
+   * merge window began after `since`, so the window that landed the commit of `since` is not counted.
+   */
+  repairLanded(input: { project: string; slug: string; since: Date; later?: boolean }): Promise<boolean>
 }

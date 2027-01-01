@@ -290,7 +290,7 @@ async function askBack(deps: CauseDeps, project: StoredProject, looked: Look): P
     if (!newest || !since || now.getTime() - since.getTime() < TAKE_BACK_AFTER_MS) return ok(null)
     // a repair that landed after the newest red commit is not tested yet
     const landed = changes.find((change) => change.after === newest.sha)?.at ?? since
-    if (await batches.repairLanded({ project: project.name, slug, since: landed })) return ok(null)
+    if (await batches.repairLanded({ project: project.name, slug, since: landed, later: true })) return ok(null)
     const reds = await verdicts.unasked(
       project.name,
       streak.map((run) => run.sha),
