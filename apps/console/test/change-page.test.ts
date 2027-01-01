@@ -80,6 +80,16 @@ test('what it was filed with is read by name, from the sheet or else the first t
   ])
 })
 
+test('a line of Done when loses the list mark it was typed with', () => {
+  const value = '- one\n* two\n3. three\n-1 stays'
+  expect(filedFacts({ facts: [{ name: 'acceptance', value }], triage: [] }).doneWhen).toEqual([
+    'one',
+    'two',
+    'three',
+    '-1 stays',
+  ])
+})
+
 test('the server sentence shows where it says more than the head line', () => {
   const open = {
     asks: [],

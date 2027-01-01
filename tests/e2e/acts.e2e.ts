@@ -382,3 +382,23 @@ test.describe('on a touch screen', () => {
     await expect(page).toHaveURL(/\/work$/)
   })
 })
+
+test('a change that waits for his answer has one button on its panel, and Drop it stays in "..."', async ({
+  page,
+  apiUrl,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { issues } = await api<{ issues: Row[] }>(apiUrl, '/v1/issues?state=all&limit=500')
+  const asks = issues.find((one) => one.title === 'Pick a database')
+  expect(asks).toBeDefined()
+  // the seed's lead has started it by now: the page is told it still stands in line, its Decision open
+  await page.route(`**/v1/issues/${asks?.id}`, async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...(await response.json()), state: 'queued' } })
+  })
+  await open(page, `/work?peek=issues/${asks?.id}`)
+  const foot = page.locator('[data-slot="action-foot"]')
+  await expect(foot.getByRole('button')).toHaveCount(1)
+  await foot.getByRole('button', { name: 'More actions' }).click()
+  await expect(item(page, 'Drop it')).toBeVisible()
+})

@@ -9,6 +9,8 @@ import { SaidLine } from '@/components/issue/said-line'
 import { Agents, hasAgents } from '@/components/issue/agents'
 import { IssueGap } from '@/components/issue/view'
 import { ItsWay } from '@/components/issue/way'
+import { CodeWords } from '@/components/kit/code-words'
+import { FiledLines } from '@/components/kit/filed-lines'
 import { Fold } from '@/components/kit/fold'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { ShipPictures } from '@/components/ship-picture'
@@ -22,8 +24,10 @@ import { useChangeEntry } from './use-change-entry'
 /** Lines of the filing or the ship, one a row. */
 const Lines = ({ lines }: { lines: string[] }) => (
   <ul className="flex flex-col gap-2 text-sm">
-    {lines.map((line) => (
-      <li key={line}>{line}</li>
+    {lines.map((line, index) => (
+      <li key={index} className="wrap-anywhere">
+        <CodeWords line={line} />
+      </li>
     ))}
   </ul>
 )
@@ -44,7 +48,7 @@ function Folds({ issue, id, now }: { issue: ReadIssueDetail; id: number; now: nu
       ) : null}
       {checked.length === 0 && acceptance.length > 0 ? (
         <Fold title="Done when" summary={`${acceptance.length} ${acceptance.length === 1 ? 'check' : 'checks'}`} quiet>
-          <Lines lines={acceptance} />
+          <FiledLines lines={acceptance} />
         </Fold>
       ) : null}
       {queued ? null : (

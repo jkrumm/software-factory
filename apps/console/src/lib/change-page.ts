@@ -68,6 +68,8 @@ export function leftOver(ship: Pick<ReadShipLine, 'acceptance' | 'idea'> | undef
 
 const FILED = /^(why|what|change|acceptance|decided|not):\s*(.*)$/
 type FiledName = 'why' | 'what' | 'change' | 'acceptance' | 'decided' | 'not'
+/** The mark a line was typed with: where the lines are drawn as a list, the list has its own. */
+const LIST_MARK = /^(?:[-*•]|\d{1,2}[.)])\s+/
 
 /**
  * What it was filed with, by name. A change nobody amended since has no facts sheet: its first triage line holds them as
@@ -85,7 +87,7 @@ export function filedFacts(issue: Pick<ReadIssueDetail, 'facts' | 'triage'>): {
   const answer = () => ({
     why: of('why'),
     order: [...loose, ...of('change', 'what', 'not')],
-    doneWhen: of('acceptance'),
+    doneWhen: of('acceptance').map((line) => line.replace(LIST_MARK, '')),
   })
   // a sheet is read by name, as the panel reads it; a fact of another name is not part of the order
   if (issue.facts && issue.facts.length > 0) {
