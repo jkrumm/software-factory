@@ -161,6 +161,9 @@ export function ciWorkflowAmong(files: readonly string[], named: string = DEFAUL
 /** The workflow that runs every test on one commit of the default branch (a batch run: `project.yaml` `batch`, loop `batch`). */
 export const FULL_CI_WORKFLOW = 'full.yml'
 
+/** The branch the server moves to the newest default-branch commit all tests passed on (a repo with a `batch` rule). */
+export const GREEN_BRANCH = 'green'
+
 /** The workflow that runs only the named tests on one commit, to name the change a red batch came from. */
 export const CAUSE_CI_WORKFLOW = 'cause.yml'
 /** The name of its one job: no check of a commit, though GitHub files the run under the branch's tip. */

@@ -41,7 +41,8 @@ DOOR_PORT=8796
 DOOR_PLIST="$HOME/Library/LaunchAgents/$DOOR_LABEL.plist"
 # The door answers within a second or two when it can start at all.
 DOOR_WAIT_SECS="${DOOR_WAIT_SECS:-20}"
-# The branch to deploy: master, or another branch to prove a change live before it is merged (FACTORY_REF=<branch>).
+# The branch to deploy: master, or another branch to prove a change live before it is merged (FACTORY_REF=<branch>). With no
+# FACTORY_REF, `main` asks release-ref.sh, which picks `green` for a project with a release cadence.
 REF="${FACTORY_REF:-master}"
 [[ "$REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "FACTORY_REF is not a plain branch name: $REF" >&2; exit 1; }
 ROOT="${FACTORY_ROOT:-$HOME/.software-factory}"
@@ -82,6 +83,8 @@ DEPLOY_ROUNDS="${DEPLOY_ROUNDS:-3}"
 POLL_SECS=0.2
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 SELF_DIR="$(dirname "$SELF")"
+# shellcheck source=scripts/release-ref.sh
+source "$SELF_DIR/release-ref.sh"
 LOCK="$DATA_DIR/deploy.lock"
 DRY_RUN="${DRY_RUN:-}"
 # Set once this deploy has written the plist, so a rollback removes only what it wrote.
@@ -526,7 +529,7 @@ already_live() { # $1 sha
 # Tells the calls waiting at `factory deploy-lock` what this deploy ships, so one whose commit it holds does not wait
 # (apps/cli/src/deploy-holder.ts). A branch being proved live says nothing. Best-effort: a failed write costs a wait.
 declare_commit() { # $1 sha
-  [[ -n "${FACTORY_DEPLOY_COMMIT_FILE:-}" && "$REF" == master ]] || return 0
+  [[ -n "${FACTORY_DEPLOY_COMMIT_FILE:-}" && "${FACTORY_REF:-master}" == master ]] || return 0
   printf '%s\n' "$1" > "$FACTORY_DEPLOY_COMMIT_FILE" || log "WARNING: cannot write $FACTORY_DEPLOY_COMMIT_FILE; a waiting deploy waits"
 }
 
@@ -763,6 +766,10 @@ main() {
   repo_url="${FACTORY_REPO_URL:-$(git -C "$SELF_DIR" remote get-url origin 2>/dev/null)}"
 
   if [[ -n "$DRY_RUN" ]]; then
+    if [[ -z "${FACTORY_REF:-}" ]] && ! REF=$(release_ref "$SELF_DIR" local); then
+      log "WARNING: cannot read project.yaml of origin/master: the plan is for master"
+      REF=master
+    fi
     old=$(read_sha "$SHA_FILE")
     sha=$(git -C "$SELF_DIR" rev-parse "origin/$REF" 2>/dev/null) || sha="<origin/$REF>"
     log "DRY RUN: nothing is fetched, stopped, started or written"
@@ -812,12 +819,16 @@ main() {
   fi
 
   # --- the release: exported and installed beside the live one
+  if [[ -z "${FACTORY_DEPLOY_SHA:-}" && ! -d "$REPO_DIR/.git" ]]; then
+    [[ -n "$repo_url" ]] || die "no origin url (set FACTORY_REPO_URL)"
+    log "cloning the repository -> $REPO_DIR"
+    git clone --quiet "$repo_url" "$REPO_DIR" || die "git clone failed"
+  fi
+  if [[ -z "${FACTORY_REF:-}" ]]; then
+    REF=$(release_ref "$REPO_DIR" remote) || die "cannot tell which branch to release (project.yaml or green of origin/master unreadable); nothing was changed"
+    [[ "$REF" == master ]] || log "release cadence set: releasing $REF, the last commit all tests passed on"
+  fi
   if [[ -z "${FACTORY_DEPLOY_SHA:-}" ]]; then
-    if [[ ! -d "$REPO_DIR/.git" ]]; then
-      [[ -n "$repo_url" ]] || die "no origin url (set FACTORY_REPO_URL)"
-      log "cloning the repository -> $REPO_DIR"
-      git clone --quiet "$repo_url" "$REPO_DIR" || die "git clone failed"
-    fi
     git -C "$REPO_DIR" fetch --quiet --prune origin "$REF" || die "git fetch origin $REF failed (network or credential helper)"
     sha=$(git -C "$REPO_DIR" rev-parse FETCH_HEAD)
     # Behind the lock the newest commit is deployed, so several merges that waited share one restart: the deploy that

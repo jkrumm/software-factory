@@ -112,6 +112,13 @@ describe('parseWorktrees', () => {
 })
 
 describe('staleProbe', () => {
+  test('green, which trails the default branch on purpose, is no leftover', async () => {
+    const { work, throwaway } = fixture()
+    branch(work, 'green', 40, true)
+    const outcome = await staleProbe({ ...tools, gh: join(base, 'no-gh') }, throwaway)
+    expect(JSON.stringify(outcome)).not.toContain('origin/green')
+  })
+
   /** A gh whose merged `pr list` prints `json` and exits `exit`, and whose open one prints `open` and exits `openExit`. */
   const fakeGh = (json = '[]', exit = 0, open = '[]', openExit = 0): string => {
     const script = join(base, `gh-${++counter}`)

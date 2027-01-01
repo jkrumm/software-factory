@@ -40,6 +40,16 @@ export function untested(changes: readonly LandedChange[], runs: readonly FullRu
   return (last === -1 ? [...changes] : changes.slice(0, last)).reverse()
 }
 
+/** The newest landed commit (changes given newest first) all tests passed on: a green full run's, or a flaky one's. */
+export function newestGreen(
+  changes: readonly LandedChange[],
+  runs: readonly FullRun[],
+  flaky: ReadonlySet<string>,
+): string | null {
+  const passed = new Set(runs.filter((run) => run.done && run.conclusion === 'success').map((run) => run.sha))
+  return changes.find((change) => passed.has(change.after) || flaky.has(change.after))?.after ?? null
+}
+
 /** Why a run is due for these untested changes, oldest first; null while it is not. */
 export function batchDue(input: {
   waiting: readonly LandedChange[]
@@ -64,6 +74,15 @@ export interface BatchForge {
   planOnly(slug: string, change: LandedChange): Promise<Result<boolean, PortError>>
   /** starts the full workflow on a commit of the branch */
   start(input: { slug: string; branch: string; sha: string }): Promise<Result<void, PortError>>
+}
+
+/** The branch that marks the last commit all tests passed on (called outside any transaction). */
+export interface GreenBranch {
+  /**
+   * Moves it forward to `sha`, a commit of the default branch `branch`. `there`: it is at it already; `ahead`: it is
+   * further along. It never moves back or to a commit off the branch: that is `refused`.
+   */
+  move(input: { repo: string; branch: string; sha: string }): Promise<Result<'moved' | 'there' | 'ahead', PortError>>
 }
 
 export interface BatchAsk {

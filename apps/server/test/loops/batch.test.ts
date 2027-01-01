@@ -33,7 +33,8 @@ interface Run {
 /** What is done about a red run has its own test (`cause.test.ts`): here no run is taken up. */
 const noRed: CauseDeps = {
   uow: {
-    run: (work: (stores: never) => unknown) => work({ verdicts: { undecided: async () => [] } } as never),
+    run: (work: (stores: never) => unknown) =>
+      work({ verdicts: { undecided: async () => [], flaky: async () => new Set() } } as never),
   } as never,
   clock: { now: () => new Date(START) },
   cause: { look: async () => ok({ slug: 'o/app', branch: 'master', runs: [], changes: [] }) } as never,
@@ -52,6 +53,9 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
   const runs: Run[] = []
   const starts: string[] = []
   const planOnly = new Map<string, boolean>()
+  const moved: string[] = []
+  const flaky = new Set<string>()
+  const greenAt = new Map<string, string>()
 
   const fetchFake = (async (input: string, init?: RequestInit) => {
     const url = new URL(input)
@@ -91,6 +95,10 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
   }))
   return {
     starts,
+    /** where `green` was asked to move */
+    moved,
+    /** commits whose red run was judged flaky */
+    flaky,
     runs,
     tip: () => activity[0]?.after ?? '',
     wait: (minutes: number) => {
@@ -115,7 +123,13 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
     pass: async () => {
       const done = await batchPass({
         uow,
-        cause: noRed,
+        cause: {
+          ...noRed,
+          uow: {
+            run: (work: (stores: never) => unknown) =>
+              work({ verdicts: { undecided: async () => [], flaky: async () => flaky } } as never),
+          } as never,
+        },
         clock: { now: () => new Date(now) },
         forge: githubBatch({
           token: 't',
@@ -125,6 +139,13 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
           fetch: fetchFake,
         }),
         planOnly,
+        green: {
+          move: async ({ sha }) => {
+            moved.push(sha)
+            return ok('moved' as const)
+          },
+        },
+        greenAt,
       })
       if (!done.ok) throw new Error(done.error.detail)
       return done.value
@@ -271,9 +292,38 @@ describe('the batch loop', () => {
     expect((await w.pass()).started).toHaveLength(1)
   })
 
+  test('a red run leaves green where it is; a green one moves it to its commit, once', async () => {
+    const w = world()
+    w.land()
+    w.list(w.tip(), 'success')
+    expect((await w.pass()).green).toEqual([{ repo: 'app', sha: shaOf(1) }])
+    w.land()
+    w.list(w.tip(), 'failure')
+    await w.pass()
+    await w.pass()
+    expect(w.moved).toEqual([shaOf(1)])
+    w.land()
+    w.list(w.tip(), 'success')
+    await w.pass()
+    await w.pass()
+    expect(w.moved).toEqual([shaOf(1), shaOf(3)])
+  })
+
+  test('a red run judged flaky moves green too', async () => {
+    const w = world()
+    w.land()
+    w.list(w.tip(), 'failure')
+    await w.pass()
+    expect(w.moved).toEqual([])
+    w.flaky.add(w.tip())
+    await w.pass()
+    expect(w.moved).toEqual([shaOf(1)])
+  })
+
   test('a project without the rule is never read', async () => {
     const w = world(null)
     w.land()
-    expect(await w.pass()).toEqual({ repos: 0, started: [], red: [], problems: [] })
+    expect(await w.pass()).toEqual({ repos: 0, started: [], green: [], red: [], problems: [] })
+    expect(w.moved).toEqual([])
   })
 })

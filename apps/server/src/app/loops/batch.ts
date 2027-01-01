@@ -3,6 +3,8 @@ import { durationMs } from '@software-factory/contract/project'
 import {
   batchDue,
   type BatchForge,
+  type GreenBranch,
+  newestGreen,
   type BatchReason,
   type BatchStore,
   type LandedChange,
@@ -32,6 +34,9 @@ export interface BatchDeps {
   forge: BatchForge
   /** whether the shared GitHub budget is nearly spent (`githubMeter`): the pass then asks nothing */
   low?: () => boolean
+  green: GreenBranch
+  /** by project, the commit `green` was last brought to; the caller keeps the one map between passes */
+  greenAt: Map<string, string>
   /** by a change's commit, whether it touches plan files alone; the caller keeps the one map between passes */
   planOnly: Map<string, boolean>
 }
@@ -39,6 +44,8 @@ export interface BatchDeps {
 export interface BatchPass {
   repos: number
   started: { repo: string; sha: string; reason: BatchReason }[]
+  /** where `green` moved */
+  green: { repo: string; sha: string }[]
   /** what moved on a red run */
   red: string[]
   problems: string[]
@@ -51,6 +58,27 @@ function ruleOf(project: StoredProject): { changes: number; afterMs: number } | 
   return batch && afterMs && !isWork(project) ? { changes: batch.changes, afterMs } : null
 }
 
+type Look = Extract<Awaited<ReturnType<BatchForge['look']>>, { ok: true }>['value']
+
+/**
+ * One repo: `green` brought to the newest commit all tests passed on, a red run judged flaky included; where it moved, or
+ * null. Nothing is stored: the branch itself is the state, and a move that failed is tried again on the next pass.
+ */
+async function moveGreen(
+  deps: BatchDeps,
+  project: StoredProject,
+  looked: Look,
+): Promise<Result<BatchPass['green'][number] | null, PortError>> {
+  const flaky = await deps.cause.uow.run(async ({ verdicts }) => ok(await verdicts.flaky(project.name)))
+  if (!flaky.ok) return flaky
+  const sha = newestGreen(looked.changes, looked.runs, flaky.value)
+  if (!sha || deps.greenAt.get(project.name) === sha) return ok(null)
+  const moved = await deps.green.move({ repo: project.repo, branch: looked.branch, sha })
+  if (!moved.ok) return moved
+  deps.greenAt.set(project.name, sha)
+  return ok(moved.value === 'moved' ? { repo: project.name, sha } : null)
+}
+
 /**
  * One repo: the run that is due started, or null. The commit is always the branch's newest landing, so it is on the branch.
  * The key is claimed before the call and settled after it: a repeated pass, or one after a crash between the two, starts no
@@ -60,12 +88,11 @@ async function startDue(
   deps: BatchDeps,
   project: StoredProject,
   rule: { changes: number; afterMs: number },
+  looked: Look,
 ): Promise<Result<BatchPass['started'][number] | null, PortError>> {
   const { uow, clock, forge } = deps
   const now = clock.now()
-  const looked = await forge.look(project.repo)
-  if (!looked.ok) return looked
-  const { slug, branch, runs, changes } = looked.value
+  const { slug, branch, runs, changes } = looked
   const sha = changes[0]?.after
   if (!sha || !COMMIT_SHA.test(sha)) return ok(null)
   // one run at a time, and none for a commit that has one
@@ -109,7 +136,7 @@ async function startDue(
 
 /** One pass over the projects with a `batch` rule. A repo that cannot be read or started is a problem, never a failed pass. */
 export async function batchPass(deps: BatchDeps): Promise<Result<BatchPass, PortError>> {
-  const pass: BatchPass = { repos: 0, started: [], red: [], problems: [] }
+  const pass: BatchPass = { repos: 0, started: [], green: [], red: [], problems: [] }
   if (deps.low?.()) return ok(pass)
   const projects = await deps.uow.run(async ({ planning }) => ok(await planning.projects()))
   if (!projects.ok) return projects
@@ -121,7 +148,15 @@ export async function batchPass(deps: BatchDeps): Promise<Result<BatchPass, Port
     const red = await causeSteps(deps.cause, project)
     if (!red.ok) pass.problems.push(`${project.name}: ${red.error.detail}`)
     else pass.red.push(...red.value)
-    const due = await startDue(deps, project, rule)
+    const looked = await deps.forge.look(project.repo)
+    if (!looked.ok) {
+      pass.problems.push(`${project.name}: ${looked.error.detail}`)
+      continue
+    }
+    const green = await moveGreen(deps, project, looked.value)
+    if (!green.ok) pass.problems.push(`${project.name}: ${green.error.detail}`)
+    else if (green.value) pass.green.push(green.value)
+    const due = await startDue(deps, project, rule, looked.value)
     if (!due.ok) pass.problems.push(`${project.name}: ${due.error.detail}`)
     else if (due.value) pass.started.push(due.value)
   }
@@ -136,12 +171,13 @@ export const batchLoop = (wiring: LoopWiring, deps: BatchDeps): LoopSpec =>
   passLoop(wiring, {
     loop: BATCH_LOOP,
     pass: () => batchPass(deps),
-    active: (pass) => pass.started.length + pass.red.length > 0,
+    active: (pass) => pass.started.length + pass.green.length + pass.red.length > 0,
     problems: (pass) => pass.problems,
     summary: (pass) =>
       [
         `${pass.repos} repo(s) with full test runs`,
         ...pass.started.map((run) => `started ${run.repo} ${run.sha.slice(0, 10)} (${run.reason})`),
+        ...pass.green.map((moved) => `green at ${moved.repo} ${moved.sha.slice(0, 10)}`),
         ...pass.red,
         ...pass.problems,
       ].join('; '),

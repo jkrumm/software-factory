@@ -54,6 +54,7 @@ import { resumeRulesOf } from './app/leads-api-errors.ts'
 import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { loadPageTrialConfig } from './adapters/basalt/trial-config.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
+import { gitGreen } from './adapters/git/green.ts'
 import { githubBatch } from './adapters/github/batch.ts'
 import { githubCause } from './adapters/github/cause.ts'
 import { BATCH_LOOP, batchLoop } from './app/loops/batch.ts'
@@ -515,6 +516,8 @@ export function composeLoops(ctx: LoopContext) {
       forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
       low: () => ctx.githubMeter.low(),
       planOnly: new Map<string, boolean>(),
+      green: gitGreen({ locate }),
+      greenAt: new Map<string, string>(),
     }),
     throughputLoop(wiring(THROUGHPUT_LOOP), throughputDeps),
     basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), {

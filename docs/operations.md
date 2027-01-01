@@ -891,6 +891,8 @@ On a red master (a batch repo's red inside its 2 hours too, NL111) that landing,
 `make deploy`, `make rollback` and `make verify` act on the mini only; `DRY_RUN=1` prints the plan of a deploy or rollback (`make verify` has none and writes a probe mark and the views), `FACTORY_REF=<branch>`
 proves a branch live before it is merged.
 
+With no `FACTORY_REF`, `make deploy` and `make verify` take master. Where `project.yaml` on master states `deploy.cadence` and origin has the branch `green` (the last commit all tests passed on, `docs/project.md` "batch"), they take `green` (`scripts/release-ref.sh`); a dry run reads the tracking refs of its checkout and asks no remote.
+
 - A rollback target is started up to `RESTART_ATTEMPTS` (3) times, `RESTART_PAUSE_SECS` (20) apart, before the deploy gives
   up and removes the plist: a Postgres lock timeout at start (issue 830) clears by itself.
 - A deploy whose commit is live and healthy restarts nothing, unless the settings file (`~/.config/factory/env`) changed since the release started: then it restarts and says why (`FACTORY_DEPLOY_FORCE=1` restarts anyway). It builds the newer commit when master moved during its build (`DEPLOY_ROUNDS`, 3), and dry-runs the
