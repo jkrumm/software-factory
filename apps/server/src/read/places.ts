@@ -66,7 +66,7 @@ const HOLDS: Partial<Record<string, string>> = {
 
 /** Why a waiting step is not sent to another machine, from the placement it was stored with. */
 const ELSEWHERE: Partial<Record<ReturnType<typeof miniCause>, readonly [one: string, many: string]>> = {
-  needs_mini: ['needs something only the mini has', 'need something only the mini has'],
+  needs_mini: ['needs the mini', 'need the mini'],
   not_recognised: ['runs a command the others do not know', 'run a command the others do not know'],
   not_admitted: ['belongs to a project not set up for the others', 'belong to a project not set up for the others'],
   no_room_or_away: ['found the others full or away', 'found the others full or away'],
@@ -74,6 +74,13 @@ const ELSEWHERE: Partial<Record<ReturnType<typeof miniCause>, readonly [one: str
   waited_for_host: ['waited for another machine first', 'waited for another machine first'],
   quick_lane: ['is too short to send away', 'are too short to send away'],
 }
+
+/** A machine's reasons less its load line; null: it had no other. */
+const withoutLoad = (reason: string | null): string | null =>
+  reason
+    ?.split('; ')
+    .filter((words) => !words.startsWith('load '))
+    .join('; ') || null
 
 const SENTENCE_NAMES: Partial<Record<string, string>> = { mini: 'the mini', VPS: 'the VPS', MacBook: 'the MacBook' }
 
@@ -372,7 +379,8 @@ export async function readPlaces(
       name: entry.presence !== null ? MACBOOK : (OWNER_WORDS[entry.name] ?? entry.name),
       state,
       reason:
-        entry.reason ??
+        // over its limit the figure already says "41 of 36 load"
+        (used !== null && limit !== null && used > limit ? withoutLoad(entry.reason) : entry.reason) ??
         (on.waiting.length > 0 && !(slotCount !== null && running.runs.length + running.work >= slotCount)
           ? 'work stands in line'
           : null) ??

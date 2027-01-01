@@ -32,7 +32,7 @@ test('the mini says how full it is, what runs, what waits and why, and the repai
   await expect(head).toContainText('92 %')
   await expect(head).toContainText(/full for 5 hours of the last 24/i)
   await expect(page.getByText('software-factory').first()).toBeVisible()
-  await expect(page.getByText('for memory; 2 of them need something only the mini has')).toBeVisible()
+  await expect(page.getByText('for memory; 2 of them need the mini')).toBeVisible()
   await expect(page.getByTestId('mini-checks')).toContainText(
     'Repair: Throughput: let the steps leave the mini in argo',
   )

@@ -63,7 +63,7 @@ export const placesFixture = (): PlacesModel => ({
   window: '24h',
   head: {
     title: 'The mini is full, the VPS has room, the MacBook does not answer',
-    line: '3 checks wait for the mini, for memory; 2 of them need something only the mini has.',
+    line: '3 checks wait for the mini, for memory; 2 of them need the mini.',
     waits: '3 checks wait for the mini.',
   },
   places: [
@@ -81,7 +81,7 @@ export const placesFixture = (): PlacesModel => ({
       workRunning: 1,
       waiting: [run('software-factory', 'check-fast', 3), run('argo', 'e2e', 1)],
       workWaiting: 1,
-      waitingWhy: 'for memory; 2 of them need something only the mini has',
+      waitingWhy: 'for memory; 2 of them need the mini',
       hours: hours((i) => (i > 17 ? 1.05 : 0.4 + (i % 5) * 0.1)),
       minutesAtLimit: 310,
       lane: lane((i) => (i > 54 ? 6 : Math.round((2 + Math.sin(i / 3)) * 10) / 10), 4, [

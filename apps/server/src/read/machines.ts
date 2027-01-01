@@ -98,11 +98,11 @@ export function loadOf(reading: RemoteProbeAnswer['reading']): { load?: number; 
   return mac === null ? {} : { load: mac.load1, cores: mac.cores, busyPct: mac.cpuBusyPct }
 }
 
-/** That under 1 core is idle, naming the side of a MacBook that is full: its Mac, or its steps VM. */
+/** That no core is idle (under 1), naming the side of a MacBook that is full: its Mac, or its steps VM. */
 function noIdleCoreWhy(reading: RemoteProbeAnswer['reading'], now: Date): string {
   const onMac = macIdleCores({ reading, holders: [], now })
-  if (reading.mac && onMac !== undefined && onMac < 1) return `under 1 of the Mac's ${reading.mac.cores} cores is idle`
-  return `under 1 of ${reading.mac === undefined ? 'its' : "its steps VM's"} ${reading.cores} cores is idle`
+  if (reading.mac && onMac !== undefined && onMac < 1) return 'no idle core on the Mac'
+  return reading.mac === undefined ? 'no idle core' : 'no idle core in its steps VM'
 }
 
 /** The words for the lines a running machine is over; none: available. */
