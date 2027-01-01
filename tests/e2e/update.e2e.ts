@@ -68,6 +68,42 @@ async function askOnAQuietPage(page: Page): Promise<void> {
   await expect.poll(() => workerOf(page), { timeout: patient(30_000) }).toContain('waiting undefined')
 }
 
+/** Minutes pass one at a time: the reads a minute starts come back before the next one, or the page counts its server as gone. */
+async function passMinutes(page: Page, count: number): Promise<void> {
+  for (let left = count; left > 0; left -= 1) {
+    await page.clock.fastForward(60_000)
+    await networkQuiet(page)
+  }
+}
+
+/**
+ * A new build is served and its worker takes the open page over. The install takes real time, so a loaded host must not
+ * cost the half hour: one minute asks for the worker, then small steps wait for it (Issues 13381 and 14301). A takeover
+ * after the test's last tick would never be acted on.
+ */
+async function swapAndTakeOver(page: Page, site: Awaited<ReturnType<typeof serveBuild>>, old: string): Promise<string> {
+  await page.evaluate(`{
+    window.__taken = false
+    navigator.serviceWorker.addEventListener('controllerchange', () => (window.__taken = true))
+  }`)
+  const next = await site.swap(old)
+  await passMinutes(page, 1)
+  await expect
+    .poll(
+      async () => {
+        await page.clock.fastForward(5_000)
+        return page.evaluate('window.__taken === true')
+      },
+      { timeout: patient(60_000), intervals: [1000] },
+    )
+    .toBe(true)
+  return next
+}
+
+/** Whole minutes the page has been open by its own clock, rounded up. */
+const minutesSince = async (page: Page, loadedAt: number): Promise<number> =>
+  Math.ceil(((await page.evaluate<number>('Date.now()')) - loadedAt) / 60_000)
+
 const takeovers = [
   { name: 'a build swapped under an open page is the one on screen once its tab is hidden, with no reload by hand' },
   { name: 'a new worker left waiting is asked again and takes over', staysWaiting: true },
@@ -202,27 +238,11 @@ test('a page nobody touches for 30 minutes loads the new build where it was, and
       return element.scrollTop
     })
     expect(middle).toBeGreaterThan(300)
-    await page.evaluate(`navigator.serviceWorker.addEventListener('controllerchange', () => (window.__taken = true))`)
-    const after = await site.swap(before)
-    let minutes = 0
-    const minute = async () => {
-      minutes += 1
-      await page.clock.fastForward(60_000)
-      // the reads a minute starts come back before the next one, or the page counts its server as gone
-      await networkQuiet(page)
-    }
-    await expect
-      .poll(
-        async () => {
-          await minute()
-          return page.evaluate('window.__taken === true')
-        },
-        { timeout: patient(60_000), intervals: [500] },
-      )
-      .toBe(true)
-    for (let left = 29 - minutes; left > 0; left -= 1) await minute()
+    const loadedAt = await page.evaluate<number>('Date.now()')
+    const after = await swapAndTakeOver(page, site, before)
+    await passMinutes(page, 29 - (await minutesSince(page, loadedAt)))
     expect(await buildOf(page)).toBe(before)
-    for (let left = 31 - minutes; left > 0; left -= 1) await minute()
+    await passMinutes(page, 32 - (await minutesSince(page, loadedAt)))
     await expect.poll(() => buildOf(page), { timeout: patient(30_000) }).toBe(after)
     await expect(page).toHaveURL(new RegExp(`/artifacts/${review}$`))
     await expect.poll(async () => Math.abs((await document.evaluate((e) => e.scrollTop)) - middle)).toBeLessThan(28)
@@ -232,8 +252,8 @@ test('a page nobody touches for 30 minutes loads the new build where it was, and
     const box = page.getByRole('textbox', { name: 'New chat' })
     await box.fill('half a sentence')
     await page.evaluate('window.__held = true')
-    await site.swap(after)
-    for (let left = 35; left > 0; left -= 1) await minute()
+    await swapAndTakeOver(page, site, after)
+    await passMinutes(page, 35)
     await expect(page.getByTestId('live-new-version')).toHaveCount(1)
     expect(await page.evaluate('window.__held')).toBe(true)
     await box.fill('')
@@ -243,7 +263,7 @@ test('a page nobody touches for 30 minutes loads the new build where it was, and
       dialog.textContent = 'open'
       document.body.append(dialog)
     }`)
-    for (let left = 35; left > 0; left -= 1) await minute()
+    await passMinutes(page, 35)
     expect(await page.evaluate('window.__held')).toBe(true)
   } finally {
     await site.stop()
@@ -264,35 +284,16 @@ test('a hand inside an HTML artifact keeps the page around it on its build', asy
     await page.evaluate(`window.addEventListener('message', (e) => {
       if (e.data?.type === 'factory.input') window.__hand = true
     })`)
-    await page.evaluate(`navigator.serviceWorker.addEventListener('controllerchange', () => (window.__taken = true))`)
     const loadedAt = await page.evaluate<number>('Date.now()')
-    await site.swap(before)
-    const minutes = async (count: number) => {
-      for (let left = count; left > 0; left -= 1) {
-        await page.clock.fastForward(60_000)
-        await networkQuiet(page)
-      }
-    }
-    // the worker's install takes real time: a takeover after the last tick below would never be acted on (Issue 13381).
-    // The first minute asks for it; the small steps after it cost the half hour little however slow the install is
-    await minutes(1)
-    await expect
-      .poll(
-        async () => {
-          await page.clock.fastForward(5_000)
-          return page.evaluate('window.__taken === true')
-        },
-        { timeout: patient(60_000), intervals: [1000] },
-      )
-      .toBe(true)
-    await minutes(25 - Math.ceil(((await page.evaluate<number>('Date.now()')) - loadedAt) / 60_000))
+    await swapAndTakeOver(page, site, before)
+    await passMinutes(page, 25 - (await minutesSince(page, loadedAt)))
     await heading.click()
     await expect.poll(() => page.evaluate('window.__hand === true')).toBe(true)
     // past the half hour since the load, not since the hand
-    await minutes(15)
+    await passMinutes(page, 15)
     await expect(page.getByTestId('live-new-version')).toHaveCount(1)
     expect(await buildOf(page)).toBe(before)
-    await minutes(17)
+    await passMinutes(page, 17)
     await expect.poll(() => buildOf(page), { timeout: patient(30_000) }).not.toBe(before)
   } finally {
     await site.stop()
