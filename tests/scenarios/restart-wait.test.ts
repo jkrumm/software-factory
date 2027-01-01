@@ -1,3 +1,4 @@
+// scans: apps/server/src
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { connect, createServer } from 'node:net'
 import { factory, freePort, startServer, type ServerProcess } from './harness.ts'

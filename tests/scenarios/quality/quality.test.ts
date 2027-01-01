@@ -1,3 +1,4 @@
+// scans: apps/server/src
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { admit, loseLead, tick } from '../flow.ts'
 import { factory } from '../harness.ts'

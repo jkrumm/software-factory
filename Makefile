@@ -1,9 +1,10 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check public-scan check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock old-bundle shot fmt deploy rollback verify issue-rows-check version drill drill-setup host-drill hygiene-tools
+.PHONY: help demo docs-check public-scan quick check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock old-bundle shot fmt deploy rollback verify issue-rows-check version drill drill-setup host-drill hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
 	@echo "make check-fast  the lead's local check (project.yaml checks.fast): everything of make check up to the tests, then the unit tests of the files changed since its last green run here, or by the whole branch without one (CHECK_FAST_ALL=1: all of them), then, where the Console or the basalt-ui version changed, the tablet's 44 px test (it reports, never refuses; scripts/tablet-touch.sh); the quick checks (make check-quick) run before the test slot; CI runs the full gate sharded"
+	@echo "make quick   format, lint, types and the tests this change can break, browser tests included (scripts/affected.ts); prints how many of how many it ran"
 	@echo "make check-quick  the checks of a few seconds that need only the tree (generated files, docs, screen words, pins, dead code, charters, boundaries, per-row zod schemas, retired words, public scan): no test slot"
 	@echo "make merge-guard  run right before merging a PR: refuses unless the branch contains origin/master, its migration numbers are free, the head's CI finished green and master's last finished CI run is not red (--allow-red only for the change that fixes a red master)"
 	@echo "make docs-check  the README's shape (its six pictures, no fenced block, an opening of at most 80 words and at most 600 below it, local links) and the result numbers of the README and the guide's start page against docs/results.json, docs/settings.md against the settings loaders, the loops table of docs/architecture.md against the loop code, the guide's reference pages against their generators; also this repo's hygiene probe \`readme\`"
@@ -60,6 +61,17 @@ check-fast:
 	@$(call slot,check-fast) make --no-print-directory check-fast-steps $(CHECK_FAST_STEP_WORDS)
 	@bash scripts/unit-since.sh keep
 	@bash scripts/tablet-touch.sh make
+
+# The tests this change can break (scripts/affected.ts), with format, lint and types: unit tests and scenarios in one slot,
+# then the browser tests, which take their own. It prints how many of how many it ran.
+quick:
+	@out=$$(bun install --frozen-lockfile 2>&1) || { echo "$$out"; exit 1; }
+	@if [ -z "$$CI" ]; then before=$$(git diff | cksum); bun fmt --no-script . >/dev/null; \
+	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> bun fmt reformatted files in this tree: commit them"; fi
+	@$(MAKE) --no-print-directory check-quick
+	@bash scripts/static-steps.sh $(MAKE)
+	@$(call slot,quick) bun scripts/quick.ts tests
+	@bun scripts/quick.ts e2e
 
 # The suites of `make check`, one after the other, each as its own step (`unit`, `scenarios`, `e2e`, all `remote: true`): each asks
 # for a test slot of its own, so placement may send it off the mini. No lease around them, or none could leave. A lead sees

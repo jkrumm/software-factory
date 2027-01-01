@@ -9,7 +9,10 @@ parallel="${PARALLEL-"--parallel=4"}"
 bail="${BAIL:-}"
 serial_list="tests/scenarios/serial.txt"
 
-if [ -n "$shard" ]; then
+if [ -n "${FILES:-}" ]; then
+  # the files `make quick` picked (scripts/quick.ts), one a line
+  files=$FILES
+elif [ -n "$shard" ]; then
   files=$(bun scripts/shard.ts scenarios "$shard") || exit 1
 else
   files=$(cd tests && find . -name '*.test.ts' -not -path '*/node_modules/*' | sed 's#^\./#./tests/#' | sort)
