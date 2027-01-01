@@ -140,13 +140,14 @@ export function PoolChart({
           {old ? `Not known after ${hhmm(now)}.` : 'A fall to 0 is a reset, dashed is the usual pace.'}
         </span>
       </p>
+      {/* the room over 100 % on the shaded days is the caption's: no line can reach it */}
       <CartesianChart
         label="Used of each week"
         height={240}
         naming="legend"
         data={rows}
         x={{ value: (p) => p.at, format: (at) => day(new Date(at).getTime()) }}
-        y={{ domain: [0, 100], ticks: [0, 50, 100], format: percent }}
+        y={{ domain: [0, change ? 118 : 100], ticks: [0, 50, 100], format: percent }}
         zones={
           change
             ? [
@@ -155,7 +156,7 @@ export function PoolChart({
                   from: new Date(change.at),
                   to: end,
                   fill: alpha(BASALT.inkMuted, 0.08),
-                  label: short && change.factor === 1 ? 'In full' : changeWords(change),
+                  label: short ? (change.factor === 1 ? 'In full' : `${change.factor} times`) : changeWords(change),
                 },
               ]
             : []
