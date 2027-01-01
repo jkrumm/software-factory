@@ -1,6 +1,8 @@
 title: "The full tests of master run once for about ten changes"
 repo: software-factory
-seat: {tier: opus, effort: medium, why: "the record of which commit a batch run tested is the shape every later step reads"}
+seat: { tier: opus, effort: medium, why: "the record of which commit a batch run tested is the shape every later step reads" }
+issue: 14299
+outcome: done
 facts:
   why: |-
     The owner: "dann kann man ja auch nur mal alle 10, 15 Commits die CI laufen lassen". Once pull requests run only affected tests, something must run all of them.
