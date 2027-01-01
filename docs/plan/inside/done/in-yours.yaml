@@ -3,8 +3,10 @@ name: "Yours is computed once"
 kind: chore
 repo: software-factory
 prio: 6
-after: [in-kinds]
-paths: [apps/server/src/api/read-models.ts]
+after: [ in-kinds ]
+paths: [ apps/server/src/api/read-models.ts ]
+issue: 14266
+outcome: done
 facts:
   why: |-
     Every page asks for needs and for yours, and each computes the whole list by itself: 509 and 259 ms in the median, some 80 asks an hour each, in a night hour without the two old tabs that distorted 29 December.
