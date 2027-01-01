@@ -1,6 +1,8 @@
 title: "The chat that holds a plan is asked to look at the pages that just went live"
 repo: software-factory
-after: [in-news-plan, in-charter]
+after: [ in-news-plan, in-charter ]
+issue: 13934
+outcome: done
 facts:
   why: |-
     13 of 30 shipped pages needed a second change, found by the owner or by chance. The one who knows what was meant is the chat that holds the plan. Nothing asks it to look: the message on finished steps only says what landed.
