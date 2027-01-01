@@ -1,7 +1,9 @@
 title: "The last state with all tests green has a mark"
 repo: software-factory
-after: [ld-cause]
-seat: {role: lead, moveUp: true}
+after: [ ld-cause ]
+seat: { role: lead, moveUp: true }
+issue: 14419
+outcome: done
 facts:
   why: |-
     scripts/deploy.sh ships the newest master without asking CI. With batches a release has to know the last tested state.
