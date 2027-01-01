@@ -2,8 +2,10 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { lineOf } from '../src/merge-heads.ts'
+import { basename, dirname, join } from 'node:path'
+import { SlotBody } from '@software-factory/contract'
+import { type Batch, lineOf, windowWaitsOn } from '../src/merge-heads.ts'
+import { enterLine } from '../src/pid-lock.ts'
 import {
   BIN,
   dir,
@@ -444,6 +446,86 @@ describe('factory land on top of the land ahead', () => {
     expect(await masterOf()).toBe(await git(second.tree, 'rev-parse', second.branch))
     expect(await git(origin, 'show', 'master:one.txt')).toBe('one.txt')
     expect(reports.bodies[0]).toMatchObject({ exitCode: 0, ci: 'proven-tree' })
+  })
+
+  test('the line check of a batch top, which the window holder waits on, asks for its slot as the window step does', async () => {
+    const other = join(dir, 'other')
+    await writeFile(join(other, 'project.yaml'), 'name: app\nship:\n  - { via: push }\n')
+    await writeFile(
+      join(other, 'Makefile'),
+      `check:\n\t@echo "$(FACTORY_LANDING)" >> $(LAND_STATE)/landing; FACTORY_SLOT_REMOTE=0 bun ${BIN} slot run --name probe -- true\n`,
+    )
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: ships by push')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    const [first, second] = [await lead(8, 'one.txt'), await lead(9, 'two.txt')]
+    const asked: { cwd: string; landing: string | undefined }[] = []
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: async (request) => {
+        const { pathname } = new URL(request.url)
+        if (pathname === '/slots/green') return Response.json({ green: null })
+        if (request.method !== 'PUT') return Response.json({ released: true })
+        const body = SlotBody.parse(await request.json())
+        asked.push({ cwd: basename(body.cwd ?? ''), landing: body.landing })
+        const granted = { granted: true, slot: 1, leaseMs: 30_000, ahead: 0, runMs: 60_000, why: null }
+        return Response.json({ id: 'c', name: body.name, ...granted, host: 'mini', remote: null })
+      },
+    })
+    sleepers.push({ kill: () => void server.stop(true) } as unknown as (typeof sleepers)[number])
+    const holder = Bun.spawn(['sleep', HELD])
+    sleepers.push(holder)
+    await mkdir(locks, { recursive: true })
+    await symlink(String(holder.pid), join(locks, 'app.merge.lock'))
+    const env = {
+      // the slot this suite itself runs in would keep the check's `slot run` from asking for one
+      FACTORY_SLOT_ACTIVE: '',
+      FACTORY_SLOT_HOLDER: '',
+      FACTORY_URL: `http://127.0.0.1:${server.port}`,
+      FACTORY_TOKEN: 'test',
+      FACTORY_LAND_GATHER_MS: '600000',
+    }
+    const a = first.start(env)
+    await a.says('place 1 in line')
+    const b = second.start(env)
+    await b.says('place 2 in line')
+    // master moves by hand, so neither has a proven tree: the holder declares both and waits for the top's check
+    await git(other, 'commit', '--quiet', '--allow-empty', '-m', 'chore: outside')
+    await writeFile(join(other, 'outside.txt'), 'o\n')
+    await git(other, 'add', '.')
+    await git(other, 'commit', '--quiet', '-m', 'chore: outside file')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    holder.kill()
+    expect((await a.done).code).toBe(0)
+    expect((await b.done).code).toBe(0)
+    expect(a.said()).toContain('waits for the run on the top of 2 lands')
+    expect(asked).toEqual([{ cwd: 'lead-9', landing: 'window' }])
+    expect(await readFile(join(second.state, 'landing'), 'utf8')).toBe('line\n')
+  })
+
+  test('only a batch top with a live land under it, or a holder that waits for its own run ahead, is waited on', async () => {
+    const queue = join(dir, 'q.queue')
+    const heads = join(dir, 'q.heads')
+    await mkdir(queue, { recursive: true })
+    const [below, top] = [enterLine(queue, 1), enterLine(queue, 2)]
+    if (!('entry' in below) || !('entry' in top)) throw new Error('no line')
+    const line = lineOf({ queue, heads, entry: top.entry })
+    const tree = 'a'.repeat(40)
+    const members = [below, top].map(({ entry }) => ({ entry, tree }))
+    const batch = (next: Batch) => line.holdBatch((setBatch) => setBatch(next))
+    expect(windowWaitsOn(line.ref)).toBe(false)
+    batch({ base: 'master', suspects: [], members })
+    expect(windowWaitsOn(line.ref)).toBe(true)
+    expect(windowWaitsOn(lineOf({ queue, heads, entry: below.entry }).ref)).toBe(false)
+    batch({ base: 'master', suspects: [], members, verdict: 'green' })
+    expect(windowWaitsOn(line.ref)).toBe(false)
+    // the batch run ahead: no holder stands under it until it takes its place
+    batch({ base: 'master', suspects: [], members: members.slice(0, 1), next: { members } })
+    expect(windowWaitsOn(line.ref)).toBe(false)
+    line.awaitOwnRun()
+    expect(windowWaitsOn(line.ref)).toBe(true)
+    expect(windowWaitsOn('')).toBe(false)
   })
 
   test('a check the window runs sees FACTORY_LANDING=window, not the value the land was started with', async () => {

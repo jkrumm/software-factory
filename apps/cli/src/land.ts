@@ -137,6 +137,8 @@ const CHECK_OWED = 'factory-check-owed'
 /** The env name `land` sets on the checks it runs itself: `window` while it holds the merge window, `line` while it proves its head in line. */
 const LANDING = 'FACTORY_LANDING'
 type Landing = 'window' | 'line'
+/** Set beside `line` on the run of a batch's top: who it is in the merge line, so `slot run` can tell when a window waits on it. */
+const LANDING_TOP = 'FACTORY_LANDING_TOP'
 /** The file in the git dir that names the branch (and the head) a land took the work tree off, to stand on the land ahead. */
 const STANDING = 'factory-standing'
 /** The file in the git dir that says which head origin's branch had before heads on top of the land ahead were pushed over it. */
@@ -412,7 +414,10 @@ class Shell {
       child = Bun.spawn(cmd, {
         cwd: this.cwd,
         // only check() sets LANDING: a value the land itself inherited stays out of every other step
-        env: { ...Object.fromEntries(Object.entries(this.io.env).filter(([key]) => key !== LANDING)), ...options.env },
+        env: {
+          ...Object.fromEntries(Object.entries(this.io.env).filter(([key]) => key !== LANDING && key !== LANDING_TOP)),
+          ...options.env,
+        },
         stdin: 'ignore',
         // a command whose output is shown (make) writes it to stderr: stdout carries the landed commits alone
         stdout: options.inherit && !tee ? 2 : 'pipe',
@@ -2009,6 +2014,7 @@ class Lander {
       },
     }
     const runner = new Lander(shell, this.repo, this.options)
+    runner.topRef = this.line?.ref
     const run: Run = {
       green: undefined,
       done: Promise.resolve(),
@@ -2181,6 +2187,7 @@ class Lander {
       this.out(`ahead: ${short(head)} is not the tree ${short(standing.head)} proved: it runs again`)
     } else if (this.proven === null || !(await this.disjointOnce(this.proven, head))) {
       this.out(`ahead: ${short(head)} has the tree of ${short(standing.head)}: waiting for that run`)
+      this.line?.awaitOwnRun()
       return this.settled(run)
     }
     run.cancel()
@@ -2875,7 +2882,7 @@ class Lander {
       // a Makefile takes its own test slots; a package script cannot, so its step takes one here
       const slot = ['factory', 'slot', 'run', '--name', `${this.repo.project} ${args.at(-1)}`, '--']
       const argv = program === 'make' ? [program, '-C', root, ...args] : [...slot, program, ...args]
-      const ran = await this.sh.run(argv, { inherit: true, env: { [LANDING]: landing } })
+      const ran = await this.sh.run(argv, { inherit: true, env: { [LANDING]: landing, ...this.asTop() } })
       if (ran.code !== 0)
         throw new Refused(
           'check',
@@ -2925,6 +2932,13 @@ class Lander {
         'fix the lockfile, commit, then factory land again',
       )
     rmSync(owed)
+  }
+
+  /** set on the Lander that proves a batch's top (`startRun`) */
+  private topRef: string | undefined
+
+  private asTop(): Record<string, string> {
+    return this.topRef === undefined ? {} : { [LANDING_TOP]: this.topRef }
   }
 
   /** the head the checks of `planChecks` passed on */
@@ -3365,7 +3379,7 @@ class Lander {
       name: `land-proof-${issue}-${short(head)}`,
       head,
       project,
-      env: { ...this.sh.io.env, [LANDING]: this.entered ? 'window' : 'line' },
+      env: { ...this.sh.io.env, [LANDING]: this.entered ? 'window' : 'line', [LANDING_TOP]: '', ...this.asTop() },
       settled: () => this.wake?.(),
     }
   }

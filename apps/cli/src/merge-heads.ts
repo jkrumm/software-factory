@@ -82,6 +82,12 @@ export type SetBatch = (batch: Batch | undefined) => boolean
 /** The merge line as one land in it sees it. */
 export interface Line {
   readonly entry: string
+  /** names this land to another process, for `windowWaitsOn` */
+  readonly ref: string
+  /** Says this land has the window and waits for its own run made ahead, whose check still says it is in line. */
+  awaitOwnRun(): void
+  /** the entry that last said so */
+  awaited(): string | undefined
   /** the live entries before this one, oldest first */
   ahead: readonly string[]
   /** one of the entries ahead has the window, so the others are the ones waiting */
@@ -111,11 +117,33 @@ export interface Line {
   order(ahead: string[]): string[]
 }
 
+const Ref = z.object({ queue: z.string(), heads: z.string(), entry: z.string() })
+
+/**
+ * Whether a held merge window waits on the run of the land `ref` names: it is the top of the batch a holder stands under,
+ * or it has the window itself and waits for its own run made ahead. Asked anew at each slot request, for a run starts
+ * before either is so (the batch run ahead of its turn). No hint read: false.
+ */
+export function windowWaitsOn(ref: string): boolean {
+  let named: z.infer<typeof Ref>
+  try {
+    named = Ref.parse(JSON.parse(ref))
+  } catch {
+    return false
+  }
+  const line = lineOf(named)
+  if (line.awaited() === named.entry) return true
+  const batch = line.batch()
+  if (!batch || batch.verdict || batch.members.at(-1)?.entry !== named.entry) return false
+  return batch.members.slice(0, -1).some((member) => line.live(member.entry))
+}
+
 /** The heads of the line in `queue`, for the land whose entry is `entry`. A failed read or write only costs the time saved. */
 export function lineOf(input: { queue: string; heads: string; entry: string }): Line {
   const { queue, heads, entry } = input
   const batchFile = `${heads}.batch`
   const passedFile = `${heads}.passed`
+  const awaitedFile = `${heads}.awaited`
   /** A killed land's entry stays until someone behind it looks, so its process is asked. */
   const live = (of: string) => entryAlive(queue, of)
   /** A land that was killed left its head behind. */
@@ -147,6 +175,15 @@ export function lineOf(input: { queue: string; heads: string; entry: string }): 
   }
   const line: Line = {
     entry,
+    ref: JSON.stringify({ queue, heads, entry }),
+    awaitOwnRun() {
+      try {
+        put(awaitedFile, `${awaitedFile}.${entry}`, entry)
+      } catch {
+        // its steps then wait in line as any other
+      }
+    },
+    awaited: () => read(awaitedFile, z.string()),
     ahead: [],
     held: false,
     behind() {

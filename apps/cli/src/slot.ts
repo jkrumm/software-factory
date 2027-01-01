@@ -16,6 +16,7 @@ import {
   TRUST_AGREEMENTS,
 } from '@software-factory/contract'
 import { usage } from './exit.ts'
+import { windowWaitsOn } from './merge-heads.ts'
 import { credentialOf } from './credentials.ts'
 import { type Endpoint, endpointOf } from './endpoint.ts'
 import { type Io } from './operation.ts'
@@ -893,8 +894,9 @@ async function slotRun(
     pin,
     notOn: notOn.length === 0 ? undefined : notOn,
     relay: relayable ? true : undefined,
-    // only the holder of the merge window stops others: a land proving ahead in line (`line`) says nothing
-    landing: io.env.FACTORY_LANDING === 'window' ? 'window' : undefined,
+    // only a step a held merge window waits for stops others: the holder's own, or the run it waits on (a batch's top)
+    landing:
+      io.env.FACTORY_LANDING === 'window' || windowWaitsOn(io.env.FACTORY_LANDING_TOP ?? '') ? 'window' : undefined,
     // a lapsed lease is taken back where the step runs, not on the mini
     runningOn:
       runningRemote && remoteHost !== null && remoteSlot !== null ? { host: remoteHost, slot: remoteSlot } : undefined,
