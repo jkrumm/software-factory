@@ -7,6 +7,8 @@ export const router = createRouter({
   routeTree,
   defaultPreload: 'intent',
   scrollRestoration: true,
+  // without it a page opened from a scrolled one keeps that scroll: the router resets the window alone
+  scrollToTopSelectors: ['[data-scroll-restoration-id]:not([data-conversation-scroller])'],
   defaultPendingComponent: RoutePending,
   defaultErrorComponent: RouteError,
   defaultNotFoundComponent: RouteMissing,

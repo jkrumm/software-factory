@@ -130,6 +130,26 @@ test('after five days: the head names the plans done and the week stands above t
   await expect(week.locator('[data-column="bar"]')).toHaveCount(0)
 })
 
+test('on a phone the facts follow the sentence, and a page opened from a scrolled one starts at its top', async ({
+  page,
+}) => {
+  await serveNow(page)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/')
+  const facts = sentence(page).locator('[data-slot="page-summary-facts"]')
+  const ask = sentence(page).getByTestId('ask-about')
+  await expect(ask).toBeVisible()
+  expect((await ask.boundingBox())?.y).toBeGreaterThan((await facts.boundingBox())?.y ?? Infinity)
+
+  const main = page.locator('main[data-slot="shell-main"]')
+  const link = station(page, 'queued').getByRole('link', { name: '38 can start' })
+  await link.evaluate((element) => element.scrollIntoView({ block: 'start' }))
+  expect(await main.evaluate((box) => box.scrollTop)).toBeGreaterThan(0)
+  await link.click()
+  await expect(page).toHaveURL(/\/work/)
+  await expect.poll(() => main.evaluate((box) => box.scrollTop)).toBe(0)
+})
+
 test('the week also opens from 7 days on the clock; a day asks for none', async ({ page }) => {
   await serveNow(page)
   await page.goto('/')

@@ -8,7 +8,8 @@ import {
 } from '@software-factory/contract'
 import { type IssueId, issueNumber } from '../../kernel/ids.ts'
 import { type Edge, holds, openBlockers } from './chain.ts'
-import { defaultsAt, gateRef, type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
+import { defaultsAt, type GateKind, isOpen, type OpenGate, nextCheck } from './gates.ts'
+import { gateRef } from '../../kernel/gate-ref.ts'
 import { effectiveRanks, type PlanHold, UPKEEP_RANK } from './slate.ts'
 
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */

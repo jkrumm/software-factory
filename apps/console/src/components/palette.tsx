@@ -63,9 +63,10 @@ import { useIssue } from '@/queries/detail'
 import { askable, useFind, useFindRefs } from '@/queries/find'
 import { useNeeds } from '@/queries/needs'
 import { useGoFigures } from '@/queries/now'
+import { pageLink } from '@/components/yours/link'
 import { useYours } from '@/queries/yours'
 import { readRecent, type RecentEntry, type RecentType } from '@/lib/recent'
-import { libraryFilters, yoursControls } from '@/lib/filters'
+import { libraryFilters } from '@/lib/filters'
 import { format } from '@/lib/format'
 import { plainDays } from '@/lib/library'
 import { createTypedQuery } from '@/lib/typed-query'
@@ -258,7 +259,7 @@ function foundGroups(
     id: 'all-results',
     title: 'All documents with these words',
     icon: ArrowRightIcon,
-    to: navTarget(linkOptions({ to: '/documents', ...libraryFilters.field.q.link(query) })),
+    to: navTarget(linkOptions({ to: '/documents', search: libraryFilters.field.q.link(query).search, replace: true })),
   }
   return [
     { label: 'Not read', rows: away },
@@ -438,7 +439,7 @@ export function ConsolePalette({ open, onOpenChange }: { open: boolean; onOpenCh
     }
     if (id === 'context-answer' && viewFacts.needItem) {
       const item = viewFacts.needItem
-      return () => void navigate({ to: '/yours', ...yoursControls.field.item.link(item) })
+      return () => void navigate(pageLink(item))
     }
     if (id === 'context-chain') {
       const project = view?.type === 'project' ? view.name : viewFacts.repo

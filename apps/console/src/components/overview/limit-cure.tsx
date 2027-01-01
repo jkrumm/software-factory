@@ -20,7 +20,7 @@ export function LimitCureLine({ reading }: { reading: Reading<BottleneckModel> }
           <CureRow cure={model.cure} past={false} old={old} />
           <Link
             to="/results/fast"
-            {...fastFilters.field.open.link('changes')}
+            search={fastFilters.field.open.link('changes').search}
             className="ml-auto inline-flex items-center rounded-sm underline focus-ring pointer-coarse:min-h-11"
           >
             Tried before

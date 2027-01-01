@@ -89,6 +89,8 @@ export function PeekHost({ beside = false }: { beside?: boolean }) {
           ...(next && prev.peekBeside === 'yes' ? { peekBeside: 'yes' } : {}),
         }),
         replace,
+        // a panel over the page leaves the page where it was read
+        resetScroll: false,
       } as never),
     [router],
   )

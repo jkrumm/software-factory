@@ -11,7 +11,7 @@ import {
 import type { Verdict } from '../domains/checkpoints/artifact.ts'
 import { deepLink, isQuiet, type Page } from '../domains/checkpoints/page.ts'
 import { type AskRecord, type IrisAsk, type QuestionPort, statusOf } from '../domains/checkpoints/ports.ts'
-import { gateNumber, gateRef } from '../domains/planning/gates.ts'
+import { gateNumber, gateRef } from '../kernel/gate-ref.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import { type IssueId, idOf, issueNumber } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'

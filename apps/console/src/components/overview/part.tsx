@@ -86,15 +86,23 @@ export function HeadPart<T>({
   children: (
     value: T,
     state: { old: boolean },
-  ) => Pick<ComponentProps<typeof Answer>, 'sentence' | 'facts' | 'aside' | 'actions' | 'kept'>
+  ) => Pick<ComponentProps<typeof Answer>, 'sentence' | 'facts' | 'aside' | 'actions' | 'kept'> & {
+    /** what stands under the whole head, its facts included */
+    after?: ReactNode
+  }
 }) {
   if (reading.state === 'loading') return <Answer loading {...(testId ? { testId } : {})} />
   return (
     <Part name={name} reading={reading} height={56} stamp={false}>
       {(value, state) => {
-        const { facts = [], ...said } = children(value, state)
+        const { facts = [], after = null, ...said } = children(value, state)
         const read = state.old && reading.readAt ? <ReadAt at={reading.readAt} /> : null
-        return <Answer {...said} facts={[...facts, read]} old={state.old} {...(testId ? { testId } : {})} />
+        return (
+          <>
+            <Answer {...said} facts={[...facts, read]} old={state.old} {...(testId ? { testId } : {})} />
+            {after}
+          </>
+        )
       }}
     </Part>
   )
