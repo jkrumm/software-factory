@@ -1849,7 +1849,11 @@ export type MachineModel = z.infer<typeof MachineModel>
 
 export const MACHINE_USE_HOURS = ['1', '24', '168', '336'] as const
 export const MACHINE_USE_DEFAULT_HOURS = '168'
-export const MachineUseQuery = z.object({ hours: z.enum(MACHINE_USE_HOURS).optional() })
+export const MachineUseQuery = z.object({
+  hours: z.enum(MACHINE_USE_HOURS).optional(),
+  /** a step's full name, such as `app e2e` */
+  step: z.string().min(1).max(200).optional(),
+})
 export type MachineUseQuery = z.infer<typeof MachineUseQuery>
 
 /** Why a run of the window stayed on the mini, from the placement the step was stored with. */
@@ -1902,6 +1906,31 @@ export const MachineUseModel = z
     at,
     hours: z.number().int(),
     from: at,
+    /**
+     * only with `?step=`: that step's runs of the window whatever its rank, by machine and, for the runs that stayed on
+     * the mini, by cause; empty lists: no run has that name
+     */
+    step: z
+      .strictObject({
+        name: z.string(),
+        machines: z.array(
+          z.strictObject({
+            name: z.string(),
+            runs: z.number().int(),
+            unmeasuredRuns: z.number().int(),
+            cpuHours: z.number(),
+          }),
+        ),
+        miniCauses: z.array(
+          z.strictObject({
+            cause: z.enum(MINI_CAUSES),
+            runs: z.number().int(),
+            unmeasuredRuns: z.number().int(),
+            cpuHours: z.number(),
+          }),
+        ),
+      })
+      .optional(),
     machines: z.array(MachineUse),
     /** CPU hours per machine by the hour a run ended in (24 h), or the UTC day (longer) */
     series: z.strictObject({

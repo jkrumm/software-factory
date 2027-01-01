@@ -9,7 +9,7 @@ true; an entry without a result says so.
 | Question | Read |
 |-|-|
 | Where does a lead's time go? | `factory read throughput --format json`, `.project[]` |
-| Why does a step stay on the mini? | `factory read machine-use --format json`, `miniCauses` |
+| Why does a step stay on the mini? | `factory read machine-use --format json`, `miniCauses`; one step, whatever its rank: `--step "<name>"`, then `step` |
 | How does each step host do? | `factory read capacity-loop` |
 | Does the merge window bind? | the project page's Setup tab |
 

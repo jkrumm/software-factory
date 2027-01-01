@@ -168,6 +168,30 @@ test('a work repo’s steps are named only as one, and a new run is read', async
   expect((await ask()).machines.find((m) => m.name === 'mini')?.runs).toBe(5)
 })
 
+test('a named step is counted by machine and cause, whatever its rank', async () => {
+  await seed()
+  // five heavier steps push `app lint` out of its cause's top five
+  for (const n of [1, 2, 3, 4, 5]) await run(`app heavy${n}`, null, 20, 1, 3600)
+  await run('app lint', null, 20, 1, 36)
+  const ask = async (step: string, open: { name: string; repo: string }[] | null = null) =>
+    MachineUseModel.parse(await machineUseReader()(sql, { now: NOW, hours: 24, hosts: ['vps', 'mac'], open, step }))
+      .step
+  expect(await ask('app lint')).toEqual({
+    name: 'app lint',
+    machines: [{ name: 'mini', runs: 2, unmeasuredRuns: 1, cpuHours: 0.01 }],
+    miniCauses: [{ cause: 'other', runs: 2, unmeasuredRuns: 1, cpuHours: 0.01 }],
+  })
+  expect((await ask('app unit'))?.machines.map((m) => [m.name, m.runs])).toEqual([
+    ['mini', 1],
+    ['vps', 1],
+    ['mac', 1],
+  ])
+  expect(await ask('app none')).toEqual({ name: 'app none', machines: [], miniCauses: [] })
+  // a caller without work names cannot ask for a work step by its own name
+  expect(await ask('app lint', [])).toEqual({ name: 'app lint', machines: [], miniCauses: [] })
+  expect((await read()).step).toBeUndefined()
+})
+
 test('the words a stay is stored with give their cause', () => {
   const stay = (key: string, step: { needs: string[]; remote?: boolean }) =>
     stayReason({ key, kind: key.split(' ')[1] ?? key, step, pinnedHere: false })
