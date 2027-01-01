@@ -11,7 +11,7 @@ import { SERIES } from '@/components/kit/series'
 import { CureRow } from '@/components/overview/limit-cure'
 import { HeadPart, Part } from '@/components/overview/part'
 import { machinesFilters } from '@/lib/filters'
-import { capital, figureWords, nextMorning, WHY_WORDS } from '@/lib/limit-room'
+import { capital, ciWords, figureWords, nextMorning, WHY_WORDS } from '@/lib/limit-room'
 import { CAUSE_WORDS } from '@/lib/machines'
 import { hhmm, timeWords } from '@/lib/sealed'
 import { useBottleneckReading, useBuildNexts, useLimitActs, useStayedReading, useWhy } from '@/queries/now'
@@ -295,12 +295,11 @@ function Lend({ lend, old }: { lend: NonNullable<BottleneckModel['lend']>; old: 
 }
 
 function Runners({ uses }: { uses: Of<'ci'> }) {
+  const { sentence, detail } = ciWords(uses)
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <Meter bare sentence={`${uses.peak} of ${uses.cap} jobs at once`} value={uses.peak} max={uses.cap} />
-      <p className="text-sm text-muted-foreground tabular-nums">
-        {uses.peak} of {uses.cap} jobs at once at the most; {Math.round(uses.minutesAtCap)} min at the limit.
-      </p>
+      <Meter bare sentence={sentence} value={Math.min(uses.peak, uses.cap)} max={uses.cap} />
+      <p className="text-sm text-muted-foreground tabular-nums">{detail}</p>
     </div>
   )
 }
