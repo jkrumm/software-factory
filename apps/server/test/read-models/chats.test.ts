@@ -576,6 +576,13 @@ describe('the list', () => {
       }),
     )
     expect(ThreadsView.parse(await pushed.json())).toEqual(await list())
+    // putting it away and bringing it back reach every open page too
+    await db.sql`UPDATE factory.threads SET ended_at = ${ago(5)}, end_why = 'done' WHERE thread = ${thread}`
+    for (const verb of ['put-away', 'put-back']) {
+      const earlier = await changes()
+      await call('owner', `/${thread}/${verb}`, {})
+      expect(await changes()).toBe(earlier + 1)
+    }
   })
 
   test('an answer to a quiet chat moves nothing', async () => {

@@ -3,7 +3,8 @@ import { newProductKey } from '@software-factory/contract'
 import { isTalk, SEVERAL_PRODUCTS } from './chats-page.ts'
 
 /**
- * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five talks (`isTalk`), then
+ * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five talks (`isTalk`) and every one
+ * not yet put away, then
  * each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats, and
  * "Several products" for the chats over several; the groups with a listed chat first, then the others, each alphabetical. A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or
  * opened it within a day. One that ended by itself stays until he puts it away. What was listed stays until he changes the page. Order and choice only: the shell turns a row
@@ -139,7 +140,7 @@ export function railList({ threads, talks, on, products, current, now, kept }: R
     found.broken = one.broken
   }
 
-  // five talks: what is on screen or was listed stays, then what wants him, then the newest of his
+  // five talks, plus the ones not put away: what is on screen or was listed stays, then what wants him, then the newest of his
   const stayed = (chat: ThreadListItemView) => chat.thread === current || kept.chats.has(chat.thread)
   const touched = (chat: ThreadListItemView) =>
     Math.max(...[chat.since, chat.hisAt, chat.openedAt].map((at) => (at === null ? 0 : Date.parse(at))))
