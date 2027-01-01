@@ -88,9 +88,10 @@ test('one list: each row says what it is, how long it takes and when it ends', a
     ],
   }))
   await page.goto('/yours')
-  await expect(list(page).getByRole('link', { name: /Answer the here one/ })).toContainText('Ends')
-  await expect(list(page).getByRole('link', { name: /Plug in the sensor/ })).toContainText('takes 5 min')
-  await expect(list(page).getByRole('link', { name: /Switch off the old account/ })).toBeVisible()
+  const row = (act: string) => list(page).getByRole('listitem').filter({ hasText: act })
+  await expect(row('Answer the here one')).toContainText('Ends')
+  await expect(row('Plug in the sensor')).toContainText('takes 5 min')
+  await expect(row('Switch off the old account')).toBeVisible()
 })
 
 test('the number is the same in the rail, the phone bar, on the Overview and on Yours', async ({ page, apiUrl }) => {
@@ -101,11 +102,9 @@ test('the number is the same in the rail, the phone bar, on the Overview and on 
     await page.goto('/yours')
     await expect(sentence(page)).toHaveText(head.sentence, { timeout: 3_000 })
     await expect(inNav(page)).toContainText(String(head.count), { timeout: 3_000 })
-    await expect(
-      list(page)
-        .locator('a[data-keynav]')
-        .filter({ has: page.locator('[aria-hidden].rounded-full') }),
-    ).toHaveCount(head.count, { timeout: 3_000 })
+    await expect(list(page).getByRole('list', { name: 'Your list' }).getByRole('listitem')).toHaveCount(head.count, {
+      timeout: 3_000,
+    })
     await page.goto('/')
     await expect(page.locator('[data-slot-id="yours"]')).toContainText(`Yours${head.count}`, { timeout: 3_000 })
     await page.setViewportSize({ width: 390, height: 844 })
@@ -519,7 +518,9 @@ for (const width of [390, 430]) {
       page.evaluate<string[]>(`[...document.querySelectorAll('main a, main button, main input')].flatMap((el) => {
         const box = el.getBoundingClientRect()
         if (box.height === 0 || box.width === 0) return []
-        const after = parseFloat(getComputedStyle(el, '::after').minHeight) || 0
+        // a flat row's link is the whole row: its ::after covers it
+        const style = getComputedStyle(el, '::after')
+        const after = Math.max(parseFloat(style.minHeight) || 0, parseFloat(style.height) || 0)
         const field = el.tagName === 'INPUT' ? (el.closest('label') ?? el.parentElement).getBoundingClientRect().height : 0
         const height = Math.max(box.height, after, field)
         return height < 43.5 ? [(el.getAttribute('aria-label') || el.textContent).trim() + ' ' + height] : []

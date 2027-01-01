@@ -1,16 +1,18 @@
 import { Loading } from '@/components/loading'
 import type { LeadChanges } from '@software-factory/contract'
-import { ArrowClockwiseIcon, CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon } from '@phosphor-icons/react'
+import { useFormat } from 'basalt-ui'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { DiffView } from 'basalt-ui/diff'
-import { EmptyState, DividedItem, DividedList } from 'basalt-ui/page'
-import { Button, Pressable } from 'basalt-ui/ui/button'
-import { Num } from 'basalt-ui/ui/num'
+import { EmptyState } from 'basalt-ui/page'
+import { Button } from 'basalt-ui/ui/button'
 import { useState } from 'react'
 import { clockTime } from '@/lib/agent'
 import { ApiError } from '@/lib/api'
 import { useLeadChanges } from '@/queries/story'
 
 type ChangedFile = LeadChanges['files'][number]
+type Row = NonNullable<RowListProps['items']>[number]
 
 const WITHHELD: Record<NonNullable<ChangedFile['withheld']>, string> = {
   secret: 'not shown: its name says secret',
@@ -59,13 +61,7 @@ function Files({ read }: { read: Read }) {
         <EmptyState tier="line" cause="Nothing has changed yet." />
       ) : (
         <>
-          <DividedList label="Changed files">
-            {read.data.files.map((file) => (
-              <DividedItem key={file.path}>
-                <FileRow file={file} />
-              </DividedItem>
-            ))}
-          </DividedList>
+          <ChangedRows files={read.data.files} />
           {read.data.more > 0 ? (
             <p className="pt-2 text-sm text-muted-foreground">{read.data.more} more files are not listed.</p>
           ) : null}
@@ -75,37 +71,45 @@ function Files({ read }: { read: Read }) {
   )
 }
 
-function FileRow({ file }: { file: ChangedFile }) {
-  const [open, setOpen] = useState(false)
-  const figures = file.untracked ? (
-    <span className="text-muted-foreground">new, not tracked</span>
-  ) : file.withheld ? (
-    <span className="text-muted-foreground">{WITHHELD[file.withheld]}</span>
-  ) : (
-    <span className="flex gap-2">
-      <Num tone="good" value={file.added} format={{ signDisplay: 'always' }} />
-      <Num tone="bad" value={file.removed === null ? null : -file.removed} format={{ signDisplay: 'always' }} />
-    </span>
-  )
-  const name = <span className="min-w-0 flex-1 text-left font-mono text-xs wrap-anywhere">{file.path}</span>
-  if (file.text === null) {
-    return (
-      <p className="flex items-baseline gap-3 py-2 text-sm">
-        {name}
-        {figures}
-      </p>
-    )
-  }
+function figures(file: ChangedFile, f: ReturnType<typeof useFormat>): string {
+  if (file.untracked) return 'new, not tracked'
+  return [file.added, file.removed === null ? null : -file.removed]
+    .filter((n) => n !== null)
+    .map((n) => f.number(n, { signDisplay: 'always' }))
+    .join(' ')
+}
+
+/** The file's name on up to two lines, and under it why its diff is not shown, then its folder: the reason is never what is cut. */
+function named({ path, withheld }: ChangedFile): { label: string; labelLines: 2; detail?: string } {
+  const cut = path.lastIndexOf('/')
+  const under = [withheld === null ? null : WITHHELD[withheld], cut === -1 ? null : path.slice(0, cut)]
+    .filter((part) => part !== null)
+    .join(' · ')
+  return { label: path.slice(cut + 1), labelLines: 2, ...(under === '' ? {} : { detail: under }) }
+}
+
+/** One row per file; a press opens its diff under it, and any number stay open. */
+function ChangedRows({ files }: { files: readonly ChangedFile[] }) {
+  const f = useFormat()
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (path: string) =>
+    setOpen((paths) => new Set(paths.has(path) ? [...paths].filter((one) => one !== path) : [...paths, path]))
   return (
-    <div className="flex flex-col gap-2">
-      <Pressable size="row" className="w-full" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="flex w-full min-w-0 items-baseline gap-3 text-sm">
-          {open ? <CaretDownIcon /> : <CaretRightIcon />}
-          {name}
-          {figures}
-        </span>
-      </Pressable>
-      {open ? <DiffView patch={file.text} /> : null}
-    </div>
+    <RowList
+      size={72}
+      label="Changed files"
+      mono
+      items={files.map((file): Row => {
+        const item = {
+          key: file.path,
+          ...named(file),
+          ...(file.withheld && !file.untracked ? {} : { value: figures(file, f) }),
+        }
+        const { text } = file
+        if (text === null) return item
+        const press = { ...item, onClick: () => toggle(file.path) }
+        return open.has(file.path) ? { ...press, below: <DiffView patch={text} /> } : press
+      })}
+    />
   )
 }

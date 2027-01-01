@@ -2,20 +2,21 @@ import { type BottleneckModel, type BottleneckUses } from '@software-factory/con
 import { ArrowCounterClockwiseIcon } from '@phosphor-icons/react'
 import { Link } from '@tanstack/react-router'
 import { useControl, useNow } from 'basalt-ui'
-import { BarList } from 'basalt-ui/cards'
-import { EmptyState, DividedItem, DividedList, Facts, Section } from 'basalt-ui/page'
+import { BarList, RowList, type RowListProps } from 'basalt-ui/cards'
+import { EmptyState, Facts, Section } from 'basalt-ui/page'
 import { Button } from 'basalt-ui/ui/button'
 import { Meter } from 'basalt-ui/ui/meter'
 import { Sheet, SheetContent } from 'basalt-ui/ui/sheet'
 import { SERIES } from '@/components/kit/series'
-import { BuildNext } from '@/components/overview/build-next'
 import { CureRow } from '@/components/overview/limit-cure'
 import { HeadPart, Part } from '@/components/overview/part'
 import { machinesFilters } from '@/lib/filters'
 import { capital, figureWords, nextMorning, WHY_WORDS } from '@/lib/limit-room'
 import { CAUSE_WORDS } from '@/lib/machines'
 import { hhmm, timeWords } from '@/lib/sealed'
-import { useBottleneckReading, useLimitActs, useStayedReading, useWhy } from '@/queries/now'
+import { useBottleneckReading, useBuildNexts, useLimitActs, useStayedReading, useWhy } from '@/queries/now'
+
+type Row = NonNullable<RowListProps['items']>[number]
 
 /** The panel of the limit of one hour, or of this minute: the proof, who uses it, the other limits and the other repairs. */
 export function LimitPanel() {
@@ -306,30 +307,35 @@ function Runners({ uses }: { uses: Of<'ci'> }) {
 
 function Repairs({ model, old }: { model: BottleneckModel; old: boolean }) {
   const { cure, others, hour } = model
+  const next = useBuildNexts()
   return (
     <div className="flex min-w-0 flex-col gap-2 text-sm">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <CureRow cure={cure} past={hour !== null} old={old} />
       </div>
       {others.length === 0 ? null : (
-        <DividedList padding="compact" label="Other repairs">
-          {others.map((other) => (
-            <DividedItem key={other.issue} className="flex flex-wrap items-center justify-between gap-2">
-              <p className="min-w-0 text-sm">{other.title}</p>
-              {other.state === 'building' || other.state === 'live' ? (
-                <span className="text-sm text-muted-foreground">Being built</span>
-              ) : (
-                <BuildNext
-                  issue={other.issue}
-                  title={other.title}
-                  next={other.state === 'next'}
-                  words="Built next"
-                  old={old}
-                />
-              )}
-            </DividedItem>
-          ))}
-        </DividedList>
+        <RowList
+          // what he presses to build is never cut: two lines where its title does not fit one
+          size={72}
+          label="Other repairs"
+          items={others.map((other): Row => {
+            const item = {
+              key: other.issue,
+              label: other.title,
+              labelLines: 2 as const,
+              data: { 'data-testid': 'other-repair' },
+            }
+            if (other.state === 'building' || other.state === 'live') return { ...item, detail: 'Being built' }
+            const first = other.state === 'next'
+            // an old reading offers neither way
+            const act = {
+              label: first ? 'Undo' : 'Build it next',
+              disabled: next.busy(other.issue),
+              onClick: () => (first ? next.undo : next.put)(other.issue, other.title),
+            }
+            return { ...item, ...(first ? { detail: 'Built next' } : {}), ...(old ? {} : { act }) }
+          })}
+        />
       )}
     </div>
   )

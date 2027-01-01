@@ -1089,11 +1089,26 @@ test('a plan row opens its plan by a click anywhere on it', async ({ page }) => 
       await sql`INSERT INTO factory.thread_plans (thread, project, plan, since) VALUES (${thread}, 'argo', ${`row-${i}`}, now())`
     }
   })
+  await withSql((sql) => storeStepIssues(sql, 'argo', ['row-3-1'], 'closed'))
   await page.goto(`/chats/${thread}?tab=plan`)
   const row = page.getByTestId('plan-row').filter({ hasText: 'Row plan 3' })
+  // a change linked below a row's line is its own thing and never the row's: the plan's name opens no change's menu
+  await row.evaluate((li) => {
+    const below = document.createElement('div')
+    below.dataset.slot = 'row-list-below'
+    below.innerHTML = '<a href="/issues/99031">a change</a>'
+    li.append(below)
+  })
+  await row.getByRole('link', { name: 'a change' }).click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await row.getByText('Row plan 3').click({ button: 'right' })
+  await expect(page.getByRole('menu')).toHaveText('Open')
+  await page.keyboard.press('Escape')
+  // the line under the name, at its far end: the marks below it keep their own press
   const box = await row.boundingBox()
-  // near the row's foot, where its bar stands and not its name
-  await row.click({ position: { x: 20, y: (box?.height ?? 20) - 6 } })
+  await row.click({ position: { x: (box?.width ?? 40) - 40, y: 36 } })
   await expect(page.getByTestId('plan-rows')).toBeHidden()
   await expect(page).toHaveURL(/plan=argo(%2F|\/)row-3/)
 })

@@ -1,12 +1,14 @@
 import type { ReadIssueDetail } from '@software-factory/contract'
 import { ArrowCounterClockwiseIcon, CaretDownIcon, HammerIcon } from '@phosphor-icons/react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { linkOptions } from '@tanstack/react-router'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { Stepper } from 'basalt-ui/controls'
 import { cn } from 'basalt-ui/core/cn'
 import { DividedItem, DividedList, Section, useSizeClass } from 'basalt-ui/page'
 import { Button, Pressable } from 'basalt-ui/ui/button'
 import { changeMarkVariants, type ChangeState } from 'basalt-ui/ui/change-mark'
+import { navTarget } from 'basalt-ui/router'
 import { type ReactNode, useState } from 'react'
 import { useActs } from '@/components/acts/context'
 import { useThingActs } from '@/components/acts/use-thing-acts'
@@ -19,6 +21,8 @@ import { atWorkQuery } from '@/queries/now'
 import { useThreads } from '@/queries/threads'
 
 /** The parts a change's panel and its page both draw. */
+
+type Row = NonNullable<RowListProps['items']>[number]
 
 /** The product of a change, so a sentence for a new chat is put for it. */
 const useProductOf = (issue: ReadIssueDetail) => productOfRepo(issue.repoName, useThreads().data?.on ?? [])
@@ -179,34 +183,24 @@ export function ChainGroup({ title, links, fold }: { title: string; links: Chain
   if (links.length === 0) return null
   return (
     <Section divided title={title} headingLevel={3}>
-      <DividedList padding="compact">
-        {shown.map((link) => {
+      <RowList
+        size={32}
+        label={title}
+        items={shown.map((link): Row => {
           const number = issueNumber(link.node)
-          return (
-            <DividedItem key={link.node.id}>
-              <span
-                className="flex items-start justify-between gap-3 text-sm"
-                // a press anywhere on the row is the change's press, as on its link (lib/thing.ts thingOfElement)
-                data-thing-row={number ? '' : undefined}
-              >
-                {number ? (
-                  <Link to="/issues/$id" params={{ id: number }} className="min-w-0">
-                    {link.node.title}
-                  </Link>
-                ) : (
-                  <span className="min-w-0">{link.node.title}</span>
-                )}
-                <span className="text-muted-foreground">
-                  {linkedWord(
-                    link.node,
-                    work.data?.agents.find((one) => one.issue === link.node.id),
-                  )}
-                </span>
-              </span>
-            </DividedItem>
-          )
+          const item = {
+            key: link.node.id,
+            label: link.node.title,
+            value: linkedWord(
+              link.node,
+              work.data?.agents.find((one) => one.issue === link.node.id),
+            ),
+          }
+          return number
+            ? { ...item, href: navTarget(linkOptions({ to: '/issues/$id', params: { id: number } })) }
+            : item
         })}
-      </DividedList>
+      />
       {rest.length > 0 ? (
         <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
           <CaretDownIcon />

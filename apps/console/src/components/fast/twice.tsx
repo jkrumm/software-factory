@@ -1,13 +1,12 @@
 import { Link } from '@tanstack/react-router'
 import type { FixPair } from '@software-factory/contract'
-import { cn } from 'basalt-ui/core/cn'
-import { StatCell } from 'basalt-ui/cards'
-import { EmptyState, DividedItem, DividedList, Section } from 'basalt-ui/page'
-import { Button } from 'basalt-ui/ui/button'
-import { CaretDownIcon, CaretRightIcon } from '@phosphor-icons/react'
+import { RowList, type RowListProps, StatCell } from 'basalt-ui/cards'
+import { EmptyState, Section } from 'basalt-ui/page'
 import type { Twice } from '@/lib/impact'
 
 const PAIRS_SHOWN = 10
+
+type Row = NonNullable<RowListProps['items']>[number]
 
 function IssueLink({ id, title }: { id: string; title: string }) {
   return (
@@ -68,28 +67,21 @@ export function TwiceSection({
           )}
           {twice.share === null ? null : <p className="text-sm text-muted-foreground tabular-nums">{twice.counted}</p>}
         </div>
-        <DividedList label="Products">
-          {twice.products.map((product) => (
-            <DividedItem key={product.product}>
-              <div className="min-w-0">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start"
-                  aria-expanded={open === product.product}
-                  onClick={() => onOpen(open === product.product ? '' : product.product)}
-                >
-                  {open === product.product ? <CaretDownIcon aria-hidden /> : <CaretRightIcon aria-hidden />}
-                  <span className="min-w-0 flex-1 truncate text-left">{product.product}</span>
-                  <span className={cn('tabular-nums', product.over ? 'font-semibold' : 'text-muted-foreground')}>
-                    {product.share}
-                  </span>
-                </Button>
-                {open === product.product ? <Pairs pairs={product.pairs} /> : null}
-              </div>
-            </DividedItem>
-          ))}
-        </DividedList>
+        {twice.products.length === 0 ? null : (
+          <RowList
+            size={32}
+            label="Products"
+            items={twice.products.map((product): Row => ({
+              key: product.product,
+              label: product.product,
+              value: product.share,
+              ...(product.over ? { tone: 'warn' as const } : {}),
+              onClick: () => onOpen(open === product.product ? '' : product.product),
+              ...(open === product.product ? { below: <Pairs pairs={product.pairs} /> } : {}),
+              data: { 'data-testid': 'impact-product' },
+            }))}
+          />
+        )}
       </div>
     </Section>
   )

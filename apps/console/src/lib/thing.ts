@@ -48,6 +48,7 @@ const linked = (link: Element | null): ThingRef | null => {
 
 /** A row of a list or a table: what is pressed beside its link is the row's thing. */
 const ROW = '[data-slot="row-list-row"], tbody tr, [data-thing-row]'
+const BELOW = '[data-slot="row-list-below"]'
 
 /**
  * The thing of the link a press landed on, else of the row it landed in; null: there is none, and the browser's own menu
@@ -59,5 +60,8 @@ export function thingOfElement(target: EventTarget | null): ThingRef | null {
   const link = target.closest('a[href]')
   if (link) return linked(link)
   const row = target.closest(ROW)
-  return row ? (Array.from(row.querySelectorAll('a[href]'), linked).find((ref) => ref !== null) ?? null) : null
+  if (!row) return null
+  // a link that stands below a row's line names itself, not the row
+  const links = Array.from(row.querySelectorAll('a[href]')).filter((one) => !one.closest(BELOW))
+  return links.map(linked).find((ref) => ref !== null) ?? null
 }

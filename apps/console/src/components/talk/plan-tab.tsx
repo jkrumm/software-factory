@@ -4,14 +4,14 @@ import { planPage } from '@/lib/plan-page'
 import { ChatCircleIcon, PencilSimpleIcon } from '@phosphor-icons/react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useNow } from 'basalt-ui'
-import { ChainView } from 'basalt-ui/cards'
+import { ChainView, RowList, type RowListProps } from 'basalt-ui/cards'
 import { ControlHome } from 'basalt-ui/controls'
-import { DividedItem, DividedList, Heading, QueryState } from 'basalt-ui/page'
-import { Button, Pressable } from 'basalt-ui/ui/button'
+import { Heading, QueryState } from 'basalt-ui/page'
+import { Button } from 'basalt-ui/ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from 'basalt-ui/ui/menu'
 import { Select } from 'basalt-ui/ui/select'
 import { useMemo } from 'react'
-import { PlanBar } from '@/components/mark'
+import { Marks, PlanBar } from '@/components/mark'
 import { AskAbout, useAsk, useChatsOn } from '@/components/talk/ask-about'
 import { PlanWords, type PlanWordsActs } from '@/components/talk/plan-words'
 import { openPeek } from '@/lib/peek'
@@ -25,6 +25,7 @@ import {
   stepLine,
   type ChatPlan,
 } from '@/lib/talk'
+import { planMarks } from '@/lib/mark'
 import { planCount } from '@/lib/plan-roadmap'
 import { usePlanGraph } from '@/queries/plans'
 import { usePlanRoadmap } from '@/queries/roadmap'
@@ -35,6 +36,8 @@ const STEP = { width: 200, height: 64 }
 
 /** The picker's value for "no plan named": the rows of an undertaking with many plans. */
 const ALL = 'all'
+
+type Row = NonNullable<RowListProps['items']>[number]
 
 /** More plans than a picker shows at a glance: one row each with its bar, a click opens it. */
 function PlanRows({
@@ -49,27 +52,24 @@ function PlanRows({
   const now = useNow(60_000)
   return (
     <div data-testid="plan-rows" data-shot="plan-rows">
-      <DividedList label="Plans of this chat">
-        {plans.map((plan) => {
+      <RowList
+        size={48}
+        label="Plans of this chat"
+        items={plans.map((plan): Row => {
           const figures = planFigures(roadmap, plan.plan)
-          return (
-            <DividedItem key={plan.plan} className="flex min-w-0 flex-col gap-1">
-              {/* the whole row is the button, laid over its words: a bar is no content of a button */}
-              <div
-                className="relative flex min-w-0 flex-col gap-1 rounded-ctrl px-2 py-1 hover:bg-accent"
-                data-testid="plan-row"
-                data-shot="plan-row"
-              >
-                <p className="min-w-0 text-sm font-medium wrap-anywhere">{plan.name}</p>
-                <PlanBar plan={plan.plan} name={plan.name} figures={figures} end={planEnd(figures, now)} />
-                <div className="absolute inset-0">
-                  <Pressable size="fill" aria-label={plan.name} onClick={() => onPick(plan.plan)} />
-                </div>
-              </div>
-            </DividedItem>
-          )
+          const count = planCount(figures)
+          const end = planEnd(figures, now)
+          return {
+            key: plan.plan,
+            label: plan.name,
+            ...(count === null ? {} : { detail: end ? `${count} · ${end}` : count }),
+            onClick: () => onPick(plan.plan),
+            // a mark opens its change; a press on the name or its count opens the plan
+            ...(count === null ? {} : { below: <Marks name={plan.name} marks={planMarks(plan.plan, figures)} /> }),
+            data: { 'data-testid': 'plan-row', 'data-shot': 'plan-row' },
+          }
         })}
-      </DividedList>
+      />
     </div>
   )
 }

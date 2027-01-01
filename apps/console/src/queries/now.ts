@@ -12,6 +12,7 @@ import {
   keepPreviousData,
   queryOptions,
   useMutation,
+  useMutationState,
   useQuery,
   type QueryClient,
   useQueryClient,
@@ -806,31 +807,36 @@ export function markBuiltNext(client: QueryClient, issue: string, on: boolean) {
   )
 }
 
+type BuiltNext = { issue: string; title: string; on: boolean }
+
 /**
- * "Build it next" and its Undo. The row says so at once; a refusal takes it back and says why. A second click while the
- * first is on its way does nothing, and the server keeps one entry however often it is asked.
+ * "Build it next" and its Undo, for any change of a list. The row says so at once; a refusal takes it back and says why. A
+ * second click while the first is on its way does nothing, and the server keeps one entry however often it is asked.
  */
-export function useBuildNext(issue: string, title: string) {
+export function useBuildNexts() {
   const client = useQueryClient()
-  const mark = (on: boolean) => markBuiltNext(client, issue, on)
-  const mutationKey = ['queue-next', issue]
+  const mutationKey = ['queue-next']
+  const busy = useMutationState({
+    filters: { mutationKey, status: 'pending' },
+    select: (mutation) => (mutation.state.variables as BuiltNext).issue,
+  })
   const write = useMutation({
     mutationKey,
-    mutationFn: (on: boolean) => (on ? putQueueNext(issue, WHY) : dropQueueNext(issue)),
-    onMutate: async (on) => {
+    mutationFn: ({ issue, on }: BuiltNext) => (on ? putQueueNext(issue, WHY) : dropQueueNext(issue)),
+    onMutate: async ({ issue, on }) => {
       await client.cancelQueries({ queryKey: queueQuery.queryKey })
-      mark(on)
+      markBuiltNext(client, issue, on)
     },
-    onError: (error, on) => {
-      mark(!on)
+    onError: (error, { issue, on }) => {
+      markBuiltNext(client, issue, !on)
       notify('error', { title: on ? 'It was not put next' : 'It was not taken back', message: error.message })
     },
-    onSuccess: (_reply, on) => {
-      if (on)
+    onSuccess: (_reply, next) => {
+      if (next.on)
         notify('success', {
-          message: `${title} is built next.`,
-          key: `queue-next-${issue}`,
-          undo: { revert: () => write.mutate(false) },
+          message: `${next.title} is built next.`,
+          key: `queue-next-${next.issue}`,
+          undo: { revert: () => write.mutate({ ...next, on: false }) },
         })
     },
     onSettled: () =>
@@ -842,10 +848,24 @@ export function useBuildNext(issue: string, title: string) {
   })
   // asked of the client, which knows of the write at once: the button is disabled only by the next paint, and the second
   // click of a double-click can come before it
-  const act = (on: boolean) => {
-    if (client.isMutating({ mutationKey }) === 0) write.mutate(on)
+  const act = (next: BuiltNext) => {
+    const sending = client.isMutating({
+      mutationKey,
+      predicate: (mutation) => (mutation.state.variables as BuiltNext | undefined)?.issue === next.issue,
+    })
+    if (sending === 0) write.mutate(next)
   }
-  return { busy: write.isPending, put: () => act(true), undo: () => act(false) }
+  return {
+    busy: (issue: string) => busy.includes(issue),
+    put: (issue: string, title: string) => act({ issue, title, on: true }),
+    undo: (issue: string, title: string) => act({ issue, title, on: false }),
+  }
+}
+
+/** The same for one change that has its button to itself. */
+export function useBuildNext(issue: string, title: string) {
+  const next = useBuildNexts()
+  return { busy: next.busy(issue), put: () => next.put(issue, title), undo: () => next.undo(issue, title) }
 }
 
 export function useBottleneckReading(at: string) {

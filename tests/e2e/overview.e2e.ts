@@ -365,25 +365,23 @@ for (const width of [390, 1800])
       'Unlock the console of the small machine and stay connected until every waiting test row has run through'
     await page.route('**/v1/yours*', async (route) => {
       const response = await route.fetch()
-      const body = (await response.json()) as { matters: { act: string }[] }
+      const body = (await response.json()) as { matters: { act: string; minutes: number | null }[] }
       const [first] = body.matters
-      if (first) first.act = act
+      if (first) Object.assign(first, { act, minutes: 20 })
       await route.fulfill({ response, json: body })
     })
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/')
     const row = part(page, 'yours').getByRole('listitem').first()
-    const label = row.getByTestId('yours-act')
-    await expect(label).toHaveText(act)
+    const label = row.getByText(act)
+    await expect(label).toBeVisible()
     const box = await label.boundingBox()
     // one line of the name is 20 px
     expect(box?.height).toBeGreaterThanOrEqual(36)
-    const time = await row.locator('a > :last-child').boundingBox()
-    // on a phone the end, product and time stand under the words, which keep 14rem; wider they stand beside them
-    if (width === 390) {
-      expect(box?.width).toBeGreaterThanOrEqual(224)
-      expect(time?.y).toBeGreaterThanOrEqual((box?.y ?? 0) + (box?.height ?? 0))
-    } else expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
+    // on a phone too the words keep 14rem and the time stands beside them; the product joins the second line
+    if (width === 390) expect(box?.width).toBeGreaterThanOrEqual(224)
+    const time = await row.getByText('20 min', { exact: true }).boundingBox()
+    expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
   })
 
 const rows = (page: Page) => page.getByTestId('product-row')

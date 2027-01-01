@@ -1,13 +1,13 @@
 import { PaperPlaneTiltIcon } from '@phosphor-icons/react'
 import type { SettledBack, SettledEntry } from '@software-factory/contract'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
+import { linkOptions } from '@tanstack/react-router'
 import { notify, useFormat, useNow } from 'basalt-ui'
+import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { ControlHome } from 'basalt-ui/controls'
-import { cn } from 'basalt-ui/core/cn'
-import { DividedItem, DividedList } from 'basalt-ui/page'
+import { useSizeClass } from 'basalt-ui/page'
+import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
-import { CopyButton } from 'basalt-ui/ui/copy-button'
 import { Input } from 'basalt-ui/ui/input'
 import { useState } from 'react'
 import {
@@ -20,10 +20,8 @@ import {
   sendThreadMessage,
 } from '@/lib/api'
 import { errorWords, issueNumber, OWNER_ROOTS } from '@/lib/needs'
-import { Tooltip } from 'basalt-ui/ui/tooltip'
 import { agoWords } from '@/lib/issue'
 import { BACK_LABEL, secondLine } from '@/lib/settled'
-import { TRACK } from './track.ts'
 
 /** What a press did, and the entry as it was: a line stays until the page is left, also when the read drops it. */
 export interface Done {
@@ -66,26 +64,54 @@ async function perform(act: Act): Promise<string> {
     : `Changed to ${act.option}. The agent takes the other way.`
 }
 
-/** One press on a settled line: what it did stays in the row, a refusal is said under it. */
-function useSettledAct(entry: SettledEntry, onDone: (done: Done) => void) {
+type Row = NonNullable<RowListProps['items']>[number]
+
+/** The backs that open a choice or a form under their row; the others act at once. */
+const WAYS: ReadonlySet<SettledBack['kind']> = new Set(['change', 'reopen', 'say'])
+
+type Press = { entry: SettledEntry; act: Act }
+
+/**
+ * The presses of the list's lines: what one did stays in its row, a refusal is said under it. The state is the list's, as a
+ * row's button holds none.
+ */
+function useSettledActs(onDone: (done: Done) => void) {
   const client = useQueryClient()
+  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map())
+  const [sending, setSending] = useState<ReadonlySet<string>>(new Set())
   const mutation = useMutation({
-    mutationFn: perform,
-    onSuccess: async (words) => {
+    mutationFn: (press: Press) => perform(press.act),
+    onMutate: ({ entry }) => {
+      setSending((ids) => new Set(ids).add(entry.id))
+      setErrors((held) => new Map([...held].filter(([id]) => id !== entry.id)))
+    },
+    onSuccess: async (words, { entry }) => {
       onDone({ words, entry })
       notify('success', { message: words })
       await Promise.all(OWNER_ROOTS.map((root) => client.invalidateQueries({ queryKey: [root] })))
     },
-    onError: () => client.invalidateQueries({ queryKey: ['settled'] }),
+    onError: (error, { entry }) => {
+      const words = error instanceof ApiError ? errorWords(error.status, error.detail) : errorWords(0, null)
+      setErrors((held) => new Map(held).set(entry.id, words))
+      return client.invalidateQueries({ queryKey: ['settled'] })
+    },
+    onSettled: (_words, _error, { entry }) => setSending((ids) => new Set([...ids].filter((id) => id !== entry.id))),
   })
-  const error = mutation.error
   return {
-    send: mutation.mutate,
-    pending: mutation.isPending,
-    error: !error ? null : error instanceof ApiError ? errorWords(error.status, error.detail) : errorWords(0, null),
+    send: (entry: SettledEntry, act: Act) => mutation.mutate({ entry, act }),
+    pending: (id: string) => sending.has(id),
+    error: (id: string) => errors.get(id) ?? null,
   }
 }
 
+function copy(command: string) {
+  navigator.clipboard.writeText(command).then(
+    () => notify('success', { message: 'Command copied' }),
+    () => notify('error', { message: 'The command was not copied' }),
+  )
+}
+
+/** A line: what was settled, the line under it, its product, its time and the one way back; a choice opens under it. */
 export function SettledRows({
   entries,
   label,
@@ -97,116 +123,61 @@ export function SettledRows({
   done: ReadonlyMap<string, Done>
   onDone: (done: Done) => void
 }) {
-  return (
-    <DividedList label={label} padding="none">
-      {entries.map((entry) => (
-        <DividedItem key={entry.id}>
-          <SettledRow entry={entry} done={done.get(entry.id)?.words} onDone={onDone} />
-        </DividedItem>
-      ))}
-    </DividedList>
-  )
-}
-
-/** A line: what was settled, the line under it, its product, its time and the one way back; a choice opens under it. */
-function SettledRow({
-  entry,
-  done,
-  onDone,
-}: {
-  entry: SettledEntry
-  done: string | undefined
-  onDone: (done: Done) => void
-}) {
   const f = useFormat()
   const now = useNow(60_000)
-  const [open, setOpen] = useState(false)
-  const act = useSettledAct(entry, onDone)
-  const back = done === undefined ? entry.back : null
-  const number = entry.issue === null ? null : issueNumber(entry.issue)
+  const phone = useSizeClass() === 'compact'
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const acts = useSettledActs(onDone)
   return (
-    <div className="min-w-0 text-sm" data-testid="settled-row">
-      <div className={TRACK.row}>
-        <span aria-hidden className={TRACK.sign} />
-        <div className={TRACK.name}>
-          {number === null ? (
-            <span className="wrap-anywhere">{entry.words}</span>
-          ) : (
-            <Link
-              to="/issues/$id"
-              params={{ id: number }}
-              data-keynav=""
-              className="line-clamp-2 min-h-6 rounded-sm wrap-anywhere focus-ring hover:underline"
-            >
-              {entry.words}
-            </Link>
-          )}
-          <span className="line-clamp-2 text-xs wrap-anywhere text-muted-foreground @regular:line-clamp-1">
-            {secondLine(entry, (at) => f.time(at))}
-          </span>
-          <span className="flex min-w-0 gap-2 text-xs text-muted-foreground @regular:hidden">
-            {entry.product === null ? null : <span className="min-w-0 truncate">{entry.product}</span>}
-            <time dateTime={entry.at} className="shrink-0 tabular-nums">
-              {agoWords(entry.at, now)}
-            </time>
-          </span>
-        </div>
-        <span className={TRACK.product}>{entry.product}</span>
-        <Tooltip label={f.dateTime(new Date(entry.at), 'long')}>
-          <time dateTime={entry.at} data-shot-tooltip="" className={cn(TRACK.kind, 'tabular-nums')}>
-            {agoWords(entry.at, now)}
-          </time>
-        </Tooltip>
-        <div className={TRACK.end}>
-          {back === null ? null : (
-            <BackButton back={back} open={open} pending={act.pending} send={act.send} toggle={() => setOpen(!open)} />
-          )}
-        </div>
-      </div>
-      {done === undefined && act.error === null && !(open && back) ? null : (
-        <div className="grid min-w-0 gap-1 pr-2 pb-2 pl-9">
-          {done === undefined ? null : <output>{done}</output>}
-          {open && back ? <Way back={back} pending={act.pending} send={act.send} /> : null}
-          {act.error ? <span className="text-muted-foreground">{act.error}</span> : null}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function BackButton({
-  back,
-  open,
-  pending,
-  send,
-  toggle,
-}: {
-  back: SettledBack
-  open: boolean
-  pending: boolean
-  send: (act: Act) => void
-  toggle: () => void
-}) {
-  const label = BACK_LABEL[back.kind]
-  if (back.kind === 'resume') return <CopyButton value={back.command} showLabel label={label} variant="ghost" />
-  if (back.kind === 'undo_next' || back.kind === 'stop')
-    return (
-      <Button
-        variant="ghost"
-        size="sm"
-
-        disabled={pending}
-        onClick={() =>
-          send(back.kind === 'stop' ? { kind: 'stop', plan: back.plan } : { kind: 'undo_next', issues: back.issues })
+    <RowList
+      size={72}
+      label={label}
+      items={entries.map((entry): Row => {
+        const said = done.get(entry.id)?.words
+        const back = said === undefined ? entry.back : null
+        const number = entry.issue === null ? null : issueNumber(entry.issue)
+        const error = acts.error(entry.id)
+        const way = back !== null && open.has(entry.id) && WAYS.has(back.kind) ? back : null
+        const press = () => {
+          if (back === null) return
+          if (back.kind === 'resume') return copy(back.command)
+          if (back.kind === 'stop') return acts.send(entry, { kind: 'stop', plan: back.plan })
+          if (back.kind === 'undo_next') return acts.send(entry, { kind: 'undo_next', issues: back.issues })
+          setOpen((ids) => new Set(ids.has(entry.id) ? [...ids].filter((id) => id !== entry.id) : [...ids, entry.id]))
         }
-      >
-        {label}
-      </Button>
-    )
-  return (
-    <Button variant="ghost" size="sm" aria-expanded={open} onClick={toggle}>
-      {label}
-    </Button>
+        // on a phone the part gives a product most of the second line, so it stands on one of its own
+        const where = phone ? entry.product : null
+        const item = {
+          key: entry.id,
+          label: entry.words,
+          labelLines: 2 as const,
+          detail: said ?? secondLine(entry, (at) => f.time(at)),
+          ...(phone || entry.product === null ? {} : { place: entry.product }),
+          value: agoWords(entry.at, now),
+          valueTooltip: f.dateTime(new Date(entry.at), 'long'),
+          ...(back === null
+            ? {}
+            : { act: { label: BACK_LABEL[back.kind], disabled: acts.pending(entry.id), onClick: press } }),
+          ...(error === null && way === null && where === null
+            ? {}
+            : {
+                below: (
+                  <div className="grid min-w-0 gap-1 pb-2 text-sm">
+                    {where === null ? null : <span className="text-xs text-muted-foreground">{where}</span>}
+                    {way === null ? null : (
+                      <Way back={way} pending={acts.pending(entry.id)} send={(act) => acts.send(entry, act)} />
+                    )}
+                    {error === null ? null : <span className="text-muted-foreground">{error}</span>}
+                  </div>
+                ),
+              }),
+          data: { 'data-testid': 'settled-row' },
+        }
+        return number === null
+          ? item
+          : { ...item, href: navTarget(linkOptions({ to: '/issues/$id', params: { id: number } })) }
+      })}
+    />
   )
 }
 
