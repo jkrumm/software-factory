@@ -7,6 +7,12 @@ import { turns } from '../src/kernel/turns.ts'
 import { installTelemetry, requestPart, type SpanEnd, type SpanStart } from '../src/kernel/telemetry.ts'
 
 test('a slow request keeps a child span for each part that took long, a fast one none', async () => {
+  // the clock is the test's own: on a loaded host a no-op part can take 10 ms of wall time and keep a span
+  let elapsed = 0
+  const realNow = performance.now.bind(performance)
+  const realDate = Date.now
+  performance.now = () => elapsed
+  Date.now = () => 1_700_000_000_000 + elapsed
   const spans: { name: string; under: string | null }[] = []
   const names = new WeakMap<object, string>()
   const restore = installTelemetry({
@@ -20,7 +26,9 @@ test('a slow request keeps a child span for each part that took long, a fast one
   })
   const work = async (ms: number) => {
     await requestPart('quick', async () => {})
-    await requestPart('read', () => Bun.sleep(ms))
+    await requestPart('read', async () => {
+      elapsed += ms
+    })
     return 'ok'
   }
   const app = new Elysia()
@@ -28,16 +36,18 @@ test('a slow request keeps a child span for each part that took long, a fast one
     .get('/slow', () => work(220))
     .get('/fast', () => work(20))
   try {
-    await Promise.all([
-      app.handle(new Request('http://localhost/fast')),
-      app.handle(new Request('http://localhost/slow')),
-    ])
+    // each request ends (its span is recorded) before the clock moves for the next
+    await (await app.handle(new Request('http://localhost/fast'))).text()
+    await Bun.sleep(5)
+    await (await app.handle(new Request('http://localhost/slow'))).text()
     await Bun.sleep(5)
     expect(spans).toContainEqual({ name: 'GET /slow', under: null })
     expect(spans).toContainEqual({ name: 'GET /fast', under: null })
     expect(spans.filter((span) => span.under !== null)).toEqual([{ name: 'read', under: 'GET /slow' }])
   } finally {
     restore()
+    performance.now = realNow
+    Date.now = realDate
   }
 })
 
