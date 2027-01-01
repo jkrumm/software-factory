@@ -248,14 +248,14 @@ click, and keeps the working screen where it was.
 - **A list of things is basalt-ui's `RowList` with a `size`** (32 one line, 48 two, 72 with a picture): no card, fixed
   columns (place, seat, time), 28 px free at the right for "...". Only time at a station stands bare: his own reads
   "takes 20 min", proving "2 h left". Text is cut at the row's edge, save his act (29 December
-  2026): never cut, Yours on the Overview is a row of 72 with `labelLines: 2`, the second line may be cut, and 12 px
-  stand before the time (held at 390 and 1800 in `overview.e2e.ts`). Built so: Waiting and Proving, the stretch's lines, Yours on the
-  Overview, a chat's documents and earlier agents, a change's minutes, a collection's pages, what shipped, the
+  2026): never cut. A flat row stops a name at two lines, so Yours (on the Overview and `/yours`) keeps rows of its
+  own until basalt-ui's row wraps a name whole; wide, 12 px stand before the time; at 390 the end,
+  product and time wrap under the words (both held in `overview.e2e.ts`). Built so: Waiting and Proving, the stretch's lines, a chat's documents and earlier agents, a change's minutes, a collection's pages, what shipped, the
   Library's documents, a product's live changes, open plans and work, the clock's changes, What it left, an Issue's
-  documents, lost time, what was tried and Went wrong, Yours and what was settled without him, a product's upkeep
+  documents, lost time, what was tried and Went wrong, what was settled without him, a product's upkeep
   findings and setup findings, the other repairs, CI's test steps, the repeat share by product, a change's chain, an
   agent's changed files and a chat's plans. A row's one act is its `act`; what a press opens stands in its `below`,
-  and the list holds that state. Rows of their own are for what is not a list of things: prose and asks, forms, his
+  and the list holds that state. Rows of their own are for his act and for what is not a list of things: prose and asks, forms, his
   standing words, a timeline, and tables or charts whose rows share an axis, a legend or column heads.
 - Every card and row is a link: pointer cursor, hover and focus states, the keyboard reaches it. A row of Set by you
   links by its title alone, as its command is a button of its own.
