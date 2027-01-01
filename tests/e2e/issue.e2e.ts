@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import type { ReadIssueDetail } from '@software-factory/contract'
+import { SQL } from 'bun'
 import { expect, test } from './fixtures.ts'
 import { networkQuiet } from './network.ts'
 import type { SeededChain } from './seed-chain.ts'
@@ -138,6 +139,38 @@ test('a question stands on its card under the head, anything else on the strip; 
   await open(page, done)
   expect((await detailOf(apiUrl, done)).state).toBe('closed')
   await expect(section(page, 'Waits on you')).toHaveCount(0)
+})
+
+test('an owner gate stands on the same card on its change, and its answer is the gate’s', async ({ page }) => {
+  const sql = new SQL(process.env.E2E_DATABASE_URL ?? '')
+  const words = `Publish the package ${Date.now()}?`
+  try {
+    const [row] = await sql`SELECT id FROM factory.issues i WHERE state = 'queued'
+      AND EXISTS (SELECT 1 FROM factory.issue_events e WHERE e.issue_id = i.id) ORDER BY id DESC LIMIT 1`
+    const { id } = row as { id: string }
+    await sql`INSERT INTO factory.planning_gates (issue_id, kind, ref, source, created_at, answers)
+      VALUES (${id}, 'owner', ${words}, 'e2e', now() - interval '1 day',
+        ${[
+          { answer: 'publish', does: 'it goes out' },
+          { answer: 'hold back', does: 'it stays' },
+        ]})`
+    // a row written straight into the database sends no change: the page reads without its poll header
+    await page.route('**/v1/issues/*', async (route) => {
+      const { 'x-factory-poll': _poll, ...headers } = route.request().headers()
+      await route.continue({ headers })
+    })
+    await open(page, id)
+    const card = page.getByTestId('question-card').filter({ hasText: words })
+    await expect(card).toBeVisible()
+    await card.getByRole('radio', { name: /hold back/ }).click()
+    await card.getByRole('button', { name: 'Answer' }).click()
+    await expect
+      .poll(async () => (await sql`SELECT outcome FROM factory.planning_gates WHERE ref = ${words}`)[0])
+      .toMatchObject({ outcome: 'hold back' })
+  } finally {
+    await sql`DELETE FROM factory.planning_gates WHERE ref = ${words}`
+    await sql.end()
+  }
 })
 
 test('a link into an older tab opens the fold that holds it now; a finished change keeps how it was built closed', async ({

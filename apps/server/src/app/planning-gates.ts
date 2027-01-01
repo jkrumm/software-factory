@@ -4,7 +4,6 @@ import {
   type GatePort,
   type GatePorts,
   type GateKind,
-  gateRef,
   isOpen,
   outcomeOf,
   type PackageRegistry,
@@ -12,6 +11,7 @@ import {
   type Reading,
   releaseRef,
 } from '../domains/planning/gates.ts'
+import { gateRef } from '../kernel/gate-ref.ts'
 import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import { projectOf } from '../domains/planning/sync.ts'
 import type { ReviewPort } from '../domains/work/reviews.ts'

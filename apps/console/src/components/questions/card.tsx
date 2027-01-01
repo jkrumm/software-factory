@@ -66,7 +66,9 @@ export function AgentAsked({ question, step, onDone }: { question: Question; ste
         onAnswer={(answer) => {
           if (act.pending) return
           const said = 'value' in answer ? answer.value : answer.text
-          act.send({ type: 'decision', id: question.id, answer: said, note: '' }, `Stored: ${said}`)
+          // an owner gate's card stands beside a Decision's; its id says which it is
+          const type = question.id.startsWith('gate_') ? 'gate' : 'decision'
+          act.send({ type, id: question.id, answer: said, note: '' }, `Stored: ${said}`)
         }}
         onLater={() => {
           const tomorrow = laterTimes(new Date()).find((one) => one.label === 'Tomorrow')

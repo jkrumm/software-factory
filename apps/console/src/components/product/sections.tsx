@@ -1,3 +1,4 @@
+import { pageLink } from '@/components/yours/link'
 import { Loading } from '@/components/loading'
 import { type AtWork, type ProductModel, type ProductShip, STATE_LABELS } from '@software-factory/contract'
 import { planPage } from '@/lib/plan-page'
@@ -15,7 +16,6 @@ import { MarkLegend, Marks } from '@/components/mark'
 import { LINK } from '@/components/project/parts'
 import { ChatRow } from '@/components/talk/chat-rail'
 import { STATION_NAMES } from '@/lib/at-work'
-import { yoursControls } from '@/lib/filters'
 import { agoWords } from '@/lib/issue'
 import { isStrip, STRIP_FIT } from '@/lib/picture'
 import { changeId, openMarks } from '@/lib/mark'
@@ -233,7 +233,7 @@ export function Yours({ product }: { product: ProductModel }) {
           key: matter.id,
           label: matter.act,
           ...(matter.minutes === null ? {} : { value: `takes ${matter.minutes} min` }),
-          href: navTarget(linkOptions({ to: '/yours', ...yoursControls.field.item.link(matter.id) })),
+          href: navTarget(pageLink(matter.id)),
         }))}
       />
     </Section>

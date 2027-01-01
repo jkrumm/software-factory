@@ -111,6 +111,7 @@ function Attempt({ issue, card, newest, onPage }: { issue: Issue; card: Card; ne
             search={{ agent: card.id }}
             data-peek="off"
             className={TAP_LINK}
+            resetScroll={false}
             onClick={() => document.getElementById(`agent-${card.id}`)?.scrollIntoView({ block: 'start' })}
           >
             {running ? 'Watch it' : 'What it said'}

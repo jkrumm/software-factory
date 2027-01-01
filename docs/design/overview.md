@@ -6,7 +6,7 @@ work and what is next. The names and the look of all rooms are in `apps/console/
 - Surface: `/`, called "Overview" in the rail (key O). One column; from 1200 px up his list and Look at stand beside each other.
 - Question: is the factory moving, and what holds it back?
 - Head: one line of 56 px: the sentence, beside it "20 at work, usually 18. 172 can start, 37 cannot yet.", the window at the
-  right. No tool row. On a phone the figures take a line under the sentence.
+  right. No tool row. On a phone the figures take a line under the sentence, and "Ask about it" stands under them.
 - Answer at rest: the largest words, built in code (`read/now-head.ts`, the same in `factory read now`), the first that
   fits: after an absence of two hours or more "216 shipped, nothing is broken" (or what is broken) with "since 23:10" and beside it
   the next clock that runs out today and needs him, amber with its button, else the limit in small; else "Limited by the

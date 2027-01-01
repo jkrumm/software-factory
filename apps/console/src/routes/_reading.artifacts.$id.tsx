@@ -49,9 +49,11 @@ function ArtifactPage() {
         compare={compare}
         at={at}
         {...(back ? { onBack: back } : {})}
-        onPick={(search) => void navigate({ search, replace: true, state: true })}
-        // oxlint-disable-next-line basalt/router-search -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
-        onAtRead={() => void navigate({ search: { revision, compare }, replace: true, state: true })}
+        onPick={(search) => void navigate({ search, replace: true, state: true, resetScroll: false })}
+        onAtRead={() =>
+          // oxlint-disable-next-line basalt/router-search -- `at` is this route's own validated param, no store field holds it; no basalt-ui gap
+          void navigate({ search: { revision, compare }, replace: true, state: true, resetScroll: false })
+        }
       />
     </DocumentOverBox>
   )

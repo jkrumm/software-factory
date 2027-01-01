@@ -91,6 +91,7 @@ happens without an answer, "Not now" (an agent's question only: it rests until t
 are stepped through, "1 of 2"; 1 to 4 pick, Enter sends. The chat's own question and those of the agents under it are
 the same card. The talk keeps what was asked where it says more than the card. Once it is answered, or he wrote instead, the talk keeps the question with its answers as a read-only list, the tapped one marked.
 The same card stands in the matter of Yours and under the head of the change.
+An owner gate of a change is such a question in the chat and on the change; in Yours it keeps its buttons.
 
 **Coming back.** Question: where was I, and what came since? A chat left at its end opens at the first new answer, 16 px
 under the top, below a line "New since 09:05" (the time is that message's, a day's name once it is not today's). A chat

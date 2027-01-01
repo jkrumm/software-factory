@@ -1,10 +1,11 @@
 /**
  * The open questions for the owner (`Question`), said once for the chat's page, Yours and the change. Read-only SQL.
  */
-import type { Question } from '@software-factory/contract'
+import { GateOption, type Question } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
+import { gateRef } from '../kernel/gate-ref.ts'
 import type { ChatQuestion } from '../domains/threads/questions.ts'
 import { decisionAtOwner } from './at-owner.ts'
 import { readChatWork } from './chat-work.ts'
@@ -73,9 +74,61 @@ async function read(sql: SQL, narrow: ReturnType<typeof decisionAtOwner>): Promi
 const openOf = async (sql: SQL, narrow: ReturnType<typeof decisionAtOwner>): Promise<Question[]> =>
   (await read(sql, sql`${narrow} AND ${decisionAtOwner(sql)}`)).map((one) => one.question)
 
+const GateRow = z.object({
+  id: z.coerce.number().int(),
+  issue_id: z.string(),
+  question: z.string(),
+  answers: z.array(GateOption).nullable(),
+  default_answer: z.string().nullable(),
+  due: z.date().nullable(),
+  created_at: z.date(),
+  title: z.string().nullable(),
+  name: z.string().nullable(),
+  repo: z.string(),
+  plan: z.string().nullable(),
+})
+
+/** An owner gate in a question's words; its answer is `factory gate answer`, and its default is the proposed one. */
+function gateQuestionOf(row: z.infer<typeof GateRow>): Question {
+  const answers = (row.answers ?? []).map(({ answer, does }) => ({ answer, means: does }))
+  const fallback = row.default_answer
+  const proposed = fallback === null ? -1 : answers.findIndex((option) => same(option.answer, fallback))
+  const due = fallback !== null && row.due !== null ? row.due.toISOString() : null
+  return {
+    id: gateRef(row.id),
+    issue: row.issue_id,
+    change: shortOf(row.name, row.title ?? row.issue_id, row.repo),
+    plan: row.plan,
+    matter: row.question,
+    answers,
+    proposed: proposed < 0 ? null : proposed,
+    otherwise: due === null ? 'nothing starts' : `"${fallback}" is taken`,
+    defaultAnswer: due === null ? null : fallback,
+    defaultAt: due,
+    askedAt: row.created_at.toISOString(),
+  }
+}
+
+/** The open owner gates of these Issues, one he put off left out. */
+async function gatesOf(sql: SQL, issues: readonly string[]): Promise<Question[]> {
+  const rows: unknown[] = await sql`
+    SELECT g.id, g.issue_id, g.ref AS question, g.answers, g.default_answer, g.due, g.created_at,
+      i.title, i.name, i.repo, issue_plan.plan
+    FROM factory.planning_gates g
+    JOIN factory.issues i ON i.id = g.issue_id AND i.state <> 'closed'
+    JOIN ${issuePlanRows(sql)} ON issue_plan.issue_id = i.id
+    WHERE g.issue_id IN ${sql([...issues])} AND g.kind = 'owner' AND g.passed_at IS NULL AND NOT EXISTS (
+      SELECT 1 FROM factory.matters_later l
+      WHERE l.matter_id = 'gate_' || g.id AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now())
+    )
+    ORDER BY g.created_at, g.id`
+  return rows.map((raw) => gateQuestionOf(GateRow.parse(raw)))
+}
+
 /**
- * The open questions of these Issues for the chat and the change, the oldest first. One he put off ("Not now") rests off
- * both until its time; Yours keeps it, under its later list, with its answers (`questionsById`).
+ * The open questions of these Issues for the chat and the change, Decisions and owner gates, the oldest first. One he put
+ * off ("Not now") rests off both until its time; Yours keeps it, under its later list, with its answers
+ * (`questionsById`).
  */
 export async function questionsOfIssues(sql: SQL, issues: readonly string[]): Promise<Question[]> {
   if (issues.length === 0) return []
@@ -83,7 +136,11 @@ export async function questionsOfIssues(sql: SQL, issues: readonly string[]): Pr
     SELECT 1 FROM factory.matters_later l
     WHERE l.matter_id = d.id AND l.ended_at IS NULL AND (l.until IS NULL OR l.until > now())
   )`
-  return openOf(sql, sql`d.issue_id IN ${sql([...issues])} AND ${notRested}`)
+  const [decisions, gates] = await Promise.all([
+    openOf(sql, sql`d.issue_id IN ${sql([...issues])} AND ${notRested}`),
+    gatesOf(sql, issues),
+  ])
+  return [...decisions, ...gates].toSorted((a, b) => a.askedAt.localeCompare(b.askedAt))
 }
 
 /** The open questions of these Decisions, by id. */

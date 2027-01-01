@@ -1,12 +1,13 @@
 import * as z from 'zod'
 
 /**
- * One question an agent has for the owner: the same record in the chat that ordered the work, in Yours and on the
- * change. An answer in any of them is `POST /v1/decisions/:id/answer`, which goes straight to the agent that asked.
+ * One question for the owner: the same record in the chat that ordered the work, in Yours and on the change. An
+ * answer to an agent's Decision is `POST /v1/decisions/:id/answer`, which goes straight to the agent that asked; one to
+ * an owner gate is `factory gate answer`.
  */
 export const Question = z
   .strictObject({
-    /** the Decision's id */
+    /** the Decision's id, or `gate_<n>` for an owner gate */
     id: z.string(),
     /** the change whose agent asks */
     issue: z.string(),

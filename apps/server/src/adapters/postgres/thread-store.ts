@@ -2,6 +2,7 @@ import { chatIssues } from './chat-issues.ts'
 import { chainOf, joinedChats, standing } from './joined-chats.ts'
 import { BUILT_MARK, OVER_MARK, PLAN_IDS } from '../../domains/threads/news.ts'
 import type { Order, Shipped } from '../../domains/threads/orders.ts'
+import { gateNumber } from '../../kernel/gate-ref.ts'
 import { questionsOfIssues } from '../../read/questions.ts'
 import { askingOf, waitsOnOwner } from '../../read/waits-on-owner.ts'
 import {
@@ -467,7 +468,10 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
             tx,
             read.filter((row) => row.state !== 'closed').map((row) => row.id),
           )
-        ).map((question) => question.issue),
+        )
+          // a gate is no message of an agent: the chat is still told that the step waits
+          .filter((question) => gateNumber(question.id) === null)
+          .map((question) => question.issue),
       )
       const orders = new Map<number, Order & { issues: Order['issues'][number][] }>()
       for (const row of read) {

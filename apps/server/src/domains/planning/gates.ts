@@ -16,15 +16,6 @@ export type OpenGate = Pick<PlanningGate, 'kind' | 'ref' | 'checkedAt' | 'passed
 /** What an owner gate says beside its question (`ref`): its number, the answer taken without him, and by when. */
 type OwnerTerms = Pick<PlanningGate, 'id' | 'defaultAnswer' | 'due'>
 
-/** `gate_<n>`: how an owner gate is named to a person. */
-export const gateRef = (id: number): string => `gate_${id}`
-
-/** The number of `gate_<n>` or `<n>`; null for anything else. */
-export function gateNumber(text: string): number | null {
-  const digits = /^(?:gate_)?([1-9][0-9]{0,14})$/.exec(text)?.[1]
-  return digits === undefined ? null : Number(digits)
-}
-
 /** When an owner gate takes its default: its date, and only with a default to take; null for one that waits for him alone. */
 export const defaultsAt = (gate: Partial<OwnerTerms>): Date | null =>
   gate.defaultAnswer == null ? null : (gate.due ?? null)

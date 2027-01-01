@@ -69,7 +69,7 @@ function ProductSetup() {
           chat={target?.on ? target.slug : null}
           top={<SetupPace productKey={key} />}
           // oxlint-disable-next-line basalt/router-search -- the one key of this route, no basalt-ui gap
-          onPart={(next) => void navigate({ search: { repo: next }, replace: true })}
+          onPart={(next) => void navigate({ search: { repo: next }, replace: true, resetScroll: false })}
         />
       ) : null}
     </Page>

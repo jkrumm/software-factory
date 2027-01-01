@@ -73,6 +73,7 @@ export function Sentence({
           ) : (
             (under?.words ?? null)
           )
+          const ask = <AskAbout label={title} value={line ?? title} read="now" args={readArgs} at={shown.readAt} />
           return {
             sentence: title,
             // the head of a held stretch speaks of past hours, never what the Overview says now
@@ -82,15 +83,24 @@ export function Sentence({
               // the figures of now would read as the figures of past hours
               ...(below ? [now, status] : []),
             ],
-            aside: (
-              // above the facts: a line that runs under it would take the lower half of its touch target
-              <span className="relative z-1 inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                {!below && now !== null ? <span className="text-muted-foreground tabular-nums">{now}</span> : null}
-                {!below && figures && away !== null ? <span className="text-muted-foreground">{away}</span> : null}
-                {below || !status ? null : <span className="text-muted-foreground">{status}</span>}
-                <AskAbout label={title} value={line ?? title} read="now" args={readArgs} at={shown.readAt} />
-              </span>
-            ),
+            // on a phone it would wrap between the sentence and its facts: it stands under the head
+            ...(phone
+              ? { after: ask }
+              : {
+                  aside: (
+                    // above the facts: a line that runs under it would take the lower half of its touch target
+                    <span className="relative z-1 inline-flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                      {!below && now !== null ? (
+                        <span className="text-muted-foreground tabular-nums">{now}</span>
+                      ) : null}
+                      {!below && figures && away !== null ? (
+                        <span className="text-muted-foreground">{away}</span>
+                      ) : null}
+                      {below || !status ? null : <span className="text-muted-foreground">{status}</span>}
+                      {ask}
+                    </span>
+                  ),
+                }),
             actions: headActs([
               ...(onNow ? [{ id: 'now', label: 'Back to now', icon: ClockCountdownIcon, run: onNow }] : []),
               ...(under?.action ? [actOf(under.action)] : []),
