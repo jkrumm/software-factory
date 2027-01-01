@@ -6,9 +6,10 @@ import type { AdvisoryRow } from '../../../domains/hygiene/hygiene-model.ts'
 import { type Outcome, clean, failed, finding, found, skipped, unjudging } from './finding.ts'
 import { execKeepingStderr, firstLine, installed } from './toolrun.ts'
 
-// Verified against bun 1.4.2 / 1.4.4 (`bun audit --json`) and osv-scanner 2.7.1 (`scan source -L <lockfile> --format json`).
+// Verified against bun 1.4.2 / 1.4.4 (`bun audit --json`), 1.5.0 (`bun pm view <pkg> versions --json`) and osv-scanner 2.7.1 (`scan source -L <lockfile> --format json`).
 
 const AUDIT_TIMEOUT_MS = 120_000
+const VIEW_TIMEOUT_MS = 30_000
 const MAX_BUN_LOCKS = 10
 const MAX_OSV_LOCKS = 20
 const OSV_NAMES = new Set(['Cargo.lock', 'uv.lock', 'poetry.lock', 'Package.resolved'])
@@ -28,6 +29,11 @@ export interface Advisory {
   fixedIn?: string
 }
 
+/** A bun advisory as parsed: a `<=x.y.z` range names no fix itself, so the registry is asked for a version above it. */
+export interface BunAdvisory extends Advisory {
+  lastAffected?: string
+}
+
 const RANK = { critical: 0, high: 1 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -36,9 +42,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /**
  * `bun audit --json`: an object `{ <package>: [{ id, url, title, severity, vulnerable_versions, ... }] }`; `{}` when clean.
  * `--audit-level` only changes the exit code, never the JSON, so the filter to high and critical is made here. The fixed version
- * is the exclusive upper bound of a `<x.y.z` range; any other range names none. Undefined: not that document.
+ * is the exclusive upper bound of a `<x.y.z` range. The inclusive bound of a `<=x.y.z` range is kept as `lastAffected` for
+ * `bunPart`; any other range names neither. Undefined: not that document.
  */
-export function parseBunAudit(stdout: string): Advisory[] | undefined {
+export function parseBunAudit(stdout: string): BunAdvisory[] | undefined {
   let json: unknown
   try {
     json = JSON.parse(stdout)
@@ -46,7 +53,7 @@ export function parseBunAudit(stdout: string): Advisory[] | undefined {
     return undefined
   }
   if (!isRecord(json)) return undefined
-  const advisories: Advisory[] = []
+  const advisories: BunAdvisory[] = []
   for (const [pkg, list] of Object.entries(json)) {
     if (!Array.isArray(list)) continue
     for (const entry of list) {
@@ -61,13 +68,14 @@ export function parseBunAudit(stdout: string): Advisory[] | undefined {
         id: url.split('/').pop() || String(entry.id ?? 'unknown'),
         severity,
         fixedIn: /(?:^|\s)<([0-9][^\s]*)$/.exec(range)?.[1],
+        lastAffected: /(?:^|\s)<=([0-9][^\s]*)$/.exec(range)?.[1],
       })
     }
   }
   return sorted(advisories)
 }
 
-const sorted = (advisories: Advisory[]): Advisory[] =>
+const sorted = <T extends Advisory>(advisories: T[]): T[] =>
   advisories.sort(
     (a, b) => RANK[a.severity] - RANK[b.severity] || a.pkg.localeCompare(b.pkg) || a.id.localeCompare(b.id),
   )
@@ -160,10 +168,32 @@ const withFix = (advisories: Advisory[], source: AdvisoryRow['source']): Advisor
 export const evidence = (advisory: Advisory): string =>
   `${advisory.pkg} ${advisory.version}: ${advisory.id} ${advisory.severity} (${advisory.fixedIn ? `fixed in ${advisory.fixedIn}` : 'no fixed version'})`
 
-type Part = { kind: 'ran'; advisories: Advisory[]; note?: string } | { kind: 'failed' | 'skipped'; reason: string }
+type Part =
+  | { kind: 'ran'; advisories: Advisory[]; note?: string; partly?: boolean }
+  | { kind: 'failed' | 'skipped'; reason: string }
+
+/** Every published version of a package, or undefined when the registry did not answer with them. */
+async function publishedVersions(tools: Tools, pkg: string, cwd: string): Promise<string[] | undefined> {
+  const result = await execKeepingStderr([tools.bun, 'pm', 'view', pkg, 'versions', '--json'], VIEW_TIMEOUT_MS, cwd)
+  if (result.exitCode !== 0) return undefined
+  try {
+    const json: unknown = JSON.parse(result.stdout)
+    return Array.isArray(json) ? json.filter((version) => typeof version === 'string') : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** The lowest published release above the last affected version. */
+const releaseAbove = (lastAffected: string, versions: string[]): string | undefined =>
+  versions
+    .filter((version) => !version.includes('-') && Bun.semver.satisfies(version, `>${lastAffected}`))
+    .sort(Bun.semver.order)[0]
 
 async function bunPart(tools: Tools, path: string, locks: string[]): Promise<Part> {
   const advisories: Advisory[] = []
+  const unread: Advisory[] = []
+  const published = new Map<string, string[] | undefined>()
   for (const lock of locks) {
     const result = await execKeepingStderr(
       [tools.bun, 'audit', '--json', '--audit-level=high'],
@@ -180,14 +210,33 @@ async function bunPart(tools: Tools, path: string, locks: string[]): Promise<Par
         reason: `bun audit failed (exit ${result.exitCode}): ${firstLine(result.stderr) || 'no JSON on stdout'}`,
       }
     }
-    advisories.push(...parsed)
+    for (const { lastAffected, ...advisory } of parsed) {
+      if (advisory.fixedIn || !lastAffected) {
+        advisories.push(advisory)
+        continue
+      }
+      if (!published.has(advisory.pkg))
+        published.set(advisory.pkg, await publishedVersions(tools, advisory.pkg, join(path, dirname(lock))))
+      const versions = published.get(advisory.pkg)
+      if (versions) advisories.push({ ...advisory, fixedIn: releaseAbove(lastAffected, versions) })
+      else unread.push(advisory)
+    }
   }
   // no fixed version means no dependency bump clears it: named in the detail, never a finding this lead cannot fix
   const unfixable = advisories.filter((advisory) => !advisory.fixedIn)
+  const notes = [
+    ...(unfixable.length ? [`not counted, no fixed version: ${unfixable.map(evidence).join('; ')}`] : []),
+    ...(unread.length
+      ? [
+          `not counted, published versions not read: ${unread.map((one) => `${one.pkg} ${one.version}: ${one.id}`).join('; ')}`,
+        ]
+      : []),
+  ]
   return {
     kind: 'ran',
     advisories: sorted(advisories.filter((advisory) => advisory.fixedIn)),
-    note: unfixable.length ? `not counted, no fixed version: ${unfixable.map(evidence).join('; ')}` : undefined,
+    note: notes.join('; ') || undefined,
+    partly: unread.length > 0,
   }
 }
 
@@ -311,9 +360,14 @@ export async function advisoriesProbe(tools: Tools, path: string): Promise<Outco
   const checked = ran.map(({ name }) => name).join(' and ')
   // a part that failed or was skipped says nothing about its key: it is not green because the other part is
   const unjudged = [
-    ...new Set([...parts.flatMap(({ name, part }) => (part.kind === 'ran' ? [] : [`advisories:${name}`])), ...cut]),
+    ...new Set([
+      ...parts.flatMap(({ name, part }) => (part.kind === 'ran' && !part.partly ? [] : [`advisories:${name}`])),
+      ...cut,
+    ]),
   ]
-  const partly = parts.some(({ part }) => part.kind === 'failed') ? { partlyRun: true } : {}
+  const partly = parts.some(({ part }) => part.kind === 'failed' || (part.kind === 'ran' && part.partly))
+    ? { partlyRun: true }
+    : {}
   if (!findings.length)
     return { ...unjudging(clean(`no high or critical advisories (${checked})${suffix}${extra}`), unjudged), ...partly }
   const total = findings.reduce((sum, item) => sum + item.count, 0)

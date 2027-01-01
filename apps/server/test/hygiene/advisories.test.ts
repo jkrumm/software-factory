@@ -41,13 +41,16 @@ function repo(files: Record<string, string>): string {
 }
 
 /** An executable that prints a file (or nothing) and exits with `code`; `args.log` gets its arguments. */
-function fakeTool(name: string, stdout: string, code: number, stderr = ''): string {
+function fakeTool(name: string, stdout: string, code: number, stderr = '', versions?: string[]): string {
   const dir = mkdtempSync(join(base, `${name}-`))
   writeFileSync(join(dir, 'out'), stdout)
   const script = join(dir, name)
+  const view = versions
+    ? `if [ "$1" = pm ]; then echo '${JSON.stringify(versions)}'; exit 0; fi\n`
+    : `if [ "$1" = pm ]; then exit 1; fi\n`
   writeFileSync(
     script,
-    `#!/bin/sh\necho "$@" >> "${dir}/args.log"\ncat "${dir}/out"\n${stderr ? `echo '${stderr}' >&2\n` : ''}exit ${code}\n`,
+    `#!/bin/sh\necho "$@" >> "${dir}/args.log"\n${view}cat "${dir}/out"\n${stderr ? `echo '${stderr}' >&2\n` : ''}exit ${code}\n`,
   )
   chmodSync(script, 0o755)
   return script
@@ -106,7 +109,7 @@ describe('advisoriesProbe', () => {
   const bunRepo = () => repo({ 'package.json': '{}', 'bun.lock': '{}' })
 
   test('red: bun audit advisories are one finding with the evidence lines', async () => {
-    const bun = fakeTool('bun', BUN_AUDIT, 1)
+    const bun = fakeTool('bun', BUN_AUDIT, 1, '', ['4.17.21', '4.17.23'])
     const outcome = await advisoriesProbe(tools({ bun }), bunRepo())
     expect(outcome.outcome).toBe('found')
     const [item] = outcome.findings
@@ -117,7 +120,9 @@ describe('advisoriesProbe', () => {
       count: 2,
     })
     expect(item?.lines[0]).toBe('minimist >=1.0.0 <1.2.6: GHSA-xvch-5gv4-984h critical (fixed in 1.2.6)')
-    expect(readFileSync(join(dirname(bun), 'args.log'), 'utf8')).toBe('audit --json --audit-level=high\n')
+    expect(readFileSync(join(dirname(bun), 'args.log'), 'utf8')).toBe(
+      'audit --json --audit-level=high\npm view lodash versions --json\n',
+    )
   })
 
   test('red: osv advisories over every lockfile kind, one run, one finding', async () => {
@@ -174,9 +179,32 @@ describe('advisoriesProbe', () => {
         },
       ],
     })
-    const outcome = await advisoriesProbe(tools({ bun: fakeTool('bun', unfixed, 1) }), bunRepo())
+    const bun = fakeTool('bun', unfixed, 1, '', ['4.0.6', '4.0.7', '4.0.8-beta.1'])
+    const outcome = await advisoriesProbe(tools({ bun }), bunRepo())
     expect(outcome.outcome).toBe('clean')
+    expect(outcome.unjudged).toBeUndefined()
     expect(outcome.detail).toContain('picomatch <=4.0.7: GHSA-fc5q-39xc-vjpf high (no fixed version)')
+  })
+
+  const inclusive = JSON.stringify({
+    domutils: [
+      { id: 3, url: 'https://github.com/advisories/GHSA-in', severity: 'high', vulnerable_versions: '>=1.3.0 <=4.0.2' },
+    ],
+  })
+
+  test('red: a "<=" range is counted when a release above it is published, which is named as the fix', async () => {
+    const bun = fakeTool('bun', inclusive, 1, '', ['4.0.2', '4.1.1', '4.1.0', '4.0.3-rc.1'])
+    const outcome = await advisoriesProbe(tools({ bun }), bunRepo())
+    expect(outcome.findings[0]?.lines).toEqual(['domutils >=1.3.0 <=4.0.2: GHSA-in high (fixed in 4.1.0)'])
+    expect(outcome.findings[0]?.advisories?.[0]).toMatchObject({ pkg: 'domutils', fixedIn: '4.1.0' })
+  })
+
+  test('unusual: published versions that cannot be read leave the key unjudged', async () => {
+    const outcome = await advisoriesProbe(tools({ bun: fakeTool('bun', inclusive, 1) }), bunRepo())
+    expect(outcome.outcome).toBe('clean')
+    expect(outcome.unjudged).toEqual(['advisories:bun'])
+    expect(outcome.partlyRun).toBe(true)
+    expect(outcome.detail).toContain('published versions not read: domutils >=1.3.0 <=4.0.2: GHSA-in')
   })
 
   test('green: moderate advisories alone raise nothing', async () => {
