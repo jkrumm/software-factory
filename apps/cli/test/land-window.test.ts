@@ -506,6 +506,48 @@ exec "$LAND_REAL_GIT" "$@"
   /** How many CI waits ended green. */
   const ciReads = (err: string) => err.match(/land: ci: green on [0-9a-f]+ \(/g)?.length ?? 0
 
+  /** Master's project file states a batch, and master moves by `body` during the CI wait. */
+  async function movedUnderBatch(body: string): Promise<void> {
+    await notPushedYet()
+    const other = join(dir, 'other')
+    await writeFile(
+      join(other, 'project.yaml'),
+      'name: app\nship:\n  - { via: pr }\nbatch: { changes: 10, after: 60m }\n',
+    )
+    await git(other, 'add', 'project.yaml')
+    await git(other, 'commit', '--quiet', '-m', 'chore: a batch')
+    await git(other, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'pull', '--quiet', '--rebase', 'origin', 'master')
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd "${other}" && ${body} && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+  }
+
+  test('with a batch a clean rebase in the window merges without a second CI run, a shared file or not', async () => {
+    await branchEditsReadme()
+    await movedUnderBatch(TOP_OF_README)
+    const result = await land().done
+    expect(result.err).toContain('land: ci: skipped-disjoint on')
+    expect(result.err).toContain('land: guard: contains the default branch')
+    expect(result.code).toBe(0)
+    expect(ciReads(result.err)).toBe(1)
+    expect(await masterOf()).toBe(await git(work, 'rev-parse', 'HEAD'))
+  })
+
+  test('without a batch the same rebase waits for the CI of the rebased head', async () => {
+    await branchEditsReadme()
+    await notPushedYet()
+    await writeFile(
+      join(state, 'on-checks'),
+      `cd "${join(dir, 'other')}" && ${TOP_OF_README} && git add . && git commit -q -m 'chore: moved' && git push -q origin master\n`,
+    )
+    const result = await land().done
+    expect(result.err).not.toContain('skipped-disjoint on')
+    expect(result.code).toBe(0)
+    expect(ciReads(result.err)).toBe(2)
+  })
+
   test('a disjoint rebase in the window merges without a CI wait on the rebased head, and the report says so', async () => {
     await movedUnderDisjointRule('moved.txt')
     await writeFile(

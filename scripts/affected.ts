@@ -278,10 +278,16 @@ function git(args: string[]): string {
   return run.stdout
 }
 
-/** The working tree against `base` (by default the merge base with origin/master). */
-export function affectedHere(base = git(['merge-base', 'HEAD', 'origin/master']).trim()): Affected {
+/**
+ * The working tree against `base` (by default the merge base with origin/master). `tracked` leaves untracked files out:
+ * CI's checkout holds the base's copy of the scripts beside the tree.
+ */
+export function affectedHere(
+  base = git(['merge-base', 'HEAD', 'origin/master']).trim(),
+  { tracked = false }: { tracked?: boolean } = {},
+): Affected {
   const list = (args: string[]): string[] => git(args).split('\0').filter(Boolean)
-  const untracked = list(['ls-files', '-z', '--others', '--exclude-standard'])
+  const untracked = tracked ? [] : list(['ls-files', '-z', '--others', '--exclude-standard'])
   const deleted = new Set(list(['ls-files', '-z', '--deleted']))
   const changed = [...list(['diff', '-z', '--name-only', '--no-renames', base]), ...untracked]
   const files = [...list(['ls-files', '-z']), ...untracked].filter((file) => !deleted.has(file))

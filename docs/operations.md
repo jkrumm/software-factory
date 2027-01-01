@@ -411,6 +411,24 @@ master (measured 2026-11-15). In a pull request run Playwright also stops at the
 listed as interrupted. Master pushes and the nightly runs run every test. `make check` stays the whole gate locally (a change to the test layout, the Makefile or CI
 runs it); to reproduce one CI failure, run that suite alone inside a slot.
 
+**With a batch, a pull request runs only the tests its change can break.** While `project.yaml` states `batch`, a pull
+request of the owner's from a branch of this repo into the default branch runs the test files `scripts/affected.ts` picks
+for its diff (the merge commit against its first parent). `scripts/ci-jobs.ts` gives a suite as few of its jobs as keep
+each under its budget of recorded seconds (`BUDGET`), so a job ends within about 4 minutes; a job with no file starts,
+runs no step and ends green under its own name, and the job summary says how many of how many test files ran. `static`
+always runs. Every other pull request runs everything, as does a change the script cannot place or cannot read. The repo
+variable `CI_FULL_ON_PR` (set to anything but `0`, `false` or `off`) brings the full run back for the next run, with no
+standing on an earlier one: `gh variable set CI_FULL_ON_PR --body 1`, back with `gh variable delete CI_FULL_ON_PR`.
+`full.yml` runs every test on master once for a batch.
+
+**With a batch, a clean rebase needs no second run.** In the merge window, where the rebased head is the green head
+replayed onto the default branch with no conflict, no merge driver and nothing added (a renumbered migration or a
+regenerated file gives another tree), `land` merges it without waiting (`ci: skipped-disjoint`), holding the guard's
+other rules (contains the default branch, which is not red; migration numbers). No lands are stacked and no run is made
+ahead. The push that merged it then runs `static` alone (`landedClean` in `scripts/ci-proven.ts`), where the branch's
+newest judged `pull_request` run is green; a break that only the rebase makes in a test is the batch's to find. Without
+`batch`, both are as below.
+
 **A plan-folder change runs `static` alone.** `proven` also names a scope (`only`, `scripts/ci-proven.ts`): a push whose change since master's last judged green run, or a pull request whose diff against its merge base, is plan-folder files alone (the files under `docs/plan`, the rows and each plan's `plan.md`; the rule is `isPlanFolderOnly` in `packages/contract/src/plan-only.ts`) skips the matrix, and `static` runs alone. Any other change (Markdown outside `docs/plan` included), a red or unfinished newest run, or a failed lookup runs the full matrix. A green run stands for a merged tree only when it ran the whole matrix: a plan-folder run proves nothing beyond `static`.
 
 ## Steps off the mini
