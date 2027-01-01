@@ -30,8 +30,8 @@ import { returnFiles } from './returns.ts'
  * (`hostFailed`) is never reported as the step's result: the caller goes back to the mini's line.
  */
 
-/** PostgreSQL's major in the step image: Ubuntu 24.04's own package. */
-const POSTGRES_MAJOR = 16
+/** PostgreSQL's major in the step image: PostgreSQL's own apt repository (Ubuntu 24.04 ships 16 only), as CI and the mini run. */
+const POSTGRES_MAJOR = 18
 
 /**
  * The shellcheck of the mini (Homebrew) and of CI's `ubuntu-latest`. Ubuntu 24.04 ships 0.9.0, which reports SC2317 where
@@ -80,7 +80,10 @@ function stepDockerfile(): string {
     'FROM ubuntu:24.04',
     // the package's default cluster would be created at build time: no step reads it
     'RUN mkdir -p /etc/postgresql-common && echo "create_main_cluster = false" > /etc/postgresql-common/createcluster.conf',
-    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git jq libatomic1 make rsync unzip zip postgresql-${POSTGRES_MAJOR} \\`,
+    `RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl postgresql-common \\`,
+    // the helper writes the repository's source and key (-y: no prompt); the package of that major is not in Ubuntu's own
+    ' && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \\',
+    ` && apt-get update && apt-get install -y --no-install-recommends git jq libatomic1 make rsync unzip zip postgresql-${POSTGRES_MAJOR} \\`,
     ' && rm -rf /var/lib/apt/lists/*',
     `RUN ${pick({ amd64: 'x86_64', arm64: 'aarch64' }, SHELLCHECK.sha256)} \\`,
     ` && curl -fsSL -o /tmp/shellcheck.tar.gz "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK.version}/${shellcheck}.linux.$arch.tar.gz" \\`,

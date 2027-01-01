@@ -417,7 +417,8 @@ describe.each([false, true])('box: %p', (box) => {
     test("the factory's by bun version, a repo's by its content", () => {
       expect(imageOf({ bun: '1.4.3', dockerfile: null }).tag).toMatch(/^factory-step:bun-1\.4\.3-r\d+$/)
       const factory = imageOf({ bun: '1.4.3', dockerfile: null }).dockerfile
-      expect(factory).toContain('postgresql-16')
+      expect(factory).toContain('postgresql-18')
+      expect(factory).toContain('/usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y')
       // shellcheck is pinned by version and digest, never the distribution's: another version gives another verdict
       expect(factory).toContain('/releases/download/v0.11.0/shellcheck-v0.11.0.linux.$arch.tar.gz')
       expect(factory).toContain('| sha256sum -c -')
@@ -427,7 +428,7 @@ describe.each([false, true])('box: %p', (box) => {
       ).toHaveLength(3)
       expect(factory).not.toMatch(/linux[.-](x64|x86_64)\./)
       expect(factory).not.toContain('make shellcheck')
-      expect(factory).toContain('ENV PG_BIN_DIR=/usr/lib/postgresql/16/bin')
+      expect(factory).toContain('ENV PG_BIN_DIR=/usr/lib/postgresql/18/bin')
       // another bun rebuilds only what stands after the argument: never apt or shellcheck
       expect(factory.indexOf('ARG BUN')).toBeGreaterThan(factory.indexOf('tar -xzf /tmp/shellcheck.tar.gz'))
       expect(factory.indexOf('ARG BUN')).toBeLessThan(factory.indexOf('bun-v$BUN'))
