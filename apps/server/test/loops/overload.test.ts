@@ -380,7 +380,9 @@ test('overloadEvidence: slot lines with reasons, queue by reason, host memory, t
     }),
     ps: { rows: parsePs(PS) },
     serverPid: 777,
-    deployLines: ['2026-11-14T19:00:00Z start pid=1', '2026-11-14T19:03:00Z end pid=1 rc=0 unreachable_s=40'],
+    deployLines: {
+      lines: ['2026-11-14T19:00:00Z start pid=1', '2026-11-14T19:03:00Z end pid=1 rc=0 unreachable_s=40'],
+    },
   })
   const text = lines.join('\n')
   expect(text).toContain('Test slot lines (2):')
@@ -412,7 +414,7 @@ test('overloadEvidence: slot lines with reasons, queue by reason, host memory, t
     host: null,
     ps: { rows: parsePs(many) },
     serverPid: 1,
-    deployLines: [],
+    deployLines: { lines: [] },
   })
   expect(capped.filter((line) => line.startsWith('- process pid='))).toHaveLength(15)
   const failed = overloadEvidence({
@@ -423,13 +425,26 @@ test('overloadEvidence: slot lines with reasons, queue by reason, host memory, t
     host: null,
     ps: { failure: 'ps took longer than 20 s' },
     serverPid: 1,
-    deployLines: [],
+    deployLines: { lines: [] },
   })
   expect(failed.join('\n')).toContain('Processes: not read: ps took longer than 20 s')
   expect(failed.join('\n')).toContain('Queue by reason: nothing queued')
   expect(failed.join('\n')).toContain('Host: no sample')
   expect(failed.join('\n')).toContain('CPU by class and repo: no host minutes read')
   expect(failed.join('\n')).toContain('CPU accounting: no host CPU split read')
+  // a deploy log that cannot be read is said, not shown as no deploy lines
+  const unread = overloadEvidence({
+    now: NOW,
+    slotLines: [],
+    queue: [],
+    cpu: null,
+    host: null,
+    ps: { rows: [] },
+    serverPid: 1,
+    deployLines: { failure: 'EISDIR: illegal operation on a directory' },
+  })
+  expect(unread.join('\n')).toContain('Last deploy lines: not read: EISDIR')
+  expect(unread.join('\n')).not.toContain('none read')
 })
 
 test('cpuAccountingLine: the remainder never goes negative, and an unknown core count is said', () => {
@@ -512,7 +527,7 @@ test('the holds of a busy run all reach the signal text, which stays under its l
           host: null,
           ps: { rows: parsePs(PS) },
           serverPid: 777,
-          deployLines: [],
+          deployLines: { lines: [] },
         }),
       },
       'software-factory',
@@ -543,7 +558,7 @@ test('a hold in a directory or under a name that reads like a secret keeps its t
     host: null,
     ps: { rows: [] },
     serverPid: 1,
-    deployLines: [],
+    deployLines: { lines: [] },
   })
   expect(lines).toContain('- held "bun test" in oauth-gateway at 19:54:00-19:55:00')
   expect(lines).toContain('- held "token" at 19:56:00-19:57:00')
@@ -564,7 +579,7 @@ test('overloadEvidence: a credential in a command line or a log line never reach
       ),
     },
     serverPid: 1,
-    deployLines: ['2026-11-14T19:00:00Z start pid=1 API_KEY=sk-abcdefghijklmnop'],
+    deployLines: { lines: ['2026-11-14T19:00:00Z start pid=1 API_KEY=sk-abcdefghijklmnop'] },
   }).join('\n')
   expect(text).toContain('pid=900')
   expect(text).not.toContain('abcdef0123456789abcdef')

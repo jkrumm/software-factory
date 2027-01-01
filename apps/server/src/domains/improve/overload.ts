@@ -388,7 +388,8 @@ export interface EvidenceInputs {
   /** `ps`'s output, or why it was not read */
   ps: { rows: PsRow[] } | { failure: string }
   serverPid: number
-  deployLines: readonly string[]
+  /** the last deploy lines, or why `deploys.log` was not read */
+  deployLines: { lines: readonly string[] } | { failure: string }
 }
 
 const figure = (value: number | null, unit = ''): string =>
@@ -440,8 +441,12 @@ export function overloadEvidence(input: EvidenceInputs): string[] {
     lines.push(`- ${priorityLine(rows, input.serverPid)}`)
   }
 
-  lines.push(`- Last deploy lines:${input.deployLines.length === 0 ? ' none read' : ''}`)
-  for (const line of input.deployLines) lines.push(`- deploy log: ${oneLine(scrub(line), 200)}`)
+  if ('failure' in input.deployLines) {
+    lines.push(`- Last deploy lines: not read: ${oneLine(input.deployLines.failure)}`)
+  } else {
+    lines.push(`- Last deploy lines:${input.deployLines.lines.length === 0 ? ' none read' : ''}`)
+    for (const line of input.deployLines.lines) lines.push(`- deploy log: ${oneLine(scrub(line), 200)}`)
+  }
   // last, as the longest section; never cut here, `slotHoldLines` bounds it and counts what it leaves out
   for (const line of input.holdLines ?? []) lines.push(`- ${scrub(line).replace(/\s+/g, ' ')}`)
   return lines

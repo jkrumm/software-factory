@@ -3135,6 +3135,7 @@ export const ThroughputModel = z
      * The deploys that ended in the window, by UTC day, from `data/deploys.log` (empty where the server has no such log): how
      * many ran, how many restarted the server, how many found their commit live and restarted nothing, how many ended red, and
      * the seconds the server was unreachable (from stopping the old process to `/health` at the new sha, `scripts/deploy.sh`).
+     * `unreadable` is true when the deploy log could not be read: `days` is then empty and says nothing.
      */
     deploys: z.strictObject({
       days: z.array(
@@ -3148,6 +3149,7 @@ export const ThroughputModel = z
           longestSeconds: z.number().int(),
         }),
       ),
+      unreadable: z.boolean(),
     }),
     /**
      * The throughput loop's findings (its rows of `loop_findings`), the 50 newest by filing, whatever the window: what each measured

@@ -164,8 +164,8 @@ export interface HostSampler {
 export interface OverloadHost {
   /** every process with its scheduling priority, read from `ps -axo pid=,pri=,pcpu=,rss=,command=` */
   processes(): Promise<Result<PsRow[], PortError>>
-  /** the last `count` lines of `deploys.log`; none when it cannot be read */
-  deployLines(count: number): Promise<string[]>
+  /** the last `count` lines of `deploys.log`; a log that is not there has none, one that cannot be read is an error */
+  deployLines(count: number): Promise<Result<string[], PortError>>
 }
 
 /** One finished CI run: how long it took, where it ran, how it ended and whether it passed only on a rerun. */

@@ -187,7 +187,7 @@ async function overloadLines(
     ...(deps.cores === undefined ? {} : { cores: deps.cores }),
     ps: ps.ok ? { rows: ps.value } : { failure: ps.error.detail },
     serverPid: deps.serverPid,
-    deployLines,
+    deployLines: deployLines.ok ? { lines: deployLines.value } : { failure: deployLines.error.detail },
   })
   return stored.ok
     ? lines
