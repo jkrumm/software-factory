@@ -206,7 +206,8 @@ export function nativeScript(input: {
     // xcrun would keep: asked outside it
     `\${SDK:+"SDKROOT=$SDK"}`,
     'BUN_INSTALL_CACHE_DIR="$K/bun"',
-    'XDG_CACHE_HOME="$K/xdg"',
+    // one per slot: a build's scratch path (ntfy-mac's `--scratch-path`) lives under it, and two slots of the project must not share one
+    `XDG_CACHE_HOME="$K/xdg/${basename(grant.dir)}"`,
     'npm_config_cache="$K/npm"',
   ].join(' ')
   const relativeCwd = relative(input.root, input.cwd)
