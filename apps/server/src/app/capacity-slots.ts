@@ -112,6 +112,7 @@ import {
   shortPlaceFree,
   pacedWithin,
   seenAgain,
+  newWaiter,
   touchSlots,
   yieldedIds,
   TRIPPED_STEP_MS,
@@ -1327,31 +1328,6 @@ const medianOf = (values: readonly (number | null)[]): number | null => {
   const known = values.filter((v): v is number => typeof v === 'number').sort((a, b) => a - b)
   return known.length === 0 ? null : (known[Math.floor((known.length - 1) / 2)] ?? null)
 }
-
-/** A first call's row: a waiter that asked now. */
-export const newWaiter = (
-  input: { id: string; name: string; cwd?: string | undefined; under?: string | undefined },
-  now: Date,
-): SlotRow => ({
-  id: input.id,
-  name: input.name,
-  requestedAt: now,
-  seenAt: now,
-  slot: null,
-  leasedUntil: null,
-  grantedAt: null,
-  runMs: null,
-  rssMib: null,
-  peakRssMib: null,
-  why: null,
-  cwd: input.cwd ?? null,
-  passedAt: null,
-  passedBy: null,
-  whyKind: null,
-  waitSplit: {},
-  host: null,
-  under: input.under ?? null,
-})
 
 /** The view of a row the caller holds or waits in on a step host. */
 export const grantView = (row: SlotRow, runMs: number): SlotView => ({

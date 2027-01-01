@@ -518,6 +518,31 @@ export function reservedStartMs(
   return null
 }
 
+/** The row of a caller first seen: a waiter that holds nothing yet. */
+export const newWaiter = (
+  input: { id: string; name: string; cwd?: string | undefined; under?: string | undefined },
+  now: Date,
+): SlotRow => ({
+  id: input.id,
+  name: input.name,
+  requestedAt: now,
+  seenAt: now,
+  slot: null,
+  leasedUntil: null,
+  grantedAt: null,
+  runMs: null,
+  rssMib: null,
+  peakRssMib: null,
+  why: null,
+  cwd: input.cwd ?? null,
+  passedAt: null,
+  passedBy: null,
+  whyKind: null,
+  waitSplit: {},
+  host: null,
+  under: input.under ?? null,
+})
+
 /** The row of a live caller seen again: a holder's lease is renewed, a waiter's time since its last call is counted. */
 export function seenAgain(
   row: SlotRow,
@@ -585,28 +610,7 @@ export function touchSlots(
       : (row.leasedUntil?.getTime() ?? 0) >= now.getTime(),
   )
   const existing = kept.find((row) => row.id === input.id)
-  const found: SlotRow = existing
-    ? seenAgain(existing, input, now)
-    : {
-        id: input.id,
-        name: input.name,
-        requestedAt: now,
-        seenAt: now,
-        slot: null,
-        leasedUntil: null,
-        grantedAt: null,
-        runMs: null,
-        rssMib: null,
-        peakRssMib: null,
-        why: null,
-        cwd: input.cwd ?? null,
-        passedAt: null,
-        passedBy: null,
-        whyKind: null,
-        waitSplit: {},
-        host: null,
-        under: input.under ?? null,
-      }
+  const found: SlotRow = existing ? seenAgain(existing, input, now) : newWaiter(input, now)
   const split = found.waitSplit
   // a holder keeps what it was granted with; a waiter is judged at each call, for the window may be given back meanwhile
   const judged = found.slot === null ? { ...found, window: input.window === true } : found
