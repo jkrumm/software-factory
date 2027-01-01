@@ -69,6 +69,23 @@ describe('who reads a repo', () => {
     expect(page).toContain('- Public repos here: open, silent. Private: closed.')
   })
 
+  test('a failed refresh keeps the last answer that could be read, so the take still names it private', async () => {
+    let now = 0
+    let failing = false
+    const privacy = repoPrivacy(
+      async (path) => {
+        if (failing) throw new Error('unreachable')
+        return path === '/src/closed'
+      },
+      () => now,
+    )
+    expect(await privacy.read('/src/closed')).toBe(true)
+    now = 25 * 60 * 60_000
+    failing = true
+    expect(await privacy.read('/src/closed')).toBe(true)
+    expect(await pageWith(privacy.cached)).toContain('Private: closed.')
+  })
+
   test('the cache never waits, asks once a day and keeps a failed lookup unknown', async () => {
     let now = 0
     let asked = 0

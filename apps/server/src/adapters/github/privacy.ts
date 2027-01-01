@@ -61,11 +61,11 @@ export function repoPrivacy(
   lookup: (path: string) => Promise<boolean | undefined>,
   now: () => number = Date.now,
 ): RepoPrivacy {
-  const answers = new Map<string, { isPrivate: boolean | undefined; at: number }>()
+  const answers = new Map<string, { isPrivate: boolean | undefined; at: number; ttl: number }>()
   const running = new Map<string, Promise<boolean | undefined>>()
   const young = (path: string): boolean => {
     const answer = answers.get(path)
-    return !!answer && now() - answer.at < (answer.isPrivate === undefined ? UNKNOWN_FOR_MS : KNOWN_FOR_MS)
+    return !!answer && now() - answer.at < answer.ttl
   }
   const ask = (path: string): Promise<boolean | undefined> => {
     const under = running.get(path)
@@ -73,8 +73,10 @@ export function repoPrivacy(
     const asked = lookup(path)
       // a lookup that fails is the unknown answer, never a private repo
       .catch(() => undefined)
-      .then((isPrivate) => {
-        answers.set(path, { isPrivate, at: now() })
+      .then((found) => {
+        // a lookup that could not answer keeps the last answer that could: a failed refresh is no change of who reads the repo
+        const isPrivate = found ?? answers.get(path)?.isPrivate
+        answers.set(path, { isPrivate, at: now(), ttl: found === undefined ? UNKNOWN_FOR_MS : KNOWN_FOR_MS })
         running.delete(path)
         return isPrivate
       })
