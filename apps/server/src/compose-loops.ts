@@ -4,7 +4,8 @@ import type { agwPort } from './adapters/agw/port.ts'
 import { fileBlobStore } from './adapters/blobs/filesystem.ts'
 import { filePictures } from './adapters/blobs/pictures.ts'
 import { sweepShipPictures } from './app/quality-read.ts'
-import { sweepThreadFiles } from './app/thread-files.ts'
+import { clearEndedThreadBuilds, sweepThreadFiles } from './app/thread-files.ts'
+import { removeRebuildable } from './adapters/shell/thread-files.ts'
 import { threadFileStore } from './adapters/blobs/thread-files.ts'
 import { gitDeploys } from './adapters/git/deploys.ts'
 import type { rootedRepos } from './adapters/git/repos.ts'
@@ -567,7 +568,13 @@ export function composeLoops(ctx: LoopContext) {
             const ships = await sweepShipPictures({ uow, pictures: filePictures(join(ctx.dataDir, 'ships')) }, now)
             if (!ships.ok) return ships
             const chats = await sweepThreadFiles({ uow, files: threadFileStore(ctx.dataDir).files }, now)
-            return chats.ok ? ok(ships.value + chats.value) : chats
+            if (!chats.ok) return chats
+            const builds = await clearEndedThreadBuilds(
+              { uow, clear: (thread) => removeRebuildable(join(ctx.dataDir, 'threads', String(thread))) },
+              now,
+            )
+            // the pass's line counts pictures, so the cleared directories are not added to it
+            return builds.ok ? ok(ships.value + chats.value) : builds
           },
           sweptAt: { current: null },
         },

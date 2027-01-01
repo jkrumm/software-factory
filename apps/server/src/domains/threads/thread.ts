@@ -643,6 +643,8 @@ export interface ThreadStore {
   closedOfPlan(thread: number, ref: string, from: Date, to: Date): Promise<PlanClosed[]>
   /** the newest built or over message of each plan of a chat, the newest built message's time, and whether a built one is unanswered */
   builtNews(thread: number): Promise<BuiltNews>
+  /** the chats that ended before `before` and are still ended */
+  endedBefore(before: Date): Promise<number[]>
   /** an ended chat is open again */
   reopen(thread: number, at: Date): Promise<void>
   rhythm(thread: number): Promise<StoredRhythm | null>

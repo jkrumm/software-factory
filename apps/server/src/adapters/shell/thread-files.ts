@@ -1,5 +1,5 @@
-import { readdir, realpath, stat } from 'node:fs/promises'
-import { sep } from 'node:path'
+import { readdir, realpath, rm, stat } from 'node:fs/promises'
+import { join, sep } from 'node:path'
 import { err, ok, type Result } from '../../kernel/result.ts'
 
 /** The names in a chat's folder, sorted; a chat that never wrote has none. Null: the folder could not be read. */
@@ -8,6 +8,40 @@ export async function threadFiles(dir: string): Promise<string[] | null> {
     return (await readdir(dir)).toSorted()
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === 'ENOENT' ? [] : null
+  }
+}
+
+/** What a build or an install makes again, by its name and the file beside it that says so. */
+const REBUILDABLE: Readonly<Record<string, string>> = {
+  node_modules: 'package.json',
+  target: 'Cargo.toml',
+  '.build': 'Package.swift',
+}
+
+const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
+
+/** Removes every rebuildable directory below `dir`, following no link, and answers how many; no folder holds none. */
+export async function removeRebuildable(dir: string): Promise<Result<number, string>> {
+  try {
+    const entries = await readdir(dir, { withFileTypes: true })
+    const names = new Set(entries.map((entry) => entry.name))
+    let removed = 0
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue
+      const path = join(dir, entry.name)
+      const marker = REBUILDABLE[entry.name]
+      if (marker !== undefined && names.has(marker)) {
+        await rm(path, { recursive: true, force: true })
+        removed += 1
+        continue
+      }
+      const below = await removeRebuildable(path)
+      if (!below.ok) return below
+      removed += below.value
+    }
+    return ok(removed)
+  } catch (error) {
+    return codeOf(error) === 'ENOENT' ? ok(0) : err(`${dir} could not be cleared: ${String(error).slice(0, 200)}`)
   }
 }
 

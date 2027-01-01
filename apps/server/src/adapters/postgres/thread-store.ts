@@ -135,6 +135,7 @@ function messageOf(raw: unknown): ThreadMessage {
 }
 
 const Named = z.object({ sha: z.string() })
+const EndedThread = z.object({ thread: z.coerce.number().int() })
 
 const ActRow = z.object({
   act: z.string(),
@@ -1129,6 +1130,11 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
 
     async get(n) {
       return first(await tx`SELECT * FROM factory.thread_messages WHERE n = ${n}`)
+    },
+
+    async endedBefore(before) {
+      const rows = await tx`SELECT thread FROM factory.threads WHERE ended_at < ${before} ORDER BY thread`
+      return rows.map((row: unknown) => EndedThread.parse(row).thread)
     },
 
     async namedFiles() {
