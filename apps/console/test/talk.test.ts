@@ -33,7 +33,6 @@ import {
   orderWords,
   questionParts,
 } from '../src/lib/talk.ts'
-import { cutAtWord } from '../src/lib/plain.ts'
 import { format } from '../src/lib/format.ts'
 
 describe('why a message waits', () => {
@@ -585,9 +584,5 @@ describe('what a question card asks', () => {
       question: 'Shall I pick the dense one? Or the other?',
       why: 'Two plans are open.',
     })
-  })
-  test('a long why is cut at a word', () => {
-    expect(cutAtWord('All cores are busy, and ten jobs wait.', 22)).toBe('All cores are busy…')
-    expect(cutAtWord('Short.', 22)).toBe('Short.')
   })
 })

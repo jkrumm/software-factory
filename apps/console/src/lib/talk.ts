@@ -820,9 +820,8 @@ export function talkItems(
     .filter((m) => !under(m))
     .map((message) => ({
       id: message.id,
-      // the talk goes to an appended message of the `user`: that is a send from this page, which stands here as pending
-      // first. A stored one is history, also his own, and moves nothing he reads
-      from: 'assistant',
+      // a message to the agent is the user's; only what stands here as pending was sent from this page (`isSend`)
+      from: message.state === null ? 'assistant' : 'user',
       at: orderOf(message),
       kind: 'message',
       message,

@@ -25,7 +25,7 @@ export function BuildNext({
     <div className="flex flex-wrap items-center justify-end gap-x-2" data-testid="build-next">
       {next ? <span className="text-sm text-muted-foreground">{words}</span> : null}
       {old ? null : next ? (
-        <Button type="button" variant="ghost" size="sm" data-act disabled={busy} onClick={undo}>
+        <Button type="button" variant="quiet" size="sm" data-act disabled={busy} onClick={undo}>
           <ArrowCounterClockwiseIcon />
           Undo
         </Button>
