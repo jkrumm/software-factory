@@ -3,7 +3,7 @@
  * that lies directly in the mini's source folder, per host, at most every ten minutes and never while its link is down.
  */
 import { realpath } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { basename, dirname } from 'node:path'
 import type { LeadRefs, RepoVisibility } from '../domains/leads/ports.ts'
 import type { Clock } from '../kernel/clock.ts'
 import type { HostLinks } from '../kernel/host-link.ts'
@@ -20,6 +20,8 @@ export interface LeadRefsDeps {
   /** the folder a lead knows as `~/SourceRoot`: a repo anywhere else is in no ref folder, and no host learns its name */
   sourceRoot: string
   visibility: (repo: string) => Promise<RepoVisibility>
+  /** told once per pass which repos GitHub did not answer for: it passes by itself, so it is no problem of the pass */
+  unread: (names: string[]) => void
   refs: LeadRefs
   clock: Clock
 }
@@ -45,6 +47,8 @@ export function leadRefs(deps: LeadRefsDeps): () => Promise<string[]> {
       const at = await real(repo)
       if (at !== null && dirname(at) === root) repos.push({ repo: at, visibility: await deps.visibility(at) })
     }
+    const unread = repos.filter((one) => one.visibility === 'unknown').map((one) => basename(one.repo))
+    if (unread.length > 0) deps.unread(unread)
     const done = await Promise.all(
       due.map(async (host) => {
         last.set(host, now)

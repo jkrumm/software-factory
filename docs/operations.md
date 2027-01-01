@@ -949,8 +949,9 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A 
 - **The other repos** `~/factory-leads/ref/<repo>`, mounted read-only at the lead's `~/SourceRoot` (the image links the mini's
   home path to the lead's home). Every followed repo directly in the mini's `~/SourceRoot`: one GitHub says is public is a
   checkout of its default branch, any other a folder with a `README`. The server moves them beside the lead tick, at most every
-  10 minutes per host and never while its link is down (`app/lead-refs.ts`). A visibility that cannot be read keeps what
-  is there and logs `leads.refs`; it never makes a checkout.
+  10 minutes per host and never while its link is down (`app/lead-refs.ts`). A visibility that cannot be read (a spent GitHub budget) keeps what
+  is there and logs one `leads.refs` warning per pass; it never makes a checkout. An origin that is not on GitHub counts as
+  private.
 - **Signing an account in** is done once per account, on the host: `~/factory-leads/kit/<sha>/login.sh <account>`. It needs the
   docker network `factory-leads`.
 

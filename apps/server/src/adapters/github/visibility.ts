@@ -10,7 +10,8 @@ const Visibility = z.looseObject({ private: z.boolean() })
 
 /**
  * Whether the repo of a checkout's `origin` is public, off GitHub's answer for it. Anything but an answer is `unknown`,
- * a 404 too: it is what a private repo the token cannot see looks like.
+ * a 404 too: it is what a private repo the token cannot see looks like. An origin that is no GitHub repo is `private`:
+ * GitHub is the only one that can call a repo public, so asking again changes nothing.
  */
 export function githubVisibility(options: {
   token: string | null
@@ -20,7 +21,9 @@ export function githubVisibility(options: {
   return async (repo) => {
     const origin = await gitIn(repo, ['remote', 'get-url', 'origin'], { timeoutMs: GIT_TIMEOUT_MS }).catch(() => null)
     const web = origin?.exitCode === 0 ? githubRepoOf(origin.stdout) : null
-    if (!web) return 'unknown'
+    if (origin?.exitCode !== 0) return 'unknown'
+    // a GitHub address in a form not read here says nothing: what the hosts hold stays
+    if (!web) return /github\.com/i.test(origin.stdout) ? 'unknown' : 'private'
     const slug = web.slice('https://github.com/'.length)
     const answer = await githubGet(
       options.fetch ?? fetch,

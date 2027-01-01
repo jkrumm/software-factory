@@ -37,6 +37,7 @@ let host: string
 let down = false
 let now = 0
 let visibility: Record<string, RepoVisibility> = { alpha: 'public', beta: 'public', secret: 'private' }
+const unread: string[][] = []
 let followed = ['alpha', 'beta', 'secret']
 
 function sh(cwd: string, ...cmd: string[]): string {
@@ -103,6 +104,7 @@ beforeAll(() => {
     visibility: async (repo) => visibility[repo.split('/').at(-1) ?? ''] ?? 'unknown',
     refs: checkouts,
     clock: { now: () => new Date(now) },
+    unread: (names) => unread.push(names),
   })
 })
 afterAll(() => rmSync(base, { recursive: true, force: true }))
@@ -151,7 +153,9 @@ describe('the reference checkouts of a lead host', () => {
     visibility = { alpha: 'unknown', beta: 'private' }
     followed = ['alpha', 'beta']
     now += 10 * MINUTE
-    expect(await pass()).toEqual(['vps: alpha: its visibility could not be read'])
+    // GitHub not answering is no problem of the pass: it is told once and what is there stays
+    expect(await pass()).toEqual([])
+    expect(unread).toEqual([['alpha']])
     expect(existsSync(ref('alpha/.git'))).toBe(true)
     expect(existsSync(ref('beta/.git'))).toBe(false)
     expect(existsSync(ref('beta/README'))).toBe(true)
@@ -207,8 +211,14 @@ describe('the reference checkouts of a lead host', () => {
     expect(await read(404, {})).toBe('unknown')
     expect(await read(200, {})).toBe('unknown')
     expect(asked[0]).toBe('https://api.example.com/repos/someone/thing')
-    // no origin on GitHub
+    // an origin that is not on GitHub can never be called public, and GitHub is not asked again
     sh(dir, 'git', 'remote', 'set-url', 'origin', originOf('alpha'))
+    expect(await read(200, { private: false })).toBe('private')
+    sh(dir, 'git', 'remote', 'set-url', 'origin', 'ssh://github.com/someone/thing')
+    expect(await read(200, { private: false })).toBe('unknown')
+    sh(dir, 'git', 'remote', 'set-url', 'origin', 'https://GitHub.com/someone/thing')
+    expect(await read(200, { private: false })).toBe('unknown')
+    sh(dir, 'git', 'remote', 'remove', 'origin')
     expect(await read(200, { private: false })).toBe('unknown')
   })
 })
