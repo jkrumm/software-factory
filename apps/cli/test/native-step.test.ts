@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { RemoteGrant } from '@software-factory/contract'
-import { nativeScript, nativeWord, runNativeStep, sandboxProfile } from '../src/native-step.ts'
+import { nativeScript, nativeWord, runNativeStep, sandboxProfile, signalledBy } from '../src/native-step.ts'
 
 const made: string[] = []
 const dirOf = (name: string): string => {
@@ -171,6 +171,16 @@ describe('a native step', () => {
     expect(result.oomKilled).toBe(true)
   }, 60_000)
 
+  test("a step a signal ended is the host's failure and names it", async () => {
+    const at = world()
+    const line = 'make[1]: *** [test] Terminated: 15'
+    const { result } = await run(at, ['sh', '-c', `echo '${line}' >&2; exit 2`])
+    expect(result.hostFailed).toBe(true)
+    expect(result.why).toContain('SIGTERM')
+    expect(result.exitCode).toBe(2)
+    expect(result.output.join('\n')).toMatch(/the step's command ended 2 at \d\d:\d\d:\d\d of this host/)
+  }, 60_000)
+
   test('ends when its caller is gone', async () => {
     const at = world()
     await run(at, ['true'])
@@ -226,6 +236,21 @@ describe('the macOS SDK of a native step', () => {
     expect(result.hostFailed).toBe(true)
     expect(result.output.join('\n')).toContain('xcrun names no macOS SDK')
   }, 60_000)
+})
+
+describe('the signal that ended a native step', () => {
+  test('is read from the exit code and from make', () => {
+    expect(signalledBy(143, [])).toBe('SIGTERM')
+    expect(signalledBy(2, ['make: *** [check-run] Terminated: 15'])).toBe('SIGTERM')
+    expect(signalledBy(2, ['make[2]: *** [build] Error 143', 'make: *** [check] Error 2'])).toBe('SIGTERM')
+    expect(signalledBy(2, ['make: *** [x] Hangup: 1'])).toBe('SIGHUP')
+  })
+
+  test('is none for a green run or a red of the step', () => {
+    expect(signalledBy(0, ['make: *** [x] Terminated: 15'])).toBeNull()
+    expect(signalledBy(2, ['make: *** [test] Error 1', 'Terminated: 15'])).toBeNull()
+    expect(signalledBy(137, [])).toBeNull()
+  })
 })
 
 describe('the sandbox of a native step', () => {

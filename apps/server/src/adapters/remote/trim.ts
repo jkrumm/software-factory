@@ -14,7 +14,7 @@
  *   `.run` changed in the last `SETUP_MINUTES` (a step checking out has no container yet).
  * - what is older than `TMP_IDLE_MINUTES` in the cache's `.tmp` (an install's unpack directory that was never renamed into
  *   the cache) is removed.
- * - under `native/` (native steps of a MacBook), what a crash left of a copy goes after `COPY_IDLE_DAYS`, and one bare
+ * - under `mac-native/` (native steps of a MacBook), what a crash left of a copy goes after `COPY_IDLE_DAYS`, and one bare
  *   repository a pass is packed by the same rule. Only beside a pinned bare repository: other folders there stay.
  * - at the end, one bare repository over `GC_PACKS` packs or `GC_MIB` is packed with `git gc` (`gcLines`).
  * - a bun cache entry (a whole `<name>@<version>@@@1` directory, never a part of one: bun takes a half entry for a whole
