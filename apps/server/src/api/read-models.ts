@@ -227,6 +227,8 @@ export interface ReadModelDeps {
   queueOrder?: () => Promise<readonly string[] | null>
   /** admission's newest look, for `read queue`; absent or null, the list reads unread */
   lastLook?: () => QueueLook | null
+  /** how old that look may be before `GET /v1/queue` says old; absent, the read's own limit */
+  queueLookOldMs?: number | undefined
   /** the role table's lead row, for the seat badge of an Issue with no lead yet; absent or null, such an Issue shows none */
   seatTable?: SeatTable
   /** the accounts' reset ledger for the figure `quota_at_reset` beside `queue_wait_p90` (`packages/accounts`); absent, that figure is left out */
@@ -937,6 +939,7 @@ export const readModelRoutes = (
                 sql: deps.sql,
                 productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE,
                 look: look && { at: look.at, queue: look.queue, reasons: queueReasonMap(look.queue) },
+                oldAfterMs: deps.queueLookOldMs,
               },
               // a work repo's words are for the owner, his delegate and his Console alone
               {

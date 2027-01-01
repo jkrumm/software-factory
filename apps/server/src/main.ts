@@ -1187,6 +1187,7 @@ async function serve(booted: Booted): Promise<void> {
       loops: () => runner.view(),
       queueReasons,
       lastLook: () => planning.lastLook(),
+      queueLookOldMs: settings.queueLookOldMs,
       teamCap: wakesPerDay,
       teamMembers: settings.team,
       packet,

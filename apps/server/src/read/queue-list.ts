@@ -21,7 +21,7 @@ import { namedChange, namedChanges } from './short-name.ts'
 import { namedBy, otherRef, queuedCause, readWaitNames, yourEnds } from './wait-cause.ts'
 import { isWorkRepo, loadOpenProjects } from './work.ts'
 
-/** A look older than this is shown as old. */
+/** A look older than this is shown as old, unless the caller says otherwise. */
 const OLD_LOOK_MS = 10 * 60_000
 
 /** One entry of a look, as admission left it (`app/capacity-admit.ts`, `QueueEntry`). */
@@ -61,6 +61,8 @@ export interface QueueListSources {
   productsFile: string
   /** the newest look and its reasons by Issue; null: none since the server started */
   look: { at: Date; queue: readonly LookEntry[]; reasons: QueueReasons } | null
+  /** how old that look may be before it is shown as old; absent, ten minutes */
+  oldAfterMs?: number | undefined
 }
 
 const NextRow = z.object({ issue_id: z.string(), at: z.date(), why: z.string(), auto: z.boolean() })
@@ -216,7 +218,7 @@ export async function readQueueList(
   return {
     at,
     look: {
-      state: now.getTime() - look.at.getTime() > OLD_LOOK_MS ? 'old' : 'ok',
+      state: now.getTime() - look.at.getTime() > (sources.oldAfterMs ?? OLD_LOOK_MS) ? 'old' : 'ok',
       readAt: look.at.toISOString(),
     },
     counts: { queued: canStart + cannotYet, canStart, cannotYet },

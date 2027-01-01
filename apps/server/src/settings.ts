@@ -43,6 +43,8 @@ const Env = z.object({
   FACTORY_THROUGHPUT_FILE: z.string().optional(),
   /** the owner's Herdr groups file; unset, the one the Herdr app reads */
   FACTORY_PROJECT_GROUPS_FILE: z.string().optional(),
+  /** how old admission's look may be before the queue is shown as old; the e2e world, which looks only at its seed, sets a day */
+  FACTORY_QUEUE_LOOK_OLD_MS: z.coerce.number().int().min(1).optional(),
   /** 1 lets the test clock offset be set; only a scenario sets it */
   FACTORY_TEST_MODE: z.enum(['0', '1']).optional(),
   /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`, `throughput-manager`); unset: none */
@@ -94,6 +96,8 @@ export interface Settings {
   throughputFile: string | undefined
   /** the file the Herdr app's project groups are read from */
   projectGroupsFile: string
+  /** how old admission's look may be before the queue is shown as old; undefined: the queue read's own limit */
+  queueLookOldMs: number | undefined
   /** the members whose wakes and shifts this server runs (`FACTORY_TEAM`) */
   team: readonly MemberName[]
   /** the products whose chats are on (`FACTORY_THREADS`) */
@@ -194,6 +198,7 @@ export function loadSettings(env: Environment): Settings {
     npmRegistry: data.FACTORY_TEST_NPM_REGISTRY,
     throughputFile: data.FACTORY_THROUGHPUT_FILE || undefined,
     projectGroupsFile: data.FACTORY_PROJECT_GROUPS_FILE || join(homedir(), '.config', 'herdr-app', 'groups.json'),
+    queueLookOldMs: data.FACTORY_QUEUE_LOOK_OLD_MS,
     quality: {
       windowMs: data.FACTORY_WATCH_WINDOW_MS ?? 0,
       retryMs: data.FACTORY_VERIFY_RETRY_MS ?? DEFAULT_RETRY_MS,
