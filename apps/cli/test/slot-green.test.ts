@@ -131,6 +131,27 @@ describe('factory slot run on a tree already green', () => {
     expect(answered).toEqual([1])
   })
 
+  test('an ignored file the run built and this worktree no longer has makes it run', async () => {
+    writeFileSync(join(repo, '.gitignore'), 'dist/\n*.log\n')
+    writeFileSync(join(repo, 'step.sh'), 'echo ran >> ../runs; mkdir -p dist; echo x > dist/page; echo x > step.log\n')
+    await slotRun()
+    rmSync(join(repo, 'step.log'))
+    await slotRun()
+    expect(runs()).toBe(1)
+    rmSync(join(repo, 'dist'), { recursive: true })
+    await slotRun()
+    expect(runs()).toBe(2)
+    expect(readFileSync(join(repo, 'dist/page'), 'utf8')).toBe('x\n')
+  })
+
+  test('a green with no record in this worktree runs', async () => {
+    await slotRun()
+    rmSync(join(repo, '.git/factory-outputs'), { recursive: true })
+    await slotRun()
+    expect(runs()).toBe(2)
+    expect(answered).toEqual([])
+  })
+
   test('--again runs it', async () => {
     await slotRun()
     await slotRun(undefined, ['--again'])
