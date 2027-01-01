@@ -40,6 +40,8 @@ export const isTransientScanner = (name: string): boolean => name.startsWith('XP
 export const isFileEventsDaemon = (name: string): boolean => name === 'fseventsd'
 /** The runs of a day a budget is judged on: fewer than this many is too few to say. */
 export const MIN_FAST_RUNS = 3
+/** A quick check's run time is judged from this many of its runs: a quick budget is a tighter claim than a fast one. */
+export const MIN_QUICK_RUNS = 5
 export const MIN_FAIL_RUNS = 5
 /** The project the queue's wait is filed on (the queue is the factory's), and a process of no repo. */
 export const QUEUE_PROJECT = 'software-factory'

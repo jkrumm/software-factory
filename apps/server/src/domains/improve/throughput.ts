@@ -983,6 +983,8 @@ export interface BudgetFact {
   /** the day's figure in words, and whether it is over the limit */
   value: string
   over: boolean
+  /** the `fast` budget judges `checks.quick`'s runs: its breach is a `quick_slow` signal of its own, so muting `budget_breach` does not mute it */
+  quick?: true
   /** the `fast` budget has had no run to judge although the repo records steps: filed as its own finding, never `over` */
   unmeasured?: boolean
   /** more lines for the lead (the failing steps of a `fail` breach): context, never hashed */
@@ -991,20 +993,23 @@ export interface BudgetFact {
   figure?: number
 }
 
+/** The budget's name in words: a `fast` budget that judges `checks.quick` is the `quick` one. */
+const budgetName = (fact: BudgetFact): string => (fact.quick ? 'quick' : fact.budget)
+
 /** A breach of a project budget as a self-watch finding: one signal on the project's repo until the figure is back inside. */
 export function budgetFindings(facts: readonly BudgetFact[]): Finding[] {
   return facts
     .filter((fact) => fact.over || fact.unmeasured)
     .map((fact) => ({
-      kind: 'budget_breach' as const,
-      subject: `${fact.project}:${fact.budget}${fact.unmeasured ? ':unmeasured' : ''}`,
+      kind: fact.quick ? ('quick_slow' as const) : ('budget_breach' as const),
+      subject: `${fact.project}:${budgetName(fact)}${fact.unmeasured ? ':unmeasured' : ''}`,
       repo: fact.repo,
       title: fact.unmeasured
-        ? `Throughput budget: nothing measures the ${fact.budget} budget of ${fact.limit} of ${fact.project}`
-        : `Throughput budget: ${fact.project} is over its ${fact.budget} budget of ${fact.limit}`,
+        ? `Throughput budget: nothing measures the ${budgetName(fact)} budget of ${fact.limit} of ${fact.project}`
+        : `Throughput budget: ${fact.project} is over its ${budgetName(fact)} budget of ${fact.limit}`,
       ...(fact.figure === undefined ? {} : { figure: fact.figure }),
       facts: [
-        `budget ${fact.budget} of ${fact.project} is ${fact.limit}`,
+        `budget ${budgetName(fact)} of ${fact.project} is ${fact.limit}`,
         fact.unmeasured ? 'no recorded step is a run it judges' : 'the last day is over it',
       ],
       context: [
@@ -1033,6 +1038,8 @@ export interface ProjectBudgets {
   repo: string
   /** the make target of the runs the `fast` budget judges: a step whose name ends in it (`budgetsOf`) */
   fastTarget: string
+  /** the measured target is `checks.quick`: its breach is a `quick_slow` signal (`budgetsOf`) */
+  quick?: boolean
   fastMs: number | null
   peakMib: number | null
   failShare: number | null

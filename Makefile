@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help demo docs-check public-scan quick check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock old-bundle shot fmt deploy rollback verify issue-rows-check version drill drill-setup host-drill hygiene-tools
+.PHONY: help demo docs-check public-scan quick quick-steps check check-fast check-quick check-steps check-fast-steps check-static check-static-steps guide-check accounts-bundle marks-bar test test-unit test-unit-changed test-unit-changed-run test-scenarios merge-guard merge-renumber merge-regenerate merge-disjoint e2e e2e-files e2e-walks e2e-clock old-bundle shot fmt deploy rollback verify issue-rows-check version drill drill-setup host-drill hygiene-tools
 
 help:
 	@echo "make check   install, format, lint, shellcheck, bun check, Console bun check, tokens, artifact templates and InfoHint definitions, e2e bun check, dead code the change introduces (fallow audit), boundaries, per-row zod schemas, retired words, state words on screens, public scan, generated blocks of docs/language.md, generated CLI, tests, scenarios, Console build and Playwright (the merge gate)"
@@ -70,7 +70,11 @@ quick:
 	  [ "$$before" = "$$(git diff | cksum)" ] || echo "==> bun fmt reformatted files in this tree: commit them"; fi
 	@$(MAKE) --no-print-directory check-quick
 	@bash scripts/static-steps.sh $(MAKE)
-	@$(call slot,quick) bun scripts/quick.ts tests
+	@$(call slot,quick) $(MAKE) --no-print-directory quick-steps FACTORY_SLOT_ACTIVE=1
+
+# The tests of `make quick`, run inside the step `<project> quick` (the quick budget judges that step's run time).
+quick-steps:
+	@bun scripts/quick.ts tests
 	@bun scripts/quick.ts e2e
 
 # The suites of `make check`, one after the other, each as its own step (`unit`, `scenarios`, `e2e`, all `remote: true`): each asks

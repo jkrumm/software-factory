@@ -413,7 +413,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
     try {
       gathered.findings.push(...budgetFindings(await deps.budgets(now)))
     } catch (error) {
-      gathered.unread.add('budget_breach')
+      gathered.unread.add('budget_breach').add('quick_slow')
       gathered.notes.push(`budgets not read: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
@@ -428,7 +428,7 @@ async function gather(deps: SelfwatchDeps, now: Date, memory: PassMemory): Out<G
 }
 
 /**
- * One tick of the self-watch loop: fifteen deterministic conditions (a step host held after runs that never started, a jammed capacity lock, standing health lines, red doctors, waits, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
+ * One tick of the self-watch loop: sixteen deterministic conditions (a step host held after runs that never started, a jammed capacity lock, standing health lines, red doctors, waits, regressions, the heartbeat, lead starts failing for an hour, the host swap and process count, a project `budgets:` breached over the last day, and the factory own capacity: load over the ceiling, the slot line, gates passed, and a pass the watchdog ended the server over), filed through intake as signals on
  * the watched repo (a budget breach on its project, a start fault on the host's project or the one failing repo). A subject is filed once; while it stays open and its evidence is the same nothing is filed, a changed
  * evidence is filed again under the same key (intake amends the open Issue), and a subject that no longer holds is
  * cleared. At most `MAX_SIGNALS_PER_PASS` a pass, the rest on the next. A row is written only after intake took the signal, so a

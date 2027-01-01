@@ -9,7 +9,7 @@ export interface HungPass {
   drill?: true
 }
 
-/** The fifteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
+/** The sixteen conditions the self-watch loop looks for; the kind is the first half of a finding's stable key. */
 export const FINDING_KINDS = [
   'wait_overdue',
   'inert_regression',
@@ -17,6 +17,7 @@ export const FINDING_KINDS = [
   'swap_growth',
   'process_storm',
   'budget_breach',
+  'quick_slow',
   'load_over_ceiling',
   'slot_line',
   'capacity_lock',

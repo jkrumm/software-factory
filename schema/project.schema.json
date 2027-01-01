@@ -636,7 +636,7 @@
       "type": "object",
       "properties": {
         "fast": {
-          "description": "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted",
+          "description": "the most the median of a day's runs of the `checks.quick` target, else of `checks.fast`, may take (`5m`; with `checks.quick` and a `batch:` block, 5m unwritten); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted",
           "consumer": "the throughput loop (apps/server/src/app/loops/throughput.ts)",
           "type": "string",
           "pattern": "^(\\d+)(s|m|h|d)$"
@@ -682,6 +682,12 @@
               "pattern": "^(?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*)(?: && (?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*))*$",
               "description": "what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`)",
               "consumer": "the lead's brief (apps/server/src/domains/leads/brief.ts)"
+            },
+            "quick": {
+              "description": "what a lead runs before it takes the line in push mode (`make quick`); its run is the step `<project> quick`, which `budgets.fast` judges as a quick run and a `quick_slow` signal files",
+              "consumer": "the lead's brief (apps/server/src/domains/leads/brief.ts)",
+              "type": "string",
+              "pattern": "^(?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*)(?: && (?:make [A-Za-z0-9][A-Za-z0-9_.-]*|npm test|(?:npm|bun|pnpm|yarn) run [A-Za-z0-9][A-Za-z0-9_.:-]*))*$"
             },
             "full": {
               "default": "make check",
