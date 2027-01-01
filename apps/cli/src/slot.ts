@@ -1024,8 +1024,8 @@ async function slotRun(
   let seekingHost = false
   // the command could not start off the mini: the run on the mini records that, and no disagreement
   let placementFault = false
-  // the step host whose disk that fault found full
-  let diskFullOn: StepHost | undefined
+  // that fault was a step host's full disk
+  let diskFull = false
 
   /**
    * The granted step on a step host: the lease renewed while it runs, the run limit and a signal end the ssh session that
@@ -1105,8 +1105,10 @@ async function slotRun(
       })
       commandOver = true
       const tests = junitDir === undefined ? [] : await collectJunit(junitDir)
-      // a start counts however the run ended; a run the caller or the limit ended before it says nothing of the host
-      if (result.started === true || (result.started === false && !limited && !stopped))
+      const full = !limited && !stopped && ranOutOfDisk(result)
+      // a start counts however the run ended; a run the caller or the limit ended before it says nothing of the host. A
+      // full disk is said here, not with a cost: `--off-mini` has no later run that would carry it
+      if (full || result.started === true || (result.started === false && !limited && !stopped))
         await reportStart({
           endpoint,
           path,
@@ -1114,16 +1116,17 @@ async function slotRun(
           run: {
             host: input.host,
             cwd: input.cwd,
-            started: result.started,
+            ...(result.started === undefined ? {} : { started: result.started }),
+            ...(full ? { diskFull: true } : {}),
             agoMs: result.startedAt === undefined ? 0 : Date.now() - result.startedAt,
             ...(result.startError === undefined ? {} : { error: result.startError }),
           },
         })
-      if (!limited && !stopped && ranOutOfDisk(result)) {
+      if (full) {
         io.err(
           `factory: placement fault: ${label} had no disk left for "${name}" (exit ${result.exitCode}); it runs on the mini\n`,
         )
-        diskFullOn = input.host
+        diskFull = true
         return 'fault'
       }
       if (!limited && !stopped && couldNotStart({ ...result, tests })) {
@@ -1433,8 +1436,7 @@ async function slotRun(
       // a host that could not take or start it leaves no proof; a lost host is one another may still make up for
       if (offMini && ran !== 'lost' && !(relayed && seeksSecond)) {
         // the factory's image has no Docker and no browser
-        const factoryImage =
-          ran === 'fault' && diskFullOn === undefined && grant.dockerfile === null && grant.native !== true
+        const factoryImage = ran === 'fault' && !diskFull && grant.dockerfile === null && grant.native !== true
         await release()
         if (relayed && firstRed !== null) return notOffMini(unconfirmedRelayedWhy(firstRed.host, firstRed.red))
         if (relayed && red !== null) return notOffMini(unconfirmedRelayedWhy(host, red))
@@ -1450,7 +1452,7 @@ async function slotRun(
       // be confirmed by another step host; whatever that second host does short of red again, the mini judges.
       if (firstRed === null) confirming = red === null ? null : { host, red }
       seekingHost = seeksSecond
-      placementFault = ran === 'fault' && (firstRed === null || diskFullOn !== undefined)
+      placementFault = ran === 'fault' && (firstRed === null || diskFull)
       miniOnly = !seekingHost && (firstRed !== null || ran !== 'lost')
       offWhy =
         confirming !== null
@@ -1709,7 +1711,6 @@ async function slotRun(
             : { disagreed: true, disagreement: confirmed.red.confirm, disagreedWith: confirmed.host }),
           ...(agreed && sameTree !== null ? { disagreed: false, disagreedWith: sameTree.host } : {}),
           ...(placementFault ? { placementFault } : {}),
-          ...(placementFault && diskFullOn !== undefined ? { diskFullOn } : {}),
           ...code,
           ...proved,
           ...(tests.length === 0 ? {} : { tests }),

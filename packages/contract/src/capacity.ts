@@ -795,14 +795,18 @@ export const BoxAnswer = z.discriminatedUnion('answer', [
 export type BoxAnswer = z.infer<typeof BoxAnswer>
 
 /**
- * Whether a run on a step host got as far as its step's command: `POST /slots/:id/start`. Queued: the host's
- * failure (ssh, docker, the image, the install), with its last error in one line.
+ * What a run on a step host says of the host, cost or not: `POST /slots/:id/start`. Whether it got as far as its step's
+ * command (no: the host's failure (ssh, docker, the image, the install), with its last error in one line) and whether it
+ * found the host's disk full.
  */
 export const StepStart = z
   .object({
     host: StepHost,
     cwd: z.string().min(1).max(4096),
-    started: z.boolean(),
+    /** absent: the run ended with no word on it, and only `diskFull` is said */
+    started: z.boolean().optional(),
+    /** the run found the host's disk full: the server trims it */
+    diskFull: z.boolean().optional(),
     /** how long ago the command started: a start says nothing of the runs that failed after that */
     agoMs: z.number().int().min(0).default(0),
     error: z.string().min(1).max(500).optional(),
@@ -863,8 +867,6 @@ export const StepCost = z
     disagreement: StepDisagreement.optional(),
     /** a run on the mini after the command could not start off it (a placement fault): no disagreement, no bench */
     placementFault: z.boolean().optional(),
-    /** with `placementFault`: the step host whose disk the red run found full; the server trims it */
-    diskFullOn: StepHost.optional(),
     /** off the mini: where the run's time went */
     phases: StepPhases.optional(),
     /**

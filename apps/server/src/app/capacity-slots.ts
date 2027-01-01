@@ -1614,9 +1614,9 @@ function miniOnlySignal(input: {
 export async function recordStepStart(deps: PlanningDeps, input: StepStart): Promise<Result<true, PortError>> {
   const projects = await projectsOf(deps)
   return deps.uow.run(async ({ capacity }) => {
-    if (input.started)
+    if (input.started === true)
       await capacity.clearHostStartFaults(input.host, new Date(deps.clock.now().getTime() - input.agoMs))
-    else
+    else if (input.started === false)
       await capacity.recordHostStartFault({
         host: input.host,
         at: deps.clock.now(),
