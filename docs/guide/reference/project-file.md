@@ -5,7 +5,7 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | Key | Type | Default | What it means |
 |-|-|-|-|
 | `apiVersion` | `factory/v2` | required | the file format; `factory/v2`, any other is a broken file |
-| `name` | string | required | the repo's directory name; a file whose name is not its directory's is refused |
+| `name` | string | required | the repo's directory name; in a lead's clone `project check` and `land` read the one its `hub/<name>.git` origin names; any other name is refused |
 | `host` | string | — | the host the repo's alerts sit on, a key of config/infra.json's hosts (`macmini`, which `mini` also names), so its Kuma and HyperDX alerts join that host's incident; it wins over the hosts of `deploy.targets` |
 | `deploy` | object | `{}` | how a shipped change is deployed and watched |
 | `deploy.mode` | `auto`, `make`, `agentic`, `none` | `"none"` | how a shipped change reaches production. `auto`: a push to the default branch deploys (CI, Vercel, RollHook), the Watch asks no `make version`; `make`: the lead runs `make deploy` and `make version` reads the live sha; `agentic`: the lead deploys by its own steps; `none`: nothing deploys, done is merged with CI green |

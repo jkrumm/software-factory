@@ -26,6 +26,7 @@ import {
   writeRegenerated,
 } from './land-regenerate.ts'
 import { ciRedLines } from './land-ci-reds.ts'
+import { repoNameOfMain } from './checkout.ts'
 import { BLOCKS_DRIVER } from './merge-blocks.ts'
 import { isRowMove, moveLandedRow } from './land-row.ts'
 import { type GateStep, gateOf, OffMiniProof, type ProofHost } from './land-steps.ts'
@@ -523,10 +524,17 @@ async function mainCheckoutOf(sh: Shell): Promise<string | null> {
   return common === null ? null : dirname(common)
 }
 
-/** The repo's name: the directory of its main checkout, so a worktree is named by its repo wherever it sits (wtp's layout too). */
+/** The repo's name, as every other verb reads it (`checkout.ts`), so a lead's clone is named by its hub origin. */
 async function repoNameOf(sh: Shell): Promise<string> {
   const main = await mainCheckoutOf(sh)
-  return main === null ? basename(sh.cwd) : basename(main)
+  const name = main === null ? null : repoNameOfMain(main)
+  if (name === null)
+    throw new Refused(
+      'setup',
+      `git cannot read the checkout at ${main ?? sh.cwd}, so the repo has no name`,
+      'repair it (git config --list), then factory land again',
+    )
+  return name
 }
 
 /** The host-local project file of a repo, read where the server reads it: `FACTORY_PROJECTS_DIR` (absolute, as the server requires), else `$HOME/.config/software-factory/projects`. */

@@ -14,7 +14,7 @@
     "name": {
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$",
-      "description": "the repo's directory name; a file whose name is not its directory's is refused",
+      "description": "the repo's directory name; in a lead's clone `project check` and `land` read the one its `hub/<name>.git` origin names; any other name is refused",
       "consumer": "sync (apps/server/src/domains/planning/sync.ts)"
     },
     "host": {
