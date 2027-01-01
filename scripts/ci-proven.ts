@@ -34,13 +34,21 @@
  * into the default branch whose diff no scenario can reach (`outOfScenarios`) sets `scenarios=skip`: those jobs start and run no step. A push
  * never skips them.
  *
- * `bun scripts/ci-proven.ts` reads GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_REF_NAME, GITHUB_RUN_ID, GITHUB_EVENT_NAME,
+ * While the project states a `batch` (every test runs on the default branch once for about ten landed changes), a pull
+ * request of the owner's into the default branch runs only the test files its change can break (output `jobs`,
+ * scripts/ci-jobs.ts), and a push that merged a land's rebased head runs `static` alone (`landedClean`). The repo
+ * variable CI_FULL_ON_PR brings the full run of every pull request back.
+ *
+ * `bun scripts/ci-proven.ts` reads CI_FULL_ON_PR, GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_REF_NAME, GITHUB_RUN_ID, GITHUB_EVENT_NAME,
  * GITHUB_EVENT_PATH and gh's token.
  */
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
+import { YAML } from 'bun'
 import { type BranchRun, redRun } from '../packages/contract/src/landing.ts'
 import { isPlanFolderOnly } from '../packages/contract/src/plan-only.ts'
+import { affectedHere, counts } from './affected.ts'
+import { planJobs } from './ci-jobs.ts'
 
 const WORKFLOW = 'ci.yml'
 
@@ -58,6 +66,8 @@ export interface TreeRun extends Run {
 export interface PullRef {
   number: number
   headSha: string
+  /** the pull request's branch */
+  headRef?: string
   /** the pull request's merge commit, null while open */
   mergeSha: string | null
   merged: boolean
@@ -76,6 +86,13 @@ export interface ProvenPorts {
   runsOn(sha: string): Run[] | null
   /** the workflow's newest completed `pull_request` runs of this repo's own branches, newest first; null when they cannot be read */
   pullRuns(): TreeRun[] | null
+  /** the workflow's `pull_request` runs of a branch, newest first; null when they cannot be read */
+  pullRunsOf(branch: string): Run[] | null
+  /**
+   * What `head` changes against its merge base with `base`: each file with its patch (hunk positions left out) or, where
+   * GitHub gives none, its blob. Null when it cannot be read whole.
+   */
+  change(base: string, head: string): string | null
   /** the newest commits of a head's history, newest first; null when they cannot be read */
   commitsOf(head: string): { sha: string; tree: string }[] | null
   /** the ref's newest commits, newest first; null when they cannot be read */
@@ -122,7 +139,8 @@ export type Verdict =
   | { stands: true; run: Run; head: string; pull: number; top?: string }
   | { stands: false; reason: string }
 
-const full = (reason: string): Verdict => ({ stands: false, reason })
+type Doubt = Extract<Verdict, { stands: false }>
+const full = (reason: string): Doubt => ({ stands: false, reason })
 
 /** Whether a green run of the head's pull request stands for the pushed commit `sha`. The first doubt wins: the full gate. */
 export function judge({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
@@ -133,7 +151,14 @@ export function judge({ ports, sha }: { ports: ProvenPorts; sha: string }): Verd
   }
 }
 
-function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
+/** The pull request whose head is the pushed commit's tree on top of what the branch was; else why there is none. */
+function mergedHead({
+  ports,
+  sha,
+}: {
+  ports: ProvenPorts
+  sha: string
+}): { pull: PullRef; tree: string; parent: string } | Doubt {
   const master = ports.branchRuns()
   if (master === null) return full("the branch's runs cannot be read")
   const red = redRun(master)
@@ -160,6 +185,40 @@ function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
   const contained = ports.contains(pull.headSha, parent)
   if (contained === null) return full("the head's history cannot be compared")
   if (!contained) return full(`the head of #${pull.number} does not contain the commit's first parent`)
+  return { pull, tree: commit.tree, parent }
+}
+
+/**
+ * Whether the pushed commit is a land's clean rebase of a tested head (the land merges it without a run of its own, and
+ * the batch runs every test): its tree is the tree of the merged head, which has no red run, and the newest judged
+ * `pull_request` run of the branch is green on a head that holds the very change the commit made. Any doubt is no.
+ */
+export function landedClean({ ports, sha }: { ports: ProvenPorts; sha: string }): Scope | null {
+  try {
+    const found = mergedHead({ ports, sha })
+    if ('stands' in found) return null
+    const { pull, parent } = found
+    const own = ports.runsOn(pull.headSha)
+    if (own === null || own.some((run) => run.event === 'pull_request' && judged(run) && run.conclusion !== 'success'))
+      return null
+    const newest = pull.headRef ? ports.pullRunsOf(pull.headRef)?.find(judged) : undefined
+    if (newest?.conclusion !== 'success' || !newest.headSha) return null
+    const landed = ports.change(parent, sha)
+    if (landed === null || ports.change(parent, newest.headSha) !== landed) return null
+    return {
+      only: 'static',
+      reason: `#${pull.number} merged a rebased head whose branch was green (${newest.url ?? `run ${newest.id}`}); the batch runs every test`,
+    }
+  } catch (error) {
+    process.stderr.write(`a lookup failed, so the push is not read as a clean rebase: ${String(error)}\n`)
+    return null
+  }
+}
+
+function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
+  const found = mergedHead({ ports, sha })
+  if ('stands' in found) return found
+  const { pull, tree } = found
 
   const runs = ports.runsOn(pull.headSha)
   if (runs === null) return full("the head's runs cannot be read")
@@ -176,11 +235,11 @@ function weigh({ ports, sha }: { ports: ProvenPorts; sha: string }): Verdict {
   const recent = ports.pullRuns()
   if (recent === null) return full('the pull_request runs of the workflow cannot be read')
   const none = `the head of #${pull.number} has no green run of the whole matrix, and`
-  if (greens.length === 0 && !recent.some((run) => run.tree === commit.tree && judged(run))) {
-    const member = batchMember({ ports, sha, tree: commit.tree, recent, pull: pull.number })
+  if (greens.length === 0 && !recent.some((run) => run.tree === tree && judged(run))) {
+    const member = batchMember({ ports, sha, tree: tree, recent, pull: pull.number })
     return member.stands ? member : full(`${none} no run has its tree; ${member.reason}`)
   }
-  const proof = proofOf({ ports, recent, tree: commit.tree, pull: pull.number })
+  const proof = proofOf({ ports, recent, tree: tree, pull: pull.number })
   return proof.stands ? proof : full(`${none} ${refused ?? proof.reason}`)
 }
 
@@ -219,6 +278,8 @@ export interface PullEvent {
   head: string
   /** the base is the repo's default branch */
   toDefault: boolean
+  /** the owner's, from a branch of this repo: every other pull request runs every test */
+  own: boolean
 }
 
 /** Whether an earlier green run stands for a pull request head. The first doubt wins: the full gate. */
@@ -447,12 +508,19 @@ export function pullOf(path: string | undefined): PullEvent | null {
   if (!path) return null
   try {
     const event = JSON.parse(readFileSync(path, 'utf8')) as {
-      pull_request?: { number?: number; base?: { sha?: string; ref?: string }; head?: { sha?: string } }
-      repository?: { default_branch?: string }
+      pull_request?: {
+        number?: number
+        base?: { sha?: string; ref?: string }
+        head?: { sha?: string; repo?: { full_name?: string } | null }
+        user?: { login?: string }
+      }
+      repository?: { default_branch?: string; full_name?: string; owner?: { login?: string } }
     }
-    const { number, base: { sha: base, ref } = {}, head: { sha: head } = {} } = event.pull_request ?? {}
-    const toDefault = ref === event.repository?.default_branch
-    return number && base && ref && head ? { number, base, ref, head, toDefault } : null
+    const { number, base: { sha: base, ref } = {}, head: { sha: head, repo } = {}, user } = event.pull_request ?? {}
+    const { default_branch: main, full_name: name, owner } = event.repository ?? {}
+    const toDefault = ref === main
+    const own = !!name && repo?.full_name === name && !!owner?.login && user?.login === owner.login
+    return number && base && ref && head ? { number, base, ref, head, toDefault, own } : null
   } catch {
     return null
   }
@@ -566,12 +634,13 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
       return pulls.map(
         (pull: {
           number: number
-          head: { sha: string }
+          head: { sha: string; ref: string }
           merge_commit_sha: string | null
           merged_at: string | null
         }) => ({
           number: pull.number,
           headSha: pull.head.sha,
+          headRef: pull.head.ref,
           mergeSha: pull.merge_commit_sha,
           merged: pull.merged_at !== null,
         }),
@@ -609,6 +678,34 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
           tree: run.head_commit?.tree_id ?? '',
         }))
     },
+    change: (base, head) => {
+      const found = gh([
+        'api',
+        `repos/${repo}/compare/${base}...${head}`,
+        '--jq',
+        `[.files[]? | {filename, previous_filename, status, patch: (if .patch then (.patch | gsub("(?m)^@@[^\\n]*"; "@@")) else .sha end)}]`,
+      ])
+      return Array.isArray(found) && found.length > 0 && found.length < FILE_CAP ? JSON.stringify(found) : null
+    },
+    pullRunsOf: (branch) =>
+      asRuns(
+        gh([
+          'run',
+          'list',
+          '--repo',
+          repo,
+          '--workflow',
+          WORKFLOW,
+          '--branch',
+          branch,
+          '--event',
+          'pull_request',
+          '--limit',
+          '20',
+          '--json',
+          RUN_FIELDS,
+        ]),
+      ),
     changed: (base, head) => {
       // the API lists a file's old path too when it was renamed: a rename out of the code is no plan-only change
       const paths = gh([
@@ -660,28 +757,67 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
   }
 }
 
+/** The repo variable that brings the full run back at once. */
+export const isOn = (value: string | undefined): boolean => !!value && !['0', 'false', 'off'].includes(value)
+
+/** Whether the project file beside this script states a batch: without one no run tests everything after a merge. */
+function batchOn(): boolean {
+  try {
+    return !!(YAML.parse(readFileSync(new URL('../project.yaml', import.meta.url), 'utf8')) as { batch?: unknown })
+      ?.batch
+  } catch (error) {
+    process.stderr.write(`project.yaml cannot be read, so every test runs: ${String(error)}\n`)
+    return false
+  }
+}
+
+/** The jobs of a pull request by what its change can break, and the summary line; on any doubt no output: every job. */
+export async function affectedJobs(root = '.'): Promise<{ output: string; summary: string }> {
+  try {
+    // the checkout is the pull request's merge commit: its first parent is the base
+    const result = affectedHere('HEAD^1', { tracked: true })
+    const jobs = await planJobs({ root, picked: result.picked })
+    const why = result.everything.length > 0 ? ` Everything runs: ${result.everything.slice(0, 5).join('; ')}.` : ''
+    return {
+      output: `jobs=${JSON.stringify(jobs)}\n`,
+      summary: `Runs the tests this change can break: ${counts(result)} test files.${why}\n`,
+    }
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error)
+    return scopeReport(fullMatrix(`the affected tests cannot be picked: ${why}`))
+  }
+}
+
 if (import.meta.main) {
   const env = process.env
   const { GITHUB_SHA: sha, GITHUB_REPOSITORY: repo, GITHUB_REF_NAME: ref, GITHUB_RUN_ID: runId } = env
   const ports = repo && ref && runId ? ghPorts({ repo, ref, runId: Number(runId) }) : null
   const event = env.GITHUB_EVENT_NAME
   const pull = event === 'pull_request' ? pullOf(env.GITHUB_EVENT_PATH) : null
-  const verdict = !(sha && ports)
-    ? full('the run environment is incomplete')
-    : event === 'push'
-      ? judge({ ports, sha })
-      : pull
-        ? judgePull({ ports, pull })
-        : full(`the event ${event ?? 'none'} names no change`)
+  const everyPull = event === 'pull_request' && isOn(env.CI_FULL_ON_PR)
+  const verdict = everyPull
+    ? full('CI_FULL_ON_PR is set')
+    : !(sha && ports)
+      ? full('the run environment is incomplete')
+      : event === 'push'
+        ? judge({ ports, sha })
+        : pull
+          ? judgePull({ ports, pull })
+          : full(`the event ${event ?? 'none'} names no change`)
   const proven = report(verdict)
-  const scope: Scope = !(sha && ports)
-    ? fullMatrix('the run environment is incomplete')
-    : event === 'push'
-      ? scopeOf({ ports, sha })
-      : event === 'pull_request' && pull
-        ? scopeOf({ ports, sha, pull })
-        : fullMatrix(`the event ${event ?? 'none'} names no change`)
-  const matrix = scopeReport(scope)
+  let scope: Scope = everyPull
+    ? fullMatrix('CI_FULL_ON_PR is set')
+    : !(sha && ports)
+      ? fullMatrix('the run environment is incomplete')
+      : event === 'push'
+        ? scopeOf({ ports, sha })
+        : event === 'pull_request' && pull
+          ? scopeOf({ ports, sha, pull })
+          : fullMatrix(`the event ${event ?? 'none'} names no change`)
+  const picks = !verdict.stands && !scope.only && !isOn(env.CI_FULL_ON_PR) && batchOn()
+  if (picks && event === 'push' && sha && ports) scope = landedClean({ ports, sha }) ?? scope
+  const affected = picks && pull?.own && pull.toDefault ? await affectedJobs() : null
+  const matrix = affected ?? scopeReport(scope)
   // a run that stands on another runs no matrix, so its scope says nothing
   const summary = verdict.stands ? proven.summary : proven.summary + matrix.summary
   process.stdout.write(summary)

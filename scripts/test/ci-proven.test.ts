@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import {
   ghPorts,
   judge,
+  isOn,
   judgePull,
+  landedClean,
   pullOf,
   report,
   scopeOf,
@@ -38,6 +40,8 @@ function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
     contains: () => true,
     runsOn: () => [green(50, 'pull_request')],
     pullRuns: () => [],
+    pullRunsOf: () => [{ ...green(40, 'pull_request'), headSha: HEAD }],
+    change: () => 'the change',
     commitsOf: () => [],
     history: () => [],
     sleep: () => {},
@@ -187,7 +191,7 @@ describe('judge', () => {
 })
 
 describe('judgePull', () => {
-  const event = { number: 7, base: PARENT, ref: 'master', head: HEAD, toDefault: true }
+  const event = { number: 7, base: PARENT, ref: 'master', head: HEAD, toDefault: true, own: true }
   const earlier = { ...green(60, 'pull_request'), headSha: 'e'.repeat(40), tree: 'T' }
   const onPull = (over: Partial<ProvenPorts> = {}) =>
     judgePull({ ports: ports({ pullRuns: () => [earlier], ...over }), pull: event })
@@ -239,7 +243,7 @@ describe('judgePull', () => {
 })
 
 describe('the paths no scenario reads', () => {
-  const pull = { base: BASE_SHA, head: HEAD, toDefault: true }
+  const pull = { base: BASE_SHA, head: HEAD, toDefault: true, own: true }
   const scope = (paths: string[], into = pull) =>
     scopeOf({ ports: scopePorts({ changed: () => paths }), sha: SHA, pull: into })
 
@@ -572,9 +576,17 @@ describe('pullOf and scopeReport', () => {
       const repository = { default_branch: 'master' }
       writeFileSync(path, JSON.stringify({ pull_request: named, repository }))
       const read = { number: 7, base: BASE_SHA, ref: 'master', head: HEAD }
-      expect(pullOf(path)).toEqual({ ...read, toDefault: true })
+      expect(pullOf(path)).toEqual({ ...read, toDefault: true, own: false })
       writeFileSync(path, JSON.stringify({ pull_request: named, repository: { default_branch: 'main' } }))
-      expect(pullOf(path)).toEqual({ ...read, toDefault: false })
+      expect(pullOf(path)).toEqual({ ...read, toDefault: false, own: false })
+      // the owner's pull request from a branch of the repo, and from nowhere else
+      const mine = { default_branch: 'master', full_name: 'o/r', owner: { login: 'o' } }
+      const ownOf = (repo: string, login: string) => {
+        const from = { ...named, head: { sha: HEAD, repo: { full_name: repo } }, user: { login } }
+        writeFileSync(path, JSON.stringify({ pull_request: from, repository: mine }))
+        return pullOf(path)?.own
+      }
+      expect([ownOf('o/r', 'o'), ownOf('fork/r', 'o'), ownOf('o/r', 'dependabot[bot]')]).toEqual([true, false, false])
     } finally {
       rmSync(path, { force: true })
     }
@@ -602,4 +614,45 @@ describe('report', () => {
     expect(output).toBe('run=\n')
     expect(summary).toStartWith('Full gate:')
   })
+})
+
+describe('landedClean', () => {
+  const tested = { ...green(40, 'pull_request'), headSha: 'e'.repeat(40) }
+  const clean = (over: Partial<ProvenPorts> = {}) =>
+    landedClean({
+      ports: ports({
+        runsOn: () => [],
+        pullsOf: () => [{ ...pull, headRef: 'factory/7-1' }],
+        pullRunsOf: () => [tested],
+        ...over,
+      }),
+      sha: SHA,
+    })
+
+  test('a merged head with no run of its own, on a branch whose newest judged run is green, runs static alone', () => {
+    expect(clean()).toMatchObject({ only: 'static' })
+    const cancelled = { ...green(51, 'pull_request'), conclusion: 'cancelled' }
+    expect(clean({ runsOn: () => [cancelled], pullRunsOf: () => [cancelled, tested] })).toMatchObject({
+      only: 'static',
+    })
+  })
+
+  test('a red run of the head or of the branch, another tree, a red master or an unread lookup is no clean rebase', () => {
+    const red = { ...green(51, 'pull_request'), conclusion: 'failure' }
+    expect(clean({ runsOn: () => [red] })).toBeNull()
+    expect(clean({ runsOn: () => null })).toBeNull()
+    expect(clean({ pullRunsOf: () => [red, tested] })).toBeNull()
+    expect(clean({ pullRunsOf: () => null })).toBeNull()
+    // the green run tested another change than the one the commit made, or it cannot be read
+    expect(clean({ change: (_, head) => (head === SHA ? 'merged' : 'tested earlier') })).toBeNull()
+    expect(clean({ change: () => null })).toBeNull()
+    expect(clean({ commit: (sha) => ({ tree: sha, parents: [PARENT] }) })).toBeNull()
+    expect(clean({ branchRuns: () => [{ ...green(90), conclusion: 'failure' }] })).toBeNull()
+    expect(clean({ pullsOf: () => [] })).toBeNull()
+  })
+})
+
+test('CI_FULL_ON_PR counts as set unless it is empty or says no', () => {
+  expect(['1', 'true', 'on'].map(isOn)).toEqual([true, true, true])
+  expect([undefined, '', '0', 'false', 'off'].map(isOn)).toEqual([false, false, false, false, false])
 })

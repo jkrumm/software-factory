@@ -212,7 +212,7 @@ test-unit:
 	@if [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
 	  factory slot run --name "$(SLOT_PROJECT) unit" -- $(MAKE) --no-print-directory test-unit FACTORY_SLOT_ACTIVE=1 $(if $(UNIT_SHARD),UNIT_SHARD='$(UNIT_SHARD)') UNIT_BAIL='$(UNIT_BAIL)'; \
 	else echo "==> unit tests (bun test apps packages scripts integrations$(if $(UNIT_SHARD), shard $(UNIT_SHARD)))"; \
-	  $(if $(UNIT_SHARD),files=$$(bun scripts/shard.ts unit $(UNIT_SHARD)) || exit 1;) \
+	  $(if $(UNIT_SHARD),files=$${CI_FILES:-$$(bun scripts/shard.ts unit $(UNIT_SHARD))} || exit 1;) \
 	  bun test $(LOCAL_BAIL) $(call JUNIT,unit) $(UNIT_PARALLEL) $(if $(UNIT_SHARD),$$files,./apps ./packages ./scripts ./integrations); fi
 
 # The unit tests of what the branch changed (bun follows the imports from each changed file; committed and uncommitted
@@ -255,7 +255,7 @@ test-scenarios:
 	@if [ -z "$$CI" ] && [ -z "$$FACTORY_SLOT_ACTIVE" ] && command -v factory >/dev/null 2>&1; then \
 	  factory slot run --name "$(SLOT_PROJECT) scenarios" -- $(MAKE) --no-print-directory test-scenarios FACTORY_SLOT_ACTIVE=1 $(if $(SHARD),SHARD='$(SHARD)') UNIT_BAIL='$(UNIT_BAIL)'; \
 	else echo "==> scenarios (bun test tests$(if $(SHARD), shard $(SHARD)))"; \
-	  env PARALLEL='$(UNIT_PARALLEL)' BAIL='$(LOCAL_BAIL)' FACTORY_JUNIT_DIR="$$FACTORY_JUNIT_DIR" bash scripts/test-scenarios.sh $(SHARD); fi
+	  env FILES="$$CI_FILES" PARALLEL='$(UNIT_PARALLEL)' BAIL='$(LOCAL_BAIL)' FACTORY_JUNIT_DIR="$$FACTORY_JUNIT_DIR" bash scripts/test-scenarios.sh $(SHARD); fi
 
 # The toolbar script the marks listener serves at /marks/toolbar.js (packages/marks-bar/dist, never committed); a release builds it (scripts/deploy.sh build_marks_bar).
 marks-bar:
@@ -287,7 +287,7 @@ e2e-files:
 	@bun run --cwd apps/console build
 	@$(MAKE) --no-print-directory marks-bar
 	@echo "==> e2e (playwright, tests/e2e$(if $(E2E_SHARD), shard $(E2E_SHARD)))"
-	@$(if $(E2E_SHARD),files=$$(bun scripts/shard.ts e2e $(E2E_SHARD)) || exit 1;) \
+	@$(if $(E2E_SHARD),files=$${CI_FILES:-$$(bun scripts/shard.ts e2e $(E2E_SHARD))} || exit 1;) \
 	  $(if $(findstring wide/,$(E2E_FILES)),E2E_WIDE=1) bunx --bun playwright test -c tests/e2e/playwright.config.ts $(if $(E2E_FILES),--workers=$(if $(word $(E2E_MOST),$(E2E_FILES)),$(E2E_MOST),$(words $(E2E_FILES)))) $(if $(E2E_SHARD),$$files,$(foreach f,$(E2E_FILES),tests/e2e/$(if $(findstring wide/,$(f)),wide/)$(notdir $(f))))
 
 # The screen walks that no pull request runs (tests/e2e/wide: the other widths and themes), one at a time: nightly on master

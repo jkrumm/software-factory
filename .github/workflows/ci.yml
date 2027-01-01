@@ -38,6 +38,9 @@ concurrency:
 # `isPlanFolderOnly` of packages/contract/src/plan-only.ts) runs the job `static` alone, the rest of the matrix is skipped.
 # Plan files turned master red twice on the test jobs they do not touch; the static job holds format, scans and the plan
 # check. Any other change, a red or unfinished last run, or a failed lookup runs the full matrix.
+# While project.yaml states a `batch`, a pull request of the owner's runs only the test files its change can break (`jobs`,
+# scripts/affected.ts and ci-jobs.ts): every job keeps its name, and one with no file ends green in seconds. full.yml runs
+# everything on master. The repo variable CI_FULL_ON_PR brings the full run back.
 # A pull request into the default branch whose diff no scenario reaches (`scenarios`) starts the three scenarios jobs and runs no step in them: they
 # end green in seconds under their own names, which `factory land` and the step-host proof read.
 jobs:
@@ -54,17 +57,13 @@ jobs:
     outputs:
       run: ${{ steps.judge.outputs.run }}
       only: ${{ steps.judge.outputs.only }}
+      jobs: ${{ steps.judge.outputs.jobs }}
       scenarios: ${{ steps.judge.outputs.scenarios }}
     steps:
-      # Only the script, the two contract files it reads and package.json (the Bun pin): no install, no history.
+      # No install. The whole tree and the commit's first parent: the script reads what the change can break.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: |
-            scripts/ci-proven.ts
-            packages/contract/src/landing.ts
-            packages/contract/src/plan-only.ts
-            package.json
-          sparse-checkout-cone-mode: false
+          fetch-depth: 2
       # A pull request's scope is judged by the base's copy of the script and its contract: a pull request that edited them
       # would otherwise name its own matrix. The pull request's merge commit is what the checkout above reads.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,9 +73,13 @@ jobs:
           path: base
           sparse-checkout: |
             scripts/ci-proven.ts
+            scripts/ci-jobs.ts
+            scripts/affected.ts
+            scripts/shard.ts
             packages/contract/src/landing.ts
             packages/contract/src/plan-only.ts
             package.json
+            project.yaml
           sparse-checkout-cone-mode: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -87,6 +90,7 @@ jobs:
         run: bun ${{ github.event_name == 'pull_request' && 'base/' || '' }}scripts/ci-proven.ts
         env:
           GH_TOKEN: ${{ github.token }}
+          CI_FULL_ON_PR: ${{ vars.CI_FULL_ON_PR }}
 
   # A pull request only restores the Playwright cache (.github/actions/setup): a cache it saved is its own, no other run
   # can read it, and it fills the quota. master saves it. Its matrix is mostly skipped (proven), so this job saves an
@@ -138,7 +142,9 @@ jobs:
     if: ${{ !cancelled() && needs.proven.outputs.run == '' && needs.proven.outputs.only != 'static' }}
     runs-on: ubuntu-latest
     env:
-      SKIP: ${{ matrix.scenarios == 'true' && needs.proven.outputs.scenarios == 'skip' }}
+      SKIP: ${{ (matrix.scenarios == 'true' && needs.proven.outputs.scenarios == 'skip') || (needs.proven.outputs.jobs != '' && !fromJSON(needs.proven.outputs.jobs || '{}')[matrix.name]) }}
+      # The test files this job runs (scripts/ci-jobs.ts); empty: its whole shard. `none`: it runs no test file.
+      CI_FILES: ${{ fromJSON(needs.proven.outputs.jobs || '{}')[matrix.name] }}
     strategy:
       fail-fast: true
       matrix:
@@ -169,7 +175,7 @@ jobs:
         with:
           playwright: ${{ matrix.playwright || 'false' }}
       - run: make ${{ matrix.make }}
-        if: env.SKIP != 'true'
+        if: env.SKIP != 'true' && env.CI_FILES != 'none'
         env:
           # Empty on every job but e2e: the Playwright config reads an empty string as unset.
           E2E_WORKERS: ${{ matrix.workers }}
