@@ -1,6 +1,8 @@
 title: "A quick check that grows over five minutes is noticed"
 repo: software-factory
-after: [ld-quick]
+after: [ ld-quick ]
+issue: 14399
+outcome: done
 facts:
   why: |-
     The only limit on a check measures checks.fast, not the new quick check, is opt-in, and its finder is muted until 8 January.

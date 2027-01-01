@@ -557,7 +557,7 @@ const Budgets = z.strictObject({
     .optional()
     .meta(
       about(
-        "the most the median of a day's runs of the `checks.fast` target may take (`5m`); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted",
+        "the most the median of a day's runs of the `checks.quick` target, else of `checks.fast`, may take (`5m`; with `checks.quick` and a `batch:` block, 5m unwritten); without `checks:`, of its `make check` runs; runs on a maintenance branch are not counted",
         THROUGHPUT,
       ),
     ),
@@ -607,22 +607,34 @@ export function documentBudgetsOf(project: Pick<ProjectFile, 'budgets'>): { path
   })
 }
 
+/** The `fast` budget of a project that states `checks.quick` and a `batch:` block and writes none: five minutes. */
+const QUICK_BATCH_BUDGET_MS = 5 * 60_000
+
 /**
  * A project's budgets as numbers: milliseconds, MiB, a share of 1; each `null` when the project sets none. `fastTarget`
- * is the last word (the make target or script) of the check a lead runs before each push, which without `checks:` is the full gate's `check`:
+ * is the last word (the make target or script) of the check a lead runs before each push: `checks.quick` where it states one, else `checks.fast`, without `checks:` the full gate's `check`:
  * `fast` judges the steps whose name ends in it.
  */
-export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'>): {
+export function budgetsOf(project: Pick<ProjectFile, 'budgets' | 'checks'> & { batch?: unknown }): {
   fastTarget: string
+  /** the measured check is `checks.quick`: its runs are judged as quick runs (a `quick_slow` signal) */
+  quick: boolean
   fastMs: number | null
   peakMib: number | null
   failShare: number | null
 } {
   const { fast, peak, fail } = project.budgets
   const share = fail === undefined ? null : PERCENT.exec(fail)
+  const quick = project.checks?.quick !== undefined
   return {
-    fastTarget: (project.checks?.fast ?? 'make check').split(' ').at(-1) ?? 'check',
-    fastMs: fast === undefined ? null : (durationMs(fast) ?? null),
+    fastTarget: (project.checks?.quick ?? project.checks?.fast ?? 'make check').split(' ').at(-1) ?? 'check',
+    quick,
+    fastMs:
+      fast !== undefined
+        ? (durationMs(fast) ?? null)
+        : quick && project.batch !== undefined
+          ? QUICK_BATCH_BUDGET_MS
+          : null,
     peakMib: sizeMib(peak),
     failShare: share ? Number(share[1]) / 100 : null,
   }
@@ -668,6 +680,12 @@ const OffMiniCall = z
 const Checks = z.strictObject({
   fast: CheckCommand.meta(
     about('what a lead runs locally before each push (`make check-fast`, `npm run typecheck && npm test`)', BRIEF),
+  ),
+  quick: CheckCommand.optional().meta(
+    about(
+      'what a lead runs before it takes the line in push mode (`make quick`); its run is the step `<project> quick`, which `budgets.fast` judges as a quick run and a `quick_slow` signal files',
+      BRIEF,
+    ),
   ),
   full: CheckCommand.default('make check').meta(
     about('the complete gate; `factory land` runs it where no CI proves the head', 'the brief and `factory land`'),

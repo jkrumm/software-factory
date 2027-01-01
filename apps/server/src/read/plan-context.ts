@@ -169,6 +169,8 @@ const Budgets = z.object({
   budgets: z
     .object({ fast: z.string().optional(), peak: z.string().optional(), fail: z.string().optional() })
     .prefault({}),
+  checks: z.object({ quick: z.string().optional() }).nullable().prefault(null),
+  batch: z.unknown().optional(),
 })
 
 const count = (values: Iterable<string>): Record<string, number> => {
@@ -357,8 +359,12 @@ export function planContextOf(facts: PlanContextFacts): PlanContext {
 
   // -- the project and its merge price ---------------------------------------------------------------------------------
   const stored = project.stored
-  const budgetFile = Budgets.parse(project.raw).budgets
-  const budgets = budgetsOf({ budgets: budgetFile, checks: stored.checks ?? null })
+  const raw = Budgets.parse(project.raw)
+  const budgets = budgetsOf({
+    budgets: raw.budgets,
+    checks: stored.checks === null ? null : { ...stored.checks, quick: raw.checks?.quick },
+    batch: raw.batch,
+  })
   const shipVia = stored.ship.some((rule) => rule.via === 'pr') ? 'pr' : 'push'
   const lanes = Object.fromEntries(Object.entries(stored.lanes).map(([lane, { leads }]) => [lane, leads]))
   const slotMs = (stored.slots.run === undefined ? undefined : durationMs(stored.slots.run)) ?? DEFAULT_SLOT_RUN_MS

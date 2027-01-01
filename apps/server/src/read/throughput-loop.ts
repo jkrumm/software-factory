@@ -19,6 +19,7 @@ import {
   DEFAULT_PEAK_MIB,
   MIN_FAIL_RUNS,
   MIN_FAST_RUNS,
+  MIN_QUICK_RUNS,
   QUEUE_PROJECT,
   PROCESS_GROWTH_MIB,
   MIN_TENANT_BASELINE_DAYS,
@@ -793,6 +794,7 @@ export async function readBudgetFacts(
         .map((s) => s.duration_ms)
         .toSorted((x, y) => x - y)
       const median = percentile(fast, 0.5)
+      const minRuns = b.quick === true ? MIN_QUICK_RUNS : MIN_FAST_RUNS
       const recorded = week.filter((s) => s.repo === b.project)
       const unmeasured =
         recorded.reduce((sum, s) => sum + s.runs, 0) >= MIN_FAST_RUNS &&
@@ -803,8 +805,9 @@ export async function readBudgetFacts(
         budget: 'fast',
         limit: seconds(b.fastMs),
         value: `the median of ${fast.length} ${b.fastTarget} runs is ${seconds(median)}`,
-        over: wholeDay && fast.length >= MIN_FAST_RUNS && median > b.fastMs,
-        ...(fast.length >= MIN_FAST_RUNS && !unmeasured ? { figure: Math.round(median) } : {}),
+        over: wholeDay && fast.length >= minRuns && median > b.fastMs,
+        ...(fast.length >= minRuns && !unmeasured ? { figure: Math.round(median) } : {}),
+        ...(b.quick === true ? { quick: true as const } : {}),
         ...(unmeasured ? unmeasuredFast(b, recorded) : {}),
       })
     }

@@ -102,6 +102,7 @@ const LABELS: Record<string, string> = {
   'budgets.documents': 'Document sizes',
   checks: 'Check tiers',
   'checks.fast': 'Fast check',
+  'checks.quick': 'Quick check',
   'checks.full': 'Full check',
   'checks.ci': 'CI runs full',
   'checks.ownSlots': 'Takes own slots',

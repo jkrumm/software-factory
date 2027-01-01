@@ -46,6 +46,15 @@ const history = (pattern: string): FinderIssue[] =>
 
 const lastClose = (pattern: string) => at(pattern.length)
 
+test('a muted budget_breach mutes no quick_slow: each is a finder of its own', () => {
+  const budgetBreach = verdictOf(history('xxxxxxxxxx'), at(10))
+  expect(budgetBreach.status).toBe('muted')
+  expect(mayFile(budgetBreach, SUBJECT, false)).toBe(false)
+  expect(finderOf('selfwatch', 'budget_breach:shop:fast')).toBe('budget_breach')
+  expect(finderOf('selfwatch', 'quick_slow:shop:quick')).toBe('quick_slow')
+  expect(mayFile(verdictOf([], at(10)), SUBJECT, false)).toBe(true)
+})
+
 test('finderOf: a judgment belongs to the finder of its kind, any other key by its first segment', () => {
   expect(finderOf('hygiene', 'judgment:stale:docs/x.md')).toBe('judgment:stale')
   expect(finderOf('hygiene', 'cochange:a|b')).toBe('cochange')

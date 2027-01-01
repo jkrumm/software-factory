@@ -77,6 +77,7 @@ async function step(input: {
   name?: string
   at: Date
   ms: number
+  wait?: number
   exit?: number
   peak?: number
   cwd?: string
@@ -86,7 +87,7 @@ async function step(input: {
 }) {
   await db.sql`
     INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, peak_rss_mib, cwd, vcs_ref_head_revision, dirty, branch)
-    VALUES (${input.at}, ${input.name ?? `${input.repo} check`}, ${`/work/${input.repo}`}, ${input.ms}, 0, ${input.exit ?? 0}, ${input.peak ?? null},
+    VALUES (${input.at}, ${input.name ?? `${input.repo} check`}, ${`/work/${input.repo}`}, ${input.ms}, ${input.wait ?? 0}, ${input.exit ?? 0}, ${input.peak ?? null},
       ${input.cwd ?? null}, ${input.commit ?? null}, ${input.dirty ?? null}, ${input.branch ?? null})`
 }
 
@@ -233,6 +234,7 @@ describe('budgets in project.yaml', () => {
     const ok = parse({ fast: '90s', peak: '2GiB', fail: '10%' })
     expect(ok.ok && budgetsOf(ok.project)).toEqual({
       fastTarget: 'check',
+      quick: false,
       fastMs: 90_000,
       peakMib: 2048,
       failShare: 0.1,
@@ -240,6 +242,7 @@ describe('budgets in project.yaml', () => {
     const none = parse(undefined)
     expect(none.ok && budgetsOf(none.project)).toEqual({
       fastTarget: 'check',
+      quick: false,
       fastMs: null,
       peakMib: null,
       failShare: null,
@@ -540,6 +543,63 @@ describe('a seeded budget breach', () => {
     })
     expect(facts).toMatchObject([{ over: true, value: 'the median of 3 check-changed runs is 120s' }])
     expect(facts[0]?.unmeasured).toBeUndefined()
+  })
+
+  test('a batch block gives a quick check five minutes unwritten; without checks.quick it gives none', () => {
+    const batch = { changes: 10, after: '60m' }
+    const withQuick = parseProject(
+      { apiVersion: 'factory/v2', name: 'quick', checks: { fast: 'make check-fast', quick: 'make quick' }, batch },
+      'quick',
+    )
+    const withoutQuick = parseProject({ apiVersion: 'factory/v2', name: 'plain', batch }, 'plain')
+    if (!withQuick.ok || !withoutQuick.ok) throw new Error('the project files do not parse')
+    expect(budgetsOf(withQuick.project)).toMatchObject({ fastTarget: 'quick', quick: true, fastMs: 300_000 })
+    expect(budgetsOf(withoutQuick.project)).toMatchObject({ fastTarget: 'check', quick: false, fastMs: null })
+  })
+
+  test('a quick budget is judged from five runs, files quick_slow, and counts run time, not the wait for a place', async () => {
+    const quick = parseProject(
+      {
+        apiVersion: 'factory/v2',
+        name: 'quick',
+        checks: { fast: 'make check-fast', quick: 'make quick' },
+        batch: { changes: 10, after: '60m' },
+      },
+      'quick',
+    )
+    if (!quick.ok) throw new Error(quick.message)
+    const budgets = [{ project: 'quick', repo: 'quick', ...budgetsOf(quick.project) }]
+    const read = () => readBudgetFacts(db.sql, { now: T0, budgets })
+    for (const i of [1, 2, 3, 4])
+      await step({ repo: 'quick', name: 'quick quick', at: ago(i * HOUR), ms: 400_000, peak: 100 })
+    expect(budgetFindings(await read())).toEqual([])
+    expect(await read()).toMatchObject([{ quick: true, over: false }])
+    await step({ repo: 'quick', name: 'quick quick', at: ago(5 * HOUR), ms: 400_000, peak: 100 })
+    const found = budgetFindings(await read())
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ kind: 'quick_slow', subject: 'quick:quick', repo: 'quick' })
+    expect(found[0]?.title).toContain('over its quick budget of 300s')
+  })
+
+  test('the quick budget counts run time: a run that waited for a place long is not over', async () => {
+    const quick = parseProject(
+      {
+        apiVersion: 'factory/v2',
+        name: 'waited',
+        checks: { fast: 'make check-fast', quick: 'make quick' },
+        batch: { changes: 10, after: '60m' },
+      },
+      'waited',
+    )
+    if (!quick.ok) throw new Error(quick.message)
+    for (const i of [1, 2, 3, 4, 5]) {
+      await step({ repo: 'waited', name: 'waited quick', at: ago(i * HOUR), ms: 60_000, wait: 900_000, peak: 100 })
+    }
+    const [fact] = await readBudgetFacts(db.sql, {
+      now: T0,
+      budgets: [{ project: 'waited', repo: 'waited', ...budgetsOf(quick.project) }],
+    })
+    expect(fact).toMatchObject({ over: false, value: 'the median of 5 quick runs is 60s' })
   })
 
   test('too few runs say nothing, and a budget left out is not judged', async () => {

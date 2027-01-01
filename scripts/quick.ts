@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * The tests of `make quick`: what scripts/affected.ts picks for this tree. `quick.ts tests` runs the unit tests and the
- * scenarios (its caller holds the test slot), `quick.ts e2e` the browser tests through `make e2e`, which takes its own.
+ * scenarios (its caller holds the test slot), `quick.ts e2e` the browser tests through `make e2e`: inside the quick step's
+ * slot, or in its own where it runs alone.
  */
 import { affectedHere, counts, type Suite } from './affected.ts'
 

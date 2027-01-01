@@ -20,6 +20,7 @@ batch: { changes: 10, after: 60m } # every test on master once for ten landed ch
 # only queues, `factory land` runs them on the step hosts, never on the mini (docs/operations.md "Merging")
 checks:
   fast: make check-fast
+  quick: make quick # its run is the step "software-factory quick", which budgets.fast judges (5m by default: the batch block)
   full: make check
   ci: true
   ownSlots: true # `check-fast` and `check` slot their heavy steps themselves (Makefile `slot`)
