@@ -559,6 +559,8 @@ A message gets three starts. After the third it waits as `stuck: <reason>` until
 
 ## API, client, CLI
 
+- **The landing figures** (`GET /v1/landing`, `factory read landing`, `read/landing-figures.ts`): per repo, for a window of UTC days, each day of it and the days before: changes landed (Issues closed done or healed), CI minutes a change, the green pull request runs of the CI workflow (median and p90), minutes the default branch was red (a push run's red ends with any later green run, a full run's with a green full run), red runs that were not the change's own (the same commit passed too, or each failed test also failed on another branch within a day), releases (release and deploy workflow runs, plus this server's deploys), check minutes on the mini, and changes per hour a lead session ran. A `make deploy` of another repo is not recorded, so it is no release here.
+
 - **Elysia** with zod through Standard Schema and `@elysiajs/openapi`. Who may call a route is the one table in `api/policy.ts`; a route without a row fails
   the tests. A body that does not parse is exit 9.
 - **The CLI is generated** from the OpenAPI document (`apps/cli/scripts/generate.ts`) and keeps agw's contract (`docs/operations.md` "The CLI"). Hook, slot,

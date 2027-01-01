@@ -22,6 +22,9 @@ import {
   DEFAULT_HOURS,
   ErrorBody,
   KEPT_READS,
+  LANDING_MAX_DAYS,
+  LandingModel,
+  LandingQuery,
   type KeptRead,
   QueueListModel,
   QueueListQuery,
@@ -116,6 +119,7 @@ import {
 import type { SQL } from 'bun'
 import { Elysia } from 'elysia'
 import * as z from 'zod'
+import { CONSOLE_REPO } from '../app/quality-ship.ts'
 import type { UnitOfWork } from '../app/unit-of-work.ts'
 import { PROJECT_SCHEMA } from '../app/project-schema.ts'
 import { teamOf } from '../app/team-read.ts'
@@ -157,6 +161,7 @@ import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
 import { readCiProducts } from '../read/ci-products.ts'
 import { readCi } from '../read/ci-window.ts'
+import { readLandingFigures } from '../read/landing-figures.ts'
 import { machineUseReader } from '../read/machine-use.ts'
 import { readMachines, redactMachines, type StepHostReading } from '../read/machines.ts'
 import { readPlaces } from '../read/places.ts'
@@ -1855,6 +1860,43 @@ export const readModelRoutes = (
           operationId: 'read.ci',
           summary:
             'CI from the stored runs: per repo, for a window (default the last 12 hours) and the same hours of the days before: runs, reds, runner minutes, minutes a shipped change, the median and slowest green pull request run and its longest job',
+        },
+      },
+    )
+    .get(
+      '/landing',
+      async ({ query, request }) => {
+        if (!deps) return unavailable
+        const at = now()
+        const to = query.to === undefined ? at : new Date(query.to)
+        const from = query.from === undefined ? undefined : new Date(query.from)
+        const days = from === undefined ? 1 : (to.getTime() - from.getTime()) / 86_400_000
+        if (!(days > 0 && days <= LANDING_MAX_DAYS))
+          return Response.json(
+            ErrorBody.parse({
+              error: `from is before to and at most ${LANDING_MAX_DAYS} days from it`,
+              code: 'invalid_window',
+            }),
+            { status: 422 },
+          )
+        const model = await readLandingFigures(deps.sql, {
+          now: at,
+          from,
+          to,
+          before: query.before === undefined ? undefined : Number(query.before),
+          repo: query.repo,
+          open: seesWorkNames(caller(request)) ? null : await loadOpenProjects(deps.sql),
+          self: deps.dataDir ? { repo: CONSOLE_REPO, dataDir: deps.dataDir } : undefined,
+        })
+        return Response.json(LandingModel.parse(model))
+      },
+      {
+        query: LandingQuery,
+        response: { 200: LandingModel, ...errorResponses(400, 422, 503) },
+        detail: {
+          operationId: 'read.landing',
+          summary:
+            "the landing figures per repo, for a window (default yesterday and today), each of its days and the days before it: changes landed, CI minutes a change, the quick check, minutes the default branch was red, red runs not the change's own, releases, check minutes on the mini, changes per agent hour",
         },
       },
     )
