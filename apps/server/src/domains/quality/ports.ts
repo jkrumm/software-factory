@@ -80,6 +80,11 @@ export interface Ci {
     shas: readonly string[]
     runIds?: readonly number[]
   }): Promise<Result<WorkflowRun[]>>
+  /**
+   * a successful push run of the workflow file `path` on a commit of the default branch (`base` names another) that
+   * contains `sha`, asked where a newer push cancelled the run of `sha` itself; null when the newest successes hold none
+   */
+  greenAfter(input: { repo: string; sha: string; path: string; base?: string }): Promise<Result<WorkflowRun | null>>
   /** the CI of the first parent of one commit: the default branch as it stood before that commit landed */
   ofParent(input: { repo: string; sha: string }): Promise<Result<CiState>>
   /**

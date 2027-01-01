@@ -484,6 +484,31 @@ export function githubCi(options: GithubCiOptions): Ci {
       return ok(found)
     },
 
+    async greenAfter({ repo, sha, path, base }): Promise<Result<WorkflowRun | null>> {
+      const slug = await slugOf(repo)
+      if (!slug.ok) return slug
+      let branch = base
+      if (!branch) {
+        const repository = await read(`${api}/repos/${slug.value}`, Repository)
+        if (!repository.ok) return repository
+        branch = repository.value.default_branch
+      }
+      const file = path.slice(path.lastIndexOf('/') + 1)
+      // a push run, as the cancelled one was: a nightly or a dispatch may run another set of jobs
+      const listed = await read(
+        `${api}/repos/${slug.value}/actions/workflows/${encodeURIComponent(file)}/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=${PROVING_ASKED}`,
+        Runs,
+      )
+      if (!listed.ok) return listed
+      for (const run of listed.value.workflow_runs.map(workflowRunOf)) {
+        if (run.conclusion !== 'success' || run.sha === sha) continue
+        const held = await holds(slug.value, run.sha, sha)
+        if (!held.ok) return held
+        if (held.value) return ok(run)
+      }
+      return ok(null)
+    },
+
     async ofParent({ repo, sha }): Promise<Result<CiState>> {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug

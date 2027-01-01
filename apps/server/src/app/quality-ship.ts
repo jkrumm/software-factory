@@ -18,7 +18,7 @@ import { repoNameOf } from '../domains/planning/sync.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
 import type { AcceptanceEvidence, CommitsEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
 import { type Picture, readPicture } from '../domains/quality/pictures.ts'
-import { citedRunIds, proveWorkflows } from '../domains/quality/workflows.ts'
+import { citedRunIds, namesWorkflow, proveWorkflows, supersededWorkflows } from '../domains/quality/workflows.ts'
 import type {
   BranchCut,
   Ci,
@@ -476,11 +476,18 @@ async function shippedIn(
  * A met line on a workflow cites a successful run of it on the shipped head: GitHub is asked for the Actions runs of the
  * head (the commit that merged the change, and the pull request's head, which a workflow filtered to pull requests ran
  * for), and a met line that names a workflow the ship touched, is no static check of it (`isStaticCheck`) and has no run
- * is stored as not met (`proveWorkflows`); a run the line names by its id stands in for it (`citedRunIds`). Asked only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
+ * is stored as not met (`proveWorkflows`); a run the line names by its id stands in for it (`citedRunIds`), and where a
+ * newer push cancelled the head's run, a successful run on a later commit that contains it does (`supersededWorkflows`). Asked only when the ship touched a workflow and states a met line; runs that cannot be read leave the lines as stated (NL23).
  */
 async function provenAcceptance(
   deps: ShipDeps,
-  input: { repo: string; acceptance: AcceptanceEvidence; commits: CommitsEvidence; prHead?: string | null },
+  input: {
+    repo: string
+    acceptance: AcceptanceEvidence
+    commits: CommitsEvidence
+    prHead?: string | null
+    base?: string | undefined
+  },
 ): Promise<AcceptanceEvidence> {
   const workflows = input.commits.workflows ?? []
   if (workflows.length === 0 || !input.acceptance.statements.some((line) => line.status === 'met'))
@@ -501,7 +508,25 @@ async function provenAcceptance(
   )
   const runs = headRuns.ok ? [...headRuns.value, ...named.flatMap((one) => (one.ok ? one.value : []))] : null
   const unread = runIds.flatMap((id, index) => (named[index]?.ok ? [] : [id]))
-  return proveWorkflows({ acceptance: input.acceptance, workflows, runs, heads, unread })
+  const shipped = input.commits.mergedSha ?? input.commits.landedAt
+  const superseded = runs && shipped ? supersededWorkflows({ workflows, runs, heads, shipped }) : []
+  const asked = superseded.filter((path) =>
+    input.acceptance.statements.some((line) => line.status === 'met' && namesWorkflow(line.text, path)),
+  )
+  const answers = await Promise.all(
+    asked.map(async (path) => ({
+      path,
+      answer: await deps.ci.greenAfter({
+        repo: input.repo,
+        sha: shipped ?? '',
+        path,
+        ...(input.base ? { base: input.base } : {}),
+      }),
+    })),
+  )
+  const later = answers.flatMap(({ answer }) => (answer.ok && answer.value ? [answer.value] : []))
+  const unreadLater = answers.flatMap(({ path, answer }) => (answer.ok ? [] : [path]))
+  return proveWorkflows({ acceptance: input.acceptance, workflows, runs, heads, unread, later, unreadLater })
 }
 
 /** The directory of the repo a stored ship's commits are in: the one it named, or the lead's checkout's. */
@@ -655,6 +680,7 @@ async function judge(
       acceptance: verdict.acceptance,
       commits: verdict.commits,
       prHead: ci?.read?.headSha,
+      base: input.base,
     }),
     review: await withThreads(deps, { repo, review: verdict.review, jobs: review.read?.jobs ?? [] }),
   })
@@ -739,7 +765,12 @@ export async function shipIssue(
         : null
     const stated =
       storedCommits && repoOf
-        ? await provenAcceptance(deps, { repo: repoOf, acceptance: input.acceptance, commits: storedCommits })
+        ? await provenAcceptance(deps, {
+            repo: repoOf,
+            acceptance: input.acceptance,
+            commits: storedCommits,
+            base: input.base,
+          })
         : input.acceptance
     return deps.uow.run(async ({ work, quality, planning, intake }) => {
       // the stored event stands: a repeat writes no picture and records nothing new

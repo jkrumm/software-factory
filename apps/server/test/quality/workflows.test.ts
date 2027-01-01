@@ -5,6 +5,7 @@ import {
   namesWorkflow,
   proveWorkflows,
   runIdsOf,
+  supersededWorkflows,
   type WorkflowRun,
   workflowFiles,
 } from '../../src/domains/quality/workflows.ts'
@@ -37,6 +38,23 @@ test('a line names a workflow by its file or its stem as a word, never as part o
   expect(namesWorkflow('Demo-Apps passed', FLOW)).toBe(true)
   expect(namesWorkflow('my-demo-apps and demo-apps-2', FLOW)).toBe(false)
   expect(namesWorkflow('the demo renders', FLOW)).toBe(false)
+  expect(namesWorkflow('a planted breach in demo-apps/src fails the lint', FLOW)).toBe(false)
+})
+
+test('a workflow is superseded only where the shipped commit push run was cancelled and no run ended another way', () => {
+  const superseded = (runs: WorkflowRun[]) =>
+    supersededWorkflows({ workflows: [FLOW], runs, heads: [HEAD, 'b'.repeat(40)], shipped: HEAD })
+  expect(superseded([run('cancelled', { event: 'push' }), run('skipped')])).toEqual([FLOW])
+  for (const runs of [
+    [],
+    [run('cancelled'), run('failure')],
+    [run('cancelled'), run('success', { sha: 'b'.repeat(40) })],
+    [run('cancelled'), run(null)],
+    [run('cancelled', { sha: 'b'.repeat(40) })],
+    [run('cancelled', { event: 'pull_request' })],
+  ]) {
+    expect(superseded(runs)).toEqual([])
+  }
 })
 
 const stated = {
