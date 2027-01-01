@@ -1,7 +1,10 @@
 title: "The dashboard of the factory's old capacity figures goes"
 repo: vps
 kind: chore
-needs: [in-quiet-gauges]
+needs: [ in-quiet-gauges ]
+issue: 13622
+outcome: done
+closed: 2027-01-01T01:56:21.001Z
 facts:
   why: |-
     The dashboard "Software factory capacity" draws eight gauges the factory no longer sends after in-quiet-gauges. No alert stands on it (observability/alerts names it nowhere), so it would only show empty tiles.

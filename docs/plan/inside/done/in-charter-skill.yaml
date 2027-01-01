@@ -1,10 +1,13 @@
 title: "The plan skill asks its questions in a chat as questions"
 repo: dotfiles
-after: ['in-charter']
+after: [ 'in-charter' ]
 paths:
   - skills/plan/SKILL.md
   - skills/plan/reference/steps.md
   - skills/plan/reference/page.md
+issue: 13658
+outcome: done
+closed: 2026-12-31T17:13:56.146Z
 facts:
   why: |-
     A chat plans with the skill plan, which says "the round is your closing text" and "the read-back is your closing text". The chat's charter says his choice is never asked in prose. The agent follows the skill, and his yes is a sentence no list keeps.

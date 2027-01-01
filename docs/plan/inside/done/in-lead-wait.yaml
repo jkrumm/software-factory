@@ -1,6 +1,9 @@
 title: "A review waits by itself instead of asking again and again"
 repo: dotfiles
 prio: 8
+issue: 13076
+outcome: done
+closed: 2026-12-31T14:28:55.997Z
 facts:
   why: |-
     5 % of all tokens of leads go to requests that only ask whether the reviewer is done: about 5,000 in 4.5 days (1,686 found in the history, which holds one lead in three), in 568 of 638 leads. The review skill starts the reviewer in one script and tells the session to wait with `Poll`, and each wait reads the whole context again. The median wait is 74 seconds.

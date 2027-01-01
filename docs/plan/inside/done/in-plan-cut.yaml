@@ -1,6 +1,9 @@
 title: "A shared part is cut to its first page, and pages wait for no more"
 repo: dotfiles
-after: [in-charter-skill]
+after: [ in-charter-skill ]
+issue: 13874
+outcome: done
+closed: 2027-01-01T04:28:18.752Z
 facts:
   why: |-
     Library steps of the plan clear were cut by part, not by use. 15 of them led to 22 further Issues at the library, because a part met a real page only after its release. And 12 pages waited 11 to 12 hours for the step that spread the shared row everywhere, though each needed only the part. 5 of 56 steps that said "every page" with neither a list nor a search left a rest behind. A chat page was put off six times behind such a step.

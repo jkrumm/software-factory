@@ -1,6 +1,9 @@
 title: "A note that was not delivered comes back with its text"
 repo: dotfiles
 prio: 6
+issue: 13108
+outcome: done
+closed: 2026-12-31T15:02:33.154Z
 facts:
   why: |-
     `agent-note` queues a message when the other terminal cannot take it and drops it after 30 minutes. In a week 99 of 336 were lost that way, most in one night. The sender gets one line that says so, without the text, so the words are gone.
