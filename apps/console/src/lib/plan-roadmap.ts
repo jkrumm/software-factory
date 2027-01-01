@@ -105,10 +105,6 @@ function stateLine(entry: Pick<Entry, 'phase' | 'now' | 'proofDate'>): string {
 export const standsWords = (entry: Pick<Entry, 'phase' | 'now' | 'proofDate'>): string =>
   [PLAN_WORDS[planState(entry)], stateLine(entry)].filter(Boolean).join(' ')
 
-/** When the plan ends, as the read says it; null where it knows none. */
-export const endAt = (entry: PlanRoadmapEntry): number | null =>
-  entry.end.endsAt === null ? null : Date.parse(entry.end.endsAt)
-
 /**
  * The end of a plan in the words every page prints: "about 3 January", else what makes it unknown. `now` names today.
  */

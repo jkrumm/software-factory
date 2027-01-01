@@ -7,7 +7,7 @@ import { ThreadNumber } from './threads.ts'
 
 /**
  * What shipped in a window, as a list (`GET /v1/shipped`, `readShipped` of `apps/server/src/read/shipped.ts`): the one read of
- * it, which the Shipped page asks and a product's page or a chat asks with a filter. Shipped is the now read's: closed done
+ * it, which What came out (`/results`) asks and a product's page or a chat asks with a filter. Shipped is the now read's: closed done
  * or healed, a project the factory knows. A work repo's changes are one count, without words.
  */
 

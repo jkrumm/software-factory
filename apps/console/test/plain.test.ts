@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { artifactPreview, plainLine, signalParts, sourceLabel } from '../src/lib/plain.ts'
+import { plainLine, signalParts, sourceLabel } from '../src/lib/plain.ts'
 
 describe('signalParts', () => {
   test('splits ISO times out and drops env names, issue ids and the machine command', () => {
@@ -38,34 +38,6 @@ describe('sourceLabel', () => {
     expect(sourceLabel('github')).toBe('github')
     expect(sourceLabel('feedback:a b:c')).toBe('feedback:a b:c')
     expect(sourceLabel('  ')).toBeNull()
-  })
-})
-
-describe('artifactPreview', () => {
-  const page = (body: string) =>
-    `<!doctype html><html><head><title>x</title><style>p{color:red}</style></head><body>${body}</body></html>`
-
-  test('html: the TLDR callout, a tldr element, or nothing', () => {
-    const callout = page(
-      '<h1>T</h1><div class="callout"><div class="callout-title">TLDR</div><p>We keep it &amp; ship <b>today</b>.</p></div>',
-    )
-    expect(artifactPreview('html', callout)).toBe('We keep it & ship today.')
-    const named = page('<section id="tldr"><p>Short <em>version</em>.</p></section><p>Other</p>')
-    expect(artifactPreview('html', named)).toBe('Short version.')
-    expect(artifactPreview('html', page('<h1>T</h1><p>No summary here.</p><script>var TLDR=1</script>'))).toBeNull()
-  })
-
-  test('markdown: the TLDR section, else the first paragraph, plain and cut', () => {
-    expect(artifactPreview('markdown', '# Queue\n\nWe keep the **queue** in [Postgres](http://x).\n\nMore.')).toBe(
-      'We keep the queue in Postgres.',
-    )
-    expect(artifactPreview('markdown', '# Q\n\nIntro.\n\n## TLDR\n\n- Ship `it`\n- Today\n\n## Next\n\nZ')).toBe(
-      'Ship it Today',
-    )
-    expect(artifactPreview('markdown', '# Only a heading')).toBeNull()
-    const long = artifactPreview('markdown', `# T\n\n${'word '.repeat(200)}`)
-    expect(long?.endsWith('…')).toBe(true)
-    expect(long?.length).toBeLessThanOrEqual(401)
   })
 })
 

@@ -4,7 +4,7 @@ import { IssueRef } from './planning.ts'
 
 /**
  * How long a change takes until it is live, per product, and where the minutes go (`GET /v1/way`, `readWay` of
- * `apps/server/src/read/way.ts`): the one read of the Delivery page. A ship is a closed Issue (done or healed) with a
+ * `apps/server/src/read/way.ts`): the one read of How fast (`/results/fast`). A ship is a closed Issue (done or healed) with a
  * stored `factory.way_time` row; its parts are that row's exclusive seconds. A work repo is in `other`, without a list.
  */
 

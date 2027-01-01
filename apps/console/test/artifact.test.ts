@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import {
   linkTarget,
-  displayPath,
-  firstH1,
   headingIds,
   headingPath,
   indexText,
@@ -113,24 +111,6 @@ describe('indexText and locateQuote', () => {
   test('does not find what is not there, or an empty quote', () => {
     expect(locateQuote(index, 'expensive')).toBeNull()
     expect(locateQuote(index, '  ')).toBeNull()
-  })
-})
-
-describe('displayPath', () => {
-  test('drops the leading segment when it is the document name, any case', () => {
-    expect(displayPath('Queue storage > Options > Cost', ['The storage spec', 'queue storage'])).toBe('Options > Cost')
-    expect(displayPath('The storage spec > Options', ['The storage spec'])).toBe('Options')
-  })
-  test('keeps a path whose first segment is a real section, and a path of one segment', () => {
-    expect(displayPath('Options > Cost', ['Queue storage'])).toBe('Options > Cost')
-    expect(displayPath('Queue storage', ['Queue storage'])).toBe('Queue storage')
-  })
-})
-
-describe('firstH1', () => {
-  test('is the first level-1 heading, without its markup', () => {
-    expect(firstH1('intro\n\n# Queue `storage`\n\n## Options')).toBe('Queue storage')
-    expect(firstH1('## Only a second level')).toBeNull()
   })
 })
 

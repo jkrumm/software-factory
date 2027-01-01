@@ -224,13 +224,3 @@ export function stretches({ buckets }: Band): BandBucket[][] {
   }
   return runs
 }
-
-/** The stretch that starts at a bucket: it and the neighbours after it of the same causes. */
-export function stretchAt(band: Band, key: string): BandBucket[] {
-  const start = band.buckets.findIndex((bucket) => bucket.key === key)
-  const first = band.buckets[start]
-  if (!first) return []
-  let end = start + 1
-  while (band.buckets[end]?.state === first.state && band.buckets[end]?.second === first.second) end += 1
-  return band.buckets.slice(start, end)
-}

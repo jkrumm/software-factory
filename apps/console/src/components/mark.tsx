@@ -182,11 +182,6 @@ export function PlanMarks({
   )
 }
 
-/** The marks of a plan's bar alone, where the count and the end stand in columns of their own. */
-export function PlanStrip({ plan, name, figures }: { plan: string; name: string; figures: PlanFigures }) {
-  return <Marks name={name} marks={planMarks(plan, figures)} />
-}
-
 /** Every plan bar of the Console: a mark a step, the one count and the one end. A plan the roadmap lost has none. */
 export function PlanBar({
   plan,

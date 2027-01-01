@@ -3,7 +3,6 @@ import type { PlanRoadmapEntry, PlanRoadmapModel } from '@software-factory/contr
 import {
   buildingRows,
   doneRows,
-  endAt,
   isBuilding,
   laterRows,
   monthsWords,
@@ -109,11 +108,6 @@ test('an answer kept from before `now` falls back to the word of its phase', () 
 })
 
 const endsOn = (iso: string) => ({ endsAt: iso, hoursLeft: 48, by: 'pace' as const, why: null })
-
-test("the end is the read's own; none without one", () => {
-  expect(endAt(entry())).toBeNull()
-  expect(endAt(entry({ end: endsOn('2026-12-12T12:00:00Z') }))).toBe(Date.parse('2026-12-12T12:00:00Z'))
-})
 
 test('Building lists the plans a lead builds in the owner order, with the end or why there is none', () => {
   const rows = buildingRows(

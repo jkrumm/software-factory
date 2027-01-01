@@ -174,11 +174,6 @@ export function firstRows<Row>(rows: readonly Row[], cap: number = FIRST_SCREEN_
 const DAY = 24 * 3_600_000
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
 
-/** The lanes as words: `apple: 1 at once`. */
-export function laneWords(lanes: Record<string, { leads: number }>): string[] {
-  return Object.entries(lanes).map(([name, lane]) => `${name}: ${lane.leads} at once`)
-}
-
 /** The switch that holds a project back, in words; null under `run`. Whose it is, since when, who set it and why. */
 export function projectSwitchWords(queue: ProjectIndexRow['queue']): string | null {
   const { state, whole, setAt, setBy, reason, until } = queue

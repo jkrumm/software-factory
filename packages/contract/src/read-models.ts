@@ -1013,7 +1013,7 @@ export const MoveUpBound = z
   .meta({ id: 'MoveUpBound' })
 export type MoveUpBound = z.infer<typeof MoveUpBound>
 
-/** The one-line definitions of the four figures, as the Improve screen and `factory read kpis` carry them. */
+/** The one-line definitions of the four figures, as `factory read kpis` carries them. */
 export const SEAT_DELIVERY_DEFINITIONS = {
   finishedPass:
     'First pass of what finished: the share of first verifications that passed, over the attempts that shipped on the seat; an attempt that moved up shipped nothing and is not in it',
@@ -2487,7 +2487,7 @@ export type CapacityLoopModel = z.infer<typeof CapacityLoopModel>
 const nullableNumber = z.number().nullable()
 
 /**
- * The three questions the Throughput page and the retro answer first, each as one sentence with its figure and trend, so
+ * The three questions `factory read throughput` and the retro answer first, each as one sentence with its figure and trend, so
  * nothing on top needs interpretation. Computed by the server (`read/throughput-answers.ts`); the Console draws them.
  */
 export const ThroughputAnswers = z

@@ -73,7 +73,7 @@ export function foldAnswers(judge: LedgerJudge, rows: readonly JudgmentAnswer[],
   }
 }
 
-/** Whether a judge's ledger is a finding (`judgeOverTheLine`, the one rule the Improve screen shares). */
+/** Whether a judge's ledger is a finding (`judgeOverTheLine`, the one rule `factory read judgments` shares). */
 export const isFinding = (ledger: Pick<JudgmentLedger, 'stood' | 'didNotStand' | 'share'>): boolean =>
   judgeOverTheLine(ledger)
 

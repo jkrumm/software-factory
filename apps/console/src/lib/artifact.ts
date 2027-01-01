@@ -424,23 +424,6 @@ export const VERDICT_CHOICES = ['looks_good', 'changes', 'no_longer_applies'] as
 >
 
 /**
- * A heading path as a card shows it: the leading segment goes when it is the document's own name (its title, or its first
- * H1), since only one document is open and every path would start with it.
- */
-export function displayPath(path: string, names: readonly string[]): string {
-  const segments = path.split(' > ')
-  const first = normalizeQuote(segments[0] ?? '').toLowerCase()
-  if (segments.length > 1 && names.some((name) => normalizeQuote(name).toLowerCase() === first)) segments.shift()
-  return segments.join(' > ')
-}
-
-/** The text of a Markdown document's first H1, or null: the document's name as its own text gives it. */
-export function firstH1(markdown: string): string | null {
-  const match = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(markdown)
-  return match?.[1] ? match[1].replace(/[*_`]/g, '') : null
-}
-
-/**
  * A heading's anchor, the way GitHub makes it: lower-case, everything but letters, digits, `_` and `-` dropped, and each
  * space a `-` (so "Options & Cost" is `options--cost`).
  */

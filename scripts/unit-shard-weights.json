@@ -161,7 +161,7 @@
   "apps/console/test/runway.test.ts": 0.1,
   "apps/console/test/schedule-axis.test.tsx": 0.1,
   "apps/console/test/screens.test.ts": 0.1,
-  "apps/console/test/seat-badge.test.ts": 0.1,
+  "apps/console/test/seat-code.test.ts": 0.1,
   "apps/console/test/strip.test.ts": 0.1,
   "apps/console/test/tabs.test.ts": 0.1,
   "apps/console/test/talk.test.ts": 0.1,

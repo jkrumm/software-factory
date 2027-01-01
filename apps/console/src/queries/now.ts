@@ -572,7 +572,7 @@ export function useWeekSpendReading() {
   return readingOf(query, now, (model) => ({ at: model.generatedAt, value: model }), SPEND_OLD_AFTER_MS)
 }
 
-// The Impact page's reads, sealed like every room's.
+// The reads of What came out and How fast, sealed like every room's.
 
 /** The server may answer the finders from an answer of some minutes. */
 const FINDERS_OLD_MS = 15 * 60_000

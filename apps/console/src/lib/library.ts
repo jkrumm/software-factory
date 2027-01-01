@@ -152,6 +152,3 @@ export function plainSentence(sentence: string): string {
   const text = sentence.replace(/^\d{1,2} \w+ \d{4}\. /, '')
   return RECORD_LINE.some((shape) => shape.test(text)) ? '' : plainDays(sentence)
 }
-
-/** Where a plan's name leads: its project's plan tab (`<project>/<plan>`). */
-export const projectOfPlan = (plan: string): string => plan.split('/')[0] ?? plan
