@@ -4,7 +4,8 @@
  * prints them, one a line, and on stderr how many of how many. The base is the merge base with origin/master; committed,
  * uncommitted and untracked files count.
  *
- * Picked: tests that import a changed file (through any chain) or were edited themselves; tests whose `// scans:` line names
+ * Picked: tests that import a changed file (through any chain; from a barrel such as the contract's index only the
+ * modules behind the names taken count) or were edited themselves; tests whose `// scans:` line names
  * a changed file; and, as a browser test drives a screen and imports none of it, each tests/e2e file that names a path whose
  * route (with its parent routes) imports a changed Console file. A `// heavy:` test is left out unless its list is hit.
  * A change this cannot place (a lockfile, the test setup, a CI file, a file nothing imports or scans) picks everything.
@@ -13,7 +14,12 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 
-export type Tree = { files: readonly string[]; read: (path: string) => string }
+export type Tree = {
+  files: readonly string[]
+  read: (path: string) => string
+  /** A changed file as the base had it. Without it a changed barrel is taken whole. */
+  before?: (path: string) => string | undefined
+}
 export const SUITES = ['unit', 'scenarios', 'e2e'] as const
 export type Suite = (typeof SUITES)[number]
 export type Affected = {
@@ -49,7 +55,52 @@ const setsEverything = (file: string): boolean =>
     file,
   )
 
-function importsOf(tree: Tree, files: ReadonlySet<string>): (file: string) => string[] {
+/** `import … from 'x'` and `export … from 'x'`: the keyword, a `type` mark, what is taken, the quote, the specifier. */
+const CLAUSE =
+  /(?:^|[\n;])[ \t]*(import|export)\s+(type\s+(?=[\w$*{]))?(\*(?:\s+as\s+[\w$]+)?|\{[^{}]*\}|[\w$]+(?:\s*,\s*(?:\{[^{}]*\}|\*\s+as\s+[\w$]+))?)\s*from\s*(['"])([^'"\n]+)\4/g
+const COMMENTS = /\/\*[\s\S]*?\*\/|\/\/.*/g
+
+type Clause = { word: string; typeOnly: boolean; what: string; specifier: string }
+const clauses = (source: string): Clause[] =>
+  [...source.matchAll(CLAUSE)].map((m) => ({
+    word: m[1] ?? '',
+    typeOnly: m[2] !== undefined,
+    what: m[3] ?? '',
+    specifier: m[5] ?? '',
+  }))
+
+/** What a barrel hands on, one entry a name or star: the entry and the specifier it comes from. */
+const handedOn = (source: string): Map<string, string> =>
+  new Map(
+    clauses(source.replace(COMMENTS, ''))
+      .filter(({ word, typeOnly }) => word === 'export' && !typeOnly)
+      .flatMap(({ what, specifier }) =>
+        (braced(what)?.map((pair) => pair.join(' ')) ?? [what]).map((item): [string, string] => [
+          `${item} ${specifier}`,
+          specifier,
+        ]),
+      ),
+  )
+
+/** The values of a `{ a, b as c }` list, as [name there, name here]; undefined for any other form. */
+function braced(what: string): [string, string][] | undefined {
+  if (!what.startsWith('{')) return undefined
+  return what
+    .slice(1, -1)
+    .replace(COMMENTS, '')
+    .split(',')
+    .map((part) => part.trim().split(/\s+/))
+    .filter((words) => words[0] && !(words[0] === 'type' && words.length % 2 === 0))
+    .map((words) => [words[0] ?? '', words.at(-1) ?? ''])
+}
+
+type Imports = {
+  deps: (file: string) => string[]
+  /** The barrels an import was resolved through: they are used, and no test depends on the whole of them. */
+  through: ReadonlySet<string>
+}
+
+function importsOf(tree: Tree, files: ReadonlySet<string>, changed: ReadonlySet<string>): Imports {
   const transpilers = { ts: new Bun.Transpiler({ loader: 'ts' }), tsx: new Bun.Transpiler({ loader: 'tsx' }) }
   const packages = new Map<string, { dir: string; exports: Record<string, string>; main: string }>()
   for (const file of tree.files)
@@ -80,22 +131,123 @@ function importsOf(tree: Tree, files: ReadonlySet<string>): (file: string) => st
     const target = found.exports[sub] ?? (sub === '.' ? found.main : sub)
     return find(posix.join(found.dir, target))
   }
+  const sourceOf = (file: string): string => tree.read(file).replace(/^#!.*/, '')
+  const transpiler = (file: string) => transpilers[file.endsWith('x') ? 'tsx' : 'ts']
+
+  type Module = { barrel: boolean; named: Map<string, [string, string]>; stars: string[] }
+  /**
+   * Whether a changed barrel may have pointed a name elsewhere: an entry it lost, or one it gained from an unchanged
+   * file. Whoever takes a name from it then depends on all of it, as its module behind that name says nothing.
+   */
+  const repointed = (file: string, source: string): boolean => {
+    if (!changed.has(file)) return false
+    const before = tree.before?.(file)
+    if (before === undefined) return true
+    const old = handedOn(before)
+    const now = handedOn(source)
+    // any lost entry may leave its name to another line; a gained one is followed to its file, which must have changed
+    return (
+      [...old.keys()].some((entry) => !now.has(entry)) ||
+      [...now].some(
+        ([entry, specifier]) =>
+          !old.has(entry) && !changed.has(resolve(file, specifier) ?? posix.join(posix.dirname(file), specifier)),
+      )
+    )
+  }
+  const modules = new Map<string, Module>()
+  const moduleOf = (file: string): Module => {
+    let found = modules.get(file)
+    if (found) return found
+    const raw = sourceOf(file)
+    const source = raw.replace(COMMENTS, '')
+    found = { barrel: false, named: new Map(), stars: [] }
+    modules.set(file, found)
+    if (!CODE.test(file)) return found
+    for (const { word, what, specifier } of clauses(source)) {
+      const target = word === 'export' ? resolve(file, specifier) : undefined
+      if (!target) continue
+      const namespace = /^\*\s+as\s+([\w$]+)$/.exec(what)?.[1]
+      if (what === '*') found.stars.push(target)
+      else if (namespace) found.named.set(namespace, [target, '*'])
+      else for (const [there, here] of braced(what) ?? []) found.named.set(here, [target, there])
+    }
+    // a barrel holds `export … from` and nothing else: whoever takes a name from it runs no code of its own
+    found.barrel =
+      found.stars.length + found.named.size > 0 && /^[\s;]*$/.test(source.replace(CLAUSE, '')) && !repointed(file, raw)
+    return found
+  }
+  const exported = new Map<string, Set<string>>()
+  const own = (file: string): Set<string> => {
+    let names = exported.get(file)
+    if (!names)
+      exported.set(file, (names = new Set(CODE.test(file) ? transpiler(file).scan(sourceOf(file)).exports : [])))
+    return names
+  }
+  const has = (file: string, name: string, seen = new Set<string>()): boolean => {
+    if (seen.has(file)) return false
+    seen.add(file)
+    const { named, stars } = moduleOf(file)
+    return own(file).has(name) || named.has(name) || stars.some((star) => has(star, name, seen))
+  }
+  /** The module behind a name taken from `file`, through any barrels, which are added to `passed`. */
+  const defining = (file: string, name: string, passed: string[]): string | undefined => {
+    const { barrel, named, stars } = moduleOf(file)
+    if (!barrel || name === '*') return file
+    if (passed.includes(file)) return undefined
+    passed.push(file)
+    const again = named.get(name)
+    if (again) return defining(again[0], again[1], passed)
+    const star = stars.find((target) => has(target, name))
+    return star && defining(star, name, passed)
+  }
+
+  const through = new Set<string>()
+  /**
+   * What an import of `target` depends on: for a barrel, only the modules behind the names taken. Any form this cannot
+   * read (a namespace, a default, `import()`, a name the barrel no longer has) depends on all of it.
+   */
+  const taken = (source: string, specifier: string, target: string): string[] => {
+    if (!moduleOf(target).barrel) return [target]
+    const found = clauses(source).filter((clause) => clause.specifier === specifier)
+    const mentioned = source.split(`'${specifier}'`).length + source.split(`"${specifier}"`).length - 2
+    if (found.length !== mentioned) return [target]
+    const behind = new Set<string>()
+    const passed = new Set<string>()
+    for (const { typeOnly, what } of found) {
+      if (typeOnly) continue
+      const names = braced(what)
+      if (!names) return [target]
+      for (const [name] of names) {
+        const path: string[] = []
+        const module = defining(target, name, path)
+        if (!module) return [target]
+        behind.add(module)
+        for (const barrel of path) passed.add(barrel)
+      }
+    }
+    for (const barrel of passed) through.add(barrel)
+    return [...behind]
+  }
+
   const memo = new Map<string, string[]>()
-  return (file) => {
-    let deps = memo.get(file)
-    if (!deps) {
-      deps = []
+  const deps = (file: string): string[] => {
+    let found = memo.get(file)
+    if (!found) {
+      found = []
       if (CODE.test(file)) {
-        const source = tree.read(file).replace(/^#!.*/, '')
-        for (const { path } of transpilers[file.endsWith('x') ? 'tsx' : 'ts'].scanImports(source)) {
+        const source = sourceOf(file)
+        // a barrel depends on all it hands on, for the imports that take all of it
+        const { barrel } = moduleOf(file)
+        for (const { path } of transpiler(file).scanImports(source)) {
           const target = resolve(file, path)
-          if (target) deps.push(target)
+          if (target) found.push(...(barrel ? [target] : taken(source, path, target)))
         }
       }
-      memo.set(file, deps)
+      memo.set(file, found)
     }
-    return deps
+    return found
   }
+  return { deps, through }
 }
 
 function closure(from: string, deps: (file: string) => string[], stop: ReadonlySet<string>): Set<string> {
@@ -195,7 +347,7 @@ export function matches(spec: string, file: string): boolean {
 
 export function affected(tree: Tree, changed: readonly string[]): Affected {
   const files = new Set(tree.files)
-  const deps = importsOf(tree, files)
+  const { deps, through } = importsOf(tree, files, new Set(changed))
   const all: Affected['all'] = { unit: [], scenarios: [], e2e: [] }
   for (const file of tree.files) {
     const suite = suiteOf(file)
@@ -261,6 +413,7 @@ export function affected(tree: Tree, changed: readonly string[]): Affected {
       !inert(file) &&
       !scanned.has(file) &&
       !users.has(file) &&
+      !through.has(file) &&
       !WIRING.has(file) &&
       !TEST.test(file) &&
       !(SOURCE.test(file) && CODE.test(file) && !files.has(file))
@@ -291,7 +444,9 @@ export function affectedHere(
   const deleted = new Set(list(['ls-files', '-z', '--deleted']))
   const changed = [...list(['diff', '-z', '--name-only', '--no-renames', base]), ...untracked]
   const files = [...list(['ls-files', '-z']), ...untracked].filter((file) => !deleted.has(file))
-  return affected({ files, read: (path) => readFileSync(path, 'utf8') }, changed)
+  const inBase = new Set(list(['ls-tree', '-r', '-z', '--name-only', base]))
+  const before = (path: string): string | undefined => (inBase.has(path) ? git(['show', `${base}:${path}`]) : undefined)
+  return affected({ files, read: (path) => readFileSync(path, 'utf8'), before }, changed)
 }
 
 export const counts = ({ picked, all }: Affected): string =>
