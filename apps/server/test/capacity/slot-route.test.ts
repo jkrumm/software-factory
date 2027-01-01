@@ -7,7 +7,7 @@ import { ok } from '../../src/kernel/result.ts'
 const OWNER = 'owner-token-0123456789'
 
 describe('PUT /slots/:id', () => {
-  test("the caller's merge window claim reaches the grant", async () => {
+  test("the caller's merge window claim and the slot it stands under reach the grant", async () => {
     const asked: Parameters<CapacityApi['touchSlot']>[0][] = []
     const capacity = {
       touchSlot: async (input: Parameters<CapacityApi['touchSlot']>[0]) => {
@@ -25,11 +25,12 @@ describe('PUT /slots/:id', () => {
       new Request('http://localhost/slots/a', {
         method: 'PUT',
         headers: { authorization: `Bearer ${OWNER}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ name: 'app check', landing: 'window' }),
+        body: JSON.stringify({ name: 'app check', landing: 'window', under: 'outer' }),
       }),
     )
     expect(response.status).toBe(200)
     expect(asked[0]?.landing).toBe('window')
+    expect(asked[0]?.under).toBe('outer')
   })
 
   test("the owner's slot call leaves a kept answer standing, his other writes end it", async () => {

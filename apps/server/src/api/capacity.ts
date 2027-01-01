@@ -147,6 +147,7 @@ export interface CapacityApi {
       confirms: boolean | undefined
       runningOn: { host: StepHost; slot: number } | undefined
       landing: 'window' | undefined
+      under: string | undefined
       relay: boolean | undefined
     },
     lead?: RemoteLead | null,
