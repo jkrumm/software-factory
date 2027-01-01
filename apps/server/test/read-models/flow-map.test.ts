@@ -8,6 +8,8 @@ import {
 } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { flowMembers, readStanding } from '../../src/api/read-flow-map.ts'
 import { jamOf, readFlowList, readFlowMap } from '../../src/read/flow-map.ts'
@@ -188,6 +190,21 @@ describe('flow map', () => {
     expect((await list('regressions')).total).toBe(back.regressions)
     expect((await list('red_landings')).total).toBe(back.redLandings)
     expect((await list('rollbacks')).total).toBeNull()
+  })
+
+  test('a data dir with no deploy log has no rollbacks, and a log that cannot be read is not read', async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), 'flow-map-'))
+    try {
+      const rollbacks = (): Promise<unknown> =>
+        readFlowList(sql, { now: NOW, window: '24h', productsFile, dataDir, of: 'rollbacks' }).then((model) =>
+          FlowListModel.parse(model),
+        )
+      expect(await rollbacks()).toMatchObject({ total: 0 })
+      await mkdir(join(dataDir, 'deploys.log'))
+      expect(await rollbacks()).toMatchObject({ total: null })
+    } finally {
+      await rm(dataDir, { recursive: true, force: true })
+    }
   })
 
   test('a member from near: its shifts without a work repo, and its charter; a loop has its last pass', async () => {

@@ -22,7 +22,7 @@ import { projectOf } from '../kernel/project-of.ts'
 import { reportLine, requestPart } from '../kernel/telemetry.ts'
 import { readAtWork, readStationSamples, stationFigures } from './at-work.ts'
 import { boundedRead } from './bounded.ts'
-import { rollbacksIn } from './deploy-log.ts'
+import { readDeployLog, rollbacksIn } from './deploy-log.ts'
 import { type QueueReasons, readOpenIssueRows } from './flow.ts'
 import { holdsOf } from './now.ts'
 import { readProductRows } from './product-rows.ts'
@@ -581,7 +581,7 @@ export interface FlowMapOptions {
 async function readRollbacks(dataDir: string | undefined, window: { from: Date; to: Date }): Promise<Date[] | null> {
   if (!dataDir) return null
   try {
-    return rollbacksIn(await readFile(join(dataDir, 'deploys.log'), 'utf8'), window)
+    return rollbacksIn(await readDeployLog(dataDir), window)
   } catch (error) {
     reportLine('warn', `the flow map has no deploy log: ${String(error)}`, 'read.flow_map_log_failed')
     return null
