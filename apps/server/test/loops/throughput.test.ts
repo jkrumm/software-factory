@@ -276,6 +276,8 @@ describe('a seeded budget breach', () => {
     const found = budgetFindings(facts)
     const breach = found[0]
     if (!breach) throw new Error('no breach found')
+    // the breach files the day's number, so its verdict after the close is a number
+    expect(breach.figure).toBeGreaterThan(90_000)
     expect(found).toHaveLength(1)
     expect(found[0]).toMatchObject({ kind: 'budget_breach', subject: 'shop:fast', repo: 'shop' })
 

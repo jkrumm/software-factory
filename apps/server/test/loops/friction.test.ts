@@ -20,7 +20,8 @@ import type { ClosedFinding, Judged } from '../../src/domains/improve/ledger.ts'
 import type { FrictionPassRecord } from '../../src/domains/improve/ports.ts'
 import type { LoopReads, LoopStore } from '../../src/app/loops/stores.ts'
 import { frictionPass, frictionSummary, type FrictionDeps } from '../../src/app/loops/friction.ts'
-import { RETRO_TITLE, type RetroOutcomes } from '../../src/domains/improve/retro.ts'
+import type { FinderIssue } from '../../src/domains/improve/finders.ts'
+import { RETRO_TITLE, type RetroOutcomes, type UnfiguredFinding } from '../../src/domains/improve/retro.ts'
 import { errandGroups, type ReachedErrand } from '../../src/domains/improve/errand-repeats.ts'
 import { sequentialIds } from '../../src/kernel/ids.ts'
 import { err, ok } from '../../src/kernel/result.ts'
@@ -223,6 +224,8 @@ function frictionWorld(
     retroFiled?: Date | null
     retroFindings?: ClosedFinding[]
     retroFigures?: (key: string) => number | null
+    retroClasses?: Record<string, FinderIssue[]>
+    unfigured?: () => Promise<UnfiguredFinding[]>
     counts?: FrictionCount[]
     kpis?: () => Promise<KpiReading[]>
     judgments?: () => Promise<JudgmentsModel>
@@ -240,6 +243,8 @@ function frictionWorld(
   } as unknown as LoopStore
   const loopReads = {
     closedFindings: async () => extra.retroFindings ?? [],
+    classIssues: async () => extra.retroClasses ?? {},
+    unfiguredFindings: extra.unfigured ?? (async () => []),
   } as unknown as LoopReads
   let filed = 0
   const bodies: SignalRequest[] = []
@@ -416,6 +421,29 @@ test('the retro signal says what the earlier retros’ signals led to', async ()
   expect(quiet.bodies.find((b) => b.title === RETRO_TITLE)?.text).not.toContain('Verified:')
 })
 
+test('the retro lists its findings without a figure, and says when they could not be read', async () => {
+  const w = frictionWorld({
+    unfigured: async () => [
+      { key: 'briefs:wording', issue: 'issue_7', title: 'Say it plainly' },
+      { key: 'work:thing', issue: 'issue_8', title: null },
+    ],
+  })
+  await frictionPass(w.deps)
+  expect(retroTextOf(w)).toContain(
+    'briefs:wording: issue_7, Say it plainly\nwork:thing: issue_8, (a private repository: factory issue show)',
+  )
+  expect(retroTextOf(w)).toContain(
+    'One of these came again: file it under the same --subject. That is how the fix is judged.',
+  )
+  const failed = frictionWorld({
+    unfigured: async () => {
+      throw new Error('statement timeout')
+    },
+  })
+  await frictionPass(failed.deps)
+  expect(retroTextOf(failed)).toContain('without a figure could not be read')
+})
+
 test('the retro asks the Report to open with the three largest sources of waste, by hours', async () => {
   const w = frictionWorld()
   await frictionPass(w.deps)
@@ -507,7 +535,22 @@ test('a closed retro finding is read again 7 days after it closed, by the figure
       retro('issue_4', 'regression:stalls', { figure: null }),
       retro('issue_5', 'cycle_p50', { closedAt: new Date(passNow.getTime() - 3 * DAY) }),
       retro('issue_6', 'act:needs_him', { figure: 2 }),
+      retro('issue_7', 'briefs:wording', { figure: null }),
     ],
+    // a later retro ran and filed one of the two subjects again
+    retroClasses: {
+      regression: [
+        {
+          issue: 'issue_9',
+          filedAt: new Date(passNow.getTime() - DAY),
+          closedAt: null,
+          outcome: null,
+          verdict: null,
+          repo: 'software-factory',
+          keys: ['regression:stalls'],
+        },
+      ],
+    },
     retroFigures: (key) =>
       ({ cycle_p50: 7, check_minutes_per_issue: 19, closed_per_day: 6, 'act:needs_him': 1 })[key] ?? null,
   })
@@ -516,8 +559,9 @@ test('a closed retro finding is read again 7 days after it closed, by the figure
     { issue: 'issue_1', key: 'cycle_p50', verdict: 'moved', measured: 7 },
     { issue: 'issue_2', key: 'check_minutes_per_issue', verdict: 'flat', measured: 19 },
     { issue: 'issue_3', key: 'closed_per_day', verdict: 'moved', measured: 6 },
-    { issue: 'issue_4', key: 'regression:stalls', verdict: 'unmeasured', measured: null },
+    { issue: 'issue_4', key: 'regression:stalls', verdict: 'flat', measured: null },
     { issue: 'issue_6', key: 'act:needs_him', verdict: 'moved', measured: 1 },
+    { issue: 'issue_7', key: 'briefs:wording', verdict: 'moved', measured: null },
   ])
 })
 

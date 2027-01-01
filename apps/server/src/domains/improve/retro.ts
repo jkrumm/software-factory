@@ -23,6 +23,32 @@ export interface RetroOutcomes {
   open: number
 }
 
+/** How far back the retro lists its findings that name no figure: `filedAgain` judges them by a repeat of the subject. */
+export const UNFIGURED_DAYS = 28
+const UNFIGURED_LISTED = 40
+
+/** One retro finding with no figure; `title` null: a work repository's, whose words stay out of the text. */
+export interface UnfiguredFinding {
+  key: string
+  issue: string
+  title: string | null
+}
+
+/** Part 3's list of those findings, newest first; `null`: they could not be read. */
+function unfiguredLines(findings: readonly UnfiguredFinding[] | null): string[] {
+  if (findings === null) return [`The findings of the last ${UNFIGURED_DAYS} days without a figure could not be read.`]
+  if (findings.length === 0) return []
+  const more = findings.length - UNFIGURED_LISTED
+  return [
+    `Findings of the last ${UNFIGURED_DAYS} days without a figure:`,
+    ...findings
+      .slice(0, UNFIGURED_LISTED)
+      .map((f) => `${f.key}: ${f.issue}, ${f.title ?? '(a private repository: factory issue show)'}`),
+    ...(more > 0 ? [`${more} older ones are left out.`] : []),
+    'One of these came again: file it under the same --subject. That is how the fix is judged.',
+  ]
+}
+
 /** The previous retros' yield in a line for the signal's facts; null when no retro signal was filed in the window. */
 function outcomesLine(outcomes: RetroOutcomes | null): string | null {
   if (!outcomes || outcomes.signals === 0) return null
@@ -51,6 +77,8 @@ export function retroText(input: {
   to: string
   days: number
   previous?: RetroOutcomes | null
+  /** the retro's findings of the last `UNFIGURED_DAYS` days with no figure; null: not read */
+  unfigured?: readonly UnfiguredFinding[] | null
   /** what the friction pass found over its line (`readingLine`): the patterns, the KPIs off target, the judges, the Errand repeats */
   reading?: readonly string[]
 }): string {
@@ -74,6 +102,7 @@ export function retroText(input: {
     `2f. The workers' prompts. \`workers\` lists each model worker (the judges of the ledger and hygiene's document judgment) over the last ${THRESHOLDS.judges.windowDays} days, the ranked ones first: its \`workflow\`, its \`prompt\` (a path in the agent-workflows repo, \`~/SourceRoot/agent-workflows/<prompt>\`), \`answers\`, \`decided\`, \`stood\`, \`didNotStand\`, \`share\`, \`tooFew\` (fewer than \`workersMinAnswers\` decided answers: too few to say anything of the prompt) and \`cases\`, its newest five answers that did not stand, each with its subject and answer (hygiene has no judge line: its \`verdicts\` give the findings filed, dropped and flat). Open the part with a table of every worker: decided, did not stand, share, or too few. Name the worker whose decided answers stood least (the highest \`share\` among those not \`tooFew\`). If its share is over ${THRESHOLDS.judges.share * 100}%, read its cases against its prompt and file one signal on agent-workflows: \`factory signal file --from agent:software-factory --repo agent-workflows --title ... --text ... --subject worker_<worker>\` with no \`--figure\`, which states the worker's share and decided count now and quotes each case (Issue, subject, answer, outcome) and says which lines of the prompt misled the model and what to change. One signal a week at most, for one worker; the other workers are named in the Report, not filed. If every worker is \`tooFew\`, or the least-standing one is at or under the line, say so in the Report and file nothing.`,
     `2g. What he corrects in his own sittings. With \`--digests\` the bundle's \`sittings\` lists one file per project (\`sittings-<project>.txt\`): what was typed in that project's checkout outside any worktree, this host's sessions only, each message with the time, the session and the end of the assistant text before it. Have subagents (general-purpose) read these files and return the corrections: where he told an agent that it did something wrong, or asked again for something it should have done. A message another agent sent (it says so) is not his, and neither is an order to read a brief and do it. Group the corrections that were made in at least two sittings (two different sessions) and check each group against the file yourself. For each group file one signal: \`factory signal file --from agent:software-factory --repo <the repo whose text should have prevented it: a skill, a rule, an AGENTS.md, the voice guide, the taste page> --title ... --text ... --subject <a short label of its own for that group>\`, with no \`--figure\`, which quotes him, names the sessions and says which text to change. A quote from a private repo's sitting goes only into a signal on that repo or another private one; in a signal on a public repo, and in this Report, it is paraphrased (\`gh repo view --json visibility\` in the checkout says which; no answer counts as private).`,
     `3. The ledger. \`ledger\` holds every earlier retro signal with its Issue, whether it shipped, the KPI or capacity figure it was filed to move, \`before\`, \`now\` and \`moved\`. State for each: shipped or not, and what the number did. A \`kpi\` no read holds any more has no \`now\`: say it is retired and do not file it again, except an entry whose \`kpi\` starts \`worker_\`: it names a worker's prompt signal and holds no figure, so read that worker's \`share\` in \`workers\` now against the share its signal text quotes. Where \`measured\` is not \`after\`, say the window mixes before and after, and name the date the first clean window starts. An entry whose \`kpi\` is \`failed_run_minutes\` was filed by the throughput loop, which files that figure no more: list it, do not file it again. An entry whose \`kpi\` is one of the throughput loop's (\`slot_minutes_per_issue\`, \`step_peak_mib\`, \`process_growth_mib\`, \`queued_minutes\`, \`tenant_class_mib\`, \`tenant_growth_mib\`, \`kept_home_minutes\`, \`lost_minutes\`, \`ci_gate_minutes\`) was filed by that loop, not by a retro: its \`now\` is the loop's own after, read over the 3 days past the ship (\`measured\` is \`after\`), and one that did not move is already ranked again; list them, do not file them anew. A \`queued_minutes\` entry of a claim or lane wait is not ranked again: its cap is among the owner’s settings (part 4).`,
+    ...unfiguredLines(input.unfigured === undefined ? [] : input.unfigured),
     `3b. The throughput loop's entries on the page \`docs/ci-patterns.md\`. \`throughput.improvements\` holds the loop's findings; take those whose \`afterAt\` falls in the window and whose \`status\` is \`moved\`, \`flat\` or \`worse\` (read this week). For each, find its entry on the page: the finding's \`issue\` (the page's "How an entry changes", step 1), else the change it made. \`moved\` writes the repo, the figure before and after, the date and the Issue into its Result cell, or adds a new row when no entry names the change. \`flat\` or \`worse\` says so in the entry and what was learned. An entry whose result is older than 90 days is read again, or marked old. The page changes by an ordinary commit of the retro lead; an entry with nothing new is not touched, and the Report names each change with its entry.`,
     isFirstRetroOfMonth(to)
       ? `3c. The first retro of the month (this window ends on day 1 to 7): read the release notes of the sources the page lists under "Sources to watch" that came out since the last one, and file at most two ideas as signals (part 4's rule), each naming the figure it should move. An idea with no figure is named in the Report, not filed.`

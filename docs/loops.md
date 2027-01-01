@@ -90,8 +90,8 @@ within 7 days is not filed: that subject is **held** (`factory read finders` lis
 
 **The ledger** (`domains/improve/ledger.ts`, `factory.loop_findings`): which Issue a loop's finding opened, and the figure it was filed against. The loop reads
 the figure again `READ_AFTER_DAYS` after the Issue closed (the retro and telemetry 7, the others 3; throughput counts from the ship) and stores a verdict: `moved`, `flat`
-(within `FLAT_WITHIN`, 10 %, for every loop and the retro), `worse` or `unmeasured`. A finding with no figure (hygiene's `judgment`) is `flat` when the next
-full pass raises the same key again, `moved` when it does not. `GET /v1/finders` (`app/loops/finders.ts`) answers per finder:
+(within `FLAT_WITHIN`, 10 %, for every loop and the retro), `worse` or `unmeasured`. A finding with no figure is judged by whether it came again: the retro (which lists those of the last 28 days, `domains/improve/retro.ts`)
+and the self-watch (a condition still seen counts, filed or not) read a finding filed again under the same key as `flat`, else `moved`; the retro waits for a later retro's findings, and neither says `moved` of a muted finder (`filedAgain`). Hygiene's `judgment` is read by the next full pass in the same way. `GET /v1/finders` (`app/loops/finders.ts`) answers per finder:
 its figure, `READ_AFTER_DAYS`, the Issues `measured` (`moved`, `flat`, `worse`), those `unmeasured` and the list dollars of its Issues
 (null while the usage schema cannot be read). The `friction` loop's old rows stay in the ledger and out of the read.
 

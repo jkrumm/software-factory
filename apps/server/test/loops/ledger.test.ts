@@ -3,7 +3,15 @@ import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
 import { settleClosed } from '../../src/app/loops/ledger.ts'
-import { judgeClosed, lastTime, movedDown, newestByKey, type ClosedFinding } from '../../src/domains/improve/ledger.ts'
+import {
+  filedAgain,
+  judgeClosed,
+  lastTime,
+  movedDown,
+  newestByKey,
+  type ClosedFinding,
+} from '../../src/domains/improve/ledger.ts'
+import type { FinderIssue } from '../../src/domains/improve/finders.ts'
 import { planSelfwatch } from '../../src/domains/improve/selfwatch.ts'
 import { readGate } from '../../src/app/loops/gate.ts'
 import { loopReads } from '../../src/read/loops.ts'
@@ -99,6 +107,46 @@ test('a finding with no figure is flat when the next full pass finds its key aga
   expect(judgeClosed([row], read, { now: LATER, again: () => false })[0]?.verdict).toBe('moved')
   expect(judgeClosed([row], read, { now: LATER, again: () => undefined })).toEqual([])
   expect(judgeClosed([row], read, { now: LATER })[0]?.verdict).toBe('unmeasured')
+})
+
+const filing = (issue: string, filedAt: Date, over: Partial<FinderIssue> = {}): FinderIssue => ({
+  issue,
+  filedAt,
+  closedAt: null,
+  outcome: null,
+  verdict: null,
+  repo: 'software-factory',
+  keys: ['stalls'],
+  ...over,
+})
+
+test('a finding with no figure is judged by whether it was filed again, and only once the loop ran again', () => {
+  // closed on the 3rd: a later retro of its loop counts from the 10th, and is done filing a day after
+  const row = closed({ loop: 'retro', key: 'stalls', figure: null })
+  const own = filing('issue_1', at(1), { closedAt: at(3), outcome: 'done' })
+  const other = (filedAt: Date) => filing('issue_2', filedAt, { keys: ['other'] })
+  const retro = (classes: FinderIssue[], now: Date) =>
+    filedAgain(row, { stalls: [own], other: classes }, { needsLater: true, now })
+  expect(retro([other(at(10))], at(12))).toBe(false)
+  expect(retro([], LATER)).toBeUndefined()
+  expect(retro([other(at(9))], LATER)).toBeUndefined()
+  expect(retro([other(new Date(at(12).getTime() - 3_600_000))], at(12))).toBeUndefined()
+  expect(retro([filing('issue_3', at(10))], at(12))).toBe(true)
+  expect(judgeClosed([row], () => 0, { now: LATER, again: () => retro([other(at(10))], LATER) })[0]?.verdict).toBe(
+    'moved',
+  )
+  // the self-watch looks every few minutes: no later round to wait for, and a refile on day 2 counts
+  const watch = { needsLater: false, now: LATER }
+  expect(filedAgain(row, { stalls: [own] }, watch)).toBe(false)
+  expect(filedAgain(row, { stalls: [own, filing('issue_3', at(5))] }, watch)).toBe(true)
+  const dropped = closed({ loop: 'retro', key: 'stalls', figure: null, outcome: 'dropped' })
+  expect(judgeClosed([dropped], () => 0, { now: LATER, again: () => false })[0]?.verdict).toBe('unmeasured')
+})
+
+test('a muted finder files nothing, so its silence is no verdict', () => {
+  const noise = [1, 2, 3].map((n) => filing(`issue_${n}`, at(1), { closedAt: at(18), outcome: 'dropped' as const }))
+  const row = closed({ issue: 'issue_3', loop: 'retro', key: 'stalls', figure: null })
+  expect(filedAgain(row, { stalls: noise }, { needsLater: false, now: LATER })).toBeUndefined()
 })
 
 test('lastTime names the Issue, the figure then and now, how it closed and what it did', () => {
@@ -208,6 +256,33 @@ test('a retro finding stores its direction, and is read again with it', async ()
   const [row] =
     await db.sql`SELECT direction, verdict, measured::float8 FROM factory.loop_findings WHERE issue_id = 'issue_80'`
   expect(row).toMatchObject({ direction: 'up', verdict: 'moved', measured: 6 })
+})
+
+test('the findings with no figure are read with their titles, open ones too; a work repo gives no words', async () => {
+  const loops = postgresLoopStore(db.sql)
+  await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('open-app', 'open-app', 'file', '{}')`
+  const record = async (n: number, repo: string, figure: number | null, filedAt: Date) => {
+    await issue(n, 'queued', null)
+    await db.sql`UPDATE factory.issues SET repo = ${repo}, title = ${`title ${n}`} WHERE id = ${`issue_${n}`}`
+    await loops.recordFinding({
+      issue: `issue_${n}`,
+      loop: 'retro',
+      repo,
+      class: 'words',
+      key: `words:${n}`,
+      signal: null,
+      filedAt,
+      figure,
+    })
+  }
+  await record(90, 'open-app', null, at(20))
+  await record(91, 'work-repo-1', null, at(21))
+  await record(92, 'open-app', 3, at(22))
+  await record(93, 'open-app', null, at(1))
+  expect(await loopReads(db.sql).unfiguredFindings('retro', at(5))).toEqual([
+    { key: 'words:91', issue: 'issue_91', title: null },
+    { key: 'words:90', issue: 'issue_90', title: 'title 90' },
+  ])
 })
 
 test('one Issue may carry several findings: a row and a verdict per key, the class read once per Issue, the newest Issue per key', async () => {

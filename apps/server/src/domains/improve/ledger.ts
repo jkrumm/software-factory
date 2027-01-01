@@ -1,5 +1,6 @@
 import type { IssueOutcome } from '@software-factory/contract'
 import { isFlat } from '../../kernel/flat.ts'
+import { type FinderIssue, finderOf, judgedIssues, verdictOf } from './finders.ts'
 
 /**
  * The one ledger of what a loop filed (`factory.loop_findings`, `migrations/1061_loop_ledger.sql`): the Issue a finding
@@ -87,12 +88,34 @@ export interface Judged {
 }
 
 /**
+ * Whether a finding with no figure came again, judged from every Issue of its loop (`classes`, by finder): true when
+ * another Issue of the same key was filed after this one closed. Otherwise the absence says something only if the finder may
+ * file (a muted one files nothing: `undefined`) and, with `needsLater` (the retro), if the loop ran again: a finding of the
+ * loop was filed at least `READ_AFTER_DAYS` after the close and a day ago or more, so that round is no longer filing.
+ */
+export function filedAgain(
+  row: ClosedFinding,
+  classes: Readonly<Record<string, readonly FinderIssue[]>>,
+  { needsLater, now }: { needsLater: boolean; now: Date },
+): boolean | undefined {
+  const all = Object.values(classes).flat()
+  const closed = row.closedAt.getTime()
+  if (all.some((i) => i.issue !== row.issue && i.keys.includes(row.key) && i.filedAt.getTime() > closed)) return true
+  const finder = finderOf(row.loop, row.key)
+  if (verdictOf(judgedIssues(finder, classes[finder] ?? []), now).status === 'muted') return undefined
+  if (!needsLater) return false
+  const from = closed + READ_AFTER_DAYS[row.loop] * DAY_MS
+  const to = now.getTime() - DAY_MS
+  return all.some((i) => i.filedAt.getTime() >= from && i.filedAt.getTime() <= to) ? false : undefined
+}
+
+/**
  * The verdicts due: a closed Issue with none yet is `unmeasured` when it ended as noise (dropped, cancelled). Any other waits
  * until `READ_AFTER_DAYS` of its loop passed since it closed, and is judged on that pass: `read` gives the figure now (`null`:
  * the finding's source says nothing, `undefined`: it could not be read, the Issue waits for the next pass) and the verdict is
  * `movedDown` of the two. An Issue closed `healed` was fixed by the loop itself: its figure is read the same way. A finding
- * with no figure is `unmeasured`, unless the loop passes `again`: whether a full pass found the same key again (`undefined`: no
- * full pass since, it waits). Found again is `flat`, not found `moved`.
+ * with no figure is `unmeasured`, unless the loop passes `again`: whether the same finding came again (`undefined`: nothing
+ * says yet, it waits). Came again is `flat`, else `moved`.
  */
 export function judgeClosed(
   rows: readonly ClosedFinding[],

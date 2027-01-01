@@ -29,7 +29,7 @@ export async function settleClosed(
     repo?: string
     now: Date
     read: (row: ClosedFinding) => number | null | undefined
-    /** whether a full pass found a figure-less finding's key again (see `judgeClosed`); absent: such a finding is unmeasured */
+    /** whether a figure-less finding came again (see `judgeClosed`); absent: such a finding is unmeasured */
     again?: (row: ClosedFinding) => boolean | undefined
   },
 ): Promise<Result<Ledger, PortError>> {

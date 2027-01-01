@@ -16,6 +16,7 @@ import type {
 import type { DigestIssue } from '../../kernel/digest-scope.ts'
 import type { LoopName } from '@software-factory/contract'
 import type { ClosedFinding, Judged, LedgerLoop } from './ledger.ts'
+import type { UnfiguredFinding } from './retro.ts'
 import type { FindingRow, LedgerChange } from './throughput.ts'
 import type { FinderIssue, FindingLoop } from './finders.ts'
 import type { EndedWatch } from './telemetry-review.ts'
@@ -437,6 +438,8 @@ export interface ImproveReads {
   allClassIssues(): Promise<{ loop: FindingLoop; class: string; issues: FinderIssue[] }[]>
   /** the loop's findings whose Issue closed that have no verdict yet, and the newest closed one of each key; `repo` narrows to one repo */
   closedFindings(loop: LedgerLoop, repo?: string): Promise<ClosedFinding[]>
+  /** the loop's findings filed at or after `since` with no figure, open ones too, newest first */
+  unfiguredFindings(loop: LedgerLoop, since: Date): Promise<UnfiguredFinding[]>
   /** the timer and dependency waits of the repo's Issues, with the times their exit is judged from (self-watch) */
   openWaits(repo: string): Promise<WaitFact[]>
   /** every waiting Issue of the repo with its wait and when that began, which `isAsleep` judges (telemetry review) */
