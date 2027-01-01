@@ -52,8 +52,10 @@ export interface Shipped {
 }
 
 const RESULT_CUT = 240
-/** How many pages one message asks to be looked at. */
+/** How many pages one message asks to be looked at, and what the whole look may take. */
 const LOOKS = 5
+const LOOK_MINUTES = 6
+const LOOK_CALLS = 60
 const LOOPBACK = /^(?:https?:\/\/)?(?:localhost(?![\w.-])|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])/i
 
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -98,7 +100,7 @@ export function lookAsk(steps: readonly Looked[], ref: string): string {
     return [`- ${flat(title)} (${issue}):${result === '' ? '' : ` ${result};`} wide: ${flat(ship.look ?? '')}`]
   })
   if (pages.length === 0) return ''
-  const ask = `Look at these before you answer him: at phone width open the app's first page and tap your way to each, then open its address at 1800 wide; is one not right, file one repair for all of it with \`factory issue new --plan ${ref}\`.`
+  const ask = `Look at these before you answer him: in ${LOOK_MINUTES} minutes and ${LOOK_CALLS} tool calls at most, at phone width open the app's first page and tap your way to each, take one picture there and one of its address at 1800 wide, and check the pictures for what its line names. Open no other page and try an act it names with one click. Every command counts, also one inside a script: tap by the visible words, dump no page after a picture and read each picture once; is one not right, file one repair for all of it with \`factory issue new --plan ${ref}\`.`
   return [ask, ...pages.slice(-LOOKS)].join('\n')
 }
 
