@@ -444,3 +444,29 @@ describe('a rebase that brought in only disjoint files (merge-disjoint)', () => 
     expect(verdict(dir, proven)[0]).toContain('not the one')
   })
 })
+
+describe('a CI workflow that no push to master starts', () => {
+  const ci = 'name: CI\non:\n  pull_request:\n  workflow_dispatch:\n'
+  const deploy = 'name: Deploy\non:\n  push:\n    branches: [master]\n'
+  const guard = async (workflows: Record<string, string>, runs: Record<string, CiRun[] | null>) => {
+    const dir = await lead('moved')
+    await commit(dir, workflows, 'workflows')
+    git(dir, 'push', '-q', 'origin', 'master')
+    const ports = portsFor(dir, [GREEN])
+    return evaluate({ ...ports, ciRuns: (workflow) => runs[workflow] ?? null }).refusals
+  }
+  const files = { '.github/workflows/ci.yml': ci, '.github/workflows/deploy.yml': deploy }
+
+  test('a red last run of the workflow a push starts refuses', async () => {
+    const refusals = await guard(files, { 'ci.yml': [GREEN], 'deploy.yml': [RED] })
+    expect(refusals).toEqual([expect.stringContaining('https://ci/red')])
+  })
+
+  test("the CI workflow's old red run judges nothing", async () => {
+    expect(await guard(files, { 'ci.yml': [RED], 'deploy.yml': [GREEN] })).toEqual([])
+  })
+
+  test('runs that cannot be read refuse', async () => {
+    expect(await guard(files, { 'ci.yml': [GREEN] })).toEqual([expect.stringContaining('cannot be read')])
+  })
+})
