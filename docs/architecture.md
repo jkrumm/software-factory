@@ -729,11 +729,13 @@ token gets no transcript path and no words), `/v1/throughput` (`read/throughput.
   has stood for an hour, or was the limit of two of the last three judged hours, the oldest queued Issue that cures it and that
   only capacity holds gets an `auto` entry, one at a time and never again once undone. What cures what is `factory.limit_cures`
   (`issue new --cures`, `issue cures`) and, for a finding of the throughput loop, its figure; `GET /v1/limit` carries the cure, `none`
-  when no repair is written. Then candidates by effective plan rank
+  when no repair is written. Then the owner's orders (`isHisOrder`: an Issue a chat's agent filed with the number of a message
+  he wrote in that chat, or he filed through Hermes, that is no plan step), the higher `prio` first, then the older; places, edges, dates,
+  a pause and the load hold them like any other, and what one waits for is not drawn forward. Then candidates by effective plan rank
   (`effectiveRanks`, `slate.ts`: the best of the plan's slate rank and of every open Issue that waits on it through `after`
   or `needs`; no ranked active plan is upkeep, after the second plan; a plan behind upkeep gives way to it for
   `YIELD_MS`, 3 h queued, then takes upkeep's rank, so age decides between them), `prio`, the project's priority (`factory queue
-  prio`; owed leads never enter the order), then, for a candidate that is no fix, landing or `queue next`, a repo whose merge
+  prio`; owed leads never enter the order), then, for a candidate that is no fix, landing, `queue next` or order of his, a repo whose merge
   line is free before one with `CROWDED_LINE` (2) or more landings waiting (a lead more there adds little; the line is read
   once a pass outside the transaction and kept some seconds, an unread one orders nothing and is noted; `queue order` says it on a row
   that moved later), then by number. Inside one rank, project and `prio`, an Issue a loop's finding filed (`loop` on its `filed` event) stands behind
