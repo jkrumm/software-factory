@@ -80,12 +80,15 @@ export function loadOverCeilingFindings(
 
 // ---- 12. slot_line ----------------------------------------------------------------------------------------------------------
 
-/** More callers than this waiting for a test slot... */
+/** More callers than this waiting for a test slot, not counting those an exclusive group holds back (`classWaiters`)... */
 export const SLOT_WAITERS = 8
 /** ...in this many consecutive minutes is a line that does not move. */
 export const SLOT_WAIT_MINUTES = 15
 /** A base slot empty while a caller waits, this many consecutive minutes; a minute the load tripwire held it, or only callers an exclusive group holds back waited, is not counted. */
 export const SLOT_EMPTY_MINUTES = 5
+
+/** The callers waiting for a test slot that minute, apart from those an exclusive group holds back (they wait for the group, not a slot). */
+const slotWaiters = (m: SlotMinute): number => m.waiters - m.classWaiters
 
 /**
  * The base slots callers were granted against that minute: `FACTORY_SLOTS`, or the aim's target when it is lower
@@ -95,20 +98,20 @@ const grantBase = (m: SlotMinute): number => Math.min(m.liveSlots, m.aimSlots)
 
 export function slotLineFindings(minutes: readonly SlotMinute[], now: Date): Finding[] {
   const found: Finding[] = []
-  const waiting = tailRun(minutes, (m) => m.waiters > SLOT_WAITERS)
+  const waiting = tailRun(minutes, (m) => slotWaiters(m) > SLOT_WAITERS)
   const waitingLast = waiting[waiting.length - 1]
   if (waitingLast && waiting.length >= SLOT_WAIT_MINUTES && freshRun(waiting, now)) {
-    const most = Math.max(...waiting.map((m) => m.waiters))
+    const most = Math.max(...waiting.map(slotWaiters))
     found.push({
       kind: 'slot_line',
       subject: 'waiting',
       title: 'Self-watch: more than eight callers have waited for a test slot for fifteen minutes',
       facts: [`more than ${SLOT_WAITERS} callers waited for a test slot in ${SLOT_WAIT_MINUTES} consecutive minutes`],
       context: [
-        `${waiting.length} minutes in a row since ${iso(waiting[0]?.at ?? waitingLast.at)}: ${waitingLast.waiters} waiting now, ${most} at most, ${waitingLast.holders} of ${grantBase(waitingLast)} base slots held`,
+        `${waiting.length} minutes in a row since ${iso(waiting[0]?.at ?? waitingLast.at)}: ${slotWaiters(waitingLast)} waiting for a slot now (${waitingLast.classWaiters} more wait for an exclusive group), ${most} at most, ${waitingLast.holders} of ${grantBase(waitingLast)} base slots held`,
         `Now: ${iso(now)}`,
       ],
-      reproduce: 'factory capacity state (the slot lines); factory slot list',
+      reproduce: 'factory capacity get (the slot lines); factory slot list',
     })
   }
   const empty = tailRun(minutes, (m) => m.holders < grantBase(m) && m.waiters > m.classWaiters && !m.loadTripped)
@@ -123,7 +126,7 @@ export function slotLineFindings(minutes: readonly SlotMinute[], now: Date): Fin
         `${empty.length} minutes in a row since ${iso(empty[0]?.at ?? emptyLast.at)}: ${emptyLast.holders} of ${grantBase(emptyLast)} base slots held, ${emptyLast.waiters} waiting`,
         `Now: ${iso(now)}`,
       ],
-      reproduce: 'factory capacity state (the slot lines name the reason of each waiter)',
+      reproduce: 'factory capacity get (the slot lines name the reason of each waiter)',
     })
   }
   return found
@@ -278,8 +281,7 @@ export function gatesPassedFindings(
       title: 'Self-watch: leads were admitted past the admission gates',
       facts,
       context: [...context, `Now: ${iso(now)}`],
-      reproduce:
-        'factory read host (leads, load, load ceiling per minute); factory queue order; factory capacity state',
+      reproduce: 'factory read host (leads, load, load ceiling per minute); factory queue order; factory capacity get',
     },
   ]
 }

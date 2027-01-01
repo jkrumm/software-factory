@@ -163,6 +163,21 @@ test('slot_line: the base is the aim, so one holder of an aim of 1 is no empty s
   expect(slotLineFindings(slots(10, { holders: 2, waiters: 5, aimSlots: 4 }), NOW)).toEqual([])
 })
 
+test('slot_line: callers an exclusive group holds back do not count toward the line, and the finding names how many wait for it', () => {
+  // 14 waiting, 6 of them for a group: 8 wait for a slot, which is not more than eight
+  expect(slotLineFindings(slots(SLOT_WAIT_MINUTES, { waiters: 14, classWaiters: 6 }), NOW)).toEqual([])
+  // 15 waiting, 6 of them for a group: 9 wait for a slot and the line fires
+  const found = slotLineFindings(slots(SLOT_WAIT_MINUTES, { waiters: 15, classWaiters: 6 }), NOW)
+  expect(found.map((f) => f.subject)).toEqual(['waiting'])
+  expect(found[0]?.context.join(' ')).toContain('9 waiting for a slot now (6 more wait for an exclusive group)')
+  // no reproduce line names the verb that does not exist
+  expect(
+    found.every((f) => !f.reproduce?.includes('capacity state') && f.reproduce?.includes('factory capacity get')),
+  ).toBe(true)
+  const empty = slotLineFindings(slots(SLOT_EMPTY_MINUTES, { holders: 1, waiters: 3, classWaiters: 1 }), NOW)
+  expect(empty.every((f) => !f.reproduce?.includes('capacity state'))).toBe(true)
+})
+
 // ---- gates_passed -----------------------------------------------------------------------------------------------------------
 
 const admit = (minutesAgo: number, issue = 'issue_1'): Admission => ({
