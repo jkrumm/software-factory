@@ -147,7 +147,7 @@ import {
   verdictMessageId,
   withdrawComment,
 } from './document-messages.ts'
-import type { DocumentChats, DocumentRef, DocumentStores, PostToChat } from './threads.ts'
+import type { DocumentChats, DocumentRef, DocumentStores, HisMessage, PostToChat } from './threads.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 export type CheckpointStores = {
@@ -2533,6 +2533,19 @@ export type ErrandCloser = OwnerActor | 'lead' | MemberActor | ThreadActor
 const isDelegate = (by: ErrandCloser | undefined): boolean =>
   by === 'orchestrator' || (by !== undefined && (isMemberActor(by) || isThreadActor(by)))
 
+/** The chat message a `confirmedBy` names ("message 12", "#12" or "12", a colon and more words after it), or null. */
+export const namedMessage = (confirmedBy: string | undefined): number | null => {
+  const found = /^(?:message |#)?([1-9][0-9]{0,14})(?=:|$)/.exec(confirmedBy?.trim() ?? '')
+  return found ? Number(found[1]) : null
+}
+
+/** How much of his message a close on it keeps. */
+const HIS_WORDS_MAX = 300
+
+/** The one way a chat's agent closes an Errand as `not_needed`, as its refusals say it. */
+const ON_HIS_WORD =
+  'a message of his in this chat that is younger than the Errand: --outcome not_needed --confirmed-by "message <n>"'
+
 /** A closer as a sentence names it. */
 const closerWords = (by: ErrandCloser): string =>
   by === 'orchestrator' ? 'the orchestrator' : isThreadActor(by) ? 'the agent of a chat' : by
@@ -2559,6 +2572,8 @@ export async function finishErrand(
     confirmedBy?: string
     /** the lead's Issue: with `by: 'lead'` the Errand must be one it raised or joined */
     issue?: IssueId
+    /** for a chat's agent: the owner's message in its chat that `confirmedBy` names, as the chat gate found it */
+    his?: HisMessage | null
   },
 ): Promise<CheckpointResult<ErrandWritten>> {
   // a done can quote what a command printed (`b2 account authorize` prints the master key's token): none of it is kept as it came
@@ -2592,11 +2607,17 @@ export async function finishErrand(
     return err({ kind: 'invalid', detail: "an answer is the owner's words: pass them as the note (--note)" })
   // the orchestrator relays the owner's answer: his words are the evidence, and an answer approves and runs nothing
   const relayed = outcome === 'answered' && input.by === 'orchestrator'
+  // a chat's agent drops an Errand on his word alone: the gate found the message, and its age is held below
+  const chat = input.by !== undefined && isThreadActor(input.by)
+  const dropped = chat && outcome === 'not_needed'
+  const his = dropped && input.his?.n === namedMessage(input.confirmedBy) ? (input.his ?? null) : null
   if (delegate && !relayed) {
-    if (outcome !== 'done')
+    if (outcome !== 'done' && !his)
       return err({
         kind: 'invalid',
-        detail: `${who} closes an Errand as done only: a not_needed is the owner's call (or turn it back with a note)`,
+        detail: chat
+          ? `${who} closes an Errand as done, or as not_needed only on ${ON_HIS_WORD}. Without one it is the owner's call (or turn it back with a note)`
+          : `${who} closes an Errand as done only: a not_needed is the owner's call (or turn it back with a note)`,
       })
     if (!input.confirmedBy?.trim())
       return err({
@@ -2613,6 +2634,12 @@ export async function finishErrand(
         kind: 'invalid',
         detail:
           "this Errand needs the owner's yes (approval): it is closed by his Approve, in the Console or with `factory errand approve` on his word",
+      })
+    // what he said before it was raised was not said about it
+    if (his && held.value && !held.value.doneAt && his.at.getTime() <= held.value.raisedAt.getTime())
+      return err({
+        kind: 'invalid',
+        detail: `message ${his.n} is older than this Errand, so it says nothing about it: it is closed on ${ON_HIS_WORD}`,
       })
   }
   if (outcome === 'not_needed' || outcome === 'answered') return closeErrand(deps, { ...input, outcome })
@@ -2757,6 +2784,8 @@ function closeErrand(
     by?: ErrandCloser
     /** the delegate's evidence for a done */
     confirmedBy?: string | undefined
+    /** his message a chat's not_needed follows */
+    his?: HisMessage | null | undefined
     /** the lead's Issue */
     issue?: IssueId | undefined
     /** a turn-back that holds from now on */
@@ -2801,8 +2830,15 @@ function closeErrand(
     const at = deps.clock.now()
     const said0 = input.note?.trim() || null
     const evidence = input.confirmedBy?.trim() || null
+    // a chat's not_needed is on his message: the server words it, with what he wrote
+    const his = outcome === 'not_needed' && isThreadActor(by) ? input.his : null
+    const words = his ? scrub(his.text).replace(/\s+/g, ' ').trim().slice(0, HIS_WORDS_MAX) : ''
     // the delegate's evidence is part of the stored note, so the Errand shows who confirmed it
-    const note = isDelegate(by) && evidence ? `confirmed by ${evidence}${said0 ? ` · ${said0}` : ''}` : said0
+    const note = his
+      ? `confirmed by message ${his.n}: "${words}"${said0 ? ` · ${said0}` : ''}`
+      : isDelegate(by) && evidence
+        ? `confirmed by ${evidence}${said0 ? ` · ${said0}` : ''}`
+        : said0
     let move: IssueMove | null = null
     // an answer goes in `errand_done` itself, so the lead never reads that the Errand is done
     const answer =
@@ -2813,13 +2849,15 @@ function closeErrand(
     const said =
       outcome === 'turned_back' || outcome === 'answered'
         ? null
-        : outcome === 'not_needed'
-          ? `${by === 'lead' ? `The lead of ${input.issue} says` : 'The owner says'} the Errand "${errand.summary}" is not needed${note ? `: ${note}` : ''}. Go on without it.`
-          : isDelegate(by)
-            ? `${by === 'orchestrator' ? "The owner's delegate (the orchestrator)" : isThreadActor(by) ? 'The agent of a chat' : `The team member ${by}`} closed the Errand "${errand.summary}" on ${evidence ?? 'evidence'}${said0 ? `: ${said0}` : ''}.`
-            : note
-              ? `The owner did the Errand "${errand.summary}": ${note}`
-              : null
+        : his
+          ? `The agent of a chat closed the Errand "${errand.summary}" as not needed, ${note}. Go on without it.`
+          : outcome === 'not_needed'
+            ? `${by === 'lead' ? `The lead of ${input.issue} says` : 'The owner says'} the Errand "${errand.summary}" is not needed${note ? `: ${note}` : ''}. Go on without it.`
+            : isDelegate(by)
+              ? `${by === 'orchestrator' ? "The owner's delegate (the orchestrator)" : isThreadActor(by) ? 'The agent of a chat' : `The team member ${by}`} closed the Errand "${errand.summary}" on ${evidence ?? 'evidence'}${said0 ? `: ${said0}` : ''}.`
+              : note
+                ? `The owner did the Errand "${errand.summary}": ${note}`
+                : null
     // a lead's close is the factory's event on the Issue (the machine takes no `errand_done` from a lead); the Errand keeps `closed_by: lead`
     const actor = by === 'lead' ? 'factory' : by
     // the Issue that raised it, and every Issue that joined it, hear the end the same way
@@ -2915,7 +2953,7 @@ async function turnBackByAgent(
   if (need !== null && HIS_NEEDS.has(need))
     return err({
       kind: 'invalid',
-      detail: `this Errand needs his ${need === 'approval' ? 'yes (approval)' : 'secret'}: no lead and no agent can do it, so it stays with him`,
+      detail: `this Errand needs his ${need === 'approval' ? 'yes (approval)' : 'secret'}: no lead and no agent can do it, so it stays with him${need === 'secret' ? `. If he said to drop it, close it on ${ON_HIS_WORD}` : ''}`,
     })
   return closeErrand(deps, { ...input, outcome: 'turned_back' })
 }

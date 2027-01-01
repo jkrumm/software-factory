@@ -503,7 +503,11 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   },
   'change.add': { notice: changeNotice },
   'change.judge': { notice: changeNotice },
-  'errand.done': { notice: keptOpenNotice },
+  'errand.done': {
+    notice: keptOpenNotice,
+    help: 'The agent of a chat closes one as `done` with --confirmed-by (who confirmed the work and how). When the owner says in that chat that it is to be dropped, it closes it with `--outcome not_needed --confirmed-by "message <n>"`: a message of his in this chat, younger than the Errand. The close is the chat\'s, with his words. An approval Errand is his Approve alone.',
+    rules: ['A chat drops one on his word only: --outcome not_needed --confirmed-by "message <n>" (never an approval)'],
+  },
   'errand.request': { notice: askNotice, rules: [ownerWordsRule] },
   'errand.check': {
     help: "Runs the Errand's own command now (`--done-when`, else `--check`) instead of waiting for the desk pass. A `--done-when` closes it on exit 0 (`outcome: closed`) and keeps it on 1..125 (`needed`). With a `--check`, exit 1..125 of a check that has exited 0 before closes the Errand and ends the Issue's wait (you hear it as a note); exit 0 keeps it (`outcome: needed`); a bare reachability probe is read the other way (passing closes it); a check that could not run says why (`unrunnable`), and one whose command was not found, or that exits non-zero having never exited 0, is `broken` (its exit says nothing; the owner's done still closes the Errand). An Errand with neither answers `no_check`; one closed already answers `already_closed`.",
