@@ -100,7 +100,7 @@ function fakeBun(table: string, installExit = 0, audit = '{}'): string {
   const script = join(dir, 'bun')
   writeFileSync(
     script,
-    `#!/bin/sh\ncase "$1" in\n  outdated) cat "${dir}/outdated.txt" ;;\n  audit) cat "${dir}/audit.txt" ;;\n  install) exit ${installExit} ;;\n  *) exec "${process.execPath}" "$@" ;;\nesac\n`,
+    `#!/bin/sh\ncase "$1" in\n  outdated) cat "${dir}/outdated.txt" ;;\n  audit) cat "${dir}/audit.txt" ;;\n  install) exit ${installExit} ;;\n  pm) echo '["4.0.6","4.0.7"]' ;;\n  *) exec "${process.execPath}" "$@" ;;\nesac\n`,
   )
   chmodSync(script, 0o755)
   return script
