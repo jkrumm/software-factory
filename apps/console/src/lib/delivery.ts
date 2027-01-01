@@ -1,5 +1,4 @@
-import { WAY_WAITS, type WayLost, type WayModel, type WayPart } from '@software-factory/contract'
-import { timeWords } from './sealed.ts'
+import { dayWords, WAY_WAITS, type WayLost, type WayModel, type WayPart } from '@software-factory/contract'
 import { capital } from './standing.ts'
 
 // The words of a way to live: the parts of a change and the lost time, for "How fast" and a product's page.
@@ -30,7 +29,8 @@ export const causeWords = (line: Pick<WayLost, 'words'>): string => capital(line
 export function repairWords(repair: NonNullable<WayLost['repair']>, now: number): string {
   if (repair.state === 'filed') return 'Repair filed'
   if (repair.state === 'building') return 'Being built'
-  return repair.since ? `Live since ${timeWords(repair.since, now)}` : 'Live'
+  // the day alone: the minute would not fit a phone's second line
+  return repair.since ? `Live since ${dayWords(repair.since, { now: new Date(now) })}` : 'Live'
 }
 
 export const restWords = (rest: WayModel['lost']['rest']): string =>
