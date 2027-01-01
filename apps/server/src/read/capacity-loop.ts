@@ -2,7 +2,15 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CapacityLoopModel } from '@software-factory/contract'
 import { BENCH_LOOKBACK_MS, type LedgerEvent, ledgerFor, standingOf } from '../kernel/remote-bench.ts'
-import { LEGACY_HOST, MINI, type RemoteOffer, stayReason, stepRuleOf, unnamedStep } from '../kernel/step-hosts.ts'
+import {
+  isNativeStep,
+  LEGACY_HOST,
+  MINI,
+  type RemoteOffer,
+  stayReason,
+  stepRuleOf,
+  unnamedStep,
+} from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { type DeclaredStepRow, readDeclaredSteps } from './declared-steps.ts'
 import { queuedHours } from './queue-time.ts'
@@ -147,6 +155,7 @@ async function standingsOf(
         step: name,
         ...standingOf({
           declared: step.remote === true,
+          native: isNativeStep(step),
           events: ledgerFor(events, input.box.includes(row.project)),
           now: input.now,
         }),

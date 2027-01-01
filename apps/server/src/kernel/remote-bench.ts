@@ -275,12 +275,14 @@ export type StepState = 'proven' | 'trial' | 'benched' | 'mini-only'
 
 /**
  * Where a step stands off the mini, from its ledger alone. A step the project declares remote is proven by that word
- * (its bench still holds it off a host); a learned one is mini-only while its 30 days run, proven once it has
+ * (its bench still holds it off a host), and so is a native one (`isNativeStep`): placement sends it untried and never
+ * holds it for 30 days; a learned one is mini-only while its 30 days run, proven once it has
  * `PROVEN_GREENS` green runs off the mini since its last disagreement, else on trial. Benched: a bench of a host runs
  * (the step may still go to another). `branch`: the run's own, as in `hostBenchOf`.
  */
 export function standingOf(input: {
   declared: boolean
+  native?: boolean
   events: readonly LedgerEvent[]
   now: Date
   branch?: string | null | undefined
@@ -289,7 +291,7 @@ export function standingOf(input: {
   why: string
 } {
   const { declared, events, now } = input
-  if (!declared) {
+  if (!declared && !input.native) {
     const held = miniOnlyOf(events)
     if (held && held.until.getTime() > now.getTime()) return { state: 'mini-only', why: miniOnlyWhy(held) }
   }
@@ -306,6 +308,7 @@ export function standingOf(input: {
       why: `red on ${bench.host} and green on the mini; ${bench.branch === undefined ? '' : `branch ${bench.branch} is `}held off it until ${whenWords(bench.until)}`,
     }
   if (declared) return { state: 'proven', why: 'the project declares it remote: true' }
+  if (input.native) return { state: 'proven', why: 'it runs natively on a MacBook, where only a bench holds it off' }
   const { greens, sinceRed } = showedOf(events)
   const since = sinceRed ? ' since its last disagreement' : ''
   return greens >= PROVEN_GREENS

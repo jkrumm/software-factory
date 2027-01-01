@@ -12,6 +12,8 @@ const DeclaredStep = z.object({
     dockerfile: z.string().optional(),
     make: z.string().optional(),
     carry: z.array(z.string()).default([]),
+    native: z.boolean().optional(),
+    why: z.string().optional(),
   }),
 })
 

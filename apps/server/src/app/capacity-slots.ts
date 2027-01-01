@@ -1577,10 +1577,13 @@ function miniOnlySignal(input: {
   until: Date
   /** the step's Makefile target; null: the project does not name the step, so no command is known */
   make: string | null
+  /** the host of the newest red */
+  host: string
   red: StepCostRow['disagreement']
 }): DisagreementSignal {
   const { project, step, until, red } = input
   const kind = stepKindOf(step)
+  const label = hostLabel(input.host)
   const failing = [
     ...(red?.tests ?? []).map((test) => `test "${test.name}"`),
     ...((red?.tests.length ?? 0) === 0 ? (red?.files ?? []).map((file) => `test file "${file}"`) : []),
@@ -1589,11 +1592,11 @@ function miniOnlySignal(input: {
     project,
     `Step "${kind}" is held on the mini for 30 days: red on a step host and green on the mini three times in a week`,
     [
-      `The step \`${step}\`${input.make === null ? '' : ` (\`make ${input.make}\`)`} ran red on a step host and green on the mini on ${MINI_ONLY_DISAGREEMENTS} runs within ${MINI_ONLY_WINDOW_MS / 86_400_000} days. Its project.yaml does not declare it remote, so the factory tried it there; it now stays on the mini until ${whenWords(until)}.`,
+      `The step \`${step}\`${input.make === null ? '' : ` (\`make ${input.make}\`)`} ran red on a step host and green on the mini on ${MINI_ONLY_DISAGREEMENTS} runs within ${MINI_ONLY_WINDOW_MS / 86_400_000} days, the newest on ${label}. Its project.yaml does not declare it remote, so the factory tried it there; it now stays on the mini until ${whenWords(until)}.`,
       failing.length > 0
         ? `The newest red run failed on ${failing.slice(0, 5).join(', ')}.`
         : `The newest red run named no failing test${input.make === null ? '' : `; the command is \`make ${input.make}\``}, and its output ended: ${red?.tail ?? 'no output kept'}`,
-      "What passes on the mini and fails on a step host (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says `where: mini` with a `why` for that step.",
+      `What passes on the mini and fails on ${label} (Ubuntu 24.04 in the step image, a shared host) is the repo's to fix, or its project.yaml says \`where: mini\` with a \`why\` for that step.`,
     ],
   )
 }
@@ -1668,7 +1671,9 @@ export async function recordStepCost(
       const step = stepRuleOf(owner.name, owner.project.steps, name, false, owner.project.stepDefaults)
       // a hold that says why itself (files written off the mini, no network there) files no signal to the project
       const repeated = held !== null && held.wrote === undefined && held.offline === undefined
-      if (held !== null && repeated && held.at.getTime() === at.getTime() && step?.remote !== true) heldOnMini = held
+      // placement holds neither a declared step nor a native one: only a bench keeps those off a host
+      const learns = step?.remote !== true && !(step && isNativeStep(step))
+      if (held !== null && repeated && held.at.getTime() === at.getTime() && learns) heldOnMini = held
     }
     return ok({ name, tests, files, heldOnMini })
   })
@@ -1692,6 +1697,7 @@ export async function recordStepCost(
           make:
             typedTargets(owner.name, stored.value.name)?.join(' ') ??
             namedMake(owner.project.steps[stepKindOf(stored.value.name)], stepKindOf(stored.value.name)),
+          host: input.disagreedWith ?? LEGACY_HOST,
           red: input.disagreement,
         }),
       })

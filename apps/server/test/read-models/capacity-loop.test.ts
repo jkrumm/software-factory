@@ -538,6 +538,26 @@ describe('GET /v1/capacity-loop figures', () => {
         )
         expect(boxed.stepStandings?.find((s) => s.step === 'p built')?.why).not.toContain('wrote files')
       }
+      // a native step is never held for 30 days: three reds leave it proven, a fresh one benches it until a time
+      const mac = { make: 'check', needs: ['mac'], native: true }
+      await own.sql`
+        INSERT INTO factory.planning_projects (name, repo, source, project)
+        VALUES ('m', '/src/m', 'file',
+          ${JSON.stringify({ ...project, name: 'm', steps: { old: mac, fresh: mac } })}::text::jsonb)`
+      const red = (name: string, at: string) =>
+        own.sql`
+          INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code, disagreed, disagreed_with)
+          VALUES (${new Date(at)}, ${name}, '/src/m', 1000, 0, 0, true, 'macbook')`
+      for (const day of ['04', '05', '06']) await red('m old', `2026-11-${day}T10:00:00Z`)
+      await red('m fresh', '2026-11-07T11:50:00Z')
+      const native = CapacityLoopModel.parse(
+        await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants, stepProjects: ['m'] }),
+      )
+      expect(native.stepStandings?.map((s) => [s.step, s.state])).toEqual([
+        ['m fresh', 'benched'],
+        ['m old', 'proven'],
+      ])
+      expect(native.stepStandings?.[0]?.why).toContain('held off it until')
       // no admitted project: no list
       const none = CapacityLoopModel.parse(await readCapacityLoop(own.sql, { now: NOW, days: DAYS, constants }))
       expect(none.stepStandings).toBeUndefined()
