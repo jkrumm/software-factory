@@ -37,6 +37,7 @@ import {
   redRun,
   runIdIn,
   runIdsIn,
+  workflowsAtSync,
   type RunById,
   type RunJob,
 } from '../packages/contract/src/landing.ts'
@@ -225,15 +226,10 @@ export function renumberPlan(ports: GuardPorts): { from: string; to: string }[] 
 
 /** Why master is red by any workflow that judges it (`baseRunWorkflows`, read from `origin`'s files); null when none is. */
 function baseRed(ports: GuardPorts, origin: string): string | null {
-  const listed = ports.git(['ls-tree', '--name-only', origin, '.github/workflows/'])
-  if (listed === null) return `${BASE}'s workflow files cannot be read: refusing`
-  const texts = new Map<string, string>()
-  for (const path of listed.split('\n').filter(Boolean)) {
-    const text = ports.git(['show', `${origin}:${path}`])
-    if (text === null) return `${path} on ${BASE} cannot be read: refusing`
-    texts.set(path.slice(path.lastIndexOf('/') + 1), text)
-  }
-  for (const workflow of baseRunWorkflows(texts, WORKFLOW, BASE)) {
+  const live = workflowsAtSync(origin, (args) => ports.git(args))
+  if ('unreadable' in live)
+    return `${BASE}'s workflow files cannot be read (${live.unreadable || 'the list'}): refusing`
+  for (const workflow of baseRunWorkflows(live.texts, WORKFLOW, BASE)) {
     const red = masterRed(ports.ciRuns(workflow ?? WORKFLOW), (id) => ports.jobs(id))
     if (red) return red
   }

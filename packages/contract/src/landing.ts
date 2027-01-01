@@ -279,21 +279,17 @@ export function workflowNameOf(file: string, text: string): string {
   }
 }
 
-/**
- * The workflow files of `ref` (their file names and texts) and the names GitHub gives them (`workflowNameOf`), as `git` reads them
- * (`git <args>`, null when it fails). `unreadable` is the file that could not be read, empty for the list itself.
- */
-export async function workflowsAt(
-  ref: string,
-  git: (args: string[]) => Promise<string | null>,
-): Promise<{ files: string[]; names: Set<string>; texts: Map<string, string> } | { unreadable: string }> {
-  const listed = await git(['ls-tree', '--name-only', ref, '.github/workflows/'])
+export type WorkflowsRead = { files: string[]; names: Set<string>; texts: Map<string, string> } | { unreadable: string }
+
+/** The reads of `workflowsAt`, one yield per `git <args>` answered with its output, so a sync and an async caller share them. */
+function* workflowReads(ref: string): Generator<string[], WorkflowsRead, string | null> {
+  const listed = yield ['ls-tree', '--name-only', ref, '.github/workflows/']
   if (listed === null) return { unreadable: '' }
   const files: string[] = []
   const names = new Set<string>()
   const texts = new Map<string, string>()
   for (const path of listed.split('\n').filter(Boolean)) {
-    const text = await git(['show', `${ref}:${path}`])
+    const text = yield ['show', `${ref}:${path}`]
     if (text === null) return { unreadable: path }
     const file = path.slice(path.lastIndexOf('/') + 1)
     files.push(file)
@@ -301,6 +297,28 @@ export async function workflowsAt(
     texts.set(file, text)
   }
   return { files, names, texts }
+}
+
+/**
+ * The workflow files of `ref` (their file names and texts) and the names GitHub gives them (`workflowNameOf`), as `git`
+ * reads them (`git <args>`, null when it fails). `unreadable` is the file that could not be read, empty for the list itself.
+ */
+export async function workflowsAt(
+  ref: string,
+  git: (args: string[]) => Promise<string | null>,
+): Promise<WorkflowsRead> {
+  const reads = workflowReads(ref)
+  let step = reads.next()
+  while (!step.done) step = reads.next(await git(step.value))
+  return step.value
+}
+
+/** `workflowsAt` for a caller whose git answers at once (the merge guard). */
+export function workflowsAtSync(ref: string, git: (args: string[]) => string | null): WorkflowsRead {
+  const reads = workflowReads(ref)
+  let step = reads.next()
+  while (!step.done) step = reads.next(git(step.value))
+  return step.value
 }
 
 /** A GitHub branch filter pattern: `**` matches anything, `*` anything but a slash. */
