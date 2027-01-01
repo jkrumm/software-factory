@@ -100,6 +100,8 @@ export interface StewardDeps extends WriteDeps {
   backgroundEnded?: LiveWorkDeps['backgroundEnded']
   /** answers a lead's start question when its screen shows one (called outside any transaction) */
   answerStart?(lead: string): Promise<Result<boolean, PortError>>
+  /** whether a lead's agent sits blocked in a terminal that saw no turn (called outside any transaction) */
+  blockedUnstarted?(lead: string): Promise<Result<boolean, PortError>>
   /** ends a lead's session so that its next wake starts it again (called outside any transaction) */
   endSession?(lead: string): Promise<Result<void, PortError>>
   /** the API-error path's resume rules (the settings'): a session whose resumes are spent is a quiet lead again */
@@ -978,19 +980,30 @@ export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<voi
   idle.idle.backgroundLost = lost
 }
 
+/** The working Issue's current attempt with a terminal that should hear it: not gone, and not dormant. Null for any other. */
+async function liveAttempt(
+  { work, leads }: Pick<Parameters<Parameters<StewardDeps['uow']['run']>[0]>[0], 'work' | 'leads'>,
+  id: IssueId,
+) {
+  const history = await work.history(id)
+  if (!history) return null
+  const issue = replay(id, history)
+  const attempt = issue.state === 'working' ? await leads.attempt(id, issue.attempt) : null
+  // A dormant lead's screen belongs to the start that is reviving it: a second pair of keys would answer the next question.
+  if (!attempt?.terminal || attempt.goneAt || attempt.dormantAt) return null
+  return { history, issue, attempt }
+}
+
 /**
  * The screen comes first, whatever the lead's age: a session that sits at its program's start question (Claude Code's on a
  * resume under another account) hears no note and runs no hook until it gets its keys, which the Issue's record says.
  */
 export async function answerStartQuestion(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
   if (!deps.answerStart || (await deps.quietParked?.(id))) return
-  const lead = await deps.uow.run(async ({ work, leads }) => {
-    const history = await work.history(id)
-    if (!history) return ok(null)
-    const issue = replay(id, history)
-    const attempt = issue.state === 'working' ? await leads.attempt(id, issue.attempt) : null
-    // A dormant lead's screen belongs to the start that is reviving it: a second pair of keys would answer the next question.
-    if (!attempt?.terminal || attempt.goneAt || attempt.dormantAt) return ok(null)
+  const lead = await deps.uow.run(async (stores) => {
+    const live = await liveAttempt(stores, id)
+    if (!live) return ok(null)
+    const { issue, attempt } = live
     return ok({ name: leadKey(id, issue.attempt), attempt: issue.attempt, account: attempt.account ?? 'default' })
   })
   if (!lead.ok) return tally(pass, id, lead)
@@ -1010,12 +1023,51 @@ export async function answerStartQuestion(deps: StewardDeps, id: IssueId, pass: 
   if (noted.value) pass.noted++
 }
 
+/** A lead started this long ago with no turn and a blocked terminal sits on a question nothing answers. */
+const UNSTARTED_AFTER_MS = 8 * 60_000
+
+/**
+ * A lead that never began a turn reports nothing, so no idle rule reads it: it holds its place and reads as running. One
+ * whose terminal is still blocked `UNSTARTED_AFTER_MS` after its start (or its last wake) is stalled and its session ended,
+ * as a deaf lead is. No key is pressed: a question the program knows was answered before this (`answerStartQuestion`).
+ */
+export async function stallUnstarted(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
+  if (!deps.blockedUnstarted || (await deps.quietParked?.(id))) return
+  const now = deps.clock.now()
+  const found = await deps.uow.run(async (stores) => {
+    const live = await liveAttempt(stores, id)
+    if (!live?.attempt.startedAt) return ok(null)
+    const { history, issue } = live
+    const woken = history.findLast((record) => record.kind === 'woken')?.at
+    const since = woken && woken > live.attempt.startedAt ? woken : live.attempt.startedAt
+    if (now.getTime() - since.getTime() < UNSTARTED_AFTER_MS) return ok(null)
+    if (deriveSession(await stores.leads.hookFacts(leadKey(id, issue.attempt))).turns > 0) return ok(null)
+    return ok({ attempt: issue.attempt, since, version: issue.version })
+  })
+  if (!found.ok) return tally(pass, id, found)
+  if (!found.value) return
+  const { attempt, since, version } = found.value
+  const blocked = await deps.blockedUnstarted(leadKey(id, attempt))
+  if (!blocked.ok) return tally(pass, id, blocked)
+  if (!blocked.value) return
+  const stalled = await stallDeafLead(
+    deps,
+    { issue: id, attempt, since: version },
+    `its terminal has been blocked with no first turn since ${whenWords(since)}: it sits on a question of its program that nothing answers`,
+  )
+  if (!stalled.ok) return tally(pass, id, stalled)
+  if (stalled.value) pass.noted++
+}
+
 /**
  * A lead that began no turn after its notes is not running: the Issue is stalled, which the Console shows, and its session is
  * ended, so the stall's wake starts it anew with the note as its first message.
  */
-async function stallDeafLead(deps: StewardDeps, idle: Idle, detail: string): Out<boolean> {
-  const { facts } = idle
+async function stallDeafLead(
+  deps: StewardDeps,
+  facts: Pick<StallFacts, 'issue' | 'attempt' | 'since'>,
+  detail: string,
+): Out<boolean> {
   const stalled = await deps.uow.run(async ({ work, leads }) => {
     const done = await recordIn(work, deps, {
       issueId: facts.issue,
@@ -1049,7 +1101,7 @@ export async function nudgeIdle(deps: StewardDeps, id: IssueId, pass: StewardPas
   await countLiveWork(deps, idle)
   const action = decideIdle(idle.idle, now, deps.rules)
   if (action.kind === 'stall') {
-    const stalled = await stallDeafLead(deps, idle, action.detail)
+    const stalled = await stallDeafLead(deps, idle.facts, action.detail)
     if (!stalled.ok) return tally(pass, id, stalled)
     if (stalled.value) pass.noted++
     return
@@ -1324,6 +1376,7 @@ async function stewardPass(deps: StewardDeps): Out<StewardPass> {
   if (working.ok)
     for (const id of working.value) {
       await answerStartQuestion(deps, id, pass)
+      await stallUnstarted(deps, id, pass)
       await nudgeIdle(deps, id, pass)
     }
   else pass.problems.push(`working: ${working.error.detail}`)

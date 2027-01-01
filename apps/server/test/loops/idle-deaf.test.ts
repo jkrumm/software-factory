@@ -5,7 +5,13 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresWorkStore } from '../../src/adapters/postgres/work-store.ts'
 import { recordHook } from '../../src/app/leads-hooks.ts'
 import { startLead } from '../../src/app/leads-start.ts'
-import { answerStartQuestion, nudgeIdle, type StewardDeps, type StewardPass } from '../../src/app/loops/steward.ts'
+import {
+  answerStartQuestion,
+  nudgeIdle,
+  stallUnstarted,
+  type StewardDeps,
+  type StewardPass,
+} from '../../src/app/loops/steward.ts'
 import { startLead as startEffect } from '../../src/domains/work/effects.ts'
 import { DEFAULT_STEWARD_RULES } from '../../src/domains/planning/stall.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
@@ -116,4 +122,35 @@ test('a start question is answered whatever the lead’s age, and the Issue says
   expect(JSON.stringify(notes)).toContain('start question')
   await answerStartQuestion(depsOf([], true), issue, counted)
   expect(counted).toMatchObject({ noted: 1, problems: [] })
+})
+
+test('a lead still blocked with no first turn is stalled within ten minutes and its session ended', async () => {
+  const issue = await w.admitted()
+  await startLead(w.deps, { ...startEffect(issue, 1), issueId: issue } as never)
+  const ended: string[] = []
+  let blocked = false
+  const deps = { ...depsOf(ended, false), blockedUnstarted: async () => ok(blocked) }
+  const counted = pass()
+  w.clock.advance(minutes(9))
+  await stallUnstarted(deps, issue, counted)
+  expect(await state(issue)).toEqual(['working', null])
+  blocked = true
+  await stallUnstarted(deps, issue, counted)
+  expect(counted).toMatchObject({ noted: 1, problems: [] })
+  expect(await state(issue)).toEqual(['waiting', 'unreported'])
+  expect(ended).toEqual([leadKey(issue, 1)])
+})
+
+test('a blocked terminal is left alone before its time, and after a first turn', async () => {
+  const deps = { ...depsOf([], false), blockedUnstarted: async () => ok(true) }
+  const young = await w.admitted()
+  await startLead(w.deps, { ...startEffect(young, 1), issueId: young } as never)
+  w.clock.advance(minutes(7))
+  await stallUnstarted(deps, young, pass())
+  expect(await state(young)).toEqual(['working', null])
+  await w.reset()
+  const heard = await quiet()
+  w.clock.advance(minutes(30))
+  await stallUnstarted(deps, heard, pass())
+  expect(await state(heard)).toEqual(['working', null])
 })

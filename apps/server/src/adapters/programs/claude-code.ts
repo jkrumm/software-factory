@@ -9,7 +9,7 @@ import { LEAD_CONTAINER_PATHS } from '../../kernel/lead-layout.ts'
 import { errorAttrs, reportLine } from '../../kernel/telemetry.ts'
 import { CannotExecute, EXIT_TIMEOUT, runProcess, withStderr } from '../process.ts'
 import { aboveStatusLine, accountDialogKeys, apiErrorAbove, atPrompt, inputBoxText } from './claude-code-screen.ts'
-import { type ReadConfig, trustFolder, type TrustFile } from './claude-code-trust.ts'
+import { type ReadConfig, trustedFolders, trustFolder, type TrustFile } from './claude-code-trust.ts'
 
 export interface ClaudeCodeOptions {
   /** the program the terminal runs; `claude`, a stub in tests */
@@ -290,7 +290,7 @@ export function claudeCode(options: ClaudeCodeOptions): LeadProgram {
       try {
         // Its stderr names why a path could not be trusted: without it a start that failed here (a lead lost for good) says only "exited 1".
         // Its own process group: a kill at the time limit takes what the script started with it.
-        result = await runProcess(withStderr([options.pretrustBin, cwd]), timeoutMs, { group: true })
+        result = await runProcess(withStderr([options.pretrustBin, ...trustedFolders(cwd)]), timeoutMs, { group: true })
       } catch (error) {
         if (error instanceof CannotExecute) return err(portError('refused', error.message))
         throw error

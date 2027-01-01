@@ -1,7 +1,7 @@
 import { leadKey, parseLeadKey } from '../domains/leads/names.ts'
 import { DEFAULT_PROGRAM, type LeadAttempt } from '../domains/leads/ports.ts'
 import { runsAChild } from '../domains/leads/quiesce.ts'
-import { deriveSession } from '../domains/leads/session.ts'
+import { blockedAtStart, deriveSession } from '../domains/leads/session.ts'
 import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { recordHook } from './leads-hooks.ts'
 import { processesOf } from './leads-quiesce.ts'
@@ -144,4 +144,10 @@ export async function backgroundEnded(deps: LeadDeps, lead: string): Promise<Res
   const processes = await deps.processTable().catch(() => null)
   if (!processes || !processes.some((proc) => proc.session === lead)) return ok(false)
   return ok(!runsAChild(processes, lead, traits.helpers))
+}
+
+/** Whether a lead's agent sits blocked in a terminal that saw no turn; a terminal that cannot be read is no answer. */
+export async function blockedUnstarted(deps: LeadDeps, lead: string): Promise<Result<boolean, PortError>> {
+  const found = await deps.terminals.find(lead)
+  return found.ok ? ok(blockedAtStart(found.value)) : found
 }
