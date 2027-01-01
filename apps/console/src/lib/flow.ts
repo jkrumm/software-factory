@@ -24,16 +24,3 @@ export const listStateOf = (value: unknown): ListState | undefined =>
 
 /** `issue_12` is Issue 12. */
 export const numberOf = (id: string): number => Number(id.replace(/^issue_/, ''))
-
-/** "2 decision, 1 review": counts by word, biggest first; null counts as `none`. */
-export function countWords(words: readonly (string | null)[], none: string): string {
-  const counts = new Map<string, number>()
-  for (const word of words) {
-    const key = (word ?? none).replaceAll('_', ' ')
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  return [...counts]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .map(([word, n]) => `${n} ${word}`)
-    .join(', ')
-}

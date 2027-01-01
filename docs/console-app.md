@@ -10,6 +10,8 @@ pages an Issue, a project, an artifact and a collection each have; the owner's p
 `/checkpoints/<id>`, the link of pages already sent, lands on its item. A product's page is `/products/<name>`, with an Overview and a Setup view (the settings and
 health of each of its repos); `/projects/<repo>` leads there, and a work repo has no product page, only its Setup. `apps/console/README.md` describes each screen and `apps/console/DESIGN.md` is the design bar.
 
+**Reads with no page.** No screen asks these; each stays for the command line, as its callers in `verb-docs` say: `factory read capacity-loop`, `machines`, `judgments`, `seats`, `flow`, `flow-trend`, `runway`, `horizon` and `overview` (Herdr's bar asks it too). A read that only a page used goes with the page.
+
 The flow trend (`GET /v1/flow/trend`, `read/flow-trend.ts`) counts running, queued, at work (running and the waits),
 waiting (the waits alone), with a lead (running and proving: the Pulse's At work and Proving together) and proving per bucket, with the peak and the time-weighted average, from the applied events' `to_state` intervals, never
 from samples: 24 hours by the hour or 20 minutes, 7 days (default) by the hour or 3 hours, 30 days by the day or 3 hours (the first of each is the default), on UTC buckets.

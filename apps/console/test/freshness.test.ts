@@ -32,28 +32,15 @@ describe('stale reads', () => {
 
   test('a returning screen stays quiet during a refresh, but a failed refresh remains stale', () => {
     const state = { fetchStatus: 'fetching', status: 'success', fetchFailureCount: 0 } as const
-    const read = { key: ['machine'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: refreshingRead(state) }
+    const read = { key: ['places'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: refreshingRead(state) }
     expect(staleReads([read], NOW)).toEqual([])
     expect(staleReads([{ ...read, refreshing: refreshingRead({ ...state, fetchFailureCount: 1 }) }], NOW)).toEqual([
-      { label: 'Host load', ageMs: 120_000 },
+      { label: 'Machine loads', ageMs: 120_000 },
     ])
     expect(refreshingRead({ ...state, status: 'error' })).toBe(false)
     expect(refreshingRead({ ...state, fetchStatus: 'paused' })).toBe(false)
     expect(refreshingRead({ ...state, fetchStatus: 'idle' })).toBe(false)
     expect(staleReads([{ ...read, updatedAt: NOW, refreshing: false }], NOW)).toEqual([])
-  })
-
-  test('the open cards Yours reads are named as that screen, whichever of its two reads is older', () => {
-    const named = (needsAge: number, cardsAge: number) =>
-      staleReads(
-        [
-          { key: ['needs'], updatedAt: NOW - needsAge, intervalMs: 60_000, refreshing: false },
-          { key: ['issue-cards', 'open'], updatedAt: NOW - cardsAge, intervalMs: 60_000, refreshing: false },
-        ],
-        NOW,
-      )
-    expect(named(120_000, 121_000)).toEqual([{ label: 'Yours', ageMs: 121_000 }])
-    expect(named(121_000, 120_000)).toEqual([{ label: 'Yours', ageMs: 121_000 }])
   })
 
   test('the kept marks Yours reads are named as that screen, a project marks tab as Marks', () => {
@@ -77,13 +64,13 @@ describe('stale reads', () => {
   test('a read that never landed is not stale, and the oldest comes first, one line for each name', () => {
     const reads = [
       { key: ['needs'], updatedAt: 0, intervalMs: 15_000, refreshing: false },
-      { key: ['machine'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: false },
+      { key: ['places'], updatedAt: NOW - 120_000, intervalMs: 15_000, refreshing: false },
       { key: ['needs'], updatedAt: NOW - 300_000, intervalMs: 60_000, refreshing: false },
       { key: ['project-page', 'a'], updatedAt: NOW - 200_000, intervalMs: 60_000, refreshing: false },
       { key: ['project-page', 'b'], updatedAt: NOW - 100_000, intervalMs: 60_000, refreshing: false },
     ]
     const stale = staleReads(reads, NOW)
-    expect(stale.map((read) => read.label)).toEqual(['Yours', 'Project', 'Host load'])
+    expect(stale.map((read) => read.label)).toEqual(['Yours', 'Project', 'Machine loads'])
   })
 })
 

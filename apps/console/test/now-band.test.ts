@@ -1,7 +1,7 @@
 import type { ChangeView, ChangeWord, LimitHourView, LimitKind, LimitParts } from '@software-factory/contract'
 import { CHANGE_WORDS } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { bandOf, heldBack, stretchAt, stretches } from '../src/lib/band.ts'
+import { bandOf, heldBack, stretches } from '../src/lib/band.ts'
 import {
   changeById,
   changeId,
@@ -78,8 +78,6 @@ describe('the band', () => {
       LATER,
     )
     expect(band?.buckets.map((b) => b.state)).toEqual(['processor', 'processor', 'merge', 'merge'])
-    expect(band && stretchAt(band, iso(0)).map((b) => b.key)).toEqual([iso(0), iso(1)])
-    expect(band && stretchAt(band, iso(2))).toHaveLength(2)
   })
 
   test('a corrected hour takes the correction and the tooltip says what the rule said', () => {

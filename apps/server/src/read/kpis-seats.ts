@@ -652,7 +652,7 @@ export async function readOpenGate(
 }
 
 /**
- * The seat table of the Improve screen: the window's Issues by the seat their first lead ran on (a filed seat one row per tier
+ * The seat table of `factory read seats`: the window's Issues by the seat their first lead ran on (a filed seat one row per tier
  * and effort), the light seat's four figures beside the lead row's and the move-up seat's, the move-up steps, and the tripwire
  * for triage's `small` (`domains/leads/light.ts`) over the last window above, whatever window the page shows.
  */

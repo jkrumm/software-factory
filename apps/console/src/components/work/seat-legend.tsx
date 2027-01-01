@@ -1,4 +1,4 @@
-import { seatCode } from '@/components/kit/seat-badge'
+import { seatCode } from '@/components/kit/seat-code'
 import type { FlowIssue } from '@software-factory/contract'
 
 /** What the seat codes drawn on these cards or nodes stand for. A planned seat is drawn on neither, so it is not named. */

@@ -6,7 +6,7 @@ import type { ReactNode } from 'react'
 import { markOf, plainSentence, planStateWords, titleIn, whenWords } from '@/lib/library'
 import { planPage } from '@/lib/plan-page'
 
-export const ROW_FOCUS =
+const ROW_FOCUS =
   'rounded-sm outline-none underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** The whole row is the link's hit area (the row is `relative`). */

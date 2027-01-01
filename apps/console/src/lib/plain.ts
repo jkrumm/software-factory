@@ -1,7 +1,6 @@
-import type { ArtifactFormat } from '@software-factory/contract'
 import { format } from './format.ts'
 
-/** Pure helpers that turn machine text (ids, ISO times, env names, markdown, HTML source) into words for the screen. */
+/** Pure helpers that turn machine text (ids, ISO times, env names) into words for the screen. */
 
 export type SignalPart = { kind: 'text'; text: string } | { kind: 'time'; iso: string }
 
@@ -64,34 +63,6 @@ export function sourceLabel(source: string): string | null {
   return /^[A-Za-z][\w.-]*$/.test(rest) ? rest : value
 }
 
-const ENTITIES: Record<string, string> = {
-  amp: '&',
-  lt: '<',
-  gt: '>',
-  quot: '"',
-  apos: "'",
-  nbsp: ' ',
-  middot: '·',
-  hellip: '…',
-  ndash: '–',
-  mdash: '—',
-}
-
-const decode = (text: string): string =>
-  text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
-    if (name.startsWith('#')) {
-      const code =
-        name[1]?.toLowerCase() === 'x' ? Number.parseInt(name.slice(2), 16) : Number.parseInt(name.slice(1), 10)
-      return Number.isInteger(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole
-    }
-    return ENTITIES[name.toLowerCase()] ?? whole
-  })
-
-const htmlText = (html: string): string =>
-  decode(html.replace(/<\/?(?:a|b|i|u|em|strong|code|span|mark|small|sub|sup)\b[^>]*>/gi, '').replace(/<[^>]*>/g, ' '))
-    .replace(/\s+/g, ' ')
-    .trim()
-
 const PREVIEW_CHARS = 400
 
 /** Cut to `most` characters (a preview's about 400) at a word, with an ellipsis. */
@@ -100,73 +71,4 @@ export function cutAtWord(text: string, most: number = PREVIEW_CHARS): string {
   const head = text.slice(0, most)
   const space = head.lastIndexOf(' ')
   return `${(space > most / 2 ? head.slice(0, space) : head).replace(/[\s,;:.-]+$/, '')}…`
-}
-
-/** The inner HTML of the element opened by `open`, which ends at `from` in `html`; nested elements of the same tag are counted. */
-function innerOf(html: string, tag: string, from: number): string {
-  const tags = new RegExp(`<(/?)${tag}\\b[^>]*>`, 'gi')
-  tags.lastIndex = from
-  let depth = 1
-  for (let match = tags.exec(html); match; match = tags.exec(html)) {
-    depth += match[1] === '/' ? -1 : match[0].endsWith('/>') ? 0 : 1
-    if (depth === 0) return html.slice(from, match.index)
-  }
-  return html.slice(from)
-}
-
-const TLDR_LABEL = /^(?:tl;?dr|in short)\s*:?$/i
-
-function htmlTldr(source: string): string | null {
-  const html = source.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
-  // an element named tldr
-  const named = /<([a-z][a-z0-9]*)\b[^>]*\b(?:id|class)\s*=\s*["'][^"']*tldr[^"']*["'][^>]*>/i.exec(html)
-  if (named?.[1]) {
-    const text = htmlText(innerOf(html, named[1], named.index + named[0].length))
-    if (text !== '' && !TLDR_LABEL.test(text)) return text
-  }
-  // an element that only says TLDR, followed by its paragraph
-  for (const label of html.matchAll(/<([a-z][a-z0-9]*)\b[^>]*>([^<]{2,12})<\/\1>/gi)) {
-    if (!TLDR_LABEL.test(decode(label[2] ?? '').trim())) continue
-    const rest = html.slice((label.index ?? 0) + label[0].length)
-    const paragraph = /<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(rest)
-    const text = paragraph?.[1] ? htmlText(paragraph[1]) : ''
-    if (text !== '') return text
-  }
-  return null
-}
-
-/** Markdown syntax removed: what is left reads as plain text. */
-function markdownPlain(markdown: string): string {
-  return markdown
-    .replace(/^\s*(```|~~~).*$/gm, '')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/gm, '')
-    .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(?<![\w*])[*_]([^*_\n]+)[*_](?![\w*])/g, '$1')
-    .replace(/`+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-}
-
-function markdownTldr(markdown: string): string | null {
-  const lines = markdown.split('\n')
-  const heading = lines.findIndex((line) => /^#{1,6}\s+(?:tl;?dr|in short)\s*:?\s*$/i.test(line.trim()))
-  if (heading >= 0) {
-    const rest = lines.slice(heading + 1)
-    const end = rest.findIndex((line) => /^#{1,6}\s/.test(line.trim()))
-    return markdownPlain((end < 0 ? rest : rest.slice(0, end)).join('\n'))
-  }
-  const paragraph = markdown.split(/\n\s*\n/).find((block) => {
-    const trimmed = block.trim()
-    return trimmed !== '' && !/^#{1,6}\s/.test(trimmed) && !/^(```|~~~)/.test(trimmed)
-  })
-  return paragraph ? markdownPlain(paragraph) : null
-}
-
-/** A few sentences of an artifact for the card that opens it (its TLDR, else a markdown artifact's first paragraph), or null. */
-export function artifactPreview(format: ArtifactFormat, content: string): string | null {
-  if (format === 'view') return null
-  const text = format === 'html' ? htmlTldr(content) : markdownTldr(content)
-  return text ? cutAtWord(text) : null
 }

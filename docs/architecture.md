@@ -714,7 +714,7 @@ repair links them; until then they are read by the spawn id (`recordsOfSessions`
 it counts: throughput, the capacity loop, friction, the ranking and the lead costs start at `max(asked start, epoch)` and say so as `epoch.cut`
 (`kernel/epoch.ts`). No row is deleted. A median waits three days after the epoch, the ranking files nothing from a window under a day
 (`MIN_RANK_DAYS`), and an improvement filed before it reads `unmeasured`. `read/throughput-answers.ts` writes three answers (`host`, `queue`, `cost`)
-the Capacity page shows beside their details. Each read has a test in `apps/server/test/read-models/` that restates its figures in plain SQL.
+`factory read throughput` carries beside its details. Each read has a test in `apps/server/test/read-models/` that restates its figures in plain SQL.
 
 The reads: `GET /v1/kpis` (`read/kpis.ts`), `/v1/seats` (`read/seats.ts`), `/v1/capacity-loop` (`read/capacity-loop.ts`), `/v1/retro` (`read/retro.ts`; the read
 token gets no transcript path and no words), `/v1/throughput` (`read/throughput.ts`), `/v1/sessions` and `/v1/projects` (`read/project-index.ts`).

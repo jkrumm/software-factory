@@ -1,7 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { ChainView, type ChainFace } from 'basalt-ui/cards'
 import { LOZENGE_TONES } from '@/components/kit/lozenge'
-import { seatCode } from '@/components/kit/seat-badge'
+import { seatCode } from '@/components/kit/seat-code'
 import { blockersOf, issueNumber, lozengeOf, stateWord } from '@/lib/chain'
 import { type ChainGroup, type CollapsedView, groupTitle } from '@/lib/chain-collapse'
 import { openPeek } from '@/lib/peek'

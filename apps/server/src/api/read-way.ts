@@ -16,7 +16,7 @@ const unavailable = Response.json(
   { status: 503 },
 )
 
-/** `GET /v1/way`: the read of the Delivery page. */
+/** `GET /v1/way`: the read of How fast. */
 export const wayRoutes = (deps: Pick<ReadModelDeps, 'sql' | 'now' | 'productsFile' | 'readings'> | undefined) => {
   const read = async (window: string) => {
     if (!deps) return null

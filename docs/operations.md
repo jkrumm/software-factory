@@ -104,7 +104,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `threads/:thread/stop` (Stop: the open messages are stored as stopped, then the stop key is pressed once in the chat's agent; it starts nothing, and Go on or his next message takes it back)
   - `POST /v1/plans/pause` (Stop of a plan's card in a chat, recorded as his, so a chat's agent cannot end it without a later message of his; it starts nothing and running leads go on)
   - `POST /v1/plans/resume` (Go on of that card, recorded as his. **It lets steps start again that were landed already**, from any tailnet device)
-  - `POST accounts/:id/mode` (the Factory page's subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
+  - `POST accounts/:id/mode` (the Console's Subscriptions: Fill first, Hold for a model, Pause, Back to normal; a mode ends at its time or when cleared, `claude-account mode` shows and clears it, and it starts and cancels nothing)
   - `DELETE accounts/:id/mode` (clears the mode)
   - `POST /v1/accounts/short-order` (the order for short weeks: on, off or a new one; one call takes it back)
   - `gates/:id/answer` (an owner gate's answer: his answer like a Decision's)
@@ -359,7 +359,7 @@ macOS core would take the live core's launchd label.
 
 The rest (`check-fast-steps`) edits
 nothing, so it is `steps.check-fast` in `project.yaml` with `remote: true`: a free step host takes it first (the mini only after it has waited for one, **The mini's places** below), it runs on the step host over
-the tree as just formatted (`step_placements`, the Factory page's "Steps by host"; the step image carries Postgres for it). CI leaves the rest:
+the tree as just formatted (`step_placements`, `factory read capacity-loop`; the step image carries Postgres for it). CI leaves the rest:
 `.github/workflows/ci.yml` runs the full gate on `ubuntu-latest` as jobs:
 
 - `static`: `make check-fast guide-check` with `CHECK_FAST_ALL=1 UNIT_SHARD=none`: the checks and the guide, no unit tests.

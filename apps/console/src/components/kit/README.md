@@ -30,6 +30,4 @@ The Console's components, each depending only on Basalt tokens (`--basalt-*` thr
   takes `value: null` with a `note`, or a `hint`; both words go to the ⓘ. A zero is only ever a counted zero.
 - **A card that is a link or a button**: `StatCard href={navTarget(linkOptions({ to }))}`, or `onClick`.
 - **InfoHint** reads `src/lib/language.gen.ts`, generated from `docs/language.md` by `scripts/language.ts`.
-- **SeatBadge** is the lead's seat as letters (`SH` is Sonnet at high effort; `XX` is max), solid when started, dashed and
-  muted when planned, its words in the tooltip. It takes `seat` (a `LeadSeat`), and each
-  screen places it itself.
+- **seatCode** (`seat-code.ts`) is a lead's seat as letters (`SH` is Sonnet at high effort; `XX` is max).

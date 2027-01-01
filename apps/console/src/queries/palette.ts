@@ -32,7 +32,7 @@ export const collectionListQuery = liveQuery(
   streamInvalidated,
 )
 
-/** Every Issue card, for the Reading page: what a document belongs to. */
+/** Every Issue card, for the documents list: what a document belongs to. */
 export function useIssueCards(enabled: boolean) {
   return useQuery({ ...issueCardsQuery, enabled })
 }

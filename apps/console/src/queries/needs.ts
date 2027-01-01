@@ -2,15 +2,7 @@ import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import { liveQuery } from 'basalt-ui/data'
 import { useEffect } from 'react'
 import { markingVisit } from '@/lib/away'
-import {
-  fetchDecision,
-  fetchErrand,
-  fetchErrands,
-  fetchIssueCards,
-  fetchNeeds,
-  markVisit,
-  writesRefused,
-} from '@/lib/api'
+import { fetchDecision, fetchErrand, fetchErrands, fetchNeeds, markVisit, writesRefused } from '@/lib/api'
 import { streamFed, warm } from './client.ts'
 
 /** The first screen's list, shared by the hook and by the prefetch at boot. */
@@ -81,16 +73,6 @@ export function useVisitMark(): void {
       document.removeEventListener('visibilitychange', mark)
     }
   }, [])
-}
-
-/** The open Issues' cards (a twentieth of the palette's list): enough for the title of the Issue a waiting item belongs to. */
-const openIssueCardsQuery = liveQuery(
-  queryOptions({ queryKey: ['issue-cards', 'open'], queryFn: ({ signal }) => fetchIssueCards(signal, 'open') }),
-  streamFed,
-)
-
-export function useOpenIssueCards(enabled = true) {
-  return useQuery({ ...openIssueCardsQuery, enabled })
 }
 
 /** The detail of one item that waits: the same invalidation as the lists, so an answer elsewhere shows at once. */
