@@ -24,7 +24,7 @@ help:
 	@echo "make rollback swap back to the previous release (data/previous-sha): service, /health at the old sha, current, CLI, door (DRY_RUN=1 prints the plan)"
 	@echo "make drill   the weekly drill on the mini: five failure cases on the scratch project, GREEN or NOT GREEN each, a failed case files a signal (DRY_RUN=1 prints the cases and touches nothing)"
 	@echo "make drill-setup install the drill's weekly schedule (jobrun under launchd) from the main checkout (DRY_RUN=1 prints the plist)"
-	@echo "make host-drill HOST=<name> three failure cases with a scratch lead on that lead host (link cut 3 minutes, link cut past its silence, container killed), GREEN, NOT GREEN or SKIPPED each (DRY_RUN=1 prints the cases and touches nothing)"
+	@echo "make host-drill HOST=<name> three failure cases with a scratch lead on that lead host (link cut 3 minutes, link cut past its silence, container killed), GREEN, NOT GREEN or SKIPPED each (CASES=container-killed runs that one alone, beside other leads; DRY_RUN=1 prints the cases and touches nothing)"
 	@echo "make issue-rows-check replay every Issue of the live database against its row factory.issues (through the live release's launcher): exit 1 on a mismatch, an unfilled row or a log that does not replay"
 	@echo "make version print the deployed commit sha (one line; what the hold checks the shipped commits against)"
 	@echo "make verify  prove the deployment: /health at the deployed sha, which is origin/master (or FACTORY_REF; behind it only by docs/tests, or by a merge younger than FACTORY_VERIFY_DEPLOY_GRACE_S=1800 whose deploy is pending, is fine), and the factory CLI against it; factory mark doctor walks the marks path with a probe mark; every enabled Claude account's settings hold the hooks.json entries"

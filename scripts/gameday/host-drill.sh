@@ -6,9 +6,10 @@
 #                      the saved work, and the old container is gone once the link is back
 #   container killed   the lead's container is removed; the Issue still closes done
 # Each lead first writes a file it does not commit and ends its turn: that file, saved on the mini before anything is broken,
-# must be what lands. A case runs only while its own scratch lead is the one lead on the host. Never stops a herdr-core,
-# never reboots a host. The cut is the file data/drill/cut-<name>, which the server's link honours and its boot removes.
-# Usage: HOST=<name> host-drill.sh        DRY_RUN=1 prints the three cases and touches nothing
+# must be what lands. A link cut runs only while its own scratch lead is the one lead on the host; the container kill removes
+# that lead's container alone, so other leads may stay. Never stops a herdr-core, never reboots a host. The cut is the file data/drill/cut-<name>, which the server's link honours and its boot removes.
+# Usage: HOST=<name> host-drill.sh        DRY_RUN=1 prints the cases and touches nothing
+#        CASES="container-killed" runs those alone (short-cut long-cut container-killed, the default is all three)
 # shellcheck disable=SC1091,SC2329 # trap and wait_for call functions by name
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -19,7 +20,7 @@ SHORT_CUT_S=180
 # How long the scratch lead waits with its file uncommitted: past the short cut and the steps around it.
 WAIT_S=420
 
-CASES="short-cut long-cut container-killed"
+CASES=${CASES:-"short-cut long-cut container-killed"}
 title_of() {
   case $1 in
     short-cut) echo "link cut for 3 minutes" ;;
@@ -34,6 +35,10 @@ plan_of() {
     container-killed) echo "remove the scratch lead's container; the Issue closes done with the saved file" ;;
   esac
 }
+
+for slug in $CASES; do
+  [[ -n $(title_of "$slug") ]] || { echo "host-drill: no case $slug; CASES takes short-cut, long-cut, container-killed" >&2; exit 2; }
+done
 
 [[ $HOST != mini ]] || { echo "host-drill: the mini is not a lead host; HOST names a step host that takes leads" >&2; exit 2; }
 if [[ -n $DRY_RUN ]]; then
@@ -85,7 +90,7 @@ host_refusal() { # $1 own issue ref or nothing
   local entry others
   entry=$(machine) || { echo "the machines read failed, so the leads on $HOST are not known"; return; }
   others=$(jq -r --arg own "$1" '[.leads.issues[] | select(. != $own)] | join(", ")' <<<"$entry")
-  if [[ -n $others ]]; then echo "$HOST runs a lead that is not the drill's ($others)"; return; fi
+  if [[ -n $others && $slug != container-killed ]]; then echo "$HOST runs a lead that is not the drill's ($others)"; return; fi
   [[ $(jq -r '.leads.link.up' <<<"$entry") == true ]] || { echo "the link to $HOST is not up"; return; }
   [[ -n $1 ]] && return
   (($(jq -r '.leads.atMost' <<<"$entry") > 0)) || { echo "$HOST takes no new lead (atMost 0)"; return; }

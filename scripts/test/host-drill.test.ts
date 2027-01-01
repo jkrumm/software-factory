@@ -117,12 +117,34 @@ test('HOST=mini is refused, dry or not', async () => {
   expect(await called()).toBe('')
 })
 
-test("a host that runs a lead not the drill's is left alone: no link cut, every case SKIPPED", async () => {
+test("beside a lead that is not the drill's, no link is cut; the container kill removes the scratch lead's alone", async () => {
   const { lines, code } = await drill(await drillHome(['issue_1']))
   expect(code).toBe(0)
-  for (const [at, name] of CASES.entries()) expect(lines[at]).toStartWith(`SKIPPED ${name}: box runs a lead`)
-  expect(existsSync(join(home, '.software-factory'))).toBe(false)
+  for (const [at, name] of CASES.slice(0, 2).entries())
+    expect(lines[at]).toStartWith(`SKIPPED ${name}: box runs a lead`)
+  expect(lines[2]).toStartWith(`GREEN ${CASES[2]}: `)
+  expect(existsSync(join(home, '.software-factory', 'data', 'drill'))).toBe(false)
+  expect((await called()).match(/^docker rm .*$/gm)).toEqual(['docker rm -f factory-lead-9001-1'])
+}, 120_000)
+
+test("link cuts refused for another lead's sake call no ssh, docker, hc or factory issue", async () => {
+  const env = { ...(await drillHome(['issue_1'])), CASES: 'short-cut long-cut' }
+  const { lines } = await drill(env)
+  expect(lines).toEqual(CASES.slice(0, 2).map((name) => expect.stringContaining(`SKIPPED ${name}: box runs a lead`)))
   expect(await called()).not.toMatch(/^(ssh|docker|hc|factory issue) /m)
+})
+
+test('CASES names the cases to run', async () => {
+  const { lines, code, err } = await drill({ ...(await drillHome()), CASES: 'container-killed' })
+  expect({ lines, err }).toMatchObject({ lines: [expect.stringContaining(`GREEN ${CASES[2]}: `)] })
+  expect(code).toBe(0)
+  expect(await called()).toContain('docker rm -f factory-lead-9001-1')
+}, 120_000)
+
+test('an unknown case is refused before anything is touched', async () => {
+  const { code } = await drill({ ...(await drillHome()), CASES: 'reboot' })
+  expect(code).toBe(2)
+  expect(await called()).toBe('')
 })
 
 test('the three cases run green on a host that breaks as told, and leave no cut behind', async () => {
