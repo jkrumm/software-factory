@@ -4035,8 +4035,14 @@ class Lander {
     }
     const merged = await checkout.run(['git', 'merge', '--ff-only', landed])
     if (merged.code !== 0) {
+      // Commits of the checkout's own are never rebased here: they were not reviewed, and a deploy line runs from this tree.
+      const own = (await checkout.read(['git', 'log', '--format=%h %s', `${landed}..HEAD`]))
+        ?.split('\n')
+        .filter(Boolean)
       this.out(
-        `report: main checkout ${main} could not fast-forward to ${short(landed)}: ${lastLines(merged.err || merged.out)}`,
+        own?.length
+          ? `report: main checkout ${main} could not fast-forward to ${short(landed)}: it holds ${own.length} commit(s) that ${this.repo.base} does not: ${own.slice(0, 5).join('; ')}${own.length > 5 ? `; and ${own.length - 5} more` : ''}. Land them from a branch, then git -C ${main} pull --rebase`
+          : `report: main checkout ${main} could not fast-forward to ${short(landed)}: ${lastLines(merged.err || merged.out)}`,
       )
       return
     }
