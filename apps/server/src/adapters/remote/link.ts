@@ -6,6 +6,7 @@
  */
 import { createHash } from 'node:crypto'
 import { rm } from 'node:fs/promises'
+import { offMuxEdge } from '@software-factory/contract'
 import type { HostCopyDirection, HostLink, HostRun } from '../../kernel/host-link.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
@@ -149,7 +150,7 @@ export function sshHostLink(input: {
 
   async function run(argv: readonly string[], timeoutMs: number): Promise<Result<HostRun>> {
     if (!state().up) return down()
-    const done = await spawn([bin, ...overMaster, target, '--', argv.map(quoted).join(' ')], timeoutMs)
+    const done = await spawn([bin, ...overMaster, target, '--', offMuxEdge(argv.map(quoted).join(' '))], timeoutMs)
     if (!done.ok) return done
     const { exitCode, stdout, stderr } = done.value
     // 255 is ssh's own failure

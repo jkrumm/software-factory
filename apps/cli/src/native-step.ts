@@ -1,6 +1,6 @@
 import { basename, dirname, relative } from 'node:path'
 import type { FileSink } from 'bun'
-import { RETURN_PATH, type RemoteGrant, stepGitEnv, whenWords } from '@software-factory/contract'
+import { offMuxEdge, RETURN_PATH, type RemoteGrant, stepGitEnv, whenWords } from '@software-factory/contract'
 import { collect } from './collect.ts'
 import {
   copyBack,
@@ -61,7 +61,7 @@ const CACHE_CAP_KIB = 5 * 1024 * 1024
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec'
 
 /** bash, not `sh`: the script reads with a time limit. The host's login shell (zsh) reads none of it. */
-const viaBash = (script: string): string => `/bin/bash -c ${shq(script)}`
+const viaBash = (script: string): string => offMuxEdge(`/bin/bash -c ${shq(script)}`)
 
 const subpaths = (...params: string[]): string => params.map((name) => `(subpath (param "${name}"))`).join(' ')
 

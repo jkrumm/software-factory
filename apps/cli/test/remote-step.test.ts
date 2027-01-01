@@ -246,6 +246,14 @@ describe.each([false, true])('box: %p', (box) => {
       expect(viaSh('cd "$HOME"')).toBe(`sh -c 'cd "$HOME"'`)
     })
 
+    test('a command never ends just under a multiple of 8 KiB, where a shared ssh connection cannot take it', () => {
+      for (let length = 7000; length < 25_000; length += 7) {
+        const sent = viaSh('x'.repeat(length)).length
+        // the room ssh's own request and the descriptors need after the command
+        expect(8192 - (sent % 8192)).toBeGreaterThan(1024)
+      }
+    })
+
     test('a host that went away during a red step is a host failure, not a result', () => {
       expect(hostGone({ code: 255, up: '' })).toBe(true)
       expect(hostGone({ code: 0, up: '0' })).toBe(true)
