@@ -1,0 +1,23 @@
+title: "The 10 second pace of needs and yours is kept or taken back"
+repo: software-factory
+lane: spine
+needs:
+  - { row: in-page-lists, days: 1 }
+measures: "Server time of computed GET /v1/needs for the Console per hour a page was open: on 31 December 2026 6,298 spans, 5,504 s in 24 hours (229 s an hour); after in-page-lists no higher"
+prio: 7
+facts:
+  why: |-
+    in-page-lists reads needs and yours every 10 seconds instead of once a minute. Its cost shows only after a day of use.
+  what: |-
+    apps/console/src/lib/policy.ts (PACE_MS), apps/console/test/live.test.ts, apps/console/README.md, docs/architecture.md; read only: the traces of service software-factory. Read at 266218fa3.
+  change: |-
+    1. Over the first full day after in-page-lists went live, take the spans GET /v1/needs with factory.caller = console and factory.answer = computed: count and sum of Duration per hour that has any console span.
+    2. The same for 31 December 2026 (the figure above).
+    3. The sum per such hour is no higher: keep. Higher: set needs and yours in PACE_MS back to LIST_MS, with the tests and the two documents.
+  acceptance: |-
+    - The ship states both figures with `--measured`, and the pace in policy.ts matches the outcome.
+    - make check-fast passes.
+  decided: |-
+    From in-page-lists: if the time is higher, LIST_MS is set again.
+  not: |-
+    Streaming the lists, or making them cheaper to compute.

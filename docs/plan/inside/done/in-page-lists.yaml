@@ -3,7 +3,9 @@ name: "Yours is at most 10 seconds old"
 kind: feature
 repo: software-factory
 prio: 3
-after: [in-kinds, in-yours, in-page-queue]
+after: [ in-kinds, in-yours, in-page-queue ]
+issue: 14279
+outcome: done
 facts:
   why: |-
     The counts come on the stream within 3 seconds, the lists `needs` and `yours` at most once a minute. So on a busy factory a count can lead its list by a minute. The minute was set when each list was a request of its own and any change read it; since then due reads share one request, and in-kinds lets only seven kinds and the team move them.
