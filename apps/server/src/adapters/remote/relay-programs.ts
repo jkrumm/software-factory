@@ -8,7 +8,18 @@ import { parseRemote } from '../github/reader.ts'
 import { gitIn, runProcess, streamProcess } from '../process.ts'
 
 /** What finding a login and a config takes. */
-const KEPT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'TMPDIR', 'GH_CONFIG_DIR', 'XDG_CONFIG_HOME']
+const KEPT = [
+  'PATH',
+  'HOME',
+  'USER',
+  'LOGNAME',
+  'SHELL',
+  'LANG',
+  'TMPDIR',
+  'GH_CONFIG_DIR',
+  'XDG_CONFIG_HOME',
+  'FACTORY_DATA_DIR',
+]
 
 export function relayEnv(base: Record<string, string | undefined> = process.env): Record<string, string> {
   const env: Record<string, string> = { NO_COLOR: '1', GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' }

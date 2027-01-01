@@ -1,7 +1,11 @@
 #!/bin/sh
-# gh as a factory session runs it (`factory hook session-start` puts this directory first on PATH). The one change:
-# `gh run watch` with no interval of its own refreshes every 60 s, not every 3 s. A refresh costs about 7 requests of
-# the account's 5000 an hour, which every lead and the server share: one watcher at 3 s takes all of them.
+# gh as a factory session runs it (`factory hook session-start` puts this directory first on PATH; the server's relay
+# for a lead on another machine runs it too). Every lead and the server share the account's 5000 requests an hour, so:
+#
+# - What a call costs is noted in the data dir's `gh-calls`, which the server's meter reads for `factory read host`.
+#   The costs are estimates read off `GH_DEBUG=api`; pr, issue and repo commands use GraphQL, another budget.
+# - `gh run watch <id>` polls the run's status (2 requests) no faster than every 60 s. gh's own refresh also reads
+#   every job's annotations: one request per job, each time.
 set -f
 real=
 old=$IFS
@@ -14,12 +18,105 @@ for dir in $PATH; do
   fi
 done
 IFS=$old
-set +f
 if [ -z "$real" ]; then
   echo "gh: command not found" >&2
   exit 127
 fi
-if [ "$1" = run ] && [ "$2" = watch ]; then
+
+data=${FACTORY_DATA_DIR:-$HOME/.software-factory/data}
+# spend <requests> <what ran>. A machine without the data dir has no meter.
+spend() {
+  [ -d "$data" ] || return 0
+  printf '%s %s %s\n' "$(date +%s)" "$1" "$2" 2>/dev/null >>"$data/gh-calls" || :
+}
+
+# has <word> <args...>
+has() {
+  word=$1
+  shift
+  for arg in "$@"; do
+    [ "$arg" = "$word" ] && return 0
+  done
+  return 1
+}
+
+note() {
+  case "$1 $2" in
+    'run list') spend 2 'gh run list' ;;
+    'run view')
+      if has --log "$@" || has --log-failed "$@"; then
+        spend 4 'gh run view'
+      else
+        case " $* " in
+          # a flag's value may be attached, as the relay writes it
+          *' --json '*jobs* | *' --json='*jobs*) spend 3 'gh run view' ;;
+          *' --json '* | *' --json='*) spend 2 'gh run view' ;;
+          *) spend 18 'gh run view' ;;
+        esac
+      fi
+      ;;
+    'run watch') spend 18 'gh run watch' ;;
+    'run '*) spend 3 'gh run other' ;;
+    'api '*)
+      has rate_limit "$@" || has graphql "$@" || spend 1 'gh api'
+      ;;
+    'workflow '* | 'release '* | 'cache '* | 'label '* | 'secret '* | 'variable '*) spend 1 'gh other' ;;
+  esac
+}
+
+# watch <args of run watch>: returns when it does not read them all, and gh's own watch runs instead
+watch() {
+  id= repo= exit_status= interval=60
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --exit-status) exit_status=1 ;;
+      --compact) ;;
+      -i | --interval) [ $# -gt 1 ] || return 0; interval=$2; shift ;;
+      -i*) interval=${1#-i} ;;
+      --interval=*) interval=${1#*=} ;;
+      -R | --repo) [ $# -gt 1 ] || return 0; repo=$2; shift ;;
+      --repo=*) repo=${1#*=} ;;
+      -R*) repo=${1#-R}; repo=${repo#=} ;;
+      *[!0-9]* | '') return 0 ;;
+      *) id=$1 ;;
+    esac
+    shift
+  done
+  [ -n "$id" ] || return 0
+  case $interval in *[!0-9]* | '') interval=60 ;; esac
+  [ "$interval" -ge 60 ] || interval=60
+
+  fails=0
+  while :; do
+    spend 2 'gh run watch'
+    if state=$("$real" run view "$id" ${repo:+--repo "$repo"} --json status,conclusion --jq '.status + " " + (.conclusion // "")'); then
+      fails=0
+      case $state in 'completed '*) break ;; esac
+    else
+      fails=$((fails + 1))
+      if [ "$fails" -ge 5 ]; then
+        echo "gh run watch: run $id could not be read 5 times in a row" >&2
+        exit 1
+      fi
+    fi
+    sleep "$interval"
+  done
+  conclusion=${state#completed }
+  spend 3 'gh run watch'
+  "$real" run view "$id" ${repo:+--repo "$repo"} --json jobs --jq '.jobs[] | (.conclusion // .status) + "  " + .name'
+  echo "Run $id completed with '$conclusion'"
+  case $conclusion in
+    success | skipped | neutral) exit 0 ;;
+  esac
+  [ -n "$exit_status" ] && exit 1
+  exit 0
+}
+
+if [ "$1 $2" = 'run watch' ]; then
+  watch_args() { shift 2; watch "$@"; }
+  watch_args "$@"
+  # gh's own watch, for what is not read above: never at its 3 s
+  note "$@"
   for arg in "$@"; do
     case $arg in
       -i* | --interval | --interval=*) exec "$real" "$@" ;;
@@ -28,4 +125,5 @@ if [ "$1" = run ] && [ "$2" = watch ]; then
   shift 2
   exec "$real" run watch --interval 60 "$@"
 fi
+note "$@"
 exec "$real" "$@"

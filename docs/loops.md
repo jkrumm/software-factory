@@ -35,10 +35,15 @@ What each loop decides and files (the rules are in the named docblocks):
   repo and never a second of a commit: the key `batch:<repo>:<sha>` is claimed in `factory.batch_runs` before the call; a start that failed is asked again after 10 minutes. `full-schedule.yml` starts the same run every 3 hours where the newest commit has none.
   GitHub files a started run under the branch's tip; the commit it tested is in its title (`testedShaOf`, packages/contract). `factory.ci_runs` keeps it as `tested_sha`, and every read of a commit's checks (`adapters/github/commit-checks.ts`) files the run's jobs under it.
 - **GitHub's budget** (`adapters/github/meter.ts`): the account's 5000 REST requests an hour are shared by the server and every `gh` of every session.
-  The server's own REST fetches go through one meter (its `gh` subprocesses do not, so they are in `used` and under no caller): conditional GETs (a 304 spends nothing), and counts per caller. The host pass stores the counts and the used
-  figure per window every minute it has any, so a restart loses at most a minute, and reads `rate_limit` every five (`factory.github_budget`, 14 days; the highest any answer said, as GitHub's replicas disagree). `read host` shows it as `github`.
-  Under 15 % left, the GitHub intake poll and the CI ledger wait for the reset. A factory session's `gh run watch` refreshes every 60 s
-  (`integrations/claude-code/bin/gh`, put on PATH by `factory hook session-start`): at gh's own 3 s one watcher spends the whole hour.
+  GitHub keeps more than one such window, by endpoint, each with its own reset; a request is counted in the window its answer names.
+  The server's own REST fetches go through one meter: conditional GETs (a 304 spends nothing), and counts per caller. A factory session's `gh`
+  (`integrations/claude-code/bin/gh`, put on PATH by `factory hook session-start`, and run by the relay for a lead on another machine) notes
+  each call's cost in the data dir's `gh-calls`; the meter takes it as the `gh …` callers, in the window the Actions endpoints answer from.
+  Those costs are estimates, and a `gh` outside a factory session is in `used` under no caller. Its `gh run watch <id>` polls the run's
+  status every 60 s or slower: gh's own refresh reads every job's annotations. The host pass stores the counts and the used figure per window
+  every minute it has any, so a restart loses at most a minute, and reads `rate_limit` every five (`factory.github_budget`, 14 days; the
+  highest any answer said, as GitHub's replicas disagree). `read host` shows it as `github`. Under 15 % left in a window, the GitHub intake
+  poll and the CI ledger wait for the reset.
 - `screen` (`app/loops/screen.ts`): up to 10 quarantined signals a pass, one `factory-screen` call each outside any transaction; a failed call holds the
   signal with a backoff of `min(10 min * 2^n, 6 h)`.
 - `errands` (`app/loops/errands.ts`): hourly over open requests: `expired` past `expires_at` and a `check` run for up to 20 a pass.
