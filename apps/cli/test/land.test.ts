@@ -257,6 +257,19 @@ describe('factory land', () => {
     expect(result.err).toMatch(/land: next: factory land again after (?:Mon 30 Nov|Tue 1 Dec)(?: 2026)?, \d\d:12/)
   })
 
+  test('a spent Actions window is named with its reset, though rate_limit shows budget left', async () => {
+    await writeFile(join(state, 'repo-view-fails'), 'HTTP 403: API rate limit exceeded\n')
+    await writeFile(
+      join(state, 'actions-headers'),
+      'X-Ratelimit-Limit: 5000\r\nX-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: 1796076771\r\nX-Ratelimit-Resource: core\r\n',
+    )
+    const result = await land().done
+    expect(result.code).toBe(1)
+    expect(result.err).toMatch(
+      /GitHub's rate limit is used up: core \(0 of 5000 left, resets at (?:Mon 30 Nov|Tue 1 Dec)(?: 2026)?, \d\d:12\)/,
+    )
+  })
+
   test('a rate limit gh words with no used-up budget listed is named as one', async () => {
     await writeFile(join(state, 'repo-view-fails'), 'HTTP 403: You have exceeded a secondary rate limit\n')
     const result = await land().done

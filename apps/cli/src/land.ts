@@ -967,24 +967,35 @@ interface Budgets {
 }
 
 /**
- * The used-up budgets of one `gh api -i rate_limit` answer: its body, and its own `X-Ratelimit-*` headers for the budget
- * they name. GitHub's replicas disagree, so the body can list a budget as untouched that the headers say is used up:
- * either one saying 0 left counts, with the later reset when both do.
+ * What one `gh api -i` answer says about the budgets: a `rate_limit` body, and the `X-Ratelimit-*` headers for the budget
+ * they name. The body of any other request holds no `resources`.
  */
-function spentBudgets(answer: string) {
+function budgetsSaid(answer: string) {
   const [, head = '', body = answer] = /^(HTTP\/[\s\S]*?)\r?\n\r?\n([\s\S]*)$/.exec(answer) ?? []
   const header = (name: string) => new RegExp(`^x-ratelimit-${name}:[ \\t]*(\\S+)`, 'im').exec(head)?.[1]
   const number = (name: string) => Number(header(name) ?? Number.NaN)
   const resources = json<Budgets>(body)?.resources
+  return (name: (typeof GH_BUDGETS)[number]): (Budget | undefined)[] => [
+    resources?.[name],
+    header('resource') === name
+      ? {
+          limit: header('limit') === undefined ? undefined : number('limit'),
+          remaining: number('remaining'),
+          reset: number('reset'),
+        }
+      : undefined,
+  ]
+}
+
+/**
+ * The used-up budgets of several answers. GitHub keeps more than one `core` window, by endpoint, and its replicas disagree,
+ * so any body or header saying 0 left counts, with the latest reset of those that do.
+ */
+function spentBudgets(answers: readonly string[]) {
+  const read = answers.map(budgetsSaid)
   return GH_BUDGETS.flatMap((name) => {
-    const said: (Budget | undefined)[] = [resources?.[name]]
-    if (header('resource') === name)
-      said.push({
-        limit: header('limit') === undefined ? undefined : number('limit'),
-        remaining: number('remaining'),
-        reset: number('reset'),
-      })
-    const [latest] = said
+    const [latest] = read
+      .flatMap((said) => said(name))
       .flatMap((b) => (b?.remaining === 0 && b.reset ? [{ name, limit: b.limit, reset: b.reset }] : []))
       .toSorted((a, b) => b.reset - a.reset)
     return latest ? [latest] : []
@@ -993,12 +1004,17 @@ function spentBudgets(answer: string) {
 
 /**
  * A refusal of a step that asked GitHub. When the token's budget is why, it names the used-up limit and its reset time,
- * read from `gh api -i rate_limit` (which spends no budget): gh's own words may not say it, and a merge guard's are not seen
+ * read from `gh api -i rate_limit` (which spends no budget) and from the headers of one Actions request, whose window is
+ * another and is the one `gh run` spends: gh's own words may not say it, and a merge guard's are not seen
  * here at all. With no used-up budget listed, words that name a limit are a secondary one, which has no listed reset.
  */
 async function ghRefused(sh: Shell, step: string, why: string, next: string, said = why): Promise<Refused> {
   // the exit code is not asked: a refused read still prints its headers, and they say what is used up
-  const spent = spentBudgets((await sh.gh(['gh', 'api', '-i', 'rate_limit'])).out)
+  // one after the other: the shell tracks a single child, and a cancel must reach it
+  const answers: string[] = []
+  for (const path of ['rate_limit', 'repos/{owner}/{repo}/actions/runs?per_page=1'])
+    answers.push((await sh.gh(['gh', 'api', '-i', path])).out)
+  const spent = spentBudgets(answers)
   if (spent.length > 0)
     return new Refused(
       step,
@@ -1008,7 +1024,7 @@ async function ghRefused(sh: Shell, step: string, why: string, next: string, sai
   if (RATE_LIMITED.test(said))
     return new Refused(
       step,
-      `${why}; GitHub refused on a rate limit, and gh api -i rate_limit shows no used-up budget (a secondary limit has no listed reset)`,
+      `${why}; GitHub refused on a rate limit, and neither rate_limit nor an Actions request shows a used-up budget (a secondary limit has no listed reset)`,
       'wait a few minutes, then factory land again',
     )
   return new Refused(step, why, next)
