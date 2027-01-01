@@ -187,7 +187,7 @@ describe('the pages a built message asks to be looked at', () => {
 
   test('of a page and a library step, the page alone', () => {
     expect(lookAsk([step(1), step(2, { seenBy: 'library' })], ref)).toBe(
-      "Look at these before you answer him: at phone width open the app's first page and tap your way to each, then open its address at 1800 wide; is one not right, file one repair for all of it with `factory issue new --plan software-factory/talk`.\n" +
+      "Look at these before you answer him: in 6 minutes and 60 tool calls at most, at phone width open the app's first page and tap your way to each, take one picture there and one of its address at 1800 wide, and check the pictures for what its line names. Open no other page and try an act it names with one click. Every command counts, also one inside a script: tap by the visible words, dump no page after a picture and read each picture once; is one not right, file one repair for all of it with `factory issue new --plan software-factory/talk`.\n" +
         '- Thing 1 (issue_1): Mail saves at once.; wide: https://example.com/mail',
     )
   })
