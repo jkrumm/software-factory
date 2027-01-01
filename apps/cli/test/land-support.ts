@@ -110,7 +110,7 @@ case "$1 $2" in
     [ -n "$t" ] || t=$(git --git-dir="$LAND_ORIGIN" log -1 --format=%s "refs/heads/$LAND_BRANCH")
     echo "$t" > "$S/pr-title"
     rm -f "$S/no-pr"; echo "https://github.com/o/app/pull/7" ;;
-  "api -i") printf 'HTTP/2.0 200 OK\r\n'; if [ -f "$S/rate-limit-headers" ]; then cat "$S/rate-limit-headers"; fi; printf '\r\n'; if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
+  "api -i") case "$*" in *actions/runs*) printf 'HTTP/2.0 200 OK\r\n'; cat "$S/actions-headers" 2>/dev/null; printf '\r\n{"workflow_runs":[]}\n'; exit 0 ;; esac; printf 'HTTP/2.0 200 OK\r\n'; if [ -f "$S/rate-limit-headers" ]; then cat "$S/rate-limit-headers"; fi; printf '\r\n'; if [ -f "$S/rate-limit" ]; then cat "$S/rate-limit"; else echo '{"resources":{"core":{"limit":5000,"remaining":4000,"reset":1}}}'; fi ;;
   "api "*)
     case "$*" in
       *actions/jobs/*/logs*)
