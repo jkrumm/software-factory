@@ -1,8 +1,10 @@
 title: "The other admitted projects run leads on the VPS"
 kind: "chore"
-seat: {"role":"lead","moveUp":true}
+seat: { "role": "lead", "moveUp": true }
 needs:
   - lh-switch-on
+issue: 14094
+outcome: done
 facts:
   why: |-
     Two projects cannot fill eight places all day; the gain needs every project whose work can leave the mini.
