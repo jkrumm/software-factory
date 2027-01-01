@@ -150,7 +150,7 @@ Three counts and a reason beside each, defined once here and used on every surfa
 | Word | Means | Retires |
 |-|-|-|
 | **At work** (count) | The Issues a lead began and has not shipped: one a lead works on now (Running), or one waiting on a named wait. Its reasons: waits for you (a Decision, a review, an Errand), paused by you (never counted as waiting for him), waits for a date (a timer), waits for a change (a dependency), on a reviewer (someone else's review of its pull request), stalled (the account's window, a lead that stopped without reporting, a block, a lost lead, a regression) | Started, In work, Paused |
-| **Queued** | The Issues no lead has begun. Its reasons are the causes below: the host (load, memory, disk, boot), starts held back (the lead aim), its test place is taken, agents at once (the product's places all taken), a lane's cap, subscriptions (their window), waits for a change, a stopped line, paused by you (the queue or its project is draining or a plan is paused or later; an incident passes a project's drain, only a security fix a pause), waits for a date, a gate, being filed, attempts finishing, an unknown project and a red doctor. It is not a quarantined signal. The trend shows it as one line | Not started, Ready, Held |
+| **Queued** | The Issues no lead has begun. Its reasons are the causes below: the host (load, memory, disk, boot), the pace of starts (the lead aim), its test place is taken, agents at once (the product's places all taken), a lane's cap, subscriptions (their window), waits for a change, a stopped line, paused by you (the queue or its project is draining or a plan is paused or later; an incident passes a project's drain, only a security fix a pause), waits for a date, a gate, being filed, attempts finishing, an unknown project and a red doctor. It is not a quarantined signal. The trend shows it as one line | Not started, Ready, Held |
 | **Running** | At work's share a lead works on now: the Issue is in the working state. A lead standing in line for a test slot is still Running. The count is of Issues, not sessions: one Running Issue may have no session open for an instant between two sessions, and a Proving Issue's session is open without being counted here | Running as a count of its own |
 | **Proving** | Shipped and deployed: the watch is on, the factory runs Verify and the probes, and the Issue closes when they pass. Its own small count, in no other | |
 | **Planned** | A plan row not yet filed as an Issue, in a plan that is not Later: due to be filed, after another Issue, or not before a date. A row of a later plan is Later, never Planned. Never an Issue, so never part of the three counts | |
@@ -167,7 +167,7 @@ Each cause has one word and one filter (`causeOf`, `packages/contract/src/causes
 
 | Word | Filter | Queue kinds | Wait kinds | Limit kinds |
 |-|-|-|-|-|
-| Starts held back | `starts` | `aim` | | `ramp` |
+| The pace of starts | `starts` | `aim` | | `ramp` |
 | Waiting to land | `landing` | | | `merge` |
 | Agents at once | `places` | `claim` | | `places` |
 | Subscriptions | `subscriptions` | `window`, `cap` | | `accounts` |
@@ -227,7 +227,7 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | `claim` | the repo has all the places its `leads:` or, below it, its places count allows | agents at once | Queued | machine |
 | `window` | every account's 5-hour or weekly window is used up until its reset | subscriptions | Queued | clock |
 | `cap` | history: only intervals stored before 2026-12-01 carry it | subscriptions | Queued | machine |
-| `aim` | as many leads run as the lead aim allows by the test line, the load, memory and the test slots (four more for a repo whose tests run on another host that is free; a lead that ended its turn or whose land waits, and runs no step, is not counted), or two just started (its pace) | starts held back | Queued | machine |
+| `aim` | as many leads run as the lead aim allows by the test line, the load, memory and the test slots (four more for a repo whose tests run on another host that is free; a lead that ended its turn or whose land waits, and runs no step, is not counted), or two just started (its pace) | the pace of starts | Queued | machine |
 
 <!-- generated:reasons:end -->
 

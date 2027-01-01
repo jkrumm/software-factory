@@ -56,7 +56,7 @@ The table is generated from the factory's contract: say its words, never the sto
 | the boot grace | `boot` | the machine |
 | free disk | `disk` | the machine |
 | its test place is taken | `tests` | the machine |
-| starts held back | `aim` | the machine |
+| the pace of starts | `aim` | the machine |
 | agents at once | `claim` | the machine |
 | a lane's cap | `lane` | the machine |
 | subscriptions | `window`, `cap` (history) | the machine or the clock |

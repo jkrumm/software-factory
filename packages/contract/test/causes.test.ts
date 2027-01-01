@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CAUSE_KEYS, CAUSE_NAMES, causeOf, checkName, countByCause } from '../src/causes.ts'
+import { CAUSE_KEYS, CAUSE_NAMES, causeInSentence, causeOf, checkName, countByCause } from '../src/causes.ts'
 import { LIMIT_KINDS, limitNowWords } from '../src/limits.ts'
 import { REASONS } from '../src/reasons.ts'
 
@@ -41,6 +41,22 @@ describe('one word and one filter for each cause of waiting', () => {
     expect(
       [1, 2].map((places) => limitNowWords('places', { product: 'Argo', count: { places, ruled: true } })),
     ).toEqual(['your rule: 1 agent at once in Argo', 'your rule: 2 agents at once in Argo'])
+  })
+
+  test('each cause reads after "Held back by" and "Limited by" without a second "held back"', () => {
+    for (const key of CAUSE_KEYS) {
+      const words = causeInSentence(CAUSE_NAMES[key])
+      expect(`Held back by ${words}`.match(/held back/gi)).toHaveLength(1)
+      expect(`Limited by ${words}`.match(/held back/gi)).toBeNull()
+    }
+  })
+
+  test('a limit of the hour reads the same name in both sentences', () => {
+    expect(limitNowWords('ramp')).toBe('the pace of starts')
+    for (const kind of LIMIT_KINDS) {
+      expect(`Held back by ${limitNowWords(kind)}`.match(/held back/gi)).toHaveLength(1)
+      expect(`Limited by ${limitNowWords(kind)}`.match(/held back/gi)).toBeNull()
+    }
   })
 
   test('a check says what it does', () => {

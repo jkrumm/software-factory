@@ -9,7 +9,7 @@ import type { ReasonKind } from './reasons.ts'
 
 /** Each cause's filter and its word. */
 export const CAUSE_NAMES = {
-  starts: 'Starts held back',
+  starts: 'The pace of starts',
   landing: 'Waiting to land',
   places: 'Agents at once',
   subscriptions: 'Subscriptions',

@@ -60,7 +60,7 @@ describe('reasonOf', () => {
       memory: 'host memory',
       disk: 'free disk',
       load: 'host load',
-      aim: 'starts held back',
+      aim: 'the pace of starts',
       boot: 'the boot grace',
     }
     for (const [kind, word] of Object.entries(host))
