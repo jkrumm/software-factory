@@ -1,7 +1,9 @@
 title: "A red master no longer stops every landing"
 repo: software-factory
-after: [ld-cause]
-seat: {role: lead, moveUp: true}
+after: [ ld-cause ]
+seat: { role: lead, moveUp: true }
+issue: 14415
+outcome: done
 facts:
   why: |-
     A red master stops all landings at once today (docs/decisions.md:57, NL28). With batches about one in five may be red, so the others must go on, but not for ever.
