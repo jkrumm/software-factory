@@ -421,7 +421,8 @@ variable `CI_FULL_ON_PR` (set to anything but `0`, `false` or `off`) brings the 
 standing on an earlier one: `gh variable set CI_FULL_ON_PR --body 1`, back with `gh variable delete CI_FULL_ON_PR`.
 `full.yml` runs every test on master once for a batch.
 
-**With a batch, a clean rebase needs no second run.** In the merge window, where the rebased head is the green head
+**With a batch, a clean rebase needs no second run** (unless `merge: factory` is stated, whose admin merge only ever sees
+a head with green CI). In the merge window, where the rebased head is the green head
 replayed onto the default branch with no conflict, no merge driver and nothing added (a renumbered migration or a
 regenerated file gives another tree), `land` merges it without waiting (`ci: skipped-disjoint`), holding the guard's
 other rules (contains the default branch, which is not red; migration numbers). No lands are stacked and no run is made
