@@ -20,7 +20,8 @@ and the rest of the page stands.
 
 **Parts.** The heading. One chart, 240 px, "Used of each week", 0 to 100 %: per line the past solid and the usual pace
 dashed, a reset as a fall at its hour, "now" as one rule, the days after a dated change shaded with their words ("Counts
-in full again"), and each line's name and figure on it at now. The rows under it are its legend: a box in the line's colour
+in full again"), and each line's name and figure beside it, at now or further back where a line
+would cross it, left out where no spot is clear. The rows under it are its legend: a box in the line's colour
 before each name, and a first row "All together" that alone is drawn at rest, with the band from quiet to busy. A click
 adds or removes a line, a right click offers "Only this one"; the pick stands in the address and is remembered on the
 device. A machine that is away, as a grey sentence (red only when this one cannot read its own accounts). One row per

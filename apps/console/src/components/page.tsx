@@ -201,7 +201,12 @@ export function PageHead<K extends string>({
           <OfflineWords />
         </div>
       ) : null}
-      <PageBar title={title} {...(parent ? { parent } : {})} {...(tools ? { tabs: NO_TABS, ...tools } : {})} />
+      <PageBar
+        title={title}
+        {...(parent ? { parent } : {})}
+        // a search starts at the page's left edge: the empty tab slot keeps 128 px and would stand before it
+        {...(tools ? (tools.search ? tools : { tabs: NO_TABS, ...tools }) : {})}
+      />
     </>
   )
 }

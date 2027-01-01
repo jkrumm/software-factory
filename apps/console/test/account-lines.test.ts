@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { AccountLines } from '@software-factory/contract'
-import { ALL, lineRows, onlyPick, shownLines, standApart, toggledLine } from '../src/lib/account-lines.ts'
+import { ALL, lineRows, onlyPick, shownLines, toggledLine } from '../src/lib/account-lines.ts'
 
 const HOUR = 3_600_000
 const START = Date.parse('2026-11-19T10:00:00Z')
@@ -59,13 +59,5 @@ describe('the rows of the chart', () => {
     const lines = { ...LINES, accounts: [{ id: 'a', used: [10, 20, 30, null, null], resets: [] }] }
     const drawn = lineRows(lines, ['a'], {}, { pool: null, old: false })
     expect(drawn.map((row) => row.usual.a)).toEqual([null, null, 30, null, null])
-  })
-})
-
-describe('the names on the lines', () => {
-  test('stand at their values, apart and inside the plot', () => {
-    expect(standApart([100, 20], 200)).toEqual([100, 20])
-    expect(standApart([50, 52], 200)).toEqual([50, 64])
-    expect(standApart([0, 200, 199], 200)).toEqual([7, 193, 179])
   })
 })
