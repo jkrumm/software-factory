@@ -4,9 +4,11 @@ kind: feature
 repo: software-factory
 prio: 12
 seat: { role: strong, why: "Seat: strong because every later kept read names its kinds in this table, and a wrong shape shows him an old answer." }
-after: [in-figures, in-spans, in-page-frames, in-limit, in-lag]
+after: [ in-figures, in-spans, in-page-frames, in-limit, in-lag ]
 gates:
   - { date: 2027-01-01T12:00:00Z }
+issue: 14257
+outcome: done
 facts:
   why: |-
     Any change a page hears of drops every kept answer. Agents' steps, turns and the host's readings are 75 % of a day's 15,812 changes and move none of his lists. What that costs him is not known: on 29 December two tabs on an old build made about two thirds of the Console's 311,582 requests, so that day's shares are no measure. Without them `needs` was asked some 84 times an hour, not 2,880, at 509 ms in the median. So step 0 measures first.
