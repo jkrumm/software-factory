@@ -1,5 +1,5 @@
 import { dayWords } from '@software-factory/contract'
-import { describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { statusOf } from '../../src/app/loops/finders.ts'
 import {
   findings,
@@ -152,6 +152,8 @@ describe('how an insight lives', () => {
 
 describe('how the factory is used', () => {
   const use = (part: Partial<WorthFacts['use']>) => ({ use: { ...NONE.use, ...part } })
+  // dayWords writes the year unless it is this year, so the clock is read as NOW's
+  afterEach(() => setSystemTime())
 
   test('a call refused to chats on two days, not on one', () => {
     const one = { operation: 'queue.order', days: 2, times: 3 }
@@ -165,6 +167,7 @@ describe('how the factory is used', () => {
   })
 
   test('a call refused over 100 times in a day, not at 100', () => {
+    setSystemTime(NOW)
     const call = (times: number) => use({ refusedCalls: [{ operation: 'hook.post', day: '2026-12-24', times }] })
     expect(rules(call(101))).toEqual([['call-refused', 'p', 101]])
     expect(found(call(101)).candidates[0]?.claim).toBe(
