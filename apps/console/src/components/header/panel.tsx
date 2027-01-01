@@ -14,7 +14,7 @@ import { useRowSteer } from '@/components/capacity/steer'
 import { TONE_TEXT } from '@/components/kit/tone'
 import { modeLabel } from '@/lib/accounts'
 import { STATION_NAMES } from '@/lib/at-work'
-import { loadPercent, quietWord, signName } from '@/lib/header-status'
+import { loadPercent, offWords, quietWord, signName } from '@/lib/header-status'
 import type { LiveStatus } from '@/lib/live-status'
 import { ageWords, machinesInOrder, whole } from '@/lib/places'
 import { hhmm } from '@/lib/sealed'
@@ -147,7 +147,7 @@ function Hours({ place, name }: { place: Place; name: string }) {
 
 function placeWords(place: Place, now: number): string {
   if (place.silent) return place.since === null ? 'never heard' : `away ${ageWords(now - Date.parse(place.since))}`
-  if (place.state === 'off') return 'takes no work'
+  if (place.state === 'off') return offWords(place)
   if (place.kind === 'github') return 'of its reads this hour'
   const running = place.running.length + place.workRunning
   const waiting = place.waiting.length + place.workWaiting

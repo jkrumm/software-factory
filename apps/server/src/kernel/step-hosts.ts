@@ -60,6 +60,8 @@ export interface RemoteOffer {
   why: string
   /** the host's own reason words (`mode-off`, `lid-closed`, `away`) */
   reasons?: readonly string[]
+  /** it takes no step for a while by a limit of its own: the sentence a screen says for it; absent: it does not rest */
+  rests?: string
   /** how many native steps (on its own macOS, beside its VM's) it takes at once; absent: none */
   native?: number
 }

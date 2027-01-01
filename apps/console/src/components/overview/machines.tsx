@@ -180,6 +180,7 @@ function Block({
 }
 
 export function PlaceStatus({ block }: { block: PlaceBlock }) {
+  if (block.stateWords === null) return null
   const tone = block.state === 'full' ? 'warn' : block.state === 'room' ? 'good' : 'neutral'
   return <Status tone={tone}>{block.stateWords}</Status>
 }

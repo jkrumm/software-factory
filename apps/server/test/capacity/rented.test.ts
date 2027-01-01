@@ -71,6 +71,7 @@ describe('what the machine offers', () => {
     const found = offer({ machine: paused({ cooldownUntil: at(10) }) })
     expect(found).toMatchObject({ serving: false, offered: 0 })
     expect(found.why).toStartWith('it rests until ')
+    expect(found.rests).toStartWith('it takes no new step until ')
     // the cooldown over, ssh resumes it again
     expect(offer({ machine: paused({ cooldownUntil: at(-1) }) }).offered).toBe(1)
   })
@@ -86,7 +87,11 @@ describe('what the machine offers', () => {
 
   test('over one core for the last quarter hour it takes no new step', () => {
     // 30 percent of four cores is 1.2 of them
-    expect(offer({ samples: busy(15, 30) })).toMatchObject({ serving: true, offered: 0 })
+    expect(offer({ samples: busy(15, 30) })).toMatchObject({
+      serving: true,
+      offered: 0,
+      rests: 'it ran over one core for 15 minutes, so it takes no new step and stays in the free plan',
+    })
     expect(offer({ samples: busy(15, 20) }).offered).toBe(1)
     // a short burst of full load averages out, and paused time counts as idle
     expect(offer({ samples: busy(3, 100) }).offered).toBe(1)
@@ -100,6 +105,9 @@ describe('what the machine offers', () => {
 
   test('unread figures, a certificate about to end and a run about to end take no step', () => {
     expect(offer({ samples: null }).offered).toBe(0)
+    // what it cannot read or do is no rest
+    expect(offer({ samples: null }).rests).toBeUndefined()
+    expect(offer({ machine: machine({ state: 'stopped' }) }).rests).toBeUndefined()
     expect(offer({ cert: null }).offered).toBe(0)
     expect(offer({ cert: at(30) }).offered).toBe(0)
     expect(offer({ machine: machine({ runStartedAt: at(-110) }) }).offered).toBe(0)

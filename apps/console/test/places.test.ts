@@ -1,4 +1,6 @@
+import type { Place } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
+import { offWords } from '../src/lib/header-status.ts'
 import { placesFixture } from '../../../tests/e2e/places-fixture.ts'
 import { placeBlock, placesView } from '../src/lib/places.ts'
 
@@ -30,6 +32,26 @@ describe('the places', () => {
       line: '25 % of its reads this hour · tests peak 30 of 40 in 24 h',
       over: [],
     })
+  })
+
+  test('a machine that rests by its own limit is not off, and nothing is said twice', () => {
+    const [mini] = placesFixture().places
+    const off = { ...(mini as Place), state: 'off' as const, used: null, limit: null, reason: null }
+    const rests = placeBlock(
+      {
+        ...off,
+        resting: true,
+        reason: 'it ran over one core for 15 minutes, so it takes no new step and stays in the free plan',
+      },
+      now(),
+    )
+    expect([rests.load.words, rests.stateWords, rests.usage]).toEqual(['resting', null, ''])
+    expect(rests.reason).toBe('It ran over one core for 15 minutes, so it takes no new step and stays in the free plan')
+    const switchedOff = placeBlock(off, now())
+    expect([switchedOff.load.words, switchedOff.stateWords, switchedOff.usage]).toEqual(['off', 'Takes no work', ''])
+    const silent = placeBlock({ ...off, silent: true, since: new Date(now() - 3_600_000).toISOString() }, now())
+    expect([silent.load.words, silent.stateWords]).toEqual(['away', 'Does not answer'])
+    expect([offWords({ resting: true }), offWords({})]).toEqual(['resting', 'takes no work'])
   })
 
   test('a peak above the limit says which figure is the odd one', () => {
