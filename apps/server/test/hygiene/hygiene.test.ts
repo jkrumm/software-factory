@@ -92,7 +92,7 @@ function push(work: string): void {
   git(work, ['push', '-q', '-f', 'origin', 'master'])
 }
 
-/** A `bun` that answers `install`, `outdated` and `audit` from files in `fake` and runs everything else on the real bun. */
+/** A `bun` that answers `install`, `outdated`, `audit` and `pm view <pkg> versions` itself and runs everything else on the real bun. */
 function fakeBun(table: string, installExit = 0, audit = '{}'): string {
   const dir = mkdtempSync(join(fake, 'bun-'))
   writeFileSync(join(dir, 'outdated.txt'), table)
@@ -100,7 +100,7 @@ function fakeBun(table: string, installExit = 0, audit = '{}'): string {
   const script = join(dir, 'bun')
   writeFileSync(
     script,
-    `#!/bin/sh\ncase "$1" in\n  outdated) cat "${dir}/outdated.txt" ;;\n  audit) cat "${dir}/audit.txt" ;;\n  install) exit ${installExit} ;;\n  *) exec "${process.execPath}" "$@" ;;\nesac\n`,
+    `#!/bin/sh\ncase "$1" in\n  outdated) cat "${dir}/outdated.txt" ;;\n  audit) cat "${dir}/audit.txt" ;;\n  install) exit ${installExit} ;;\n  pm) if [ "$2" = view ] && [ "$4" = versions ]; then echo '[]'; else exec "${process.execPath}" "$@"; fi ;;\n  *) exec "${process.execPath}" "$@" ;;\nesac\n`,
   )
   chmodSync(script, 0o755)
   return script
