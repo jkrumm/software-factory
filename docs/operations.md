@@ -897,8 +897,9 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A 
 (below, "The check").
 
 - **The image** `factory-lead:<hash>` (`deploy/leads/Dockerfile`), built on the host on the step image. The hash covers the
-  Dockerfile, the node pin and the mini's Claude Code version, so it is rebuilt only when one of them changes. A first build takes
-  minutes.
+  Dockerfile, the node pin, the mini's Claude Code version and the release's `@playwright/test`, so it is rebuilt only when one of
+  them changes. A first build takes minutes. It holds Chromium's system libraries and no browser: a repo's
+  `bunx playwright install chromium` puts the one it pins into the host's `cache/ms-playwright`, which its leads share.
 - **The kit** `~/factory-leads/kit/<sha>/`, mounted read-only into a lead: `bin/factory` compiled for the host's platform,
   `config/roles.json`, `claude/` (the agent files, made by `scripts/lead-bundle.sh` of the dotfiles checkout, so a skill change
   reaches leads at the next factory deploy), `login.sh`, and in `bin/` the shims of `deploy/leads/shims/`.

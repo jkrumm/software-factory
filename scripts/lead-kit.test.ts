@@ -88,7 +88,10 @@ beforeEach(() => {
   )
   executable(join(fake, 'bin', 'claude'), '#!/bin/sh\necho "2.1.0 (Claude Code)"\n')
   writeFileSync(join(fake, 'home/SourceRoot/dotfiles/scripts/lead-bundle.sh'), BUNDLE)
-  writeFileSync(join(fake, 'release/package.json'), '{"packageManager":"bun@1.5.0"}')
+  writeFileSync(
+    join(fake, 'release/package.json'),
+    '{"packageManager":"bun@1.5.0","devDependencies":{"@playwright/test":"1.0.0"}}',
+  )
   writeFileSync(join(fake, 'release/config/roles.json'), '{}')
 })
 
