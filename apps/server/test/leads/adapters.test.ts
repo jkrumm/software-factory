@@ -104,9 +104,8 @@ describe('the repo allowlist', () => {
     expect(await only(join(work(), 'product'))).toBe(false)
   })
 
-  test('a note is forced into a turn after 30 s; the screen rule waits five minutes', () => {
-    const read = loadLeadSettings({ HOME: '/home/x' })
-    expect([read.forceNoteAfterMs, read.idleScreenMs]).toEqual([30_000, 5 * 60_000])
+  test('the screen rule waits five minutes', () => {
+    expect(loadLeadSettings({ HOME: '/home/x' }).idleScreenMs).toBe(5 * 60_000)
   })
 
   test('the settings read it as absolute paths', () => {

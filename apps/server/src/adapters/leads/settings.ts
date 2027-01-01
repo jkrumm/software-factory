@@ -51,8 +51,6 @@ const Env = z.object({
   FACTORY_ARCHIVE_MAX_GIB: z.coerce.number().min(0).optional(),
   /** after a restart, how long a live terminal may run no agent before its lead counts as lost */
   FACTORY_GRACE_MS: z.coerce.number().int().min(0).optional(),
-  /** how long a note waits for a working lead's turn to end before it is typed into the turn */
-  FACTORY_FORCE_NOTE_MS: z.coerce.number().int().min(0).optional(),
   /** how long a lead's hooks must call its turn ended before an empty input box on the screen beats the core's status */
   FACTORY_IDLE_SCREEN_MS: z.coerce.number().int().min(0).optional(),
   /** the waits before each `continue` after an API error, comma-separated ms (the length is the number of resumes) */
@@ -110,7 +108,6 @@ export interface LeadSettings {
   archiveMaxGib: number
   home: string
   graceMs: number
-  forceNoteAfterMs: number
   idleScreenMs: number
   /** the waits before each `continue` after a transient API error: 1 min, 3, 10, 10, 10 */
   resumeDelaysMs: number[]
@@ -177,7 +174,6 @@ export function loadLeadSettings(env: Record<string, string | undefined>, api: L
     archiveMaxGib: e.FACTORY_ARCHIVE_MAX_GIB ?? 5,
     home: e.HOME,
     graceMs: e.FACTORY_GRACE_MS ?? 120_000,
-    forceNoteAfterMs: e.FACTORY_FORCE_NOTE_MS ?? 30_000,
     idleScreenMs: e.FACTORY_IDLE_SCREEN_MS ?? 5 * 60_000,
     resumeDelaysMs: e.FACTORY_API_RESUME_MS ? e.FACTORY_API_RESUME_MS.split(',').map(Number) : [...RESUME_DELAYS_MS],
     resumeStaggerMs: STAGGER_MS,

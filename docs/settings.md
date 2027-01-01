@@ -25,7 +25,6 @@ Every name a settings loader reads from the environment: its default in the code
 | `FACTORY_DATA_DIR` | `join($HOME, '.software-factory', 'data')` | the factory's data directory; artifact revisions are blobs under `<dir>/blobs`, never in git | `apps/server/src/checkpoint-settings.ts` |
 | `FACTORY_DEPLOY_LOCK_DIR` | `join(env.HOME \|\| homedir(), DEPLOY_LOCK_HOME_DIR)` | the directory of the deploy and merge locks and of the merge line the idle clock reads; default `$HOME/.local/state/factory/deploy-locks` | `apps/server/src/app/planning-settings.ts` |
 | `FACTORY_DOOR_TOKEN` | unset | the token a door (a machine) calls the API with | `apps/server/src/settings.ts` |
-| `FACTORY_FORCE_NOTE_MS` | `30_000` | how long a note waits for a working lead's turn to end before it is typed into the turn | `apps/server/src/adapters/leads/settings.ts` |
 | `FACTORY_GH_CONFIG_DIR_WORK` | `null` | the `gh` config directory for work repos, whose account is not the owner's: their leads (as `GH_CONFIG_DIR`), the review poll, the `pr` gate and the `dependabot` probe | `apps/server/src/app/loops/settings.ts` |
 | `FACTORY_GITHUB_API_URL` | `GITHUB_API` | the GitHub API base the reader calls; a scenario points it at a fake | `apps/server/src/adapters/intake/settings.ts` |
 | `FACTORY_GITHUB_BACKLOG` | `'0'` | whether the GitHub reader also takes the backlog (1) or not (0) | `apps/server/src/adapters/intake/settings.ts` |

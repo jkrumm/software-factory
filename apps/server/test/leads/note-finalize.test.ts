@@ -65,7 +65,7 @@ describe('note_lead', () => {
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.terminals.typed).toHaveLength(1)
-    expect(w.terminals.typed[0]).toMatchObject({ terminal: 't1', force: false })
+    expect(w.terminals.typed[0]).toMatchObject({ terminal: 't1', force: true })
     expect(w.terminals.typed[0]?.text).toContain('mind the migration')
   })
 
@@ -153,27 +153,6 @@ describe('note_lead', () => {
     expect(w.terminals.typed).toHaveLength(1)
   })
 
-  test('a lead mid-turn is asked again; it is typed into its working turn only after the force time', async () => {
-    const { effect } = await withNote()
-    w.terminals.typeAnswers = [ok('busy'), ok('busy'), ok('typed')]
-    const first = await noteLead(w.deps, effect)
-    expect(first).toEqual({
-      ok: false,
-      error: {
-        ...portError('refused', 'the lead is mid-turn; the note is not typed in yet'),
-        retryAfterMs: 30_000,
-      },
-    })
-    expect((await noteLead(w.deps, effect)).ok).toBe(false)
-    expect(w.terminals.typed.map((t) => t.force)).toEqual([false, false])
-
-    w.clock.advance(5 * 60_000)
-    expect((await noteLead(w.deps, effect)).ok).toBe(true)
-    expect(w.terminals.typed.map((t) => t.force)).toEqual([false, false, true])
-    expect((await noteLead(w.deps, effect)).ok).toBe(true)
-    expect(w.terminals.typed).toHaveLength(3)
-  })
-
   const coreReads = (status: 'working' | 'blocked') => {
     const terminal = w.terminals.terminals.get('lead-1-1')?.[0]
     if (!terminal) throw new Error('no lead terminal')
@@ -189,21 +168,41 @@ describe('note_lead', () => {
     return result.error.retryAfterMs
   }
 
-  test('a note to a working lead is refused once, then typed by force at second 30', async () => {
+  test('a note to a working lead is typed into its turn on the first try', async () => {
     const { effect } = await withNote()
+    coreReads('working')
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed.map((t) => t.force)).toEqual([true])
+    expect((await typedAt(effect.key))?.forced).toBe(true)
+  })
+
+  test('a note to a lead waiting on a Decision is held 30 s, then typed into its turn', async () => {
+    const { effect } = await withNoteToWaitingLead(false)
     coreReads('working')
     expect(await retryOf(effect)).toBe(30_000)
     w.clock.advance(30_000)
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.terminals.typed.map((t) => t.force)).toEqual([false, true])
-    expect((await typedAt(effect.key))?.forced).toBe(true)
   })
 
-  test('a lead at a dialog gets nothing typed, and after the second try the growing waits are back', async () => {
+  test('a dead terminal keeps the claim, and the note is typed once after it is back', async () => {
+    const { effect } = await withNote()
+    w.terminals.typeAnswers = [{ ok: false, error: portError('gone', 't1 has finished; nothing was typed') }]
+    expect((await noteLead(w.deps, effect)).ok).toBe(false)
+    const claimed = await w.db.sql`SELECT typed_at FROM factory.lead_deliveries WHERE key = ${effect.key}`
+    expect(claimed).toHaveLength(1)
+    expect(claimed[0]?.typed_at).toBeNull()
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect((await noteLead(w.deps, effect)).ok).toBe(true)
+    expect(w.terminals.typed).toHaveLength(2)
+    expect((await typedAt(effect.key))?.typed_at).not.toBeNull()
+  })
+
+  test('a lead at a dialog gets nothing typed, and the growing waits apply from the first try', async () => {
     const { effect } = await withNote()
     coreReads('blocked')
-    expect(await retryOf(effect)).toBe(30_000)
-    w.clock.advance(30_000)
+    expect(await retryOf(effect)).toBeUndefined()
     expect(await retryOf(effect)).toBeUndefined()
     expect((await typedAt(effect.key))?.typed_at).toBeNull()
   })
@@ -252,7 +251,7 @@ describe('note_lead', () => {
     expect(w.terminals.typed.map((t) => t.idle)).toEqual([false, false, true])
   })
 
-  test("a note answered busy is not delivered by another's turn, and its force time still counts from the first try", async () => {
+  test("a note answered busy is not delivered by another's turn", async () => {
     const { issue, effect } = await withNote()
     w.terminals.typeAnswers = [ok('busy'), ok('busy'), ok('typed')]
     expect((await noteLead(w.deps, effect)).ok).toBe(false)
@@ -266,9 +265,8 @@ describe('note_lead', () => {
     const [row] = await w.db.sql`SELECT typed_at FROM factory.lead_deliveries WHERE key = ${effect.key}`
     expect(row?.typed_at).toBeNull()
 
-    w.clock.advance(5 * 60_000)
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
-    expect(w.terminals.typed.map((t) => t.force)).toEqual([false, false, true])
+    expect(w.terminals.typed).toHaveLength(3)
   })
 
   const turnBegins = async (issue: IssueId) => {

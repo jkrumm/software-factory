@@ -51,7 +51,7 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   device.
 - The writes are `WRITES` (`api/console.ts`): every row of `policy.ts` that is no `GET` and names `console`; anything else is
   405. One write a line, so two branches that each add one do not conflict:
-  - `POST /v1/sessions/:session/note` (a message to a lead, typed into a running turn after about 30 s; recorded as his)
+  - `POST /v1/sessions/:session/note` (a message to a lead, typed into a running turn at once; recorded as his)
   - `POST /issues/:id/pause` (Stop: the Issue waits on his word; with `now` the stop key is pressed in the lead's terminal after the pause is stored, and the answer says `stopped`, `still_working` or `no_terminal`. Branch and session stay; a note he wrote before is typed when the pause ends. From a started Issue's card he goes on by saying so in the chat; a chat's agent cannot end it without a later message of his)
   - `POST /issues/:id/note` (Go on: a note with `wake`, which ends the pause and starts a lead that sleeps)
   - `decisions/:id/answer`
