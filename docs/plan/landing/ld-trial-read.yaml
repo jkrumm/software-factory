@@ -8,7 +8,7 @@ facts:
   what: |-
     factory read landing for both windows; the ship note of ld-trial. Median red time, waits for a host at p90, red batches and broken releases are not in that read: query them by hand and put each query in the Report.
   change: |-
-    Compare the 48 hours with the 7 days before and apply this table:
+    Compare the 48 hours with the 7 days before, for this repo alone (Iris and basalt-native-lab may turn on their batch within the window), and apply this table:
     - CI minutes per change under 50, median red time under 90 minutes, no broken release, and at least as many changes closed per agent hour: the rules stay. Ship this row; stage two starts with it.
     - Red time over 90 minutes: batches of 5, 48 hours more.
     - Waits for a host over 15 minutes at p90: the mini switch ends, the rest stays, and the Report names the missing machine with its price.

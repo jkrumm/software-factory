@@ -1,6 +1,6 @@
 title: "basalt-native-lab tests only the apps the last ten changes touched"
 repo: basalt-native-lab
-after: [ld-batch-repos, ld-native, ld-trial-read]
+after: [ld-batch-repos, ld-native]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
@@ -18,5 +18,6 @@ facts:
     - Two days live: fewer Apple job minutes per landing than the 36 of the week to 1 January.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - The owner, 1 January 2027: "Continue throughout the entire night of adhering to the new CI setups throughout and optimizing deeply for way more efficient and effective throughput". So this does not wait for the trial: it shares GitHub's few Macs with Iris and lands by push already.
   not: |-
     Measurements and signed builds on the mini.

@@ -10,7 +10,7 @@ facts:
   change: |-
     1. Rehearse the way back once: CI_FULL_ON_PR on, `factory slot home --on`. It takes under 10 minutes.
     2. Keep the figures of the 7 days before.
-    3. Start at 08:00 with the MacBook on power: `factory slot home --off --until <48 hours>`, CI_FULL_ON_PR off.
+    3. Start as soon as the steps before this one are live, at any hour, with the MacBook on power: `factory slot home --off --until <48 hours>`, CI_FULL_ON_PR off.
     4. No step of the plan software-factory/lh that changes a host ships within the 48 hours: pause it and start it after.
     5. Go back at once when master is red for 4 hours, when a broken release reached the owner, or when steps waited over 60 minutes for an hour.
   acceptance: |-

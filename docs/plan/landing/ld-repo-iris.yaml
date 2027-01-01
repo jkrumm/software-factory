@@ -1,6 +1,6 @@
 title: "Iris tests its Apple apps once for ten changes"
 repo: iris
-after: [ld-batch-repos, ld-trial-read]
+after: [ld-batch-repos]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
@@ -18,5 +18,6 @@ facts:
     - A branch that breaks an Apple test on purpose is named by the next batch.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - The owner, 1 January 2027: "Continue throughout the entire night of adhering to the new CI setups throughout and optimizing deeply for way more efficient and effective throughput". So this does not wait for the trial. Iris lands by push already, and on 1 January between 19:58 and 22:43 the next push cancelled 5 of 7 Apple runs: a batch tests more than today, not less.
   not: |-
     The server of Iris, whose release stays per change.
