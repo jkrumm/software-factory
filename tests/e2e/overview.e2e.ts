@@ -379,10 +379,25 @@ test('Yours shows at most four matters, counts as the header does, and opens one
   await expect(panel.getByTestId('matter')).toBeVisible()
 })
 
-for (const width of [390, 1800])
+/** The last character of an act is on the screen where it stands: no clamp, no cut by a box around it. */
+const endShows = (act: Locator) =>
+  act.evaluate((node) => {
+    node.scrollIntoView({ block: 'center' })
+    const words = node.firstChild
+    if (words === null) return false
+    const range = document.createRange()
+    const length = words.textContent?.length ?? 0
+    range.setStart(words, length - 1)
+    range.setEnd(words, length)
+    const { x, y, width, height } = range.getBoundingClientRect()
+    return node.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  })
+
+for (const width of [390, 1280, 1800])
   test(`what he has to do is never cut, and its time has room of its own, at ${width}`, async ({ page }) => {
     const act =
-      'Unlock the console of the small machine and stay connected until every waiting test row has run through, then read the last line of its log and say whether the sensor answered again'
+      'Unlock the console of the small machine and stay connected until every waiting test row has run through, then read the last line of its log and say whether the sensor answered again earlier today'
+    expect(act.length).toBeGreaterThanOrEqual(190)
     await page.route('**/v1/yours*', async (route) => {
       const response = await route.fetch()
       const body = (await response.json()) as { matters: { act: string }[] }
@@ -401,11 +416,19 @@ for (const width of [390, 1800])
     // one line of the name is 20 px
     expect(box?.height).toBeGreaterThanOrEqual(36)
     const time = await row.locator('a > :last-child').boundingBox()
-    // on a phone the end, product and time stand under the words, which keep 14rem; wider they stand beside them
-    if (width === 390) {
+    // in a narrow column (a phone, a small desk) the end, product and time stand under the words, which keep 14rem;
+    // in a wide one they stand beside them
+    if (width < 1800) {
       expect(box?.width).toBeGreaterThanOrEqual(224)
       expect(time?.y).toBeGreaterThanOrEqual((box?.y ?? 0) + (box?.height ?? 0))
     } else expect((time?.x ?? 0) - ((box?.x ?? 0) + (box?.width ?? 0))).toBeGreaterThanOrEqual(12)
+    expect(await endShows(label)).toBe(true)
+    // the Yours page holds the same act whole
+    await page.goto('/yours')
+    const listed = page.getByTestId('yours-list').getByText(act, { exact: true })
+    await expect(listed).toBeVisible()
+    expect(await listed.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThanOrEqual(1)
+    expect(await endShows(listed)).toBe(true)
   })
 
 const rows = (page: Page) => page.getByTestId('product-row')
