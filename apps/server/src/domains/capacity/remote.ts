@@ -168,9 +168,10 @@ export const PRESSURE_BUILD_CACHE_GB = 3
 
 /**
  * The lines of a rented host, whose data disk is 20 GiB: with the VPS's, the build cache alone filled it until no new copy
- * fit under its ceiling, and no step came whose end would have trimmed it.
+ * fit under its ceiling, and no step came whose end would have trimmed it. The images of two projects take 6.3 GiB in
+ * the classic store `scripts/instabox-setup.ts` sets (issue 13917): under the ceiling, so neither is built again each hour.
  */
-export const RENTED_TRIM = { diskPct: 60, buildCacheGb: 2, pressureBuildCacheGb: 1, imagesCapGib: 6 } as const
+export const RENTED_TRIM = { diskPct: 60, buildCacheGb: 2, pressureBuildCacheGb: 1, imagesCapGib: 7 } as const
 
 /** The soonest a trim asked for out of turn (a disk that crossed `DISK_TRIM_PCT`, a step that found it full) follows the last. */
 export const TRIM_SOON_MS = 600_000
