@@ -29,11 +29,11 @@ const isMissing = (error: unknown): boolean => (error as NodeJS.ErrnoException).
 const folded = (name: string): string => name.normalize('NFC').toLowerCase()
 
 /** The entries of worktrees that are gone: only a clear "no such file" drops one. Each worktrees folder is listed once. */
-async function deadWorktrees(keys: readonly string[], keep: string): Promise<string[]> {
+async function deadWorktrees(keys: readonly string[], keep: readonly string[]): Promise<string[]> {
   const roots = new Map<string, { key: string; name: string; deeper: boolean }[]>()
   for (const key of keys) {
     const at = key.indexOf(WORKTREES)
-    if (at < 0 || key === keep) continue
+    if (at < 0 || keep.includes(key)) continue
     const [name, ...rest] = key.slice(at + WORKTREES.length).split('/')
     if (!name) continue
     const root = key.slice(0, at + WORKTREES.length - 1)
@@ -58,10 +58,21 @@ async function deadWorktrees(keys: readonly string[], keep: string): Promise<str
   return dead
 }
 
-/** Sets the entry in one file; a file that does not exist (an account never logged in) is left alone. */
+/**
+ * The folders to trust for a start in `cwd`: itself, and for a worktree under `<repo>/.claude/worktrees` the main checkout
+ * too. Claude Code asks about the repository, and for a linked worktree that is its main checkout.
+ */
+export function trustedFolders(cwd: string): string[] {
+  const at = cwd.indexOf(WORKTREES)
+  return at > 0 ? [cwd, cwd.slice(0, at)] : [cwd]
+}
+
+const isTrusted = (entry: unknown): boolean => isObject(entry) && entry.hasTrustDialogAccepted === true
+
+/** Sets the entries in one file, in one write; a file that does not exist (an account never logged in) is left alone. */
 async function trustIn(
   file: string,
-  folder: string,
+  folders: readonly string[],
   read: ReadConfig,
   at: { step: Step },
   limit: AbortSignal,
@@ -83,10 +94,13 @@ async function trustIn(
     if (!isObject(config)) throw new Error(`${path} holds no object`)
     const projects = config.projects ?? {}
     if (!isObject(projects)) throw new Error(`${path}: projects is no object`)
-    const entry = projects[folder]
-    if (isObject(entry) && entry.hasTrustDialogAccepted === true) return
-    for (const dead of await deadWorktrees(Object.keys(projects), folder)) delete projects[dead]
-    projects[folder] = { ...(isObject(entry) ? entry : {}), hasTrustDialogAccepted: true }
+    const missing = folders.filter((folder) => !isTrusted(projects[folder]))
+    if (missing.length === 0) return
+    for (const dead of await deadWorktrees(Object.keys(projects), folders)) delete projects[dead]
+    for (const folder of missing) {
+      const entry = projects[folder]
+      projects[folder] = { ...(isObject(entry) ? entry : {}), hasTrustDialogAccepted: true }
+    }
     config.projects = projects
 
     at.step = 'write'
@@ -130,7 +144,7 @@ function inTurn(path: string, run: () => Promise<void>, limit: AbortSignal): Pro
   return within(mine, limit)
 }
 
-/** Trusts `cwd` in every file, inside `timeoutMs`. The error begins with `trust entry`: failed starts are counted by it. */
+/** Trusts `cwd` and its main checkout in every file, inside `timeoutMs`. The error begins with `trust entry`: failed starts are counted by it. */
 export async function trustFolder(input: {
   cwd: string
   files: readonly TrustFile[]
@@ -146,7 +160,7 @@ export async function trustFolder(input: {
       const at: { step: Step } = { step: 'read' }
       try {
         const real = await within(folder, limit)
-        await inTurn(path, () => trustIn(path, real, read, at, limit), limit)
+        await inTurn(path, () => trustIn(path, trustedFolders(real), read, at, limit), limit)
         return null
       } catch (error) {
         const why = limit.aborted ? `did not finish in ${Math.round(input.timeoutMs / 1000)} s` : String(error)

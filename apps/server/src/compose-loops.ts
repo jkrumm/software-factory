@@ -411,6 +411,7 @@ export function composeLoops(ctx: LoopContext) {
       holdsDraft: (lead) => leads.holdsDraft(lead),
       backgroundEnded: (lead) => leads.backgroundEnded(lead),
       answerStart: (lead) => leads.answerStart(lead),
+      blockedUnstarted: (lead) => leads.blockedUnstarted(lead),
       endSession: (lead) => leads.endSession(lead),
       rules: {
         ...DEFAULT_STEWARD_RULES,

@@ -134,6 +134,8 @@ export interface LeadsComposition {
   holdsDraft(lead: string): Promise<Result<boolean, PortError>>
   /** answers a lead's start question when its screen shows one (the steward, before its idle rule) */
   answerStart(lead: string): Promise<Result<boolean, PortError>>
+  /** whether a lead's agent sits blocked in a terminal that saw no turn (the steward, before its idle rule) */
+  blockedUnstarted(lead: string): Promise<Result<boolean, PortError>>
   /** ends a lead's session, dormant until its next wake (the steward, for a lead that hears nothing) */
   endSession(lead: string): Promise<Result<void, PortError>>
   /** whether the background work a lead's last turn listed is gone without waking it (the steward's idle rule) */
@@ -503,6 +505,11 @@ export function composeLeads(input: {
     },
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
     answerStart: (lead) => deps.terminals.answerStart(lead),
+    blockedUnstarted: async (lead) => {
+      const found = await deps.terminals.find(lead)
+      if (!found.ok) return found
+      return ok(found.value.some((t) => t.live && t.agent && t.status === 'blocked' && t.turn === 0))
+    },
     endSession: (lead) => deps.terminals.quiesce(lead),
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: the tick starts the later ones. */

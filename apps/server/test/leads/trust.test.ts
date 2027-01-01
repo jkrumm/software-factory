@@ -67,6 +67,19 @@ beforeEach(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 describe('the folder-trust entry', () => {
+  test('a worktree’s main checkout is trusted in the same write, though it said no before', async () => {
+    writeFileSync(mine(), JSON.stringify({ projects: { [repo]: { hasTrustDialogAccepted: false, history: [1] } } }))
+    writeFileSync(other(), JSON.stringify({ projects: { [cwd]: trusted } }))
+    expect((await prepare()).ok).toBe(true)
+    expect(parsed(mine()).projects).toEqual({ [repo]: { ...trusted, history: [1] }, [cwd]: trusted })
+    expect(parsed(other()).projects).toEqual({ [cwd]: trusted, [repo]: trusted })
+  })
+
+  test('a folder that is no lead worktree is trusted alone', async () => {
+    expect((await prepare({ folder: repo })).ok).toBe(true)
+    expect(parsed(mine()).projects).toEqual({ [repo]: trusted })
+  })
+
   test('a new folder is trusted in every account that has a file, which keeps its mode', async () => {
     chmodSync(mine(), 0o600)
     expect((await prepare()).ok).toBe(true)
@@ -88,7 +101,8 @@ describe('the folder-trust entry', () => {
   })
 
   test('a trusted folder writes nothing, dead entries or not', async () => {
-    const text = JSON.stringify({ projects: { [cwd]: trusted, [join(repo, '.claude', 'worktrees', 'gone')]: {} } })
+    const gone = join(repo, '.claude', 'worktrees', 'gone')
+    const text = JSON.stringify({ projects: { [cwd]: trusted, [repo]: trusted, [gone]: {} } })
     writeFileSync(mine(), text)
     const before = statSync(mine()).ino
     expect((await prepare()).ok).toBe(true)
@@ -116,7 +130,7 @@ describe('the folder-trust entry', () => {
     const rest = { numStartups: 7, oauthAccount: { id: 'x' } }
     writeFileSync(mine(), JSON.stringify({ ...rest, projects: { ...keep, ...dead } }))
     expect((await prepare()).ok).toBe(true)
-    expect(parsed(mine())).toEqual({ ...rest, projects: { ...keep, [cwd]: trusted } })
+    expect(parsed(mine())).toEqual({ ...rest, projects: { ...keep, [cwd]: trusted, [repo]: trusted } })
   })
 
   test('a file that changed in between is read again, and the change stays', async () => {
@@ -128,7 +142,7 @@ describe('the folder-trust entry', () => {
     }
     expect((await prepare({ readConfig })).ok).toBe(true)
     expect(reads).toBe(2)
-    expect(parsed(mine())).toEqual({ added: 'by a session', projects: { [cwd]: trusted } })
+    expect(parsed(mine())).toEqual({ added: 'by a session', projects: { [cwd]: trusted, [repo]: trusted } })
   })
 
   test('a file that changes under every read fails the start after three more', async () => {
@@ -170,6 +184,6 @@ describe('the folder-trust entry', () => {
     mkdirSync(second)
     const both = await Promise.all([prepare(), prepare({ folder: second })])
     expect(both.every((r) => r.ok)).toBe(true)
-    expect(Object.keys(parsed(mine()).projects).sort()).toEqual([cwd, second])
+    expect(Object.keys(parsed(mine()).projects).sort()).toEqual([repo, cwd, second])
   })
 })
