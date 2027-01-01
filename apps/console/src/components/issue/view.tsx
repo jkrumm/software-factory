@@ -68,6 +68,8 @@ function Head({ issue, entry, now }: { issue: ReadIssueDetail; entry: ChangeEntr
   const shown = wanted.flatMap((id) => acts?.find((act) => act.id === id && act.grey === undefined) ?? [])
   const his = waitingOnYou(issue)
   const strong = entry.line?.strong ?? entry.word
+  // what waits on him below has the blue button then
+  const asks = his !== null || issue.atOwner.questions.length > 0
   return (
     <Answer
       sentence={issue.title}
@@ -78,7 +80,7 @@ function Head({ issue, entry, now }: { issue: ReadIssueDetail; entry: ChangeEntr
           id: act.id,
           label: act.label,
           icon: actIcon(act.id),
-          primary: at === 0,
+          primary: at === 0 && !asks,
           run: () => run(act, thing),
         })),
       )}
