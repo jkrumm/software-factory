@@ -318,6 +318,31 @@ function packageScripts(root: string, file: string): Set<string> | undefined {
   }
 }
 
+/** The Makefile a generator copies into every project it makes from a `templates/` directory. */
+const SHARED_TEMPLATE_MAKEFILE = /(?:^|\/)templates\/shared\/Makefile$/
+
+/**
+ * The generator Makefiles whose targets a README speaks of besides its own: a README inside the templates directory
+ * always, one above it only where it names the templates or a tracked script beside them (the generator).
+ */
+function templateMakefiles(tracked: string[], readme: string, text: string): string[] {
+  const above = posix.dirname(readme) === '.' ? '' : `${posix.dirname(readme)}/`
+  return tracked.filter((makefile) => {
+    if (!SHARED_TEMPLATE_MAKEFILE.test(makefile)) return false
+    const templates = posix.dirname(posix.dirname(makefile))
+    if (readme.startsWith(`${templates}/`)) return true
+    const parent = posix.dirname(templates)
+    if (!(parent === '.' ? '' : `${parent}/`).startsWith(above)) return false
+    const generators = tracked.filter((f) => posix.dirname(f) === parent && /\.(?:ts|js|mjs|sh|py)$/.test(f))
+    // Each from the root and from the README's directory. A bare `templates` is an English word, so it takes its slash.
+    const names = [templates, ...generators].flatMap((name) => [name, name.slice(above.length)])
+    const patterns = names.map((name) =>
+      name.includes('/') || name.includes('.') ? `${escape(name)}(?![\\w-])` : `${escape(name)}/`,
+    )
+    return new RegExp(`(?<![\\w./-])(?:${patterns.join('|')})`).test(text)
+  })
+}
+
 /** The README's claims the repo contradicts, as `line: what`. Looks in the README's directory and each parent. */
 async function missing(
   tools: Tools,
@@ -325,7 +350,11 @@ async function missing(
   readme: string,
   text: string,
   siblings: string[],
+  tracked: string[],
 ): Promise<string[]> {
+  const copied = templateMakefiles(tracked, readme, text)
+    .map((file) => readText(root, file))
+    .filter((m) => m !== undefined)
   const dirs = ancestors(posix.dirname(readme) === '.' ? '' : posix.dirname(readme))
   const out: string[] = []
   const seen = new Set<string>()
@@ -334,7 +363,8 @@ async function missing(
     if (seen.has(mark)) continue
     seen.add(mark)
     if (claim.kind === 'make') {
-      const makefiles = dirs.map((d) => readText(root, posix.join(d, 'Makefile'))).filter((m) => m !== undefined)
+      const own = dirs.map((d) => readText(root, posix.join(d, 'Makefile'))).filter((m) => m !== undefined)
+      const makefiles = [...own, ...copied]
       if (!makefiles.length) continue
       if (makefiles.map(makeTargets).some((m) => m.includes || m.targets.has(claim.value))) continue
       out.push(`${claim.line}: make ${claim.value} (no such target)`)
@@ -505,7 +535,7 @@ export async function readmeProbe(tools: Tools, path: string, options: ReadmeOpt
   for (const readme of readmes) {
     const text = readText(path, readme)
     if (text === undefined) continue
-    const lines = await missing(tools, path, readme, text, siblings)
+    const lines = await missing(tools, path, readme, text, siblings, tracked)
     const shape = readmeShape(text)
     sizes.push(`${readme}: ${shape.words} words`)
     const front: string[] = []
