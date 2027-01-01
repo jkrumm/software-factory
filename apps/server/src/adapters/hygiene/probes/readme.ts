@@ -321,47 +321,25 @@ function packageScripts(root: string, file: string): Set<string> | undefined {
 /** The Makefile a generator copies into every project it makes from a `templates/` directory. */
 const SHARED_TEMPLATE_MAKEFILE = /(?:^|\/)templates\/shared\/Makefile$/
 
-/** The lines of each heading's section, as one text per line; a `#` inside a fence is no heading. */
-function sections(text: string): string[] {
-  const lines = text.split('\n')
-  const out: string[] = []
-  let start = 0
-  let mark: string | undefined
-  const close = (end: number) => {
-    const section = lines.slice(start, end).join('\n')
-    for (let i = start; i < end; i++) out[i] = section
-    start = end
-  }
-  lines.forEach((raw, index) => {
-    const fence = FENCE.exec(raw)?.[2]
-    if (fence) {
-      if (!mark) mark = fence
-      else if (fence[0] === mark[0] && fence.length >= mark.length) mark = undefined
-    } else if (!mark && /^#{1,6}\s/.test(raw)) close(index)
-  })
-  close(lines.length)
-  return out
-}
-
 /**
- * The generator Makefiles a README speaks of in one `section`, besides its own: a README inside the templates directory
- * always, one above it only where the section names the templates or a tracked script beside them (the generator).
+ * The generator Makefiles whose targets a README speaks of besides its own: a README inside the templates directory
+ * always, one above it only where it names the templates or a tracked script beside them (the generator).
  */
-function templateMakefiles(tracked: string[], readme: string, section: string): string[] {
+function templateMakefiles(tracked: string[], readme: string, text: string): string[] {
   const above = posix.dirname(readme) === '.' ? '' : `${posix.dirname(readme)}/`
   return tracked.filter((makefile) => {
     if (!SHARED_TEMPLATE_MAKEFILE.test(makefile)) return false
     const templates = posix.dirname(posix.dirname(makefile))
     if (readme.startsWith(`${templates}/`)) return true
     const parent = posix.dirname(templates)
-    const beside = parent === '.' ? '' : `${parent}/`
-    if (!beside.startsWith(above)) return false
+    if (!(parent === '.' ? '' : `${parent}/`).startsWith(above)) return false
     const generators = tracked.filter((f) => posix.dirname(f) === parent && /\.(?:ts|js|mjs|sh|py)$/.test(f))
-    // Both ways to write each: from the README's directory and from the root.
-    const names = [`${templates}/`, ...generators].flatMap((name) => [name, name.slice(above.length)])
-    // A directory name is followed by anything under it; a script name ends there.
-    const patterns = names.map((name) => (name.endsWith('/') ? escape(name) : `${escape(name)}(?![\\w-])`))
-    return new RegExp(`(?<![\\w./-])(?:${patterns.join('|')})`).test(section)
+    // Each from the root and from the README's directory. A bare `templates` is an English word, so it takes its slash.
+    const names = [templates, ...generators].flatMap((name) => [name, name.slice(above.length)])
+    const patterns = names.map((name) =>
+      name.includes('/') || name.includes('.') ? `${escape(name)}(?![\\w-])` : `${escape(name)}/`,
+    )
+    return new RegExp(`(?<![\\w./-])(?:${patterns.join('|')})`).test(text)
   })
 }
 
@@ -374,20 +352,18 @@ async function missing(
   siblings: string[],
   tracked: string[],
 ): Promise<string[]> {
-  const inSection = sections(text)
+  const copied = templateMakefiles(tracked, readme, text)
+    .map((file) => readText(root, file))
+    .filter((m) => m !== undefined)
   const dirs = ancestors(posix.dirname(readme) === '.' ? '' : posix.dirname(readme))
   const out: string[] = []
   const seen = new Set<string>()
   for (const claim of readmeClaims(text, siblings)) {
     const mark = `${claim.kind}:${claim.value}`
     if (seen.has(mark)) continue
-    // A make target is judged per section, so only a reported one is done with.
-    if (claim.kind !== 'make') seen.add(mark)
+    seen.add(mark)
     if (claim.kind === 'make') {
       const own = dirs.map((d) => readText(root, posix.join(d, 'Makefile'))).filter((m) => m !== undefined)
-      const copied = templateMakefiles(tracked, readme, inSection[claim.line - 1] ?? '')
-        .map((file) => readText(root, file))
-        .filter((m) => m !== undefined)
       const makefiles = [...own, ...copied]
       if (!makefiles.length) continue
       if (
@@ -395,7 +371,6 @@ async function missing(
         makefiles.map(makeTargets).some((m) => m.targets.has(claim.value))
       )
         continue
-      seen.add(mark)
       out.push(`${claim.line}: make ${claim.value} (no such target)`)
     } else if (claim.kind === 'script') {
       const scripts = dirs

@@ -181,38 +181,22 @@ describe('readmeProbe', () => {
     expect((await readmeProbe(tools, dir)).outcome).toBe('clean')
   })
 
-  test('a generator template Makefile: its READMEs and the section naming the generator; elsewhere a missing target stays', async () => {
+  test('a generator template Makefile counts inside templates/ and for a README naming it or its generator', async () => {
     const dir = repo({
       Makefile: 'check:\n',
       'tools/new.ts': '',
       'tools/templates/shared/Makefile': 'app:\n\ttrue\nsnapshots:\n\ttrue\n',
       'tools/templates/ios/README.md': '`make app` `make snapshots`\n',
-      'README.md': [
-        '## Use',
-        '',
-        '`make snapshots`',
-        '',
-        '## Starting an app',
-        '',
-        '```sh',
-        '# a comment, no heading',
-        'bun tools/new.ts x',
-        '```',
-        '',
-        'The app has `make app` and `make snapshots`.',
-        '',
-        '## Templates',
-        '',
-        'Under `tools/templates/ios`: `make app`.',
-        '',
-      ].join('\n'),
-      'docs/README.md': '`make app`\n',
-      'tools/README.md': '`new.ts` makes an app with `make app`.\n',
+      'README.md': '`bun tools/new.ts x` makes an app with `make app`, `make ghost`.\n',
+      'tools/README.md': 'In `templates/ios`: `make app`.\n',
+      'tools/templates.md/README.md': 'See `tools/templates`: `make app`.\n',
+      'docs/README.md': 'Our templates: `make app`, see `tools/new.ts`.\n',
     })
     const out = await readmeProbe(tools, dir)
     expect(out.findings.map((f) => [f.key, f.lines])).toEqual([
-      ['readme:README.md', ['3: make snapshots (no such target)']],
+      ['readme:README.md', ['1: make ghost (no such target)']],
       ['readme:docs/README.md', ['1: make app (no such target)']],
+      ['readme:tools/templates.md/README.md', ['1: make app (no such target)']],
     ])
   })
 
