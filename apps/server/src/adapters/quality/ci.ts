@@ -491,7 +491,7 @@ export function githubCi(options: GithubCiOptions): Ci {
       return ok(found)
     },
 
-    async greenAfter({ repo, sha, path, base }): Promise<Result<WorkflowRun | null>> {
+    async greenAfter({ repo, sha, path, event, base }): Promise<Result<WorkflowRun | null>> {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
       let branch = base
@@ -501,14 +501,19 @@ export function githubCi(options: GithubCiOptions): Ci {
         branch = repository.value.default_branch
       }
       const file = path.slice(path.lastIndexOf('/') + 1)
-      // a push run, as the cancelled one was: a nightly or a dispatch may run another set of jobs
+      // one event alone: beside a cancelled push run, a nightly or a dispatch may run another set of jobs
       const listed = await read(
-        `${api}/repos/${slug.value}/actions/workflows/${encodeURIComponent(file)}/runs?branch=${encodeURIComponent(branch)}&event=push&status=success&per_page=${PROVING_ASKED}`,
+        `${api}/repos/${slug.value}/actions/workflows/${encodeURIComponent(file)}/runs?branch=${encodeURIComponent(branch)}&event=${event}&status=success&per_page=${PROVING_ASKED}`,
         Runs,
       )
       if (!listed.ok) return listed
       for (const run of listed.value.workflow_runs.map(workflowRunOf)) {
-        if (run.conclusion !== 'success' || run.sha === sha) continue
+        if (run.conclusion !== 'success') continue
+        // a push run of `sha` itself was the head's and is cancelled; a hand-started one is filed under a later tip
+        if (run.sha === sha) {
+          if (event === 'push') continue
+          return ok(run)
+        }
         const held = await holds(slug.value, run.sha, sha)
         if (!held.ok) return held
         if (held.value) return ok(run)

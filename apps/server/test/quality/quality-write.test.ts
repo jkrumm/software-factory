@@ -638,6 +638,18 @@ describe('the ship gate', () => {
       ])
     })
 
+    test('stays met where nothing ran on the head and a later hand-started run is green', async () => {
+      touching()
+      workflowRunsAnswer = ok([])
+      greenAfterAnswer = ok({ ...run('success', 'f'.repeat(40)), id: 53196974436, event: 'workflow_dispatch' })
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      const evidence = shipped.evidence[2] as { payload: AcceptanceEvidence }
+      expect(evidence.payload.unproven).toBeUndefined()
+      expect(evidence.payload.statements[0]?.text).toContain(
+        'run 53196974436 of demo-apps.yml succeeded on fffffff, which is or contains the shipped head eeeeeee; it was started by hand',
+      )
+    })
+
     test('is not met where the run of the head was cancelled and no later commit has a green run', async () => {
       touching()
       workflowRunsAnswer = ok([run('cancelled')])

@@ -5,6 +5,7 @@ import {
   namesWorkflow,
   proveWorkflows,
   runIdsOf,
+  handStartedWorkflows,
   supersededWorkflows,
   type WorkflowRun,
   workflowFiles,
@@ -55,6 +56,20 @@ test('a workflow is superseded only where the shipped commit push run was cancel
   ]) {
     expect(superseded(runs)).toEqual([])
   }
+})
+
+test('a workflow is proven by a later hand start only where no other event ran it on the heads and none is green', () => {
+  const byHand = (runs: WorkflowRun[]) => handStartedWorkflows({ workflows: [FLOW], runs, heads: [HEAD] })
+  const dispatch = { event: 'workflow_dispatch' }
+  for (const runs of [[], [run('skipped', { event: 'push' })], [run('failure', dispatch)]])
+    expect(byHand(runs)).toEqual([FLOW])
+  for (const runs of [
+    [run('success', dispatch)],
+    [run('failure', { event: 'push' })],
+    [run('cancelled', { event: 'pull_request' })],
+    [run('failure')],
+  ])
+    expect(byHand(runs)).toEqual([])
 })
 
 const stated = {
