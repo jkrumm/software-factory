@@ -9,6 +9,7 @@ import {
   Tier,
   NOTHING_NEW,
   RHYTHM_IDS,
+  SEEN_BY,
   THREAD_AUTHORS,
   THREAD_KINDS,
   THREAD_NOTE_AUTHORS,
@@ -337,6 +338,7 @@ const ShipWordsRow = z.object({
   result: z.string().nullable(),
   look: z.string().nullable(),
   tried: z.string().nullable(),
+  seen_by: z.string().nullable(),
 })
 const ShipCommitRow = z.object({ id: z.string(), commit: z.string().nullable() })
 
@@ -1171,7 +1173,8 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       if (issues.length === 0) return new Map<string, Shipped>()
       const words: unknown[] = await tx`
         SELECT DISTINCT ON (e.issue_id) e.issue_id AS id, e.payload->>'result' AS result,
-          e.payload->>'look' AS look, e.payload->>'tried' AS tried
+          e.payload->>'look' AS look, e.payload->>'tried' AS tried,
+          e.payload->>'seenBy' AS seen_by
         FROM factory.issue_events e
         WHERE e.issue_id IN ${tx([...issues])} AND e.kind = 'shipped' AND e.result = 'applied'
         ORDER BY e.issue_id, e.at DESC`
@@ -1196,6 +1199,7 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
               look: row.look,
               tried: row.tried === 'live' || row.tried === 'tested' ? row.tried : null,
               commit: commits.get(row.id) ?? null,
+              seenBy: SEEN_BY.find((word) => word === row.seen_by) ?? null,
             },
           ]
         }),

@@ -848,6 +848,6 @@ export interface ThreadStore {
   holdPlan(input: { thread: number; project: string; plan: string; at: Date }): Promise<void>
   /** what every chat filed on an answered (or stopped) message of his, one set a message */
   orders(): Promise<Order[]>
-  /** by Issue, what its newest applied ship says and the commit its newest live proof saw; an Issue never shipped is not in the map */
+  /** by Issue, what its newest applied ship says (who sees it included) and the commit its newest live proof saw; an Issue never shipped is not in the map */
   shipsOfIssues(issues: readonly string[]): Promise<Map<string, Shipped>>
 }

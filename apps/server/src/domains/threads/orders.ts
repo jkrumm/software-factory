@@ -1,3 +1,4 @@
+import type { SeenBy } from '@software-factory/contract'
 import { createHash } from 'node:crypto'
 import type { Key } from '../../kernel/keys.ts'
 
@@ -46,22 +47,59 @@ export interface Shipped {
   look: string | null
   tried: 'live' | 'tested' | null
   commit: string | null
+  /** who sees the change; null: the ship said none */
+  seenBy: SeenBy | null
 }
 
 const RESULT_CUT = 240
+/** How many pages one message asks to be looked at. */
+const LOOKS = 5
+const LOOPBACK = /^(?:https?:\/\/)?(?:localhost(?![\w.-])|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\])/i
+
+const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
+const cut = (text: string) => (text.length > RESULT_CUT ? `${text.slice(0, RESULT_CUT - 1)}…` : text)
+
+/** Whether a ship's look address is one the owner can open: a look address that is not a loopback one. */
+export function hasLookAddress(ship: Shipped): boolean {
+  const look = ship.look?.trim() ?? ''
+  return look !== '' && !LOOPBACK.test(look)
+}
 
 /** One ship as the words of a news line, joined with ` · `. Every run of white space is one space, so no line of it starts another line. Pure. */
 export function shipLine(ship: Shipped): string {
-  const flat = (text: string) => text.replace(/\s+/g, ' ').trim()
   const result = ship.result === null ? '' : flat(ship.result)
   const look = ship.look === null ? '' : flat(ship.look)
   const words = [
-    result === '' ? null : result.length > RESULT_CUT ? `${result.slice(0, RESULT_CUT - 1)}…` : result,
+    result === '' ? null : cut(result),
     look === '' ? 'no look address' : look,
     ship.commit ? `version ${ship.commit.slice(0, 9)}` : 'version not recorded',
     ship.tried === 'live' ? 'tried live' : ship.tried === 'tested' ? 'tried in tests' : 'not tried',
   ]
   return words.filter((word): word is string => word !== null).join(' · ')
+}
+
+/** A step of a plan that is done, with what its ship says. */
+export interface Looked {
+  issue: string
+  title: string
+  ship?: Shipped | undefined
+}
+
+/**
+ * What asks the chat that holds the plan `ref` to look at the pages of `steps` (oldest first): those with an address he can
+ * open that he or others see, or whose ship says nobody who does; the newest five. None: an empty text. No line starts
+ * with `- done:`, which `told.ts` counts. Pure.
+ */
+export function lookAsk(steps: readonly Looked[], ref: string): string {
+  const pages = steps.flatMap(({ issue, title, ship }) => {
+    if (!ship || !hasLookAddress(ship)) return []
+    if (ship.seenBy !== null && ship.seenBy !== 'him' && ship.seenBy !== 'others') return []
+    const result = cut(flat(ship.result ?? ''))
+    return [`- ${flat(title)} (${issue}):${result === '' ? '' : ` ${result};`} wide: ${flat(ship.look ?? '')}`]
+  })
+  if (pages.length === 0) return ''
+  const ask = `Look at these before you answer him: at phone width open the app's first page and tap your way to each, then open its address at 1800 wide; is one not right, file one repair for all of it with \`factory issue new --plan ${ref}\`.`
+  return [ask, ...pages.slice(-LOOKS)].join('\n')
 }
 
 /**

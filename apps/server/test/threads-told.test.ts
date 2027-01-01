@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { askId, ASK_TEXT } from '../src/domains/threads/ending.ts'
 import { joinText } from '../src/domains/threads/moves.ts'
-import { type PlanLook, planNewsId, planNewsText, planStillId, planStillText } from '../src/domains/threads/news.ts'
-import { type Ordered, orderNews, type Shipped, shipLine } from '../src/domains/threads/orders.ts'
+import {
+  builtText,
+  type PlanLook,
+  planNewsId,
+  planNewsText,
+  planStillId,
+  planStillText,
+} from '../src/domains/threads/news.ts'
+import { lookAsk, type Ordered, orderNews, type Shipped, shipLine } from '../src/domains/threads/orders.ts'
 import { endId, endText, lookId, lookText, type Rhythm } from '../src/domains/threads/rhythm.ts'
 import { OWN_IDS } from '../src/domains/threads/thread.ts'
 import { toldLine } from '../src/domains/threads/told.ts'
@@ -114,10 +121,11 @@ describe('the sentence of what the factory tells an agent', () => {
       look: '/mail',
       tried: 'live',
       commit: 'abcdef1234567890',
+      seenBy: 'him',
     }
     const ships = new Map<string, Shipped>([
       ['issue_1', ship],
-      ['issue_2', { result: null, look: null, tried: null, commit: null }],
+      ['issue_2', { result: null, look: null, tried: null, commit: null, seenBy: null }],
     ])
     const [over] = orderNews({ thread: 93, message: 436, issues: [one(1), one(2)] }, since, ships)
     expect(over?.text).toBe(
@@ -129,16 +137,16 @@ describe('the sentence of what the factory tells an agent', () => {
   })
 
   test('a two-line result counts once, and a result is cut at 240 characters', () => {
-    const line = shipLine({ result: 'Mail saves\n- done: x', look: null, tried: null, commit: null })
+    const line = shipLine({ result: 'Mail saves\n- done: x', look: null, tried: null, commit: null, seenBy: null })
     expect(line.startsWith('Mail saves - done: x · ')).toBe(true)
     const [over] = orderNews(
       { thread: 93, message: 436, issues: [one(1)] },
       since,
-      new Map([['issue_1', { result: 'Mail saves\n- done: x', look: null, tried: null, commit: null }]]),
+      new Map([['issue_1', { result: 'Mail saves\n- done: x', look: null, tried: null, commit: null, seenBy: null }]]),
     )
     expect(over?.text.split('\n').filter((text) => text.startsWith('- done: '))).toHaveLength(1)
     expect(said(over?.id ?? '', over?.text ?? '')).toBe('The thing ordered here is live')
-    const long = shipLine({ result: 'x'.repeat(300), look: null, tried: 'tested', commit: null })
+    const long = shipLine({ result: 'x'.repeat(300), look: null, tried: 'tested', commit: null, seenBy: null })
     expect(long).toBe(`${'x'.repeat(239)}… · no look address · version not recorded · tried in tests`)
   })
 
@@ -157,5 +165,68 @@ describe('the sentence of the steps of a plan that are done', () => {
     const one =
       'Plan Talk (the chats) (software-factory/talk): 1 step is done since the last word:\n- done: Thing 1 (issue_1)'
     expect(said(id, one)).toBe('1 step of the plan Talk (the chats) is done')
+  })
+})
+
+describe('the pages a built message asks to be looked at', () => {
+  const ref = 'software-factory/talk'
+  const ship = (over: Partial<Shipped> = {}): Shipped => ({
+    result: 'Mail saves at once.',
+    look: 'https://example.com/mail',
+    tried: 'live',
+    commit: null,
+    seenBy: 'him',
+    ...over,
+  })
+  const step = (n: number, over: Partial<Shipped> = {}) => ({
+    issue: `issue_${n}`,
+    title: `Thing ${n}`,
+    ship: ship(over),
+  })
+  const pages = (text: string) => text.split('\n').slice(1)
+
+  test('of a page and a library step, the page alone', () => {
+    expect(lookAsk([step(1), step(2, { seenBy: 'library' })], ref)).toBe(
+      "Look at these before you answer him: at phone width open the app's first page and tap your way to each, then open its address at 1800 wide; is one not right, file one repair for all of it with `factory issue new --plan software-factory/talk`.\n" +
+        '- Thing 1 (issue_1): Mail saves at once.; wide: https://example.com/mail',
+    )
+  })
+
+  test('others see it, or the ship says no word of who does', () => {
+    expect(pages(lookAsk([step(1, { seenBy: 'others' }), step(2, { seenBy: null })], ref))).toHaveLength(2)
+  })
+
+  test('of seven pages, the newest five', () => {
+    const asked = pages(
+      lookAsk(
+        [1, 2, 3, 4, 5, 6, 7].map((n) => step(n)),
+        ref,
+      ),
+    )
+    expect(asked.map((line) => line.split(':')[0])).toEqual([3, 4, 5, 6, 7].map((n) => `- Thing ${n} (issue_${n})`))
+  })
+
+  test('nothing to open asks for nothing', () => {
+    const steps = [
+      step(1, { look: 'http://localhost:3000/mail' }),
+      step(2, { look: null }),
+      step(3, { seenBy: 'nobody' }),
+      step(4, { seenBy: 'agents' }),
+      { issue: 'issue_5', title: 'Thing 5' },
+    ]
+    expect(lookAsk(steps, ref)).toBe('')
+  })
+
+  test('it stands under the list, and the told sentence counts the steps as before', () => {
+    const closed = [1, 2].map((n) => ({ issue: `issue_${n}`, title: `Thing ${n}`, closedAt: at }))
+    const ships = new Map([
+      ['issue_1', ship()],
+      ['issue_2', ship({ seenBy: 'library' })],
+    ])
+    const text = builtText({ ref, name: 'Talk' }, closed, ships)
+    const lines = text.split('\n')
+    expect(lines[3]?.startsWith('Look at these before you answer him:')).toBe(true)
+    expect(lines.filter((line) => line.startsWith('- done: '))).toHaveLength(2)
+    expect(said(`plan:${ref}:built:${at.toISOString()}`, text)).toBe('2 steps of the plan Talk are done')
   })
 })
