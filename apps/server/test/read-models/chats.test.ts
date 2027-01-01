@@ -194,6 +194,9 @@ describe('where a chat stands and its sentence', () => {
     await db.sql`UPDATE factory.threads SET ended_at = ${ago(5)}, end_why = 'nothing open' WHERE thread = ${thread}`
     expect((await list()).threads[0]).toMatchObject({ state: 'ended', endWhy: 'nothing open' })
     await read(thread, answer)
+    // it ended by itself: read or not, it stays until he puts it away
+    expect((await list()).threads[0]).toMatchObject({ state: 'ended', held: true, putAway: false })
+    await call('owner', `/${thread}/put-away`, {})
     expect((await list()).threads).toEqual([])
     // its product is still one he used last
     expect((await list()).used).toEqual(['poker'])
@@ -256,6 +259,8 @@ describe('where a chat stands and its sentence', () => {
         endWhy: null,
         endWords: null,
         pinned: false,
+        inRail: false,
+        putAway: false,
         question: null,
         held: null,
         openSince: null,
@@ -287,7 +292,40 @@ describe('where a chat stands and its sentence', () => {
     await end('Nothing was open')
     expect((await list()).threads[0]).toMatchObject({ state: 'ended', new: true })
     await read(thread, lines)
-    expect((await list()).threads).toEqual([])
+    expect((await list()).threads[0]).toMatchObject({ new: false, held: true })
+  })
+
+  test('a chat that ended by itself is listed until he puts it away, and again after it ends once more', async () => {
+    const thread = await chat('held', 'poker', 3000)
+    const end = (at: Date, why = 'Nothing was open', joined: number | null = null) =>
+      db.sql`UPDATE factory.threads SET ended_at = ${at}, end_why = ${why}, joined_into = ${joined},
+        joined_at = ${joined === null ? null : at}, read_at = ${at} WHERE thread = ${thread}`
+    const listed = async () => (await list()).threads.find((item) => item.thread === thread)
+    await end(ago(2 * 24 * 60))
+    expect(await listed()).toMatchObject({ state: 'ended', held: true })
+    expect((await call('owner', `/${thread}/put-away`, {})).status).toBe(200)
+    expect(await listed()).toBeUndefined()
+    expect(await one(thread)).toMatchObject({ held: false, putAway: true })
+    await call('owner', `/${thread}/put-back`, {})
+    expect(await listed()).toMatchObject({ held: true, putAway: false })
+
+    // put away, opened again and ended again
+    await call('owner', `/${thread}/put-away`, {})
+    await end(new Date(NOW.getTime() + 60_000))
+    expect(await listed()).toMatchObject({ held: true, putAway: false })
+
+    // his own End and a join count as put away
+    await end(ago(5), 'Closed by you')
+    expect(await listed()).toBeUndefined()
+    await end(ago(5), 'Went on in another', await chat('other'))
+    expect(await listed()).toBeUndefined()
+
+    // an open chat has no end to put away
+    await db.sql`UPDATE factory.threads SET ended_at = NULL, end_why = NULL, joined_into = NULL, put_away_at = NULL
+      WHERE thread = ${thread}`
+    await call('owner', `/${thread}/put-away`, {})
+    const rows = (await db.sql`SELECT put_away_at FROM factory.threads WHERE thread = ${thread}`) as unknown[]
+    expect(rows).toEqual([{ put_away_at: null }])
   })
 
   test('an ended chat says what came out, read or not', async () => {
@@ -370,6 +408,8 @@ describe('the line of what it ordered', () => {
     endWhy: null,
     endWords: null,
     pinned: false,
+    inRail: false,
+    putAway: false,
     question: null,
     held: null,
     openSince: null,
@@ -536,6 +576,13 @@ describe('the list', () => {
       }),
     )
     expect(ThreadsView.parse(await pushed.json())).toEqual(await list())
+    // putting it away and bringing it back reach every open page too
+    await db.sql`UPDATE factory.threads SET ended_at = ${ago(5)}, end_why = 'done' WHERE thread = ${thread}`
+    for (const verb of ['put-away', 'put-back']) {
+      const earlier = await changes()
+      await call('owner', `/${thread}/${verb}`, {})
+      expect(await changes()).toBe(earlier + 1)
+    }
   })
 
   test('an answer to a quiet chat moves nothing', async () => {
@@ -695,6 +742,8 @@ describe('what a chat ordered', () => {
       endWhy: null,
       endWords: null,
       pinned: false,
+      inRail: false,
+      putAway: false,
       question: null,
       held: null,
       openSince: null,
@@ -788,6 +837,8 @@ test('talks counts what the page of Just talk lists: open, unseen and ended with
         session: null,
         unread: null,
         pinned: false,
+        inRail: false,
+        putAway: false,
         lastAt: null,
         hisAt: null,
         openedAt: null,

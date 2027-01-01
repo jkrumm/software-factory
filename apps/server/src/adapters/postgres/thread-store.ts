@@ -1281,6 +1281,16 @@ export function postgresThreadStore(tx: SQL): ThreadStore {
       )
     },
 
+    async putAway(thread, at) {
+      // an open chat has no end to put away: the row stays as it is
+      const value = at === null ? tx`NULL` : tx`CASE WHEN ended_at IS NULL THEN put_away_at ELSE ${at} END`
+      return marksOf(
+        await tx`
+          UPDATE factory.threads SET put_away_at = ${value} WHERE thread = ${thread}
+          RETURNING thread, read_n, pinned_at IS NOT NULL AS pinned`,
+      )
+    },
+
     async stop(thread, at) {
       const rows: unknown[] = await tx`
         UPDATE factory.thread_messages SET stopped_at = ${at}, gone_on_at = NULL, held_why = NULL

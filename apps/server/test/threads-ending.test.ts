@@ -277,6 +277,9 @@ describe('a chat that ends by itself', () => {
       const facts = await readChatFacts(db.sql, value(await chats().list()), async () => new Map())
       return listOf({ now, chats: facts }).threads
     }
+    // it ended by itself: read, it stays listed until he puts it away
+    expect(await list()).toMatchObject([{ state: 'ended', held: true }])
+    value(await chats().putAway(thread, true))
     expect(await list()).toEqual([])
     expect(value(await chats().end(thread, { agent: false }))).toMatchObject({ ended: false })
     await send(thread)

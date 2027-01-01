@@ -452,6 +452,8 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory thread probe-seat <thread>` | set the tier and effort of a probe chat; no other chat |
 | `factory thread probe-stop <thread>` | press Stop in a probe chat; no other chat |
 | `factory thread put <thread>` | put a picture, a document or a shipped Issue in a chat (what 'thread show &lt;thing>' sends) |
+| `factory thread put-away <thread>` | take an ended chat out of the rail |
+| `factory thread put-back <thread>` | bring an ended chat back into the rail |
 | `factory thread read <thread>` | mark a chat read up to message n; never moves back |
 | `factory thread reopen <thread>` | take an end back; no agent is started |
 | `factory thread retry <thread>` | Try again: the chat's waiting messages get new starts |

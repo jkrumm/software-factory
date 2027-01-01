@@ -614,6 +614,18 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
     example: 'factory thread unpin 12',
     index: ['owner'],
   },
+  'thread put-away': {
+    task: 'steer',
+    line: 'take an ended chat out of the rail',
+    example: 'factory thread put-away 12',
+    index: ['owner'],
+  },
+  'thread put-back': {
+    task: 'steer',
+    line: 'bring an ended chat back into the rail',
+    example: 'factory thread put-back 12',
+    index: ['owner'],
+  },
   'thread new': {
     task: 'steer',
     line: 'begin a chat with its first message (author: host)',

@@ -12,6 +12,7 @@ import { Dot } from '@/components/dot'
 import { MarksOrBar } from '@/components/mark'
 import { chatTime, DOT_WORDS, dotOf } from '@/lib/chat-rail'
 import { type ChatGroup, ENDED_AT_REST, productOfChat, rowPlan } from '@/lib/chats-page'
+import { chatActs } from '@/lib/acts'
 import { useKept } from '@/lib/held'
 import { planMarks } from '@/lib/mark'
 import { planCount } from '@/lib/plan-roadmap'
@@ -69,7 +70,7 @@ function rowOf(
   chat: ThreadListItemView,
   on: ThreadsView['on'],
   now: Date,
-  { narrow, talks }: { narrow: boolean; talks: boolean },
+  { narrow, talks, putAway }: { narrow: boolean; talks: boolean; putAway: (chat: ThreadListItemView) => void },
 ): RowListItem {
   const ended = chat.state === 'ended'
   const sign = signOf(chat)
@@ -84,6 +85,8 @@ function rowOf(
     ...(short ? {} : { place: productOfChat(chat, on) }),
     ...(ended || short ? {} : { seat: (chat.seat.now ?? chat.seat.next).name }),
     value: chatTime(chat, now),
+    // the phone has no rail: a finished chat is checked off here, without opening it
+    ...(chat.held ? { act: { label: 'Put away', onClick: () => putAway(chat) } } : {}),
     href: navTarget(linkOptions({ to: '/chats/$id', params: { id: String(chat.thread) } })),
     ...(plan ? { below: <Cells held={plan} /> } : {}),
     ...(narrow && !talks && chat.state === 'asks' ? { below: <Question chat={chat} /> } : {}),
@@ -113,6 +116,12 @@ export function ChatsList({
   const acts = useActs()
   const now = new Date(useNow(MINUTE_MS))
   const narrow = useSizeClass() === 'compact'
+  const putAway = (chat: ThreadListItemView) => {
+    const act = chatActs({ ...chat, installed: false }).find((one) => one.id === 'put-away')
+    if (act) acts.run(act, { kind: 'chat', thread: chat.thread })
+  }
+  // the order is held, the words and the acts are the newest
+  const live = new Map(groups.flatMap((group) => group.chats).map((chat) => [chat.thread, chat]))
   const ended = held.find((group) => group.key === 'ended')?.chats.length ?? 0
   const rest = all || opened ? 0 : Math.max(ended - ENDED_AT_REST, 0)
   const rows = held.map((group): RowListGroup => {
@@ -122,7 +131,7 @@ export function ChatsList({
       label: group.label,
       count: group.chats.length,
       fold: 'none',
-      items: chats.map((chat) => rowOf(chat, on, now, { narrow, talks })),
+      items: chats.map((chat) => rowOf(live.get(chat.thread) ?? chat, on, now, { narrow, talks, putAway })),
     }
   })
   // every row has its "...": the press is taken by the one menu of all chats (`components/acts/host.tsx`), which finds

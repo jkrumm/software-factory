@@ -739,6 +739,24 @@ export const threadRoutes = (
       },
     )
     .post(
+      '/threads/:thread/put-away',
+      async ({ params }) => (threads ? marked(await threads.putAway(params.thread, true)) : unwired()),
+      {
+        params: ByNumber,
+        response: { 200: ThreadMarkView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.put-away', summary: 'take an ended chat out of the rail' },
+      },
+    )
+    .post(
+      '/threads/:thread/put-back',
+      async ({ params }) => (threads ? marked(await threads.putAway(params.thread, false)) : unwired()),
+      {
+        params: ByNumber,
+        response: { 200: ThreadMarkView, ...errorResponses(404, 409, 422, 503) },
+        detail: { operationId: 'thread.put-back', summary: 'bring an ended chat back into the rail' },
+      },
+    )
+    .post(
       '/threads',
       async ({ body, request }) => {
         if (!threads) return unwired()

@@ -77,7 +77,7 @@ machines and the dot (`docs/design/status.md`); choosing which signs show is not
   (`docs/design/clear.md` "The frame"): Overview (the agents at work with their lamp, or "2 broken" in red while something
   nobody can use now is broken), Yours (its count and the minutes), Work, Results, Limits and Documents ("N new": documents he
   never opened; a dot while they could not be read). Under them the chats (`components/rail.tsx`, what they list in
-  `lib/rail-list.ts`, the rules in `docs/design/chat-rail.md`): "Just talk" with a plus, at most five chats and "n earlier";
+  `lib/rail-list.ts`, the rules in `docs/design/chat-rail.md`): "Just talk" with a plus, at most five chats (and every one not yet put away) and "n earlier";
   then **Products**, each with an agent at work in the last six hours, an open chat or a pin, its listed chats under it;
   "All chats" and "Ended agents" last; "All N" leads to every product. A row holds its place while a mouse is over the
   list and leaves only when he changes the page. A list nobody could read is named "Chats, not read" and "Products, not

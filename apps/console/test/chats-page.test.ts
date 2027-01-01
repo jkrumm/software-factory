@@ -19,6 +19,8 @@ const chat = (thread: number, over: Partial<ThreadListItemView> = {}): ThreadLis
   workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
   new: false,
   pinned: false,
+  held: false,
+  putAway: false,
   endWhy: null,
   openedAt: null,
   hisAt: null,

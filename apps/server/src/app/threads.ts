@@ -1845,6 +1845,10 @@ export function threads(deps: ThreadsDeps) {
     pin: (number: number, pinned: boolean) =>
       inThread<ThreadMarks>(number, async (store) => ok(await store.pin(number, pinned ? clock.now() : null))),
 
+    /** takes an ended chat out of the rail, or back into it; it changes no message, plan or Issue */
+    putAway: (number: number, away: boolean) =>
+      inThread<ThreadMarks>(number, async (store) => ok(await store.putAway(number, away ? clock.now() : null))),
+
     /**
      * Closes a chat. Its agent closes it only when nothing keeps it open, with three lines of its own; he closes it
      * at any time, and code writes the lines where none are given. An ended chat stays ended.

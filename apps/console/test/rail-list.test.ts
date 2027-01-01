@@ -23,6 +23,8 @@ const chat = (thread: number, product: string | null, over: Partial<ThreadListIt
   workCounts: { asks: 0, atWork: 0, waits: 0, done: 0 },
   new: false,
   pinned: false,
+  held: false,
+  putAway: false,
   endWhy: null,
   openedAt: null,
   hisAt: null,
@@ -70,6 +72,19 @@ describe('the rail list', () => {
       }),
     )
     expect(rows(view)).toEqual([1, 3, 4, 5])
+  })
+
+  test('one that ended by itself stays until he puts it away, also the sixth talk and the one on screen', () => {
+    const over = { state: 'ended' as const, endedAt: ago(40) }
+    const talks = Array.from({ length: TALK_CHATS + 1 }, (_, i) => chat(20 + i, null, { ...over, held: true }))
+    const view = railList(input({ threads: [chat(1, 'argo', { ...over, held: true }), ...talks] }))
+    expect(rows(view)).toEqual([1])
+    expect(view.talk).toHaveLength(TALK_CHATS + 1)
+
+    // put away: gone at once, though it was just opened, is new, is on screen and was listed
+    const away = chat(1, 'argo', { ...over, putAway: true, new: true, openedAt: ago(0) })
+    const after = railList(input({ threads: [away], current: 1, kept: { chats: new Set([1]), products: new Set() } }))
+    expect(rows(after)).toEqual([])
   })
 
   test('what was listed stays until he changes the page', () => {

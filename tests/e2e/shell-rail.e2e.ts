@@ -89,6 +89,9 @@ test('the rail lists a chat that is new, at work or pinned, under its product', 
   await expect(railRow(page, works)).toBeVisible()
   await expect(railRow(page, pinned)).toBeVisible()
   await expect(railRow(page, quiet)).toHaveCount(0)
+  // it ended by itself: it stays until he puts it away, and then it is gone at once
+  await railRow(page, ended).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Put away' }).click()
   await expect(railRow(page, ended)).toHaveCount(0)
   await expect(rail(page).locator('[data-slot="shell-rail-list-head"]', { hasText: 'argo' })).toBeVisible()
   await expect(rail(page).getByRole('link', { name: /^All \d+/ })).toBeVisible()

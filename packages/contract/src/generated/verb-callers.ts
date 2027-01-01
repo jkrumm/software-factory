@@ -240,6 +240,8 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'thread probe-end': ['owner', 'orchestrator', 'agent', 'hermes'],
   'thread probe-seat': ['owner', 'orchestrator', 'agent', 'hermes'],
   'thread probe-stop': ['owner', 'orchestrator', 'agent', 'hermes'],
+  'thread put-away': ['owner', 'hermes', 'console'],
+  'thread put-back': ['owner', 'hermes', 'console'],
   'thread read': ['owner', 'hermes', 'console'],
   'thread reopen': ['owner', 'orchestrator', 'thread', 'hermes', 'console'],
   'thread retry': ['owner', 'orchestrator', 'hermes', 'console'],

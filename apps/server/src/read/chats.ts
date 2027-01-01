@@ -119,6 +119,10 @@ export interface ChatFacts {
   /** the three lines of its ending; null: none were written */
   endWords: string | null
   pinned: boolean
+  /** it ended by itself and he has not put it away since */
+  inRail: boolean
+  /** he put it away after it ended */
+  putAway: boolean
   /** the newest question with no message of the owner after it */
   question: Said | null
   /** the oldest unanswered message the runner holds back */
@@ -350,6 +354,7 @@ export function chatsOf(input: {
       return (
         chat.endedAt === null ||
         unseen ||
+        facts.inRail ||
         asksAfterEnd(facts, now) ||
         (endedFrom !== null && chat.endedAt.getTime() >= endedFrom)
       )
@@ -379,6 +384,8 @@ export function chatsOf(input: {
           workCounts: facts.workCounts,
           new: facts.new,
           pinned: facts.pinned,
+          held: facts.inRail,
+          putAway: facts.putAway,
           endWhy: facts.endWhy,
           openedAt: facts.openedAt?.toISOString() ?? null,
           hisAt: facts.hisAt?.toISOString() ?? null,
@@ -388,9 +395,9 @@ export function chatsOf(input: {
   const threads = listed.map(({ item }) => item)
   // the page of "Just talk" reads with `ENDED_CHAT_DAYS`, the rail without: it counts from here what it has no row for
   const talks = input.chats.filter(
-    ({ chat, new: unseen }) =>
+    ({ chat, new: unseen, inRail: kept }) =>
       isTalk(chat) &&
-      (chat.endedAt === null || unseen || now.getTime() - chat.endedAt.getTime() <= ENDED_CHAT_DAYS * DAY_MS),
+      (chat.endedAt === null || unseen || kept || now.getTime() - chat.endedAt.getTime() <= ENDED_CHAT_DAYS * DAY_MS),
   ).length
   return { threads, talks }
 }
@@ -401,6 +408,8 @@ const FactRow = z.object({
   end_why: z.string().nullable(),
   end_words: z.string().nullable(),
   pinned: z.boolean(),
+  held_in_rail: z.boolean(),
+  put_away: z.boolean(),
   question: z.string().nullable(),
   question_at: At,
   held_why: z.string().nullable(),
@@ -584,6 +593,9 @@ export async function readChatFacts(
   const [factRows, planRows] = (await Promise.all([
     sql`
       SELECT t.thread, t.end_why, t.end_words, t.pinned_at IS NOT NULL AS pinned, t.read_at,
+        t.ended_at IS NOT NULL AND t.joined_into IS NULL AND t.end_why IS DISTINCT FROM ${ENDED_BY_HIM}::text
+          AND (t.put_away_at IS NULL OR t.put_away_at < t.ended_at) AS held_in_rail,
+        t.ended_at IS NOT NULL AND t.put_away_at IS NOT NULL AND t.put_away_at >= t.ended_at AS put_away,
         q.text AS question, q.stored_at AS question_at,
         h.held_why, h.stored_at AS held_at,
         (SELECT min(COALESCE(m.taken_at, m.stored_at)) FROM factory.thread_messages m
@@ -643,6 +655,8 @@ export async function readChatFacts(
         endWhy: row.end_why,
         endWords: row.end_words,
         pinned: row.pinned,
+        inRail: row.held_in_rail,
+        putAway: row.put_away,
         question: said(row.question, row.question_at),
         held: row.held_why !== null && row.held_at ? { why: row.held_why, at: row.held_at } : null,
         openSince: row.open_since,

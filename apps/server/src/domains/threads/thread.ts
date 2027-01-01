@@ -751,6 +751,8 @@ export interface ThreadStore {
   readUpTo(thread: number): Promise<number>
   /** pins at `at` or unpins (null); a pinned chat keeps the time it was first pinned */
   pin(thread: number, at: Date | null): Promise<ThreadMarks>
+  /** puts an ended chat away at `at`, so the rail drops it, or takes that back (null) */
+  putAway(thread: number, at: Date | null): Promise<ThreadMarks>
   /** marks every unanswered message as stopped by him; answers their numbers */
   stop(thread: number, at: Date): Promise<number[]>
   /** opens the stopped messages of the chat again */

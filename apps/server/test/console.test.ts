@@ -537,6 +537,8 @@ describe('the writes the listener takes', () => {
       ['POST', '/v1/threads/4/move'],
       ['POST', '/v1/threads/4/pass'],
       ['POST', '/v1/threads/4/pin'],
+      ['POST', '/v1/threads/4/put-away'],
+      ['POST', '/v1/threads/4/put-back'],
       ['POST', '/v1/threads/4/unpin'],
       ['POST', '/v1/threads/4/unread'],
       ['POST', '/v1/artifacts/a1/unread'],
