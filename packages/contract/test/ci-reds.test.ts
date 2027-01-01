@@ -147,6 +147,26 @@ describe('Playwright', () => {
     expect(failedTests(log).map((t) => t.name)).toEqual(['red', 'red, then cut off'])
   })
 
+  test('a test the run stopped before is listed in the summary only, and is no failure', () => {
+    // CI run 53029410975: maxFailures 1 stopped the screenshot walk in another worker; it has no block of its own
+    const log = stamped(
+      '  1) [chromium] › tests/e2e/chats-strip.e2e.ts:68:1 › a plan of more than 40 changes is one bar, a shorter one keeps its squares ───',
+      '    Error: expect(locator).toContainText(expected) failed',
+      '',
+      '  1 failed',
+      '    [chromium] › tests/e2e/chats-strip.e2e.ts:68:1 › a plan of more than 40 changes is one bar, a shorter one keeps its squares ',
+      '  1 interrupted',
+      '    [screenshots] › tests/e2e/screenshots-suite.ts:95:5 › desktop-light › the screens, the artifact page and the open palette ',
+      '  116 did not run',
+    )
+    expect(failedTests(log)).toEqual([
+      {
+        file: 'tests/e2e/chats-strip.e2e.ts',
+        name: 'a plan of more than 40 changes is one bar, a shorter one keeps its squares',
+      },
+    ])
+  })
+
   test('the step a test failed in is not part of its name', () => {
     const log = stamped(
       '  1) [suite] › e2e/suite/restart.e2e.ts:20:1 › a restart keeps the room › the server goes away ───',
