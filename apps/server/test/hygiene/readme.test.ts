@@ -203,6 +203,7 @@ describe('readmeProbe', () => {
         '',
       ].join('\n'),
       'docs/README.md': '`make app`\n',
+      'tools/README.md': '`new.ts` makes an app with `make app`.\n',
     })
     const out = await readmeProbe(tools, dir)
     expect(out.findings.map((f) => [f.key, f.lines])).toEqual([

@@ -344,19 +344,22 @@ function sections(text: string): string[] {
 }
 
 /**
- * The generator Makefiles a README speaks of on `line`, besides its own: a README inside the templates directory always,
- * one above it only in a section that names the templates or a script beside them (the generator).
+ * The generator Makefiles a README speaks of in one `section`, besides its own: a README inside the templates directory
+ * always, one above it only where the section names the templates or a tracked script beside them (the generator).
  */
-function templateMakefiles(makefiles: string[], readme: string, section: string): string[] {
-  return makefiles.filter((makefile) => {
+function templateMakefiles(tracked: string[], readme: string, section: string): string[] {
+  const above = posix.dirname(readme) === '.' ? '' : `${posix.dirname(readme)}/`
+  return tracked.filter((makefile) => {
+    if (!SHARED_TEMPLATE_MAKEFILE.test(makefile)) return false
     const templates = posix.dirname(posix.dirname(makefile))
     if (readme.startsWith(`${templates}/`)) return true
-    const beside = posix.dirname(templates) === '.' ? '' : `${posix.dirname(templates)}/`
-    const above = posix.dirname(readme) === '.' ? '' : `${posix.dirname(readme)}/`
+    const parent = posix.dirname(templates)
+    const beside = parent === '.' ? '' : `${parent}/`
     if (!beside.startsWith(above)) return false
-    const from = escape(beside.slice(above.length))
-    const generator = from ? `|${from}[\\w.-]+\\.(?:ts|js|mjs|sh|py)\\b` : ''
-    return new RegExp(`(?<![\\w./-])(?:${from}templates/${generator})`).test(section)
+    const generators = tracked.filter((f) => posix.dirname(f) === parent && /\.(?:ts|js|mjs|sh|py)$/.test(f))
+    // Both ways to write each: from the README's directory and from the root.
+    const names = [`${templates}/`, ...generators].flatMap((name) => [name, name.slice(above.length)])
+    return new RegExp(`(?<![\\w./-])(?:${names.map(escape).join('|')})(?![\\w-])`).test(section)
   })
 }
 
@@ -367,7 +370,7 @@ async function missing(
   readme: string,
   text: string,
   siblings: string[],
-  templated: string[],
+  tracked: string[],
 ): Promise<string[]> {
   const inSection = sections(text)
   const dirs = ancestors(posix.dirname(readme) === '.' ? '' : posix.dirname(readme))
@@ -380,7 +383,7 @@ async function missing(
     if (claim.kind !== 'make') seen.add(mark)
     if (claim.kind === 'make') {
       const own = dirs.map((d) => readText(root, posix.join(d, 'Makefile'))).filter((m) => m !== undefined)
-      const copied = templateMakefiles(templated, readme, inSection[claim.line - 1] ?? '')
+      const copied = templateMakefiles(tracked, readme, inSection[claim.line - 1] ?? '')
         .map((file) => readText(root, file))
         .filter((m) => m !== undefined)
       const makefiles = [...own, ...copied]
@@ -553,14 +556,13 @@ export async function readmeProbe(tools: Tools, path: string, options: ReadmeOpt
   )
   if (!readmes.length) return skipped('no README.md')
   const siblings = await siblingNames(tools, path)
-  const templated = tracked.filter((f) => SHARED_TEMPLATE_MAKEFILE.test(f))
   const findings = []
   const sizes: string[] = []
   let aboutUnjudged = false
   for (const readme of readmes) {
     const text = readText(path, readme)
     if (text === undefined) continue
-    const lines = await missing(tools, path, readme, text, siblings, templated)
+    const lines = await missing(tools, path, readme, text, siblings, tracked)
     const shape = readmeShape(text)
     sizes.push(`${readme}: ${shape.words} words`)
     const front: string[] = []
