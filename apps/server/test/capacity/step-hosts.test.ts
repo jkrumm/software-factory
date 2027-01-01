@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import {
   giveSlotBack,
   recordStepCost,
@@ -130,6 +130,28 @@ describe('a list of step hosts', () => {
       expect(value(await capacityState(deps())).holds[0]?.ends).toBe(2)
       const rows = await world.db.sql`SELECT error FROM factory.step_host_start_faults`
       expect(JSON.stringify(rows)).not.toContain('hunter22')
+    })
+
+    test('the server log names the host and the scrubbed error, and keeps them once a start clears the hold', async () => {
+      const warn = spyOn(console, 'warn').mockImplementation(() => {})
+      try {
+        value(
+          await recordStepStart(deps(), {
+            host: 'alpha',
+            cwd: WORKTREE,
+            started: false,
+            agoMs: 0,
+            error: 'error: https://u:hunter22@example.com/x',
+          }),
+        )
+        value(await start(true, WORKTREE, 'alpha', 5000))
+        const lines = warn.mock.calls.map((call) => String(call[0]))
+        expect(lines.find((line) => line.includes('alpha'))).toBeDefined()
+        expect(lines.join('\n')).toContain('ended a run of p before its step started')
+        expect(lines.join('\n')).not.toContain('hunter22')
+      } finally {
+        warn.mockRestore()
+      }
     })
 
     test('after ten minutes one step goes as a trial, the next not until it has started', async () => {

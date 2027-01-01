@@ -1613,19 +1613,25 @@ function miniOnlySignal(input: {
 /** A run on a step host got to its step's command, or did not: what the host's hold is read from (`host-hold.ts`). */
 export async function recordStepStart(deps: PlanningDeps, input: StepStart): Promise<Result<true, PortError>> {
   const projects = await projectsOf(deps)
-  return deps.uow.run(async ({ capacity }) => {
+  // a host's install output: credentials out before it is stored or logged
+  const error = scrub(input.error ?? 'no error kept')
+  const project = ownerIn(projects, input.cwd)?.name ?? input.cwd
+  const recorded = await deps.uow.run(async ({ capacity }) => {
     if (input.started === true)
       await capacity.clearHostStartFaults(input.host, new Date(deps.clock.now().getTime() - input.agoMs))
     else if (input.started === false)
-      await capacity.recordHostStartFault({
-        host: input.host,
-        at: deps.clock.now(),
-        project: ownerIn(projects, input.cwd)?.name ?? input.cwd,
-        // a host's install output: credentials out before it is stored
-        error: scrub(input.error ?? 'no error kept'),
-      })
+      await capacity.recordHostStartFault({ host: input.host, at: deps.clock.now(), project, error })
     return ok(true as const)
   })
+  // the server log keeps the fault after the hold clears: the store drops it with the next start, the log does not
+  if (input.started === false)
+    reportLine(
+      'warn',
+      `steps: ${input.host} ended a run of ${project} before its step started: ${error}`,
+      'steps.start_fault',
+      { ref: input.host },
+    )
+  return recorded
 }
 
 /**
