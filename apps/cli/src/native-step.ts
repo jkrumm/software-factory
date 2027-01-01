@@ -123,7 +123,10 @@ function nativePrepareScript(input: { grant: RemoteGrant; bun: string | null; sa
   return [
     'cd "$HOME" || exit 125',
     `[ -x ${shq(sandbox)} ] || { echo "factory: no sandbox-exec on this host" >&2; exit 125; }`,
-    `mkdir -p ${root} && { [ -f ${repo}/config ] || git init -q --bare ${repo} || [ -f ${repo}/config ]; } || exit 125`,
+    `mkdir -p ${root} || exit 125`,
+    // made in a folder of its own, then renamed into place: rename(2) fails on a folder that already holds a repository
+    `[ -f ${repo}/config ] || { t=${repo}.$$; rm -rf "$t"; git init -q --bare "$t"; perl -e 'rename $ARGV[0], $ARGV[1] or exit 1' "$t" ${repo} 2>/dev/null; rm -rf "$t"; }`,
+    `[ -f ${repo}/config ] || exit 125`,
     pinLine(grant),
     ...NO_AUTO_PACK.map((setting) => {
       const [key, value] = setting.split(' ')
