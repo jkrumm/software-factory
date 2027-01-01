@@ -980,19 +980,30 @@ export async function countLiveWork(deps: LiveWorkDeps, idle: Idle): Promise<voi
   idle.idle.backgroundLost = lost
 }
 
+/** The working Issue's current attempt with a terminal that should hear it: not gone, and not dormant. Null for any other. */
+async function liveAttempt(
+  { work, leads }: Pick<Parameters<Parameters<StewardDeps['uow']['run']>[0]>[0], 'work' | 'leads'>,
+  id: IssueId,
+) {
+  const history = await work.history(id)
+  if (!history) return null
+  const issue = replay(id, history)
+  const attempt = issue.state === 'working' ? await leads.attempt(id, issue.attempt) : null
+  // A dormant lead's screen belongs to the start that is reviving it: a second pair of keys would answer the next question.
+  if (!attempt?.terminal || attempt.goneAt || attempt.dormantAt) return null
+  return { history, issue, attempt }
+}
+
 /**
  * The screen comes first, whatever the lead's age: a session that sits at its program's start question (Claude Code's on a
  * resume under another account) hears no note and runs no hook until it gets its keys, which the Issue's record says.
  */
 export async function answerStartQuestion(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
   if (!deps.answerStart || (await deps.quietParked?.(id))) return
-  const lead = await deps.uow.run(async ({ work, leads }) => {
-    const history = await work.history(id)
-    if (!history) return ok(null)
-    const issue = replay(id, history)
-    const attempt = issue.state === 'working' ? await leads.attempt(id, issue.attempt) : null
-    // A dormant lead's screen belongs to the start that is reviving it: a second pair of keys would answer the next question.
-    if (!attempt?.terminal || attempt.goneAt || attempt.dormantAt) return ok(null)
+  const lead = await deps.uow.run(async (stores) => {
+    const live = await liveAttempt(stores, id)
+    if (!live) return ok(null)
+    const { issue, attempt } = live
     return ok({ name: leadKey(id, issue.attempt), attempt: issue.attempt, account: attempt.account ?? 'default' })
   })
   if (!lead.ok) return tally(pass, id, lead)
@@ -1023,16 +1034,14 @@ const UNSTARTED_AFTER_MS = 8 * 60_000
 export async function stallUnstarted(deps: StewardDeps, id: IssueId, pass: StewardPass): Promise<void> {
   if (!deps.blockedUnstarted || (await deps.quietParked?.(id))) return
   const now = deps.clock.now()
-  const found = await deps.uow.run(async ({ work, leads }) => {
-    const history = await work.history(id)
-    if (!history) return ok(null)
-    const issue = replay(id, history)
-    const attempt = issue.state === 'working' ? await leads.attempt(id, issue.attempt) : null
-    if (!attempt?.terminal || !attempt.startedAt || attempt.goneAt || attempt.dormantAt) return ok(null)
+  const found = await deps.uow.run(async (stores) => {
+    const live = await liveAttempt(stores, id)
+    if (!live?.attempt.startedAt) return ok(null)
+    const { history, issue } = live
     const woken = history.findLast((record) => record.kind === 'woken')?.at
-    const since = woken && woken > attempt.startedAt ? woken : attempt.startedAt
+    const since = woken && woken > live.attempt.startedAt ? woken : live.attempt.startedAt
     if (now.getTime() - since.getTime() < UNSTARTED_AFTER_MS) return ok(null)
-    if (deriveSession(await leads.hookFacts(leadKey(id, issue.attempt))).turns > 0) return ok(null)
+    if (deriveSession(await stores.leads.hookFacts(leadKey(id, issue.attempt))).turns > 0) return ok(null)
     return ok({ attempt: issue.attempt, since, version: issue.version })
   })
   if (!found.ok) return tally(pass, id, found)

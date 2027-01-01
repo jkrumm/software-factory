@@ -13,7 +13,8 @@ import { retroText } from '../../src/domains/improve/retro.ts'
 import type { HistoryRecord } from '../../src/domains/leads/history.ts'
 import { leadBranch, leadKey, parseLeadKey } from '../../src/domains/leads/names.ts'
 import { MAX_NOTE_CHARS, noteText, senderOf } from '../../src/domains/leads/note.ts'
-import { deriveSession, type HookFact } from '../../src/domains/leads/session.ts'
+import { blockedAtStart, deriveSession, type HookFact } from '../../src/domains/leads/session.ts'
+import type { TerminalInfo } from '../../src/domains/leads/ports.ts'
 import { decideStop, reportedSince, type StopFacts } from '../../src/domains/leads/stop.ts'
 import { issueId } from '../../src/kernel/ids.ts'
 import { remoteRuleFor } from '../../src/api/policy.ts'
@@ -808,5 +809,27 @@ describe('the brief', () => {
     expect(fitNotes(many.slice(0, 3))).toEqual({ shown: many.slice(0, 3), more: 0 })
     const big = Array.from({ length: 10 }, () => ({ at: new Date(T0), text: 'x'.repeat(10_000) }))
     expect(fitNotes(big).shown).toHaveLength(2)
+  })
+})
+
+describe('a lead blocked before its first turn', () => {
+  const asking: TerminalInfo = {
+    address: 't1',
+    live: true,
+    agent: true,
+    reported: true,
+    status: 'blocked',
+    turn: 0,
+    exitCode: null,
+    tab: null,
+    tabName: null,
+    space: null,
+  }
+
+  test('only a live agent, blocked, with no turn counts', () => {
+    expect(blockedAtStart([asking])).toBe(true)
+    for (const other of [{ live: false }, { agent: false }, { status: 'working' }, { status: null }, { turn: 1 }])
+      expect(blockedAtStart([{ ...asking, ...other }])).toBe(false)
+    expect(blockedAtStart([])).toBe(false)
   })
 })

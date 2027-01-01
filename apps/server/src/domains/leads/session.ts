@@ -1,4 +1,5 @@
 import type { EventKind } from '@software-factory/contract/spool'
+import type { TerminalInfo } from './ports.ts'
 import { type ApiIncident, kindOfPayload, INCIDENT_GAP_MS } from './apierror.ts'
 
 /** One hook event of a session as it is stored: `seq` is the order of arrival, which breaks a tie in `at`. */
@@ -66,6 +67,10 @@ function quietSince(state: SessionState, current: readonly HookFact[]): Date | n
     )?.at ?? null
   )
 }
+
+/** Whether a lead's agent sits blocked in a terminal that saw no turn: at a question asked before it runs. */
+export const blockedAtStart = (terminals: readonly TerminalInfo[]): boolean =>
+  terminals.some((t) => t.live && t.agent && t.status === 'blocked' && t.turn === 0)
 
 /**
  * First match wins, read from the latest `session_started` that begins a life (`startup`, `clear`, `resume` or no source:

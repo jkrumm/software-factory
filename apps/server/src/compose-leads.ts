@@ -36,7 +36,7 @@ import type { LeadSettings } from './adapters/leads/settings.ts'
 import { fileTranscripts, fileTranscriptTails } from './adapters/leads/transcripts.ts'
 import { type HookHandlers, listenOnSocket, type SocketListener } from './adapters/socket/listener.ts'
 import type { LeadRoutes } from './api/leads.ts'
-import { backgroundEnded } from './app/leads-held.ts'
+import { backgroundEnded, blockedUnstarted } from './app/leads-held.ts'
 import { LeadGuard } from './app/lead-guard.ts'
 import { LeadRevivals } from './app/lead-revivals.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
@@ -505,11 +505,7 @@ export function composeLeads(input: {
     },
     holdsDraft: (lead) => deps.terminals.holdsDraft(lead),
     answerStart: (lead) => deps.terminals.answerStart(lead),
-    blockedUnstarted: async (lead) => {
-      const found = await deps.terminals.find(lead)
-      if (!found.ok) return found
-      return ok(found.value.some((t) => t.live && t.agent && t.status === 'blocked' && t.turn === 0))
-    },
+    blockedUnstarted: (lead) => blockedUnstarted(deps, lead),
     endSession: (lead) => deps.terminals.quiesce(lead),
     backgroundEnded: (lead) => backgroundEnded(deps, lead),
     /** One pass over the transcript archive (retention, compression, finished projects), for the boot: the tick starts the later ones. */
