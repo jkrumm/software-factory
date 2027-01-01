@@ -146,6 +146,20 @@ describe('a native step', () => {
     expect(read(first.result.output, 'bun')).toMatch(/\/p\.cache\/bun$/)
   }, 60_000)
 
+  test('two first-use steps of one project at once both reach their command', async () => {
+    const at = world()
+    const probe = ['sh', '-c', 'echo reached']
+    // no warm-up run: both prepares find no bare repository and create it
+    const [first, second] = await Promise.all([
+      run(at, probe, { dir: 'factory-steps/native/p/1' }),
+      run(at, probe, { dir: 'factory-steps/native/p/2' }),
+    ])
+    for (const { result } of [first, second]) {
+      expect(result.hostFailed).toBe(false)
+      expect(result.output.join('\n')).toContain('reached')
+    }
+  }, 60_000)
+
   test('has a short folder for unix sockets and Darwin dirs of its own, both gone after it', async () => {
     const at = world()
     const { result } = await run(at, [
