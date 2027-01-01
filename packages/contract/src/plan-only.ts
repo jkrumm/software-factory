@@ -1,13 +1,14 @@
 /**
  * Which changes `factory land` may take straight to the default branch of a pull-request repo: plan files and prose.
  * A strict allowlist, so a path that is not named here is a pull request. The prose rule is the review route's docs-only
- * reading (`agw review route`, agent-workflows): a `.md` or `.mdx` file that is not an instruction an agent reads.
+ * reading (`agw review route`, agent-workflows): a `.md` file that is not an instruction an agent reads. An `.mdx` page is
+ * no prose here: its site build compiles imports and expressions, so it takes the pull request and CI.
  */
 
 /** The plan file, and the YAML files of the folder of the one-file-per-row format. */
 const PLAN_FILE = /^docs\/plan\.yaml$|^docs\/plan\/.*\.ya?ml$/
-/** Prose: a Markdown file. */
-const PROSE = /\.mdx?$/
+/** Prose: a Markdown file (not MDX, which a site build compiles). */
+const PROSE = /\.md$/
 /** Instructions an agent reads, reviewed even as docs: the review route's `AGENT_FILE`, copied. */
 const AGENT_FILE = /(^|\/)(AGENTS|CLAUDE|SKILL|REVIEW)\.md$|(^|\/)(rules|skills|agents|\.claude)\//
 

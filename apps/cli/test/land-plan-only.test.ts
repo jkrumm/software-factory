@@ -68,6 +68,15 @@ describe('factory land of a plan-only range', () => {
     expect(await calls()).toContain('gh pr merge 7')
   })
 
+  test('an .mdx site page takes the pull-request route', async () => {
+    await branchWith({ 'apps/marketing/src/guides/start.mdx': 'import Note from "./note.ts"\n\n# Start\n' })
+    await writeFile(join(state, 'no-pr'), '')
+    const result = await land().done
+    expect(result.err).not.toContain('plan-only')
+    expect(result.err).toContain('land: pr: opened #7')
+    expect(await calls()).toContain('gh pr merge 7')
+  })
+
   test('two Markdown files push after make docs-check ran', async () => {
     await masterMoves('Makefile', 'docs-check:\n\t@echo ran > "$(LAND_STATE)/docs-check"\n')
     await branchWith({ 'docs/a.md': 'a\n', 'docs/b.md': 'b\n' })
