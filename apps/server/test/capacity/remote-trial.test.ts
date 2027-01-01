@@ -476,5 +476,37 @@ describe('placement of a step the project left undeclared', () => {
     expect(held[0]).toMatchObject({ repo: 'p', kind: 'request' })
     expect(held[0]?.text).toContain('lints the repo')
     expect(held[0]?.text).toContain('make lint')
+    expect(held[0]?.text).toContain('the newest on the VPS')
+  })
+
+  test('a third red of a native step files no 30-day signal: nothing holds it for 30 days', async () => {
+    const filed: Parameters<SignalFiler>[0][] = []
+    const file: SignalFiler = async (body) => {
+      filed.push(body)
+      return { ok: true }
+    }
+    const steps = { ...PROJECT.steps, swift: { make: 'swift', needs: ['mac'], native: true } }
+    await world.db.sql`
+      UPDATE factory.planning_projects SET project = ${JSON.stringify({ ...PROJECT, steps })}::text::jsonb`
+    for (const day of [0, 1, 2]) {
+      world.clock.set(new Date(AT.getTime() + day * DAY))
+      await recordStepCost(
+        world.deps,
+        {
+          name: 'p swift',
+          cwd: WORKTREE,
+          peakRssMib: 900,
+          cpuSeconds: 1,
+          durationMs: 1000,
+          waitMs: 0,
+          exitCode: 0,
+          disagreed: true,
+          disagreedWith: 'macbook',
+          disagreement: { tests: [], tail: 'red' },
+        },
+        file,
+      )
+    }
+    expect(filed).toEqual([])
   })
 })
