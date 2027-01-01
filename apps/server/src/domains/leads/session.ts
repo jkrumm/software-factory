@@ -79,7 +79,7 @@ export const blockedAtStart = (terminals: readonly TerminalInfo[]): boolean =>
  * still count, from the latest start of any source.
  * `gone` (the last of start, end and `pane_gone` is not a start; a later hook event withdraws a `pane_gone`, never an end),
  * `working` (a turn started and not ended), `compacted` (the latest start is a compaction and no turn started or ended
- * since), `idle`, and `starting` when no hook has spoken.
+ * since; an API error ends one), `idle`, and `starting` when no hook has spoken.
  */
 export function deriveSession(facts: readonly HookFact[]): SessionView {
   const sorted = [...facts].sort(inOrder)
@@ -134,7 +134,9 @@ export function deriveSession(facts: readonly HookFact[]): SessionView {
   const compacted =
     start !== undefined &&
     text(start.payload.source) === 'compact' &&
-    !sorted.slice(lastStart + 1).some((fact) => fact.kind === 'turn_started' || fact.kind === 'turn_ended')
+    !sorted
+      .slice(lastStart + 1)
+      .some((fact) => fact.kind === 'turn_started' || fact.kind === 'turn_ended' || fact.kind === 'api_error')
 
   // an interrupt says nothing of what still runs: the last end that did stands
   const lastTold = current.findLast((fact) => fact.kind === 'turn_ended' && fact.payload.interrupted !== true)

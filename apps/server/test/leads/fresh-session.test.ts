@@ -51,6 +51,8 @@ const hook = (session: string, kind: SpoolLine['kind'], seconds: number, payload
 async function thrash(session: string, from: number, claudeSessionId: string): Promise<void> {
   await hook(session, 'session_started', from, { source: 'startup', claudeSessionId })
   await hook(session, 'turn_started', from + 1)
+  // it gives up right after a compaction, which Claude Code reports as a start of its own
+  await hook(session, 'session_started', from + 50, { source: 'compact', claudeSessionId })
   await hook(session, 'api_error', from + 60, { error: 'invalid_request', message: THRASHING })
 }
 
