@@ -121,6 +121,10 @@
       "covers": ["pkg:openssh-client"]
     },
     {
+      "name": "chromium libraries",
+      "run": "for l in libatk-1.0.so.0 libgbm.so.1 libnss3.so libxkbcommon.so.0; do ldconfig -p | grep -qF \"$l\" || { echo \"$l is not there\"; exit 1; }; done"
+    },
+    {
       "name": "shim agw",
       "run": "[ \"$(command -v agw)\" = /factory/kit/bin/agw ]",
       "covers": ["shim:agw"]

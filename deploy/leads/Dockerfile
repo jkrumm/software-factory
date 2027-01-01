@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # The image a lead runs in on a lead host (docs/plan/lh/plan.md), built by scripts/lead-kit.ts from stdin on the factory's
-# step image (`BASE`: git, jq, make, shellcheck, bun, node and PostgreSQL are already there). No browser, no gh, agw or
-# herdr-core. The CLI and the agent files are not in it: they are the kit, mounted from the host.
+# step image (`BASE`: git, jq, make, shellcheck, bun, node and PostgreSQL are already there). No gh, agw or herdr-core. No
+# browser either: Chromium's system libraries are, and a repo's own Playwright downloads the browser it pins into the cache. The CLI and the agent files are not in it: they are the kit, mounted from the host.
 # Its tag is a hash of this file and the build arguments, so it is rebuilt only when one of them changes.
 ARG BASE
 FROM ${BASE}
@@ -10,6 +10,7 @@ ARG MINI_HOME
 ARG NODE_VERSION
 ARG NODE_SHA256_AMD64
 ARG NODE_SHA256_ARM64
+ARG PLAYWRIGHT_VERSION
 ARG ACTIONLINT_VERSION=1.7.12
 ARG LEFTHOOK_VERSION=2.3.3
 ARG UV_VERSION=0.13.15
@@ -38,6 +39,8 @@ RUN set -eu; case "$(dpkg --print-architecture)" in \
  get /tmp/uv.tar.gz "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-$uv-unknown-linux-gnu.tar.gz" "$uv_sum"; \
  tar -xzf /tmp/uv.tar.gz -C /usr/local/bin --strip-components=1; \
  rm /tmp/node.tar.gz /tmp/actionlint.tar.gz /tmp/lefthook.gz /tmp/uv.tar.gz
+# the libraries a headless Chromium loads, as the Playwright this repo pins lists them for this system
+RUN npx --yes "playwright@$PLAYWRIGHT_VERSION" install-deps chromium && rm -rf /root/.npm /var/lib/apt/lists/*
 # Ubuntu's own user holds uid 1000, which the host's folders belong to
 RUN userdel -r ubuntu 2>/dev/null || true; groupadd -g 1000 lead && useradd -m -u 1000 -g 1000 -s /bin/bash lead
 # the mini's home path (the kit passes it), so an absolute path a rule or a skill names resolves here too
@@ -50,5 +53,7 @@ RUN mkdir -p .claude account/projects SourceRoot
 RUN bash -o pipefail -c 'curl -fsSL https://claude.ai/install.sh | bash -s "$0"' "$CLAUDE_VERSION"
 ENV PATH=/factory/kit/bin:/home/lead/.local/bin:$PATH
 ENV DISABLE_AUTOUPDATER=1 CLAUDE_CONFIG_DIR=/home/lead/account
+# browsers stay in the host's cache, shared by its leads; no lead's install removes another's
+ENV PLAYWRIGHT_BROWSERS_PATH=/factory/cache/ms-playwright PLAYWRIGHT_SKIP_BROWSER_GC=1
 ENTRYPOINT []
 CMD ["bash"]

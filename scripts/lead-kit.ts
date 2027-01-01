@@ -74,6 +74,8 @@ export function imagesOf(input: {
   platform: StepHostConfig['platforms'][number] | undefined
   bun: string
   claude: string
+  /** the release's `@playwright/test`: whose list of Chromium's libraries the lead image installs */
+  playwright: string
   /** the mini's home: the lead image links it to the lead's */
   home: string
   dockerfile: string
@@ -88,6 +90,7 @@ export function imagesOf(input: {
     NODE_VERSION: NODE.version,
     NODE_SHA256_AMD64: NODE.sha256.amd64,
     NODE_SHA256_ARM64: NODE.sha256.arm64,
+    PLAYWRIGHT_VERSION: input.playwright,
   }
   const hash = createHash('sha256').update(input.dockerfile).update(JSON.stringify(args)).digest('hex').slice(0, 16)
   return [
@@ -258,6 +261,11 @@ async function main(argv: string[]): Promise<number> {
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`not a commit: ${sha}`)
   const bun = repoBunOf(release)
   if (bun === null) throw new Error(`${release}/package.json names no bun`)
+  const { devDependencies } = JSON.parse(readFileSync(join(release, 'package.json'), 'utf8')) as {
+    devDependencies?: Record<string, string>
+  }
+  const playwright = devDependencies?.['@playwright/test']
+  if (playwright === undefined) throw new Error(`${release}/package.json names no @playwright/test`)
   const said = await run([env.FACTORY_CLAUDE_BIN || 'claude', '--version'], { timeoutMs: CALL_MS })
   const claude = /^\d+\.\d+\.\d+/.exec(said.trim())?.[0]
   if (claude === undefined) throw new Error(`no version in what claude --version said: ${said.trim()}`)
@@ -276,7 +284,7 @@ async function main(argv: string[]): Promise<number> {
   try {
     for (const host of hosts) {
       try {
-        const images = imagesOf({ platform: host.platforms[0], bun, claude, home, dockerfile })
+        const images = imagesOf({ platform: host.platforms[0], bun, claude, playwright, home, dockerfile })
         for (const image of images) await buildImage(host, image)
         await copyKit(host, sha, () => kitFor(host.platforms[0] === 'linux/arm64'))
         const pruned = await onHost(host, pruneLines(images[1].tag))
