@@ -88,6 +88,11 @@ export interface ProvenPorts {
   pullRuns(): TreeRun[] | null
   /** the workflow's `pull_request` runs of a branch, newest first; null when they cannot be read */
   pullRunsOf(branch: string): Run[] | null
+  /**
+   * What `head` changes against its merge base with `base`: each file with its patch (hunk positions left out) or, where
+   * GitHub gives none, its blob. Null when it cannot be read whole.
+   */
+  change(base: string, head: string): string | null
   /** the newest commits of a head's history, newest first; null when they cannot be read */
   commitsOf(head: string): { sha: string; tree: string }[] | null
   /** the ref's newest commits, newest first; null when they cannot be read */
@@ -147,7 +152,7 @@ export function judge({ ports, sha }: { ports: ProvenPorts; sha: string }): Verd
 }
 
 /** The pull request whose head is the pushed commit's tree on top of what the branch was; else why there is none. */
-function mergedHead({ ports, sha }: { ports: ProvenPorts; sha: string }): { pull: PullRef; tree: string } | Doubt {
+function mergedHead({ ports, sha }: { ports: ProvenPorts; sha: string }): { pull: PullRef; tree: string; parent: string } | Doubt {
   const master = ports.branchRuns()
   if (master === null) return full("the branch's runs cannot be read")
   const red = redRun(master)
@@ -174,24 +179,26 @@ function mergedHead({ ports, sha }: { ports: ProvenPorts; sha: string }): { pull
   const contained = ports.contains(pull.headSha, parent)
   if (contained === null) return full("the head's history cannot be compared")
   if (!contained) return full(`the head of #${pull.number} does not contain the commit's first parent`)
-  return { pull, tree: commit.tree }
+  return { pull, tree: commit.tree, parent }
 }
 
 /**
  * Whether the pushed commit is a land's clean rebase of a tested head (the land merges it without a run of its own, and
  * the batch runs every test): its tree is the tree of the merged head, which has no red run, and the newest judged
- * `pull_request` run of the branch is green. Any doubt is no.
+ * `pull_request` run of the branch is green on a head that holds the very change the commit made. Any doubt is no.
  */
 export function landedClean({ ports, sha }: { ports: ProvenPorts; sha: string }): Scope | null {
   try {
     const found = mergedHead({ ports, sha })
     if ('stands' in found) return null
-    const { pull } = found
+    const { pull, parent } = found
     const own = ports.runsOn(pull.headSha)
     if (own === null || own.some((run) => run.event === 'pull_request' && judged(run) && run.conclusion !== 'success'))
       return null
     const newest = pull.headRef ? ports.pullRunsOf(pull.headRef)?.find(judged) : undefined
-    if (newest?.conclusion !== 'success') return null
+    if (newest?.conclusion !== 'success' || !newest.headSha) return null
+    const landed = ports.change(parent, sha)
+    if (landed === null || ports.change(parent, newest.headSha) !== landed) return null
     return {
       only: 'static',
       reason: `#${pull.number} merged a rebased head whose branch was green (${newest.url ?? `run ${newest.id}`}); the batch runs every test`,
@@ -664,6 +671,15 @@ export function ghPorts({ repo, ref, runId }: { repo: string; ref: string; runId
           headSha: run.head_sha,
           tree: run.head_commit?.tree_id ?? '',
         }))
+    },
+    change: (base, head) => {
+      const found = gh([
+        'api',
+        `repos/${repo}/compare/${base}...${head}`,
+        '--jq',
+        `[.files[]? | {filename, previous_filename, status, patch: (if .patch then (.patch | gsub("(?m)^@@[^\\n]*"; "@@")) else .sha end)}]`,
+      ])
+      return Array.isArray(found) && found.length > 0 && found.length < FILE_CAP ? JSON.stringify(found) : null
     },
     pullRunsOf: (branch) =>
       asRuns(

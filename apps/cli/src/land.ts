@@ -1477,11 +1477,7 @@ class Lander {
     const listed = await this.sh.read(['git', 'ls-remote', 'origin', `refs/heads/${this.repo.branch}`])
     const tip = listed?.split(/\s/)[0]
     if (!tip || tip === head || pr.headRefOid !== tip) return null
-    // a commit this clone does not have (another one pushed it) reads as no merge base
-    const from = await this.sh.read(['git', 'merge-base', base, tip])
-    if (!from) return null
-    const replayed = await this.sh.read(['git', 'merge-tree', '--write-tree', `--merge-base=${from}`, base, tip])
-    if (replayed === null || replayed !== (await this.treeOf(head))) return null
+    if (!(await this.replaysTo(base, tip, head))) return null
     const read = await checksOf(this.sh, String(pr.number), tip)
     if ('blip' in read) return null
     const links = read.checks.map((check) => check.link)
@@ -1903,8 +1899,8 @@ class Lander {
   private async joins(): Promise<boolean> {
     const { merger, planOnly, mode, batch } = this.repo
     if (this.options.allowRed || this.options.noCi || planOnly || merger === 'person') return false
-    // a clean rebase merges with no run (`cleanRebase`), so a run made ahead on stacked lands would spare nothing
-    if (batch && mode === 'pr') return false
+    // a clean rebase merges with no run (`disjointRule`), so a run made ahead on stacked lands would spare nothing
+    if (batch && mode === 'pr' && !this.adminMerges) return false
     return mode !== 'pr' || (await this.takesTreeProof())
   }
 
@@ -3774,7 +3770,8 @@ class Lander {
   /** The repo's `merge-disjoint` rule on HEAD, rebased since `proven` was green; false where it has none or may not skip. */
   private async disjointRule(proven: string): Promise<boolean> {
     if (this.options.allowRed || this.adminMerges) return false
-    if (this.repo.batch) return this.cleanRebase(proven)
+    // the batch runs every test on the default branch, so a break that only the rebase makes is found there
+    if (this.repo.batch) return this.replaysTo(this.origin, proven, 'HEAD')
     const name = makefileIn((candidate) => existsSync(join(this.repo.root, candidate)))
     if (!name || !/^merge-disjoint:/m.test(readFileSync(join(this.repo.root, name), 'utf8'))) return false
     const ran = await this.sh.run(['make', '-C', this.repo.root, 'merge-disjoint'], {
@@ -3793,22 +3790,14 @@ class Lander {
   }
 
   /**
-   * Where the default branch states a `batch`: whether HEAD is `proven` replayed onto it with no conflict, no merge driver
-   * and nothing added (a renumbered migration or a regenerated file gives another tree). The batch runs every test there,
-   * so a break that only the rebase makes is found by it. Any doubt is false, and the CI wait follows.
+   * Whether `head` is `tip` replayed onto `base` with no conflict, no merge driver and nothing added (a renumbered
+   * migration or a regenerated file gives another tree). Any doubt is no, a commit this clone does not have included.
    */
-  private async cleanRebase(proven: string): Promise<boolean> {
-    const from = await this.sh.read(['git', 'merge-base', this.origin, proven])
+  private async replaysTo(base: string, tip: string, head: string): Promise<boolean> {
+    const from = await this.sh.read(['git', 'merge-base', base, tip])
     if (!from) return false
-    const replayed = await this.sh.read([
-      'git',
-      'merge-tree',
-      '--write-tree',
-      `--merge-base=${from}`,
-      this.origin,
-      proven,
-    ])
-    return replayed !== null && replayed === (await this.treeOf('HEAD'))
+    const replayed = await this.sh.read(['git', 'merge-tree', '--write-tree', `--merge-base=${from}`, base, tip])
+    return replayed !== null && replayed === (await this.treeOf(head))
   }
 
   /** Whether the pull request shows the head: GitHub reads a push a moment late, and a merge asked before that is refused. */

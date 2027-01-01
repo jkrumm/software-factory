@@ -40,7 +40,8 @@ function ports(over: Partial<ProvenPorts> = {}): ProvenPorts {
     contains: () => true,
     runsOn: () => [green(50, 'pull_request')],
     pullRuns: () => [],
-    pullRunsOf: () => [green(40, 'pull_request')],
+    pullRunsOf: () => [{ ...green(40, 'pull_request'), headSha: HEAD }],
+    change: () => 'the change',
     commitsOf: () => [],
     history: () => [],
     sleep: () => {},
@@ -616,9 +617,10 @@ describe('report', () => {
 })
 
 describe('landedClean', () => {
+  const tested = { ...green(40, 'pull_request'), headSha: 'e'.repeat(40) }
   const clean = (over: Partial<ProvenPorts> = {}) =>
     landedClean({
-      ports: ports({ runsOn: () => [], pullsOf: () => [{ ...pull, headRef: 'factory/7-1' }], ...over }),
+      ports: ports({ runsOn: () => [], pullsOf: () => [{ ...pull, headRef: 'factory/7-1' }], pullRunsOf: () => [tested], ...over }),
       sha: SHA,
     })
 
@@ -626,7 +628,7 @@ describe('landedClean', () => {
     expect(clean()).toMatchObject({ only: 'static' })
     const cancelled = { ...green(51, 'pull_request'), conclusion: 'cancelled' }
     expect(
-      clean({ runsOn: () => [cancelled], pullRunsOf: () => [cancelled, green(40, 'pull_request')] }),
+      clean({ runsOn: () => [cancelled], pullRunsOf: () => [cancelled, tested] }),
     ).toMatchObject({ only: 'static' })
   })
 
@@ -634,8 +636,11 @@ describe('landedClean', () => {
     const red = { ...green(51, 'pull_request'), conclusion: 'failure' }
     expect(clean({ runsOn: () => [red] })).toBeNull()
     expect(clean({ runsOn: () => null })).toBeNull()
-    expect(clean({ pullRunsOf: () => [red, green(40, 'pull_request')] })).toBeNull()
+    expect(clean({ pullRunsOf: () => [red, tested] })).toBeNull()
     expect(clean({ pullRunsOf: () => null })).toBeNull()
+    // the green run tested another change than the one the commit made, or it cannot be read
+    expect(clean({ change: (_, head) => (head === SHA ? 'merged' : 'tested earlier') })).toBeNull()
+    expect(clean({ change: () => null })).toBeNull()
     expect(clean({ commit: (sha) => ({ tree: sha, parents: [PARENT] }) })).toBeNull()
     expect(clean({ branchRuns: () => [{ ...green(90), conclusion: 'failure' }] })).toBeNull()
     expect(clean({ pullsOf: () => [] })).toBeNull()
