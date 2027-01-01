@@ -1,5 +1,7 @@
 title: "The browser tests of the page frame and lists stop failing by chance"
 repo: software-factory
+issue: 14301
+outcome: done
 facts:
   why: |-
     These five files were in 75 red runs of 7 days that were not the change's own fault.
