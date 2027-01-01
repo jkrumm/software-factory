@@ -917,6 +917,11 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A 
   - `rollhook`: its read verbs. gh and rollhook stream (`RelayEvent` lines) and end after 5 minutes, a watch after an hour.
   - `make verify` and `verify-*`: a request like land's (`app/lead-requests.ts`), run as `make -C <twin>` at the pushed
     commit, at most an hour. It takes a clean checkout at its root, and a run of another commit never answers for it. The shim passes every other `make` to the host's own.
+  - `console-shot <path> [--width] [--height] [--theme] [--tap <name>]...` (leads of this repo only): a picture of a page
+    of the live Console and the words of its main area. The mini's shared Chrome loads the Console listener on loopback in
+    a context of its own (`adapters/remote/console-camera.ts`) and aborts every request but a GET or HEAD of it, or of an
+    image, so a tap starts nothing. The PNG lands in the lead's `$TMPDIR/factory-shots/`. It shows whatever the Console
+    shows, chats and work tasks included. Off: remove its entry from `PROGRAMS` and deploy.
   - `docker`, `ssh`, `secrets-run`, `playwright-cli`, `shared-chrome`, `launchctl`: refused.
   - **A refusal** is one line naming `factory lead to-mini`, and `factory.lead_attempts.relay_missed` counts it by program:
     `SELECT key, sum(value::int) FROM factory.lead_attempts, jsonb_each_text(relay_missed) GROUP BY key ORDER BY 2 DESC`.

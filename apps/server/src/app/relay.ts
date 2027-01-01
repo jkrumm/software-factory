@@ -1,8 +1,17 @@
 import type { RelayAnswer, RelayBody, RelayJob } from '@software-factory/contract'
 import * as z from 'zod'
 import type { LeadCheckout, LeadCheckouts, LeadStore } from '../domains/leads/ports.ts'
-import { planRelay, type RelayAgw, type Relayed, type RelayPrograms, type Streamed } from '../domains/leads/relay.ts'
+import {
+  type ConsoleCamera,
+  type ConsoleShot,
+  planRelay,
+  type RelayAgw,
+  type Relayed,
+  type RelayPrograms,
+  type Streamed,
+} from '../domains/leads/relay.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
+import { repoNameOf } from '../kernel/repo-name.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
@@ -11,6 +20,8 @@ export interface RelayDeps {
   checkouts: Pick<LeadCheckouts, 'twin' | 'twinThere'>
   agw: RelayAgw
   programs: RelayPrograms
+  /** pictures of the Console, for the leads of `repo`, the one that serves it */
+  console: { repo: string; camera: ConsoleCamera }
 }
 
 /** A buffered answer, or the lines of `RelayEvent` a running program fills. */
@@ -61,6 +72,8 @@ export async function relayProgram(
   const plan = planRelay(body.program, body.argv)
   if (plan.kind === 'refused') return refuse(plan.why, USAGE_EXIT)
 
+  if (plan.kind === 'help') return ok({ exit: 0, stdout: plan.text, stderr: '' })
+
   const read = await deps.uow.run(async ({ leads }) => ok(await leads.attempt(lead.issue, lead.attempt)))
   if (!read.ok) return read
   const row = read.value
@@ -74,6 +87,11 @@ export async function relayProgram(
     branch: row.branch,
   }
 
+  if (plan.kind === 'shot') {
+    if (repoNameOf(row.repoPath) !== deps.console.repo)
+      return refuse(`console-shot is for the leads of ${deps.console.repo}, which serves the Console`, USAGE_EXIT)
+    return pictured(deps.console.camera, plan.shot)
+  }
   if (plan.kind === 'stream') return streamed(deps, checkout, plan, { stdin: body.stdin, refuse })
 
   if (plan.job !== undefined) {
@@ -82,6 +100,21 @@ export async function relayProgram(
     if (!own.value) return refuse(`${plan.job} is no review job this Issue's lead prepared`, AUTH_EXIT)
   }
   return runRelayed(deps, checkout, plan, { account: row.account, stdin: body.stdin })
+}
+
+/** The picture goes back as a file the lead's CLI writes; a failed take is the program's own error, never an empty one. */
+async function pictured(camera: ConsoleCamera, shot: ConsoleShot): Promise<Result<RelayAnswer>> {
+  const taken = await camera.take(shot)
+  if (!taken.ok) return ok({ exit: 1, stdout: '', stderr: `console-shot: ${taken.error.detail}\n` })
+  const page =
+    shot.path
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'home'
+  const tapped = shot.taps.length ? `-tap${shot.taps.length}` : ''
+  const name = `${page}-${shot.width}x${shot.height}-${shot.theme}${tapped}.png`
+  return ok({ exit: 0, stdout: `${taken.value.text}\n`, stderr: '', files: [{ name, base64: taken.value.png }] })
 }
 
 /** A pull request number, branch and head repository, as `gh pr view --json` writes them. */

@@ -144,6 +144,7 @@ async function buildKit(input: { dir: string; release: string; arm: boolean; dot
     'claude-account',
     'gh',
     'rollhook',
+    'console-shot',
     'make',
     'docker',
     'ssh',

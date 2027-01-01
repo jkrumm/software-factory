@@ -72,6 +72,7 @@ const deps: RelayDeps = {
   checkouts: { twinThere: async () => ok(twin), twin: async () => ok({ path: twin, head: '1234567' }) },
   agw: { run: async () => ok({ exit: 0, stdout: '', stderr: '' }) } as never,
   programs: relayProgramsAdapter({ gh, rollhook: gh }),
+  console: { repo: 'none', camera: {} as never },
 }
 
 const routes = leadRoutes({ relay: (lead, body) => relayProgram(deps, lead, body) } as LeadRoutes)

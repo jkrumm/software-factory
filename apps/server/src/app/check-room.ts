@@ -83,7 +83,7 @@ export interface CheckRoomDeps {
   links: HostLinks
   checkouts: Pick<LeadCheckouts, 'open' | 'discard' | 'fetchBranch' | 'giveBack'> & RelayDeps['checkouts']
   containers: Containers
-  relay: Pick<RelayDeps, 'agw' | 'programs'>
+  relay: Pick<RelayDeps, 'agw' | 'programs' | 'console'>
   /** brings the reference checkouts up to date, and names the repos that have one */
   refs: () => Promise<Result<readonly string[]>>
   /** this repo's main checkout on the mini */

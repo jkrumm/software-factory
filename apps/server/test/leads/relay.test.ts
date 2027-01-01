@@ -17,7 +17,8 @@ import { asRemoteLead } from '../../src/api/remote-lead.ts'
 import { type RelayDeps, relayProgram } from '../../src/app/relay.ts'
 import type { LeadAttempt } from '../../src/domains/leads/ports.ts'
 import type { IssueId } from '../../src/kernel/ids.ts'
-import { ok } from '../../src/kernel/result.ts'
+import { err, ok, portError } from '../../src/kernel/result.ts'
+import type { ConsoleShot } from '../../src/domains/leads/relay.ts'
 
 const base = realpathSync(mkdtempSync('/tmp/factory-relay-'))
 const jobs = join(base, 'jobs')
@@ -64,6 +65,7 @@ const row = (issue: IssueId) =>
     account: 'acc-1',
   }) as unknown as LeadAttempt
 
+const shots: ConsoleShot[] = []
 const deps: RelayDeps = {
   uow: {
     run: (work) =>
@@ -79,16 +81,31 @@ const deps: RelayDeps = {
   },
   agw: relayAgwAdapter({ bin }),
   programs: {} as never,
+  console: {
+    repo: 'repo',
+    camera: {
+      take: async (shot) => {
+        shots.push(shot)
+        return shot.path === '/broken'
+          ? err(portError('unreadable', 'picture: timed out'))
+          : ok({ png: 'cG5n', text: 'words of the page' })
+      },
+    },
+  },
 }
 
 const routes = leadRoutes({ relay: (lead, body) => relayProgram(deps, lead, body) } as LeadRoutes)
 
 /** The relay as the socket of Issue `issue`'s lead gets it. */
-async function relay(argv: string[], options: { issue?: number; stdin?: string } = {}) {
+async function relay(argv: string[], options: { issue?: number; stdin?: string; program?: string } = {}) {
   const request = new Request('http://localhost/v1/relay', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ program: 'agw', argv, ...(options.stdin === undefined ? {} : { stdin: options.stdin }) }),
+    body: JSON.stringify({
+      program: options.program ?? 'agw',
+      argv,
+      ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+    }),
   })
   const lead = { issue: `issue_${options.issue ?? 7}` as IssueId, attempt: 1, repo: 'proj' }
   const response = await routes.handle(asRemoteLead(request, lead))
@@ -179,5 +196,65 @@ describe('relay', () => {
     )
     expect(response.status).toBe(403)
     expect(calls()).toEqual([])
+  })
+})
+
+describe('console-shot', () => {
+  const shot = (argv: string[]) => relay(argv, { program: 'console-shot' })
+  beforeEach(() => {
+    shots.length = 0
+  })
+
+  test('takes the named page and answers its words and the picture as a file', async () => {
+    const answer = await shot(['/limits?x=1', '--width=390', '--theme', 'light', '--tap', 'Machines', '--tap=Mini'])
+    expect(shots).toEqual([
+      { path: '/limits?x=1', width: 390, height: 1200, theme: 'light', taps: ['Machines', 'Mini'] },
+    ])
+    expect(answer).toMatchObject({
+      exit: 0,
+      stdout: 'words of the page\n',
+      files: [{ name: 'limits-x-1-390x1200-light-tap2.png', base64: 'cG5n' }],
+    })
+  })
+
+  test.each([
+    ['a whole address', ['https://example.com']],
+    ['another host by two slashes', ['//example.com']],
+    ['another host by a backslash', ['/\\example.com']],
+    ['two paths', ['/', '/limits']],
+    ['no path', []],
+    ['a width out of range', ['/', '--width', '9000']],
+    ['an unknown flag', ['/', '--headed']],
+    ['a tap read as a file', ['/', '--tap', '@notes']],
+  ])('refuses %s and takes nothing', async (_, argv) => {
+    expect((await shot(argv)).exit).not.toBe(0)
+    expect(shots).toEqual([])
+  })
+
+  test('a picture that failed is an error with no file, never an empty one', async () => {
+    const answer = await shot(['/broken'])
+    expect(answer).toMatchObject({ exit: 1, stderr: 'console-shot: picture: timed out\n' })
+    expect(answer.files).toBeUndefined()
+  })
+
+  test('another repo than the Console takes none', async () => {
+    const other = { ...deps, console: { ...deps.console, repo: 'elsewhere' } }
+    const answer = await relayProgram(
+      other,
+      { issue: 'issue_7' as IssueId, attempt: 1 },
+      {
+        program: 'console-shot',
+        argv: ['/'],
+      },
+    )
+    expect(answer).toMatchObject({ ok: true, value: { exit: 2 } })
+    expect(shots).toEqual([])
+  })
+
+  test('--help is answered with nothing taken', async () => {
+    const answer = await shot(['--help'])
+    expect(answer).toMatchObject({ exit: 0 })
+    expect(answer.stdout).toStartWith('console-shot <path>')
+    expect(shots).toEqual([])
   })
 })

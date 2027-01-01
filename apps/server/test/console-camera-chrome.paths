@@ -1,0 +1,3 @@
+apps/server/src/adapters/remote/console-camera.ts
+apps/server/src/adapters/process.ts
+apps/server/src/adapters/shared-chrome.ts
