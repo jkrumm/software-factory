@@ -3,7 +3,7 @@ import { releasePath, releaseTag, releaseTagGlob, type ReleaseNotes } from '../.
 import type { Waivers, Library, LibraryState } from '../../domains/basalt/drift.ts'
 import { LIBRARIES } from '../../domains/basalt/drift.ts'
 import type { BumpSources, ConsumerRead, DriftSources, UnreleasedSource } from '../../domains/basalt/ports.ts'
-import { type AskedFragment, fragmentIssues, type PendingAsks } from '../../domains/basalt/release-due.ts'
+import { fragmentIssues, type PendingAsks, type PendingFragment } from '../../domains/basalt/release-due.ts'
 import { PassStopped, passStop } from '../../kernel/pass-stop.ts'
 import { err, ok, portError, type Result } from '../../kernel/result.ts'
 import { CannotExecute } from '../process.ts'
@@ -148,8 +148,8 @@ async function fragmentsOf(
   return texts.filter((text) => ofLibrary(text, library)).length
 }
 
-/** The fragments added past `tag` that are still on `ref` and name an Issue, each with the time its commit landed. */
-async function askedFragmentsOf(tools: Tools, dir: string, ref: string, tag: string): Promise<AskedFragment[]> {
+/** The fragments added past `tag` that are still on `ref` and are basalt-ui's (its own, or none named), asked or not. */
+async function pendingFragmentsOf(tools: Tools, dir: string, ref: string, tag: string): Promise<PendingFragment[]> {
   const log = await gitOut(
     tools,
     dir,
@@ -173,12 +173,14 @@ async function askedFragmentsOf(tools: Tools, dir: string, ref: string, tag: str
     else if (FRAGMENT.test(line) && present.has(line) && !added.has(line)) added.set(line, at)
   }
   const fragments = await Promise.all(
-    [...added].map(async ([path, committedAt]) => {
-      const text = await gitOut(tools, dir, ['show', `${ref}:${path}`], FETCH_TIMEOUT_MS)
-      return { committedAt, issues: ofLibrary(text, 'basalt-ui') ? fragmentIssues(text) : [] }
-    }),
+    [...added].map(async ([path, committedAt]) => ({
+      committedAt,
+      text: await gitOut(tools, dir, ['show', `${ref}:${path}`], FETCH_TIMEOUT_MS),
+    })),
   )
-  return fragments.filter((f) => f.issues.length > 0)
+  return fragments
+    .filter((f) => ofLibrary(f.text, 'basalt-ui'))
+    .map((f) => ({ committedAt: f.committedAt, issues: fragmentIssues(f.text) }))
 }
 
 /** `git grep`'s lines; exit 1 is "no match" (no waiver), any other failure is the read's (the last stored value stands). */
@@ -303,7 +305,7 @@ export function createBasaltSources(options: {
         const ref = await branchOf(tools, dir)
         const tag = await newestTagOf(tools, dir, 'basalt-ui', ref)
         if (!tag) throw new ProcessFailed('no release tag of basalt-ui', 'refused')
-        return { tag, asked: await askedFragmentsOf(tools, dir, ref, tag) }
+        return { tag, fragments: await pendingFragmentsOf(tools, dir, ref, tag) }
       })
     },
 

@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { type BasaltDriftDeps, releaseDuePass } from '../../src/app/loops/basalt-drift.ts'
-import { fragmentIssues, type PendingAsks, type ReleaseSheet } from '../../src/domains/basalt/release-due.ts'
+import {
+  fragmentIssues,
+  type PendingFragment,
+  type PendingAsks,
+  type ReleaseSheet,
+} from '../../src/domains/basalt/release-due.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { ok } from '../../src/kernel/result.ts'
 import type { OpenBasaltIssue } from '../../src/read/basalt-issues.ts'
@@ -8,18 +13,12 @@ import type { OpenBasaltIssue } from '../../src/read/basalt-issues.ts'
 const AT = new Date('2026-12-26T08:00:00')
 const HOUR = 3_600_000
 
-/** basalt-ui with one asked fragment committed `hours` before the first tick. */
-function lab(hours: number) {
+/** basalt-ui with the given pending fragments, each committed `hours` before the first tick. */
+function lab(fragments: PendingFragment[]) {
   const open: OpenBasaltIssue[] = []
   const filed: (ReleaseSheet & { repo: string })[] = []
   const clock = fixedClock(AT)
-  const pending: PendingAsks = {
-    tag: 'v3.13.0',
-    asked: [
-      { committedAt: new Date(AT.getTime() - hours * HOUR), issues: ['11580', '10853'] },
-      { committedAt: AT, issues: ['11379'] },
-    ],
-  }
+  const pending: PendingAsks = { tag: 'v3.13.0', fragments }
   const deps = {
     clock,
     projects: async () => [{ name: 'basalt-ui', repo: 'basalt-ui', work: false }],
@@ -34,9 +33,14 @@ function lab(hours: number) {
   return { deps, filed, open, clock }
 }
 
-describe('the release an asked change waits for', () => {
-  test('9 hours old files one Issue that names the asked Issues; the next tick none', async () => {
-    const l = lab(9)
+const ago = (hours: number) => new Date(AT.getTime() - hours * HOUR)
+
+describe('the release a pending change waits for', () => {
+  test('an asked change 6 hours old files one Issue that names the asked Issues; the next tick none', async () => {
+    const l = lab([
+      { committedAt: ago(6), issues: ['11580', '10853'] },
+      { committedAt: AT, issues: ['11379'] },
+    ])
     expect(await releaseDuePass(l.deps)).toEqual({ filed: 'issue_1', problems: [] })
     l.clock.advance(HOUR)
     expect(await releaseDuePass(l.deps)).toEqual({ filed: null, problems: [] })
@@ -44,20 +48,31 @@ describe('the release an asked change waits for', () => {
     expect(l.filed[0]).toMatchObject({
       repo: 'basalt-ui',
       key: 'release-due:basalt-ui:v3.13.0',
-      title: 'Release basalt-ui: an asked change waits',
+      title: 'Release basalt-ui: a change waits',
     })
     expect(l.filed[0]?.facts.what).toContain('issue_10853, issue_11379, issue_11580')
     expect(l.filed[0]?.facts.change).toContain('make release')
   })
 
-  test('7 hours old files none', async () => {
-    const l = lab(7)
+  test('an asked change 4 hours old files none', async () => {
+    const l = lab([{ committedAt: ago(4), issues: ['11580'] }])
     expect(await releaseDuePass(l.deps)).toEqual({ filed: null, problems: [] })
     expect(l.filed).toEqual([])
   })
 
+  test('a change that names no Issue files none at 23 hours and one at 25 hours', async () => {
+    const early = lab([{ committedAt: ago(23), issues: [] }])
+    expect(await releaseDuePass(early.deps)).toEqual({ filed: null, problems: [] })
+    expect(early.filed).toEqual([])
+
+    const late = lab([{ committedAt: ago(25), issues: [] }])
+    expect(await releaseDuePass(late.deps)).toEqual({ filed: 'issue_1', problems: [] })
+    expect(late.filed[0]?.facts.what).toContain('1 basalt-ui change on master')
+    expect(late.filed[0]?.facts.what).toContain('Asked: none.')
+  })
+
   test('an open release Issue holds it, whoever filed it', async () => {
-    const l = lab(9)
+    const l = lab([{ committedAt: ago(6), issues: ['11580'] }])
     l.open.push({ id: 'issue_2', project: 'basalt-ui', state: 'working', title: 'Release basalt-ui 3.14.0', since: AT })
     await releaseDuePass(l.deps)
     expect(l.filed).toEqual([])

@@ -66,7 +66,7 @@ export interface BasaltDriftDeps {
   latest(): Promise<Result<DriftRecord | null, PortError>>
   record(run: DriftRecord): Promise<Result<void, PortError>>
   bumps: BumpDeps
-  /** files the release Issue an asked change waits for; `filed` false: its key was filed before */
+  /** files the release Issue a waiting change is due for; `filed` false: its key was filed before */
   fileRelease(input: ReleaseSheet & { repo: string }): Promise<Result<{ issue: string; filed: boolean }, PortError>>
   pageTrial: PageTrialDeps
 }
@@ -410,8 +410,8 @@ export interface ReleasePass {
 }
 
 /**
- * Every tick, without a drift read: one read of basalt-ui, and a release Issue when an asked change has waited too long
- * (`release-due.ts`).
+ * Every tick, without a drift read: one read of basalt-ui, and a release Issue when an asked change has waited 5 hours or
+ * any pending change 24 (`release-due.ts`).
  */
 export async function releaseDuePass(deps: BasaltDriftDeps): Promise<ReleasePass> {
   const nothing: ReleasePass = { filed: null, problems: [] }
@@ -419,7 +419,7 @@ export async function releaseDuePass(deps: BasaltDriftDeps): Promise<ReleasePass
   if (!library) return nothing
   const pending = await deps.sources.asked(library.repo)
   if (!pending.ok) return { filed: null, problems: [reason('asked changes of basalt-ui', pending.error)] }
-  if (pending.value.asked.length === 0) return nothing
+  if (pending.value.fragments.length === 0) return nothing
   const open = await deps.issues([library.name])
   const due = releaseDue(
     pending.value,
@@ -441,7 +441,7 @@ export const BASALT_DRIFT_LOOP = declareLoop({
 })
 
 /**
- * Every tick: the release an asked change waits for (`releaseDuePass`). Once a day after 07:00 host time, without a model: the npm versions, the consumers' pins, their basalt changes, the
+ * Every tick: the release a waiting change is due for (`releaseDuePass`). Once a day after 07:00 host time, without a model: the npm versions, the consumers' pins, their basalt changes, the
  * libraries' unreleased work and Issues folded into one hash; a changed hash is stored with its diff, and a consumer behind
  * within its major gets its bump Issue. The day is stored, and only
  * after a read that finished, so a restart does not read again. A pass somebody asked for (`loop run`) reads whatever

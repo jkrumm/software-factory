@@ -44,6 +44,6 @@ export interface DriftSources {
   consumer(repo: string): Promise<Result<ConsumerRead>>
   /** the library's own newest release tag and the commits past it; a repo may publish two libraries */
   library(repo: string, library: Library): Promise<Result<LibraryState>>
-  /** basalt-ui's pending fragments that name an Issue, with their commit times (read every tick: `release-due.ts`) */
+  /** basalt-ui's pending fragments, asked or not, with their commit times (read every tick: `release-due.ts`) */
   asked(repo: string): Promise<Result<PendingAsks>>
 }
