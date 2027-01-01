@@ -518,8 +518,8 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   holds nothing and `read machines` says it was not read. Over 92 % (`DISK_FULL_PCT`) the MacBook takes no step (the VPS
   already stops at 85 %), `factory read machines` says why and the health line `step-host:<name>` stands at once. A red off
   the mini whose output says `ENOSPC`, `no space left on device` or `EDQUOT` (a runner's test result line aside: a test
-  may be named so) is a placement fault: it runs on the mini,
-  benches nothing and asks for a trim.
+  may be named so) is a placement fault: it runs on the mini (`--off-mini` exits 75 instead),
+  benches nothing and asks for a trim, which the start report carries, so a run with no cost asks too.
 - **Retention** (`adapters/remote/trim.ts`, hourly at most; the VPS and the rented host also beside their steps, the others only with no step
   running, but see below for the MacBook. Beside a step on a server the bun cache, the bare repositories and the 20 GiB rule
   are left, since warm boxes are never all idle on the VPS): a slot

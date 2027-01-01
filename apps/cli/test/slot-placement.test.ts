@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { type RemoteGrant, SlotBody, STEP_IMAGE_REVISION, StepCost } from '@software-factory/contract'
+import { type RemoteGrant, SlotBody, STEP_IMAGE_REVISION, StepCost, StepStart } from '@software-factory/contract'
 
 /**
  * `factory slot run` end to end against a server that grants the step host to every caller that offers to run there.
@@ -24,6 +24,7 @@ let dir: string
 let repo: string
 let asked: ReturnType<typeof SlotBody.parse>[]
 let costs: StepCost[]
+let starts: StepStart[]
 let server: ReturnType<typeof Bun.serve>
 let redCounts: boolean
 
@@ -70,6 +71,7 @@ exit "$STEP_EXIT"`,
   git('commit', '-qm', 'base')
   asked = []
   costs = []
+  starts = []
   redCounts = false
   server = Bun.serve({
     hostname: '127.0.0.1',
@@ -77,7 +79,10 @@ exit "$STEP_EXIT"`,
     async fetch(request) {
       if (request.method === 'DELETE') return Response.json({ released: true })
       if (new URL(request.url).pathname === '/slots/green') return Response.json({ green: null })
-      if (new URL(request.url).pathname.endsWith('/start')) return Response.json({ released: true })
+      if (new URL(request.url).pathname.endsWith('/start')) {
+        starts.push(StepStart.parse(await request.json()))
+        return Response.json({ released: true })
+      }
       if (request.method === 'POST') {
         costs.push(StepCost.parse(await request.json()))
         return Response.json({ released: true })
@@ -423,7 +428,8 @@ describe('where factory slot run runs a command', () => {
     const run = await slotRun(['sh', 'step.sh'], { exit: 1, output })
     expect(run.exitCode).toBe(0)
     expect(run.stderr).toContain('had no disk left')
-    expect(onMini()).toMatchObject([{ exitCode: 0, placementFault: true, diskFullOn: 'vps' }])
+    expect(onMini()).toMatchObject([{ exitCode: 0, placementFault: true }])
+    expect(starts).toMatchObject([{ host: 'vps', diskFull: true }])
     expect(onMini()[0]?.disagreed).toBeUndefined()
   })
 

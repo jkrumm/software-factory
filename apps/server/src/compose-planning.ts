@@ -545,12 +545,16 @@ export function composePlanning(input: {
       giveSlotBack: (id, lead) => (lead ? giveLeadSlotBack(writes, id, lead) : giveSlotBack(writes, id)),
       greenStep: async (request, lead) => (lead ? ok(LEAD_GREEN) : greenStep(writes, request)),
       recordStepAnswer: async (run, lead) => (lead ? ok(false) : recordStepAnswer(writes, run)),
-      recordStepStart: (run, lead) => (lead ? recordLeadStepStart(writes, run, lead) : recordStepStart(writes, run)),
-      recordStepCost: ({ diskFullOn, ...cost }, lead) => {
-        // a remote lead's run says nothing about a step host's disk and files no signal
-        if (lead) return recordLeadStepCost(writes, cost, lead)
+      recordStepStart: (run, lead) => {
+        // a remote lead's run says nothing about a step host's disk
+        if (lead) return recordLeadStepStart(writes, run, lead)
         // a step found that host's disk full: its retention runs now, not at the next hour
-        slots.remote.find((entry) => entry.name === diskFullOn)?.probe.trim?.()
+        if (run.diskFull) slots.remote.find((entry) => entry.name === run.host)?.probe.trim?.()
+        return recordStepStart(writes, run)
+      },
+      recordStepCost: (cost, lead) => {
+        // a remote lead's run files no signal
+        if (lead) return recordLeadStepCost(writes, cost, lead)
         return recordStepCost(
           writes,
           cost,

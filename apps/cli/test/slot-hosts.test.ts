@@ -442,6 +442,13 @@ describe('factory slot run --off-mini --relayed', () => {
 })
 
 describe('factory slot run --off-mini', () => {
+  test('a full disk is said to the server though no run follows that would carry its cost', async () => {
+    const run = await slotRun({ alpha: 1, beta: 0 }, ['--off-mini'], '', '', { SAY: 'write: no space left on device' })
+    expect(run.exitCode).toBe(75)
+    expect(starts).toMatchObject([{ host: 'alpha', diskFull: true }])
+    expect(costs).toEqual([])
+  })
+
   test('a red on a host is the answer: the mini runs nothing', async () => {
     const run = await slotRun({ alpha: 1, beta: 0 }, ['--off-mini'])
     expect(run.exitCode).toBe(1)
