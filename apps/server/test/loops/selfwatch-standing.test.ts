@@ -160,6 +160,11 @@ describe('a closed finding with no figure', () => {
     await world.db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key)
       VALUES ('issue_900002', 'selfwatch', 'gated', 'budget_breach', 'budget_breach:gated:peak')`
     await close('issue_900002')
+    await world.db
+      .sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_900003', 'gated', 'queued', 1)`
+    await world.db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, figure)
+      VALUES ('issue_900003', 'selfwatch', 'gated', 'budget_breach', 'budget_breach:gated:fast', 120000)`
+    await close('issue_900003')
     w.state.lines = [line('loop:triage', 'loop')]
     w.state.budgetsUnread = true
     await w.passAfter(5)
@@ -167,6 +172,12 @@ describe('a closed finding with no figure', () => {
     expect(await verdictOfKey('health_line:loop:triage')).toEqual(['flat'])
     expect(await verdictOfKey('health_line:loop:steward')).toEqual(['moved'])
     expect(await verdictOfKey('budget_breach:gated:peak')).toEqual([null])
+    expect(await verdictOfKey('budget_breach:gated:fast')).toEqual([null])
+    // the budgets read again: the breach is gone, and its figure is read as 0
+    w.state.budgetsUnread = false
+    await w.passAfter(5)
+    expect(await verdictOfKey('budget_breach:gated:fast')).toEqual(['moved'])
+    expect(await verdictOfKey('budget_breach:gated:peak')).toEqual(['moved'])
   })
 })
 
