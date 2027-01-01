@@ -312,31 +312,35 @@ const GONE = [404, 410]
  * The failed jobs of one attempt of a run and the tests each one's log names, for the CI ledger. Reads only; errors are
  * `githubReader`'s, but a run or a log GitHub no longer has is `gone`.
  */
-export function githubCiReds(options: GithubCiOptions): CiReds {
+export function githubCiReds(options: GithubCiOptions): CiReds & { unfinishedJobs: CiReds['failedJobs'] } {
   const { api, read, slugOf } = githubReader(options)
   const access = { fetch: options.fetch ?? fetch, token: options.token, timeoutMs: LOG_TIMEOUT_MS }
 
-  return {
-    async failedJobs(repo, runId, attempt) {
-      const found = await slugOf(repo)
-      if (!found.ok) return found
-      const failed: { id: number; name: string }[] = []
-      for (let page = 1; page <= JOBS_MAX_PAGES; page++) {
-        const answer = await read(
-          `${api}/repos/${found.value}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=${JOBS_PAGE_SIZE}&page=${page}`,
-          AttemptJobs,
-        )
-        if (!answer.ok) {
-          const gone = GONE.some((status) => answer.error.detail === `github ${status}`)
-          return gone ? err(portError('gone', answer.error.detail)) : answer
-        }
-        for (const job of answer.value.jobs)
-          if (job.conclusion === 'failure') failed.push({ id: job.id, name: storedCiName(job.name) })
-        if (answer.value.jobs.length < JOBS_PAGE_SIZE) break
+  async function jobsOf(repo: string, runId: number, attempt: number, wanted: (conclusion: string) => boolean) {
+    const found = await slugOf(repo)
+    if (!found.ok) return found
+    const failed: { id: number; name: string }[] = []
+    for (let page = 1; page <= JOBS_MAX_PAGES; page++) {
+      const answer = await read(
+        `${api}/repos/${found.value}/actions/runs/${runId}/attempts/${attempt}/jobs?per_page=${JOBS_PAGE_SIZE}&page=${page}`,
+        AttemptJobs,
+      )
+      if (!answer.ok) {
+        const gone = GONE.some((status) => answer.error.detail === `github ${status}`)
+        return gone ? err(portError('gone', answer.error.detail)) : answer
       }
-      return ok(failed)
-    },
+      for (const job of answer.value.jobs)
+        if (wanted(job.conclusion ?? '')) failed.push({ id: job.id, name: storedCiName(job.name) })
+      if (answer.value.jobs.length < JOBS_PAGE_SIZE) break
+    }
+    return ok(failed)
+  }
 
+  return {
+    failedJobs: (repo, runId, attempt) => jobsOf(repo, runId, attempt, (conclusion) => conclusion === 'failure'),
+    // cancelled, timed out and the like: the job did not pass and no test of it says why
+    unfinishedJobs: (repo, runId, attempt) =>
+      jobsOf(repo, runId, attempt, (conclusion) => !['failure', 'success', 'skipped', 'neutral'].includes(conclusion)),
     async failedTests(repo, jobId) {
       const found = await slugOf(repo)
       if (!found.ok) return found

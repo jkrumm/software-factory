@@ -1,14 +1,17 @@
 import { expect, test } from 'bun:test'
 import { YAML } from 'bun'
+import { CAUSE_JOB } from '../../packages/contract/src/landing.ts'
 // scans: .github/workflows
 
 /** full.yml runs what ci.yml runs, on one named commit: no job missing, none cut short by another, no input in a shell line. */
 interface Step {
+  name?: string
   uses?: string
   run?: string
   with?: Record<string, unknown>
 }
 interface Job {
+  name?: string
   needs?: string
   strategy?: { 'fail-fast': boolean; matrix: { include: Record<string, string>[] } }
   steps: Step[]
@@ -22,6 +25,17 @@ const read = async (name: string) =>
 const SHA = `\${{ inputs.sha || github.sha }}`
 const ci = await read('ci.yml')
 const full = await read('full.yml')
+
+test('the cause run has the job and steps the server reads, and no shell line holds an input', async () => {
+  const cause = await read('cause.yml')
+  expect(cause['run-name']).toBe(`CI cause run of \${{ inputs.sha }} for \${{ inputs.batch }}`)
+  const [job, ...more] = Object.values(cause.jobs)
+  expect([more.length, job?.name]).toEqual([0, CAUSE_JOB])
+  expect(job?.steps.map((step) => step.name)).toEqual(
+    expect.arrayContaining(['static checks', 'unit tests', 'scenarios', 'browser tests']),
+  )
+  expect(job?.steps.flatMap((step) => step.run ?? []).filter((line) => line.includes('inputs.'))).toEqual([])
+})
 
 test('the same jobs with the same commands as ci.yml', () => {
   const entries = (job: Job | undefined) =>

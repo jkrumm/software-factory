@@ -307,6 +307,16 @@ export interface IntakeSink {
    * project whose lead works or watches on one of those branches is noted once. Returns how many were noted.
    */
   noteRedBranch(red: RedBranch): Promise<Result<number, PortError>>
+  /**
+   * The verdict of a red batch run, noted once on the open Issue of each of its red checks (the incident is theirs, never
+   * a second one). Returns how many were noted.
+   */
+  noteCause(cause: {
+    slug: string
+    sha: string
+    jobs: readonly string[]
+    words: string
+  }): Promise<Result<number, PortError>>
 }
 
 export interface RedBranch {

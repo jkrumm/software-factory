@@ -14,6 +14,8 @@ export interface LandedChange {
 
 /** A run of the full workflow: the commit it tests and, once it ended, how. */
 export interface FullRun {
+  id: number
+  attempt: number
   sha: string
   done: boolean
   conclusion: string | null

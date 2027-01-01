@@ -13,6 +13,7 @@ import {
   redRunOnBase,
   baseRunWorkflows,
   redRunWords,
+  declaresBatch,
   type RunJob,
   workflowsAt,
 } from '@software-factory/contract'
@@ -215,7 +216,10 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
     return ran.exitCode === 0 ? ran.stdout : null
   })
   if ('unreadable' in live) return [`the workflow files of ${base} could not be read`]
-  for (const read of baseRunWorkflows(live.texts, workflow, base)) {
+  // a repo with a batch is judged by full.yml; one without a project.yaml on the base has none
+  const project = await exec([tools.git, 'show', `origin/${base}:project.yaml`], GIT_TIMEOUT_MS, cwd)
+  const batch = project.exitCode === 0 && declaresBatch(project.stdout)
+  for (const read of baseRunWorkflows(live.texts, workflow, base, batch)) {
     const list = [tools.gh, 'run', 'list', '--branch', base, ...(read ? ['--workflow', read] : []), '--limit', '10']
     const runs = await exec([...list, '--json', 'status,conclusion,url,workflowName'], GH_TIMEOUT_MS, cwd).catch(
       () => undefined,

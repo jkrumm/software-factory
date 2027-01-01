@@ -12,7 +12,7 @@ import type { Ci } from '../../domains/quality/ports.ts'
 import type { WorkflowRun } from '../../domains/quality/workflows.ts'
 import { conclusionVerdict, isFinishedRun, statusVerdict } from '../../kernel/checks.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
-import { commitChecks } from '../github/commit-checks.ts'
+import { commitChecks, type CommitChecksDeps } from '../github/commit-checks.ts'
 import { githubReader, type GithubReaderOptions } from '../github/reader.ts'
 
 const PAGE_SIZE = 100
@@ -134,6 +134,8 @@ export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
   /** how long `clearedBy` may take */
   clearanceMs?: number
   log?: (line: string) => void
+  /** the stored verdict of a red batch run (`commitChecks`) */
+  verdictOf?: CommitChecksDeps['verdictOf']
 }
 
 /**
@@ -146,7 +148,12 @@ export type GithubCiOptions = Omit<GithubReaderOptions, 'locate'> & {
 export function githubCi(options: GithubCiOptions): Ci {
   const { api, read, readOrThrow, asResult, slugOf } = githubReader(options)
   const log = options.log ?? ((line: string) => console.error(line))
-  const commitReads = commitChecks({ api, read: readOrThrow, log: (slug, line) => log(`github ci: ${slug} ${line}`) })
+  const commitReads = commitChecks({
+    api,
+    read: readOrThrow,
+    log: (slug, line) => log(`github ci: ${slug} ${line}`),
+    ...(options.verdictOf ? { verdictOf: options.verdictOf } : {}),
+  })
 
   /** The commit's checks; `fromActions` says its check runs were refused, so only Actions' own jobs are among them. */
   async function checksOf(slug: string, sha: string): Promise<Result<Judged & { fromActions: boolean }, PortError>> {

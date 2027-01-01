@@ -4,6 +4,7 @@ import { githubBatch } from '../../src/adapters/github/batch.ts'
 import { postgresBatchStore } from '../../src/adapters/postgres/batch-store.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { batchPass } from '../../src/app/loops/batch.ts'
+import type { CauseDeps } from '../../src/app/loops/cause.ts'
 import type { StoredProject } from '../../src/domains/planning/sync.ts'
 import { ok } from '../../src/kernel/result.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
@@ -27,6 +28,17 @@ interface Run {
   sha: string
   status: string
   conclusion: string | null
+}
+
+/** What is done about a red run has its own test (`cause.test.ts`): here no run is taken up. */
+const noRed: CauseDeps = {
+  uow: {
+    run: (work: (stores: never) => unknown) => work({ verdicts: { undecided: async () => [] } } as never),
+  } as never,
+  clock: { now: () => new Date(START) },
+  cause: { look: async () => ok({ slug: 'o/app', branch: 'master', runs: [], changes: [] }) } as never,
+  file: async () => ok(undefined),
+  note: async () => ok(0),
 }
 
 /** A GitHub with one repo: `land` moves its master, `starts` are the commits it was asked to test. */
@@ -53,7 +65,8 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
     if (url.pathname.endsWith('/workflows/full.yml/runs'))
       // GitHub files every started run under the tip of the branch: only the title names the commit
       return Response.json({
-        workflow_runs: runs.map((run) => ({
+        workflow_runs: runs.map((run, id) => ({
+          id,
           event: 'workflow_dispatch',
           head_sha: activity[0]?.after,
           display_title: `CI full run of ${run.sha}`,
@@ -101,6 +114,7 @@ function world(rule: { changes: number; after: string } | null = { changes: 10, 
     pass: async () => {
       const done = await batchPass({
         uow,
+        cause: noRed,
         clock: { now: () => new Date(now) },
         forge: githubBatch({
           token: 't',
@@ -244,6 +258,6 @@ describe('the batch loop', () => {
   test('a project without the rule is never read', async () => {
     const w = world(null)
     w.land()
-    expect(await w.pass()).toEqual({ repos: 0, started: [], problems: [] })
+    expect(await w.pass()).toEqual({ repos: 0, started: [], red: [], problems: [] })
   })
 })

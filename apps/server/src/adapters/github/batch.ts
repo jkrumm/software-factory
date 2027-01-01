@@ -1,7 +1,7 @@
 import { COMMIT_SHA, FULL_CI_WORKFLOW, isPlanFolderOnly, testedShaOf } from '@software-factory/contract'
 import * as z from 'zod'
 import type { BatchForge, FullRun, LandedChange } from '../../domains/quality/batch.ts'
-import { err, ok, portError } from '../../kernel/result.ts'
+import { err, ok, type PortError, portError, type Result } from '../../kernel/result.ts'
 import { githubHeaders, rateLimited } from './checks.ts'
 import { githubReader, type GithubReaderOptions } from './reader.ts'
 
@@ -16,6 +16,8 @@ const Repository = z.looseObject({ default_branch: z.string().min(1) })
 const Runs = z.looseObject({
   workflow_runs: z.array(
     z.looseObject({
+      id: z.number().int(),
+      run_attempt: z.number().int().nullish(),
       event: z.string(),
       head_sha: z.string(),
       display_title: z.string().nullish(),
@@ -34,7 +36,6 @@ const Refused = z.looseObject({ message: z.string() })
 /** The full runs and landings of a repo as GitHub has them, and the one write: the start of a run (`workflow_dispatch`). */
 export function githubBatch(options: GithubReaderOptions): BatchForge {
   const { api, read, slugOf } = githubReader(options)
-  const doFetch = options.fetch ?? fetch
 
   return {
     async look(repo) {
@@ -53,6 +54,8 @@ export function githubBatch(options: GithubReaderOptions): BatchForge {
       )
       if (!landed.ok) return err({ ...landed.error, detail: `landings: ${landed.error.detail}` })
       const runs: FullRun[] = listed.value.workflow_runs.map((run) => ({
+        id: run.id,
+        attempt: run.run_attempt ?? 1,
         sha: testedShaOf(run),
         done: run.status === 'completed',
         conclusion: run.conclusion ?? null,
@@ -72,23 +75,33 @@ export function githubBatch(options: GithubReaderOptions): BatchForge {
 
     async start({ slug, branch, sha }) {
       if (!COMMIT_SHA.test(sha)) return err(portError('refused', 'not a whole commit id'))
-      let response: Response
-      try {
-        response = await doFetch(`${api}/repos/${slug}/actions/workflows/${FULL_CI_WORKFLOW}/dispatches`, {
-          method: 'POST',
-          headers: { ...githubHeaders(options.token), 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ref: branch, inputs: { sha } }),
-          signal: AbortSignal.timeout(START_TIMEOUT_MS),
-        })
-      } catch (error) {
-        const late = error instanceof Error && error.name === 'TimeoutError'
-        return err(portError(late ? 'timeout' : 'unreadable', 'github did not answer the start'))
-      }
-      if (response.ok) return ok(undefined)
-      const said = Refused.safeParse(await response.json().catch(() => undefined))
-      const words = said.success ? `: ${said.data.message.slice(0, MAX_PROBLEM_CHARS)}` : ''
-      const kind = rateLimited(response) ? 'timeout' : response.status >= 500 ? 'unreadable' : 'refused'
-      return err(portError(kind, `github ${response.status} on the start${words}`))
+      return dispatchWorkflow(options, { slug, workflow: FULL_CI_WORKFLOW, ref: branch, inputs: { sha } })
     },
   }
+}
+
+/** Starts one workflow by hand (`workflow_dispatch`); `refused` where GitHub says no, a missing workflow included. */
+export async function dispatchWorkflow(
+  options: Pick<GithubReaderOptions, 'token' | 'apiUrl' | 'fetch'>,
+  input: { slug: string; workflow: string; ref: string; inputs: Record<string, string> },
+): Promise<Result<void, PortError>> {
+  const { api } = githubReader(options)
+  const doFetch = options.fetch ?? fetch
+  let response: Response
+  try {
+    response = await doFetch(`${api}/repos/${input.slug}/actions/workflows/${input.workflow}/dispatches`, {
+      method: 'POST',
+      headers: { ...githubHeaders(options.token), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: input.ref, inputs: input.inputs }),
+      signal: AbortSignal.timeout(START_TIMEOUT_MS),
+    })
+  } catch (error) {
+    const late = error instanceof Error && error.name === 'TimeoutError'
+    return err(portError(late ? 'timeout' : 'unreadable', 'github did not answer the start'))
+  }
+  if (response.ok) return ok(undefined)
+  const said = Refused.safeParse(await response.json().catch(() => undefined))
+  const words = said.success ? `: ${said.data.message.slice(0, MAX_PROBLEM_CHARS)}` : ''
+  const kind = rateLimited(response) ? 'timeout' : response.status >= 500 ? 'unreadable' : 'refused'
+  return err(portError(kind, `github ${response.status} on the start${words}`))
 }

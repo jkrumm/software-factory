@@ -14,6 +14,8 @@ import {
   CI_WINDOW_DEFAULT_HOURS,
   CI_WINDOW_MAX_HOURS,
   CiModel,
+  BatchVerdictModel,
+  BatchVerdictQuery,
   CiProductsModel,
   CiProductsQuery,
   CiQuery,
@@ -159,6 +161,7 @@ import { readFollowUps } from '../read/follow-ups.ts'
 import { readFriction } from '../read/friction.ts'
 import { readGithubBudget } from '../read/github-budget.ts'
 import { readHostSamples } from '../read/host.ts'
+import { readBatchVerdict } from '../read/batch-verdict.ts'
 import { readCiProducts } from '../read/ci-products.ts'
 import { readCi } from '../read/ci-window.ts'
 import { readLandingFigures } from '../read/landing-figures.ts'
@@ -1900,6 +1903,22 @@ export const readModelRoutes = (
           operationId: 'read.landing',
           summary:
             "the landing figures per repo, for a window (default yesterday and today), each of its days and the days before it: changes landed, CI minutes a change, the quick check, minutes the default branch was red, red runs not the change's own, releases, check minutes on the mini, changes per agent hour",
+        },
+      },
+    )
+    .get(
+      '/batch-verdict',
+      async ({ query }) => {
+        if (!deps) return unavailable
+        return Response.json(BatchVerdictModel.parse(await readBatchVerdict(deps.sql, query.slug, query.sha)))
+      },
+      {
+        query: BatchVerdictQuery,
+        response: { 200: BatchVerdictModel, ...errorResponses(400, 503) },
+        detail: {
+          operationId: 'read.batch-verdict',
+          summary:
+            'What a red full run of a commit was: none stored, still being run again, flaky (it counts as green) or red, with the change that broke it',
         },
       },
     )

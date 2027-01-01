@@ -1,4 +1,5 @@
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
+import { readBatchVerdict } from './read/batch-verdict.ts'
 import { connect } from './adapters/postgres/connection.ts'
 import { agwAmend } from './adapters/agw/amend.ts'
 import { clearStallSwitches } from './adapters/loops/stall-switch.ts'
@@ -765,6 +766,7 @@ async function serve(booted: Booted): Promise<void> {
     token: intakeEnv.github.token,
     apiUrl: intakeEnv.github.apiUrl,
     fetch: githubSpend.fetchFor('ci'),
+    verdictOf: (slug, sha) => readBatchVerdict(sql, slug, sha),
   })
   const draining = new AbortController()
   // apart from the blobs, which are backed up

@@ -1,4 +1,4 @@
-import { LOOP_NAMES } from '@software-factory/contract'
+import { CAUSE_CI_WORKFLOW, LOOP_NAMES } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { LEDGER_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
@@ -352,6 +352,8 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       const rows: unknown[] = await tx`
         SELECT repo, run_id::text AS id, run_attempt FROM factory.ci_runs
         WHERE repo IN ${tx([...repos])} AND conclusion = 'failure' AND tests_read_at IS NULL
+          -- a cause run's red names the change of another red: it is no red of its own
+          AND workflow_file IS DISTINCT FROM ${CAUSE_CI_WORKFLOW}
         ORDER BY finished_at DESC, run_id DESC, run_attempt DESC LIMIT ${limit}`
       return rows
         .map((raw) => RedRunRow.parse(raw))

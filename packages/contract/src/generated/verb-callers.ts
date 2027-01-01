@@ -81,6 +81,7 @@ export const VERB_CALLERS: Readonly<Record<string, readonly string[]>> = {
   'away set': ['owner', 'orchestrator'],
   'away end': ['owner', 'orchestrator'],
   'away letter': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],
+  'read batch-verdict': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read capacity-loop': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read chain': ['owner', 'orchestrator', 'hermes', 'agent', 'read', 'member', 'thread', 'console'],
   'read changes': ['owner', 'orchestrator', 'hermes', 'agent', 'member', 'thread', 'console'],

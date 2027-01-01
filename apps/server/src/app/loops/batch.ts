@@ -16,6 +16,7 @@ import { key as keyOf } from '../../kernel/keys.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
+import { type CauseDeps, causeSteps } from './cause.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
 /** GitHub lists a started run some seconds later: until then, or this long, the request itself counts as the one that runs. */
@@ -25,6 +26,8 @@ const RETRY_MS = 10 * 60_000
 
 export interface BatchDeps {
   uow: UnitOfWork<{ planning: PlanningStore; batches: BatchStore }>
+  /** what is done about a red run: the verdict of each one (`causeSteps`) */
+  cause: CauseDeps
   clock: Clock
   forge: BatchForge
   /** whether the shared GitHub budget is nearly spent (`githubMeter`): the pass then asks nothing */
@@ -36,6 +39,8 @@ export interface BatchDeps {
 export interface BatchPass {
   repos: number
   started: { repo: string; sha: string; reason: BatchReason }[]
+  /** what moved on a red run */
+  red: string[]
   problems: string[]
 }
 
@@ -104,7 +109,7 @@ async function startDue(
 
 /** One pass over the projects with a `batch` rule. A repo that cannot be read or started is a problem, never a failed pass. */
 export async function batchPass(deps: BatchDeps): Promise<Result<BatchPass, PortError>> {
-  const pass: BatchPass = { repos: 0, started: [], problems: [] }
+  const pass: BatchPass = { repos: 0, started: [], red: [], problems: [] }
   if (deps.low?.()) return ok(pass)
   const projects = await deps.uow.run(async ({ planning }) => ok(await planning.projects()))
   if (!projects.ok) return projects
@@ -113,6 +118,9 @@ export async function batchPass(deps: BatchDeps): Promise<Result<BatchPass, Port
     if (!rule) continue
     throwIfStopping()
     pass.repos++
+    const red = await causeSteps(deps.cause, project)
+    if (!red.ok) pass.problems.push(`${project.name}: ${red.error.detail}`)
+    else pass.red.push(...red.value)
     const due = await startDue(deps, project, rule)
     if (!due.ok) pass.problems.push(`${project.name}: ${due.error.detail}`)
     else if (due.value) pass.started.push(due.value)
@@ -128,12 +136,13 @@ export const batchLoop = (wiring: LoopWiring, deps: BatchDeps): LoopSpec =>
   passLoop(wiring, {
     loop: BATCH_LOOP,
     pass: () => batchPass(deps),
-    active: (pass) => pass.started.length > 0,
+    active: (pass) => pass.started.length + pass.red.length > 0,
     problems: (pass) => pass.problems,
     summary: (pass) =>
       [
         `${pass.repos} repo(s) with full test runs`,
         ...pass.started.map((run) => `started ${run.repo} ${run.sha.slice(0, 10)} (${run.reason})`),
+        ...pass.red,
         ...pass.problems,
       ].join('; '),
   })

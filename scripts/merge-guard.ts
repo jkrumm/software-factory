@@ -33,8 +33,12 @@ import {
   DEFAULT_CI_WORKFLOW,
   baseRunWorkflows,
   ciRunsReadById,
+  declaresBatch,
+  FULL_CI_WORKFLOW,
+  isFlaky,
   neverRan,
   redRun,
+  verdictArgs,
   runIdIn,
   runIdsIn,
   workflowsAtSync,
@@ -59,6 +63,9 @@ export interface CiRun {
   status: string
   conclusion: string
   url: string
+  event?: string
+  headSha?: string
+  displayTitle?: string
 }
 
 export interface GuardPorts {
@@ -70,6 +77,8 @@ export interface GuardPorts {
   headRuns(sha: string): CiRun[] | null
   /** the jobs of one run; null when they cannot be read */
   jobs(runId: string): RunJob[] | null
+  /** whether the server found this red full run flaky; false too when its verdict cannot be read */
+  flaky?(run: CiRun): boolean
 }
 
 export interface Verdict {
@@ -105,14 +114,18 @@ export function nextFree(ports: GuardPorts, ref = `origin/${BASE}`): string {
  * master's latest judged CI run (`redRun`: cancelled runs were superseded, skipped ones and ones that `neverRan` judged nothing). A refusal reason, or null when green.
  * A run still running or no finished run is not a refusal: the head's own green CI proved the combination.
  */
-export function masterRed(runs: CiRun[] | null, jobs: GuardPorts['jobs'] = () => null): string | null {
+export function masterRed(
+  runs: CiRun[] | null,
+  jobs: GuardPorts['jobs'] = () => null,
+  flaky: (run: CiRun) => boolean = () => false,
+): string | null {
   if (runs === null)
     return "master's CI runs cannot be read (gh failed): refusing, a merge needs to know master is green"
   const last = redRun(runs, (run) => {
     const id = runIdIn(run.url)
     return id !== undefined && neverRan(jobs(id))
   })
-  if (!last) return null
+  if (!last || flaky(last)) return null
   return `master's last CI run is ${last.conclusion} (${last.url}): fix master first, a merge onto red hides the next break (--allow-red only for the change that fixes it)`
 }
 
@@ -229,8 +242,14 @@ function baseRed(ports: GuardPorts, origin: string): string | null {
   const live = workflowsAtSync(origin, (args) => ports.git(args))
   if ('unreadable' in live)
     return `${BASE}'s workflow files cannot be read (${live.unreadable || 'the list'}): refusing`
-  for (const workflow of baseRunWorkflows(live.texts, WORKFLOW, BASE)) {
-    const red = masterRed(ports.ciRuns(workflow ?? WORKFLOW), (id) => ports.jobs(id))
+  // a repo whose committed project.yaml declares a batch is judged by full.yml
+  const batch = declaresBatch(ports.git(['show', `${origin}:project.yaml`]) ?? '')
+  for (const workflow of baseRunWorkflows(live.texts, WORKFLOW, BASE, batch)) {
+    const red = masterRed(
+      ports.ciRuns(workflow ?? WORKFLOW),
+      (id) => ports.jobs(id),
+      (run) => ports.flaky?.(run) ?? false,
+    )
     if (red) return red
   }
   return null
@@ -293,10 +312,24 @@ function jsonOf(read: { out: string | null }): unknown {
   }
 }
 
-function ghRuns(filter: string[], read: typeof ghRead = ghRead, workflow = WORKFLOW): CiRun[] | null {
-  return jsonOf(
-    read(['run', 'list', ...filter, '--workflow', workflow, '--limit', '10', '--json', 'status,conclusion,url']),
-  ) as CiRun[] | null
+function ghRuns(
+  filter: string[],
+  read: typeof ghRead = ghRead,
+  workflow = WORKFLOW,
+  fields = 'status,conclusion,url',
+): CiRun[] | null {
+  return jsonOf(read(['run', 'list', ...filter, '--workflow', workflow, '--limit', '10', '--json', fields])) as
+    | CiRun[]
+    | null
+}
+
+function serverSaysFlaky(run: CiRun): boolean {
+  const args = verdictArgs(run)
+  if (!args) return false
+  const ran = spawnSync('factory', args, { encoding: 'utf8' })
+  const flaky = ran.status === 0 ? isFlaky(ran.stdout) : undefined
+  if (flaky === undefined) console.error(`merge-guard: the verdict on ${run.url} cannot be read: it counts as red`)
+  return flaky === true
 }
 
 /**
@@ -334,16 +367,24 @@ export function headRunsOf(sha: string, read: typeof ghRead = ghRead): CiRun[] |
 }
 
 function realPorts(): GuardPorts {
-  return {
+  const ports: GuardPorts = {
     git(args) {
       const out = spawnSync('git', args, { encoding: 'utf8' })
       return out.status === 0 ? out.stdout.trim() : null
     },
-    ciRuns: (workflow) => ghRuns(['--branch', BASE], ghRead, workflow),
+    ciRuns: (workflow) =>
+      ghRuns(
+        ['--branch', BASE],
+        ghRead,
+        workflow,
+        workflow === FULL_CI_WORKFLOW ? 'status,conclusion,url,event,headSha,displayTitle' : undefined,
+      ),
+    flaky: serverSaysFlaky,
     headRuns: (sha) => headRunsOf(sha),
     jobs: (runId) =>
       (jsonOf(ghRead(['run', 'view', runId, '--json', 'jobs'])) as { jobs?: RunJob[] } | null)?.jobs ?? null,
   }
+  return ports
 }
 
 if (import.meta.main) {

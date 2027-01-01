@@ -1,4 +1,5 @@
 import { parse } from 'yaml'
+import * as z from 'zod'
 
 // The landing rules that the hygiene pass's pull request landing (server), `factory land` (cli), `make merge-guard` (scripts) and
 // the brief's "has a merge guard" line each need. Pure, so each caller reads the same helper and tests pin it.
@@ -160,6 +161,30 @@ export function ciWorkflowAmong(files: readonly string[], named: string = DEFAUL
 /** The workflow that runs every test on one commit of the default branch (a batch run: `project.yaml` `batch`, loop `batch`). */
 export const FULL_CI_WORKFLOW = 'full.yml'
 
+/** The workflow that runs only the named tests on one commit, to name the change a red batch came from. */
+export const CAUSE_CI_WORKFLOW = 'cause.yml'
+/** The name of its one job: no check of a commit, though GitHub files the run under the branch's tip. */
+export const CAUSE_JOB = 'cause run'
+/** The one target that is no test file: the static checks, run for a red that names no test. */
+export const STATIC_CHECKS = 'static'
+
+/** The title a cause run gives itself: the commit it tests and the red batch commit it is run for. */
+const CAUSE_RUN_TITLE = /^CI cause run of ([0-9a-f]{40}) for ([0-9a-f]{40})$/
+
+export function causeRunOf(title: string | null | undefined): { sha: string; batch: string } | null {
+  const [, sha, batch] = CAUSE_RUN_TITLE.exec(title ?? '') ?? []
+  return sha && batch ? { sha, batch } : null
+}
+
+/** Whether a `project.yaml` declares a `batch`; an unreadable file declares none, as the server syncs it. */
+export function declaresBatch(projectYaml: string): boolean {
+  try {
+    return (parse(projectYaml) as { batch?: unknown } | null)?.batch !== undefined
+  } catch {
+    return false
+  }
+}
+
 /** A whole commit id: the only form a batch run is started with. */
 export const COMMIT_SHA = /^[0-9a-f]{40}$/
 
@@ -178,6 +203,53 @@ export function testedShaOf(run: {
   if (run.event !== 'workflow_dispatch') return run.head_sha
   return FULL_RUN_TITLE.exec(run.display_title ?? '')?.[1] ?? run.head_sha
 }
+
+/** The commit a run of `gh run list --json event,headSha,displayTitle` tested (`testedShaOf`). */
+export const listedShaOf = (run: { event?: string; headSha?: string; displayTitle?: string }): string =>
+  testedShaOf({ event: run.event, head_sha: run.headSha ?? '', display_title: run.displayTitle })
+
+/**
+ * The CLI words that ask the server whether a listed red run counts as green; undefined for a run that names no repository
+ * or commit. `isFlaky` reads the answer.
+ */
+export function verdictArgs(run: {
+  url?: string
+  event?: string
+  headSha?: string
+  displayTitle?: string
+}): string[] | undefined {
+  const [, slug] = /github\.com\/([^/]+\/[^/]+)\/actions\/runs\//.exec(run.url ?? '') ?? []
+  const sha = listedShaOf(run)
+  if (!slug || !COMMIT_SHA.test(sha)) return undefined
+  return ['read', 'batch-verdict', '--slug', slug, '--sha', sha, '--format', 'json']
+}
+
+/** Whether the server's answer calls the run flaky; undefined when it is no answer. */
+export function isFlaky(answer: string): boolean | undefined {
+  try {
+    const parsed = BatchVerdictModel.safeParse(JSON.parse(answer))
+    return parsed.success ? parsed.data.state === 'flaky' : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** What `factory read batch-verdict` answers for a commit's full run. */
+export const BatchVerdictModel = z
+  .strictObject({
+    /** `none`: no verdict is stored for the commit; `pending`: the failed tests are being run again */
+    state: z.enum(['none', 'pending', 'flaky', 'red']),
+    /** the verdict in one or two sentences; empty while there is none */
+    words: z.string(),
+  })
+  .meta({ id: 'BatchVerdictModel' })
+export type BatchVerdictModel = z.infer<typeof BatchVerdictModel>
+
+export const BatchVerdictQuery = z.strictObject({
+  /** the repository on GitHub, `owner/name` */
+  slug: z.string().regex(/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/),
+  sha: z.string().regex(/^[0-9a-f]{40}$/),
+})
 
 /** A finished or running CI run of a branch, as `gh run list --json status,conclusion,url` lists it. */
 export interface BranchRun {
@@ -367,12 +439,21 @@ export function runsOnPush(text: string, branch: string): boolean {
  * The CI workflow where a push to the branch starts it, or starts nothing else. Where it does not (its check moved into a
  * deploy workflow), every workflow a push starts: the CI workflow's last run there is from before the move. A branch
  * without the CI workflow's file is one unnamed read of every workflow's runs (`undefined`), as nothing names a CI there.
+ * In a repo with a `batch` that holds full.yml, that full run stands in for the CI workflow and the unnamed read.
  */
 export function baseRunWorkflows(
   texts: ReadonlyMap<string, string>,
   ciWorkflow: string,
   branch: string,
+  batch = false,
 ): (string | undefined)[] {
+  const pushed = pushWorkflows(texts, ciWorkflow, branch)
+  if (!batch || !texts.has(FULL_CI_WORKFLOW)) return pushed
+  const others = pushed.filter((file) => file !== undefined && file !== ciWorkflow && file !== FULL_CI_WORKFLOW)
+  return [FULL_CI_WORKFLOW, ...others]
+}
+
+function pushWorkflows(texts: ReadonlyMap<string, string>, ciWorkflow: string, branch: string): (string | undefined)[] {
   const ci = texts.get(ciWorkflow)
   if (ci === undefined) return [undefined]
   if (runsOnPush(ci, branch)) return [ciWorkflow]
@@ -396,12 +477,16 @@ export async function redRunOnBase(input: {
   liveNames: ReadonlySet<string>
   jobsOf: (runId: string) => Promise<readonly RunJob[] | null>
   passed?: (run: NamedRun) => void
+  /** whether a red run counts as green: a batch run whose failures passed on the same commit (`listedShaOf`) */
+  cleared?: (run: NamedRun) => Promise<boolean>
 }): Promise<NamedRun | undefined> {
   let rest = input.runs.filter((run) => !run.workflowName || input.liveNames.has(run.workflowName))
   for (;;) {
     const red = redRun(rest)
     const id = runIdIn(red?.url)
-    if (!red || id === undefined || !neverRan(await input.jobsOf(id))) return red
+    if (!red || id === undefined || !neverRan(await input.jobsOf(id))) {
+      return red && (await input.cleared?.(red)) ? undefined : red
+    }
     input.passed?.(red)
     rest = rest.slice(rest.indexOf(red) + 1)
   }
