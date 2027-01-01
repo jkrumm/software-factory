@@ -944,6 +944,24 @@ failure never fails them; it writes to `~/Library/Logs/factory-lead-kit.log`. A 
 - **Signing an account in** is done once per account, on the host: `~/factory-leads/kit/<sha>/login.sh <account>`. It needs the
   docker network `factory-leads`.
 
+### Which projects run leads there
+
+A lead host takes the projects named in `leads.projects`, one by one, never `*`. The names are in the setting alone. A
+project is named when the host already takes steps for it and none of these holds; an Issue of a project left out runs on
+the mini. Of the 36 followed projects outside work and the drill, 12 are named and 24 left out (1 January 2027):
+
+| Left out | Count | Why |
+|-|-|-|
+| work repos | all | they never leave the mini, whatever a host lists |
+| private, holds personal data or access to machines | 6 | none of it is put on the host |
+| a lead's own steps need macOS | 6 | the lead is a Linux container |
+| deployed by CI on push, `make deploy` only says so | 5 | its deploy is not its `make deploy` from the main checkout |
+| a toolchain the lead image lacks | 1 | its check cannot run in the lead |
+| the host takes no step for it | 6 | its tree has never gone there |
+
+Two projects named before this rule have CI deploys and stay. Adding one: `factory lead check-room --host <name>` green,
+the name in the setting, a deploy.
+
 ### Setting and switching off
 
 Leads are set in the `leads` object of a step host's entry in `FACTORY_STEP_HOSTS` (`~/.config/factory/env` on the mini; the
