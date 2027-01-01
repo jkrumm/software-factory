@@ -39,6 +39,8 @@ export interface StartTerminal {
   /** the path whose space holds the tab: the repo's main checkout */
   space: string
   prompt: string
+  /** a new conversation although the key's finished terminal did work: that one is replaced, as a resume replaces it */
+  fresh?: true
   tier: Tier
   effort: Effort
   account: string

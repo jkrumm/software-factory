@@ -101,12 +101,21 @@ function lossCause(detail: string): string {
 export const STEWARD_DETAIL = 'steward: '
 
 /**
+ * How the detail of a stall begins when a lead's context refilled after each compact in its fresh session too
+ * (`app/leads-fresh.ts`). The steward leaves such a stall alone: any wake would start a session that ends the same way.
+ */
+export const CONTEXT_FULL_STALL = 'its context fills up again after every compact, also in a fresh session'
+
+/**
  * Deterministic first (`docs/product.md` "One map"): wake when the cause is gone, deliver a note that arrived, requeue a
  * lead that is gone. Only a stall the rules cannot read reaches the workflow.
  */
 export function decideStall(facts: StallFacts, now: Date, rules: StewardRules): StallAction {
   const age = now.getTime() - facts.stalledAt.getTime()
   if (age < rules.minStallMs) return { kind: 'wait', why: 'too young: the lead may end it by itself' }
+  if (facts.detail.startsWith(CONTEXT_FULL_STALL)) {
+    return { kind: 'wait', why: 'a fresh session did not help: the instruction files are too large for the seat' }
+  }
 
   if (facts.cause === 'wall' && facts.windowOpen !== false) {
     return { kind: 'wake', detail: `${STEWARD_DETAIL}the account's window is open again` }

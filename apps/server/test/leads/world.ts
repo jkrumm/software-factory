@@ -115,7 +115,7 @@ export class FakeTerminals implements Terminals {
     if (existing) return ok(existing)
     // The work a finished terminal did is not done a second time; a member's session has no prompt to repeat.
     const worked = found?.find((t) => !t.live && t.reported)
-    if (worked && !input.member) return ok(worked)
+    if (worked && !input.member && !input.fresh) return ok(worked)
     this.started.push(input)
     const made = { ...info(`t${this.next++}`), tabName: input.tabName }
     this.terminals.set(input.key, [made])

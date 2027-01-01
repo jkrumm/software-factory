@@ -202,6 +202,19 @@ function notesBefore(history: readonly AppliedRecord[], attempt: number, replace
   return { shown: [...binding.shown, ...others.shown], more: binding.more + others.more }
 }
 
+/** The notes recorded since `since`, for a session that starts over within an attempt: the brief has the older ones. */
+export function notesSince(history: readonly AppliedRecord[], since: Date) {
+  return fitNotes(
+    history
+      .filter((record) => record.kind === 'noted' && record.at > since && !isDrainOrder(record))
+      .map((record) => ({
+        at: record.at,
+        text: String((record.payload as { text?: unknown }).text ?? ''),
+        sender: senderOf(record),
+      })),
+  )
+}
+
 /**
  * What the light rule reads of an Issue's origin for this attempt: what it was filed with, then the notes recorded
  * before the attempt's admission (all of them while it is not admitted yet).

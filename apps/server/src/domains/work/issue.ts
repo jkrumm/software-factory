@@ -34,7 +34,11 @@ export const WAITS = {
     ends: 'woken by the chain once every Issue it is after has closed and every gate it names has passed',
   },
   wall: { exit: 'machine', stall: true, ends: "woken when the account's window opens again" },
-  unreported: { exit: 'machine', stall: true, ends: "woken by the lead's next turn or the steward" },
+  unreported: {
+    exit: 'machine',
+    stall: true,
+    ends: "woken by the lead's next turn or the steward; one whose context fills up again in a fresh session too is left waiting",
+  },
   blocked: { exit: 'machine', stall: true, ends: 'woken by the steward after it re-checks the cause' },
   lead_gone: { exit: 'machine', stall: true, ends: 'woken by the steward: a new attempt' },
   regressed: { exit: 'machine', stall: true, ends: 'woken, backed off or dropped by the steward' },

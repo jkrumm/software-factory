@@ -17,6 +17,7 @@ import type { ApiErrorPorts, AuthMarkRow, LeadAttempt, LoginErrands, TranscriptT
 import { deriveSession, type HookFact, type SessionView } from '../domains/leads/session.ts'
 import { ok } from '../kernel/result.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
+import { freshSession } from './leads-fresh.ts'
 import { hostDown } from './leads-silence.ts'
 
 /** The resume rules in force: the domain's, with the waits and the stagger the settings name. The steward reads the same ones. */
@@ -52,6 +53,8 @@ export interface ApiErrorPass {
   detected: number
   /** `continue` typed (or a draft submitted) */
   resumed: number
+  /** leads given a fresh conversation because theirs refills after each compact */
+  fresh: number
   /** accounts marked "not signed in", each with its Errand */
   marked: number
   /** account marks closed because the owner's Errand is done */
@@ -63,7 +66,15 @@ export interface ApiErrorPass {
 }
 
 /** A pass that found and did nothing. */
-export const NO_API_ERRORS: ApiErrorPass = { detected: 0, resumed: 0, marked: 0, cleared: 0, edges: 0, plansResumed: 0 }
+export const NO_API_ERRORS: ApiErrorPass = {
+  detected: 0,
+  resumed: 0,
+  fresh: 0,
+  marked: 0,
+  cleared: 0,
+  edges: 0,
+  plansResumed: 0,
+}
 
 /** The recent errors that make an edge incident are read over this long. */
 const POINT_HORIZON_MS = 30 * 60_000
@@ -301,6 +312,7 @@ async function clearMarks(deps: LeadDeps, marks: readonly AuthMarkRow[]): Promis
  *    edge incident (three or more leads within five minutes) shares one clock, is staggered and is one friction row;
  *  - auth (a 401, a revoked token): the account is marked, never admitted on again until its Errand is done, and the Errand
  *    "log in account X" is raised once per account; nothing is moved.
+ *  - context (it refills after each compact): one fresh conversation, then the Issue waits (`leads-fresh.ts`).
  * Every step finds its own work done, so a pass twice in a row types nothing twice.
  */
 export async function handleApiErrors(deps: LeadDeps, memory: ApiErrorMemory): Promise<ApiErrorPass> {
@@ -345,6 +357,8 @@ export async function handleApiErrors(deps: LeadDeps, memory: ApiErrorMemory): P
   for (const step of plan.steps) {
     if (step.kind === 'resume') {
       if (await resume(deps, step)) pass.resumed++
+    } else if (step.kind === 'fresh') {
+      if ((await freshSession(deps, step.pending)) === 'started') pass.fresh++
     } else if (await markAccount(deps, step)) pass.marked++
   }
   // The line is back when linewatch says so; where it cannot say, once every offline incident has had its first `continue`.

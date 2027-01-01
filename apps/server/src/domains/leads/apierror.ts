@@ -4,9 +4,10 @@ import type { IssueId } from '../../kernel/ids.ts'
  * A lead's turn that ended on an API error (Claude Code's `StopFailure` hook, or the error line at the end of its
  * transcript). What the factory does about it depends on the kind: a `transient` error is the edge's or the API's and a
  * `continue` gets the session going again; an `auth` error is the account's login and only a person can mend it;
+ * a session whose context refills after each compact (`context`) gets one fresh conversation (`app/leads-fresh.ts`);
  * anything else (`other`) is left to the steward's usual nudge.
  */
-export type ApiErrorKindName = 'transient' | 'auth' | 'other'
+export type ApiErrorKindName = 'transient' | 'auth' | 'context' | 'other'
 
 export interface ApiErrorKind {
   name: ApiErrorKindName
@@ -42,6 +43,8 @@ export const OFFLINE_KIND: ApiErrorKind = {
 
 const OFFLINE_TEXT =
   /enotfound|eai_again|enetunreach|ehostunreach|getaddrinfo|can'?t reach the api server|check your internet or dns/i
+/** Claude Code's own line when it gives a conversation up; it says to start a new session (`invalid_request`, no status). */
+const THRASHING = /autocompact is thrashing/i
 const PARTIAL = /mid-response|response above may be incomplete/i
 const STREAM_EVENT = /invalid [\w./-]+ stream event/i
 const TRANSIENT_TYPES = new Set(['overloaded', 'server_error', 'rate_limit'])
@@ -66,6 +69,7 @@ export function kindOfApiError(facts: ApiErrorText): ApiErrorKind {
 }
 
 function sortApiError(facts: ApiErrorText): ApiErrorKind {
+  if (THRASHING.test(facts.text)) return { name: 'context', label: 'its context refills after each compact' }
   const status = statusOf(facts)
   const at = status === null ? '' : ` ${status}`
   if (CLOUDFLARE.test(facts.text)) return { name: 'transient', label: `Cloudflare challenge${at}` }
@@ -202,6 +206,7 @@ export interface ErrorPoint {
 export type Step =
   | { kind: 'resume'; pending: Pending; n: number; key: string; text: string }
   | { kind: 'mark_account'; account: string; sessions: string[]; label: string }
+  | { kind: 'fresh'; pending: Pending }
 
 /** A burst of transient errors across leads: one backoff and one friction row, whatever the number of leads. */
 export interface EdgeIncident {
@@ -361,6 +366,7 @@ export const spent = (pending: Pick<Pending, 'resumes' | 'lost' | 'voided'>, rul
  *    one clock and one `continue` goes out per `staggerMs` among them, so the edge is not hit by all of them at once.
  *  - auth: the account is marked once (a step per account, however many leads), and nothing else is done; leads on an
  *    account whose mark the owner has closed since are resumed as a transient error is.
+ *  - context: a fresh conversation, at once: no `continue` can help the one it has.
  *  - other: nothing.
  */
 export function planResumes(input: {
@@ -386,6 +392,10 @@ export function planResumes(input: {
   for (const pending of ordered) {
     const { incident } = pending
     if (incident.kind.name === 'other') continue
+    if (incident.kind.name === 'context') {
+      steps.push({ kind: 'fresh', pending })
+      continue
+    }
     const reopened = pending.mark?.clearedAt != null && pending.mark.clearedAt > incident.lastAt
     if (incident.kind.name === 'auth' && !reopened) {
       const open = pending.mark?.clearedAt === null
