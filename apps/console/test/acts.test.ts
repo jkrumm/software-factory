@@ -6,6 +6,7 @@ import {
   type Act,
   type ChangeFacts,
   changeActs,
+  footActs,
   type ChatFacts,
   chatActs,
   talkActs,
@@ -216,4 +217,21 @@ test('"Ask about it" says whose thing it asks about, so what it puts stays with 
     const ask = list.find((act) => act.id === 'ask')
     expect(ask?.does).toMatchObject({ way: { go: 'ask', product: 'argo' } })
   }
+})
+
+describe('the foot of a panel', () => {
+  const ids = (facts: ChangeFacts, asked = false) => footActs(changeActs(facts), asked)?.map((act) => act.id) ?? null
+
+  test('dropping a change is never its button', () => {
+    expect(ids({ ...change, hold: 'Waits on another change' })?.[0]).toBe('beside')
+    expect(ids(change)?.[0]).toBe('build-next')
+    expect(ids({ ...change, state: 'waiting', waitReason: 'paused' })?.[0]).toBe('go-on')
+    expect(ids({ ...change, hold: 'Waits on another change' })).toContain('drop')
+  })
+
+  test('a change in line that asks him has no button beside its card', () => {
+    expect(ids(change, true)).toBeNull()
+    // one with an agent keeps its own
+    expect(ids({ ...change, state: 'working' }, true)?.[0]).toBe('stop')
+  })
 })

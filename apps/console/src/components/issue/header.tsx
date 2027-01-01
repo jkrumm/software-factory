@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { Alert } from 'basalt-ui/ui/alert'
 import { buttonVariants } from 'basalt-ui/ui/button'
 import { AgentAsked, QuestionDock } from '@/components/questions/card'
-import { type Waiting, waitingOnYou } from '@/lib/issue-page'
+import { askedOf, type Waiting } from '@/lib/issue-page'
 
 const BUTTON = buttonVariants({ variant: 'primary', size: 'sm' })
 
@@ -34,11 +34,9 @@ function WaitingStrip({ waiting }: { waiting: Waiting }) {
 
 /** What waits on the owner here: a question on its card, else the strip. Null: nothing does. */
 export function Asked({ issue }: { issue: ReadIssueDetail }) {
-  const waiting = waitingOnYou(issue)
-  const { questions } = issue.atOwner
-  // a question is answered here, on its card; the strip only speaks of what has none
-  const strip = waiting?.kind === 'decision' && questions.length !== 0 ? null : waiting
-  if (!strip && questions.length === 0) return null
+  const asked = askedOf(issue)
+  if (!asked) return null
+  const { strip, questions } = asked
   return (
     <>
       {strip ? <WaitingStrip waiting={strip} /> : null}

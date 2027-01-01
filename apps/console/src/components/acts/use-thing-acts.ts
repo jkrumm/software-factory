@@ -15,6 +15,7 @@ import { queueQuery } from '@/queries/now'
 import { useProductHeads } from '@/queries/products'
 import { useProjectIndex } from '@/queries/projects'
 import { agentOver } from '@/lib/agent'
+import { askedOf } from '@/lib/issue-page'
 import { productOfDocument } from '@/lib/artifacts'
 import { useEndedThreads, useThreads } from '@/queries/threads'
 
@@ -28,6 +29,8 @@ export interface ThingActs {
   acts: Act[] | null
   /** its facts could not be read */
   failed: boolean
+  /** a change's card asks him something, with its own button */
+  asked?: boolean
 }
 
 const READING: ThingActs = { name: null, acts: null, failed: false }
@@ -58,6 +61,7 @@ function useChangeActs(number: number | null): ThingActs {
   return {
     name: issue.title,
     failed: false,
+    asked: askedOf(issue) !== null,
     acts: changeActs({
       issue: issue.ref,
       number: issue.id,

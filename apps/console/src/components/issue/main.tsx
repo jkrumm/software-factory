@@ -7,6 +7,7 @@ import { Fold } from '@/components/kit/fold'
 import { Said } from '@/components/kit/said'
 import { ShipPictures } from '@/components/ship-picture'
 import { type ChangeEntry, STATIONS } from '@/lib/change-entry'
+import { FiledLines } from '@/components/kit/filed-lines'
 import { filedFacts, moreSaid, shippedOf, type Wait, waitDrawn } from '@/lib/change-page'
 import type { TabKey } from '@/lib/issue-page'
 import { issueNumber } from '@/lib/needs'
@@ -51,16 +52,6 @@ function Clock({ wait }: { wait: Wait }) {
     </Section>
   )
 }
-
-const FiledLines = ({ lines }: { lines: string[] }) => (
-  <ul className="flex list-disc flex-col gap-2 pl-4 text-sm">
-    {lines.map((line, index) => (
-      <li key={index} className="wrap-anywhere">
-        {line}
-      </li>
-    ))}
-  </ul>
-)
 
 /** The order as filed, cut at three lines like his own words. */
 const Order = ({ lines }: { lines: string[] }) => (

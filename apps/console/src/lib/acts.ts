@@ -282,6 +282,19 @@ export function changeActs(change: ChangeFacts): Act[] {
   ]
 }
 
+/**
+ * The acts of a panel's foot, the first drawn as its button: a working change's Stop, the one press it needs, else the
+ * first that works. Dropping a change is never that button. `asked`: a change in line waits for his word, the panel's
+ * own card holds the button then, and the foot has only "..." (null).
+ */
+export function footActs(acts: readonly Act[], asked: boolean): Act[] | null {
+  // only a change in line is put next
+  if (asked && acts.some((act) => act.id === 'build-next')) return null
+  const stop = acts.find((act) => act.id === 'stop' && act.grey === undefined)
+  const first = stop ?? acts.find((act) => act.grey === undefined && act.id !== 'open' && act.id !== 'drop')
+  return first ? [first, ...acts.filter((act) => act !== first && act.id !== 'open')] : [...acts]
+}
+
 /** The page of "Just talk" is no one chat: it begins one first. */
 export const talkActs = (installed: boolean): Act[] => [
   pageWay('fresh-chat', 'New chat', { go: 'new-chat', product: '' }, { key: 'n' }),

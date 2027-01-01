@@ -301,6 +301,18 @@ export function waitingOnYou(issue: Pick<ReadIssueDetail, 'state' | 'asks' | 'at
   }
 }
 
+/**
+ * What a change's card asks him on its page and panel: the strip to what waits on him, and the questions answered on the
+ * card itself. Null: it draws nothing, so it holds no button of its own either.
+ */
+export function askedOf(issue: Pick<ReadIssueDetail, 'state' | 'asks' | 'atOwner'>) {
+  const waiting = waitingOnYou(issue)
+  const { questions } = issue.atOwner
+  // a question is answered on its card; the strip only speaks of what has none
+  const strip = waiting?.kind === 'decision' && questions.length !== 0 ? null : waiting
+  return strip || questions.length > 0 ? { strip, questions } : null
+}
+
 const SIZE_LETTERS: Record<string, string> = { small: 'S', medium: 'M', large: 'L' }
 
 /** Triage's size as its letter; a size this does not know stays as it is. */
