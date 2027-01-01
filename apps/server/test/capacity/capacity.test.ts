@@ -22,6 +22,7 @@ import {
   isShortStep,
   releaseSlot,
   reservedStartMs,
+  slotCounts,
   SLOT_LEASE_MS,
   type SlotRow,
   type SlotFit,
@@ -672,6 +673,53 @@ describe('test slots', () => {
     expect([a.view.granted, b.view.granted, c.view.granted]).toEqual([true, true, false])
     expect([a.view.slot, b.view.slot]).toEqual([1, 2])
     expect(c.view).toMatchObject({ granted: false, ahead: 0, runMs: 1_800_000 })
+  })
+
+  describe('a holder whose command stands on a slot call of its own', () => {
+    const ask = (rows: SlotRow[], who: string, when: Date, under?: string) =>
+      touchSlots(rows, { id: who, name: who, slots: 2, runMs: 1_800_000, fit: open, under }, when)
+    /** Both places held, another Apple step runs, `check` waits, and `outer`'s nested Apple step joins the line. */
+    const standing = () => {
+      let rows = ask([], 'x-apple', now).rows
+      rows = ask(rows, 'outer', now).rows
+      rows = ask(rows, 'check', at(1000)).rows
+      expect(ask(rows, 'check', at(1500)).view.granted).toBe(false)
+      return ask(rows, 'inner-apple', at(2000), 'outer')
+    }
+
+    test('takes no place: a waiting check is granted one while the nested Apple step stands in the line', () => {
+      const inner = standing()
+      expect(inner.view).toMatchObject({ granted: false, kind: 'class' })
+      const check = ask(inner.rows, 'check', at(3000))
+      expect(check.view).toMatchObject({ granted: true, slot: 3 })
+      expect(slotCounts(check.rows, at(3000))).toMatchObject({ holders: 2 })
+    })
+
+    test('counts again when the nested call ends, and goes on past the limit without queueing', () => {
+      const check = ask(standing().rows, 'check', at(3000))
+      const rows = releaseSlot(check.rows, 'inner-apple').rows
+      expect(ask(rows, 'outer', at(4000)).view).toMatchObject({ granted: true, slot: 2 })
+      expect(slotCounts(rows, at(4000))).toMatchObject({ holders: 3 })
+      expect(ask(rows, 'later', at(4000)).view.why).toContain('all 2 slots are busy')
+    })
+
+    test('counts again when a killed nested call lapses, waiting or holding', () => {
+      const waiting = standing().rows
+      const lapsed = at(2000 + WAITER_TTL_MS + 1)
+      expect(slotCounts(waiting, at(2000))).toMatchObject({ holders: 1 })
+      expect(slotCounts(waiting, lapsed)).toMatchObject({ holders: 2 })
+      const held = ask(releaseSlot(waiting, 'x-apple').rows, 'inner-apple', at(3000), 'outer').rows
+      expect(slotCounts(held, at(3000))).toMatchObject({ holders: 1 })
+      const renewed = ask(held, 'outer', at(SLOT_LEASE_MS - 1)).rows
+      expect(slotCounts(renewed, at(3000 + SLOT_LEASE_MS + 1))).toMatchObject({ holders: 1 })
+      expect(renewed.find((row) => row.id === 'outer')?.slot).toBe(2)
+    })
+
+    test('counts for nothing while its call runs on a step host, outside this line', () => {
+      const rows = ask([], 'outer', now).rows
+      const there = { ...ask(rows, 'there', now, 'outer').rows.find((row) => row.id === 'there')!, host: 'box' }
+      expect(slotCounts([...rows, there], now)).toMatchObject({ holders: 0 })
+    })
   })
 
   test('while swap in use grows, a second step waits whatever memory is free; the first is never held back', () => {

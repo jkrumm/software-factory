@@ -65,7 +65,16 @@ export interface SlotRow {
   short?: boolean | undefined
   /** a serving step host could run this step: it counts toward `slotsMax` and not in the mini's test line */
   mayLeave?: boolean | undefined
+  /** the row of the slot run whose command made this call: that holder takes no place while this row lives */
+  under?: string | null | undefined
 }
+
+/**
+ * The holders whose command stands on a slot call under it, waiting or running: such a holder takes no place, so another
+ * step may start. Read from the live rows alone, so a killed nested call gives the caller its place back when its row lapses.
+ */
+export const yieldedIds = (rows: readonly SlotRow[], now: Date): ReadonlySet<string> =>
+  new Set(rows.flatMap((row) => (row.under && rowAlive(row, now) ? [row.under] : [])))
 
 /** A host a step runs on: `mini` or a step host's name (the contract's `StepHost`: domains import no contract). */
 export type StepHost = string
@@ -556,6 +565,10 @@ export function touchSlots(
     short?: boolean | undefined
     /** the caller's step may leave the mini and waits for a step host: no place here, and no place in the line */
     awaitsHost?: boolean | undefined
+    /** the row of the slot run whose command made this call (`SlotRow.under`) */
+    under?: string | undefined
+    /** the rows on step hosts: in no line here, but a call that runs there may stand under a holder here */
+    away?: readonly SlotRow[] | undefined
     /** a serving step host could run the caller's step; absent: as the row has it */
     mayLeave?: boolean | undefined
     /** the most steps a serving step host could run that the mini runs at once (`FACTORY_SLOTS_MAX`); absent: no limit */
@@ -592,6 +605,7 @@ export function touchSlots(
         whyKind: null,
         waitSplit: {},
         host: null,
+        under: input.under ?? null,
       }
   const split = found.waitSplit
   // a holder keeps what it was granted with; a waiter is judged at each call, for the window may be given back meanwhile
@@ -655,7 +669,10 @@ export function touchSlots(
   // a step that waits for a step host holds no place, so the steps only the mini can run come first
   const queued = others.filter((row) => row.slot === null && row.whyKind !== 'host')
   const line = lineOrder([...queued, mine], input.fit.runMsById)
-  const leaving = others.filter((row) => row.slot !== null && row.mayLeave === true && row.short !== true).length
+  // a caller that stands on a call of its own command takes no place; it goes on without asking when that call ends
+  const yielded = yieldedIds([...others, mine, ...(input.away ?? [])], now)
+  const takesNone = (row: SlotRow): boolean => row.short === true || yielded.has(row.id)
+  const leaving = others.filter((row) => row.slot !== null && row.mayLeave === true && !takesNone(row)).length
   const overLimit = (row: SlotRow): boolean =>
     row.mayLeave === true && input.slotsMax !== undefined && leaving >= input.slotsMax
   const ahead = line.findIndex((row) => row.id === input.id)
@@ -670,10 +687,10 @@ export function touchSlots(
     const group = exclusiveStepOf(row.name)
     if (group !== null) groups.set(group, (groups.get(group) ?? 0) + 1)
   }
-  // a short holder takes no slot from another step: its memory counts, its place does not
-  const shortHeld = held.filter((row) => row.short === true).length
+  // a short or yielded holder takes no place from another step: its memory counts, its place does not
+  const placeless = held.filter(takesNone).length
   const takenNow: Taken = {
-    count: taken.size - shortHeld,
+    count: taken.size - placeless,
     running: taken.size,
     fresh: grantedWithin(held, FRESH_STEP_MS, now),
     recent: pacedWithin(held, TRIPPED_STEP_MS, now),
@@ -730,7 +747,7 @@ export function touchSlots(
     passed.push(waiter)
   }
   const max = Math.max(input.slots, input.fit.max)
-  const slot = Array.from({ length: max + shortHeld }, (_, i) => i + 1).find((n) => !taken.has(n))
+  const slot = Array.from({ length: max + placeless }, (_, i) => i + 1).find((n) => !taken.has(n))
   if (slot === undefined) return wait(`all ${max} slots are busy`, 'slots')
   const granted: SlotRow = {
     ...mine,
@@ -792,9 +809,16 @@ export function testLineOf(
     .filter((row) => row.slot === null && waitsForMini(row) && row.seenAt.getTime() >= t - WAITER_TTL_MS)
     .map((row) => Math.max(0, t - row.requestedAt.getTime()))
     .sort((a, b) => a - b)
-  const holders = mini.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= t).length
+  const holders = placeHolders(rows, now).length
   const mid = waits.length === 0 ? 0 : (waits[Math.floor((waits.length - 1) / 2)] ?? 0)
   return { waiters: waits.length, holders, medianWaitMs: mid }
+}
+
+/** The live holders that take a place: not one whose command stands on a slot call of its own (`yieldedIds`). */
+const placeHolders = (rows: readonly SlotRow[], now: Date): SlotRow[] => {
+  // a call that runs on a step host yields the place too, so the ids are read before the mini's rows are taken
+  const yielded = yieldedIds(rows, now)
+  return miniRowsOf(rows).filter((row) => row.slot !== null && rowAlive(row, now) && !yielded.has(row.id))
 }
 
 /**
@@ -812,7 +836,7 @@ export function slotCounts(rows: readonly SlotRow[], now: Date): { holders: numb
       row.seenAt.getTime() >= t - WAITER_TTL_MS,
   )
   return {
-    holders: mini.filter((row) => row.slot !== null && (row.leasedUntil?.getTime() ?? 0) >= t).length,
+    holders: placeHolders(rows, now).length,
     waiters: waiting.length,
     leaving: waiting.filter((row) => row.mayLeave === true).length,
   }

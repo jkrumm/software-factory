@@ -141,6 +141,7 @@ const SlotDbRow = z.object({
     z.partialRecord(z.enum(WAIT_KINDS), z.number()),
   ),
   host: z.string().nullable(),
+  under_id: z.string().nullable(),
 })
 const SlotHoldDbRow = z.object({
   name: z.string(),
@@ -693,17 +694,19 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
             window: r.window ?? false,
             short: r.short ?? false,
             mayLeave: r.mayLeave ?? false,
+            under: r.under ?? null,
           })
         )
           continue
         if (before && (before.slot !== r.slot || before.grantedAt?.getTime() !== r.grantedAt?.getTime())) ends = true
         await tx`
           INSERT INTO factory.capacity_slots (id, name, requested_at, seen_at, slot, leased_until, granted_at, run_ms, rss_mib,
-             peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host, window_step, short_step, may_leave)
+             peak_rss_mib, why, cwd, passed_at, passed_by, why_kind, wait_split, host, window_step, short_step, may_leave,
+             under_id)
           VALUES (${r.id}, ${r.name}, ${r.requestedAt}, ${r.seenAt}, ${r.slot}, ${r.leasedUntil}, ${r.grantedAt}, ${r.runMs},
                   ${r.rssMib}, ${r.peakRssMib}, ${r.why}, ${r.cwd}, ${r.passedAt}, ${r.passedBy}, ${r.whyKind},
                   ${JSON.stringify(r.waitSplit)}::text::jsonb, ${r.host}, ${r.window ?? false},
-                  ${r.short ?? false}, ${r.mayLeave ?? false})
+                  ${r.short ?? false}, ${r.mayLeave ?? false}, ${r.under ?? null})
           ON CONFLICT (id) DO UPDATE
           SET name = EXCLUDED.name, requested_at = EXCLUDED.requested_at, seen_at = EXCLUDED.seen_at,
             slot = EXCLUDED.slot, leased_until = EXCLUDED.leased_until, granted_at = EXCLUDED.granted_at,
@@ -711,7 +714,7 @@ export function postgresCapacityStore(tx: SQL): CapacityStore {
             why = EXCLUDED.why, cwd = EXCLUDED.cwd, passed_at = EXCLUDED.passed_at, passed_by = EXCLUDED.passed_by,
             why_kind = EXCLUDED.why_kind, wait_split = EXCLUDED.wait_split, host = EXCLUDED.host,
             window_step = EXCLUDED.window_step, short_step = EXCLUDED.short_step,
-            may_leave = EXCLUDED.may_leave`
+            may_leave = EXCLUDED.may_leave, under_id = EXCLUDED.under_id`
         if (r.slot === null || r.grantedAt === null || r.leasedUntil === null) continue
         await tx`
           INSERT INTO factory.slot_holds (slot_id, granted_at, name, cwd, host, leased_until)
@@ -1341,6 +1344,7 @@ async function storedSlots(tx: SQL): Promise<SlotRow[]> {
       whyKind: r.why_kind,
       waitSplit: r.wait_split,
       host: r.host,
+      under: r.under_id,
     }
   })
 }

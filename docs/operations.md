@@ -290,7 +290,10 @@ steps run one at a time there too.
 wraps `make check-apple` in a step whose name ends in `-apple`, and `basalt-apple-slot` inside asks for the class again:
 such a call, a descendant of the holder, runs in the holder's class, one at a time (a turn lock per holder; the wait for that turn counts against the limit, or a hung step with another behind it would never be stopped). A nested call that does stand in the line (an Apple
 step inside an ordinary slot, as under `make check`) is not counted against the run limit above it: the limit leaves out
-the time waited, at most the wait itself (45 min, then exit 75).
+the time waited, at most the wait itself (45 min, then exit 75). While such a call waits or runs under its own grant, the
+caller above it takes no place (`SlotBody.under`, `yieldedIds`), so another step can start; its memory and an Apple class
+it holds still count. When the nested call ends or its row lapses (killed: 15 s waiting, 30 s holding), the caller counts
+again and goes on at once, past the limit if need be. A lead on another machine is not covered.
 
 **Short steps.** A step learned as short (`isShortStep`: 5 runs of its name on the mini in 7 days, a 90th percentile of at
 most 60 CPU seconds, no peak over 2 GiB; never an Apple step) stands behind no line, waits for no slot and passes the load

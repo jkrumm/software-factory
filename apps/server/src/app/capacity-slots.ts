@@ -113,6 +113,7 @@ import {
   pacedWithin,
   seenAgain,
   touchSlots,
+  yieldedIds,
   TRIPPED_STEP_MS,
   windowStepOf,
   type Waited,
@@ -574,6 +575,8 @@ export async function touchSlot(
     branch?: string | undefined
     /** the caller says it runs inside its landing's merge window */
     landing?: 'window' | undefined
+    /** the row of the slot run whose command made this call */
+    under?: string | undefined
   },
 ): Promise<Result<SlotGrant, PortError>> {
   const projects = await projectsOf(deps)
@@ -757,15 +760,18 @@ export async function touchSlot(
     // the instant against the ceiling. A slot beyond the base reads the instant too, with the fresh grants (`slots.ts`).
     const trip = loadTrip(hostSamples, deps.loadCeiling, now, loadNow)
     const aimed = Math.max(1, (await capacity.slotAim())?.target ?? deps.slots)
+    // a holder whose command stands on a slot call of its own takes no place (`yieldedIds`)
+    const yielded = yieldedIds(all, now)
     // The base slots are for steps that work: those parked on a lock take one of them together, as they do in `heldNeeds`.
-    const baseSlots = Math.min(deps.slots, aimed) + Math.max(0, parkedSteps - 1)
+    const parkedPlaces = held.filter((step) => step.parked && !yielded.has(step.id)).length
+    const baseSlots = Math.min(deps.slots, aimed) + Math.max(0, parkedPlaces - 1)
     // The mini's load gate as a step asking now would meet it. A free slot whose load gate holds the step is not free: the
     // placement counts the mini short and its wait as the gate's current estimate (the load waits of the last minutes).
     const loadOk = trip === null ? loadNow !== null && loadNow <= deps.loadCeiling : !trip.tripped
     const easing = tripEases(trip, loadNow, deps.loadCeiling)
     const miniHolders = holders.filter((row) => row.id !== input.id)
-    // the slots as the gate counts them: a short holder takes none
-    const slotHolders = miniHolders.filter((row) => row.short !== true)
+    // the slots as the gate counts them: a short or yielded holder takes none
+    const slotHolders = miniHolders.filter((row) => row.short !== true && !yielded.has(row.id))
     const freshOnMini = grantedWithin(miniHolders, FRESH_STEP_MS, now)
     // the mini's gate never holds the merge window's step (NL85)
     const loadGated =
@@ -971,6 +977,8 @@ export async function touchSlot(
             window,
             short,
             awaitsHost,
+            under: input.under,
+            away: awayRows,
             mayLeave: input.holding === true ? undefined : hostRunsMs.length > 0,
             slotsMax: deps.slotsMax,
             passAfterMs: deps.slotPassMs ?? DEFAULT_PASS_AFTER_MS,
@@ -1321,7 +1329,10 @@ const medianOf = (values: readonly (number | null)[]): number | null => {
 }
 
 /** A first call's row: a waiter that asked now. */
-export const newWaiter = (input: { id: string; name: string; cwd?: string | undefined }, now: Date): SlotRow => ({
+export const newWaiter = (
+  input: { id: string; name: string; cwd?: string | undefined; under?: string | undefined },
+  now: Date,
+): SlotRow => ({
   id: input.id,
   name: input.name,
   requestedAt: now,
@@ -1339,6 +1350,7 @@ export const newWaiter = (input: { id: string; name: string; cwd?: string | unde
   whyKind: null,
   waitSplit: {},
   host: null,
+  under: input.under ?? null,
 })
 
 /** The view of a row the caller holds or waits in on a step host. */

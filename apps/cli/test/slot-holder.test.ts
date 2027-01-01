@@ -17,11 +17,14 @@ let server: ReturnType<typeof Bun.serve>
 let apple: Set<string>
 /** another repo holds the Apple class until then, counted from the first call that asks for it */
 let otherUntil: number | undefined
+/** each slot call's name with its row and the row it said it stands under */
+let calls: Map<string, { id: string; under: string | undefined }>
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'slot-holder-'))
   apple = new Set()
   otherUntil = undefined
+  calls = new Map()
   server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -35,6 +38,7 @@ beforeEach(() => {
       if (pathname === '/slots/green') return Response.json({ green: null })
       if (pathname.endsWith('/start') || pathname.endsWith('/cost')) return Response.json({ released: true })
       const body = SlotBody.parse(await request.json())
+      calls.set(body.name, { id, under: body.under })
       const exclusive = body.name.endsWith('-apple')
       if (exclusive) otherUntil ??= Date.now() + HELD_MS
       const granted = !exclusive || apple.has(id) || (apple.size === 0 && Date.now() >= (otherUntil ?? 0))
@@ -95,6 +99,13 @@ describe('a slot call under another slot run', () => {
     expect(run.stderr).toContain('runs in the Apple slot its caller already holds')
     expect(run.stdout).toContain('built')
     expect(run.exitCode).toBe(0)
+  }, 60_000)
+
+  test('a nested call that stands in the line names the slot above it', async () => {
+    otherUntil = 0
+    await wrapped('repo make check')
+    expect(calls.get('repo make check')?.under).toBeUndefined()
+    expect(calls.get('repo-apple')?.under).toBe(calls.get('repo make check')?.id)
   }, 60_000)
 
   test('two Apple steps under one holder take turns', async () => {
