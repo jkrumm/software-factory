@@ -477,12 +477,12 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   and none 15 minutes before its run ends. ssh goes through the alias `factory-instabox` in `~/.ssh/factory-instabox/`
   (the machine id is the ssh user, so it stands there alone; the operator's ssh config includes that folder's `config`), with a
   certificate of 24 hours the server renews while the machine runs. A machine that pauses or leaves mid-step drops the ssh, and
-  the step goes back to the line. Its data disk is 20 GB, so its trim keeps 2 GB of build cache and 6 GiB of step
+  the step goes back to the line. Its data disk is 20 GB, so its docker runs the classic image store (one unpacked copy of each layer), its trim keeps 2 GB of build cache and 7 GiB of step
   images, and gets strict past 60 % (`RENTED_TRIM`). Over
   75 % with no step on it, it is asked over ssh once an hour to be trimmed, which resumes it. It is a third party's machine: `projects` names public repos one by one, never `*`, and no
   secret or agent goes there. Make it, or make it again, with
   `secrets-run run --env-file=.env.server.tpl -- bun scripts/instabox-setup.ts`: the `agent-browser` template, `rsync`, docker's and containerd's data
-  under `/data`, and a timer that restarts a docker which booted with fewer CPUs than the machine has. It creates nothing
+  under `/data`, docker's classic store (a change of store or place drops every image; it refuses while a step runs), and a timer that restarts a docker which booted with fewer CPUs than the machine has. It creates nothing
   while the account holds another machine.
 - **Native steps** (`steps.<name>.native: true` with `needs: [mac]`, `apps/cli/src/native-step.ts`; the server reads the
   rule from the main checkout, but grants it only to a tree whose own `project.yaml` declares a native step, so a branch
