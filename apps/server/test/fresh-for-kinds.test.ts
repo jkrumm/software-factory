@@ -35,6 +35,7 @@ const MOVED: Record<KeptRead, ChangeGroup[]> = {
   yours: ['issue', 'decision', 'artifact', 'errand', 'signal', 'queue', 'plan', 'team', 'thread'],
   settled: ['issue', 'decision', 'artifact', 'errand', 'signal', 'queue', 'plan', 'thread'],
   'look-at': ['issue', 'decision', 'artifact', 'errand', 'signal', 'queue', 'plan', 'thread'],
+  threads: ['issue', 'decision', 'artifact', 'errand', 'signal', 'queue', 'plan', 'thread', 'chat-agent'],
   flow: ['issue', 'decision', 'artifact', 'errand', 'signal', 'queue', 'plan'],
   'project-index': ['issue', 'decision', 'artifact', 'errand', 'signal', 'queue', 'plan'],
   pulse: ['issue', 'decision', 'artifact', 'errand', 'signal', 'queue', 'plan', 'thread', 'load'],

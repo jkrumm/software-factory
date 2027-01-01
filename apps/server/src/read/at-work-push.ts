@@ -1,8 +1,6 @@
-import type { AtWork, AtWorkAgent, AtWorkPush } from '@software-factory/contract'
+import { type AtWork, type AtWorkAgent, type AtWorkPush, pushesRead } from '@software-factory/contract'
 import { type PushFeed, pushFeed } from './push-feed.ts'
 
-/** The kinds of change that can move an agent's station or line, or the list of agents. */
-const MOVES: ReadonlySet<string> = new Set(['agent', 'session', 'issue', 'queue'])
 /** A burst of changes is one read: the next one starts no sooner than this after the last. */
 const GAP_MS = 500
 
@@ -65,7 +63,7 @@ export function atWorkFeed(options: {
       marks = held
       return true
     },
-    moves: (change) => MOVES.has(change.kind),
+    moves: (change) => pushesRead('at-work', change),
     gapMs: GAP_MS,
     frame: (work, before) => {
       const sent = sentOf(work)

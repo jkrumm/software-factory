@@ -1,5 +1,6 @@
 import {
   ErrorBody,
+  KEPT_READS,
   ThreadEndBody,
   ThreadEndedView,
   ThreadFileBody,
@@ -111,7 +112,7 @@ import type { Words } from '../app/words.ts'
 import { errorResponses } from './errors.ts'
 import type { AtWorkReader } from './read-at-work.ts'
 import { DEFAULT_PRODUCTS_FILE } from './read-roadmap.ts'
-import { faultSources, pollMode, screenMode, type ReadModelDeps } from './read-models.ts'
+import { faultSources, polled, pollMode, screenMode, type ReadModelDeps } from './read-models.ts'
 
 const failure = (status: number, error: string, code: string): Response =>
   Response.json(ErrorBody.parse({ error, code }), { status })
@@ -352,6 +353,18 @@ const PlanStates = z.array(
 /** A card's progress moves while he looks at it, and only a chat with a landed plan pays for it. */
 const CARDS_FRESH_MS = 8_000
 
+/** The Console's polls of the chats' list are served a finished one this long; a change that moves it drops it at once. */
+const LIST_FRESH_MS = 15_000
+/** What no change announces shows within this. */
+const LIST_STALE_MS = 60_000
+
+/** A refusal inside the list's shared run: thrown out of it, so it is never kept. */
+class ListRefused extends Error {
+  constructor(readonly refusal: ThreadError | PortError) {
+    super(refusal.kind)
+  }
+}
+
 /** A figure's days are full ones, so a read of it holds for a while. */
 const FIGURE_FRESH_MS = 600_000
 
@@ -536,36 +549,51 @@ export const threadRoutes = (
   }
   const choiceOf = ({ tier, effort }: { tier?: ChatTier | undefined; effort?: ChatEffort | undefined }) =>
     tier && effort ? { tier, effort } : null
+  /** The chats' list, the view alone: each asker makes its own answer of it. Null: not wired. */
+  const listRun = sharedRun(
+    async (key: `${string}|${'poll' | 'fresh'}`): Promise<ThreadsView | null> => {
+      if (!threads || !reads) return null
+      const split = key.lastIndexOf('|')
+      const { ended } = JSON.parse(key.slice(0, split)) as { ended?: number }
+      const states = key.slice(split + 1) === 'poll' ? storedStates : planStates
+      const [done, on] = await requestPart('threads.list', () => Promise.all([threads.list(), threads.products()]))
+      if (!done.ok) throw new ListRefused(done.error)
+      if (!on.ok) throw new ListRefused(on.error)
+      const facts = await requestPart('threads.facts', () =>
+        readChatFacts(
+          reads.sql,
+          done.value,
+          async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
+          queueNow,
+        ),
+      )
+      const chats = chatsOf({ now: now(), chats: facts, ended })
+      const [seats, factory] = await Promise.all([
+        threads.seats(chats.threads.map((chat) => chat.thread)),
+        threads.factorySeat(),
+      ])
+      if (!seats.ok) throw new ListRefused(seats.error)
+      if (!factory.ok) throw new ListRefused(factory.error)
+      const held = new Map(seats.value.map((one) => [one.thread, one]))
+      const listed = chats.threads.map((chat) => {
+        const { chosen = null, session = null } = held.get(chat.thread) ?? {}
+        return { ...chat, seat: seatView({ chosen, session, factory: factory.value }) }
+      })
+      return ThreadsView.parse({ ...chats, threads: listed, ...on.value })
+    },
+    { keepMs: LIST_FRESH_MS, staleMs: LIST_STALE_MS, keeps: polled.keeps, movedBy: KEPT_READS.threads },
+  )
   return new Elysia({ prefix: '/v1' })
     .get(
       '/threads',
       async ({ query, request }) => {
-        if (!threads || !reads) return unwired()
-        const states = pollMode(request) === 'poll' ? storedStates : planStates
-        const [done, on] = await requestPart('threads.list', () => Promise.all([threads.list(), threads.products()]))
-        if (!done.ok) return refused(done.error)
-        if (!on.ok) return refused(on.error)
-        const facts = await requestPart('threads.facts', () =>
-          readChatFacts(
-            reads.sql,
-            done.value,
-            async (refs) => new Map(await states(JSON.stringify(refs.toSorted()))),
-            queueNow,
-          ),
-        )
-        const chats = chatsOf({ now: now(), chats: facts, ended: query.ended })
-        const [seats, factory] = await Promise.all([
-          threads.seats(chats.threads.map((chat) => chat.thread)),
-          threads.factorySeat(),
-        ])
-        if (!seats.ok) return refused(seats.error)
-        if (!factory.ok) return refused(factory.error)
-        const held = new Map(seats.value.map((one) => [one.thread, one]))
-        const listed = chats.threads.map((chat) => {
-          const { chosen = null, session = null } = held.get(chat.thread) ?? {}
-          return { ...chat, seat: seatView({ chosen, session, factory: factory.value }) }
-        })
-        return Response.json(ThreadsView.parse({ ...chats, threads: listed, ...on.value }))
+        try {
+          const view = await listRun(`${JSON.stringify({ ended: query.ended })}|${pollMode(request)}`)
+          return view ? Response.json(view) : unwired()
+        } catch (error) {
+          if (error instanceof ListRefused) return refused(error.refusal)
+          throw error
+        }
       },
       {
         query: ThreadListQuery,
