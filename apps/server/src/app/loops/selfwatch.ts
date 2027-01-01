@@ -39,6 +39,7 @@ import {
 import { MAX_SIGNALS_PER_PASS } from '../../kernel/signal-budget.ts'
 import { readGate } from './gate.ts'
 import { settleClosed } from './ledger.ts'
+import { filedAgain } from '../../domains/improve/ledger.ts'
 import {
   capacityLockFindings,
   heartbeatFindings,
@@ -442,6 +443,10 @@ async function selfwatchPass(deps: SelfwatchDeps, standing: Standing): Promise<R
 
   const plan = planSelfwatch(gathered.value.findings, read.value, now, gathered.value.unread)
   // what the Issues of earlier findings did: a condition that no longer holds is at 0, one not read this pass waits
+  const filedBefore = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.classIssues('selfwatch')))
+  if (!filedBefore.ok) return filedBefore
+  const { unread } = gathered.value
+  const isUnread = (key: string): boolean => unread.has(key) || unread.has(key.split(':')[0] ?? '')
   const seen = new Map(gathered.value.findings.map((finding) => [subjectKeyOf(finding), finding]))
   const settled = await settleClosed(deps, {
     loop: 'selfwatch',
@@ -449,8 +454,12 @@ async function selfwatchPass(deps: SelfwatchDeps, standing: Standing): Promise<R
     read: (row) => {
       const finding = seen.get(row.key)
       if (finding) return finding.figure ?? null
-      const { unread } = gathered.value
-      return unread.has(row.key) || unread.has(row.key.split(':')[0] ?? '') ? undefined : 0
+      return isUnread(row.key) ? undefined : 0
+    },
+    // one without a figure: still seen (filed or not) is flat, else whether it was filed again since it closed
+    again: (row) => {
+      if (seen.has(row.key)) return true
+      return isUnread(row.key) ? undefined : filedAgain(row, filedBefore.value, { needsLater: false, now })
     },
   })
   if (!settled.ok) return settled

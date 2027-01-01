@@ -4,6 +4,8 @@ import {
   RETRO_EVERY_MS,
   RETRO_TITLE,
   RETRO_WINDOW_DAYS,
+  type UnfiguredFinding,
+  UNFIGURED_DAYS,
   type RetroOutcomes,
   retroText,
 } from '../../domains/improve/retro.ts'
@@ -34,7 +36,7 @@ import type { IntakeError } from '../intake.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { findingKeyOf } from '../../domains/intake/rules.ts'
 import { finderOf } from '../../domains/improve/finders.ts'
-import { READ_AFTER_DAYS } from '../../domains/improve/ledger.ts'
+import { filedAgain, READ_AFTER_DAYS } from '../../domains/improve/ledger.ts'
 import { settleClosed } from './ledger.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
@@ -216,6 +218,15 @@ async function fileRetro(
   } catch {
     // the line about the earlier retros is a convenience: a failed read never keeps the retro from being filed
   }
+  const since = new Date(input.now.getTime() - UNFIGURED_DAYS * DAY_MS)
+  // a failed read is said in the text (null), never taken as "none"
+  let unfigured: UnfiguredFinding[] | null = null
+  try {
+    const read = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.unfiguredFindings('retro', since)))
+    if (read.ok) unfigured = read.value
+  } catch {
+    // stays null
+  }
   const filed = await deps.file(
     {
       from: FRICTION_SOURCE,
@@ -225,6 +236,7 @@ async function fileRetro(
         to: input.to,
         days: RETRO_WINDOW_DAYS,
         previous,
+        unfigured,
         reading: input.reading.map((pattern) => readingLine(pattern, input.evidence[pattern.key] ?? [])),
       }),
       repo: FRICTION_REPO,
@@ -237,14 +249,18 @@ async function fileRetro(
 }
 
 /**
- * Judges the retro's closed findings that have no verdict yet against the figure each names now. The figures are read only
+ * Judges the retro's closed findings that have no verdict yet against the figure each names now, and one without a figure by
+ * whether it was filed again (`filedAgain`). The figures are read only
  * when one is due (the read is the whole retro model); one that cannot be read leaves the findings waiting for the next pass,
  * and is returned as the line the pass record names.
  */
 async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<string | null, PortError>> {
-  const rows = await deps.uow.run(async ({ loopReads }) => ok(await loopReads.closedFindings('retro')))
-  if (!rows.ok) return rows
-  const waiting = rows.value.some(
+  const read = await deps.uow.run(async ({ loopReads }) =>
+    ok({ rows: await loopReads.closedFindings('retro'), classes: await loopReads.classIssues('retro') }),
+  )
+  if (!read.ok) return read
+  const { rows, classes } = read.value
+  const waiting = rows.some(
     (row) =>
       row.verdict === null &&
       row.figure !== null &&
@@ -266,6 +282,7 @@ async function settleRetro(deps: FrictionDeps, now: Date): Promise<Result<string
     now,
     // the figure's key is the whole subject (`act:needs_him`), else its first segment, the finder; a failed read waits for the next pass
     read: (row) => (figures === null ? undefined : (figures(row.key) ?? figures(finderOf('retro', row.key)))),
+    again: (row) => filedAgain(row, classes, { needsLater: true, now }),
   })
   return settled.ok ? ok(failure) : settled
 }

@@ -6,6 +6,7 @@ import type { ClosedFinding } from '../domains/improve/ledger.ts'
 import type { DigestIssue } from '../kernel/digest-scope.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import type { ImproveReads } from '../domains/improve/ports.ts'
+import { isWorkRepo, loadOpenProjects } from './work.ts'
 
 const DigestRow = z.object({
   id: z.string(),
@@ -18,6 +19,8 @@ const DigestRow = z.object({
   at: z.date(),
   after: z.array(z.string()),
 })
+
+const UnfiguredRow = z.object({ key: z.string(), issue: z.string(), title: z.string(), repo: z.string() })
 
 const ClassRow = z.object({
   loop: z.enum(['friction', 'hygiene', 'selfwatch', 'throughput', 'retro', 'telemetry', 'basalt']),
@@ -477,6 +480,20 @@ export function improveReads(tx: SQL): ImproveReads {
           filedAt: row.filed_at,
           closedAt: row.closed_at,
         }
+      })
+    },
+
+    async unfiguredFindings(loop, since) {
+      const rows: unknown[] = await tx`
+        SELECT lf.key, lf.issue_id AS issue, i.title, i.repo
+        FROM factory.loop_findings lf JOIN factory.issues i ON i.id = lf.issue_id
+        WHERE lf.loop = ${loop} AND lf.figure IS NULL AND lf.filed_at >= ${since}
+        ORDER BY lf.filed_at DESC, lf.issue_id DESC, lf.key`
+      const open = await loadOpenProjects(tx)
+      return rows.map((raw) => {
+        const { key, issue, title, repo } = UnfiguredRow.parse(raw)
+        // the retro Issue is this repo's, which the read token reads: a work repo's title stays out of its text
+        return { key, issue, title: isWorkRepo(repo, open) ? null : title }
       })
     },
 

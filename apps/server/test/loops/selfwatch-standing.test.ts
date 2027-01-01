@@ -63,6 +63,7 @@ function watch() {
     red: new Set<string>(),
     mute: new Set<string>(),
     asked: new Set<string>(),
+    budgetsUnread: false,
   }
   const deps = (): SelfwatchDeps => ({
     uow: composeUow(world.db.sql),
@@ -82,6 +83,10 @@ function watch() {
         const ok = !state.red.has(project)
         return { ok, lines: ok ? [] : ['MISSING lab seed', 'fix: rsync it'], at: world.clock.now() }
       },
+    },
+    budgets: async () => {
+      if (state.budgetsUnread) throw new Error('statement timeout')
+      return []
     },
     async file(body, finding) {
       const issue = await world.queued({ repo: body.repo ?? 'software-factory', title: body.title })
@@ -128,6 +133,52 @@ const line = (id: string, kind: string, extra: Partial<LineFact> = {}): LineFact
   since: null,
   repo: null,
   ...extra,
+})
+
+describe('a closed finding with no figure', () => {
+  const verdictOfKey = async (key: string) => {
+    const rows: { verdict: string | null }[] = await world.db
+      .sql`SELECT verdict FROM factory.loop_findings WHERE key = ${key}`
+    return rows.map((row) => row.verdict)
+  }
+  const close = async (issue: string) => {
+    const at = new Date(world.clock.now().getTime() - 5 * 86_400_000)
+    await world.db.sql`UPDATE factory.issues SET state = 'closed', outcome = 'done' WHERE id = ${issue}`
+    await world.db
+      .sql`INSERT INTO factory.issue_events (id, issue_id, key, kind, payload, actor, at, result, version, to_state)
+      VALUES (${`ev_${issue}`}, ${issue}, ${`k_${issue}`}, 'closed', '{}'::jsonb, 'factory', ${at}, 'applied', 99, 'closed')`
+  }
+
+  test('a condition still seen and not filed again is flat, one that is gone is moved, one not read waits', async () => {
+    const w = watch()
+    w.state.lines = [line('loop:triage', 'loop'), line('loop:steward', 'loop')]
+    await w.pass()
+    await w.passAfter(31)
+    for (const filed of w.filed) await close(filed.issue)
+    await world.db
+      .sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_900002', 'gated', 'queued', 1)`
+    await world.db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key)
+      VALUES ('issue_900002', 'selfwatch', 'gated', 'budget_breach', 'budget_breach:gated:peak')`
+    await close('issue_900002')
+    await world.db
+      .sql`INSERT INTO factory.issues (id, repo, state, version) VALUES ('issue_900003', 'gated', 'queued', 1)`
+    await world.db.sql`INSERT INTO factory.loop_findings (issue_id, loop, repo, class, key, figure)
+      VALUES ('issue_900003', 'selfwatch', 'gated', 'budget_breach', 'budget_breach:gated:fast', 120000)`
+    await close('issue_900003')
+    w.state.lines = [line('loop:triage', 'loop')]
+    w.state.budgetsUnread = true
+    await w.passAfter(5)
+    expect(w.filed).toHaveLength(2)
+    expect(await verdictOfKey('health_line:loop:triage')).toEqual(['flat'])
+    expect(await verdictOfKey('health_line:loop:steward')).toEqual(['moved'])
+    expect(await verdictOfKey('budget_breach:gated:peak')).toEqual([null])
+    expect(await verdictOfKey('budget_breach:gated:fast')).toEqual([null])
+    // the budgets read again: the breach is gone, and its figure is read as 0
+    w.state.budgetsUnread = false
+    await w.passAfter(5)
+    expect(await verdictOfKey('budget_breach:gated:fast')).toEqual(['moved'])
+    expect(await verdictOfKey('budget_breach:gated:peak')).toEqual(['moved'])
+  })
 })
 
 describe('health_line', () => {

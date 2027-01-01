@@ -987,7 +987,7 @@ export interface BudgetFact {
   unmeasured?: boolean
   /** more lines for the lead (the failing steps of a `fail` breach): context, never hashed */
   detail?: string[]
-  /** the day's number the breach is filed against, kept in the ledger (a `fail` breach: the failed share in percent) */
+  /** the day's number the breach is filed against, kept in the ledger: ms (`fast`), MiB (`peak`) or the failed share in percent (`fail`) */
   figure?: number
 }
 

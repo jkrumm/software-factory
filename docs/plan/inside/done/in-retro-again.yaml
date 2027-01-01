@@ -1,6 +1,8 @@
 title: "A finding without a figure is judged by whether it came again"
 repo: software-factory
-after: [in-failed-minutes]
+after: [ in-failed-minutes ]
+issue: 13923
+outcome: done
 facts:
   why: |-
     11 findings of the last retro and 17 of 20 of the self-watch in 14 days name no figure. Such a finding is stored "unmeasured" when its Issue closes, so nobody learns that a fix did not hold. The hygiene loop judges the same case by "did a later full pass find it again".

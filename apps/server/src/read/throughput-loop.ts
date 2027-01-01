@@ -804,6 +804,7 @@ export async function readBudgetFacts(
         limit: seconds(b.fastMs),
         value: `the median of ${fast.length} ${b.fastTarget} runs is ${seconds(median)}`,
         over: wholeDay && fast.length >= MIN_FAST_RUNS && median > b.fastMs,
+        ...(fast.length >= MIN_FAST_RUNS && !unmeasured ? { figure: Math.round(median) } : {}),
         ...(unmeasured ? unmeasuredFast(b, recorded) : {}),
       })
     }
@@ -818,6 +819,7 @@ export async function readBudgetFacts(
         limit: b.peakMib % 1024 === 0 ? `${b.peakMib / 1024}GiB` : `${b.peakMib}MiB`,
         value: peakValue(largest),
         over: (largest?.peak ?? 0) > b.peakMib,
+        ...(largest?.peak == null ? {} : { figure: largest.peak }),
       })
     }
     if (b.failShare !== null) {
