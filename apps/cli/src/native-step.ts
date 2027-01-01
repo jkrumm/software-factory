@@ -28,6 +28,7 @@ import {
   stepWords,
   streamRun,
   wroteFind,
+  nestedInstalls,
 } from './remote-step.ts'
 
 /**
@@ -160,6 +161,8 @@ export function nativeScript(input: {
   env: Readonly<Record<string, string | undefined>>
   /** replaced by a test, whose host is no Mac */
   sandbox?: string | undefined
+  /** `nestedInstalls` of the worktree */
+  folders?: readonly string[]
 }): string {
   const { id, grant } = input
   const sandbox = input.sandbox ?? SANDBOX_EXEC
@@ -226,6 +229,19 @@ export function nativeScript(input: {
     ...words.assigned.map((word) => nativeWord(word, input.root)),
   ].join(' ')
   const install = `${sandbox} -p "$I" ${where} ${clean} /bin/sh -c 'bun install --frozen-lockfile --ignore-scripts'`
+  const installs = ['.', ...(input.folders ?? [])].flatMap((folder) => {
+    const at = folder === '.' ? '"$C"' : `"$C"/${shq(folder)}`
+    return [
+      `if [ -f ${at}/bun.lock ] || [ -f ${at}/bun.lockb ]; then`,
+      '  set -m',
+      `  (cd ${at} && exec ${install}) > "$R/install.log" 2>&1 &`,
+      '  job=$!',
+      '  set +m',
+      '  wait "$job" || { echo "factory: bun install failed on the step host:" >&2; tail -n 20 "$R/install.log" >&2; exit 125; }',
+      '  end_job',
+      'fi',
+    ]
+  })
   return [
     'H=$(cd "$HOME" && pwd -P) && cd "$H" || exit 125',
     `B="$H"/${shq(root)}; G="$H"/${shq(grant.repo)}; C="$H"/${dir}; R="$C.run"; K="$H"/${shq(`${project}.cache`)}`,
@@ -265,14 +281,7 @@ export function nativeScript(input: {
     `P=${shq(sandboxProfile(grant.network))}`,
     // a profile the host's macOS refuses is the host's failure, never a red step
     `${sandbox} -p "$I" ${where} /usr/bin/true && ${sandbox} -p "$P" ${where} /usr/bin/true || { echo "factory: the sandbox did not start" >&2; exit 125; }`,
-    'if [ -f "$C/bun.lock" ] || [ -f "$C/bun.lockb" ]; then',
-    '  set -m',
-    `  (cd "$C" && exec ${install}) > "$R/install.log" 2>&1 &`,
-    '  job=$!',
-    '  set +m',
-    '  wait "$job" || { echo "factory: bun install failed on the step host:" >&2; tail -n 20 "$R/install.log" >&2; exit 125; }',
-    '  end_job',
-    'fi',
+    ...installs,
     'phase install',
     stampLine('"$R/stamp"'),
     NO_CORE_DUMP,
@@ -356,7 +365,7 @@ export async function runNativeStep(input: Input): Promise<RemoteRun> {
   if ('failed' in shipped) return shipped.failed
   let proc: ReturnType<typeof Bun.spawn>
   try {
-    const script = nativeScript({ ...input, sha: shipped.sha, bun })
+    const script = nativeScript({ ...input, sha: shipped.sha, bun, folders: nestedInstalls(input.root) })
     // no `-n`: the host reads this process's beats on stdin, and ends the step when they stop
     proc = Bun.spawn([...ssh, grant.target, viaBash(script)], {
       stdin: 'pipe',

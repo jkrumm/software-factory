@@ -367,6 +367,20 @@ describe('where factory slot run runs a command', () => {
     expect(asked[0]?.stays).toBe('the command names /opt/elsewhere/x, outside the worktree')
   })
 
+  test('a browser test is said to the server, also when only the make recipe names it', async () => {
+    // `make -n` prints the line; the run itself never reaches its second half
+    writeFileSync(join(repo, 'Makefile'), 'e2e:\n\t@true || bunx playwright test\n')
+    await slotRun(['make', 'e2e'])
+    expect(asked[0]).toMatchObject({ remote: true, browser: true })
+    asked.length = 0
+    await slotRun(['sh', '-c', 'exit 0'])
+    expect(asked[0]?.browser).toBeUndefined()
+    asked.length = 0
+    // a dry run make cannot finish counts: it may hide the test
+    await slotRun(['make', 'no-such-target'])
+    expect(asked[0]?.browser).toBe(true)
+  })
+
   test('a shell named by its path, as the test-slot hook wraps a command, keeps nothing home', async () => {
     await slotRun(['env', 'FACTORY_SLOT_ACTIVE=1', '/bin/zsh', '-c', 'exit 0'])
     expect(asked[0]?.remote).toBe(true)

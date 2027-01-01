@@ -725,6 +725,18 @@ describe('a declared step runs off the mini when the mini makes it wait', () => 
       ])
     })
 
+    test('a command that runs a browser test stays on the mini unless its step names its own image', async () => {
+      await fillMini()
+      expect(value(await step('p e2e', { id: 'home', browser: true })).granted).toBe(false)
+      await giveSlotBack(world.deps, 'held')
+      await step('p e2e', { id: 'home', browser: true })
+      expect((await why()).at(-1)).toMatchObject({
+        host: 'mini',
+        reason: 'stays',
+        why: 'the command runs a browser test and the step "e2e" names no dockerfile that has a browser',
+      })
+    })
+
     test('a command that calls make by its path here leaves only as a step declared remote: true', async () => {
       await fillMini()
       expect(value(await step('p ui', { id: 'undeclared', hostTool: true })).granted).toBe(false)

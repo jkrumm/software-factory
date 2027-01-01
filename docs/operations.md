@@ -521,7 +521,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   JUnit directory, and a cache per project (emptied over 5 GiB). `sandbox-exec` lets the step write those (and the folders of "Swift in a native step" below) alone, read
   nothing else under `/Users` or `/Volumes`, and reach no network, loopback included, unless it `needs: [network]`; with it,
   loopback reaches the Mac's own services. bun is the pinned release, downloaded once; other tools are the Mac's (`/opt/homebrew`,
-  `/usr/bin`), and `bun install --frozen-lockfile --ignore-scripts` runs first, sandboxed, with the network. At most two
+  `/usr/bin`), and `bun install --frozen-lockfile --ignore-scripts` runs first in each folder a container step installs (**Run**, below), sandboxed, with the network. At most two
   native steps run at once, one while somebody is at its keyboard (the status's `slots.why`); their cores count beside the
   VM's, and their whole learned peak against its free memory. macOS sets no memory ceiling, so the run is killed when its
   process group holds more than its grant. A host that hears nothing from the caller for 60 s ends the step. A MacBook that
@@ -584,7 +584,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
 - **Run** (`apps/cli/src/remote-step.ts`): the worktree travels as a git snapshot into a bare repository on the host. The image is built per content and
   revision (`STEP_IMAGE_REVISION`, contract) with shellcheck and Node pinned to the mini's versions (`SHELLCHECK`, `NODE`), since another version, or bun standing in for Node, gives another verdict. A user whose uid the image lacks gets a passwd entry mounted over the image's (`initdb` needs one). In the
   container the bare repository's config and `commondir` are read-only and its hooks directory is empty and the container's own, so what an install writes there (lefthook) works and ends with it. The host's own git on that repository, the push's
-  receiving end included, is told its paths (`stepGitEnv`, contract). Install runs with network
+  receiving end included, is told its paths (`stepGitEnv`, contract). The install (`bun install --frozen-lockfile --ignore-scripts`)
+  takes the root's lockfile and every tracked one below it whose folder has `node_modules` in the caller's worktree
+  (`nestedInstalls`): a folder never installed on the mini stays uninstalled there. Install runs with network
   and the whole step directory mounted once, so bun hardlinks from the cache into `node_modules` (`installMounts`; not on a
   host with `volumes`), the step
   without, under a memory ceiling of 1.5 times the learned peak, at least 2 GiB and never below the largest peak the learned runs showed or the step's `minMemory`. A host has room for a step when its learned peak fits in MemAvailable less the headroom (2 GiB or 8 % of RAM) and less what the running steps will still take: each one's peak less what its step container, else its worktree's warm box, holds now (cgroup memory less the file cache, read by the probe; the whole peak when unread or granted after the reading). The peak is learned from runs that exited 0; a failed run stopped early and counts only where it reached them, or 2 GiB with no green run (`measuringPeaks`; a kill at a step host's ceiling is recorded as the ceiling). The time of each run whose cost is reported (not a lost run or a placement fault) is stored by part
@@ -611,7 +613,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   run the old way (a container of its own) has only ssh's keepalive (30 s).
 - **Warm boxes** (`apps/cli/src/box/host.ts`, `adapters/remote/boxes.ts`): a box is one container per worktree, image,
   platform and network rule, with a checkout of its own (`<project>/box-<hash>`) and the mounts, user and caches of a step's
-  container. It is reused while it is up, installs again in place when only the lockfile changed, and gets each run's grant
+  container. It is reused while it is up, installs again in place when only an installed lockfile changed, and gets each run's grant
   as its memory ceiling (`docker update`). It has no cpu cap, only the lowest priority: capped at the host's idle cores, the
   scenario shard on the VPS was throttled in 98 % of its periods and took 355 s instead of 214 s, into the test timeouts. Its agent runs on the image's own `bun`: a repo's image without one gets no box, which the step
   says. It holds no place in any line. The server looks at each host's boxes once a minute and
@@ -659,6 +661,10 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   `step_host_start_faults` until a run on that host starts its command after it. Once the runs of 2 projects ended so, the host gets no step for 10 minutes, then one at a time as a
   trial; every further failed one holds it 10 more. A caller pinned to the host is not held. The reason stands in the waiter's line,
   in `step_placements.why` and in `factory capacity get --format json` (`slots.holds`); over 30 minutes the self-watch files it once.
+- **Browser tests** (`runsBrowserTest`, `apps/cli/src/command-home.ts`): a command that starts `playwright test`, typed, through
+  a `package.json` script or in a `make -n` line, leaves the mini only for a step that names its own `dockerfile`: the
+  factory's image and a native step's empty home hold no browser, and a pin does not lift it. Not seen: one a script file
+  or a recursive `$(MAKE)` starts.
 - **Placement faults** (`apps/cli/src/remote-step.ts`): a command naming an absolute path outside its worktree (`/dev/` aside) is never offered a
   step host. Quotes are no part of a path, and a word whose path and first folder both do not exist on the mini (`/finance`, `/^##`) is none.
   Nor is a command naming an `http(s)` or `ws(s)` URL of another host (`E2E_BASE_URL=https://…`; loopback and a host from a
@@ -695,7 +701,7 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   is `disagreed: true`, red on either is `disagreed: false`; one green ends the trust until 8 new ones agree. Every tenth trusted red is
   still confirmed (`step_costs.red_trusted` counts them). A red that looks like the host's fault (offline, a dependency
   bun could not download (`error: … downloading tarball` or `package manifest`, a 429 or 5xx) or did not find
-  (`Cannot find package`: a host installs the root lockfile alone), disk full, out of memory, exit 125 or 137) is never
+  (`Cannot find package`: a host installs only the lockfiles of **Run**, above), disk full, out of memory, exit 125 or 137) is never
   trusted and teaches no agreement. Under `--off-mini` (a lead on another host, `factory land`'s steps) nothing confirms a
   red, so one for a dependency (a failed lookup or download, a package not found) records nothing and goes to another host;
   with none, exit 75. A relayed step (`--relayed`: a `remote: true` step of a lead on another host) is the exception: its

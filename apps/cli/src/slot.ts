@@ -38,7 +38,7 @@ import {
   pathOutside,
   remoteUrl,
   makeCommandOf,
-  makeRemoteUrl,
+  makeLines,
   namesSecret,
   portableCommand,
   portableShell,
@@ -48,7 +48,7 @@ import {
 } from './remote-step.ts'
 import { runStep } from './box/step.ts'
 import { splitRedirect } from './redirect.ts'
-import { keptByWords } from './command-home.ts'
+import { keptByWords, runsBrowserTest } from './command-home.ts'
 import { slotHomeNow, slotHomeVerb } from './slot-home.ts'
 import { declaredRemote, declaresNative, ownImageCalls, ownSlotsCheck, relayStepOf } from './own-slots.ts'
 import { callerCwd } from './caller-cwd.ts'
@@ -818,12 +818,16 @@ async function slotRun(
   const outside = namesAbsolutePath(travelling) ? pathOutside(travelling, repoRoot) : null
   if (outside !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command names ${outside}, outside the worktree; it runs on the mini\n`)
+  // what make would run says what the command does not
+  const made =
+    cwd === undefined || pin === 'mini' || io.env.FACTORY_SLOT_REMOTE === '0'
+      ? { lines: [], whole: true }
+      : await makeLines(travelling, cwd, io.env)
   // named in the command, or else what make would run against (the Makefile or the environment says so)
-  const url =
-    remoteUrl(travelling) ??
-    (cwd === undefined || pin === 'mini' || io.env.FACTORY_SLOT_REMOTE === '0'
-      ? null
-      : await makeRemoteUrl(travelling, cwd, io.env))
+  const url = remoteUrl(travelling) ?? remoteUrl(made.lines)
+  // a dry run that did not finish may hide the browser test
+  const browser =
+    cwd !== undefined && (!made.whole || runsBrowserTest({ lines: [travelling.join(' '), ...made.lines], cwd }))
   if (url !== null && pin !== undefined && pin !== 'mini')
     io.err(`factory: the command reaches ${url}, and a step off the mini has no network; it runs on the mini\n`)
   const secret = namesSecret(command)
@@ -912,6 +916,7 @@ async function slotRun(
     // `stays` then says why, should the mini be the one that confirms
     ...(seekingHost && keptHome() === null ? { confirms: true, stays: offWhy.slice(0, MAX_STAYS) } : {}),
     hostTool: hostTool ? true : undefined,
+    browser: browser ? true : undefined,
     offMini: offMini ? true : undefined,
     repoBun,
     branch: branch || undefined,

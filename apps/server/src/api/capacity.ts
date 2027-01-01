@@ -140,6 +140,7 @@ export interface CapacityApi {
       stays: string | undefined
       installs: boolean | undefined
       hostTool: boolean | undefined
+      browser: boolean | undefined
       repoBun: string | null | undefined
       branch: string | undefined
       pin: StepHost | undefined
@@ -716,6 +717,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
             stays: body.stays,
             installs: body.installs,
             hostTool: body.hostTool,
+            browser: body.browser,
             repoBun: body.repoBun,
             pin: body.pin,
             notOn: body.notOn,

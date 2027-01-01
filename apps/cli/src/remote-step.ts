@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, utimesSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
   FLUSH_ON_EXIT,
   offMuxEdge,
@@ -305,14 +305,38 @@ export function installMounts(grant: RemoteGrant): string[] {
   ]
 }
 
-/** The install, with the network: a bun lockfile at the root is installed from the host's warm cache; a failure is the host's (125). */
-export function installWrapper(): string {
+/**
+ * The folders below `root` with a tracked bun lockfile of their own whose packages this worktree has installed
+ * (`node_modules` beside it): a step host installs those too, beside the root's, so a step finds there what it finds here.
+ * One never installed here stays so there. Throws where git cannot list them.
+ */
+export function nestedInstalls(root: string): string[] {
+  const listed = Bun.spawnSync(['git', '-C', root, 'ls-files', '-z', '--', '*/bun.lock', '*/bun.lockb'], {
+    stdin: 'ignore',
+  })
+  if (listed.exitCode !== 0) throw new Error(`git could not list the lockfiles: ${listed.stderr.toString().trim()}`)
+  const folders = listed.stdout.toString().split('\0').filter(Boolean).map(dirname)
+  return [...new Set(folders)].filter((folder) => existsSync(join(root, folder, 'node_modules'))).toSorted()
+}
+
+/** Shell lines, run at the worktree's root, that install the bun lockfile there and in each of `folders`. */
+export function installLoop(folders: readonly string[], failed: string): string[] {
+  return [
+    `for d in ${['.', ...folders].map(shq).join(' ')}; do`,
+    '  [ -f "$d/bun.lock" ] || [ -f "$d/bun.lockb" ] || continue',
+    `  (cd "$d" && bun install --frozen-lockfile --ignore-scripts) ${failed}`,
+    'done',
+  ]
+}
+
+/** The install, with the network, from the host's warm cache (`nestedInstalls`); a failure is the host's (125). */
+export function installWrapper(folders: readonly string[] = []): string {
   return [
     FLUSH_ON_EXIT,
-    'if [ -f bun.lock ] || [ -f bun.lockb ]; then',
-    '  bun install --frozen-lockfile --ignore-scripts > /factory/install.log 2>&1 || {',
-    '    echo "factory: bun install failed on the step host:" >&2; tail -n 20 /factory/install.log >&2; exit 125; }',
-    'fi',
+    ...installLoop(
+      folders,
+      '> /factory/install.log 2>&1 || { echo "factory: bun install failed on the step host ($d):" >&2; tail -n 20 /factory/install.log >&2; exit 125; }',
+    ),
   ].join('\n')
 }
 
@@ -406,6 +430,8 @@ export function remoteScript(input: {
   cwd: string
   command: readonly string[]
   env: Readonly<Record<string, string | undefined>>
+  /** `nestedInstalls` of the worktree */
+  folders?: readonly string[]
 }): string {
   const { id, grant } = input
   const name = containerName(id)
@@ -428,7 +454,7 @@ export function remoteScript(input: {
     ...installMounts(grant),
     input.image,
     'sh -c',
-    shq(installWrapper()),
+    shq(installWrapper(input.folders)),
   ].join(' ')
   const step = [
     'docker run',
@@ -643,7 +669,7 @@ const NO_NAME_LOOKUP =
 
 /**
  * Bun's lines for dependencies it did not get: a download that failed (not a 404, which the lockfile or the code asks for
- * wrongly) or a package nothing installed (a step host installs the root lockfile alone).
+ * wrongly) or a package nothing installed (a step host installs the lockfiles of `nestedInstalls` and the root's).
  */
 const NOT_INSTALLED =
   /^error: (?:\w+ downloading (?:tarball|package manifest) |GET \S+ - (?:429|5\d\d)\b|Cannot find package ['"])/
@@ -771,18 +797,18 @@ const SHELL_VARIABLE = /\$\{?([A-Za-z_]\w*)\}?/g
 const DRY_RUN_MS = 10_000
 
 /**
- * The URL of another host a `make` call reaches without naming it: from the Makefile or the environment. Read off
- * `make -n`, with `true` as make's shell so that no recipe line runs (make runs a `$(MAKE)` line even in a dry run);
- * make still expands the Makefile's own `$(shell …)` while it reads it, as in the run itself. Null: it
- * reaches none, is no make call, or make cannot say.
+ * The lines a `make` call would run, its variables filled in. Read off `make -n`, with `true` as make's shell so that no
+ * recipe line runs (make runs a `$(MAKE)` line even in a dry run); make still expands the Makefile's own `$(shell …)`
+ * while it reads it, as in the run itself. Not `whole`: make failed or ran out of time, so more may run than it printed.
+ * A command that is no make call has no lines to miss.
  */
-export async function makeRemoteUrl(
+export async function makeLines(
   command: readonly string[],
   cwd: string,
   env: Readonly<Record<string, string | undefined>>,
-): Promise<string | null> {
+): Promise<{ lines: string[]; whole: boolean }> {
   const call = makeCommandOf(command)
-  if (call === null) return null
+  if (call === null) return { lines: [], whole: true }
   const runEnv = { ...env, ...call.env }
   try {
     const dry = Bun.spawn(['make', '-n', 'SHELL=/usr/bin/true', ...call.args], {
@@ -797,9 +823,9 @@ export async function makeRemoteUrl(
       .split('\n')
       .filter((line) => !PRINT_LINE.test(line))
       .map((line) => line.replace(SHELL_VARIABLE, (text, name: string) => runEnv[name] ?? text))
-    return remoteUrl(lines)
+    return { lines, whole: (await dry.exited) === 0 }
   } catch {
-    return null
+    return { lines: [], whole: false }
   }
 }
 
@@ -1594,6 +1620,7 @@ export async function runRemoteStep(input: {
       cwd: input.cwd,
       command: input.command,
       env: input.env,
+      folders: nestedInstalls(input.root),
     })
     proc = Bun.spawn([...ssh, '-n', grant.target, viaSh(script)], {
       stdin: 'ignore',

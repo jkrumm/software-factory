@@ -574,6 +574,7 @@ export async function touchSlot(
     stays?: string | undefined
     installs?: boolean | undefined
     hostTool?: boolean | undefined
+    browser?: boolean | undefined
     repoBun?: string | null | undefined
     pin?: StepHost | undefined
     notOn?: readonly StepHost[] | undefined
@@ -1419,6 +1420,7 @@ export function declaredRemoteStep(input: {
     remote?: boolean | undefined
     installs?: boolean | undefined
     hostTool?: boolean | undefined
+    browser?: boolean | undefined
     repoBun?: string | null | undefined
     native?: boolean | undefined
     pin?: StepHost | undefined
@@ -1440,7 +1442,8 @@ export function declaredRemoteStep(input: {
   // only another project's directory step (`stepOwnerIn`) has a key without the caller's project in front: it runs
   // elsewhere than the tree that would travel
   if (!step) return `the step "${key}" runs in another project's directory, not in the caller's tree`
-  const stays = stayReason({ key, kind, step, pinnedHere: pin === name, hostKind: host.kind ?? 'server' })
+  const { browser } = input.input
+  const stays = stayReason({ key, kind, step, pinnedHere: pin === name, hostKind: host.kind ?? 'server', browser })
   if (stays !== null) return stays
   if (isNativeStep(step)) {
     if (input.input.native === false)

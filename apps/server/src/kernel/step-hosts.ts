@@ -392,6 +392,8 @@ export function stayReason(input: {
   step: StepRule
   pinnedHere: boolean
   hostKind?: StepHostKind | undefined
+  /** the caller's command runs a browser test, whatever the step's needs say */
+  browser?: boolean | undefined
 }): string | null {
   const { key, kind, step, hostKind } = input
   if (isAppleStep(key)) return 'an apple step runs on the mini only'
@@ -404,6 +406,9 @@ export function stayReason(input: {
     return step.why === undefined
       ? `the step "${kind}" is declared remote: false`
       : `the step "${kind}" stays on the mini: ${step.why}`
+  // a pin too: the factory's image and a native step's empty home hold no browser, so the run could only be red there
+  if (input.browser === true && step.dockerfile === undefined)
+    return `the command runs a browser test and the step "${kind}" names no dockerfile that has a browser`
   if (native)
     return hostKind === undefined || hostKind === 'runner-mode'
       ? null

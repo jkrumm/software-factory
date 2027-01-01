@@ -112,10 +112,16 @@ export function boxName(input: { root: string; image: string; platform: string; 
   return `factory-box-${createHash('sha256').update(words).digest('hex').slice(0, 16)}`
 }
 
-/** The content of the lockfile an install of the worktree at `root` reads; '' when it has none. */
-export function lockfileOf(root: string): string {
-  const path = ['bun.lock', 'bun.lockb'].map((name) => join(root, name)).find(existsSync)
-  return path === undefined ? '' : createHash('sha256').update(readFileSync(path)).digest('hex')
+/** The content of the lockfiles an install of the worktree at `root` reads (its own and `folders`'); '' when it has none. */
+export function lockfileOf(root: string, folders: readonly string[] = []): string {
+  const paths = ['.', ...folders].flatMap(
+    (folder) => ['bun.lock', 'bun.lockb'].map((name) => join(root, folder, name)).find(existsSync) ?? [],
+  )
+  if (paths.length === 0) return ''
+  const hash = createHash('sha256')
+  // the folder too: the same lockfile installed somewhere else is another install
+  for (const path of paths) hash.update(`${path.slice(root.length)}\0`).update(readFileSync(path))
+  return hash.digest('hex')
 }
 
 export interface BoxRequest {
@@ -127,6 +133,8 @@ export interface BoxRequest {
   root: string
   /** `lockfileOf` the worktree */
   lockfile: string
+  /** `nestedInstalls` of the worktree */
+  folders?: readonly string[]
   /** brings the worktree to the host's bare repository and answers the commit; called only for a box that has no tree */
   push: () => Promise<string>
   /** applies what differs between the box's tree and the worktree, the lockfile too; an install in place reads it there */
@@ -210,7 +218,7 @@ function lookScript(grant: RemoteGrant, name: string, defaultRef: string | null)
 /** The second container, with the network: `bun install` into the box's checkout; then the lockfile it was for. */
 function installLines(
   grant: RemoteGrant,
-  input: { name: string; image: string; root: string; lockfile: string },
+  input: { name: string; image: string; root: string; lockfile: string; folders?: readonly string[] | undefined },
 ): string[] {
   const words = [
     'docker run',
@@ -219,7 +227,7 @@ function installLines(
     ...installMounts(grant),
     input.image,
     'sh -c',
-    shq(installWrapper()),
+    shq(installWrapper(input.folders)),
   ]
   return [
     pinLine(grant),
@@ -246,7 +254,14 @@ function bunLines(grant: RemoteGrant, image: string): string[] {
 /** A checkout, the install and the agent's container; its standard input is the agent. */
 function startScript(
   grant: RemoteGrant,
-  input: { name: string; image: string; root: string; lockfile: string; sha: string },
+  input: {
+    name: string
+    image: string
+    root: string
+    lockfile: string
+    folders?: readonly string[] | undefined
+    sha: string
+  },
 ): string {
   const { name } = input
   const dir = shq(grant.dir)
@@ -295,7 +310,7 @@ function startScript(
  */
 export async function openBox(request: BoxRequest): Promise<OpenBox> {
   const began = Date.now()
-  const { host, image, root, lockfile } = request
+  const { host, image, root, lockfile, folders } = request
   const name = boxName({ root, image, platform: request.grant.platform ?? '', network: request.grant.network })
   const grant = boxGrant(request.grant, name)
   const script = async (words: string, stdin?: string): Promise<string> => {
@@ -311,7 +326,7 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
     )
   const start = async (): Promise<BoxClient> => {
     const sha = await request.push()
-    await script(startScript(grant, { name, image, root, lockfile, sha }), agentBundle())
+    await script(startScript(grant, { name, image, root, lockfile, folders, sha }), agentBundle())
     return connect()
   }
 
@@ -354,7 +369,9 @@ export async function openBox(request: BoxRequest): Promise<OpenBox> {
     if (how === 'reused' && installed !== lockfile) {
       how = 'reinstalled'
       await script(
-        [...header(grant), 'trap sync EXIT', ...installLines(grant, { name, image, root, lockfile })].join('\n'),
+        [...header(grant), 'trap sync EXIT', ...installLines(grant, { name, image, root, lockfile, folders })].join(
+          '\n',
+        ),
       )
     }
     // a run may outlast the age at which a lock counts as left behind, by this look's and the retention's rule alike

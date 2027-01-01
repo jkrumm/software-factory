@@ -1,5 +1,8 @@
-import { describe, expect, test } from 'bun:test'
-import { keptByWords } from '../src/command-home.ts'
+import { afterAll, describe, expect, test } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { keptByWords, runsBrowserTest } from '../src/command-home.ts'
 
 const wrapped = (line: string) => ['env', 'FACTORY_SLOT_ACTIVE=1', '/bin/zsh', '-c', line]
 
@@ -54,5 +57,40 @@ describe('a command line that stays on the mini', () => {
     expect(keptByWords(['git', 'commit', '-m', 'x'])).toContain('git commit')
     expect(keptByWords(['env', 'FACTORY_SLOT_REMOTE=0', 'bunx', 'tsc'])).toBe('the command sets FACTORY_SLOT_REMOTE=0')
     expect(keptByWords(['git', 'diff', '--check'])).toBeNull()
+  })
+})
+
+describe('a command that starts a browser test', () => {
+  const root = mkdtempSync(join(tmpdir(), 'factory-browser-'))
+  mkdirSync(join(root, 'web'))
+  mkdirSync(join(root, 'broken'))
+  const scripts = { 'test:e2e': 'bun run build && playwright test', e2e: 'bun run test:e2e', test: 'playwright test' }
+  writeFileSync(join(root, 'web/package.json'), JSON.stringify({ scripts }))
+  writeFileSync(join(root, 'broken/package.json'), '{')
+  afterAll(() => rmSync(root, { recursive: true, force: true }))
+  const runs = (line: string, cwd = 'web') => runsBrowserTest({ lines: [line], cwd: join(root, cwd) })
+
+  test.each([
+    'bunx playwright test tests/a.spec.ts',
+    "sh -c 'cd web && node_modules/.bin/playwright test'",
+    'npx -y playwright@1.59.0 test',
+    'bun run test:e2e',
+    'bun test:e2e tests/a.spec.ts',
+    'bun run e2e',
+    'npm test',
+  ])('%s', (line) => {
+    expect(runs(line)).toBe(true)
+  })
+
+  test('a script where a line cds to is looked up there', () => {
+    expect(runs('cd web && bun run test:e2e', '.')).toBe(true)
+  })
+
+  test('a package.json that cannot be read counts as one', () => {
+    expect(runs('bun run lint', 'broken')).toBe(true)
+  })
+
+  test.each(['bun test src', 'bunx playwright install chromium', 'bun run lint', 'make test'])('not: %s', (line) => {
+    expect(runs(line)).toBe(false)
   })
 })

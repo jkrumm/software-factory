@@ -209,6 +209,15 @@ describe('openBox', () => {
     expect([third.how, installs()]).toEqual(['reused', 2])
   })
 
+  test('a lockfile in a folder of its own counts as the root one does', () => {
+    mkdirSync(join(worktree, 'web'), { recursive: true })
+    writeFileSync(join(worktree, 'web/bun.lock'), 'one')
+    const first = lockfileOf(worktree, ['web'])
+    expect(first).not.toBe(lockfileOf(worktree))
+    writeFileSync(join(worktree, 'web/bun.lock'), 'two')
+    expect(lockfileOf(worktree, ['web'])).not.toBe(first)
+  })
+
   test('a run going on keeps its box: no new ceilings, no replacement', async () => {
     const host = fakeHost()
     const first = await open(host)

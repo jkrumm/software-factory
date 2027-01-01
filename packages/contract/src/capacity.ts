@@ -497,6 +497,8 @@ export const SlotBody = z
     installs: z.boolean().optional(),
     /** the command calls a tool by its path on this host (make's `$(MAKE)`): only a step declared `remote: true` leaves */
     hostTool: z.boolean().optional(),
+    /** the command runs a browser test: it leaves the mini only for a step that names its own image; absent: it runs none, or an older CLI */
+    browser: z.boolean().optional(),
     /**
      * The bun of the caller's repo (`packageManager` of its package.json), which the server cannot see: the bun of a step
      * that names none. null: the repo names none, so such a step stays on the mini; absent: an older CLI, which decides itself.
