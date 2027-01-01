@@ -1,4 +1,4 @@
-import { COMMIT_SHA, FULL_CI_WORKFLOW, isPlanFolderOnly, testedShaOf } from '@software-factory/contract'
+import { batchListQuery, COMMIT_SHA, isBatchRun, isPlanFolderOnly, testedShaOf } from '@software-factory/contract'
 import * as z from 'zod'
 import type { BatchForge, FullRun, LandedChange } from '../../domains/quality/batch.ts'
 import type { JudgeForge } from '../quality/batch-judge.ts'
@@ -33,7 +33,9 @@ const Activity = z.array(
   z.looseObject({ before: z.string(), after: z.string(), timestamp: z.string(), activity_type: z.string() }),
 )
 const LANDINGS = new Set(['push', 'force_push', 'pr_merge', 'merge_queue_merge'])
-const Compared = z.looseObject({ files: z.array(z.looseObject({ filename: z.string() })).default([]) })
+const Compared = z.looseObject({
+  files: z.array(z.looseObject({ filename: z.string(), previous_filename: z.string().optional() })).default([]),
+})
 const Status = z.looseObject({ status: z.string() })
 const Refused = z.looseObject({ message: z.string() })
 
@@ -46,8 +48,10 @@ export function comparedFiles(options: GithubReaderOptions) {
   ): Promise<Result<string[] | null, PortError>> => {
     const compared = await read(`${api}/repos/${slug}/compare/${before}...${after}`, Compared)
     if (!compared.ok) return compared
-    const files = compared.value.files.map((file) => file.filename)
-    return ok(files.length < MAX_COMPARED_FILES ? files : null)
+    const { files } = compared.value
+    // a moved file counts where it was and where it is
+    const names = files.flatMap((file) => [file.filename, ...(file.previous_filename ? [file.previous_filename] : [])])
+    return ok(files.length < MAX_COMPARED_FILES ? names : null)
   }
 }
 
@@ -57,22 +61,28 @@ export function githubBatch(options: GithubReaderOptions): BatchForge & JudgeFor
   const filesOf = comparedFiles(options)
 
   return {
-    async look(repo) {
+    async look(repo, workflow) {
       const slug = await slugOf(repo)
       if (!slug.ok) return slug
       const base = `${api}/repos/${slug.value}`
       const repository = await read(base, Repository)
       if (!repository.ok) return repository
       const branch = repository.value.default_branch
-      const listed = await read(`${base}/actions/workflows/${FULL_CI_WORKFLOW}/runs?per_page=${RUNS_READ}`, Runs)
-      if (!listed.ok) return err({ ...listed.error, detail: `${FULL_CI_WORKFLOW}: ${listed.error.detail}` })
+      const listed = await read(
+        `${base}/actions/workflows/${workflow}/runs?per_page=${RUNS_READ}${batchListQuery(workflow)}`,
+        Runs,
+      )
+      if (!listed.ok) return err({ ...listed.error, detail: `${workflow}: ${listed.error.detail}` })
       // GitHub lists the newest push first, one entry per push or merge, however many commits it brought
       const landed = await read(
         `${base}/activity?ref=${encodeURIComponent(`refs/heads/${branch}`)}&per_page=${CHANGES_READ}`,
         Activity,
       )
       if (!landed.ok) return err({ ...landed.error, detail: `landings: ${landed.error.detail}` })
-      const runs: FullRun[] = listed.value.workflow_runs.map((run) => ({
+      const own = listed.value.workflow_runs.filter((run) =>
+        isBatchRun(workflow, { event: run.event, title: run.display_title }),
+      )
+      const runs: FullRun[] = own.map((run) => ({
         id: run.id,
         attempt: run.run_attempt ?? 1,
         sha: testedShaOf(run),
@@ -87,10 +97,13 @@ export function githubBatch(options: GithubReaderOptions): BatchForge & JudgeFor
       return ok({ slug: slug.value, branch, runs, changes })
     },
 
-    async planOnly(slug, change) {
+    async inert(slug, change, paths) {
       const files = await filesOf(slug, change)
       if (!files.ok) return files
-      return ok(files.value !== null && isPlanFolderOnly(files.value))
+      if (files.value === null) return ok(false)
+      if (isPlanFolderOnly(files.value)) return ok(true)
+      const globs = paths.map((path) => new Bun.Glob(path))
+      return ok(globs.length > 0 && !files.value.some((file) => globs.some((glob) => glob.match(file))))
     },
 
     async holds(slug: string, later: string, sha: string) {
@@ -102,9 +115,9 @@ export function githubBatch(options: GithubReaderOptions): BatchForge & JudgeFor
       return ok(compared.value.status === 'ahead' || compared.value.status === 'identical')
     },
 
-    async start({ slug, branch, sha }) {
+    async start({ slug, branch, sha, workflow, inputs }) {
       if (!COMMIT_SHA.test(sha)) return err(portError('refused', 'not a whole commit id'))
-      return dispatchWorkflow(options, { slug, workflow: FULL_CI_WORKFLOW, ref: branch, inputs: { sha } })
+      return dispatchWorkflow(options, { slug, workflow, ref: branch, inputs: { ...inputs, sha } })
     },
   }
 }

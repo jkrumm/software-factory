@@ -91,8 +91,9 @@ function setup(
     calls.push(call)
     const forced = options.answer?.(text, call)
     if (forced) return Promise.resolve(forced)
-    // a repo without the full workflow, which most are
-    if (text.includes('/actions/workflows/full.yml/')) return Promise.resolve(new Response(null, { status: 404 }))
+    // a repo without a project file or the full workflow, which most are
+    if (text.endsWith('/contents/project.yaml') || text.includes('/actions/workflows/full.yml/'))
+      return Promise.resolve(new Response(null, { status: 404 }))
     if (call.method === 'GET' && text.includes('/issues?labels=')) return Promise.resolve(Response.json(world.labelled))
     if (call.method === 'GET' && text.includes('/issues?creator=')) return Promise.resolve(Response.json(world.own))
     if (call.method === 'GET' && text.includes('/issues?state=open'))
@@ -751,6 +752,21 @@ describe('the GitHub red checks source', () => {
 
     test('a red of a commit the branch does not hold says nothing', async () => {
       expect(await sent(tested('failure', { contains: false }))).toEqual([])
+    })
+
+    test('a batch workflow the project file names is the one read, and only its runs started under a commit', async () => {
+      const w = tested('failure')
+      const asked: string[] = []
+      const content = btoa('batch: { workflow: apple.yml }')
+      const answer = (url: string): Response | undefined => {
+        asked.push(url)
+        if (url.endsWith('/contents/project.yaml')) return Response.json({ content, encoding: 'base64' })
+        if (url.includes('/actions/workflows/apple.yml/runs')) return w.answer(url.replace('apple.yml', 'full.yml'))
+        return w.answer(url)
+      }
+      expect(await sent({ answer })).toEqual([`down@${SHA1}:unit`])
+      expect(asked.filter((url) => url.includes('apple.yml/runs'))[0]).toContain('event=workflow_dispatch')
+      expect(asked.some((url) => url.includes('full.yml'))).toBe(false)
     })
 
     test('its green heals a red of that commit or before it, never a later one', async () => {

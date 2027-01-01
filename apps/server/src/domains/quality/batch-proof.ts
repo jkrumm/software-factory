@@ -35,6 +35,8 @@ export interface BatchJudge {
     sha: string
     also?: readonly string[]
     base?: string
+    workflow: string
+    paths: readonly string[]
   }): Promise<Result<readonly Judged[] | null, PortError>>
 }
 
@@ -71,7 +73,7 @@ export function batchCheck(
   const sha = short(input.sha)
   switch (judgement.state) {
     case 'inert':
-      return { name, ok: true, detail: `no full run needed for ${sha}: it changes plan files alone` }
+      return { name, ok: true, detail: `no full run needed for ${sha}: it changes nothing a full run tests` }
     case 'passed':
       return { name, ok: true, detail: `proven for ${sha} by the full run of ${short(judgement.sha)}` }
     case 'red':

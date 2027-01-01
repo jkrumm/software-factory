@@ -3,6 +3,7 @@ import {
   type CiModel,
   type CiWindowFigures,
   FULL_CI_WORKFLOW,
+  namesFullRun,
   whenWords,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
@@ -31,6 +32,7 @@ const Run = z.object({
   head_branch: z.string().nullable(),
   head_sha: z.string(),
   tested_sha: z.string(),
+  workflow: z.string(),
   workflow_file: z.string().nullable(),
   conclusion: z.string(),
   created_at: z.date(),
@@ -119,7 +121,7 @@ function batchesOf(window: Window, runs: readonly Run[]): NonNullable<CiModel['r
     .filter(
       (run) =>
         run.newest &&
-        run.workflow_file === FULL_CI_WORKFLOW &&
+        (run.workflow_file === FULL_CI_WORKFLOW || namesFullRun(run.workflow)) &&
         run.created_at >= window.from &&
         run.created_at < window.to,
     )
@@ -168,7 +170,7 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
     boundedRead(sql, 5_000, async (tx) => {
       const runs: unknown[] = await tx`
         SELECT repo, run_id, event, head_branch, head_sha,
-          coalesce(tested_sha, head_sha) AS tested_sha, workflow_file, conclusion,
+          coalesce(tested_sha, head_sha) AS tested_sha, workflow, workflow_file, conclusion,
           -- a rerun's row is queued when it was rerun: the run was created with its first attempt
           coalesce((SELECT f.queued_at FROM factory.ci_runs f
             WHERE f.repo = ci_runs.repo AND f.run_id = ci_runs.run_id AND f.run_attempt = 1), queued_at) AS created_at,

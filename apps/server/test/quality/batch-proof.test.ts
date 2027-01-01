@@ -46,7 +46,7 @@ function world(
       input.unread
         ? { ok: false, error: { kind: 'refused', detail: 'rate limit', retryable: true } }
         : ok({ slug: 'o/app', branch: 'master', runs, changes }),
-    planOnly: async (_, change) => ok(change.after === shaOf(input.planOnly ?? 0)),
+    inert: async (_, change) => ok(change.after === shaOf(input.planOnly ?? 0)),
     holds: async (_, later, sha) => {
       compared.push(sha)
       return ok(Number(sha) <= Number(later))
@@ -86,7 +86,14 @@ function world(
         now: new Date(at + (options.minutes ?? 20) * MINUTE).toISOString(),
         ...(options.batch === false
           ? {}
-          : { batch: { afterMs: AFTER, commits: [n, ...(options.with ?? [])].map(shaOf) } }),
+          : {
+              batch: {
+                afterMs: AFTER,
+                workflow: 'full.yml',
+                paths: [],
+                commits: [n, ...(options.with ?? [])].map(shaOf),
+              },
+            }),
       },
     }
     const ran = await proof.run(proofInput, new AbortController().signal)

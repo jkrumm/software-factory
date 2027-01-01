@@ -769,7 +769,7 @@
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.ya?ml$"
     },
     "batch": {
-      "description": "when all tests run on the default branch: the workflow full.yml is started on its newest commit. Unset: never",
+      "description": "when all tests run on the default branch: the batch workflow is started on its newest commit. Unset: never",
       "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
       "type": "object",
       "properties": {
@@ -787,6 +787,39 @@
           "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
           "type": "string",
           "pattern": "^(\\d+)(s|m|h|d)$"
+        },
+        "workflow": {
+          "default": "full.yml",
+          "description": "the workflow that runs the batch: started with the input `sha`, its run named `CI full run of <sha>`",
+          "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.ya?ml$"
+        },
+        "inputs": {
+          "default": {},
+          "description": "inputs the workflow is started with besides `sha`",
+          "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^(?!sha$)[A-Za-z_][A-Za-z0-9_-]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "paths": {
+          "default": [],
+          "description": "globs of the files the batch tests (`*` within a folder, `**` across folders): a change that touches none counts as tested without a run. Empty: every file",
+          "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
         }
       },
       "additionalProperties": false

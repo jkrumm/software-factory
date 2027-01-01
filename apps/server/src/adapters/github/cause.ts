@@ -54,8 +54,8 @@ export function githubCause(options: GithubCiOptions): CauseForge {
   const filesOf = comparedFiles(options)
 
   return {
-    look: (repo) => batch.look(repo),
-    planOnly: (slug, change) => batch.planOnly(slug, change),
+    look: (repo, workflow) => batch.look(repo, workflow),
+    inert: (slug, change, paths) => batch.inert(slug, change, paths),
 
     async redJobs(repo, runId, attempt) {
       const jobs = await reds.failedJobs(repo, runId, attempt)

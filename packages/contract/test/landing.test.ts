@@ -16,7 +16,7 @@ import {
   baseRunWorkflows,
   runsOnPush,
   redRunWords,
-  declaresBatch,
+  batchWorkflowOf,
   isFlaky,
   verdictArgs,
   neverRan,
@@ -257,14 +257,17 @@ test('a branch of a repo with a batch is judged by full.yml, where that file is 
     ['ci.yml', 'on: [push, pull_request]'],
     ['full.yml', 'on: workflow_dispatch'],
   ])
-  expect(baseRunWorkflows(texts, 'ci.yml', 'master', true)).toEqual(['full.yml'])
+  expect(baseRunWorkflows(texts, 'ci.yml', 'master', 'full.yml')).toEqual(['full.yml'])
   expect(baseRunWorkflows(texts, 'ci.yml', 'master')).toEqual(['ci.yml'])
-  expect(baseRunWorkflows(new Map([['ci.yml', 'on: push']]), 'ci.yml', 'master', true)).toEqual(['ci.yml'])
+  expect(baseRunWorkflows(new Map([['ci.yml', 'on: push']]), 'ci.yml', 'master', 'full.yml')).toEqual(['ci.yml'])
+  // the CI workflow itself may run the batch
+  expect(baseRunWorkflows(texts, 'ci.yml', 'master', 'ci.yml')).toEqual(['ci.yml'])
   // a workflow a push starts still counts where the CI workflow is not started by one
   const moved = new Map([...texts, ['ci.yml', 'on: pull_request'], ['deploy.yml', 'on: push']])
-  expect(baseRunWorkflows(moved, 'ci.yml', 'master', true)).toEqual(['full.yml', 'deploy.yml'])
-  expect(declaresBatch('batch:\n  changes: 5\n')).toBe(true)
-  expect(declaresBatch('name: app\n')).toBe(false)
+  expect(baseRunWorkflows(moved, 'ci.yml', 'master', 'full.yml')).toEqual(['full.yml', 'deploy.yml'])
+  expect(batchWorkflowOf('batch:\n  changes: 5\n')).toBe('full.yml')
+  expect(batchWorkflowOf('batch:\n  workflow: apple.yml\n')).toBe('apple.yml')
+  expect(batchWorkflowOf('name: app\n')).toBeUndefined()
 })
 
 test('a red full run that was flaky counts as green; a verdict that is none leaves it red', async () => {

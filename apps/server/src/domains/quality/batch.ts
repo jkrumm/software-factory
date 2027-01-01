@@ -30,6 +30,18 @@ export interface BatchRule {
   afterMs: number
 }
 
+/** What a ship's proof reads of the rule. */
+export type BatchProject = Pick<BatchRule, 'afterMs'> & Pick<BatchTarget, 'workflow' | 'paths'>
+
+/** Which workflow runs the batch and what it tests (`project.yaml` `batch`). */
+export interface BatchTarget {
+  workflow: string
+  /** what the workflow is started with besides `sha` */
+  inputs: Readonly<Record<string, string>>
+  /** globs of the files it tests; empty: every file */
+  paths: readonly string[]
+}
+
 export type BatchReason = 'changes' | 'age' | 'repair'
 
 /** A run that ended so judged its commit; a cancelled one did not. */
@@ -68,14 +80,21 @@ export function batchDue(input: {
 
 /** The full runs and landings of a repo at its forge (called outside any transaction). */
 export interface BatchForge {
-  /** the newest runs of the full workflow and the newest landings on the default branch, each newest first */
+  /** the newest batch runs of `workflow` and the newest landings on the default branch, each newest first */
   look(
     repo: string,
+    workflow: string,
   ): Promise<Result<{ slug: string; branch: string; runs: FullRun[]; changes: LandedChange[] }, PortError>>
-  /** whether a change touches plan files alone, which no test reads */
-  planOnly(slug: string, change: LandedChange): Promise<Result<boolean, PortError>>
-  /** starts the full workflow on a commit of the branch */
-  start(input: { slug: string; branch: string; sha: string }): Promise<Result<void, PortError>>
+  /** whether a change holds nothing a batch tests: plan files alone, or none of `paths` */
+  inert(slug: string, change: LandedChange, paths: readonly string[]): Promise<Result<boolean, PortError>>
+  /** starts the batch workflow on a commit of the branch */
+  start(input: {
+    slug: string
+    branch: string
+    sha: string
+    workflow: string
+    inputs: Readonly<Record<string, string>>
+  }): Promise<Result<void, PortError>>
 }
 
 /** The branch that marks the last commit all tests passed on (called outside any transaction). */

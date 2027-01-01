@@ -1,7 +1,9 @@
 title: "Any repo can run its full tests once for ten changes"
 repo: software-factory
-after: [ld-watch, ld-red]
-seat: {role: lead, moveUp: true}
+after: [ ld-watch, ld-red ]
+seat: { role: lead, moveUp: true }
+issue: 14435
+outcome: done
 facts:
   why: |-
     ld-batch-run built the batch for this repo and its full.yml. Six other repos use it, each with its own workflow.

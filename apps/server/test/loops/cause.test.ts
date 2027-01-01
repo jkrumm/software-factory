@@ -6,6 +6,7 @@ import { githubCause } from '../../src/adapters/github/cause.ts'
 import { commitChecks } from '../../src/adapters/github/commit-checks.ts'
 import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { postgresVerdictStore } from '../../src/adapters/postgres/verdict-store.ts'
+import { GithubHttpError } from '../../src/adapters/github/checks.ts'
 import { type CauseDeps, causeSteps } from '../../src/app/loops/cause.ts'
 import type { LoopFinding } from '../../src/domains/intake/model.ts'
 import type { StoredProject } from '../../src/domains/planning/sync.ts'
@@ -117,6 +118,7 @@ function world(input: {
     }
     if (path === '') return Response.json({ default_branch: 'master' })
     if (path === '/activity') return Response.json(activity)
+    if (path === '/contents/project.yaml') return new Response(null, { status: 404 })
     if (path === '/workflows/full.yml/runs' || path === '/actions/workflows/full.yml/runs')
       return Response.json({ workflow_runs: [...later, ...fulls] })
     if (path.startsWith('/compare/')) {
@@ -197,6 +199,7 @@ function world(input: {
     },
   }
   const project = { name: 'app', repo: '/work/app' } as StoredProject
+  const TARGET = { workflow: 'full.yml', inputs: {}, paths: [] }
   return {
     causeRuns,
     filed,
@@ -214,9 +217,9 @@ function world(input: {
       now += minutes * MINUTE
     },
     /** a pass that may fail, as one does while GitHub refuses */
-    tick: () => causeSteps(deps, project),
+    tick: () => causeSteps(deps, project, TARGET),
     pass: async () => {
-      const done = await causeSteps(deps, project)
+      const done = await causeSteps(deps, project, TARGET)
       if (!done.ok) throw new Error(done.error.detail)
       return done.value
     },
@@ -423,6 +426,7 @@ describe('what a reader of the red full run sees', () => {
     commitChecks({
       api: 'https://api.example.test',
       read: async (url, schema) => {
+        if (url.endsWith('/contents/project.yaml')) throw new GithubHttpError(404)
         if (url.includes('/full.yml/runs'))
           return schema.parse({
             workflow_runs: [

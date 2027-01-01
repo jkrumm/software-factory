@@ -75,8 +75,10 @@ import {
   redRunOnBase,
   baseRunWorkflows,
   redRunWords,
-  declaresBatch,
+  batchListArgs,
+  batchWorkflowOf,
   FULL_CI_WORKFLOW,
+  isBatchRun,
   FULL_RUNS_LISTED,
   RED_BATCH_GRACE_MS,
   batchRedLater,
@@ -3685,17 +3687,18 @@ class Lander {
   /** The default branch's red run, if the last judged one of a workflow is (`baseRunWorkflows`); a read that fails refuses. */
   private async redOnBase({ grace = true }: { grace?: boolean } = {}) {
     const { names, texts } = await this.workflowsOnBase()
-    // a repo with a batch runs the whole suite in full.yml alone: that says whether its default branch is red
-    const batch = texts.has(FULL_CI_WORKFLOW) && (await this.batchOnBase())
+    // a repo with a batch runs the whole suite in its batch workflow alone: that says whether its default branch is red
+    const batch = await this.batchOnBase()
     for (const workflow of baseRunWorkflows(texts, this.repo.ciWorkflow, this.repo.base, batch)) {
-      const full = workflow === FULL_CI_WORKFLOW
-      const graced = full && batch
+      const graced = batch !== undefined && workflow === batch
+      const full = graced || workflow === FULL_CI_WORKFLOW
       const ran = await this.sh.gh([
         'gh',
         'run',
         'list',
         '--branch',
         this.repo.base,
+        ...(graced ? batchListArgs(batch) : []),
         ...(workflow ? ['--workflow', workflow] : []),
         '--limit',
         String(full ? FULL_RUNS_LISTED : 10),
@@ -3704,7 +3707,7 @@ class Lander {
           ? 'status,conclusion,url,workflowName,event,headSha,displayTitle,updatedAt'
           : 'status,conclusion,url,workflowName',
       ])
-      type Listed = NamedRun & { event?: string; headSha?: string; updatedAt?: string }
+      type Listed = NamedRun & { event?: string; headSha?: string; displayTitle?: string; updatedAt?: string }
       const runs = ran.code === 0 ? json<Listed[]>(ran.out) : null
       if (runs === null)
         throw await ghRefused(
@@ -3722,7 +3725,11 @@ class Lander {
       let red: NamedRun | undefined
       if (graced) {
         const found = await batchRedLater(
-          runs.filter((run) => !run.workflowName || names.has(run.workflowName)),
+          runs.filter(
+            (run) =>
+              (!run.workflowName || names.has(run.workflowName)) &&
+              isBatchRun(batch, { event: run.event, title: run.displayTitle }),
+          ),
           Date.now(),
           async (run) => {
             const id = runIdIn(run.url)
@@ -3758,14 +3765,14 @@ class Lander {
     )
   }
 
-  /** Whether the default branch's committed project.yaml declares a batch; a read that fails refuses. */
-  private async batchOnBase(): Promise<boolean> {
+  /** The batch workflow the default branch's committed project.yaml declares, if any; a read that fails refuses. */
+  private async batchOnBase(): Promise<string | undefined> {
     const listed = await this.sh.read(['git', 'ls-tree', '--name-only', this.origin, '--', 'project.yaml'])
-    if (listed === '') return false
+    if (listed === '') return undefined
     const text = listed === null ? null : await this.sh.read(['git', 'show', `${this.origin}:project.yaml`])
     if (text === null)
       throw new Refused('guard', `project.yaml on ${this.repo.base} cannot be read`, 'factory land again')
-    return declaresBatch(text)
+    return batchWorkflowOf(text)
   }
 
   /** Whether the server found this red full run flaky. A verdict that cannot be read leaves it red, and says so. */

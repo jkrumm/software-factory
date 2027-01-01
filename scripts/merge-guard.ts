@@ -10,7 +10,7 @@
  *   - the head (`git rev-parse HEAD`) has no finished green CI run: none for that exact sha, one still running or one
  *     red (`--allow-red` never skips this; a merge needs green CI on the exact head),
  *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master); in a repo with a
- *     `batch` a red full run refuses only once its streak is 2 hours old (`batchRed`). Where a push to
+ *     `batch` a red run of its batch workflow (`batch.workflow`, default full.yml) refuses only once its streak is 2 hours old (`batchRed`). Where a push to
  *     master does not start the CI workflow, the last run of each workflow a push does start says so. A red run
  *     none of whose open jobs reached a step (`neverRan`: no runner took them) judged nothing. A master run
  *     still running is no refusal: the head contains origin/master and its green CI proved that exact combination.
@@ -35,8 +35,10 @@ import {
   baseRunWorkflows,
   batchRed,
   ciRunsReadById,
-  declaresBatch,
+  batchListArgs,
+  batchWorkflowOf,
   FULL_CI_WORKFLOW,
+  isBatchRun,
   FULL_RUNS_LISTED,
   isFlaky,
   neverRan,
@@ -75,8 +77,8 @@ export interface CiRun {
 export interface GuardPorts {
   /** `git <args>` in the repo; the trimmed stdout, or null when git exits non-zero */
   git(args: string[]): string | null
-  /** master's runs of one workflow file, newest first; null when they cannot be read */
-  ciRuns(workflow: string): CiRun[] | null
+  /** master's runs of one workflow file, newest first; null when they cannot be read. `batch`: it runs the batch */
+  ciRuns(workflow: string, batch?: boolean): CiRun[] | null
   /** the CI workflow's runs for exactly this commit, newest first; null when they cannot be read */
   headRuns(sha: string): CiRun[] | null
   /** the jobs of one run; null when they cannot be read */
@@ -258,14 +260,18 @@ function baseRed(ports: GuardPorts, origin: string): string | null {
   const live = workflowsAtSync(origin, (args) => ports.git(args))
   if ('unreadable' in live)
     return `${BASE}'s workflow files cannot be read (${live.unreadable || 'the list'}): refusing`
-  // a repo whose committed project.yaml declares a batch is judged by full.yml
-  const batch = declaresBatch(ports.git(['show', `${origin}:project.yaml`]) ?? '')
+  // a repo whose committed project.yaml declares a batch is judged by its batch workflow
+  const batch = batchWorkflowOf(ports.git(['show', `${origin}:project.yaml`]) ?? '')
   for (const workflow of baseRunWorkflows(live.texts, WORKFLOW, BASE, batch)) {
+    const isBatch = batch !== undefined && workflow === batch
+    const listed = ports.ciRuns(workflow ?? WORKFLOW, isBatch)
     const red = masterRed(
-      ports.ciRuns(workflow ?? WORKFLOW),
+      isBatch
+        ? (listed?.filter((run) => isBatchRun(batch, { event: run.event, title: run.displayTitle })) ?? null)
+        : listed,
       (id) => ports.jobs(id),
       (run) => ports.flaky?.(run) ?? false,
-      batch && workflow === FULL_CI_WORKFLOW ? (ports.now?.() ?? Date.now()) : undefined,
+      isBatch ? (ports.now?.() ?? Date.now()) : undefined,
     )
     if (red) return red
   }
@@ -329,16 +335,14 @@ function jsonOf(read: { out: string | null }): unknown {
   }
 }
 
-function ghRuns(
-  filter: string[],
-  read: typeof ghRead = ghRead,
-  workflow = WORKFLOW,
-  fields = 'status,conclusion,url',
-): CiRun[] | null {
-  const limit = String(workflow === FULL_CI_WORKFLOW ? FULL_RUNS_LISTED : 10)
-  return jsonOf(read(['run', 'list', ...filter, '--workflow', workflow, '--limit', limit, '--json', fields])) as
-    | CiRun[]
-    | null
+function ghRuns(filter: string[], read: typeof ghRead = ghRead, workflow = WORKFLOW, batch = false): CiRun[] | null {
+  const full = batch || workflow === FULL_CI_WORKFLOW
+  const limit = String(full ? FULL_RUNS_LISTED : 10)
+  const fields = full ? 'status,conclusion,url,event,headSha,displayTitle,updatedAt' : 'status,conclusion,url'
+  const narrowed = batch ? batchListArgs(workflow) : []
+  return jsonOf(
+    read(['run', 'list', ...filter, ...narrowed, '--workflow', workflow, '--limit', limit, '--json', fields]),
+  ) as CiRun[] | null
 }
 
 function serverSaysFlaky(run: CiRun): boolean {
@@ -390,13 +394,7 @@ function realPorts(): GuardPorts {
       const out = spawnSync('git', args, { encoding: 'utf8' })
       return out.status === 0 ? out.stdout.trim() : null
     },
-    ciRuns: (workflow) =>
-      ghRuns(
-        ['--branch', BASE],
-        ghRead,
-        workflow,
-        workflow === FULL_CI_WORKFLOW ? 'status,conclusion,url,event,headSha,displayTitle,updatedAt' : undefined,
-      ),
+    ciRuns: (workflow, batch) => ghRuns(['--branch', BASE], ghRead, workflow, batch),
     flaky: serverSaysFlaky,
     headRuns: (sha) => headRunsOf(sha),
     jobs: (runId) =>

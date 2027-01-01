@@ -43,7 +43,9 @@ function checksOfFile(
     ...(targets.length > 0 ? { makeVerify: targets.some((target) => target.verify === MAKE_VERIFY) } : {}),
     ...(makeTargets.length > 0 ? { makeTargets: [...new Set(makeTargets)] } : {}),
     ...(project.ship.some((rule) => rule.via === 'pr') ? { ci: true } : {}),
-    ...(batchAfter ? { batch: { afterMs: batchAfter } } : {}),
+    ...(batchAfter && project.batch
+      ? { batch: { afterMs: batchAfter, workflow: project.batch.workflow, paths: project.batch.paths } }
+      : {}),
     probes: [
       ...targets
         .filter((target) => /^https?:\/\//.test(target.verify))
