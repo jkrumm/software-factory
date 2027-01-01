@@ -95,6 +95,14 @@ describe('the changes to the machine', () => {
     expect(await list()).toHaveLength(1)
   })
 
+  test('a limit that names none is stored with a notice; <limit>[:<project>] has none', async () => {
+    const target = await add('target', { limit: 'at least 68%' })
+    expect(target.change.limit).toBe('at least 68%')
+    expect(target.notice).toContain('not as the waiting repair of any limit')
+    expect((await add('one', { limit: 'places:shutterflow' })).notice).toBeNull()
+    expect((await add('none')).notice).toBeNull()
+  })
+
   test('worked without an after is stored as never measured, with a notice', async () => {
     const { change } = await add('cap')
     const answer = await judge(change.id as number, 'worked')

@@ -5,6 +5,8 @@ import {
   type ChangeJudgeBody,
   type ChangeAsk,
   type ChangeView,
+  CURE_LIMITS,
+  parseCure,
 } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import { type ChangeStore, judgmentOf, type MachineChange } from '../domains/improve/changes.ts'
@@ -21,6 +23,12 @@ export interface MachineChangesDeps {
 }
 
 export type ChangeError = { kind: 'unknown_change'; id: number } | { kind: 'ahead_of_read'; at: string; readAt: string }
+
+/** Only `<limit>[:<project>]` makes an act the waiting repair of a limit; other text is kept and the writer is told. */
+const limitNotice = (limit: string | null): string | null =>
+  limit === null || parseCure(limit) !== null
+    ? null
+    : `stored, but not as the waiting repair of any limit: --limit takes <limit>[:<project>], the limit one of ${CURE_LIMITS.join(', ')}; a target belongs in --figure`
 
 export interface Written {
   change: ChangeView
@@ -68,7 +76,7 @@ export function machineChanges({ uow, sql, clock }: MachineChangesDeps) {
         const change = added ?? (await changes.byKey(body.key))
         // a key that conflicts and cannot be read is a database that contradicts itself
         if (!change) throw new Error(`the change of key ${body.key} is neither new nor stored`)
-        return ok({ change: viewOf(change, now), stored: added !== null, notice: null })
+        return ok({ change: viewOf(change, now), stored: added !== null, notice: limitNotice(change.limit) })
       })
     },
 

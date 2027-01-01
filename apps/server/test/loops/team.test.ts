@@ -16,7 +16,12 @@ import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { cureLines, openCures } from '../../src/app/next-cure.ts'
 import { throughputSweepWakes } from '../../src/domains/team/throughput-manager-wakes.ts'
-import { readLastReadyAt, readLookFacts, readStepAndTestFacts } from '../../src/read/team-wake-facts.ts'
+import {
+  readLastReadyAt,
+  readLookFacts,
+  readStepAndTestFacts,
+  readWaitingRepairs,
+} from '../../src/read/team-wake-facts.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { memoryTeamStore } from '../support/team-memory-store.ts'
 
@@ -542,6 +547,17 @@ describe('the reads, on the database', () => {
     expect(await line()).toStartWith(', repair issue_1, judged from ')
     await cluster.sql`UPDATE factory.machine_changes SET issue_id = 'issue_1', verdict = 'worked'`
     expect(await wakes()).toBe(1)
+  })
+
+  test("an act's limit may name its project, and counts for that project alone", async () => {
+    const now = local(7, 12)
+    const ago = new Date(now.getTime() - 3_600_000)
+    await cluster.sql`INSERT INTO factory.machine_changes (key, at, what, by, figure, project, limit_kind)
+      VALUES ('c1', ${ago}, 'w', 'agent', 'f', 'factory', 'places:app'),
+        ('c2', ${ago}, 'w', 'agent', 'f', 'app', 'at least 68%, 3 days after the ship')`
+    expect(await readWaitingRepairs(cluster.sql, now)).toMatchObject([
+      { kind: 'places', project: 'app', repair: 'change 1' },
+    ])
   })
 
   test('the last ready instant skips held kinds, and is now while one waits for capacity', async () => {

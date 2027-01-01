@@ -18,7 +18,8 @@ export const curesLimit = (cure: CureLimit, limit: CureLimit): boolean =>
 
 /** `<limit>[:<project>]` as `--cures` takes it; null: not one. */
 export function parseCure(text: string): CureLimit | null {
-  const [kind = '', project, ...more] = text.trim().split(':')
+  const [kind = '', named, ...more] = text.trim().split(':')
+  const project = named?.trim()
   if (!isCureLimit(kind) || project === '' || more.length > 0) return null
   return { kind, project: project ?? null }
 }

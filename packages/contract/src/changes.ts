@@ -44,7 +44,7 @@ export const ChangeAddBody = z
       .optional(),
     /** the figure before the act: `14 min`, `15 leads`, or words */
     before: text(200).optional(),
-    /** the kind of limit the act serves: memory, slots, merge window */
+    /** the limit the act repairs, as `<limit>[:<project>]` (`CURE_LIMITS`); other text is stored with a notice */
     limit: text(100).optional(),
     /** a commit, a pull request or a setting it is found by */
     ref: text(300).optional(),
