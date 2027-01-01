@@ -14,6 +14,7 @@ import {
   nextCheckAt,
   REACHABILITY_MAX_MS,
   outcomeOf,
+  storedChecks,
   reachesRuntime,
   stepOf,
   type Timing,
@@ -292,7 +293,7 @@ async function checkOne(
       ? { version: versionOf(ship, project.value.deployPaths) }
       : {}),
     // CI applies to an inert change too: only a project that ships by pull request, and a landed commit, are asked.
-    ...(project.value.ci && ship?.commits?.landedAt
+    ...((project.value.ci || project.value.batch) && ship?.commits?.landedAt
       ? {
           ci: {
             landedAt: ship.commits.landedAt,
@@ -300,6 +301,7 @@ async function checkOne(
             mergedAt: ship.commits.mergedAt,
             now: now.toISOString(),
             ...(head ? { head } : {}),
+            ...(project.value.batch ? { batch: { ...project.value.batch, commits: ship.commits.commits } } : {}),
           },
         }
       : {}),
@@ -340,7 +342,7 @@ async function checkOne(
       attempt: watch.attempt,
       at,
       outcome,
-      checks: record(checks),
+      checks: record(storedChecks(checks)),
     })
     // A ship that deploys nothing has no version to see live.
     const live =

@@ -1,5 +1,6 @@
 import { basename } from 'node:path'
 import type { PlanningStore } from '../domains/planning/ports.ts'
+import { isWork } from '../domains/planning/signals.ts'
 import { durationMs, parseProject, type ProjectFile } from '@software-factory/contract/project'
 import { type BranchProjectFiles, projectOf } from '../domains/planning/sync.ts'
 import type { Projects } from '../domains/quality/ports.ts'
@@ -23,8 +24,13 @@ const MAKE_VERIFY = 'make verify'
  * names it (any other `make <target>` runs as well, never dropped), and an HTTP probe for every target that verifies by URL and for every probe of the file. `makeVerify` is
  * `undefined` where the file names no target, so the caller can fall back to what the Makefile offers.
  */
-function checksOfFile(project: ProjectFile): Omit<ProjectChecks, 'makeVerify'> & { makeVerify?: boolean } {
+function checksOfFile(
+  project: ProjectFile,
+  work: boolean,
+): Omit<ProjectChecks, 'makeVerify'> & { makeVerify?: boolean } {
   const { targets, hold, mode, probes, paths } = project.deploy
+  // a work repo, as `isWork` counts one, has no batch runs (`app/loops/batch.ts`)
+  const batchAfter = project.batch && !project.work && !work ? durationMs(project.batch.after) : null
   const makeTargets = targets.flatMap((target) => {
     const named = /^make (\S+)$/.exec(target.verify)?.[1]
     return named && named !== 'verify' ? [named] : []
@@ -37,6 +43,7 @@ function checksOfFile(project: ProjectFile): Omit<ProjectChecks, 'makeVerify'> &
     ...(targets.length > 0 ? { makeVerify: targets.some((target) => target.verify === MAKE_VERIFY) } : {}),
     ...(makeTargets.length > 0 ? { makeTargets: [...new Set(makeTargets)] } : {}),
     ...(project.ship.some((rule) => rule.via === 'pr') ? { ci: true } : {}),
+    ...(batchAfter ? { batch: { afterMs: batchAfter } } : {}),
     probes: [
       ...targets
         .filter((target) => /^https?:\/\//.test(target.verify))
@@ -50,8 +57,13 @@ function checksOfFile(project: ProjectFile): Omit<ProjectChecks, 'makeVerify'> &
  * The checks the file's targets give; a file that names no target leaves verify to the Makefile, as it was before the
  * file was read.
  */
-async function withVerify(file: ProjectFile, repo: string, fallback: Projects): ReturnType<Projects['checksOf']> {
-  const checks = checksOfFile(file)
+async function withVerify(
+  file: ProjectFile,
+  repo: string,
+  fallback: Projects,
+  work: boolean,
+): ReturnType<Projects['checksOf']> {
+  const checks = checksOfFile(file, work)
   if (checks.makeVerify !== undefined) return ok({ ...checks, makeVerify: checks.makeVerify })
   const makefile = await fallback.checksOf(repo)
   if (!makefile.ok) return makefile
@@ -78,10 +90,10 @@ export function projectFileProjects(deps: ProjectChecksDeps): Projects {
         const read = await deps.branchFiles.projectOn({ directory, path: project.repo }, base)
         if (!read.ok) return read
         const parsed = read.value.state === 'text' ? parseProject(read.value.value, directory) : null
-        if (parsed?.ok) return withVerify(parsed.project, repo, deps.fallback)
+        if (parsed?.ok) return withVerify(parsed.project, repo, deps.fallback, isWork(project))
       }
       if (project.source === 'defaults') return deps.fallback.checksOf(repo)
-      return withVerify(project.project, repo, deps.fallback)
+      return withVerify(project.project, repo, deps.fallback, isWork(project))
     },
   }
 }

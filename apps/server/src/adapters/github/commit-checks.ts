@@ -53,6 +53,9 @@ const WorkflowRuns = z.looseObject({
 const Compared = z.looseObject({ status: z.string() })
 const ComparedCommits = Compared.extend({ commits: z.array(GithubCommit).default([]) })
 
+/** The events by which a hand or a clock starts a run. */
+const HAND_OR_CLOCK_EVENTS = new Set(['workflow_dispatch', 'repository_dispatch', 'schedule'])
+
 /** A job of a workflow run says what its check run says, under the same name. */
 const WorkflowJobs = z.looseObject({
   jobs: z.array(
@@ -185,15 +188,30 @@ export function commitChecks(deps: CommitChecksDeps) {
   }
 
   /**
+   * Without what a hand or a clock started on the commit (a full run, a scheduled job), which proves nothing of it.
+   */
+  async function startedWithLanding(repo: string, sha: string, runs: CheckRunItem[]): Promise<CheckRunItem[]> {
+    const listed = await read(
+      `${api}/repos/${repo}/actions/runs?head_sha=${sha}&per_page=${CHECKS_PAGE_SIZE}`,
+      WorkflowRuns,
+    )
+    const apart = new Set(
+      listed.workflow_runs.filter((run) => HAND_OR_CLOCK_EVENTS.has(run.event)).map((run) => String(run.id)),
+    )
+    return runs.filter((item) => !apart.has(runIdIn(item.html_url) ?? ''))
+  }
+
+  /**
    * The checks that tested the commit, of those GitHub files under it: a full run started while the commit was the branch's
    * tip is filed there and may have tested another one, and the full run of this commit may be filed under a later tip.
    */
-  async function onTested(repo: string, ref: string, runs: CheckRunItem[]): Promise<CheckRunItem[]> {
-    const full = await fullRunsOf(repo)
-    if (full.length === 0) return runs
+  async function onTested(repo: string, ref: string, runs: CheckRunItem[], ownOnly = false): Promise<CheckRunItem[]> {
+    const full = ownOnly ? [] : await fullRunsOf(repo)
+    if (!ownOnly && full.length === 0) return runs
     const sha = FULL_SHA.test(ref)
       ? ref
       : (await read(`${api}/repos/${repo}/commits/${encodeURIComponent(ref)}`, GithubCommit)).sha
+    if (ownOnly) return startedWithLanding(repo, sha, runs)
     const ofRun = new Map(full.map((run) => [String(run.id), run]))
     const other = runs.filter((item) => !ofRun.has(runIdIn(item.html_url) ?? ''))
     const own = full.find((run) => run.head_sha === sha && run.conclusion !== 'cancelled')
@@ -356,6 +374,8 @@ export function commitChecks(deps: CommitChecksDeps) {
       repo: string,
       ref: string,
       at: (step: string) => void = () => {},
+      /** leaves out what a hand or a clock started (a full run, a scheduled job) */
+      ownOnly = false,
     ): Promise<{ runs: CheckRunItem[]; fromActions: boolean }> {
       if (!noCheckRuns.has(repo)) {
         at('check-runs')
@@ -364,7 +384,7 @@ export function commitChecks(deps: CommitChecksDeps) {
           const listed = await read(`${url}?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)
           if (listed.check_runs.length >= CHECKS_PAGE_SIZE) log(repo, FULL_CHECKS_PAGE)
           const checks = listed.check_runs.filter((item) => item.name !== CAUSE_JOB)
-          return { runs: await onTested(repo, ref, checks), fromActions: false }
+          return { runs: await onTested(repo, ref, checks, ownOnly), fromActions: false }
         } catch (error) {
           if (!forbidden(error)) throw error
         }
@@ -373,7 +393,7 @@ export function commitChecks(deps: CommitChecksDeps) {
       const jobs = await actionsJobs(repo, ref)
       // kept only once the Actions jobs answered: a token that reads neither is asked again every time
       noCheckRuns.add(repo)
-      return { runs: await onTested(repo, ref, jobs), fromActions: true }
+      return { runs: await onTested(repo, ref, jobs, ownOnly), fromActions: true }
     },
 
     /**

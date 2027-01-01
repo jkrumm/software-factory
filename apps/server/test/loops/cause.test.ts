@@ -10,7 +10,7 @@ import { type CauseDeps, causeSteps } from '../../src/app/loops/cause.ts'
 import type { LoopFinding } from '../../src/domains/intake/model.ts'
 import type { StoredProject } from '../../src/domains/planning/sync.ts'
 import { ok } from '../../src/kernel/result.ts'
-import { readBatchVerdict } from '../../src/read/batch-verdict.ts'
+import { readBatchRuling, readBatchVerdict } from '../../src/read/batch-verdict.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 /** A red batch run over a real Postgres and a fake GitHub whose CI knows which change broke what. */
@@ -257,6 +257,8 @@ describe('a red batch run', () => {
 
     const words = `The full run of ${w.tip.slice(0, 10)} is red: change ${shaOf(7).slice(0, 10)} (#507, lead of Issue 907) turned ${A} red. Range: ${shaOf(1).slice(0, 10)}..${w.tip.slice(0, 10)}.`
     expect(await w.verdict()).toEqual({ state: 'red', words })
+    // what the Watch reads: the one change it sends back
+    expect((await readBatchRuling(db.sql, 'o/app', w.tip))?.culprits).toEqual([shaOf(7)])
     expect(w.notes).toEqual([{ slug: 'o/app', sha: w.tip, jobs: ['unit (1/3)'], words }])
     expect(w.filed).toEqual([])
     // decided once: nothing more is asked

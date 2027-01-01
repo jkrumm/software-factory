@@ -946,6 +946,43 @@ test('github CI: a full run speaks for the commit its name says, not for the tip
   expect(await ci('failure').ofCommit({ repo: repo.path, sha: tested })).toMatchObject({ value: { status: 'red' } })
 })
 
+test("github CI: a commit's own CI is what landing it started, and no scheduled or hand-started job", async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const sha = 'd'.repeat(40)
+  const job = (name: string, run: number) => ({
+    name,
+    head_sha: sha,
+    status: 'completed',
+    conclusion: 'success',
+    html_url: `https://github.com/o/app/actions/runs/${run}/job/1`,
+  })
+  const run = (id: number, event: string) => ({
+    id,
+    workflow_id: id,
+    event,
+    status: 'completed',
+    conclusion: 'success',
+  })
+  const ci = (check_runs: unknown[]) =>
+    githubCi({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      fetch: github({
+        [`/repos/o/app/commits/${sha}/check-runs`]: { check_runs },
+        [`/repos/o/app/commits/${sha}/status`]: { sha, statuses: [] },
+        '/repos/o/app/actions/runs': {
+          workflow_runs: [run(1, 'push'), run(2, 'schedule'), run(3, 'workflow_dispatch'), run(4, 'workflow_run')],
+        },
+      }),
+    })
+  const own = (check_runs: unknown[]) => ci(check_runs).ofCommit({ repo: repo.path, sha, ownOnly: true })
+  const started = [job('start', 2), job('full', 3)]
+  expect(await own(started)).toMatchObject({ value: { status: 'missing' } })
+  expect(await own([...started, job('static', 1)])).toMatchObject({ value: { status: 'green' } })
+  const deploy = { ...job('deploy', 4), conclusion: 'failure' }
+  expect(await own([...started, job('static', 1), deploy])).toMatchObject({ value: { status: 'red' } })
+})
+
 test('the ci check: a red already on the first parent with the same failing check is inherited; any other parent leaves it the change’s', async () => {
   const repo = await fresh()
   const asked: string[] = []

@@ -52,7 +52,7 @@ export const LANGUAGE = {
   checkpoint:
     'Where the factory stops for a person: a Decision, a review of a Concept or of a Spec that waits, an Errand. Never a merge',
   'ci not read':
-    "What a watch's ci check says when it saw no CI: the read failed, or the commit had no run ten minutes after the merge. It is a mark, not an answer: the watch still passes",
+    "What a watch's ci check says when it saw no CI: the read failed, or the commit had no run ten minutes after the merge (in a project with a batch block such a commit waits for its batch instead). It is a mark, not an answer: the watch still passes",
   claim:
     "A lead's place in its repo: leads: N (64 when the project states none: the host's fit is the limit, NL32) plus one for a fix. A lead in its watch keeps its claim (the host still counts its session) but holds no place of the repo (NL93). A wait that needs a person or a clock gives it back; the lead takes one again before it is told its wait is over",
   class:
@@ -330,6 +330,8 @@ export const LANGUAGE = {
   'wait cause':
     "Why something waits, as data: a kind from a closed list, the things it waits for by short name, until when, and who ends it (you or machine). The kinds are the words of the causes below (waits for a change, a date or you, paused by you for a pause or a later plan, a stopped line, agents at once, its test place is taken, on a reviewer) and room. The queue, read now, an Issue, at work, a chat's work and a waiting plan row all say it as waitCause, derived in read/wait-cause.ts (a plan row with no Issue yet: domains/planning/plan.ts and app/planning-row-states.ts); admission's own sentence shows in read queue --format plain --full",
   waiting: "State: a lead started and the Issue waits on a named wait; shown as at work with the wait's reason",
+  'waits for its batch':
+    "What a watch's ci check says of a landed commit that only a full run of many changes can prove: the watch stays open until the first such run that holds it is judged",
   walled: 'Session state: its account hit a limit',
   watch: 'The window after a ship (its length is the project.yaml key deploy.hold, a name kept)',
   watching:

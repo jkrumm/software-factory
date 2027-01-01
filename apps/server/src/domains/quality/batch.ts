@@ -17,6 +17,8 @@ export interface FullRun {
   id: number
   attempt: number
   sha: string
+  /** when it was asked for; a run asked for before a change landed does not hold it */
+  at?: Date
   done: boolean
   conclusion: string | null
   /** when it ended; null while it runs */
