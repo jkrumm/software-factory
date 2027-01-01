@@ -23,12 +23,13 @@ const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\
 
 /**
  * Whether an acceptance line names the workflow: its file name (`demo-apps.yml`) or its stem (`demo-apps`) as a word, so
- * `demo-apps-2` and `my-demo-apps` are other names. A line that names no workflow is not about one.
+ * `demo-apps-2` and `my-demo-apps` are other names, and `demo-apps/src` is a directory. A line that names no workflow is
+ * not about one.
  */
 export function namesWorkflow(text: string, path: string): boolean {
   const file = path.slice(path.lastIndexOf('/') + 1)
   const stem = file.replace(/\.ya?ml$/, '')
-  return new RegExp(`(?<![\\w.-])(?:${escaped(file)}|${escaped(stem)})(?![\\w-])`, 'i').test(text)
+  return new RegExp(`(?<![\\w.-])(?:${escaped(file)}(?![\\w-])|${escaped(stem)}(?![\\w/-]))`, 'i').test(text)
 }
 
 const MAX_STATEMENT_CHARS = 500
@@ -167,11 +168,35 @@ function citedRun(text: string, path: string, runs: readonly WorkflowRun[]): Wor
 }
 
 /**
+ * The workflows of the ship whose run of the shipped commit a newer push cancelled: a cancelled push run of it, and no run
+ * of the heads that ended any other way (a skipped one aside). A concurrency group drops the waiting run, so only a run on
+ * a later commit can prove such a workflow.
+ */
+export function supersededWorkflows(input: {
+  workflows: readonly string[]
+  runs: readonly WorkflowRun[]
+  heads: readonly string[]
+  /** the commit on the default branch the ship stands for */
+  shipped: string
+}): string[] {
+  const heads = new Set(input.heads)
+  return input.workflows.filter((path) => {
+    const own = input.runs.filter((run) => run.path === path && heads.has(run.sha) && run.conclusion !== 'skipped')
+    return (
+      own.every((run) => run.status === 'completed' && run.conclusion === 'cancelled') &&
+      // a run whose event GitHub did not name may be the push's
+      own.some((run) => run.sha === input.shipped && (run.event ?? 'push') === 'push')
+    )
+  })
+}
+
+/**
  * A met line on a workflow cites a successful run of it on the shipped head: where it names a workflow file the ship
  * touched, is no static check of the file (`isStaticCheck`) and `runs` (the Actions runs of the head) holds no completed
  * success of that file, the line is stored as not met, with what the runs did say, and its 1-based number is named in
  * `unproven`. Instead of a run of the head, a line may cite by its run id a successful run of that workflow started by an
  * event that cannot fire on the merge (`OFF_MERGE_EVENTS`): it stands, and its stored text names the run that proved it.
+ * So does a line whose workflow has a successful run in `later`.
  * Lines that are not met, or name no workflow of the ship, stand. A line that says the workflow did not run
  * (`absenceClaim`) is proven the other way: by no run of it on the head, of the events it names, a skipped one aside.
  * Pure; `runs` null (GitHub could not be read) leaves every line as stated (NL23).
@@ -185,6 +210,10 @@ export function proveWorkflows(input: {
   heads: readonly string[]
   /** the run ids a met line names that GitHub could not be asked for: such a line is stated, not judged (NL23) */
   unread?: readonly number[]
+  /** successful runs on commits that contain the shipped one, of `supersededWorkflows` only */
+  later?: readonly WorkflowRun[]
+  /** the workflows whose later runs could not be read: a line that names one is stated, not judged (NL23) */
+  unreadLater?: readonly string[]
 }): AcceptanceEvidence {
   const { acceptance, runs } = input
   if (!runs || input.workflows.length === 0) return acceptance
@@ -198,7 +227,8 @@ export function proveWorkflows(input: {
       input.workflows.some((path) => namesWorkflow(line.text, path))
     )
       return line
-    let proof: WorkflowRun | undefined
+    if (input.unreadLater?.some((path) => namesWorkflow(line.text, path))) return line
+    let note: string | undefined
     for (const path of input.workflows) {
       if (!namesWorkflow(line.text, path)) continue
       if (isStaticCheck(line.text, input.workflows)) continue
@@ -212,21 +242,25 @@ export function proveWorkflows(input: {
       )
       const succeeded = own.some((run) => run.status === 'completed' && run.conclusion === 'success')
       const cited = succeeded ? undefined : citedRun(line.text, path, runs)
+      const after = succeeded || cited ? undefined : input.later?.find((run) => run.path === path)
       let lack: string | null = null
       if (absent && forbidden.length > 0) lack = `a run of ${path} on the shipped head ${head} (${summary(forbidden)})`
-      else if ((!absent || absent.alsoRan) && !succeeded && !cited)
+      else if ((!absent || absent.alsoRan) && !succeeded && !cited && !after)
         lack = `no successful run of ${path} on the shipped head ${head} (${summary(own)})`
       if (!lack) {
-        if (cited && (!absent || absent.alsoRan)) proof ??= cited
+        if (absent && !absent.alsoRan) continue
+        const file = path.slice(path.lastIndexOf('/') + 1)
+        if (cited)
+          note ??= `[proof: run ${cited.id}, a ${cited.event ?? 'unknown'} run of ${file} that succeeded; its triggers cannot fire on the shipped head]`
+        if (after)
+          note ??= `[proof: run ${after.id ?? 'unnamed'} of ${file} succeeded on ${after.sha.slice(0, 7)}, which contains the shipped head ${head}; a newer push cancelled its run]`
         continue
       }
       unproven.push(index + 1)
       const why = `${lack}; stated met: `
       return { status: 'not_met' as const, text: (why + line.text).slice(0, MAX_STATEMENT_CHARS) }
     }
-    if (!proof) return line
-    const file = proof.path.slice(proof.path.lastIndexOf('/') + 1)
-    const note = `[proof: run ${proof.id}, a ${proof.event ?? 'unknown'} run of ${file} that succeeded; its triggers cannot fire on the shipped head]`
+    if (!note) return line
     const room = MAX_STATEMENT_CHARS - note.length - 1
     return { ...line, text: `${line.text.slice(0, room)} ${note}` }
   })

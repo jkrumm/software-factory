@@ -146,7 +146,9 @@ let shipCi: Result<CiRead> = err(portError('refused', 'no token'))
 let clearance: Result<string | null> = ok(null)
 let workflowRunsAnswer: Result<WorkflowRun[]> = err(portError('refused', 'no token'))
 let workflowRunsAsked: string[][] = []
+let greenAfterAnswer: Result<WorkflowRun | null> = ok(null)
 const ci: Ci = {
+  greenAfter: async () => greenAfterAnswer,
   workflowRuns: async ({ shas }) => {
     workflowRunsAsked.push([...shas])
     return workflowRunsAnswer
@@ -239,6 +241,7 @@ beforeEach(async () => {
   shipCi = err(portError('refused', 'no token'))
   workflowRunsAnswer = err(portError('refused', 'no token'))
   workflowRunsAsked = []
+  greenAfterAnswer = ok(null)
   alertsDownNow = []
   duringProof = async () => {}
   project = { windowMs: 30 * 60_000, deployMode: 'none', makeVerify: true, ci: true, probes: [] }
@@ -617,6 +620,37 @@ describe('the ship gate', () => {
       })
       expect(shipped.evidence[0]).toMatchObject({ kind: 'commits', payload: { workflows: [FLOW] } })
       expect(workflowRunsAsked).toEqual([['e'.repeat(40)]])
+    })
+
+    test('stays met where a newer push cancelled the run of the head and a later commit ran green', async () => {
+      touching()
+      workflowRunsAnswer = ok([run('cancelled')])
+      greenAfterAnswer = ok({ ...run('success', 'f'.repeat(40)), id: 53174504001 })
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      const evidence = shipped.evidence[2] as { payload: AcceptanceEvidence }
+      expect(evidence.payload.unproven).toBeUndefined()
+      expect(evidence.payload.statements).toEqual([
+        {
+          status: 'met',
+          text: expect.stringContaining('run 53174504001 of demo-apps.yml succeeded on fffffff, which contains'),
+        },
+        { status: 'met', text: 'the page shows it' },
+      ])
+    })
+
+    test('is not met where the run of the head was cancelled and no later commit has a green run', async () => {
+      touching()
+      workflowRunsAnswer = ok([run('cancelled')])
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      expect(shipped.evidence[2]).toMatchObject({ payload: { unproven: [1] } })
+    })
+
+    test('stands as stated where the later runs cannot be read', async () => {
+      touching()
+      workflowRunsAnswer = ok([run('cancelled')])
+      greenAfterAnswer = err(portError('unreadable', 'github 502'))
+      const shipped = value(await ship(await working(), 'call-1', 1, [SHA], lines))
+      expect(shipped.evidence[2]).toMatchObject({ kind: 'acceptance', payload: lines })
     })
 
     test('stays met with a successful run of it on the head', async () => {

@@ -503,6 +503,33 @@ test('github CI: the Actions runs of the commits, each with its workflow file wi
   expect(await down.workflowRuns({ repo: repo.path, shas: ['m1'] })).toMatchObject({ ok: false })
 })
 
+test('github CI: the green run after a dropped one is a push run of the default branch on a commit that contains it', async () => {
+  const repo = await withOrigin('git@github.com:o/app.git')
+  const run = (head: string, conclusion = 'success') => ({
+    path: '.github/workflows/demo.yml',
+    status: 'completed',
+    conclusion,
+    head_sha: head,
+    event: 'push',
+  })
+  const fetch = github({
+    '/repos/o/app': { default_branch: 'master' },
+    '/repos/o/app/actions/workflows/demo.yml/runs': { workflow_runs: [run('side'), run('s2')] },
+    '/repos/o/app/compare/s1...side': { status: 'diverged' },
+    '/repos/o/app/compare/s1...s2': { status: 'ahead' },
+  })
+  const ci = githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch })
+  const asked = { repo: repo.path, sha: 's1', path: '.github/workflows/demo.yml' }
+  expect(await ci.greenAfter(asked)).toMatchObject({ ok: true, value: { sha: 's2' } })
+  const none = github({ '/repos/o/app/actions/workflows/demo.yml/runs': { workflow_runs: [run('s1')] } })
+  expect(
+    await githubCi({ token: 't', apiUrl: 'https://api.example.test', fetch: none }).greenAfter({
+      ...asked,
+      base: 'master',
+    }),
+  ).toEqual({ ok: true, value: null })
+})
+
 test('github CI: a run named by its id is read whatever its commit; a run GitHub lists none of is no run', async () => {
   const repo = await withOrigin('git@github.com:o/app.git')
   const fetch = github({
@@ -691,6 +718,7 @@ test('the ci check reads the landed commit; a CI that cannot be read does not ho
       return ok({ status: 'red', url: null, reason: 'build failure' })
     },
     workflowRuns: async () => err(portError('unreadable', 'github 502')),
+    greenAfter: async () => err(portError('unreadable', 'github 502')),
     ofParent: async () => err(portError('unreadable', 'github 502')),
     clearedBy: async () => err(portError('unreadable', 'github 502')),
     coveredBy: async () => ok(null),
@@ -728,6 +756,7 @@ test('a CI that cannot be read is read once more after a wait: a second read tha
       return reads === 1 ? err(portError('unreadable', 'github 502')) : ok({ status: 'green', url: null, reason: null })
     },
     workflowRuns: async () => err(portError('unreadable', 'github 502')),
+    greenAfter: async () => err(portError('unreadable', 'github 502')),
     ofParent: async () => err(portError('unreadable', 'github 502')),
     clearedBy: async () => ok(null),
     coveredBy: async () => ok(null),
@@ -776,6 +805,7 @@ test('the ci check: a commit with no run passes on a later commit that contains 
     ofShip: async () => err(portError('refused', 'unused')),
     ofCommit: async () => ok({ status: 'missing', url: null, reason: 'no check ran' }),
     workflowRuns: async () => err(portError('unreadable', 'github 502')),
+    greenAfter: async () => err(portError('unreadable', 'github 502')),
     ofParent: async () => err(portError('unreadable', 'github 502')),
     clearedBy: async () => ok(null),
     coveredBy: async () => covering,
@@ -894,6 +924,7 @@ test('the ci check: a red already on the first parent with the same failing chec
     ofShip: async () => err(portError('refused', 'unused')),
     ofCommit: async () => ok({ status: 'red', url: 'https://x/run/2', reason: 'build failure' }),
     workflowRuns: async () => err(portError('unreadable', 'github 502')),
+    greenAfter: async () => err(portError('unreadable', 'github 502')),
     ofParent: async ({ sha }) => {
       asked.push(sha)
       return parent
