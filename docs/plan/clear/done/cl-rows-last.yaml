@@ -1,7 +1,9 @@
 title: "The last lists of the Console are the flat row too"
 name: "Last lists, one row"
 repo: "software-factory"
-after: ["cl-base-rows","dn-limits","dn-overview","dn-chat-side"]
+after: [ "cl-base-rows", "dn-limits", "dn-overview", "dn-chat-side" ]
+issue: 13676
+outcome: done
 facts:
   why: |-
     cl-base-rows moved the plain lists to basalt-ui's flat RowList; these files still draw rows of their own, so the same thing looks different from page to page.
