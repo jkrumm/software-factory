@@ -12,6 +12,13 @@ import { defaultsAt, type GateKind, isOpen, type OpenGate, nextCheck } from './g
 import { gateRef } from '../../kernel/gate-ref.ts'
 import { effectiveRanks, type PlanHold, UPKEEP_RANK } from './slate.ts'
 
+/** The bands of the queue, first to last. */
+const FIX_OR_LANDING = 0
+const NEXT = 1
+const HIS_ORDER = 2
+const PLAIN = 3
+const HELD = 4
+
 /** The Issue kind that stops the line: an incident is a fix and is urgent. */
 const FIX_KIND = 'incident'
 
@@ -59,6 +66,8 @@ export interface OpenIssue {
   since?: Date | null | undefined
   /** the loop whose finding filed it; absent or null: no loop's */
   loop?: string | null | undefined
+  /** filed on the owner's order: by a chat's agent on a message of his, or by him through Hermes */
+  ordered?: boolean | undefined
   /** the plan it is in, as `plans.id`; absent: none */
   plan?: string | undefined
   /** its plan is paused or later: no candidate until the owner resumes or promotes it; absent: none of those */
@@ -122,6 +131,9 @@ export interface Ordered {
 }
 
 const isFix = (issue: OpenIssue): boolean => issue.kind === FIX_KIND
+
+/** An order of the owner that goes before every plan rank: a plan step he ordered keeps its plan's rank. */
+export const isHisOrder = (issue: OpenIssue): boolean => issue.ordered === true && issue.plan === undefined
 
 /** The gates of an Issue the pass has not yet found passed. */
 const openGates = (issue: OpenIssue): OpenGate[] => (issue.gates ?? []).filter(isOpen)
@@ -199,10 +211,11 @@ function loopBehind(issue: OpenIssue, now: Date | undefined): number {
 /**
  * The queued Issues in the order they are looked at, first rule first: the fix of a stopped line (an incident) and a
  * handed-over landing (built, waits only to land), then
- * dependencies (an Issue with an open blocker or a date still ahead is no candidate: it follows the others, carrying its reason), then the
+ * dependencies (an Issue with an open blocker or a date still ahead is no candidate: it follows the others, carrying its reason), then
+ * `queue next`, then his orders (`isHisOrder`: by `prio`, then the older first), then the
  * effective plan rank (`effectiveRanks`: its plan's, or that of what waits on it; a rank behind upkeep lasts `YIELD_MS`), then the
  * owner's `prio` (higher first, never overridden), then the owner's priority of its project (higher first), then, for a plain candidate
- * (no fix, landing or `queue next`), the repo whose merge line is free before one with `CROWDED_LINE` or more landings waiting,
+ * (no fix, landing, `queue next` or order of his), the repo whose merge line is free before one with `CROWDED_LINE` or more landings waiting,
  * then age (the lower Issue number). Each Issue carries the chain's
  * reason when it is not a candidate.
  *
@@ -257,15 +270,21 @@ export function orderQueue(input: {
       withoutEdges: reasonOf(issue, [], stopped, input.now),
     }))
   const rank = (row: Ordered): number => {
-    if (row.reason !== null) return 3
-    if (isFix(row.issue) || row.issue.landing) return 0
-    return row.next === null ? 2 : 1
+    if (row.reason !== null) return HELD
+    if (isFix(row.issue) || row.issue.landing) return FIX_OR_LANDING
+    if (row.next !== null) return NEXT
+    return isHisOrder(row.issue) ? HIS_ORDER : PLAIN
   }
-  /** Between two `queue next` rows the older entry goes first, whatever their ranks say; any other pair: 0. */
-  const byEntry = (a: Ordered, b: Ordered): number =>
-    rank(a) === 1 && rank(b) === 1
-      ? (a.next as number) - (b.next as number) || issueNumber(a.issue.id) - issueNumber(b.issue.id)
-      : 0
+  /**
+   * The order within the two bands that ask no plan rank: `queue next` the older entry first, his orders the higher
+   * `prio` and then the older Issue first. Any other pair: 0.
+   */
+  const byEntry = (a: Ordered, b: Ordered): number => {
+    const band = rank(a)
+    if (band !== rank(b) || (band !== NEXT && band !== HIS_ORDER)) return 0
+    const first = band === NEXT ? (a.next as number) - (b.next as number) : b.prio - a.prio
+    return first || issueNumber(a.issue.id) - issueNumber(b.issue.id)
+  }
   const sooner = (a: Ordered, b: Ordered): number =>
     loopBehind(a.issue, input.now) - loopBehind(b.issue, input.now) ||
     throughputKey(a.issue, input.now) - throughputKey(b.issue, input.now) ||
@@ -297,7 +316,7 @@ export function orderQueue(input: {
   /** The landings waiting in the row's repo, for a plain candidate whose line is crowded; else 0. */
   const crowdedBy = (row: Ordered): number => {
     const waiting = row.issue.project === null ? 0 : (input.lineWaiting?.get(row.issue.project) ?? 0)
-    return rank(row) === 2 && waiting >= CROWDED_LINE ? waiting : 0
+    return rank(row) === PLAIN && waiting >= CROWDED_LINE ? waiting : 0
   }
 
   /**
@@ -317,8 +336,8 @@ export function orderQueue(input: {
     )
     const groups = new Map<string, number[]>()
     sorted.forEach((row, at) => {
-      // the order of `queue next` is the owner's: no size changes it
-      if (row.reason !== null || rank(row) === 1) return
+      // the order of `queue next` and of his orders is set: no size and no pull changes it
+      if (row.reason !== null || rank(row) === NEXT || rank(row) === HIS_ORDER) return
       const groupKey = `${rank(row)}|${row.planRank}|${row.prio}|${row.issue.project ?? ''}`
       groups.set(groupKey, [...(groups.get(groupKey) ?? []), at])
     })
@@ -329,7 +348,7 @@ export function orderQueue(input: {
         placed[at] = members[i] as Ordered
       })
       // a fix and a landing keep their places
-      if (rank(members[0] as Ordered) !== 0) exchangePlanSteps(placed, places)
+      if (rank(members[0] as Ordered) !== FIX_OR_LANDING) exchangePlanSteps(placed, places)
     }
     return placed
   }

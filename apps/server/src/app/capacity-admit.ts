@@ -69,7 +69,15 @@ import type { PlanningGate } from '../domains/planning/plan-tables.ts'
 import type { OpenIssueRow } from '../domains/planning/ports.ts'
 import type { QueueLooks } from './queue-look.ts'
 import { type WaitTime } from '@software-factory/contract'
-import { type ChainReason, isUrgent, type OpenIssue, orderQueue, type PendingWait } from '../domains/planning/queue.ts'
+import {
+  type ChainReason,
+  isHisOrder,
+  isUrgent,
+  type OpenIssue,
+  type Ordered,
+  orderQueue,
+  type PendingWait,
+} from '../domains/planning/queue.ts'
 import type { NextEntry } from '../domains/capacity/queue-next.ts'
 import { endNext, reopenMoved, sweepNext } from './queue-next.ts'
 import { type PlanHold, planHolds, slateOf, UPKEEP_RANK } from '../domains/planning/slate.ts'
@@ -729,8 +737,14 @@ function wokenLeads(snap: Snapshot): Snapshot['issues'] {
 /** The refusals that say the same of every Issue: under one of them the queue's order decides who starts first. */
 const HOST_WIDE: ReadonlySet<QueueReasonKind> = new Set(['boot', 'load', 'memory', 'tests', 'aim'])
 
-/** The place of `queue next` among the ranks `aheadWords` counts: plan ranks start at 1. */
+/** The places of `queue next` and of his orders among the ranks `aheadWords` counts: plan ranks start at 1. */
 const NEXT_AHEAD = 0
+const ORDER_AHEAD = 0.5
+
+const aheadRank = (row: Ordered): number => {
+  if (row.next !== null) return NEXT_AHEAD
+  return isHisOrder(row.issue) ? ORDER_AHEAD : row.planRank
+}
 
 /** "4 queued Issues go first (plan rank 1: 3, upkeep: 1)". */
 function aheadWords(ranks: readonly number[]): string {
@@ -740,6 +754,7 @@ function aheadWords(ranks: readonly number[]): string {
     .sort(([a], [b]) => a - b)
     .map(([rank, n]) => {
       if (rank === NEXT_AHEAD) return `queue next: ${n}`
+      if (rank === ORDER_AHEAD) return `your orders: ${n}`
       return `${rank === UPKEEP_RANK ? 'upkeep' : `plan rank ${rank}`}: ${n}`
     })
   const first = ranks.length === 1 ? 'queued Issue goes' : 'queued Issues go'
@@ -796,6 +811,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
     size: i.size,
     since: i.since,
     loop: i.loop,
+    ordered: i.ordered,
     plan: snap.planOf.get(i.id),
     planHold: snap.planHolds.get(i.id),
     pending: snap.pending.get(i.id),
@@ -1047,7 +1063,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
       const reason = placed(verdict.refusal)
       const rest = admissionRefusals(inputsFor(issue, project)).slice(1)
       const refused = { ...base, reason, reasons: [reason, ...rest], account: null }
-      if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
+      if (HOST_WIDE.has(verdict.refusal.kind)) ahead.push(aheadRank(row))
       return wantsPlace(issue, project) ? { ...refused, wantsPlace: true } : refused
     }
     const at = verdict.host
@@ -1063,7 +1079,7 @@ function evaluateQueue(snap: Snapshot, host: HostInputs, limits: CapacityLimits,
     })
     waitingLandings.delete(issue.id)
     loaded.add(verdict.account.account)
-    ahead.push(row.next === null ? row.planRank : NEXT_AHEAD)
+    ahead.push(aheadRank(row))
     if (!at) lastAdmittedAt = snap.now
     return {
       ...base,

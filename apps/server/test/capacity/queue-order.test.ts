@@ -3,7 +3,10 @@ import { admissionPass, type CapacityDeps, queueView } from '../../src/app/capac
 import type { MergeLines } from '../../src/domains/improve/ports.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
 import { setQueueState } from '../../src/app/capacity-queue.ts'
+import { fileIssue } from '../../src/app/issues.ts'
 import { queueNext } from '../../src/app/queue-next.ts'
+import type { Actor } from '../../src/kernel/events.ts'
+import type { Filer } from '@software-factory/contract'
 import type { Edge } from '../../src/domains/planning/chain.ts'
 import { type OpenIssue, orderQueue } from '../../src/domains/planning/queue.ts'
 import { planningPass } from '../../src/app/planning-pass.ts'
@@ -268,6 +271,103 @@ describe('queue next', () => {
     expect(value(await next.list())).toEqual([])
     const refused = await next.add({ issue: issues[0] as IssueId, why: 'x', by: 'owner' })
     expect(refused.ok).toBe(false)
+  })
+})
+
+describe('his orders', () => {
+  const id = (n: number) => issueId(n)
+  const open = (n: number, extra: Partial<OpenIssue> = {}): OpenIssue => ({
+    id: id(n),
+    project: 'solo',
+    kind: 'feature',
+    state: 'queued',
+    waitReason: null,
+    finalizing: false,
+    ...extra,
+  })
+  const order = (issues: OpenIssue[], next: number[] = [], prio: [number, number][] = []) =>
+    orderQueue({
+      open: issues,
+      edges: [],
+      prio: new Map(prio.map(([n, v]) => [id(n), v])),
+      planRank: new Map([['first', 1]]),
+      next: next.map(id),
+    }).map((row) => issueNumber(row.issue.id))
+
+  test('an order goes before an older finding and a plan step, the oldest order first', () => {
+    const issues = [
+      open(1),
+      open(2, { plan: 'first' }),
+      open(3, { ordered: true, size: 'large' }),
+      open(4, { ordered: true, size: 'small' }),
+    ]
+    expect(order(issues)).toEqual([3, 4, 2, 1])
+  })
+
+  test('an incident, a landing and queue next go before an order', () => {
+    const issues = [
+      open(1, { ordered: true }),
+      open(2),
+      open(3, { landing: true }),
+      open(4, { kind: 'incident', project: 'other' }),
+    ]
+    expect(order(issues, [2])).toEqual([3, 4, 2, 1])
+  })
+
+  test('a plan step with a message number keeps its plan rank', () => {
+    const issues = [open(1, { plan: 'first' }), open(2, { plan: 'unranked', ordered: true })]
+    expect(order(issues)).toEqual([1, 2])
+  })
+
+  test('the prio of one of his orders puts it before an older one', () => {
+    const issues = [open(1, { ordered: true }), open(2, { ordered: true })]
+    expect(order(issues, [], [[2, 1]])).toEqual([2, 1])
+  })
+
+  const filed = async (actor: Actor, filer?: Filer): Promise<IssueId> => {
+    const { issue } = value(
+      await fileIssue(world.deps, {
+        key: key('filed', world.deps.ids.next('signal')),
+        event: {
+          kind: 'filed',
+          payload: { repo: 'solo', title: 'a change', kind: 'feature', origin: 'you', ...(filer ? { filer } : {}) },
+          actor,
+        },
+      }),
+    )
+    await world.send(issue.id, 'settled', 'settled', { size: 'medium' })
+    return issue.id
+  }
+  const chatNamed = async (name: string): Promise<number> => {
+    const rows: { thread: number }[] = await world.db.sql`
+      INSERT INTO factory.threads (made_id, product, products, made_at)
+      VALUES (${name}, 'solo', ${world.db.sql.array(['solo'], 'TEXT')}, now()) RETURNING thread`
+    return Number(rows[0]?.thread)
+  }
+  const said = async (thread: number, author: 'owner' | 'host'): Promise<number> => {
+    const rows: { n: string }[] = await world.db.sql`
+      INSERT INTO factory.thread_messages (id, thread, author, kind, text, stored_at)
+      VALUES (${`${author}-${thread}`}, ${thread}, ${author}, 'message', 'Go.', now()) RETURNING n`
+    return Number(rows[0]?.n)
+  }
+
+  test('the pass reads an order from the filing and says how many go first', async () => {
+    const [his, other] = [await chatNamed('his'), await chatNamed('other')]
+    const finding = await filed('factory')
+    const notHis = await filed(`thread:${his}`, { message: await said(his, 'host') })
+    const named = await said(his, 'owner')
+    const elsewhere = await filed(`thread:${other}`, { message: named })
+    const chat = await filed(`thread:${his}`, { message: named })
+    const hermes = await filed('owner:hermes')
+    const signal = await filed('factory', { source: 'owner:hermes' })
+
+    world.host.loadValue = ok(75)
+    const pass = value(await admissionPass(world.deps))
+    world.host.loadValue = ok(1)
+    expect(pass.queue.map((q) => q.issue)).toEqual([chat, hermes, signal, finding, notHis, elsewhere])
+    expect(pass.queue.find((q) => q.issue === finding)?.reason?.message).toStartWith(
+      '3 queued Issues go first (your orders: 3)',
+    )
   })
 })
 

@@ -42,6 +42,7 @@ const OpenRow = z.object({
   not_before: z.string().nullable(),
   lane: z.string().nullable(),
   loop: z.string().nullable(),
+  ordered: z.boolean(),
   since: z.coerce.date().nullable(),
   size: z.enum(ISSUE_SIZES).nullable(),
 })
@@ -129,6 +130,11 @@ export function readIssues(tx: SQL): IssueReads {
           filed.payload->>'notBefore' AS not_before,
           filed.payload->>'lane' AS lane,
           filed.payload->>'loop' AS loop,
+          -- his order: filed through Hermes, or by a chat's agent that names a message he wrote in that chat
+          COALESCE(filed.actor = 'owner:hermes' OR filed.payload->'filer'->>'source' = 'owner:hermes' OR (
+            filed.actor LIKE 'thread:%' AND EXISTS (
+              SELECT 1 FROM factory.thread_messages m
+              WHERE m.n = (filed.payload->'filer'->>'message')::bigint AND m.author = 'owner' AND 'thread:' || m.thread = filed.actor)), false) AS ordered,
           (SELECT x.at FROM factory.issue_events x WHERE x.issue_id = i.id AND x.result = 'applied' AND x.to_state IS DISTINCT FROM x.from_state ORDER BY x.version DESC LIMIT 1) AS since,
           CASE WHEN i.filed_at IS NOT NULL THEN i.size ELSE (SELECT z.payload->>'size' FROM factory.issue_events z WHERE z.issue_id = i.id AND z.kind = 'settled' AND z.result = 'applied' AND z.payload->>'size' IS NOT NULL ORDER BY z.version DESC LIMIT 1) END AS size
         FROM factory.issues i
@@ -149,6 +155,7 @@ export function readIssues(tx: SQL): IssueReads {
           notBefore: row.not_before === null ? null : new Date(row.not_before),
           lane: row.lane,
           loop: row.loop,
+          ordered: row.ordered,
           since: row.since,
           size: row.size,
         }
