@@ -1,3 +1,4 @@
+// scans: scripts/static-steps.sh
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'

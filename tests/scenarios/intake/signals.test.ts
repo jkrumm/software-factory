@@ -1,3 +1,4 @@
+// scans: apps/server/src
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { factory, startWorld, type ServerProcess, type World } from '../harness.ts'
 import { type Door, type Estate, get, makeEstate, observe, post, startDoor, startIntakeServer } from './support.ts'
