@@ -11,7 +11,7 @@ import {
   readChecks,
   type NamedRun,
   redRunOnBase,
-  baseRunFilter,
+  baseRunWorkflows,
   redRunWords,
   type RunJob,
   workflowsAt,
@@ -215,26 +215,27 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
     return ran.exitCode === 0 ? ran.stdout : null
   })
   if ('unreadable' in live) return [`the workflow files of ${base} could not be read`]
-  const only = baseRunFilter(live.files, workflow)
-  const list = [tools.gh, 'run', 'list', '--branch', base, ...only, '--limit', '10']
-  const runs = await exec([...list, '--json', 'status,conclusion,url,workflowName'], GH_TIMEOUT_MS, cwd).catch(
-    () => undefined,
-  )
-  if (runs?.exitCode !== 0) return [`the runs of ${base} could not be read`]
-  try {
-    const red = await redRunOnBase({
-      runs: JSON.parse(runs.stdout) as NamedRun[],
-      liveNames: live.names,
-      jobsOf: async (id) => {
-        const viewed = await exec([tools.gh, 'run', 'view', id, '--json', 'jobs'], GH_TIMEOUT_MS, cwd).catch(
-          () => undefined,
-        )
-        return viewed?.exitCode === 0 ? ((JSON.parse(viewed.stdout) as { jobs?: RunJob[] }).jobs ?? null) : null
-      },
-    })
-    if (red) return [`${base}'s ${redRunWords(red, live.files, workflow)}`]
-  } catch {
-    return [`the runs of ${base} could not be read`]
+  for (const read of baseRunWorkflows(live.texts, workflow, base)) {
+    const list = [tools.gh, 'run', 'list', '--branch', base, ...(read ? ['--workflow', read] : []), '--limit', '10']
+    const runs = await exec([...list, '--json', 'status,conclusion,url,workflowName'], GH_TIMEOUT_MS, cwd).catch(
+      () => undefined,
+    )
+    if (runs?.exitCode !== 0) return [`the runs of ${base} could not be read`]
+    try {
+      const red = await redRunOnBase({
+        runs: JSON.parse(runs.stdout) as NamedRun[],
+        liveNames: live.names,
+        jobsOf: async (id) => {
+          const viewed = await exec([tools.gh, 'run', 'view', id, '--json', 'jobs'], GH_TIMEOUT_MS, cwd).catch(
+            () => undefined,
+          )
+          return viewed?.exitCode === 0 ? ((JSON.parse(viewed.stdout) as { jobs?: RunJob[] }).jobs ?? null) : null
+        },
+      })
+      if (red) return [`${base}'s ${redRunWords(red, read)}`]
+    } catch {
+      return [`the runs of ${base} could not be read`]
+    }
   }
   return undefined
 }

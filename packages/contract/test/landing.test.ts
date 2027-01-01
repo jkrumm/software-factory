@@ -13,7 +13,8 @@ import {
   readChecks,
   redRun,
   redRunOnBase,
-  baseRunFilter,
+  baseRunWorkflows,
+  runsOnPush,
   redRunWords,
   neverRan,
   type BranchRun,
@@ -203,12 +204,39 @@ test('a squash is named by the typed subject that releases the most', () => {
 })
 
 test('a branch is judged by its CI workflow alone, where that file is on it, and the words name what was read', () => {
-  expect(baseRunFilter(['ci.yml', 'security.yml'], 'ci.yml')).toEqual(['--workflow', 'ci.yml'])
-  expect(baseRunFilter(['deploy.yml', 'security.yml'], 'ci.yml')).toEqual([])
+  const onPush = new Map([
+    ['ci.yml', 'on: [push, pull_request]'],
+    ['security.yml', 'on: push'],
+  ])
+  expect(baseRunWorkflows(onPush, 'ci.yml', 'master')).toEqual(['ci.yml'])
+  expect(baseRunWorkflows(new Map([['security.yml', 'on: push']]), 'ci.yml', 'master')).toEqual([undefined])
   const red = { conclusion: 'failure', workflowName: 'Security' }
-  expect(redRunWords(red, ['ci.yml'], 'ci.yml')).toBe('last finished run of ci.yml is failure')
-  expect(redRunWords(red, ['security.yml'], 'ci.yml')).toBe('last finished run of Security is failure')
-  expect(redRunWords({ conclusion: 'failure' }, [], 'ci.yml')).toBe('last finished run is failure')
+  expect(redRunWords(red, 'ci.yml')).toBe('last finished run of ci.yml is failure')
+  expect(redRunWords(red, undefined)).toBe('last finished run of Security is failure')
+  expect(redRunWords({ conclusion: 'failure' }, undefined)).toBe('last finished run is failure')
+})
+
+test('a CI workflow no push to the branch starts leaves the judgment to the workflows a push does start', () => {
+  const texts = new Map([
+    ['ci.yml', 'on:\n  pull_request:\n  workflow_dispatch:\n'],
+    ['deploy.yml', "on:\n  push:\n    branches: [master]\n    paths-ignore: ['docs/**']\n"],
+    ['nightly.yml', "on:\n  schedule:\n    - cron: '0 1 * * *'\n"],
+    ['release.yml', "on:\n  push:\n    tags: ['v*']\n"],
+  ])
+  expect(baseRunWorkflows(texts, 'ci.yml', 'master')).toEqual(['deploy.yml'])
+  // nothing runs on a push there: the CI workflow's runs are all there is
+  expect(baseRunWorkflows(texts, 'ci.yml', 'v1')).toEqual(['ci.yml'])
+})
+
+test('which pushes start a workflow', () => {
+  const push = (filter: string) => `on:\n  push:\n    ${filter}\n`
+  expect(runsOnPush('on:\n  push:\n', 'master')).toBe(true)
+  expect(runsOnPush('on: pull_request', 'master')).toBe(false)
+  expect(runsOnPush(push("branches: ['**', '!master']"), 'master')).toBe(false)
+  expect(runsOnPush(push("branches: ['release/*']"), 'release/1')).toBe(true)
+  expect(runsOnPush(push("branches: ['release/*']"), 'release/1/a')).toBe(false)
+  expect(runsOnPush(push('branches-ignore: [master]'), 'master')).toBe(false)
+  expect(runsOnPush('on: [', 'master')).toBe(true)
 })
 
 test('the commit a run tested: a started run names it in its title, and no other event is asked', () => {

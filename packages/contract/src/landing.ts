@@ -279,37 +279,110 @@ export function workflowNameOf(file: string, text: string): string {
   }
 }
 
+export type WorkflowsRead = { files: string[]; names: Set<string>; texts: Map<string, string> } | { unreadable: string }
+
+/** The reads of `workflowsAt`, one yield per `git <args>` answered with its output, so a sync and an async caller share them. */
+function* workflowReads(ref: string): Generator<string[], WorkflowsRead, string | null> {
+  const listed = yield ['ls-tree', '--name-only', ref, '.github/workflows/']
+  if (listed === null) return { unreadable: '' }
+  const files: string[] = []
+  const names = new Set<string>()
+  const texts = new Map<string, string>()
+  for (const path of listed.split('\n').filter(Boolean)) {
+    const text = yield ['show', `${ref}:${path}`]
+    if (text === null) return { unreadable: path }
+    const file = path.slice(path.lastIndexOf('/') + 1)
+    files.push(file)
+    names.add(workflowNameOf(path, text))
+    texts.set(file, text)
+  }
+  return { files, names, texts }
+}
+
 /**
- * The workflow files of `ref` (their file names) and the names GitHub gives them (`workflowNameOf`), as `git` reads them
- * (`git <args>`, null when it fails). `unreadable` is the file that could not be read, empty for the list itself.
+ * The workflow files of `ref` (their file names and texts) and the names GitHub gives them (`workflowNameOf`), as `git`
+ * reads them (`git <args>`, null when it fails). `unreadable` is the file that could not be read, empty for the list itself.
  */
 export async function workflowsAt(
   ref: string,
   git: (args: string[]) => Promise<string | null>,
-): Promise<{ files: string[]; names: Set<string> } | { unreadable: string }> {
-  const listed = await git(['ls-tree', '--name-only', ref, '.github/workflows/'])
-  if (listed === null) return { unreadable: '' }
-  const files: string[] = []
-  const names = new Set<string>()
-  for (const path of listed.split('\n').filter(Boolean)) {
-    const text = await git(['show', `${ref}:${path}`])
-    if (text === null) return { unreadable: path }
-    files.push(path.slice(path.lastIndexOf('/') + 1))
-    names.add(workflowNameOf(path, text))
+): Promise<WorkflowsRead> {
+  const reads = workflowReads(ref)
+  let step = reads.next()
+  while (!step.done) step = reads.next(await git(step.value))
+  return step.value
+}
+
+/** `workflowsAt` for a caller whose git answers at once (the merge guard). */
+export function workflowsAtSync(ref: string, git: (args: string[]) => string | null): WorkflowsRead {
+  const reads = workflowReads(ref)
+  let step = reads.next()
+  while (!step.done) step = reads.next(git(step.value))
+  return step.value
+}
+
+/** A GitHub branch filter pattern: `**` matches anything, `*` anything but a slash. */
+const branchPattern = (pattern: string): RegExp =>
+  new RegExp(
+    `^${pattern
+      .split(/(\*\*|\*)/)
+      .map((part) => (part === '**' ? '.*' : part === '*' ? '[^/]*' : part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')))
+      .join('')}$`,
+  )
+
+const patternsOf = (value: unknown): string[] => (Array.isArray(value) ? value : [value]).map(String)
+
+/** Whether a push to `branch` starts the workflow. A file that does not parse counts: GitHub files a failed run for it. */
+export function runsOnPush(text: string, branch: string): boolean {
+  let on: unknown
+  try {
+    on = (parse(text) as { on?: unknown } | null)?.on
+  } catch {
+    return true
   }
-  return { files, names }
+  if (typeof on === 'string') return on === 'push'
+  if (Array.isArray(on)) return on.includes('push')
+  if (typeof on !== 'object' || on === null || !('push' in on)) return false
+  const push = (on.push ?? {}) as {
+    branches?: unknown
+    'branches-ignore'?: unknown
+    tags?: unknown
+    'tags-ignore'?: unknown
+  }
+  if (push.branches !== undefined) {
+    // in order, the last pattern that matches decides: `!` takes a branch out again
+    return patternsOf(push.branches).reduce((runs, pattern) => {
+      const negated = pattern.startsWith('!')
+      return branchPattern(negated ? pattern.slice(1) : pattern).test(branch) ? !negated : runs
+    }, false)
+  }
+  if (push['branches-ignore'] !== undefined)
+    return !patternsOf(push['branches-ignore']).some((pattern) => branchPattern(pattern).test(branch))
+  // a filter on tags alone starts on no branch
+  return push.tags === undefined && push['tags-ignore'] === undefined
 }
 
 /**
- * The `gh run list` filter for the runs that say whether a branch is red: the CI workflow's alone where its file is among
- * that branch's workflow `files` (a red scheduled scan is no red CI), else every workflow's, as nothing names a CI there.
+ * The workflows whose runs say whether `branch` is red, one `gh run list` each; `texts` are that branch's workflow files.
+ * The CI workflow where a push to the branch starts it, or starts nothing else. Where it does not (its check moved into a
+ * deploy workflow), every workflow a push starts: the CI workflow's last run there is from before the move. A branch
+ * without the CI workflow's file is one unnamed read of every workflow's runs (`undefined`), as nothing names a CI there.
  */
-export const baseRunFilter = (files: readonly string[], ciWorkflow: string): string[] =>
-  files.includes(ciWorkflow) ? ['--workflow', ciWorkflow] : []
+export function baseRunWorkflows(
+  texts: ReadonlyMap<string, string>,
+  ciWorkflow: string,
+  branch: string,
+): (string | undefined)[] {
+  const ci = texts.get(ciWorkflow)
+  if (ci === undefined) return [undefined]
+  if (runsOnPush(ci, branch)) return [ciWorkflow]
+  const pushed = [...texts].filter(([, text]) => runsOnPush(text, branch)).map(([file]) => file)
+  return pushed.length > 0 ? pushed : [ciWorkflow]
+}
 
 /** A refusal's words for the red run, naming the workflow that was read: "last finished run of ci.yml is failure". */
-export function redRunWords(red: NamedRun, files: readonly string[], ciWorkflow: string): string {
-  const read = files.includes(ciWorkflow) ? ciWorkflow : red.workflowName
+export function redRunWords(red: NamedRun, workflow: string | undefined): string {
+  const read = workflow ?? red.workflowName
   return `last finished run${read ? ` of ${read}` : ''} is ${red.conclusion}`
 }
 

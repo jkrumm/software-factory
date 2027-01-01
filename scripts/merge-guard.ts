@@ -9,7 +9,8 @@
  *     itself, `--renumber`),
  *   - the head (`git rev-parse HEAD`) has no finished green CI run: none for that exact sha, one still running or one
  *     red (`--allow-red` never skips this; a merge needs green CI on the exact head),
- *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). A red run
+ *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). Where a push to
+ *     master does not start the CI workflow, the last run of each workflow a push does start says so. A red run
  *     none of whose open jobs reached a step (`neverRan`: no runner took them) judged nothing. A master run
  *     still running is no refusal: the head contains origin/master and its green CI proved that exact combination.
  * The CI is the runs of the workflow `MERGE_GUARD_WORKFLOW` names (`factory land` sets it from `project.yaml` `ciWorkflow`; default ci.yml).
@@ -30,11 +31,13 @@ import { spawnSync } from 'node:child_process'
 import {
   CI_WORKFLOW,
   DEFAULT_CI_WORKFLOW,
+  baseRunWorkflows,
   ciRunsReadById,
   neverRan,
   redRun,
   runIdIn,
   runIdsIn,
+  workflowsAtSync,
   type RunById,
   type RunJob,
 } from '../packages/contract/src/landing.ts'
@@ -61,8 +64,8 @@ export interface CiRun {
 export interface GuardPorts {
   /** `git <args>` in the repo; the trimmed stdout, or null when git exits non-zero */
   git(args: string[]): string | null
-  /** master's workflow runs, newest first; null when they cannot be read */
-  ciRuns(): CiRun[] | null
+  /** master's runs of one workflow file, newest first; null when they cannot be read */
+  ciRuns(workflow: string): CiRun[] | null
   /** the CI workflow's runs for exactly this commit, newest first; null when they cannot be read */
   headRuns(sha: string): CiRun[] | null
   /** the jobs of one run; null when they cannot be read */
@@ -221,6 +224,18 @@ export function renumberPlan(ports: GuardPorts): { from: string; to: string }[] 
   }))
 }
 
+/** Why master is red by any workflow that judges it (`baseRunWorkflows`, read from `origin`'s files); null when none is. */
+function baseRed(ports: GuardPorts, origin: string): string | null {
+  const live = workflowsAtSync(origin, (args) => ports.git(args))
+  if ('unreadable' in live)
+    return `${BASE}'s workflow files cannot be read (${live.unreadable || 'the list'}): refusing`
+  for (const workflow of baseRunWorkflows(live.texts, WORKFLOW, BASE)) {
+    const red = masterRed(ports.ciRuns(workflow ?? WORKFLOW), (id) => ports.jobs(id))
+    if (red) return red
+  }
+  return null
+}
+
 export function evaluate(
   ports: GuardPorts,
   options: { allowRed?: boolean; proven?: string; provenTree?: string | undefined } = {},
@@ -252,7 +267,7 @@ export function evaluate(
   }
 
   if (!options.allowRed) {
-    const red = masterRed(ports.ciRuns(), (id) => ports.jobs(id))
+    const red = baseRed(ports, origin)
     if (red) refusals.push(red)
   }
   return { refusals, nextMigration: next }
@@ -278,9 +293,9 @@ function jsonOf(read: { out: string | null }): unknown {
   }
 }
 
-function ghRuns(filter: string[], read: typeof ghRead = ghRead): CiRun[] | null {
+function ghRuns(filter: string[], read: typeof ghRead = ghRead, workflow = WORKFLOW): CiRun[] | null {
   return jsonOf(
-    read(['run', 'list', ...filter, '--workflow', WORKFLOW, '--limit', '10', '--json', 'status,conclusion,url']),
+    read(['run', 'list', ...filter, '--workflow', workflow, '--limit', '10', '--json', 'status,conclusion,url']),
   ) as CiRun[] | null
 }
 
@@ -324,7 +339,7 @@ function realPorts(): GuardPorts {
       const out = spawnSync('git', args, { encoding: 'utf8' })
       return out.status === 0 ? out.stdout.trim() : null
     },
-    ciRuns: () => ghRuns(['--branch', BASE]),
+    ciRuns: (workflow) => ghRuns(['--branch', BASE], ghRead, workflow),
     headRuns: (sha) => headRunsOf(sha),
     jobs: (runId) =>
       (jsonOf(ghRead(['run', 'view', runId, '--json', 'jobs'])) as { jobs?: RunJob[] } | null)?.jobs ?? null,

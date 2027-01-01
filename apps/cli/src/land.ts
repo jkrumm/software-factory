@@ -73,7 +73,7 @@ import {
   probeGuard,
   readChecks,
   redRunOnBase,
-  baseRunFilter,
+  baseRunWorkflows,
   redRunWords,
   workflowsAt,
   runIdsIn,
@@ -3523,7 +3523,7 @@ class Lander {
   }
 
   /**
-   * The default branch's last judged run (`baseRunFilter`) is not red, unless `--allow-red`: the one change that fixes it lands with that
+   * The default branch's last judged runs (`baseRunWorkflows`) are not red, unless `--allow-red`: the one change that fixes it lands with that
    * flag. Only a run of a workflow whose file is on the default branch counts: a deleted workflow's old red run judges nothing.
    */
   private async defaultBranchNotRed(): Promise<void> {
@@ -3639,47 +3639,50 @@ class Lander {
     if (top) await this.standDown()
   }
 
-  /** The default branch's red run, if its last judged one is (`baseRunFilter`); a read that fails refuses. */
+  /** The default branch's red run, if the last judged one of a workflow is (`baseRunWorkflows`); a read that fails refuses. */
   private async redOnBase() {
-    const { files, names } = await this.workflowsOnBase()
-    const ran = await this.sh.gh([
-      'gh',
-      'run',
-      'list',
-      '--branch',
-      this.repo.base,
-      ...baseRunFilter(files, this.repo.ciWorkflow),
-      '--limit',
-      '10',
-      '--json',
-      'status,conclusion,url,workflowName',
-    ])
-    const runs =
-      ran.code === 0
-        ? json<{ status: string; conclusion: string; url: string; workflowName?: string }[]>(ran.out)
-        : null
-    if (runs === null)
-      throw await ghRefused(
-        this.sh,
-        'guard',
-        `${this.repo.base}'s CI runs cannot be read: ${lastLines(ran.err)}`,
-        'factory land again',
-      )
-    // a run without its workflow's name cannot be told apart, so it counts
-    const red = await redRunOnBase({
-      runs,
-      liveNames: names,
-      jobsOf: async (id) => {
-        const viewed = await this.sh.gh(['gh', 'run', 'view', id, '--json', 'jobs'])
-        return viewed.code === 0 ? (json<{ jobs?: RunJob[] }>(viewed.out)?.jobs ?? null) : null
-      },
-      passed: (run) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`),
-    })
-    return red && { ...red, words: redRunWords(red, files, this.repo.ciWorkflow) }
+    const { names, texts } = await this.workflowsOnBase()
+    for (const workflow of baseRunWorkflows(texts, this.repo.ciWorkflow, this.repo.base)) {
+      const ran = await this.sh.gh([
+        'gh',
+        'run',
+        'list',
+        '--branch',
+        this.repo.base,
+        ...(workflow ? ['--workflow', workflow] : []),
+        '--limit',
+        '10',
+        '--json',
+        'status,conclusion,url,workflowName',
+      ])
+      const runs =
+        ran.code === 0
+          ? json<{ status: string; conclusion: string; url: string; workflowName?: string }[]>(ran.out)
+          : null
+      if (runs === null)
+        throw await ghRefused(
+          this.sh,
+          'guard',
+          `${this.repo.base}'s CI runs cannot be read: ${lastLines(ran.err)}`,
+          'factory land again',
+        )
+      // a run without its workflow's name cannot be told apart, so it counts
+      const red = await redRunOnBase({
+        runs,
+        liveNames: names,
+        jobsOf: async (id) => {
+          const viewed = await this.sh.gh(['gh', 'run', 'view', id, '--json', 'jobs'])
+          return viewed.code === 0 ? (json<{ jobs?: RunJob[] }>(viewed.out)?.jobs ?? null) : null
+        },
+        passed: (run) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`),
+      })
+      if (red) return { ...red, words: redRunWords(red, workflow) }
+    }
+    return undefined
   }
 
-  /** The default branch's workflow files and their names (`workflowsAt`); a read that fails refuses. */
-  private async workflowsOnBase(): Promise<{ files: string[]; names: Set<string> }> {
+  /** The default branch's workflow files (`workflowsAt`); a read that fails refuses. */
+  private async workflowsOnBase(): Promise<{ names: Set<string>; texts: Map<string, string> }> {
     const read = await workflowsAt(this.origin, (args) => this.sh.read(['git', ...args]))
     if (!('unreadable' in read)) return read
     const what = read.unreadable ? `${read.unreadable} on ${this.repo.base}` : `${this.repo.base}'s workflow files`
