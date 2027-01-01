@@ -8,7 +8,7 @@ import { useNow, vars } from 'basalt-ui'
 import { RowList, type RowListProps } from 'basalt-ui/cards'
 import { cn } from 'basalt-ui/core/cn'
 import { changeMarkVariants } from 'basalt-ui/ui/change-mark'
-import { EmptyState, Section } from 'basalt-ui/page'
+import { DividedItem, DividedList, EmptyState, Section } from 'basalt-ui/page'
 import { navTarget } from 'basalt-ui/router'
 import { Button, buttonVariants } from 'basalt-ui/ui/button'
 import { type ReactNode, useState } from 'react'
@@ -226,16 +226,24 @@ export function Yours({ product }: { product: ProductModel }) {
         ) : undefined
       }
     >
-      <RowList
-        size={48}
-        label="Yours"
-        items={product.matters.map((matter): Row => ({
-          key: matter.id,
-          label: matter.act,
-          ...(matter.minutes === null ? {} : { value: `takes ${matter.minutes} min` }),
-          href: navTarget(pageLink(matter.id)),
-        }))}
-      />
+      {/* his act is never cut: rows of their own, as a flat row stops a name at two lines */}
+      <DividedList label="Yours" padding="none">
+        {product.matters.map((matter) => (
+          <DividedItem key={matter.id}>
+            <Link
+              {...pageLink(matter.id)}
+              data-peek="off"
+              data-keynav=""
+              className="flex min-h-12 min-w-0 items-center gap-3 rounded-sm py-2 focus-ring hover:bg-accent"
+            >
+              <span className="min-w-0 flex-1 wrap-anywhere">{matter.act}</span>
+              {matter.minutes === null ? null : (
+                <span className="shrink-0 text-muted-foreground tabular-nums">takes {matter.minutes} min</span>
+              )}
+            </Link>
+          </DividedItem>
+        ))}
+      </DividedList>
     </Section>
   )
 }
