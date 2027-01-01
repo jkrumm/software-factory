@@ -54,15 +54,19 @@ beforeEach(async () => {
   value(await syncProjects(world.deps, { fetch: false }))
 })
 
-const app = () =>
+const app = (queueLookOldMs?: number) =>
   createApp({
     tokens: TOKENS,
     health: { read: () => Promise.reject(new Error('unused')) },
-    readModels: { sql: world.db.sql, productsFile, now: () => world.clock.now(), lastLook: looks.get },
+    readModels: { sql: world.db.sql, productsFile, now: () => world.clock.now(), lastLook: looks.get, queueLookOldMs },
   })
 
-async function list(token: keyof typeof TOKENS = 'owner', query = ''): Promise<QueueListModel> {
-  const response = await app().handle(
+async function list(
+  token: keyof typeof TOKENS = 'owner',
+  query = '',
+  queueLookOldMs?: number,
+): Promise<QueueListModel> {
+  const response = await app(queueLookOldMs).handle(
     new Request(`http://localhost/v1/queue${query}`, { headers: { authorization: `Bearer ${TOKENS[token]}` } }),
   )
   expect(response.status).toBe(200)
@@ -207,6 +211,8 @@ test('a paused product says who paused it; a filed Issue joins the end; an old l
   const model = await list()
   expect(model.entries?.at(-1)).toMatchObject({ issue: late, canStart: true, reasons: [] })
   expect(model.look.state).toBe('old')
+  // a server told to wait longer still calls the same look current
+  expect((await list('owner', '', 60 * 60_000)).look.state).toBe('ok')
 })
 
 test('a date beside a question to the owner ends with their answer, not with the clock', async () => {
