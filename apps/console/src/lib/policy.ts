@@ -7,23 +7,27 @@ export const POLL_MS = 15_000
  * read, and a burst of changes costs one read.
  */
 export const ROADMAP_DEBOUNCE_MS = 60_000
+/** The reads that fall due go out together, one request at most this often (`createDueReads`). */
+export const DUE_SPACING_MS = 10_000
 /**
  * A list is read at once on a change after a quiet spell, then no sooner than this again. No station travels with it (the
- * stream carries those), so on a busy factory a page reads each once a minute and stays under a dozen requests.
+ * stream carries those), so on a busy factory a page reads each once a minute.
  */
 const LIST_MS = 60_000
 /** Figures over hours and days, which a minute adds nothing to. */
 const HISTORY_MS = 120_000
-/** The reads that fall due go out together, one request at most this often (`createDueReads`). */
-export const DUE_SPACING_MS = 10_000
 /** And this often for a chat's own words, which are read at once after a quiet spell. */
 export const URGENT_SPACING_MS = 7_000
 
-/** The reads a change does not move by station, and how often each is read at most. */
+/**
+ * The reads a change does not move by station, and how often each is read at most. What waits for him (`needs`, `yours`)
+ * keeps up with the counts the stream carries: a request leaves at most every `DUE_SPACING_MS` however many reads are
+ * due, so a list with that gap adds none.
+ */
 export const PACE_MS: Readonly<Record<string, number>> = {
-  needs: LIST_MS,
+  needs: DUE_SPACING_MS,
   queue: LIST_MS,
-  yours: LIST_MS,
+  yours: DUE_SPACING_MS,
   settled: LIST_MS,
   'look-at': LIST_MS,
   faults: LIST_MS,

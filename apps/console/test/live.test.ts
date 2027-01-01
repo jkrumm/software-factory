@@ -503,8 +503,8 @@ test('a change sent after a late spell reads what it moves and nothing else', as
   expect(cards.fetches).toBe(before.cards)
 })
 
-/** The reads of `root` over two minutes of a change every second. */
-async function busyReads(root: string): Promise<number> {
+/** When each of `roots` is read, on the page's clock, over two minutes of a change every second. */
+async function busyReads(...roots: string[]): Promise<number[][]> {
   const clock = fakeClock()
   let send = () => {}
   const transport: Transport = async function* ({ signal }) {
@@ -528,31 +528,47 @@ async function busyReads(root: string): Promise<number> {
   }
   const client = createQueryClient()
   cleanups.push(() => client.clear())
-  const needs = watched(client, root)
+  const reads = roots.map((root) => watched(client, root))
   const seen = recorded(client, { transport, scheduler: clock.scheduler })
-  await until(() => seen.greeted === 1 && needs.fetches > 0)
+  await until(() => seen.greeted === 1 && reads.every((read) => read.fetches > 0))
   await until(() => client.isFetching() === 0)
-  const before = needs.fetches
+  const before = reads.map((read) => read.fetches)
+  const at = roots.map((): number[] => [])
   // a change every second for two minutes
   for (let i = 0; i < 120; i += 1) {
     send()
     await Bun.sleep(1)
     clock.advance(1_000)
     await until(() => client.isFetching() === 0)
+    reads.forEach((read, n) => {
+      if (read.fetches > (before[n] ?? 0) + (at[n]?.length ?? 0)) at[n]?.push(clock.scheduler.now())
+    })
   }
-  return needs.fetches - before
+  return at
 }
 
-test('a list a change alters is read at once, then no more than once a minute, however busy the factory is', async () => {
-  const reads = await busyReads('needs')
-  expect(reads).toBeGreaterThanOrEqual(2)
-  expect(reads).toBeLessThanOrEqual(3)
+const closest = (times: number[]): number => Math.min(...times.slice(1).map((time, n) => time - (times[n] ?? 0)))
+
+test('what waits on him is read at once, then every 10 seconds, however busy the factory is', async () => {
+  for (const times of await busyReads('needs', 'yours')) {
+    expect(times.length).toBeGreaterThanOrEqual(11)
+    expect(times.length).toBeLessThanOrEqual(13)
+    expect(closest(times)).toBeGreaterThanOrEqual(DUE_SPACING_MS)
+  }
 })
 
-test('a busy factory moves the queue with every change, and it is read once a minute', async () => {
-  const reads = await busyReads('queue')
-  expect(reads).toBeGreaterThanOrEqual(2)
-  expect(reads).toBeLessThanOrEqual(3)
+test('another list a change alters is read no more than once a minute', async () => {
+  for (const times of await busyReads('settled', 'queue')) {
+    expect(times.length).toBeGreaterThanOrEqual(2)
+    expect(times.length).toBeLessThanOrEqual(3)
+  }
+})
+
+test('the lists a page shows together go out in at most six requests a minute', async () => {
+  const requests = [...new Set((await busyReads('needs', 'yours', 'settled', 'queue')).flat())].sort((a, b) => a - b)
+  for (const start of requests) {
+    expect(requests.filter((time) => time >= start && time < start + 60_000).length).toBeLessThanOrEqual(6)
+  }
 })
 
 test('the reads due together go out in one request, and then no sooner than the spacing', async () => {
