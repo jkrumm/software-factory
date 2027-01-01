@@ -188,8 +188,11 @@ describe('a declared step of a lead on another machine', () => {
 describe('a remote: true step of a lead whose host is full', () => {
   /** `factory slot run` as the lead's make calls it, from the worktree's root. */
   async function slotRun(...command: string[]) {
+    return slotRunWith([], ...command)
+  }
+  async function slotRunWith(flags: string[], ...command: string[]) {
     const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, '../bin/factory.ts'), 'slot', 'run', '--', ...command],
+      [process.execPath, join(import.meta.dir, '../bin/factory.ts'), 'slot', 'run', ...flags, '--', ...command],
       {
         cwd: clone,
         env: {
@@ -246,6 +249,23 @@ describe('a remote: true step of a lead whose host is full', () => {
     expect(ran.code).toBe(0)
     expect(ran.said).toContain('in the container')
     expect(asked).toHaveLength(1)
+  })
+
+  test('a --mac command the mini does not take is refused, never run in the container', async () => {
+    const asked = sent()
+    hostFull = false
+    const ran = await slotRunWith(['--mac'], 'make', 'quick-check')
+    expect(ran.code).not.toBe(0)
+    expect(ran.said).not.toContain('in the container')
+    expect(ran.notes).toContain('factory lead to-mini issue_7 --attempt 1')
+    expect(ran.notes).not.toContain('factory: "')
+    expect(asked).toEqual([])
+  })
+
+  test('the run line of a command in the container names the lead host, not the mini', async () => {
+    const ran = await slotRun('echo', 'typed')
+    expect(ran.notes).toContain('"echo" runs on this lead host')
+    expect(ran.notes).toContain('ended on this lead host (exit 0)')
   })
 
   test('a command that is not the step’s own make call is never sent', async () => {
