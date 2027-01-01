@@ -1,5 +1,6 @@
 import {
   ErrorBody,
+  KEPT_READS,
   LookAtModel,
   LookAtQuery,
   LookedAnswer,
@@ -76,6 +77,7 @@ export const lookAtRoutes = (deps: LookAtDeps | undefined) => {
     keepMs: LOOK_FRESH_MS,
     staleMs: LOOK_STALE_MS,
     keeps: polled.keeps,
+    movedBy: KEPT_READS['look-at'],
   })
   return new Elysia({ prefix: '/v1' })
     .get(

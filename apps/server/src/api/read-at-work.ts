@@ -1,4 +1,4 @@
-import { AtWork, ErrorBody } from '@software-factory/contract'
+import { AtWork, ErrorBody, KEPT_READS } from '@software-factory/contract'
 import { Elysia } from 'elysia'
 import { storedHeard, storedStep } from '../domains/leads/story.ts'
 import { freshFor, sharedRun } from '../kernel/fresh-for.ts'
@@ -47,7 +47,7 @@ export const atWorkReader = (deps: AtWorkDeps | undefined) => {
         }),
       )
     },
-    { keepMs: AT_WORK_FRESH_MS, keeps: polled.keeps },
+    { keepMs: AT_WORK_FRESH_MS, keeps: polled.keeps, movedBy: KEPT_READS['at-work'] },
   )
   return Object.assign(run, { samples, lockMarks: deps?.mergeStandings?.lockMarks })
 }

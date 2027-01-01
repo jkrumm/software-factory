@@ -21,6 +21,8 @@ import {
   DEFAULT_DAYS,
   DEFAULT_HOURS,
   ErrorBody,
+  KEPT_READS,
+  type KeptRead,
   QueueListModel,
   QueueListQuery,
   FindersModel,
@@ -435,6 +437,11 @@ export const polled = {
   keeps: (key: string) => key.endsWith('|poll'),
 }
 
+/** A change says what it moves, so an answer nothing moved is served; what no change announces shows within this. */
+const KEPT_STALE_MS = 60_000
+/** the run of a read `KEPT_READS` names */
+const keptRead = (read: KeptRead) => ({ ...polled, staleMs: KEPT_STALE_MS, movedBy: KEPT_READS[read] })
+
 /** Fix-follow looks back further than the other reads: a ship younger than 72 hours is in no share. */
 const FIX_FOLLOW_DAYS = 14
 const READY_SUMMARY =
@@ -493,7 +500,7 @@ export const readModelRoutes = (
     const options = { redact: key.startsWith('redact') }
     return { model: NeedsModel.parse(needsModel(needs, options)), matters: matterProducts(needs, options) }
   }
-  const needsRun = sharedRun(readNeedsAnswer, polled)
+  const needsRun = sharedRun(readNeedsAnswer, keptRead('needs'))
   const readYoursAnswer = async (_key: string) => {
     if (!deps) return null
     const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
@@ -505,13 +512,13 @@ export const readModelRoutes = (
     })
     return YoursModel.parse(await readYours(deps.sql, needs, deps.blobs, productsFile))
   }
-  const yoursRun = sharedRun(readYoursAnswer, polled)
+  const yoursRun = sharedRun(readYoursAnswer, keptRead('yours'))
   const settledRun = sharedRun(async (key: string) => {
     if (!deps) return null
     const [days] = key.split('|')
     const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
     return SettledModel.parse(await readSettled(deps.sql, { now: now(), days: Number(days), productsFile }))
-  }, polled)
+  }, keptRead('settled'))
   const flowRun = sharedRun(async (key: string) => {
     if (!deps) return null
     const { redact, repo } = JSON.parse(key.slice(0, key.lastIndexOf('|'))) as { redact: boolean; repo?: string }
@@ -519,12 +526,12 @@ export const readModelRoutes = (
     return FlowModel.parse(
       await readFlow(deps.sql, { now: now(), repo, queue: queue ?? undefined, redact, seatTable: deps.seatTable }),
     )
-  }, polled)
+  }, keptRead('flow'))
   const pulseRun = sharedRun(async (key: string) => {
     if (!deps) return null
     const sources = { ...deps, machine: deps.machine, productsFile: deps.productsFile ?? DEFAULT_PRODUCTS_FILE }
     return PulseModel.parse(await readPulseModel(sources, { now: now(), redact: key.startsWith('redact') }))
-  }, polled)
+  }, keptRead('pulse'))
   /** a poll's way to a reading: stored where this process keeps them, else `run`. Every other caller reads as it did. */
   const stored = <T>(spec: ReadingSpec<T>, run = spec.read): ((key: string) => Promise<T | null>) =>
     deps?.readings?.reading({ ...spec, other: run }) ?? run
@@ -740,14 +747,14 @@ export const readModelRoutes = (
   const faultsRun = sharedRun(async (_key: string) => {
     if (!deps) return null
     return FaultsModel.parse(await readFaults(faultSources(deps), now()))
-  }, polled)
+  }, keptRead('faults'))
   const machineUse = machineUseReader()
   const projectsRun = sharedRun(async (_key: string) => {
     if (!deps) return null
     const queue = await deps.queueReasons?.().catch(() => null)
     const groups = await readProjectGroups(deps.projectGroupsFile)
     return readProjectIndex(deps.sql, { now: now(), groups, queue: queue ?? undefined })
-  }, polled)
+  }, keptRead('project-index'))
   const frictionRun = sharedRun(
     async (key: string) => {
       if (!deps) return null
