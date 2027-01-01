@@ -718,8 +718,10 @@ describe('test slots', () => {
 
     test('counts for nothing while its call runs on a step host, outside this line', () => {
       const rows = ask([], 'outer', now).rows
-      const there = { ...ask(rows, 'there', now, 'outer').rows.find((row) => row.id === 'there')!, host: 'box' }
-      expect(slotCounts([...rows, there], now)).toMatchObject({ holders: 0 })
+      const there = ask(rows, 'there', now, 'outer').rows.map((row) =>
+        row.id === 'there' ? { ...row, host: 'box' } : row,
+      )
+      expect(slotCounts(there, now)).toMatchObject({ holders: 0 })
     })
   })
 
