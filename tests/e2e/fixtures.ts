@@ -27,10 +27,25 @@ export const suiteNow = (): number => {
   return at
 }
 
+/**
+ * A test writes rows straight into the tables, and a change no open page heard is told to nobody: the server would answer
+ * the next load with what it kept from before. A change a page names drops every kept answer, so each load names one.
+ */
+function loadsFresh(page: Page): void {
+  const goto = page.goto.bind(page)
+  page.goto = async (url, options) => {
+    const api = await (await fetch(`${fromEnv('E2E_CONTROL_URL')}/api-url`)).text()
+    // a test that stopped the server loads the shell without it, and a stopped server keeps nothing
+    await fetch(`${api}/health`, { headers: { 'x-factory-since': String(Date.now()) } }).catch(() => undefined)
+    return goto(url, options)
+  }
+}
+
 /** What every page a test reads gets before its first load; the `page` fixture does it, a page a test makes itself needs it too. */
 export async function preparePage(page: Page): Promise<void> {
   if (process.env.E2E_PAGE_CLOCK) await page.clock.setFixedTime(suiteNow())
   watchNetwork(page)
+  loadsFresh(page)
   await splitBatches(page)
 }
 
@@ -66,16 +81,7 @@ async function splitBatches(page: Page): Promise<void> {
   })
 }
 
-export const test = base.extend<{ apiUrl: string; consoleUrl: string; freshAnswers: undefined }>({
-  // rows written straight into the tables while no page is open are told to nobody: the server would answer a test's
-  // first ask with what it kept from the test before. A change a page names drops every kept answer
-  freshAnswers: [
-    async ({ apiUrl }, use) => {
-      await fetch(`${apiUrl}/health`, { headers: { 'x-factory-since': String(Date.now()) } })
-      await use(undefined)
-    },
-    { auto: true },
-  ],
+export const test = base.extend<{ apiUrl: string; consoleUrl: string }>({
   // every page is followed from its first request, for `networkQuiet`
   // and its routes are dropped before it closes: a handler still in `route.fetch` would fail the next test
   page: async ({ page }, use) => {
