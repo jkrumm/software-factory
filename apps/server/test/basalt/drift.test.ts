@@ -126,7 +126,7 @@ function lab(): Lab {
         state.opened.push(repo)
         return ok(libraries[library] ?? { tag: null, commitsPast: 0, fragments: 0 })
       },
-      asked: async () => ok({ tag: 'v3.13.0', asked: [] }),
+      asked: async () => ok({ tag: 'v3.13.0', fragments: [] }),
     },
   }
   return state

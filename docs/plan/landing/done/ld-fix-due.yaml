@@ -1,5 +1,7 @@
 title: "The factory starts basalt-ui's releases, a few a day"
 repo: software-factory
+issue: 14329
+outcome: done
 facts:
   why: |-
     In the week to 1 January 127 full test runs were started for 36 releases of basalt-ui, 10,491 runner minutes, because agents release after their own change. The factory already files a release when an asked change waited 8 hours, which is too late for the promise of 8 hours.
