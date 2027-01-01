@@ -1230,6 +1230,7 @@ export const readModelRoutes = (
           hours: Number(query.hours ?? MACHINE_USE_DEFAULT_HOURS),
           hosts: deps.stepHosts?.map((host) => host.name) ?? [],
           open: full ? null : await loadOpenProjects(deps.sql),
+          ...(query.step === undefined ? {} : { step: query.step }),
         })
         return Response.json(MachineUseModel.parse(model))
       },
@@ -1239,7 +1240,7 @@ export const readModelRoutes = (
         detail: {
           operationId: 'read.machine-use',
           summary:
-            'how much of the test work each machine took over 1, 24, 168 or 336 hours: runs, CPU hours and share, red runs, what a start costs and how much slower than the mini, offered slot use, hours away or off, CPU hours by hour or day, why work stayed on the mini, and what the leads ran there outside test slots in the last 24 hours',
+            'how much of the test work each machine took over 1, 24, 168 or 336 hours: runs, CPU hours and share, red runs, what a start costs and how much slower than the mini, offered slot use, hours away or off, CPU hours by hour or day, why work stayed on the mini, and what the leads ran there outside test slots in the last 24 hours; with step, that one step’s runs and CPU hours by machine and by cause, whatever its rank',
         },
       },
     )

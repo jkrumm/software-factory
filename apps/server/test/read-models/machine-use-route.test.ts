@@ -34,6 +34,20 @@ describe('GET /v1/machine-use', () => {
   const get = (path: string, token: string) =>
     app.handle(new Request(`http://localhost${path}`, { headers: { authorization: `Bearer ${token}` } }))
 
+  test('step reaches the reader, and the read token gets no work step by its name', async () => {
+    await sql`INSERT INTO factory.step_costs (at, name, repo, cpu_seconds, duration_ms, wait_ms, exit_code)
+      VALUES (${NOW}, 'app lint', 'app', 36, 60000, 0, 0)`
+    const step = async (token: string) =>
+      MachineUseModel.parse(await (await get('/v1/machine-use?step=app%20lint', token)).json()).step
+    expect(await step(TOKENS.owner)).toMatchObject({
+      name: 'app lint',
+      machines: [{ name: 'mini', runs: 1 }],
+      miniCauses: [{ runs: 1 }],
+    })
+    // no project is open here, so `app lint` is a work step to a caller without work names
+    expect(await step(TOKENS.read)).toEqual({ name: 'app lint', machines: [], miniCauses: [] })
+  })
+
   test('hours: 1, 24, 168 and 336 are read, the default is 168, anything else is a 422 with an ErrorBody', async () => {
     const day = MachineUseModel.parse(await (await get('/v1/machine-use', TOKENS.owner)).json())
     expect(day.hours).toBe(168)

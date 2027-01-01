@@ -205,7 +205,7 @@ export function machineUseReader() {
   const runsOf = runsReader()
   return (
     sql: SQL,
-    input: { now: Date; hours: number; hosts: readonly string[]; open: readonly OpenProject[] | null },
+    input: { now: Date; hours: number; hosts: readonly string[]; open: readonly OpenProject[] | null; step?: string },
   ): Promise<MachineUseModel> =>
     boundedRead(sql, 5_000, async (tx) => {
       const { now, hours } = input
@@ -306,6 +306,7 @@ export function machineUseReader() {
         at: now.toISOString(),
         hours,
         from: from.toISOString(),
+        ...(input.step === undefined ? {} : { step: stepOf(runs, names, input.step, input.open) }),
         machines,
         series: seriesOf(runs, samples, names, from, now, hours),
         miniCauses: withRepairs(
@@ -398,6 +399,40 @@ function boxRunsOf(runs: readonly Run[], open: readonly OpenProject[] | null): M
 }
 
 /** `open` null: the caller reads every step's name; else a work repo's step is named only as one. */
+const shownName = (run: Run, open: readonly OpenProject[] | null): string =>
+  open !== null && isWorkRepo(stepProject(run.name), open) ? 'a work step' : run.name
+
+/** One step's runs. Matched on the shown name, so a caller without work names cannot ask for a work step by its own. */
+function stepOf(
+  runs: readonly Run[],
+  names: readonly string[],
+  name: string,
+  open: readonly OpenProject[] | null,
+): NonNullable<MachineUseModel['step']> {
+  const own = runs.filter((run) => shownName(run, open) === name)
+  return {
+    name,
+    machines: names.flatMap((host) => {
+      const there = own.filter((run) => run.host === host)
+      if (there.length === 0) return []
+      return [
+        {
+          name: host,
+          runs: there.length,
+          unmeasuredRuns: there.filter((run) => run.cpuSeconds === null).length,
+          cpuHours: cpuHoursOf(there.reduce((sum, run) => sum + (run.cpuSeconds ?? 0), 0)),
+        },
+      ]
+    }),
+    miniCauses: causesOf(own, open).map(({ cause, runs, unmeasuredRuns, cpuHours }) => ({
+      cause,
+      runs,
+      unmeasuredRuns,
+      cpuHours,
+    })),
+  }
+}
+
 function causesOf(runs: readonly Run[], open: readonly OpenProject[] | null): MachineUseModel['miniCauses'] {
   interface Sum {
     runs: number
@@ -415,7 +450,7 @@ function causesOf(runs: readonly Run[], open: readonly OpenProject[] | null): Ma
   const steps = new Map<MiniCause, Map<string, Sum>>()
   for (const run of runs) {
     if (run.cause === null) continue
-    const name = open !== null && isWorkRepo(stepProject(run.name), open) ? 'a work step' : run.name
+    const name = shownName(run, open)
     add(causes, run.cause, run)
     const own = steps.get(run.cause) ?? new Map<string, Sum>()
     add(own, name, run)
