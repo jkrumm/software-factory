@@ -310,6 +310,50 @@ describe('factory slot run with two step hosts', () => {
     expect(costs.at(-1)).toMatchObject({ exitCode: 0, disagreed: true, disagreedWith: 'alpha' })
   })
 
+  test('the switch of slot home: a red stands, no run on the mini and no second host', async () => {
+    const until = new Date(Date.now() + 3_600_000).toISOString()
+    const locks = join(dir, 'locks')
+    mkdirSync(locks)
+    writeFileSync(join(locks, 'slot-home.off'), `off until ${until}\n`)
+    const run = await slotRun({ alpha: 1, beta: 0 }, [], '', '', { FACTORY_DEPLOY_LOCK_DIR: locks })
+    expect(run.exitCode).toBe(1)
+    expect(runs()).toHaveLength(1)
+    expect(run.stderr).toContain('this red is the answer')
+  })
+
+  test('the switch of slot home: a memory kill is no verdict, the step is confirmed as ever', async () => {
+    const locks = join(dir, 'locks')
+    mkdirSync(locks)
+    writeFileSync(join(locks, 'slot-home.off'), `off until ${new Date(Date.now() + 3_600_000).toISOString()}\n`)
+    const run = await slotRun({ alpha: 137, beta: 0 }, [], '', '', { FACTORY_DEPLOY_LOCK_DIR: locks })
+    expect(run.stderr).not.toContain('this red is the answer')
+    expect(runs()).toHaveLength(2)
+  })
+
+  test("the switch of slot home: a red of a learned step that wrote files is still the mini's to judge", async () => {
+    learned = true
+    const locks = join(dir, 'locks')
+    mkdirSync(locks)
+    writeFileSync(join(locks, 'slot-home.off'), `off until ${new Date(Date.now() + 3_600_000).toISOString()}\n`)
+    const run = await slotRun({ alpha: 1, beta: 0 }, [], '', '', { FACTORY_DEPLOY_LOCK_DIR: locks, WRITES: '1' })
+    expect(run.stderr).not.toContain('this red is the answer')
+    expect(run.stderr).toContain('runs on mini')
+  })
+
+  test('the switch of slot home: --quick queues for a host like any step, and not after its end', async () => {
+    const locks = join(dir, 'locks')
+    mkdirSync(locks)
+    writeFileSync(join(locks, 'slot-home.off'), `off until ${new Date(Date.now() + 3_600_000).toISOString()}\n`)
+    const run = await slotRun({ alpha: 0, beta: 0 }, ['--quick'], '', '', { FACTORY_DEPLOY_LOCK_DIR: locks })
+    expect(run.stderr).toContain('--quick queues like any step')
+    expect(run.stderr).toContain('running "layout-fast" on alpha')
+    expect(costs.at(-1)?.name).toBe('layout-fast quick')
+    writeFileSync(join(locks, 'slot-home.off'), `off until ${new Date(Date.now() - 1000).toISOString()}\n`)
+    asked = []
+    await slotRun({ alpha: 0, beta: 0 }, ['--quick', '--again'], '', '', { FACTORY_DEPLOY_LOCK_DIR: locks })
+    expect(asked).toHaveLength(0)
+  })
+
   test('no other host: the mini confirms at once', async () => {
     hosts = ['alpha']
     const run = await slotRun({ alpha: 1, beta: 0 })

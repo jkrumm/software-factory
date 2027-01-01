@@ -1036,6 +1036,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory signal list --state held --format plain',
     index: ['agent', 'read', 'hermes', 'member'],
   },
+  'slot home': {
+    task: 'steer',
+    line: 'keep test steps off the mini until a time',
+    example: 'factory slot home --off --until 2027-01-03T18:00:00Z',
+    callers: ['owner', 'orchestrator', 'agent'],
+  },
   'slot run': {
     task: 'land',
     line: 'run a test command in a host test slot',

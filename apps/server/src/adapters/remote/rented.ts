@@ -171,5 +171,11 @@ export function rentedProbe(input: {
       failed = next === null
     },
   })
-  return { latest: asked.latest, peek: asked.peek, look: asked.look, trim: () => input.inner.trim?.() }
+  return {
+    latest: asked.latest,
+    peek: asked.peek,
+    look: asked.look,
+    silentSince: asked.silentSince,
+    trim: () => input.inner.trim?.(),
+  }
 }

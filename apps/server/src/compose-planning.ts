@@ -61,12 +61,14 @@ import type { QueuePlacesApi } from './api/queue-places.ts'
 import { clearPlaces, setLending, setPlaces } from './app/queue-places.ts'
 import { getQueueStates, setProjectPrio, setQueueState, setQuietWindow, switchesFor } from './app/capacity-queue.ts'
 import { type QuietDeps, watchQuiet } from './app/capacity-quiet.ts'
+import { slotHomeReader } from './adapters/host/slot-home.ts'
 import { hostMergeLine, keptLines } from './adapters/selfwatch/merge-line.ts'
 import {
   giveSlotBack,
   greenStep,
   recordMergeWindow,
   recordStepAnswer,
+  slotHomeView,
   recordStepCost,
   recordStepStart,
   type SignalFiler,
@@ -288,6 +290,7 @@ export function composePlanning(input: {
     slots: settings.slots,
     slotsMax: settings.slotsMax,
     slotPassMs: settings.slotPassMs,
+    slotHome: slotHomeReader(settings.deployLockDir, () => writes.clock.now()),
     swapoutCeilingMb: settings.memoryCeilings.swapoutMbPer300s,
     cores: settings.cores,
     loadCeiling: limits.loadCeiling,
@@ -545,6 +548,7 @@ export function composePlanning(input: {
       giveSlotBack: (id, lead) => (lead ? giveLeadSlotBack(writes, id, lead) : giveSlotBack(writes, id)),
       greenStep: async (request, lead) => (lead ? ok(LEAD_GREEN) : greenStep(writes, request)),
       recordStepAnswer: async (run, lead) => (lead ? ok(false) : recordStepAnswer(writes, run)),
+      slotHome: () => slotHomeView(slots),
       recordStepStart: (run, lead) => {
         // a remote lead's run says nothing about a step host's disk
         if (lead) return recordLeadStepStart(writes, run, lead)

@@ -192,6 +192,7 @@ export const POLICY: readonly Rule[] = [
   // the callers of `GET /v1/issues/:id`, which the wildcard below names; the handler redacts as that read does
   rule('GET', '/v1/issue-set', READ),
   rule('POST', '/signals', byThread(FILE)),
+  rule('GET', '/slots/home', LEAD),
   rule('PUT', '/slots/:id', byThread(LEAD)),
   rule('DELETE', '/slots/:id', byThread(LEAD)),
   rule('POST', '/slots/:id/cost', byThread(LEAD)),
@@ -601,6 +602,7 @@ export const REMOTE_LEAD: readonly RemoteRule[] = [
   ...own('project', 'GET', '/projects/:name', '/v1/projects/:name/plan'),
   ...own('chain', 'GET', '/v1/chain'),
   ...own('signal', 'POST', '/signals'),
+  ...own('any', 'GET', '/slots/home'),
   ...own('any', 'PUT', '/slots/:id'),
   ...own('any', 'DELETE', '/slots/:id'),
   ...own('any', 'POST', '/slots/:id/cost', '/slots/:id/start', '/slots/green', '/slots/answered'),

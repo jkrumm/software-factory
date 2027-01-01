@@ -32,6 +32,7 @@ import type {
   MergeWindowRow,
   PlacementReason,
   RemoteHostProbe,
+  SlotHome,
   StepCostRow,
   StepRun,
 } from '../domains/capacity/ports.ts'
@@ -89,6 +90,7 @@ import {
   NATIVE_DIR,
   WAITED_FOR_HOST,
 } from '../kernel/step-hosts.ts'
+import { isWork } from '../domains/planning/signals.ts'
 import { quietStepRefusal } from '../domains/capacity/quiet-window.ts'
 import { SWAP_WINDOW, swapGrowing } from '../domains/capacity/slot-aim.ts'
 import {
@@ -126,6 +128,7 @@ import {
   type MakeCall,
   type StepStart,
   type RemoteGrant,
+  type SlotHomeView,
   STEP_PLATFORMS,
   TRUST_AGREEMENTS,
   whenWords,
@@ -244,6 +247,10 @@ export async function recordStepAnswer(deps: PlanningDeps, run: number): Promise
 const PRIOR_WINDOW_MS = 14 * 86_400_000
 
 /** The run limit of a grant: the caller's own, else the `slots.run` of the project that owns the caller's directory, else the default. */
+/** How long every host that may take a step is silent before it runs on the mini although the switch is set. */
+const SILENT_HOSTS_MS = 10 * 60_000
+const HOSTS_SILENT = `test steps are off the mini, but no step host answered for ${SILENT_HOSTS_MS / 60_000} minutes`
+
 export function runLimitMs(
   projects: readonly { repo: string; project: Pick<ProjectFile, 'slots'> }[],
   input: { cwd?: string | undefined; limitMs?: number | undefined },
@@ -281,6 +288,8 @@ export interface SlotDeps extends PlanningDeps {
   remote?: StepHostDep | readonly StepHostDep[] | null
   /** the projects whose steps off the mini run in the worktree's warm box (`FACTORY_STEP_BOX_PROJECTS`) */
   boxProjects?: readonly string[] | undefined
+  /** the switch that keeps test steps off the mini (`factory slot home`); absent: never set */
+  slotHome?: (() => Promise<SlotHome>) | undefined
 }
 
 /** A step host with its probe. Without a name it is `vps`; the figures left out take their defaults. */
@@ -589,6 +598,8 @@ export async function touchSlot(
   // read before the transaction; null: nobody can tell who holds a window
   const windows = input.landing === 'window' ? await deps.mergeWindows?.heldProjects() : undefined
   const heldWindows = windows?.ok === true ? windows.value : null
+  const home = await deps.slotHome?.()
+  const switchedUntil = home && 'until' in home ? home.until : null
   // the holders of the last call: none read yet after a start is not "no holders", so nothing is reaped until then
   const probes = new Map(hosts.map((host) => [nameOf(host), host.probe.latest(liveOn.get(host) ?? null)]))
   return deps.uow.run(async ({ capacity }): Promise<Result<SlotGrant, PortError>> => {
@@ -818,6 +829,9 @@ export async function touchSlot(
     let eligible = false
     let benchedOn = 0
     const drained = new Set(hosts.length ? (await capacity.drains()).map((drain) => drain.host) : [])
+    // While the switch is set, a step of an own project waits for a step host that may take it. A step already running
+    // on the mini keeps it.
+    const switched = switchedUntil !== null && input.holding !== true && owner !== undefined && !isWork(owner)
     for (const host of hosts) {
       const name = nameOf(host)
       // a drained host takes no new step; the runs on it finish
@@ -843,7 +857,7 @@ export async function touchSlot(
       // A step the project left undeclared is learned: held on the mini after three disagreements in a week, on trial until
       // it has shown two green runs off the mini. A pin to this host overrides both.
       let trial = false
-      if (stated.learned && input.holding !== true && input.pin !== name) {
+      if (stated.learned && input.holding !== true && input.pin !== name && !switched) {
         const events = await ledgerOf()
         const standing = standingOf({ declared: false, events, now, branch: input.branch })
         if (standing.state === 'mini-only') {
@@ -857,7 +871,9 @@ export async function touchSlot(
       // the step's own (`hostBenchOf`) holds all of them on a bench that doubles with each repeat within a week and
       // halves after a green run off the mini
       const benched =
-        input.holding === true ? null : stepBenchOn(await ledgerOf(), { host: name, branch: input.branch, now })
+        input.holding === true || switched
+          ? null
+          : stepBenchOn(await ledgerOf(), { host: name, branch: input.branch, now })
       if (benched === null)
         options.push({ host, name, step: stated.step, minMib: stated.minMib, trial, spare: stated.spare })
       else {
@@ -935,8 +951,17 @@ export async function touchSlot(
     // A caller pinned to a step host (with a step that can run there) stays out of the mini's line, as a waiter of it.
     const pinned = options.find((option) => option.name === input.pin)
     const keep = all.filter((row) => away(row) && alive(row) && row.id !== input.id)
+    // Where every such host has been silent too long, the step runs here again and its grant says so.
+    const allSilent =
+      switched &&
+      options.length > 0 &&
+      options.every(({ host }) => {
+        const since = host.probe.silentSince?.()
+        return since != null && now.getTime() - since.getTime() >= SILENT_HOSTS_MS
+      })
+    const leaves = switched && options.length > 0 && !allSilent
     // `--off-mini`: the mini's line is not joined either; where no host would ever take the step, the caller is told so
-    const offMini = input.offMini === true ? (pinned ?? options[0]) : undefined
+    const offMini = input.offMini === true || leaves ? (pinned ?? options[0]) : undefined
     if (input.offMini === true && offMini === undefined) {
       const why = staysWords(stays) ?? neverWhy({ input, hosts: hosts.length, stay: undefined, key: mine.key }).why
       return ok({ ...grantView(newWaiter(input, now), runMs), why, never: true, remote: null })
@@ -1126,6 +1151,7 @@ export async function touchSlot(
     const freeOnMini = touched?.view.granted === true && input.holding !== true && remoteAllowed
     const beatsFreeSlot = freeOnMini ? await rankedHosts() : null
     const takesFreeSlot = beatsFreeSlot !== null && takerOf(beatsFreeSlot) !== undefined
+    const silentWhy = allSilent ? HOSTS_SILENT : null
     if (touched && ((touched.view.granted && !takesFreeSlot) || !remoteAllowed)) {
       await capacity.saveSlots([...touched.rows, ...keep], now)
       await record(touched.waited, MINI)
@@ -1138,7 +1164,8 @@ export async function touchSlot(
             : neverWhy({ input, hosts: hosts.length, stay: staysWords(stays), key: mine.key })
         // waited for a host as long as it would have run there, then took the mini
         const placed = touched.waited?.split.host ? { ...kept, why: `${WAITED_FOR_HOST}: ${kept.why}` } : kept
-        await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...placed })
+        const said = silentWhy === null ? placed : { reason: 'stays' as const, why: silentWhy }
+        await capacity.recordPlacement({ at: now, name: mine.key, host: MINI, ...said })
         refusedAway.delete(input.id)
       }
       // a pinned call granted here says why the pin did not go: the CLI prints it on the grant
@@ -1148,6 +1175,7 @@ export async function touchSlot(
           : null
       const why =
         pinnedWhy ??
+        (touched.view.granted ? silentWhy : null) ??
         (!touched.view.granted && staysWhy !== null && touched.view.why !== null
           ? `${touched.view.why}; ${staysWhy}`
           : touched.view.why)
@@ -1160,7 +1188,7 @@ export async function touchSlot(
     const taker = takerOf(ranked)
     if (taker === undefined) {
       // the stable words, not the figures (`refusalWords`): the CLI prints a line whenever the reason changes
-      const why = ranked
+      const refusals = ranked
         .filter((h) => pinned === undefined || h.name === pinned.name)
         .map((h) =>
           h.room.grant
@@ -1172,6 +1200,10 @@ export async function touchSlot(
         // by words, not by rank: a rank that moves would print the line again
         .sort()
         .join('; ')
+      const why =
+        leaves && switchedUntil !== null
+          ? `test steps are off the mini until ${whenWords(switchedUntil)}; ${refusals}`
+          : refusals
       if (eligible)
         refusedAway.set(input.id, {
           reason: allBenched
@@ -1751,5 +1783,49 @@ export async function giveSlotBack(deps: PlanningDeps, id: string): Promise<Resu
         split: left.waitSplit,
       })
     return ok(released.had)
+  })
+}
+
+/**
+ * What the switch that keeps test steps off the mini holds now: the declared steps that run here whatever it says, each
+ * with its reason, and the steps that ran here since it was set.
+ */
+export async function slotHomeView(deps: SlotDeps): Promise<Result<SlotHomeView, PortError>> {
+  const home = (await deps.slotHome?.()) ?? null
+  const projects = await projectsOf(deps)
+  const hosts = hostsOf(deps.remote)
+  const stays: { step: string; why: string }[] = []
+  for (const owner of projects) {
+    if (isWork(owner)) {
+      stays.push({ step: owner.name, why: 'a work repo' })
+      continue
+    }
+    for (const step of Object.keys(owner.project.steps)) {
+      const whys: { name: string; why: string }[] = []
+      let takers = 0
+      for (const host of hosts) {
+        const stated = declaredRemoteStep({
+          owner,
+          key: `${owner.name} ${step}`,
+          typed: false,
+          host,
+          box: inBox(deps.boxProjects, owner) && host.kind !== 'rented',
+          input: { remote: true, native: true },
+        })
+        if (typeof stated === 'string') whys.push({ name: nameOf(host), why: stated })
+        else if (stated !== null) takers++
+      }
+      if (takers === 0)
+        stays.push({ step: `${owner.name} ${step}`, why: staysWords(whys) ?? 'no step host is configured' })
+    }
+  }
+  const set = home !== null && 'until' in home ? home : null
+  const ran = set === null ? ok([]) : await deps.uow.run(async ({ capacity }) => ok(await capacity.miniRuns(set.since)))
+  if (!ran.ok) return ran
+  return ok({
+    off: set && { until: set.until.toISOString() },
+    ...(home !== null && 'unread' in home ? { unread: home.unread } : {}),
+    stays,
+    ran: ran.value,
   })
 }
