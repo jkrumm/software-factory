@@ -1,5 +1,8 @@
-import { expect, test } from 'bun:test'
-import { deployDays } from '../src/read/deploy-log.ts'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { deployDays, readDeployDays } from '../src/read/deploy-log.ts'
 
 const window = { from: new Date('2026-11-12T00:00:00Z'), to: new Date('2026-11-14T12:00:00Z') }
 
@@ -33,4 +36,22 @@ test('deploys by the UTC day they ended: restarts, skips, failures and the unrea
 test('no log, or no deploy in the window, has no days', () => {
   expect(deployDays('', window)).toEqual([])
   expect(deployDays(log, { from: new Date('2027-01-01T00:00:00Z'), to: new Date('2027-01-02T00:00:00Z') })).toEqual([])
+})
+
+let dataDir: string
+beforeEach(async () => {
+  dataDir = await mkdtemp(join(tmpdir(), 'factory-deploy-log-'))
+})
+afterEach(() => rm(dataDir, { recursive: true, force: true }))
+
+test('a log that is not there has no days; one that cannot be read is null, never no deploys', async () => {
+  expect(await readDeployDays(undefined, window)).toEqual([])
+  expect(await readDeployDays(dataDir, window)).toEqual([])
+  await mkdir(join(dataDir, 'deploys.log'))
+  expect(await readDeployDays(dataDir, window)).toBeNull()
+})
+
+test('a readable log gives its days', async () => {
+  await writeFile(join(dataDir, 'deploys.log'), log)
+  expect(await readDeployDays(dataDir, window)).toEqual(deployDays(log, window))
 })

@@ -76,12 +76,15 @@ export async function readDeployLog(dataDir: string): Promise<string> {
   })
 }
 
-/** `deployDays` of the log under `dataDir`; a log that is not there (a dev server, a new host) has no days. */
+/**
+ * `deployDays` of the log under `dataDir`; a log that is not there (a dev server, a new host) has no days, and a log that
+ * cannot be read is null: the caller says so, never shows no deploys.
+ */
 export async function readDeployDays(
   dataDir: string | undefined,
   window: { from: Date; to: Date },
-): Promise<DeployDay[]> {
+): Promise<DeployDay[] | null> {
   if (!dataDir) return []
-  const text = await readFile(join(dataDir, 'deploys.log'), 'utf8').catch(() => '')
-  return deployDays(text, window)
+  const text = await readDeployLog(dataDir).catch(() => null)
+  return text === null ? null : deployDays(text, window)
 }

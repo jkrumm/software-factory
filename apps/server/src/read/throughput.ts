@@ -832,6 +832,6 @@ export async function readThroughput(
     window: { from: from.toISOString(), to: to.toISOString() },
     epoch: epochNote(asked, epoch),
     ...body,
-    deploys: { days },
+    deploys: { days: days ?? [], unreadable: days === null },
   }
 }

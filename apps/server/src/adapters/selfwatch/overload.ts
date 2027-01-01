@@ -1,8 +1,7 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { OverloadHost } from '../../domains/improve/ports.ts'
 import type { PsRow } from '../../domains/improve/selfwatch-model.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
+import { readDeployLog } from '../../read/deploy-log.ts'
 import { CannotExecute, EXIT_TIMEOUT, type Run, runProcess } from '../process.ts'
 
 /** A host at load 200 answers a `ps` slowly; one that takes longer than this is the finding, not a reason to hold the pass. */
@@ -44,8 +43,12 @@ export function hostOverload(options: { dataDir: string; run?: Run; ps?: string 
       }
     },
     async deployLines(count) {
-      const text = await readFile(join(options.dataDir, 'deploys.log'), 'utf8').catch(() => '')
-      return text.split('\n').filter(Boolean).slice(-count)
+      try {
+        const text = await readDeployLog(options.dataDir)
+        return ok(text.split('\n').filter(Boolean).slice(-count))
+      } catch (error) {
+        return err(portError('unreadable', String(error)))
+      }
     },
   }
 }
