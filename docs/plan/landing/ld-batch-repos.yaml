@@ -1,6 +1,6 @@
 title: "Any repo can run its full tests once for ten changes"
 repo: software-factory
-after: [ld-trial-read]
+after: [ld-watch, ld-red]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
@@ -17,5 +17,6 @@ facts:
     - `make check-fast` passes.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - This plan's, 1 January 2027, after the owner asked "wondering why not more is running": built beside the trial, because nothing changes in a repo until its project.yaml sets the key. Turning it on in a repo still waits for ld-trial-read.
   not: |-
     The repos themselves (ld-repo-ui, ld-repo-iris, ld-repo-ntfy, ld-repo-native, ld-repo-agw, ld-repo-rollhook, ld-repo-fpp).

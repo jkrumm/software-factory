@@ -1,6 +1,6 @@
 title: "The last state with all tests green has a mark"
 repo: software-factory
-after: [ld-trial-read]
+after: [ld-cause]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
@@ -11,12 +11,14 @@ facts:
     1. After the server judged a batch green, the server itself pushes that commit to the branch `green`, in every repo with a batch block. A workflow cannot: its token may not move a branch over a change of .github/workflows.
     2. Forward along master only. A ruleset forbids deleting it and force pushes.
     3. scripts/deploy.sh and scripts/verify.sh read green only where project.yaml has deploy.cadence (ld-release) and the branch exists; FACTORY_REF still wins. Without a cadence nothing changes, or each ship of this repo would be refused as not deployed.
-    4. A batch that was red by chance and is judged green moves it too.
+    4. No workflow starts on a push to `green`: check the push filters of each repo with a batch block first.
+    5. A batch that was red by chance and is judged green moves it too.
   acceptance: |-
     - Tests: red leaves it, green moves it, backwards is refused.
     - With a cadence set `DRY_RUN=1 make deploy` prints the commit of green, without one the newest master.
     - `make check-fast` passes.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - This plan's, 1 January 2027, after the owner asked "wondering why not more is running": built beside the trial, because nothing changes in a repo until its project.yaml sets the key. Turning it on in a repo still waits for ld-trial-read.
   not: |-
     When a release happens (ld-release).

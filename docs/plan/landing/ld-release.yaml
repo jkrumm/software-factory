@@ -1,6 +1,6 @@
 title: "Releases leave on a timer, from the last green state"
 repo: software-factory
-after: [ld-green, ld-land]
+after: [ld-green, ld-watch]
 seat: {tier: opus, effort: medium, why: "it splits landed from live, a state every later row, page and figure reads"}
 facts:
   why: |-
@@ -20,5 +20,6 @@ facts:
     - `make check-fast` passes.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - This plan's, 1 January 2027, after the owner asked "wondering why not more is running": built beside the trial, because nothing changes in a repo until its project.yaml sets the key. Turning it on in a repo still waits for ld-trial-read.
   not: |-
     The cadence of this repo (ld-self) and of others (their own rows).

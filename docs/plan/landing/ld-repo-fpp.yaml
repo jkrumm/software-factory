@@ -1,6 +1,6 @@
 title: "Planning Poker releases only what passed all tests"
 repo: free-planning-poker
-after: [ld-batch-repos, ld-release, ld-fix-fpp]
+after: [ld-batch-repos, ld-release, ld-fix-fpp, ld-trial-read]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-

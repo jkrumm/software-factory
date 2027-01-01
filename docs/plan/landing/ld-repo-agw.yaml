@@ -1,6 +1,6 @@
 title: "agent-workflows lands by push and deploys every two hours from green"
 repo: agent-workflows
-after: [ld-batch-repos, ld-release, ld-standard]
+after: [ld-batch-repos, ld-release, ld-standard, ld-trial-read]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-

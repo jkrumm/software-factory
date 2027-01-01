@@ -1,6 +1,6 @@
 title: "Iris tests its Apple apps once for ten changes"
 repo: iris
-after: [ld-batch-repos]
+after: [ld-batch-repos, ld-trial-read]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-

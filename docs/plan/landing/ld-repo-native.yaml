@@ -1,6 +1,6 @@
 title: "basalt-native-lab tests only the apps the last ten changes touched"
 repo: basalt-native-lab
-after: [ld-batch-repos, ld-native]
+after: [ld-batch-repos, ld-native, ld-trial-read]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-

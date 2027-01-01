@@ -7,7 +7,8 @@ facts:
   what: |-
     packages/contract/src/hygiene-catalogue.ts:72-82, apps/server/src/adapters/hygiene/probes/.
   change: |-
-    1. The check probe skips a repo with a batch: the batch is that run. Elsewhere it runs on a step host where the repo allows it.  acceptance: |-
+    1. The check probe skips a repo with a batch: the batch is that run. Elsewhere it runs on a step host where the repo allows it.
+  acceptance: |-
     - Tests: a repo with a batch is skipped, one without is placed on a host.
     - `make check-fast` passes.
   decided: |-

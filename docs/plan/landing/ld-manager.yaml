@@ -8,7 +8,7 @@ facts:
   what: |-
     team/throughput-manager.md; apps/server/src/domains/team/throughput-manager-wakes.ts:26, :29, :133-144; apps/server/src/read/team-wake-facts.ts:91-96; apps/server/src/read/packet-throughput-manager.ts:32-42; apps/server/src/app/team-read.ts:157; apps/server/src/read/team.ts.
   change: |-
-    1. Charter: "The landing rules hold in every repo but the work repos". Its figure becomes CI minutes per landed change and minutes master was red.
+    1. Charter: "The landing rules hold in every repo that has a batch or a cadence, work repos never". Its figure becomes CI minutes per landed change and minutes master was red.
     2. New wakes, one a day per figure: a batch 2 hours overdue; a red batch over 2 hours or 60 minutes without a name; two days running master red over 60 minutes, releases over the cadence, or over 5 % red by chance; over 4 % let through in 7 days.
     3. A test that is red then green on one commit three times in 7 days wakes, read from ci_failed_tests, in place of the count of local branches.
     4. Movable tests on the mini wake at 2 hours a day, from 6, whether a host stood idle or not.
@@ -20,6 +20,7 @@ facts:
     - `make check-fast` passes.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - "yeah the CI improvements for that stategy may want imrpveoemtns and hygiene and throughput agent improvements throughout as well correct?" (the owner, 1 January 2027). So this is built beside the trial. Until ld-trial-read ships it repairs nothing that changes the rules of the trial: it reports to the chat of this plan.
     - Its weekly budget stays 60 dollars; it used 50.43 in the week to 1 January.
   not: |-
     The findings in files (ld-hygiene).

@@ -36,7 +36,7 @@ chunks:
 The Report "CI, landing and releases: one set of rules" holds the reasons and what other teams do. Its replay of 1 January 2027 ran a week's 479 red runs against the new quick check. A read of all 36 other repos on the same day gave the rows of stage two.
 Only the quoted words are his; every other choice is this plan's.
 
-**Order.** Stage one: batches run beside the old way, then pull requests run only affected tests, then 48 hours of trial. The quick fixes wait for nothing. Everything after the trial waits for its reading (ld-trial-read), which ships only when its figures are met. Then the mechanics, this repo first, the other repos, and last what keeps the rules.
+**Order.** Stage one: batches run beside the old way, then pull requests run only affected tests, then 48 hours of trial. The quick fixes wait for nothing. The mechanics that stay off until a repo sets a key (ld-batch-repos, ld-green, ld-release, ld-hygiene-own, ld-numbers) and the two keepers, which judge only what is turned on (ld-hygiene, ld-manager), are built beside the trial. Everything that changes how a repo lands or releases waits for its reading (ld-trial-read), which ships only when its figures are met. Then this repo first, the other repos, and last what keeps the rules.
 
 ## Repos that stay as they are
 

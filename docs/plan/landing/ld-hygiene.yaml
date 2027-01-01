@@ -1,6 +1,6 @@
 title: "A daily check finds a repo that leaves the rules"
 repo: software-factory
-after: [ld-land, ld-release]
+after: [ld-batch-repos, ld-release]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
@@ -18,5 +18,6 @@ facts:
     - `make check-fast` passes.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - "yeah the CI improvements for that stategy may want imrpveoemtns and hygiene and throughput agent improvements throughout as well correct?" (the owner, 1 January 2027). So this is built beside the trial: it judges what is turned on, and today that is the batch of this repo.
   not: |-
     How long a check takes and how often a batch is red: runs, not files (ld-quick-budget, ld-manager).

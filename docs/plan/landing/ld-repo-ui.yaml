@@ -1,6 +1,6 @@
 title: "basalt-ui tests only what a change reaches"
 repo: basalt-ui
-after: [ld-batch-repos, ld-fix-ui, ld-site]
+after: [ld-batch-repos, ld-fix-ui, ld-site, ld-trial-read]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
