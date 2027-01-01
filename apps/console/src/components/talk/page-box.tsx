@@ -14,7 +14,7 @@ export function PageBox({ hint, about, of }: { hint: string; about: string; of?:
   const phone = usePhone()
   if (use(PaneContext) !== null || !chatsOn) return null
   return (
-    <div data-testid="page-box" className="sticky bottom-0 z-bar w-full bg-surface pt-4 pb-2">
+    <div data-testid="page-box" data-foot-box="" className="sticky bottom-0 z-bar w-full bg-surface pt-4 pb-2">
       <div className="mx-auto w-full max-w-prose">
         <NewChat fold={!phone} placeholder={hint} about={about} of={of} />
       </div>

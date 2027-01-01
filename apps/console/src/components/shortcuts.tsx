@@ -15,7 +15,12 @@ export function useListKeys(): void {
     const next = rows[stepIndex(current, rows.length, by)]
     if (!next) return
     next.focus({ preventScroll: true })
-    next.scrollIntoView({ block: 'nearest' })
+    // a writing box stuck to the foot lies over the scroll area, which `nearest` counts as in view. A margin on the row
+    // and not a padding on the area: that would move the page while he types in the box itself
+    // the whole row, which a row's link is smaller than
+    const row = next.closest<HTMLElement>('li, tr') ?? next
+    row.style.scrollMarginBottom = `${document.querySelector<HTMLElement>('main [data-foot-box]')?.offsetHeight ?? 0}px`
+    row.scrollIntoView({ block: 'nearest' })
   }
   useHotkey('J', (event) => step(1, event))
   useHotkey('K', (event) => step(-1, event))
