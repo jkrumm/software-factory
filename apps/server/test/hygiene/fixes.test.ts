@@ -926,6 +926,23 @@ describe('fixDeps for a repo that ships by pull request', () => {
     }
   })
 
+  test('with a batch a red full run defers the merge only once it is 2 hours old', async () => {
+    const batch = {
+      ...files,
+      'project.yaml': 'batch: { changes: 10 }\n',
+      '.github/workflows/full.yml': 'on: workflow_dispatch\n',
+    }
+    for (const [minutes, outcome] of [
+      [119, 'fixed'],
+      [121, 'deferred'],
+    ] as const) {
+      const updatedAt = new Date(Date.now() - minutes * 60_000).toISOString()
+      const { gh } = fakeGh({ runs: JSON.stringify([{ status: 'completed', conclusion: 'failure', updatedAt }]) })
+      const [entry] = await fixDeps(byPr(gh), fixture(batch).checkout, prInput)
+      expect(entry).toMatchObject({ outcome })
+    }
+  })
+
   test("the repo's own merge guard is run when the Makefile has one, and its refusal defers the merge", async () => {
     const f = fixture({ ...files, Makefile: `${MAKE_GREEN}merge-guard:\n\t@echo master-is-red >&2\n\t@exit 1\n` })
     const { gh, dir } = fakeGh()

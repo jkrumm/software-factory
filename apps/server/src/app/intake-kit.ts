@@ -15,6 +15,7 @@ import {
 } from '../domains/intake/ports.ts'
 import { noteOf } from '../domains/intake/rules.ts'
 import { type ErrandStore } from '../domains/errands/ports.ts'
+import { type LeadStore } from '../domains/leads/ports.ts'
 import { type PlanningStore } from '../domains/planning/ports.ts'
 import { type QualityStore } from '../domains/quality/store.ts'
 import { type WorkStore } from '../domains/work/ports.ts'
@@ -28,6 +29,7 @@ import { type UnitOfWork } from './unit-of-work.ts'
 
 export type Stores = {
   work: WorkStore
+  leads: Pick<LeadStore, 'attempt'>
   intake: IntakeStore
   planning: Pick<PlanningStore, 'addEdge'>
   quality: Pick<QualityStore, 'landedShas'>

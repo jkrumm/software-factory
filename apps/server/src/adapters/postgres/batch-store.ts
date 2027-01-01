@@ -31,13 +31,14 @@ export function postgresBatchStore(tx: SQL): BatchStore {
       return { sha, askedAt: asked_at }
     },
 
-    async repairLanded({ project, slug, since }) {
+    async repairLanded({ project, slug, since, later = false }) {
       const [row] = await tx`
         SELECT EXISTS (
           SELECT 1 FROM factory.merge_windows w
           JOIN factory.lead_attempts a ON a.worktree_path = w.cwd
           JOIN factory.intake_subjects s ON s.issue_id = a.issue_id
           WHERE w.project = ${project} AND w.released_at >= ${since} AND w.exit_code = 0 AND w.acquired_at IS NOT NULL
+            AND (NOT ${later}::boolean OR w.acquired_at > ${since})
             AND s.source = 'checks' AND starts_with(s.subject, ${`${slug}:`})) AS landed`
       return RepairRow.parse(row).landed
     },

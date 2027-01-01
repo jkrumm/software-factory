@@ -251,6 +251,45 @@ describe('master red', () => {
   })
 })
 
+describe('a repo with a batch', () => {
+  const NOW = Date.parse('2027-01-02T10:00:00Z')
+  const red = (minutes: number): CiRun => ({ ...RED, updatedAt: new Date(NOW - minutes * 60_000).toISOString() })
+
+  async function refusals(batch: boolean, runs: CiRun[]): Promise<string[]> {
+    const seed = await lead(`seed-${batch}`)
+    const workflows = {
+      '.github/workflows/ci.yml': 'on: push\n',
+      '.github/workflows/full.yml': 'on: workflow_dispatch\n',
+    }
+    await commit(seed, { ...workflows, 'project.yaml': batch ? 'batch: { changes: 10 }\n' : 'name: app\n' }, 'setup')
+    git(seed, 'push', '-q', 'origin', 'HEAD:master')
+    const dir = await leadAdding(`batch-${batch}`, '0003_one.sql')
+    git(dir, 'fetch', '-q', 'origin', 'master')
+    return evaluate({ ...portsFor(dir, runs), now: () => NOW }).refusals
+  }
+  const REFUSED = [expect.stringContaining("master's last CI run is failure")]
+
+  test('red for 119 minutes lands', async () => {
+    expect(await refusals(true, [red(119), GREEN])).toEqual([])
+  })
+
+  test('red for 121 minutes, counted from the first red run, is refused', async () => {
+    expect(await refusals(true, [red(3), red(121), GREEN])).toEqual(REFUSED)
+  })
+
+  test('without a batch a red run of a minute is refused', async () => {
+    expect(await refusals(false, [red(1), GREEN])).toEqual(REFUSED)
+  })
+
+  test('a green or flaky run ends the streak; a red with no readable end gets no grace', () => {
+    const none = () => null
+    expect(masterRed([red(3), GREEN, red(500)], none, () => false, NOW)).toBeNull()
+    const flaky = { ...red(500), url: 'https://ci/flaky' }
+    expect(masterRed([red(3), flaky], none, (run) => run.url === flaky.url, NOW)).toBeNull()
+    expect(masterRed([RED], none, () => false, NOW)).toContain('failure')
+  })
+})
+
 describe('the head needs green CI', () => {
   let n = 0
   async function head(runs: CiRun[] | null): Promise<string[]> {

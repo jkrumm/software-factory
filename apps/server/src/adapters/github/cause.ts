@@ -1,9 +1,9 @@
 import { CAUSE_CI_WORKFLOW, CAUSE_JOB, causeRunOf, COMMIT_SHA, STATIC_CHECKS } from '@software-factory/contract'
 import * as z from 'zod'
-import type { CauseForge, CauseRun, RedJob } from '../../domains/quality/cause.ts'
+import { type CauseForge, type CauseRun, isMigration, type RedJob } from '../../domains/quality/cause.ts'
 import { err, ok, portError } from '../../kernel/result.ts'
 import { githubCiReds, type GithubCiOptions } from '../selfwatch/github.ts'
-import { dispatchWorkflow, githubBatch } from './batch.ts'
+import { comparedFiles, dispatchWorkflow, githubBatch } from './batch.ts'
 import { githubReader } from './reader.ts'
 
 const RUNS_READ = 100
@@ -51,6 +51,7 @@ export function githubCause(options: GithubCiOptions): CauseForge {
   const { api, read } = githubReader(options)
   const batch = githubBatch(options)
   const reds = githubCiReds(options)
+  const filesOf = comparedFiles(options)
 
   return {
     look: (repo) => batch.look(repo),
@@ -115,12 +116,19 @@ export function githubCause(options: GithubCiOptions): CauseForge {
       })
     },
 
-    async changeOf(slug, sha) {
+    async changeOf(slug, sha, before) {
       const pulls = await read(`${api}/repos/${slug}/commits/${sha}/pulls`, Pulls)
       if (!pulls.ok) return pulls
       const pull = pulls.value.find((candidate) => candidate.merged_at) ?? pulls.value[0]
       const issue = LEAD_BRANCH.exec(pull?.head.ref ?? '')?.[1]
-      return ok({ sha, pull: pull?.number ?? null, issue: issue ? Number(issue) : null })
+      const files = await filesOf(slug, { before, after: sha })
+      if (!files.ok) return files
+      return ok({
+        sha,
+        pull: pull?.number ?? null,
+        issue: issue ? Number(issue) : null,
+        migration: files.value === null || files.value.some(isMigration),
+      })
     },
   }
 }

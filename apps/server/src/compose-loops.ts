@@ -510,6 +510,7 @@ export function composeLoops(ctx: LoopContext) {
           return filed.ok ? filed : err(portError('refused', `intake: ${filed.error.kind}`))
         },
         note: (cause) => intake.noteCause(cause),
+        takeBack: (ask) => intake.noteTakeBack(ask),
       },
       forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
       low: () => ctx.githubMeter.low(),

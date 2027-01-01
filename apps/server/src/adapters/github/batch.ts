@@ -23,6 +23,7 @@ const Runs = z.looseObject({
       display_title: z.string().nullish(),
       status: z.string().nullish(),
       conclusion: z.string().nullish(),
+      updated_at: z.string().nullish(),
     }),
   ),
 })
@@ -33,9 +34,24 @@ const LANDINGS = new Set(['push', 'force_push', 'pr_merge', 'merge_queue_merge']
 const Compared = z.looseObject({ files: z.array(z.looseObject({ filename: z.string() })).default([]) })
 const Refused = z.looseObject({ message: z.string() })
 
+/** The files between two commits; null where GitHub's list is not whole. */
+export function comparedFiles(options: GithubReaderOptions) {
+  const { api, read } = githubReader(options)
+  return async (
+    slug: string,
+    { before, after }: { before: string; after: string },
+  ): Promise<Result<string[] | null, PortError>> => {
+    const compared = await read(`${api}/repos/${slug}/compare/${before}...${after}`, Compared)
+    if (!compared.ok) return compared
+    const files = compared.value.files.map((file) => file.filename)
+    return ok(files.length < MAX_COMPARED_FILES ? files : null)
+  }
+}
+
 /** The full runs and landings of a repo as GitHub has them, and the one write: the start of a run (`workflow_dispatch`). */
 export function githubBatch(options: GithubReaderOptions): BatchForge {
-  const { api, read, slugOf } = githubReader(options)
+  const { api, slugOf, read } = githubReader(options)
+  const filesOf = comparedFiles(options)
 
   return {
     async look(repo) {
@@ -59,6 +75,7 @@ export function githubBatch(options: GithubReaderOptions): BatchForge {
         sha: testedShaOf(run),
         done: run.status === 'completed',
         conclusion: run.conclusion ?? null,
+        endedAt: run.status === 'completed' && run.updated_at ? new Date(run.updated_at) : null,
       }))
       const changes: LandedChange[] = landed.value
         .filter((entry) => LANDINGS.has(entry.activity_type))
@@ -66,11 +83,10 @@ export function githubBatch(options: GithubReaderOptions): BatchForge {
       return ok({ slug: slug.value, branch, runs, changes })
     },
 
-    async planOnly(slug, { before, after }) {
-      const compared = await read(`${api}/repos/${slug}/compare/${before}...${after}`, Compared)
-      if (!compared.ok) return compared
-      const files = compared.value.files.map((file) => file.filename)
-      return ok(files.length < MAX_COMPARED_FILES && isPlanFolderOnly(files))
+    async planOnly(slug, change) {
+      const files = await filesOf(slug, change)
+      if (!files.ok) return files
+      return ok(files.value !== null && isPlanFolderOnly(files.value))
     },
 
     async start({ slug, branch, sha }) {

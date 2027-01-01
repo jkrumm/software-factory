@@ -54,12 +54,21 @@ function world(input: {
   unnamedStep?: boolean
   /** GitHub refuses to say which pull request a commit came from */
   noPulls?: boolean
+  /** the change that holds a migration */
+  migration?: number
+  /** nobody can be told to take a change back: no lead at work and no incident yet */
+  nobody?: boolean
 }) {
   const { broke = {}, flaky = [] } = input
   let now = START
   const causeRuns: CauseRun[] = []
   const filed: { body: SignalRequest; finding: LoopFinding }[] = []
   const notes: { slug: string; sha: string; jobs: readonly string[]; words: string }[] = []
+  const asked: { sha: string; issue: number | null; words: string }[] = []
+  let repairedAt: number | null = null
+  let nobody = input.nobody ?? false
+  /** full runs that ended after the first two, newest first */
+  const later: object[] = []
   const activity = Array.from({ length: 11 }, (_, i) => ({
     before: shaOf(11 - i - 1),
     after: shaOf(11 - i),
@@ -85,7 +94,9 @@ function world(input: {
     display_title: `CI full run of ${sha}`,
     status: 'completed',
     conclusion,
+    updated_at: new Date(now).toISOString(),
   })
+  const fulls = [fullRun(2, tip, 'failure'), fullRun(1, shaOf(1), 'success')]
   const Dispatch = z.object({ inputs: z.object({ sha: z.string(), batch: z.string(), files: z.string() }) })
 
   const fetchFake = (async (url: string, init?: RequestInit) => {
@@ -107,8 +118,11 @@ function world(input: {
     if (path === '') return Response.json({ default_branch: 'master' })
     if (path === '/activity') return Response.json(activity)
     if (path === '/workflows/full.yml/runs' || path === '/actions/workflows/full.yml/runs')
-      return Response.json({ workflow_runs: [fullRun(2, tip, 'failure'), fullRun(1, shaOf(1), 'success')] })
-    if (path.startsWith('/compare/')) return Response.json({ files: [{ filename: 'apps/a.ts' }] })
+      return Response.json({ workflow_runs: [...later, ...fulls] })
+    if (path.startsWith('/compare/')) {
+      const migrated = input.migration !== undefined && path.endsWith(`...${shaOf(input.migration)}`)
+      return Response.json({ files: [{ filename: migrated ? 'apps/server/migrations/0009_x.sql' : 'apps/a.ts' }] })
+    }
     if (path === '/actions/runs/2/attempts/1/jobs') return Response.json({ jobs: fullJobs })
     if (path === '/actions/jobs/2/logs') return new Response(logOf(testFiles))
     if (path === '/actions/jobs/1/logs') return new Response('error TS2322: no number\n')
@@ -158,7 +172,12 @@ function world(input: {
     ])
   }) as unknown as typeof fetch
 
-  const uow = postgresUnitOfWork(db.sql, (tx) => ({ verdicts: postgresVerdictStore(tx) }))
+  const uow = postgresUnitOfWork(db.sql, (tx) => ({
+    verdicts: postgresVerdictStore(tx),
+    batches: {
+      repairLanded: async ({ since }: { since: Date }) => repairedAt !== null && repairedAt >= since.getTime(),
+    },
+  }))
   const deps: CauseDeps = {
     uow,
     clock: { now: () => new Date(now) },
@@ -171,13 +190,26 @@ function world(input: {
     }),
     file: async (body, finding) => ok(filed.push({ body, finding })),
     note: async (note) => ok(notes.push(note)),
+    takeBack: async ({ sha, issue, words }) => {
+      if (nobody) return ok(0)
+      asked.push({ sha, issue, words })
+      return ok(1)
+    },
   }
   const project = { name: 'app', repo: '/work/app' } as StoredProject
   return {
     causeRuns,
     filed,
     notes,
+    asked,
     tip,
+    repair: () => {
+      repairedAt = now
+    },
+    someone: () => {
+      nobody = false
+    },
+    green: () => later.unshift(fullRun(3, tip, 'success')),
     wait: (minutes: number) => {
       now += minutes * MINUTE
     },
@@ -315,6 +347,71 @@ describe('a red batch run', () => {
     w.wait(90)
     await w.pass()
     expect((await w.verdict()).words).toContain('no change is named: the failed files did not run again in time')
+  })
+})
+
+describe('a branch left red for half an hour', () => {
+  /** a red run of change 7, decided, at minute 0 */
+  const named = async (input: Parameters<typeof world>[0] = {}) => {
+    const w = world({ broke: { [A]: 7 }, ...input })
+    for (let round = 0; round < 3; round++) {
+      await w.pass()
+      w.finish()
+    }
+    return w
+  }
+
+  test('the lead of the named change is asked for the revert at minute 30, once', async () => {
+    const w = await named()
+    w.wait(29)
+    await w.pass()
+    expect(w.asked).toEqual([])
+    w.wait(1)
+    expect(await w.pass()).toEqual([`app: asked back ${shaOf(7).slice(0, 10)}`])
+    w.wait(30)
+    await w.pass()
+    expect(w.asked).toEqual([
+      {
+        sha: shaOf(7),
+        issue: 907,
+        words: `master has been red for 30 minutes and no repair has landed. Change ${shaOf(7).slice(0, 10)} (#507, lead of Issue 907) turned ${A} red. Take it back now and repair it later: on a branch rebased onto origin/master run git revert --no-edit ${shaOf(7)} (every commit of it where it landed as several, -m 1 for a merge commit), then factory land --allow-red.`,
+      },
+    ])
+  })
+
+  test('a change with a migration is to be repaired forward', async () => {
+    const w = await named({ migration: 7 })
+    w.wait(30)
+    await w.pass()
+    expect(w.asked).toHaveLength(1)
+    expect(w.asked[0]?.words).toContain('It holds a migration, so it is not taken back: repair it forward')
+    expect(w.asked[0]?.words).not.toContain('git revert')
+  })
+
+  test('a repair that landed since the red commit, or a green run, asks nobody', async () => {
+    const repaired = await named()
+    repaired.wait(10)
+    repaired.repair()
+    repaired.wait(30)
+    await repaired.pass()
+    expect(repaired.asked).toEqual([])
+
+    await db.sql`TRUNCATE factory.batch_verdicts`
+    const green = await named()
+    green.green()
+    green.wait(30)
+    await green.pass()
+    expect(green.asked).toEqual([])
+  })
+
+  test('a sentence nobody could take is asked again at a later pass', async () => {
+    const w = await named({ nobody: true })
+    w.wait(30)
+    await w.pass()
+    w.someone()
+    await w.pass()
+    await w.pass()
+    expect(w.asked).toHaveLength(1)
   })
 })
 

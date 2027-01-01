@@ -77,6 +77,11 @@ import {
   redRunWords,
   declaresBatch,
   FULL_CI_WORKFLOW,
+  FULL_RUNS_LISTED,
+  RED_BATCH_GRACE_MS,
+  batchRedLater,
+  neverRan,
+  runIdIn,
   isFlaky,
   verdictArgs,
   type NamedRun,
@@ -1310,6 +1315,7 @@ class Lander {
   private lateRuns: { head: string; asked: Date } | undefined
   /** what the default branch last read while its fix stood in line */
   private redRead: { at: number; red: boolean } | undefined
+  private graceSaid: string | undefined
   /** what CI said about a tree, for every land of the repo */
   private readonly verdicts: ReturnType<typeof treeVerdicts>
   /** the merge line, once the window is asked for */
@@ -3609,7 +3615,8 @@ class Lander {
     if (!this.options.allowRed || this.proven === null) return false
     try {
       await this.fetch('guard')
-      if (!(await this.redOnBase())) return false
+      // the repair takes its place from the first red run on, whatever the grace of a batch still lets land
+      if (!(await this.redOnBase({ grace: false }))) return false
     } catch (error) {
       if (!(error instanceof Refused)) throw error
       this.out(`line: no first place: ${error.why}`)
@@ -3664,12 +3671,13 @@ class Lander {
   }
 
   /** The default branch's red run, if the last judged one of a workflow is (`baseRunWorkflows`); a read that fails refuses. */
-  private async redOnBase() {
+  private async redOnBase({ grace = true }: { grace?: boolean } = {}) {
     const { names, texts } = await this.workflowsOnBase()
     // a repo with a batch runs the whole suite in full.yml alone: that says whether its default branch is red
     const batch = texts.has(FULL_CI_WORKFLOW) && (await this.batchOnBase())
     for (const workflow of baseRunWorkflows(texts, this.repo.ciWorkflow, this.repo.base, batch)) {
       const full = workflow === FULL_CI_WORKFLOW
+      const graced = full && batch
       const ran = await this.sh.gh([
         'gh',
         'run',
@@ -3678,11 +3686,14 @@ class Lander {
         this.repo.base,
         ...(workflow ? ['--workflow', workflow] : []),
         '--limit',
-        '10',
+        String(full ? FULL_RUNS_LISTED : 10),
         '--json',
-        full ? 'status,conclusion,url,workflowName,event,headSha,displayTitle' : 'status,conclusion,url,workflowName',
+        full
+          ? 'status,conclusion,url,workflowName,event,headSha,displayTitle,updatedAt'
+          : 'status,conclusion,url,workflowName',
       ])
-      const runs = ran.code === 0 ? json<(NamedRun & { event?: string; headSha?: string })[]>(ran.out) : null
+      type Listed = NamedRun & { event?: string; headSha?: string; updatedAt?: string }
+      const runs = ran.code === 0 ? json<Listed[]>(ran.out) : null
       if (runs === null)
         throw await ghRefused(
           this.sh,
@@ -3691,19 +3702,48 @@ class Lander {
           'factory land again',
         )
       // a run without its workflow's name cannot be told apart, so it counts
-      const red = await redRunOnBase({
-        runs,
-        liveNames: names,
-        jobsOf: async (id) => {
-          const viewed = await this.sh.gh(['gh', 'run', 'view', id, '--json', 'jobs'])
-          return viewed.code === 0 ? (json<{ jobs?: RunJob[] }>(viewed.out)?.jobs ?? null) : null
-        },
-        passed: (run) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`),
-        ...(full ? { cleared: (run: NamedRun) => this.flaky(run) } : {}),
-      })
+      const jobsOf = async (id: string) => {
+        const viewed = await this.sh.gh(['gh', 'run', 'view', id, '--json', 'jobs'])
+        return viewed.code === 0 ? (json<{ jobs?: RunJob[] }>(viewed.out)?.jobs ?? null) : null
+      }
+      const passed = (run: NamedRun) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`)
+      let red: NamedRun | undefined
+      if (graced) {
+        const found = await batchRedLater(
+          runs.filter((run) => !run.workflowName || names.has(run.workflowName)),
+          Date.now(),
+          async (run) => {
+            const id = runIdIn(run.url)
+            if (id !== undefined && neverRan(await jobsOf(id))) {
+              passed(run)
+              return 'skip'
+            }
+            return (await this.flaky(run)) ? 'green' : 'red'
+          },
+        )
+        if (found && grace && !found.past) this.sayGrace(found.red)
+        else red = found?.red
+      } else {
+        red = await redRunOnBase({
+          runs,
+          liveNames: names,
+          jobsOf,
+          passed,
+          ...(full ? { cleared: (run: NamedRun) => this.flaky(run) } : {}),
+        })
+      }
       if (red) return { ...red, words: redRunWords(red, workflow) }
     }
     return undefined
+  }
+
+  /** Said once per red run: the follow of a held line reads the default branch again and again. */
+  private sayGrace(red: NamedRun): void {
+    if (this.graceSaid === red.url) return
+    this.graceSaid = red.url
+    this.out(
+      `guard: ${this.repo.base}'s batch run is red (${red.url}), and lands go on until it has been red for ${RED_BATCH_GRACE_MS / 3_600_000} hours`,
+    )
   }
 
   /** Whether the default branch's committed project.yaml declares a batch; a read that fails refuses. */

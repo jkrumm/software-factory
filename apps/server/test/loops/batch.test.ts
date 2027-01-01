@@ -39,6 +39,7 @@ const noRed: CauseDeps = {
   cause: { look: async () => ok({ slug: 'o/app', branch: 'master', runs: [], changes: [] }) } as never,
   file: async () => ok(undefined),
   note: async () => ok(0),
+  takeBack: async () => ok(0),
 }
 
 /** A GitHub with one repo: `land` moves its master, `starts` are the commits it was asked to test. */
@@ -141,6 +142,21 @@ async function repairLands(at: Date, subject = 'o/app:unit (1/3)') {
   await db.sql`INSERT INTO factory.merge_windows (project, cwd, requested_at, acquired_at, released_at, exit_code)
     VALUES ('app', '/work/app-7', ${at}, ${at}, ${at}, 0)`
 }
+
+describe('a repair that landed later than a commit', () => {
+  test('is not the merge window that landed the commit itself', async () => {
+    const landed = new Date(START)
+    const repaired = (since: Date) =>
+      postgresBatchStore(db.sql).repairLanded({ project: 'app', slug: 'o/app', since, later: true })
+    // released after its own push, so a plain "since" counts it
+    await db.sql`TRUNCATE factory.merge_windows`
+    await repairLands(new Date(START + 60_000))
+    await db.sql`UPDATE factory.merge_windows SET requested_at = ${new Date(START - 60_000)}, acquired_at = ${new Date(START - 60_000)}`
+    expect(await repaired(landed)).toBe(false)
+    await db.sql`UPDATE factory.merge_windows SET acquired_at = ${new Date(START + 30_000)}`
+    expect(await repaired(landed)).toBe(true)
+  })
+})
 
 describe('the batch loop', () => {
   test('the 10th landed change starts the newest commit, the 9th does not', async () => {

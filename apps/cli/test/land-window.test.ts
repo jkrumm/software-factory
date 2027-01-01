@@ -180,6 +180,44 @@ exec "$LAND_REAL_GIT" "$@"
     expect(allowed.code).toBe(0)
   })
 
+  test('with a batch a red full run lets a land through at 119 minutes and refuses it at 121', async () => {
+    await git(work, 'checkout', '--quiet', 'master')
+    await git(work, 'pull', '--quiet', '--ff-only', 'origin', 'master')
+    await mkdir(join(work, '.github', 'workflows'), { recursive: true })
+    await writeFile(join(work, '.github', 'workflows', 'full.yml'), 'on: workflow_dispatch\n')
+    await writeFile(
+      join(work, 'project.yaml'),
+      'name: app\nship:\n  - { via: pr }\nbatch: { changes: 10, after: 60m }\n',
+    )
+    await git(work, 'add', '.')
+    await git(work, 'commit', '--quiet', '-m', 'chore: a batch')
+    await git(work, 'push', '--quiet', 'origin', 'master')
+    await git(work, 'checkout', '--quiet', BRANCH)
+    await git(work, 'rebase', '--quiet', 'master')
+    const redSince = (minutes: number) =>
+      writeFile(
+        join(state, 'master-runs'),
+        JSON.stringify([
+          {
+            status: 'completed',
+            conclusion: 'failure',
+            url: 'https://ci/m',
+            updatedAt: new Date(Date.now() - minutes * 60_000).toISOString(),
+          },
+        ]),
+      )
+
+    await redSince(121)
+    const refused = await land().done
+    expect(refused.code).toBe(1)
+    expect(refused.err).toContain("land: guard: refused: master's last finished run of full.yml is failure")
+
+    await redSince(119)
+    const landed = await land().done
+    expect(landed.code).toBe(0)
+    expect(landed.err).toContain("master's batch run is red (https://ci/m), and lands go on")
+  })
+
   test('a refusal on a red branch names the Issue that fixes it, by the built-in guard and by make merge-guard', async () => {
     await writeFile(join(state, 'master-runs'), '[{"status":"completed","conclusion":"failure","url":"https://ci/m"}]')
     await writeFile(join(state, 'issue-show'), JSON.stringify({ redBranchFix: 'issue_3' }))

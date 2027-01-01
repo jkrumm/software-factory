@@ -10,9 +10,12 @@ import {
   culpritsOf,
   flakyWords,
   redWords,
+  type NamedChange,
+  TAKE_BACK_AFTER_MS,
+  takeBackWords,
   type VerdictStore,
 } from '../../domains/quality/cause.ts'
-import type { FullRun, LandedChange } from '../../domains/quality/batch.ts'
+import type { BatchStore, FullRun, LandedChange } from '../../domains/quality/batch.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, type PortError, type Result } from '../../kernel/result.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -25,7 +28,7 @@ const RETRY_MS = 10 * 60_000
 const MAX_CHANGES = 30
 
 export interface CauseDeps {
-  uow: UnitOfWork<{ verdicts: VerdictStore }>
+  uow: UnitOfWork<{ verdicts: VerdictStore; batches: Pick<BatchStore, 'repairLanded'> }>
   clock: Clock
   cause: CauseForge
   /** files one Issue per flaky file unless one is open */
@@ -37,9 +40,20 @@ export interface CauseDeps {
     jobs: readonly string[]
     words: string
   }) => Promise<Result<unknown, PortError>>
+  /** asks one lead to take a change back; answers how many Issues hold the sentence */
+  takeBack: (ask: {
+    slug: string
+    sha: string
+    jobs: readonly string[]
+    /** the Issue whose lead landed the change, asked first while its lead is at work */
+    issue: number | null
+    words: string
+  }) => Promise<Result<number, PortError>>
 }
 
 type Look = { slug: string; branch: string; runs: FullRun[]; changes: LandedChange[] }
+
+const JUDGED = ['success', 'failure', 'timed_out']
 
 /** The newest full run that judged its commit, where it is red, with the changes since the last green one. */
 async function openRed(
@@ -48,7 +62,7 @@ async function openRed(
   looked: Look,
 ): Promise<Result<string | null, PortError>> {
   const { slug, branch, runs, changes } = looked
-  const red = runs.find((run) => run.done && ['success', 'failure', 'timed_out'].includes(run.conclusion ?? ''))
+  const red = runs.find((run) => run.done && JUDGED.includes(run.conclusion ?? ''))
   if (!red || red.conclusion === 'success' || !COMMIT_SHA.test(red.sha)) return ok(null)
   const at = changes.findIndex((change) => change.after === red.sha)
   if (at === -1) return ok(null)
@@ -115,7 +129,7 @@ async function fileFlaky(deps: CauseDeps, verdict: BatchVerdict, targets: readon
 async function decide(
   deps: CauseDeps,
   verdict: BatchVerdict,
-  decided: { verdict: 'flaky' | 'red'; words: string; flaky: readonly string[] },
+  decided: { verdict: 'flaky' | 'red'; words: string; flaky: readonly string[]; culprits?: readonly NamedChange[] },
 ): Promise<Result<string, PortError>> {
   // filed before the verdict is stored: after a crash between the two, the next pass finds the Issue open
   const filed = await fileFlaky(deps, verdict, decided.flaky)
@@ -133,6 +147,7 @@ async function decide(
         sha: verdict.sha,
         verdict: decided.verdict,
         words: decided.words,
+        culprits: decided.culprits ?? [],
         at: deps.clock.now(),
       }),
     ),
@@ -226,9 +241,11 @@ async function settle(
     return ok(null)
   }
 
-  const culprits = []
+  const culprits: NamedChange[] = []
   for (const culprit of culpritsOf({ targets: still, changes: verdict.changes, baseGreen: verdict.baseGreen, red })) {
-    const change = await deps.cause.changeOf(verdict.slug, culprit.sha)
+    // a change is named only with a green one before it: the one listed before it, else the last green run
+    const before = verdict.changes[verdict.changes.indexOf(culprit.sha) - 1] ?? verdict.base ?? culprit.sha
+    const change = await deps.cause.changeOf(verdict.slug, culprit.sha, before)
     if (!change.ok) return change
     culprits.push({ ...change.value, targets: culprit.targets })
   }
@@ -242,7 +259,74 @@ async function settle(
     verdict: 'red',
     words: more.join(' '),
     flaky,
+    culprits,
   })
+}
+
+/** The red full runs since the last one that counted as green, newest first. */
+function redStreak(runs: readonly FullRun[], flaky: ReadonlySet<string>): FullRun[] {
+  const streak: FullRun[] = []
+  for (const run of runs) {
+    if (!run.done || !JUDGED.includes(run.conclusion ?? '')) continue
+    if (run.conclusion === 'success' || flaky.has(run.sha)) break
+    streak.push(run)
+  }
+  return streak
+}
+
+/**
+ * A branch red for `TAKE_BACK_AFTER_MS`, counted from the first red run, with no repair landed since the newest red
+ * one: each change its verdicts name is asked back, once. A change nobody could be told of is asked at a later pass.
+ */
+async function askBack(deps: CauseDeps, project: StoredProject, looked: Look): Promise<Result<string[], PortError>> {
+  const { slug, branch, runs, changes } = looked
+  const now = deps.clock.now()
+  // a green newest run asks nothing of the database
+  if (redStreak(runs, new Set()).length === 0) return ok([])
+  const due = await deps.uow.run(async ({ verdicts, batches }) => {
+    const streak = redStreak(runs, await verdicts.flaky(project.name))
+    const newest = streak[0]
+    const since = streak.at(-1)?.endedAt
+    if (!newest || !since || now.getTime() - since.getTime() < TAKE_BACK_AFTER_MS) return ok(null)
+    // a repair that landed after the newest red commit is not tested yet
+    const landed = changes.find((change) => change.after === newest.sha)?.at ?? since
+    if (await batches.repairLanded({ project: project.name, slug, since: landed, later: true })) return ok(null)
+    const reds = await verdicts.unasked(
+      project.name,
+      streak.map((run) => run.sha),
+    )
+    return ok({ reds, asked: await verdicts.askedBack(project.name) })
+  })
+  if (!due.ok) return due
+  if (!due.value) return ok([])
+
+  const { reds, asked } = due.value
+  const steps: string[] = []
+  for (const red of reds) {
+    let all = red.culprits.length > 0
+    for (const culprit of red.culprits) {
+      if (asked.has(culprit.sha)) continue
+      const told = await deps.takeBack({
+        slug,
+        sha: culprit.sha,
+        jobs: red.redJobs,
+        issue: culprit.issue,
+        words: takeBackWords(culprit, branch),
+      })
+      if (!told.ok) return told
+      if (told.value === 0) all = false
+      else {
+        asked.add(culprit.sha)
+        steps.push(`${project.name}: asked back ${culprit.sha.slice(0, 10)}`)
+      }
+    }
+    if (!all) continue
+    const marked = await deps.uow.run(async ({ verdicts }) =>
+      ok(await verdicts.markAskedBack(project.name, red.sha, now)),
+    )
+    if (!marked.ok) return marked
+  }
+  return ok(steps)
 }
 
 /**
@@ -262,6 +346,11 @@ export async function causeSteps(deps: CauseDeps, project: StoredProject): Promi
     const settled = runs.ok ? await settle(deps, project, verdict, runs.value) : runs
     if (!settled.ok) failed ??= settled.error
     else if (settled.value) steps.push(settled.value)
+  }
+  if (looked.ok) {
+    const back = await askBack(deps, project, looked.value)
+    if (back.ok) steps.push(...back.value)
+    else failed ??= back.error
   }
   return failed ? err(failed) : ok(steps)
 }

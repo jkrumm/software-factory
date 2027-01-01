@@ -17,6 +17,7 @@ import { postgresUnitOfWork } from '../../src/adapters/postgres/unit-of-work.ts'
 import { passIssueRows } from '../../src/adapters/postgres/issue-rows.ts'
 import { postgresPlanningStore } from '../../src/adapters/postgres/planning-store.ts'
 import { postgresErrandStore } from '../../src/adapters/postgres/errand-store.ts'
+import { postgresLeadStore } from '../../src/adapters/leads/store.ts'
 import { postgresLaterStore } from '../../src/adapters/postgres/later-store.ts'
 import { screenPass } from '../../src/app/loops/screen.ts'
 import type { AgwPort } from '../../src/kernel/agw.ts'
@@ -48,7 +49,7 @@ import { alertWindowMs, DEFAULT_ALERT_WINDOW_MS, didNotHold, evidenced } from '.
 import { signalLines } from '../../src/domains/leads/brief.ts'
 import type { AnyIssueEvent } from '../../src/domains/work/events.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
-import { type IssueId, sequentialIds } from '../../src/kernel/ids.ts'
+import { type IssueId, issueNumber, sequentialIds } from '../../src/kernel/ids.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { err, ok, portError, type Result } from '../../src/kernel/result.ts'
 
@@ -90,6 +91,7 @@ const makeUow = () =>
     quality: postgresQualityStore(tx),
     planning: postgresPlanningStore(tx),
     errands: postgresErrandStore(tx),
+    leads: postgresLeadStore(tx),
     later: postgresLaterStore(tx),
   }))
 
@@ -558,6 +560,38 @@ describe('a red default branch', () => {
     // a replay of the same filing, or the next poll's, notes nobody again
     expect(await intake.sink.noteRedBranch(input)).toEqual({ ok: true, value: 0 })
     expect(await notes(withPull)).toHaveLength(1)
+  })
+})
+
+describe('a change of a red batch asked back', () => {
+  test('goes to the lead that landed it while at work, else to the incident, once', async () => {
+    projects[1] = project('argo', { sources: ['checks', 'kuma'] })
+    const culprit = done(await intake.receive(down('kuma', 'a', 'a@1', 'argo'))).issue as IssueId
+    await send(culprit, 'settled', { kind: 'settled', payload: {}, actor: 'factory' })
+    await send(culprit, 'admitted', { kind: 'admitted', payload: {}, actor: 'factory' })
+    await db.sql`INSERT INTO factory.lead_attempts (issue_id, attempt, branch, worktree_path, first_try_at, terminal)
+      VALUES (${culprit}, 1, 'factory/1-1', '/work/argo-1', ${clock.now()}, 't1')`
+    const ask = { slug: 'o/r', sha: 'a'.repeat(40), jobs: ['ci'], issue: issueNumber(culprit), words: 'take it back' }
+    const told = () =>
+      db.sql`SELECT issue_id FROM factory.issue_events WHERE kind = 'noted' AND payload->>'text' = 'take it back' ORDER BY issue_id`
+
+    expect(await intake.sink.noteTakeBack(ask)).toEqual({ ok: true, value: 1 })
+    expect(await intake.sink.noteTakeBack(ask)).toEqual({ ok: true, value: 1 })
+    expect(await told()).toEqual([{ issue_id: culprit }])
+
+    // no lead at work and no incident yet: nobody holds it
+    const gone = { ...ask, sha: 'b'.repeat(40), issue: null }
+    expect(await intake.sink.noteTakeBack(gone)).toEqual({ ok: true, value: 0 })
+    const incident = done(
+      await intake.receive(down('checks', 'o/r:ci', 'down@a', 'argo', 'Failing check "ci" on o/r (main)')),
+    ).issue as IssueId
+    expect(await intake.sink.noteTakeBack(gone)).toEqual({ ok: true, value: 1 })
+    expect(await told()).toEqual([{ issue_id: culprit }, { issue_id: incident }])
+
+    // its terminal is gone: the incident's lead is asked instead
+    await db.sql`UPDATE factory.lead_attempts SET gone_at = ${clock.now()} WHERE issue_id = ${culprit}`
+    expect(await intake.sink.noteTakeBack({ ...ask, sha: 'c'.repeat(40) })).toEqual({ ok: true, value: 1 })
+    expect(await told()).toEqual([{ issue_id: culprit }, { issue_id: incident }, { issue_id: incident }])
   })
 })
 
