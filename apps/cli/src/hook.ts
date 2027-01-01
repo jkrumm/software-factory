@@ -222,7 +222,8 @@ function compactedLead(event: string, input: Input, session: string): string | u
 
 /**
  * Puts the factory's `gh` (`integrations/claude-code/bin`) first on the PATH of the session's shell commands, through the file
- * Claude Code runs before each of them: its one change keeps `gh run watch` from spending the shared GitHub budget. The path is
+ * Claude Code runs before each of them: it notes what a call spends of the shared GitHub budget, and its `gh run watch`
+ * polls the run's status alone. The path is
  * the deployed release's `current`, so it follows a deploy; where it holds no `gh`, the next one on PATH answers.
  */
 function sharedGhOnPath(event: string, env: Record<string, string | undefined>): void {

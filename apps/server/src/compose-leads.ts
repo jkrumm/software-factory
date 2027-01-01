@@ -114,6 +114,9 @@ export function openReaders(sql: SQL, clock: Clock, when: OpenWhen): Pick<LeadDe
 /** The factory's own repo: its main checkout holds the members' charters (`team/<member>.md`) and names their tabs' space. */
 export const SELF_REPO = 'software-factory'
 
+/** The `gh` factory sessions run, so what a relayed call spends of GitHub's budget is noted too. */
+const GH_SHIM = join(import.meta.dir, '..', '..', '..', 'integrations', 'claude-code', 'bin', 'gh')
+
 /** How long one reading of the light seat's tripwire serves the starts. */
 const LIGHT_GATE_FRESH_MS = 10 * 60_000
 
@@ -459,7 +462,7 @@ export function composeLeads(input: {
             uow: deps.uow,
             checkouts,
             agw: relayAgwAdapter({ bin: input.agwBin }),
-            programs: relayProgramsAdapter({ gh: 'gh', rollhook: 'rollhook' }),
+            programs: relayProgramsAdapter({ gh: GH_SHIM, rollhook: 'rollhook' }),
             console: consolePictures,
           },
           lead,
@@ -475,7 +478,7 @@ export function composeLeads(input: {
         containers,
         relay: {
           agw: relayAgwAdapter({ bin: input.agwBin }),
-          programs: relayProgramsAdapter({ gh: 'gh', rollhook: 'rollhook' }),
+          programs: relayProgramsAdapter({ gh: GH_SHIM, rollhook: 'rollhook' }),
           console: consolePictures,
         },
         refs: async () => {

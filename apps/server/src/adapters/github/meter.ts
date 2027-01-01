@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import * as z from 'zod'
 import { GITHUB_SAME_WINDOW_MS } from '@software-factory/contract'
@@ -15,6 +15,19 @@ export const SAMPLE_EVERY_MS = GITHUB_SAMPLE_EVERY_MS
 const MAX_ENTRY_CHARS = 512 * 1024
 const MAX_CACHE_CHARS = 32 * 1024 * 1024
 const HTTP_TIMEOUT_MS = 15_000
+
+/** A spooled `gh` call older than this belongs to a window that is gone: the server was down when it ran. */
+const SPOOL_MAX_AGE_MS = 3_600_000
+/** One line of the spool a factory session's `gh` writes: epoch seconds, the requests it costs, what ran. */
+const SPOOL_LINE = /^(\d+) (\d{1,3}) (gh [a-z ]{1,40})$/
+
+/** Requests of one caller and the reset of the window they were spent in, as far as an answer said. */
+interface Spent {
+  caller: string
+  kind: keyof GithubCalls
+  count: number
+  resetSeconds: number | null
+}
 
 /** Who in the server asks GitHub. */
 export type GithubCaller = 'intake' | 'ci' | 'batch' | 'ci-ledger' | 'ci-live' | 'ci-times' | 'branches'
@@ -62,7 +75,9 @@ export interface GithubMeterOptions {
   now?: () => number
   /** where the kept answers are written when a 200 adds or changes one, so a restart keeps the ETag cache; none: memory only */
   cacheFile?: string
-  /** where a kept answer that cannot be written is reported; the server's warning line when none is given */
+  /** where a factory session's `gh` notes what it spent (`integrations/claude-code/bin/gh`); none: not read */
+  spoolFile?: string
+  /** where a kept answer or a spool that cannot be written or read is reported; the server's warning line when none is given */
   warn?: (line: string) => void
 }
 
@@ -72,7 +87,7 @@ export interface GithubMeter {
   /** whether a window still open has less than the floor left */
   low(): boolean
   /**
-   * Hands over the windows seen and the requests counted since the last time; null when there are none to hand over. Once
+   * Hands over the windows seen, each with the requests spent in it since the last time; null when there are none to hand over. Once
    * per `SAMPLE_EVERY_MS` it first reads `rate_limit` (free), and then hands over the windows even with no request counted.
    * A window's `used` is the highest any answer said, because GitHub's replicas disagree and one that knows nothing of a
    * window answers 0.
@@ -88,22 +103,29 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
   const kept = readKept(options.cacheFile)
   let keptChars = [...kept.values()].reduce((sum, entry) => sum + entry.body.length, 0)
   let dirty = false
-  let windows: GithubWindow[] = []
-  let calls = new Map<string, GithubCalls>()
+  let windows: Omit<GithubWindow, 'calls'>[] = []
+  let spent: Spent[] = []
+  // GitHub keeps more than one core window, by endpoint; `gh run` spends the one the Actions endpoints answer from
+  let actionsReset: number | null = null
   let sampledAt: number | null = null
+
+  const windowOf = (resetSeconds: number) =>
+    windows.find((w) => Math.abs(w.resetAt.getTime() - resetSeconds * 1000) <= GITHUB_SAME_WINDOW_MS)
 
   function observe(used: number, limit: number, resetSeconds: number): void {
     if (!(used > 0 && limit > 0 && resetSeconds > 0)) return
     const resetAt = new Date(resetSeconds * 1000)
-    const known = windows.find((w) => Math.abs(w.resetAt.getTime() - resetAt.getTime()) <= GITHUB_SAME_WINDOW_MS)
+    const known = windowOf(resetSeconds)
     if (known) known.used = Math.max(known.used, used)
     else windows.push({ resetAt, used, limit })
   }
 
-  function observeHeaders(headers: Headers): void {
-    if (headers.get('x-ratelimit-resource') !== 'core') return
+  /** The reset of the core window the answer was counted in; null when it names none. */
+  function observeHeaders(headers: Headers): number | null {
+    if (headers.get('x-ratelimit-resource') !== 'core') return null
     const of = (name: string) => Number(headers.get(`x-ratelimit-${name}`))
     observe(of('used'), of('limit'), of('reset'))
+    return of('reset') || null
   }
 
   /** Whether an answer was kept under `url` and is gone now. */
@@ -128,10 +150,40 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
     return true
   }
 
-  function count(caller: GithubCaller, kind: keyof GithubCalls): void {
-    const at = calls.get(caller) ?? { counted: 0, free: 0, refused: 0 }
-    at[kind]++
-    calls.set(caller, at)
+  /** Takes what factory sessions' `gh` noted since the last pass. The rename first: a line written meanwhile is kept. */
+  function drainSpool(): void {
+    if (!options.spoolFile) return
+    const taken = `${options.spoolFile}.reading`
+    let text: string
+    try {
+      renameSync(options.spoolFile, taken)
+      text = readFileSync(taken, 'utf8')
+      unlinkSync(taken)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+        warn(`github: what gh spent is not read from ${options.spoolFile} (${String(error)})`)
+      return
+    }
+    for (const line of text.split('\n')) {
+      const [, at, count, caller] = SPOOL_LINE.exec(line) ?? []
+      if (!caller || now() - Number(at) * 1000 > SPOOL_MAX_AGE_MS) continue
+      spent.push({ caller, kind: 'counted', count: Number(count), resetSeconds: actionsReset })
+    }
+  }
+
+  /** Each window with what was spent in it; requests of a window no answer described go with the newest. */
+  function handOver(): GithubWindow[] {
+    const newest = windows.toSorted((a, b) => b.resetAt.getTime() - a.resetAt.getTime())[0]
+    const out = new Map(windows.map((w): [typeof w, GithubWindow] => [w, { ...w, calls: {} }]))
+    for (const { caller, kind, count, resetSeconds } of spent) {
+      const window = (resetSeconds === null ? undefined : windowOf(resetSeconds)) ?? newest
+      const calls = window && out.get(window)?.calls
+      if (!calls) continue
+      const at = (calls[caller] ??= { counted: 0, free: 0, refused: 0 })
+      at[kind] += count
+    }
+    spent = []
+    return [...out.values()]
   }
 
   /** Writes the kept answers when a 200 added or changed one since the last write. */
@@ -160,9 +212,11 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
             ? { ...init, headers: { ...(init?.headers as Record<string, string>), 'If-None-Match': before.etag } }
             : init,
         )
-        observeHeaders(response.headers)
+        const resetSeconds = observeHeaders(response.headers)
+        if (resetSeconds !== null && url.includes('/actions/')) actionsReset = resetSeconds
         const unchanged = before !== undefined && response.status === 304
-        count(caller, unchanged ? 'free' : rateLimited(response) ? 'refused' : 'counted')
+        const kind = unchanged ? 'free' : rateLimited(response) ? 'refused' : 'counted'
+        spent.push({ caller, kind, count: 1, resetSeconds })
         if (unchanged) {
           keep(url, before)
           return new Response(before.body, { status: 200, headers: { 'content-type': before.type } })
@@ -199,16 +253,13 @@ export function githubMeter(options: GithubMeterOptions): GithubMeter {
     low: () => windows.some((w) => w.resetAt.getTime() > now() && w.limit - w.used < w.limit * FLOOR),
     async sample() {
       persist()
+      drainSpool()
       if (sampledAt === null || now() - sampledAt >= SAMPLE_EVERY_MS) {
         sampledAt = now()
         await readBudget()
-      } else if (calls.size === 0) return null
+      } else if (spent.length === 0) return null
       if (windows.length === 0) return null
-      const spend: GithubSpend = {
-        windows: windows.map((w) => ({ ...w })),
-        calls: Object.fromEntries(calls),
-      }
-      calls = new Map()
+      const spend: GithubSpend = { windows: handOver() }
       windows = windows.filter((w) => w.resetAt.getTime() > now())
       return spend
     },

@@ -60,6 +60,8 @@ export interface GithubWindow {
   resetAt: Date
   used: number
   limit: number
+  /** the requests spent in this window since the last pass, by caller: the server's own and what `gh` noted */
+  calls: Record<string, GithubCalls>
 }
 
 /** One caller's requests: those that counted against the budget, those answered unchanged, and those refused for a rate limit. */
@@ -69,10 +71,9 @@ export interface GithubCalls {
   refused: number
 }
 
-/** The budget windows seen, and the server's own requests since the last pass by caller (`migrations/1097_github_budget.sql`). */
+/** The budget windows seen since the last pass (`migrations/1097_github_budget.sql`). */
 export interface GithubSpend {
   windows: GithubWindow[]
-  calls: Record<string, GithubCalls>
 }
 
 /** The host signals the class snapshot reads beside the processes (`migrations/1022_host_classes.sql`); null when not read. */

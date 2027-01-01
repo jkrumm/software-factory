@@ -470,11 +470,13 @@ async function serve(booted: Booted): Promise<void> {
   const intakeEnv = loadIntakeEnv(env, { home: leadSettings.home })
   const uptimeEnv = loadUptimeEnv(env)
   const uptime = uptimePoller({ clock, url: uptimeEnv.url, token: uptimeEnv.token })
-  // the server's own REST fetches with its token go through one meter, counted by caller; its `gh` subprocesses do not
+  // the server's own REST fetches with its token go through one meter, counted by caller, as is what factory sessions'
+  // `gh` notes in the spool: it spends the same account's budget
   const githubSpend = githubMeter({
     apiUrl: intakeEnv.github.apiUrl,
     token: intakeEnv.github.token,
     cacheFile: join(factoryDataDir(env, { home: leadSettings.home }), 'github-etags.json'),
+    spoolFile: join(factoryDataDir(env, { home: leadSettings.home }), 'gh-calls'),
   })
   const intake = await composeIntake({
     githubMeter: githubSpend,

@@ -166,12 +166,10 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
     },
 
     async recordGithubSpend(at, spend) {
-      // the newest window is the one the requests were spent in
-      const windows = spend.windows.toSorted((a, b) => b.resetAt.getTime() - a.resetAt.getTime())
-      for (const [index, window] of windows.entries()) {
+      for (const window of spend.windows) {
         await tx`
           INSERT INTO factory.github_budget (at, reset_at, used, limit_total, calls)
-          VALUES (${at}, ${window.resetAt}, ${window.used}, ${window.limit}, ${JSON.stringify(index === 0 ? spend.calls : {})}::text::jsonb)
+          VALUES (${at}, ${window.resetAt}, ${window.used}, ${window.limit}, ${JSON.stringify(window.calls)}::text::jsonb)
           ON CONFLICT (at, reset_at) DO NOTHING`
       }
     },
