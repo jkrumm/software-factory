@@ -133,6 +133,7 @@ import { planStamp, readPlanRoadmap } from '../read/plan-roadmap.ts'
 import { readReady } from '../read/ready.ts'
 import { readHorizon, readPlanList } from '../read/horizon.ts'
 import * as shelf from '../app/library-shelf.ts'
+import { askedStamp } from '../read/asked-stamp.ts'
 import { readLibrary } from '../read/library.ts'
 import { type LeftOf, readLeft, type RepoWeb } from '../read/what-it-left.ts'
 import { readRunway } from '../read/runway.ts'
@@ -418,6 +419,15 @@ const POLL_HEADER = 'x-factory-poll'
 export const pollMode = (request: Request) => (request.headers.get(POLL_HEADER) === '1' ? 'poll' : 'fresh')
 /** The Console's screens read `/v1/now`, `at-work`, `look-at` and a chat without the header: its ask is a poll too. */
 export const screenMode = (request: Request) => (callerOf(request) === 'console' ? 'poll' : pollMode(request))
+/** `/v1/needs` as it is kept: the whole list and the product of each matter, to narrow it by `?product` */
+const KeptNeeds = z.object({ model: NeedsModel, matters: z.array(z.string().nullable()) })
+
+interface LibraryAsk {
+  product?: string | undefined
+  past: boolean
+  agents: boolean
+}
+
 /** the polled runs keep the answer of a poll only: their keys end in `|poll` */
 export const polled = {
   keepMs: POLLED_FRESH_MS,
@@ -463,7 +473,7 @@ export const readModelRoutes = (
   /** the last week-spend read that found the usage database, else when this server started (not `now()`: tests count its calls) */
   let weekSpendReadAt = new Date()
   /** the polled screens: concurrent asks for one answer share one run (a key is what the answer depends on) */
-  const needsRun = sharedRun(async (key: string) => {
+  const readNeedsAnswer = async (key: string) => {
     if (!deps) return null
     const [queue, groups, productsFile] = await Promise.all([
       deps.queueReasons?.().catch(() => null),
@@ -482,8 +492,9 @@ export const readModelRoutes = (
     )
     const options = { redact: key.startsWith('redact') }
     return { model: NeedsModel.parse(needsModel(needs, options)), matters: matterProducts(needs, options) }
-  }, polled)
-  const yoursRun = sharedRun(async (_key: string) => {
+  }
+  const needsRun = sharedRun(readNeedsAnswer, polled)
+  const readYoursAnswer = async (_key: string) => {
     if (!deps) return null
     const productsFile = await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE)
     const needs = await readNeeds(deps.sql, now(), {
@@ -493,7 +504,8 @@ export const readModelRoutes = (
       productsFile,
     })
     return YoursModel.parse(await readYours(deps.sql, needs, deps.blobs, productsFile))
-  }, polled)
+  }
+  const yoursRun = sharedRun(readYoursAnswer, polled)
   const settledRun = sharedRun(async (key: string) => {
     if (!deps) return null
     const [days] = key.split('|')
@@ -516,6 +528,55 @@ export const readModelRoutes = (
   /** a poll's way to a reading: stored where this process keeps them, else `run`. Every other caller reads as it did. */
   const stored = <T>(spec: ReadingSpec<T>, run = spec.read): ((key: string) => Promise<T | null>) =>
     deps?.readings?.reading({ ...spec, other: run }) ?? run
+  /**
+   * What a page shows first is answered from the last reading, after a restart too, while no person wrote and nothing was
+   * asked of him since.
+   */
+  const firstLook = <T>(spec: Pick<ReadingSpec<T>, 'name' | 'parse' | 'read'> & { key: string }, run = spec.read) =>
+    stored(
+      {
+        ...spec,
+        everyMs: POLLED_FRESH_MS,
+        keys: [spec.key],
+        freshAfterWrite: true,
+        stamp: () => (deps ? askedStamp(deps.sql) : Promise.resolve('')),
+      },
+      run,
+    )
+  const needsKept = firstLook(
+    {
+      name: 'needs',
+      key: 'full|poll',
+      parse: (value) => KeptNeeds.parse(value),
+      read: readNeedsAnswer,
+    },
+    needsRun,
+  )
+  const yoursKept = firstLook(
+    { name: 'yours', key: 'yours|poll', parse: (value) => YoursModel.parse(value), read: readYoursAnswer },
+    yoursRun,
+  )
+  const readLibraryAnswer = async (key: string) => {
+    if (!deps) return null
+    const { product, past, agents } = JSON.parse(key) as LibraryAsk
+    const productsFile = deps.productsFile ?? DEFAULT_PRODUCTS_FILE
+    const model = await readLibrary(deps.sql, {
+      now: now(),
+      shelf,
+      productsFile: await readProductsFile(productsFile),
+      product: await productNamed(productsFile, product, async () => (deps ? loadProjects(deps.sql) : [])),
+      past,
+      agents,
+    })
+    return LibraryModel.parse(model)
+  }
+  /** the library as every page asks for it: no product, the past and the agents' documents as numbers */
+  const libraryKept = firstLook({
+    name: 'library',
+    key: JSON.stringify({ past: false, agents: false } satisfies LibraryAsk),
+    parse: (value) => LibraryModel.parse(value),
+    read: readLibraryAnswer,
+  })
   const readFinders = async (_key: string) => {
     if (!deps) return null
     return FindersModel.parse(await finders(loopReads(deps.sql), now(), { cost: issueCosts(deps.sql).ofIssues }))
@@ -771,7 +832,7 @@ export const readModelRoutes = (
     .get(
       '/yours',
       async ({ request }) => {
-        const model = await yoursRun(`yours|${pollMode(request)}`)
+        const model = await yoursKept(`yours|${pollMode(request)}`)
         return model ? Response.json(model) : unavailable
       },
       {
@@ -818,7 +879,7 @@ export const readModelRoutes = (
     .get(
       '/needs',
       async ({ query, request }) => {
-        const read = await needsRun(`${redactKey(request)}|${pollMode(request)}`)
+        const read = await needsKept(`${redactKey(request)}|${pollMode(request)}`)
         if (!read) return unavailable
         const { model, matters } = read
         // filtered after the redaction, so a product the caller may not read is never matched
@@ -1411,19 +1472,15 @@ export const readModelRoutes = (
     )
     .get(
       '/library',
-      async ({ query }) => {
+      async ({ query, request }) => {
         if (!deps) return unavailable
-        const model = await readLibrary(deps.sql, {
-          now: now(),
-          shelf,
-          productsFile: await readProductsFile(deps.productsFile ?? DEFAULT_PRODUCTS_FILE),
-          product: await productNamed(deps.productsFile ?? DEFAULT_PRODUCTS_FILE, query.product, async () =>
-            deps ? loadProjects(deps.sql) : [],
-          ),
+        const key = JSON.stringify({
+          product: query.product,
           past: query.past === 'true',
           agents: query.agents === 'true',
-        })
-        return Response.json(LibraryModel.parse(model))
+        } satisfies LibraryAsk)
+        const model = await (screenMode(request) === 'poll' ? libraryKept(key) : readLibraryAnswer(key))
+        return model ? Response.json(model) : unavailable
       },
       {
         query: LibraryQuery,
