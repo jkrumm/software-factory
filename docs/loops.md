@@ -35,8 +35,11 @@ What each loop decides and files (the rules are in the named docblocks):
   as green, and each such file is filed once. Still red: the same files run on every change since the last green full run at once,
   and the changes where one turns red are named. The verdict is a row of `factory.batch_verdicts`, decided once (runs that
   do not end are given up after 90 minutes); `factory read batch-verdict` answers it. Until it is decided the red reaches no incident and no
-  signal: 10 minutes for the loop to take a run up, and 2 hours for a verdict, after which the run reads red whatever holds the verdict up. The incident of a red `master` then carries the change, its lead and the range, and `factory land`
-  and `make merge-guard` judge the default branch of such a repo by `full.yml`, with a flaky run as green.
+  signal: 10 minutes for the loop to take a run up, and 2 hours for a verdict, after which the run reads red whatever holds the verdict up. The incident of a red `master` then carries the change, its lead and the range, and `factory land`,
+  `make merge-guard` and the hygiene landing judge the default branch of such a repo by `full.yml`, with a flaky run as green.
+  Lands go on under such a red until its first red run ended 2 hours ago (`batchRed`, packages/contract). After 30 minutes red, with no
+  repair landed since the newest red commit, the lead that landed a named change is asked once to take it back with a revert (the
+  incident's lead where that one is not at work); a change with a migration is asked to repair forward (NL111).
 - `batch` (`app/loops/batch.ts`, `domains/quality/batch.ts`, `githubBatch`): for a project with `batch` in its `project.yaml`, starts `full.yml` on the default branch's newest commit when enough changes landed since
   the last commit a full run judged, when the oldest of them waited long enough, or when a repair of a red check landed. Landings are GitHub's pushes and merges, so a push of several commits is one change. One run at a time per
   repo and never a second of a commit: the key `batch:<repo>:<sha>` is claimed in `factory.batch_runs` before the call; a start that failed is asked again after 10 minutes. `full-schedule.yml` starts the same run every 3 hours where the newest commit has none.

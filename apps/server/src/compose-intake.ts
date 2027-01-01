@@ -24,6 +24,7 @@ export interface ComposedIntake {
   doorLines(finishedMs: number): Promise<string[]>
   /** puts a red batch's verdict on its open incidents (`IntakeSink.noteCause`) */
   noteCause: IntakeSink['noteCause']
+  noteTakeBack: IntakeSink['noteTakeBack']
   /** why the GitHub poller did not read a repo's checks whole (`githubPoller.unread`); null where it did */
   unreadChecks(repo: string): string | null
   /** starts the pollers and the heal pass on their schedules; `draining` is the server's drain, which ends a pass in flight */
@@ -101,6 +102,7 @@ export async function composeIntake(input: {
   return {
     api: intake,
     noteCause: (cause) => intake.sink.noteCause(cause),
+    noteTakeBack: (ask) => intake.sink.noteTakeBack(ask),
     unreadChecks: (repo: string) => github.unread(repo),
     async doorLines(finishedMs) {
       const lines = await intake.healthLines(finishedMs)

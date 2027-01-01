@@ -39,6 +39,7 @@ const noRed: CauseDeps = {
   cause: { look: async () => ok({ slug: 'o/app', branch: 'master', runs: [], changes: [] }) } as never,
   file: async () => ok(undefined),
   note: async () => ok(0),
+  takeBack: async () => ok(0),
 }
 
 /** A GitHub with one repo: `land` moves its master, `starts` are the commits it was asked to test. */

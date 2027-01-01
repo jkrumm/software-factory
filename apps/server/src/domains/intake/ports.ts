@@ -317,6 +317,22 @@ export interface IntakeSink {
     jobs: readonly string[]
     words: string
   }): Promise<Result<number, PortError>>
+  /**
+   * Asks one lead to take a change back: the one that landed it while it is at work, else the first open Issue of the
+   * red checks. Returns how many Issues hold the sentence, 0 or 1.
+   */
+  noteTakeBack(ask: TakeBack): Promise<Result<number, PortError>>
+}
+
+export interface TakeBack {
+  slug: string
+  /** the named change */
+  sha: string
+  /** the red checks of the run that names it */
+  jobs: readonly string[]
+  /** the Issue whose lead landed the change */
+  issue: number | null
+  words: string
 }
 
 export interface RedBranch {

@@ -65,6 +65,14 @@ export function culpritsOf(input: {
   })
 }
 
+/** After this long red with no repair landed, a lead is asked to take the named change back. */
+export const TAKE_BACK_AFTER_MS = 30 * 60_000
+
+/** A file whose change is a migration: applied once, so it is repaired forward, never taken back. */
+const MIGRATION = /(^|\/)(migrations|drizzle)\/|\.sql$/
+
+export const isMigration = (file: string): boolean => MIGRATION.test(file)
+
 /** One change of the range as the forge knows it. */
 export interface ChangeOf {
   sha: string
@@ -72,6 +80,29 @@ export interface ChangeOf {
   pull: number | null
   /** the Issue whose lead landed it, read from the branch name */
   issue: number | null
+  /** whether it holds a migration; true too where its files cannot all be listed */
+  migration: boolean
+}
+
+/** A change a red batch run is named for. */
+export type NamedChange = ChangeOf & { targets: string[] }
+
+const fromWords = ({ pull, issue }: Pick<ChangeOf, 'pull' | 'issue'>): string => {
+  const from = [...(pull === null ? [] : [`#${pull}`]), ...(issue === null ? [] : [`lead of Issue ${issue}`])].join(
+    ', ',
+  )
+  return from ? ` (${from})` : ''
+}
+
+/** The sentence that asks a lead to take a change back, or to repair it forward where it holds a migration. */
+export function takeBackWords(change: NamedChange, branch: string): string {
+  const turned =
+    `${branch} has been red for ${TAKE_BACK_AFTER_MS / 60_000} minutes and no repair has landed. ` +
+    `Change ${short(change.sha)}${fromWords(change)} turned ${change.targets.map(named).join(', ')} red.`
+  const how = change.migration
+    ? 'It holds a migration, so it is not taken back: repair it forward with a new change on top, then factory land --allow-red.'
+    : `Take it back now and repair it later: on a branch rebased onto origin/${branch} run git revert --no-edit ${change.sha} (every commit of it where it landed as several, -m 1 for a merge commit), then factory land --allow-red.`
+  return `${turned} ${how}`
 }
 
 const short = (sha: string): string => sha.slice(0, 10)
@@ -84,18 +115,15 @@ export const flakyWords = (targets: readonly string[]): string =>
 export function redWords(input: {
   sha: string
   base: string | null
-  culprits: readonly (ChangeOf & { targets: readonly string[] })[]
+  culprits: readonly (Pick<ChangeOf, 'sha' | 'pull' | 'issue'> & { targets: readonly string[] })[]
   /** why no change is named, where none is */
   unnamed: string
 }): string {
   const range = input.base ? ` Range: ${short(input.base)}..${short(input.sha)}.` : ''
-  const changes = input.culprits.map((culprit) => {
-    const from = [
-      ...(culprit.pull === null ? [] : [`#${culprit.pull}`]),
-      ...(culprit.issue === null ? [] : [`lead of Issue ${culprit.issue}`]),
-    ].join(', ')
-    return `change ${short(culprit.sha)}${from ? ` (${from})` : ''} turned ${culprit.targets.map(named).join(', ')} red`
-  })
+  const changes = input.culprits.map(
+    (culprit) =>
+      `change ${short(culprit.sha)}${fromWords(culprit)} turned ${culprit.targets.map(named).join(', ')} red`,
+  )
   const who = changes.length > 0 ? changes.join('; ') : `no change is named: ${input.unnamed}`
   return `The full run of ${short(input.sha)} is red: ${who}.${range}`
 }
@@ -124,7 +152,8 @@ export interface CauseForge extends Pick<BatchForge, 'look' | 'planOnly'> {
     batch: string
     targets: readonly string[]
   }): Promise<Result<void, PortError>>
-  changeOf(slug: string, sha: string): Promise<Result<ChangeOf, PortError>>
+  /** `before`: the commit the change sits on, for the files it holds */
+  changeOf(slug: string, sha: string, before: string): Promise<Result<ChangeOf, PortError>>
 }
 
 /** A red batch run and what is known of it. */
@@ -148,6 +177,13 @@ export interface BatchVerdict {
 
 export type OpenedVerdict = Omit<BatchVerdict, 'asked'>
 
+/** A red verdict whose named changes nobody was asked to take back yet. */
+export interface UnaskedRed {
+  sha: string
+  redJobs: string[]
+  culprits: NamedChange[]
+}
+
 /** The verdicts of red batch runs (`factory.batch_verdicts`). */
 export interface VerdictStore {
   /** stores a red batch run once */
@@ -159,5 +195,17 @@ export interface VerdictStore {
   flaky(repo: string): Promise<Set<string>>
   /** false: a run of `sha` was asked for at or after `retryBefore` */
   claimRun(input: { repo: string; batch: string; sha: string; at: Date; retryBefore: Date }): Promise<boolean>
-  decide(input: { repo: string; sha: string; verdict: 'flaky' | 'red'; words: string; at: Date }): Promise<void>
+  decide(input: {
+    repo: string
+    sha: string
+    verdict: 'flaky' | 'red'
+    words: string
+    culprits: readonly NamedChange[]
+    at: Date
+  }): Promise<void>
+  /** the red verdicts among `shas` whose changes are not asked back */
+  unasked(repo: string, shas: readonly string[]): Promise<UnaskedRed[]>
+  /** the named changes a lead was already asked to take back */
+  askedBack(repo: string): Promise<Set<string>>
+  markAskedBack(repo: string, sha: string, at: Date): Promise<void>
 }

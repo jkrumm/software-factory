@@ -14,6 +14,11 @@ import {
   baseRunWorkflows,
   redRunWords,
   declaresBatch,
+  batchRedLater,
+  FULL_CI_WORKFLOW,
+  FULL_RUNS_LISTED,
+  neverRan,
+  runIdIn,
   type RunJob,
   workflowsAt,
 } from '@software-factory/contract'
@@ -220,22 +225,31 @@ async function guard(tools: Tools, cwd: string, base: string, ciWorkflow: string
   const project = await exec([tools.git, 'show', `origin/${base}:project.yaml`], GIT_TIMEOUT_MS, cwd)
   const batch = project.exitCode === 0 && declaresBatch(project.stdout)
   for (const read of baseRunWorkflows(live.texts, workflow, base, batch)) {
-    const list = [tools.gh, 'run', 'list', '--branch', base, ...(read ? ['--workflow', read] : []), '--limit', '10']
-    const runs = await exec([...list, '--json', 'status,conclusion,url,workflowName'], GH_TIMEOUT_MS, cwd).catch(
-      () => undefined,
-    )
+    // the batch's full run refuses only once its red streak is past the grace (`batchRed`)
+    const graced = batch && read === FULL_CI_WORKFLOW
+    const limit = String(graced ? FULL_RUNS_LISTED : 10)
+    const list = [tools.gh, 'run', 'list', '--branch', base, ...(read ? ['--workflow', read] : []), '--limit', limit]
+    const fields = `status,conclusion,url,workflowName${graced ? ',updatedAt' : ''}`
+    const runs = await exec([...list, '--json', fields], GH_TIMEOUT_MS, cwd).catch(() => undefined)
     if (runs?.exitCode !== 0) return [`the runs of ${base} could not be read`]
     try {
-      const red = await redRunOnBase({
-        runs: JSON.parse(runs.stdout) as NamedRun[],
-        liveNames: live.names,
-        jobsOf: async (id) => {
-          const viewed = await exec([tools.gh, 'run', 'view', id, '--json', 'jobs'], GH_TIMEOUT_MS, cwd).catch(
-            () => undefined,
-          )
-          return viewed?.exitCode === 0 ? ((JSON.parse(viewed.stdout) as { jobs?: RunJob[] }).jobs ?? null) : null
-        },
-      })
+      const jobsOf = async (id: string) => {
+        const viewed = await exec([tools.gh, 'run', 'view', id, '--json', 'jobs'], GH_TIMEOUT_MS, cwd).catch(
+          () => undefined,
+        )
+        return viewed?.exitCode === 0 ? ((JSON.parse(viewed.stdout) as { jobs?: RunJob[] }).jobs ?? null) : null
+      }
+      const listed = JSON.parse(runs.stdout) as (NamedRun & { updatedAt?: string })[]
+      let red: NamedRun | undefined
+      if (graced) {
+        const found = await batchRedLater(listed, Date.now(), async (run) => {
+          const id = runIdIn(run.url)
+          return id !== undefined && neverRan(await jobsOf(id)) ? 'skip' : 'red'
+        })
+        red = found?.past ? found.red : undefined
+      } else {
+        red = await redRunOnBase({ runs: listed, liveNames: live.names, jobsOf })
+      }
       if (red) return [`${base}'s ${redRunWords(red, read)}`]
     } catch {
       return [`the runs of ${base} could not be read`]

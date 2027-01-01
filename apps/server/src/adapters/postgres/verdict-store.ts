@@ -18,6 +18,17 @@ const VerdictRow = z.object({
   opened_at: z.date(),
 })
 const ShaRow = z.object({ sha: z.string() })
+const Culprits = z.array(
+  z.object({
+    sha: z.string(),
+    pull: z.number().nullable(),
+    issue: z.number().nullable(),
+    migration: z.boolean(),
+    targets: Texts,
+  }),
+)
+const UnaskedRow = z.object({ sha: z.string(), red_jobs: Texts, culprits: Culprits })
+const AskedRow = z.object({ culprits: Culprits })
 
 export function postgresVerdictStore(tx: SQL): VerdictStore {
   return {
@@ -67,10 +78,31 @@ export function postgresVerdictStore(tx: SQL): VerdictStore {
       return rows.length > 0
     },
 
-    async decide({ repo, sha, verdict, words, at }) {
+    async decide({ repo, sha, verdict, words, culprits, at }) {
       await tx`
-        UPDATE factory.batch_verdicts SET verdict = ${verdict}, words = ${words}, decided_at = ${at}
+        UPDATE factory.batch_verdicts
+        SET verdict = ${verdict}, words = ${words}, culprits = ${JSON.stringify(culprits)}::text::jsonb, decided_at = ${at}
         WHERE repo = ${repo} AND sha = ${sha} AND verdict IS NULL`
+    },
+
+    async unasked(repo, shas) {
+      if (shas.length === 0) return []
+      const rows: unknown[] = await tx`
+        SELECT sha, red_jobs, culprits FROM factory.batch_verdicts
+        WHERE repo = ${repo} AND sha IN ${tx(shas)} AND verdict = 'red' AND asked_back_at IS NULL
+        ORDER BY opened_at`
+      return rows.map((row) => UnaskedRow.parse(row)).map(({ red_jobs, ...row }) => ({ ...row, redJobs: red_jobs }))
+    },
+
+    async askedBack(repo) {
+      const rows: unknown[] = await tx`
+        SELECT culprits FROM factory.batch_verdicts
+        WHERE repo = ${repo} AND asked_back_at IS NOT NULL ORDER BY asked_back_at DESC LIMIT 50`
+      return new Set(rows.flatMap((row) => AskedRow.parse(row).culprits.map((culprit) => culprit.sha)))
+    },
+
+    async markAskedBack(repo, sha, at) {
+      await tx`UPDATE factory.batch_verdicts SET asked_back_at = ${at} WHERE repo = ${repo} AND sha = ${sha}`
     },
   }
 }

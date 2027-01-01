@@ -338,6 +338,69 @@ export function redRun<R extends BranchRun>(
   return undefined
 }
 
+/** How long a repo with a `batch` lands on a red full run, counted from the first red one of the streak. */
+export const RED_BATCH_GRACE_MS = 2 * 60 * 60_000
+
+/** What one red full run says: red, green (flaky), or nothing (`neverRan`). */
+export type RunJudgement = 'red' | 'green' | 'skip'
+
+/** The red streak of the full runs: its newest run, and whether its first one is past the grace. */
+export interface BatchRed<R> {
+  red: R
+  past: boolean
+}
+
+type DatedRun = BranchRun & { updatedAt?: string | undefined }
+
+/** The reads of `batchRed`, one yield per red run to judge, so a sync and an async caller share them. */
+function* batchRedReads<R extends DatedRun>(
+  runs: readonly R[],
+  now: number,
+): Generator<R, BatchRed<R> | undefined, RunJudgement> {
+  let red: R | undefined
+  for (const run of runs) {
+    if (lastJudgedRun([run]) === undefined) continue
+    if (run.conclusion === 'success') break
+    const judged = yield run
+    if (judged === 'skip') continue
+    if (judged === 'green') break
+    red ??= run
+    // a run with no readable end is old: the grace is never given on a time nobody read
+    if (!(now - Date.parse(run.updatedAt ?? '') < RED_BATCH_GRACE_MS)) return { red, past: true }
+  }
+  return red && { red, past: false }
+}
+
+/**
+ * Whether the full runs (newest first) make the branch red, and for how long: the streak ends at the last green or flaky
+ * run, and `past` says its first red run ended `RED_BATCH_GRACE_MS` or longer before `now`. Undefined: not red.
+ */
+export function batchRed<R extends DatedRun>(
+  runs: readonly R[],
+  now: number,
+  judge: (run: R) => RunJudgement,
+): BatchRed<R> | undefined {
+  const reads = batchRedReads(runs, now)
+  let step = reads.next()
+  while (!step.done) step = reads.next(judge(step.value))
+  return step.value
+}
+
+/** `batchRed` for a caller whose reads take time (`factory land`, the hygiene landing). */
+export async function batchRedLater<R extends DatedRun>(
+  runs: readonly R[],
+  now: number,
+  judge: (run: R) => Promise<RunJudgement>,
+): Promise<BatchRed<R> | undefined> {
+  const reads = batchRedReads(runs, now)
+  let step = reads.next()
+  while (!step.done) step = reads.next(await judge(step.value))
+  return step.value
+}
+
+/** How many full runs are read: more than one streak of `RED_BATCH_GRACE_MS` can hold, one run at a time. */
+export const FULL_RUNS_LISTED = 50
+
 /** A run as `gh run list --json workflowName` lists it; a run whose workflow name is not read has none. */
 export type NamedRun = BranchRun & { workflowName?: string | undefined }
 

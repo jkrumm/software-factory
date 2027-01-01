@@ -1,8 +1,14 @@
 import { quietUntil } from '../domains/intake/quiet.ts'
-import { type IntakeSink, type RedBranch, type SubjectState, type Writeback } from '../domains/intake/ports.ts'
+import {
+  type IntakeSink,
+  type RedBranch,
+  type SubjectState,
+  type TakeBack,
+  type Writeback,
+} from '../domains/intake/ports.ts'
 import { leadBranch } from '../domains/leads/names.ts'
 import { replay } from '../domains/work/machine.ts'
-import { issueNumber } from '../kernel/ids.ts'
+import { issueId, issueNumber } from '../kernel/ids.ts'
 import { key as keyOf } from '../kernel/keys.ts'
 import { err, ok, portError, type PortError } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
@@ -87,7 +93,35 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
     })
   }
 
+  async function noteTakeBack(ask: TakeBack): Out<number> {
+    return uow.run(async (s) => {
+      const own = ask.issue === null ? null : await loadIssue(s.work, issueId(ask.issue))
+      // a lead that waits on something would read it too late
+      let target = own && (own.state === 'watching' || (own.state === 'working' && !own.wait)) ? own : null
+      for (const job of target ? [] : ask.jobs) {
+        const subject = await s.intake.latestSubject('checks', `${ask.slug}:${job}`)
+        const incident = subject ? await loadIssue(s.work, subject.issueId) : null
+        if (!incident || !isOpen(incident)) continue
+        target = incident
+        break
+      }
+      if (!target) return ok(0)
+      const noted = await recordIn(s.work, deps, {
+        issueId: target.id,
+        key: keyOf('noted', 'take-back', ask.sha, target.id),
+        event: { kind: 'noted', payload: { text: ask.words }, actor: 'factory' },
+      })
+      if (!noted.ok) return noted
+      return ok(noted.value.result === 'applied' || noted.value.result === 'replayed' ? 1 : 0)
+    })
+  }
+
   const sink: IntakeSink = {
+    noteTakeBack: async (ask) => {
+      const out = await noteTakeBack(ask)
+      return out.ok ? out : err(failureOf(out.error))
+    },
+
     noteCause: async (cause) => {
       const out = await noteCause(cause)
       return out.ok ? out : err(failureOf(out.error))

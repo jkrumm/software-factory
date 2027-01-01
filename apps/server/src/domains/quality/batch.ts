@@ -19,6 +19,8 @@ export interface FullRun {
   sha: string
   done: boolean
   conclusion: string | null
+  /** when it ended; null while it runs */
+  endedAt: Date | null
 }
 
 export interface BatchRule {

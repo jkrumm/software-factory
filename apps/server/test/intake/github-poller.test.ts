@@ -124,6 +124,7 @@ function setup(
       Promise.resolve(ok((options.subjects ?? []).filter((state) => state.subject.startsWith(prefix)))),
     pendingWritebacks: () => Promise.resolve(ok(options.writebacks ?? [])),
     noteCause: () => Promise.resolve(ok(0)),
+    noteTakeBack: () => Promise.resolve(ok(0)),
     noteRedBranch(red) {
       redBranches.push(red)
       return Promise.resolve(ok(red.pulls.length))

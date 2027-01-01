@@ -9,7 +9,8 @@
  *     itself, `--renumber`),
  *   - the head (`git rev-parse HEAD`) has no finished green CI run: none for that exact sha, one still running or one
  *     red (`--allow-red` never skips this; a merge needs green CI on the exact head),
- *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master). Where a push to
+ *   - master's last finished CI run is red (`--allow-red` is for the one change that fixes a red master); in a repo with a
+ *     `batch` a red full run refuses only once its streak is 2 hours old (`batchRed`). Where a push to
  *     master does not start the CI workflow, the last run of each workflow a push does start says so. A red run
  *     none of whose open jobs reached a step (`neverRan`: no runner took them) judged nothing. A master run
  *     still running is no refusal: the head contains origin/master and its green CI proved that exact combination.
@@ -32,9 +33,11 @@ import {
   CI_WORKFLOW,
   DEFAULT_CI_WORKFLOW,
   baseRunWorkflows,
+  batchRed,
   ciRunsReadById,
   declaresBatch,
   FULL_CI_WORKFLOW,
+  FULL_RUNS_LISTED,
   isFlaky,
   neverRan,
   redRun,
@@ -66,6 +69,7 @@ export interface CiRun {
   event?: string
   headSha?: string
   displayTitle?: string
+  updatedAt?: string
 }
 
 export interface GuardPorts {
@@ -79,6 +83,8 @@ export interface GuardPorts {
   jobs(runId: string): RunJob[] | null
   /** whether the server found this red full run flaky; false too when its verdict cannot be read */
   flaky?(run: CiRun): boolean
+  /** the clock the grace of a red batch is counted by; the host's unless a test gives its own */
+  now?(): number
 }
 
 export interface Verdict {
@@ -113,19 +119,29 @@ export function nextFree(ports: GuardPorts, ref = `origin/${BASE}`): string {
 /**
  * master's latest judged CI run (`redRun`: cancelled runs were superseded, skipped ones and ones that `neverRan` judged nothing). A refusal reason, or null when green.
  * A run still running or no finished run is not a refusal: the head's own green CI proved the combination.
+ * With `batchAt` (now) the runs are the batch's full runs, and a red streak younger than the grace is no refusal either.
  */
 export function masterRed(
   runs: CiRun[] | null,
   jobs: GuardPorts['jobs'] = () => null,
   flaky: (run: CiRun) => boolean = () => false,
+  batchAt?: number,
 ): string | null {
   if (runs === null)
     return "master's CI runs cannot be read (gh failed): refusing, a merge needs to know master is green"
-  const last = redRun(runs, (run) => {
+  const ran = (run: CiRun) => {
     const id = runIdIn(run.url)
-    return id !== undefined && neverRan(jobs(id))
-  })
-  if (!last || flaky(last)) return null
+    return id === undefined || !neverRan(jobs(id))
+  }
+  let last: CiRun | undefined
+  if (batchAt === undefined) {
+    last = redRun(runs, (run) => !ran(run))
+    if (last && flaky(last)) return null
+  } else {
+    const found = batchRed(runs, batchAt, (run) => (!ran(run) ? 'skip' : flaky(run) ? 'green' : 'red'))
+    last = found?.past ? found.red : undefined
+  }
+  if (!last) return null
   return `master's last CI run is ${last.conclusion} (${last.url}): fix master first, a merge onto red hides the next break (--allow-red only for the change that fixes it)`
 }
 
@@ -249,6 +265,7 @@ function baseRed(ports: GuardPorts, origin: string): string | null {
       ports.ciRuns(workflow ?? WORKFLOW),
       (id) => ports.jobs(id),
       (run) => ports.flaky?.(run) ?? false,
+      batch && workflow === FULL_CI_WORKFLOW ? (ports.now?.() ?? Date.now()) : undefined,
     )
     if (red) return red
   }
@@ -318,7 +335,8 @@ function ghRuns(
   workflow = WORKFLOW,
   fields = 'status,conclusion,url',
 ): CiRun[] | null {
-  return jsonOf(read(['run', 'list', ...filter, '--workflow', workflow, '--limit', '10', '--json', fields])) as
+  const limit = String(workflow === FULL_CI_WORKFLOW ? FULL_RUNS_LISTED : 10)
+  return jsonOf(read(['run', 'list', ...filter, '--workflow', workflow, '--limit', limit, '--json', fields])) as
     | CiRun[]
     | null
 }
@@ -377,7 +395,7 @@ function realPorts(): GuardPorts {
         ['--branch', BASE],
         ghRead,
         workflow,
-        workflow === FULL_CI_WORKFLOW ? 'status,conclusion,url,event,headSha,displayTitle' : undefined,
+        workflow === FULL_CI_WORKFLOW ? 'status,conclusion,url,event,headSha,displayTitle,updatedAt' : undefined,
       ),
     flaky: serverSaysFlaky,
     headRuns: (sha) => headRunsOf(sha),
