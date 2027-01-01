@@ -1,7 +1,7 @@
 {
   "format": 1,
   "profile": "app",
-  "version": "3.90.0",
+  "version": "3.92.0",
   "roots": {
     "apps/console/src": "app"
   },
@@ -11,6 +11,7 @@
     ".claude/rules/basalt-charts.md": "ec5ac60b038ee7d021977e5b33a7ffb2a821c1aa3a634a7941b17b8a30dcec0f",
     ".claude/rules/basalt-page.md": "55563723b7fed2e991017856a7f74b0db59fc9d0dd3df834eae12b24178d9f71",
     ".claude/rules/basalt-state.md": "e9beac68156f421d60156e50fe5dc81b8c9a2d4080f04b2a95223655970c3297",
+    ".claude/rules/basalt-tauri.md": "90e273e73b14fb52bc457daf1b07b0ba9c7368c8c593d3cc5ae69c8120b3c531",
     ".claude/rules/basalt-tokens.md": "b98006782c47661a301f170b62bf4ec44d03daa9ad43866d5bf4716471bb1b19",
     ".claude/rules/basalt-ui.md": "69ce4b1a924d7bce8b52cee41640bd8aae02a250c75a907cf8c331ee5ecb152c",
     ".claude/skills/basalt-app/references/gate.md": "fe35d7dae40f6a86d7e558cf838388f98f95d1ffcd450a2dfbc2dfc8b8336269",
