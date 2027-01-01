@@ -1,3 +1,4 @@
+// scans: apps/server/migrations
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'

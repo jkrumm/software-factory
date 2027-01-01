@@ -1,3 +1,4 @@
+// scans: apps/server/migrations
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { FrictionModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
