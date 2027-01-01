@@ -749,7 +749,7 @@ its own work, which costs its tokens and saves the wait for the next session (NL
 
 Parallel leads share one master, so a lead lands its branch with `factory land` in its worktree
 (`apps/cli/src/land.ts`), started with `--log <file>`, which ends the file with `rc=<exit code>`. `make check` runs locally before the
-first push and after every change the lead authors; a rebase that only brings in master's commits or only resolves conflicts is not re-run locally;
+first push and after every change the lead authors; a rebase that only brings in master's commits is not re-run locally, and a conflict resolution runs only the tests of the files it changed where a CI run waits for the pushed head (with `--no-ci`, or a push repo whose checkout has no CI workflow, the repo's check: `land` names which);
 CI on the rebased head is that check (NL28), except a rebase in the merge window that `make merge-disjoint` clears, which master's own run judges (NL66), or, with a `batch`, a clean one, which the batch judges ("Check tiers"). A new migration takes the next free number, past master's newest (`make check` prints it;
 `scripts/merge-guard.ts --next-migration` too); one master takes first needs no hand rename: `land` renumbers it after its rebase (the rebase row).
 
