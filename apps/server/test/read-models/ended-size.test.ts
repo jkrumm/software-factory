@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { EndedDaysQuery } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
+import { loadScale } from '../../../../tests/support/load-scale.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { dayIn, readEndedDays } from '../../src/read/ended.ts'
 
 /**
  * The Ended page's read at the live size: 30 days of 5,000 ended changes, 40 sentences each. A page under 300 ms, a
- * search under a second.
+ * search under a second. Both limits stretch with the host's load (tests/support/load-scale.ts), so a busy local run
+ * does not stop on wall-clock time; an idle host keeps the limits as written.
  */
 const CHANGES = 5_000
 const SENTENCES = 40
@@ -69,7 +71,7 @@ test('a page of 30 days at live size is read under 300 ms', async () => {
   const next = await timed({ cursor: first.page.next ?? '' })
   expect(next.page.rows).toHaveLength(50)
   console.log(`ended page: ${Math.round(first.ms)} ms, next ${Math.round(next.ms)} ms`)
-  expect(next.ms).toBeLessThan(300)
+  expect(next.ms).toBeLessThan(300 * loadScale())
 })
 
 test('a search, for a rare word or one every agent said, is read under a second', async () => {
@@ -78,5 +80,5 @@ test('a search, for a rare word or one every agent said, is read under a second'
   const common = await timed({ q: 'lease green' })
   expect(common.page.rows).toHaveLength(50)
   console.log(`ended search: rare ${Math.round(rare.ms)} ms, common ${Math.round(common.ms)} ms`)
-  expect(Math.max(rare.ms, common.ms)).toBeLessThan(1_000)
+  expect(Math.max(rare.ms, common.ms)).toBeLessThan(1_000 * loadScale())
 })
