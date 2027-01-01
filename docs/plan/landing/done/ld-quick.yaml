@@ -1,7 +1,9 @@
 title: "A pull request runs only the tests its change can break"
 repo: software-factory
-after: [ld-screens, ld-batch-run]
-seat: {role: lead, moveUp: true}
+after: [ ld-screens, ld-batch-run ]
+seat: { role: lead, moveUp: true }
+issue: 14375
+outcome: done
 facts:
   why: |-
     A landed change costs 110 CI minutes: about two full runs of 47. A run of the affected tests costs 17 on average. T3 Code lands 317 commits a day with such a check and does not ask for a current branch.
