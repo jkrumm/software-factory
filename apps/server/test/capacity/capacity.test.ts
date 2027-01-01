@@ -708,7 +708,8 @@ describe('test slots', () => {
       const lapsed = at(2000 + WAITER_TTL_MS + 1)
       expect(slotCounts(waiting, at(2000))).toMatchObject({ holders: 1 })
       expect(slotCounts(waiting, lapsed)).toMatchObject({ holders: 2 })
-      const held = ask(releaseSlot(waiting, 'x-apple').rows, 'inner-apple', at(3000), 'outer').rows
+      const alone = releaseSlot(releaseSlot(waiting, 'x-apple').rows, 'check').rows
+      const held = ask(alone, 'inner-apple', at(3000), 'outer').rows
       expect(slotCounts(held, at(3000))).toMatchObject({ holders: 1 })
       const renewed = ask(held, 'outer', at(SLOT_LEASE_MS - 1)).rows
       expect(slotCounts(renewed, at(3000 + SLOT_LEASE_MS + 1))).toMatchObject({ holders: 1 })

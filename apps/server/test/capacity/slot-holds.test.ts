@@ -120,3 +120,16 @@ test('a call writes the rows it changed and leaves the others as they are', asyn
   await ask('a', 'lint', true)
   expect(await row('a')).toMatchObject({ leased_until: new Date(after(20).getTime() + SLOT_LEASE_MS) })
 })
+
+test('a holder whose command stands on a slot call takes no place, as stored, until that call ends', async () => {
+  const under = (id: string, name: string, holder: string) =>
+    touchSlot(deps(), { id, name, cwd: '/src/p/.claude/worktrees/factory-1-1', under: holder }).then(value)
+  await ask('x', 'p-apple')
+  await ask('outer', 'view-tests')
+  expect((await ask('check', 'e2e')).granted).toBe(false)
+  expect((await under('inner', 'p-view-tests-apple', 'outer')).granted).toBe(false)
+  expect((await ask('check', 'e2e')).granted).toBe(true)
+  value(await giveSlotBack(world.deps, 'inner'))
+  expect(await ask('outer', 'view-tests', true)).toMatchObject({ granted: true, slot: 2 })
+  expect((await ask('late', 'lint')).granted).toBe(false)
+})
