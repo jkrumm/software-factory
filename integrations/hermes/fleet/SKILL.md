@@ -1,7 +1,7 @@
 ---
 name: fleet
 description: Hermes's door to the software factory. Read ("what is the factory doing", "what the factory needs", "how is X going", "any alerts?", "what ran overnight", "how is a plan going, what he is building, how long the work lasts") over `factory read`. File ("do X in <repo>") as one signal with `factory signal file`. Hand a product question or work to its chat (`factory thread tell`). Steer only on his explicit words.
-version: 3.2.0
+version: 3.3.0
 metadata:
   hermes:
     tags: [fleet, factory, issue, signal, agent, needs, decision, flow, chain, queue, health, overnight, status, alerts, overview, plan, roadmap, runway, outcome]
@@ -140,6 +140,10 @@ FACTORY_MEMO=<id> factory thread tell --to '{"thread":<n>}'
 - No memo line: `--text` with an `--id` of its own, stored as from Hermes. Say so, and that no answer comes back by itself.
 - A bare "yes" or "do it" counts only when exactly one act was asked; else ask which. A refusal is reported in one line.
 - Steering a chat (stop, retry, end, name, seat) is open to it: `factory thread --help`.
+
+## Changing this skill
+
+It is a link into the software-factory repo: never edit or commit its files. A change you want is filed: [references/changing.md](references/changing.md).
 
 ## File
 

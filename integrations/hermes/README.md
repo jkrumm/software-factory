@@ -25,3 +25,5 @@ Each lives in Hermes' `.env.tpl`, resolved by `secrets-run`:
 ## Install
 
 hermes-agent `make setup` symlinks `fleet/` into `~/.hermes/skills/fleet`. This copy is the source.
+
+The link puts every edit of Hermes into this repo's main checkout, so the skill is locked on the dev host (`hermes curator lock fleet`, `hermes curator status` lists it): Hermes then refuses its own writes there, and files a wanted change as a signal (`fleet/SKILL.md` "Changing this skill"). A fresh Hermes profile needs the lock again.
