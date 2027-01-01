@@ -49,6 +49,7 @@ is filed as nothing, and the packet marks that subject's candidate, step and imp
 The cost cap of one call cannot be sent: the CLI reads the packet from stdin only, and agw's `maxCostUsd` is a top-level property of a run's input.
 
 **Changes by hand** (`factory.machine_changes`): an agent or the owner that turns a pace, a limit or a setting records it with `factory change add` and judges it with `factory change judge`.
+Its `--limit <limit>[:<project>]` (the words of `issue cures`) makes it that limit's waiting repair for 24 hours; other text is stored with a notice and makes it none.
 `factory read changes` lists these with the loop's findings. An order (a queue place, the MacBook's mode) has no figure to judge: `--kind order` or `--kind all` asks for those, and the Console asks for all, for their Undo. Each reads worked, no effect, worse, taken back, waiting or never measured (also after 7 days with no verdict).
 An act judged worked, not an imported one, is due once more 7 days after that verdict. The judgment made then is the second reading; the first is kept
 (`first` in the view). A second reading of no effect or worse is one line with both figures in the Throughput Manager's packet for 7 days.

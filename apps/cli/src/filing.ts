@@ -1,5 +1,6 @@
 import {
   AskLimits,
+  CURE_LIMITS,
   DECISION_LIMITS,
   FILING,
   ISSUE_LIST_DEFAULT_LIMIT,
@@ -501,7 +502,13 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     plain: limitsPlain,
     narrow: '`factory read limits --hours N`',
   },
-  'change.add': { notice: changeNotice },
+  'change.add': {
+    notice: changeNotice,
+    rules: [
+      `--limit <limit>[:<project>] (${CURE_LIMITS.join(', ')}) makes it that limit's waiting repair`,
+      'A target of the figure goes in --figure, never in --limit',
+    ],
+  },
   'change.judge': { notice: changeNotice },
   'errand.done': {
     notice: keptOpenNotice,

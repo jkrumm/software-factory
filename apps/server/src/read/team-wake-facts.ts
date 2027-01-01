@@ -1,6 +1,6 @@
 import type { SQL } from 'bun'
 import * as z from 'zod'
-import { isCureLimit, pulseStateOf } from '@software-factory/contract'
+import { isCureLimit, parseCure, pulseStateOf } from '@software-factory/contract'
 import type { ThroughputFacts, WaitingRepair } from '../domains/team/throughput-manager-wakes.ts'
 import { REPAIR_JUDGED_MS } from '../kernel/machine-change.ts'
 import { boundedRead } from './bounded.ts'
@@ -56,8 +56,12 @@ export async function readWaitingRepairs(sql: SQL, now: Date): Promise<WaitingRe
   )
   return found.flatMap((raw) => {
     const { kind, project, repair, at } = RepairRow.parse(raw)
-    if (!isCureLimit(kind)) return []
-    return [{ kind, project, repair, from: new Date(at.getTime() + REPAIR_JUDGED_MS) }]
+    // an act's limit is its writer's text: the project it names wins over the one it was made in
+    const limit = parseCure(kind)
+    if (!limit) return []
+    return [
+      { kind: limit.kind, project: limit.project ?? project, repair, from: new Date(at.getTime() + REPAIR_JUDGED_MS) },
+    ]
   })
 }
 
