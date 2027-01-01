@@ -229,7 +229,9 @@ export function nativeScript(input: {
     "job=''; dog=''; S=''; DT=''; DC=''; X=''; CLT=''; SDK=''",
     // the job is a process group of its own (`set -m`): everything it started ends with it
     'end_job() { [ -z "$job" ] || kill -9 -- "-$job" 2>/dev/null; job=\'\'; }',
-    `trap 'end_job; [ -z "$dog" ] || kill -- "-$dog" 2>/dev/null; rm -rf "$S"; [ -z "$DT" ] || rm -rf "$DT" "$DC" 2>/dev/null; ${refs.join('; ')}' EXIT`,
+    // a process that left the job's group (SwiftPM's test helper leads one of its own) is still the step's when its command line names the copy, its run folder or the copy moved aside; another copy's name ends with a character of a name, and is not matched
+    'end_steps() { gone_pids=$(ps -axo pid=,command= 2>/dev/null | awk -v c="$C" -v r="$R" -v d="$C.done" \'function hit(s, text,   j, n) { n = length(s); if (n == 0) return 0; while ((j = index(text, s)) > 0) { if (substr(text, j + n, 1) !~ /[A-Za-z0-9_.-]/) return 1; text = substr(text, j + 1) } return 0 } { cmd = $0; sub(/^[ \\t]*[0-9]+[ \\t]+/, "", cmd); if (hit(c, cmd) || hit(r, cmd) || hit(d, cmd)) print $1 }\'); [ -z "$gone_pids" ] || kill -9 $gone_pids 2>/dev/null; }',
+    `trap 'end_job; end_steps; [ -z "$dog" ] || kill -- "-$dog" 2>/dev/null; rm -rf "$S"; [ -z "$DT" ] || rm -rf "$DT" "$DC" 2>/dev/null; ${refs.join('; ')}' EXIT`,
     "trap 'exit 130' HUP INT",
     // a TERM from outside is the host's failure, and says when; the watchdog's own reaches nobody
     `trap 'trap "" PIPE; echo "factory: the step got SIGTERM at $(date +%H:%M:%S) of this host" >&2; exit 125' TERM`,
@@ -291,6 +293,7 @@ export function nativeScript(input: {
     // when, by the host's clock, for every failed run: a signal that ended a child of make reaches here as exit 2
     '[ "$rc" = 0 ] || echo "factory: the step\'s command ended $rc at $(date +%H:%M:%S) of this host" >&2',
     'end_job',
+    'end_steps',
     'phase step',
     'cd "$H" || exit 125',
     // out of the sandbox's reach before anything reads it: a process that left the group can no longer write here

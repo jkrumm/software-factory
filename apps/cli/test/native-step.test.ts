@@ -93,6 +93,18 @@ async function run(at: ReturnType<typeof world>, command: string[], over: Partia
   return { result, said: said.join('') }
 }
 
+/** Whether a process is gone, or a zombie that waits for its reaper: a short wait for the signal to land. */
+async function gone(pid: number): Promise<boolean> {
+  for (let tries = 0; tries < 30; tries++) {
+    const state = Bun.spawnSync(['ps', '-o', 'stat=', '-p', String(pid)])
+      .stdout.toString()
+      .trim()
+    if (state === '' || state.startsWith('Z')) return true
+    await Bun.sleep(100)
+  }
+  return false
+}
+
 describe('a native step', () => {
   test('runs in a copy of the tree, its own HOME, and the caller paths point into the copy', async () => {
     const at = world()
@@ -221,6 +233,39 @@ describe('a native step', () => {
     const proc = Bun.spawnSync(['/bin/bash', '-c', line], { env: { ...process.env, HOME: at.home }, stdin: 'ignore' })
     expect(proc.exitCode).not.toBe(0)
     expect(Date.now() - started).toBeLessThan(30_000)
+  }, 60_000)
+
+  test('ends a process of its own group that names its copy, and no other copy', async () => {
+    const at = world()
+    // another copy of the same project's step: its processes are not this step's
+    const sibling = join(at.home, 'factory-steps/native/p/10/hold')
+    mkdirSync(join(at.home, 'factory-steps/native/p/10'), { recursive: true })
+    writeFileSync(sibling, '')
+    const other = Bun.spawn(['tail', '-f', sibling], { stdout: 'ignore', stderr: 'ignore' })
+    const pidFile = join(at.home, 'child.pid')
+    let child = 0
+    try {
+      // `set -m` gives the child a group of its own, as SwiftPM's test helper has; its command line names the copy
+      const { result } = await run(at, [
+        '/bin/bash',
+        '-c',
+        `set -m; : > "$PWD/hold"; tail -f "$PWD/hold" > /dev/null 2>&1 & echo $! > '${pidFile}'`,
+      ])
+      expect(result.exitCode).toBe(0)
+      child = Number(readFileSync(pidFile, 'utf8').trim())
+      expect(child).toBeGreaterThan(0)
+      expect(await gone(child)).toBe(true)
+      expect(() => process.kill(other.pid, 0)).not.toThrow()
+    } finally {
+      if (child > 0) {
+        try {
+          process.kill(child, 'SIGKILL')
+        } catch {
+          // already gone
+        }
+      }
+      other.kill()
+    }
   }, 60_000)
 
   test('a host with no sandbox takes no step', async () => {
