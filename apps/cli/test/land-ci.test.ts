@@ -407,7 +407,7 @@ describe('factory land: who else has a red test', () => {
     .map((line) => `2026-01-01T00:00:00.0000000Z ${line}`)
     .join('\n')
   const SINCE = '2026-12-30T21:40:00.000Z'
-  const HOUR = whenWords(SINCE).slice(-5)
+  const HOUR = whenWords(SINCE, { timeZone: 'UTC' }).slice(-5)
 
   const redCi = async (log = LOG) => {
     await writeFile(join(state, 'checks'), RED)
