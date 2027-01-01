@@ -108,7 +108,13 @@ async function hostsWithRoom(input: {
       host,
       box: inBox(deps.boxProjects, owner),
       // what the mini's placement will read off the same call: an install or a host tool may keep it off a host
-      input: { remote: true, installs: request.installs, hostTool: request.hostTool, repoBun: request.repoBun },
+      input: {
+        remote: true,
+        installs: request.installs,
+        hostTool: request.hostTool,
+        browser: request.browser,
+        repoBun: request.repoBun,
+      },
     })
     if (spec === null || typeof spec === 'string' || spec.learned) continue
     // benched there, the mini's placement would refuse it and the step would only lose its place here

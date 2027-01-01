@@ -32,6 +32,7 @@ import {
   stepWords,
   tee,
   viaSh,
+  nestedInstalls,
 } from '../remote-step.ts'
 import { type BoxClient, BoxPipeCut, BoxRefused } from './client.ts'
 import { type CutTimes, type HeldRun, heldRun } from './held.ts'
@@ -299,12 +300,14 @@ async function runBoxStep(input: Input): Promise<RemoteRun> {
   const opening = Date.now()
   let box: OpenBox
   try {
+    const folders = nestedInstalls(root)
     box = await openBox({
       host,
       grant,
       image: spec.image.tag,
       root,
-      lockfile: lockfileOf(root),
+      lockfile: lockfileOf(root, folders),
+      folders,
       defaultRef,
       push: async () => {
         const from = Date.now()
