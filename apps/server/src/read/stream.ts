@@ -2,6 +2,7 @@ import type { AtWorkPush, ChangeKind, NowPush, ReadChange, StreamAsk } from '@so
 import { CHANGE_KINDS, KIND_ASKED_BY, READ_API_VERSION } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import type { AtWorkFeed } from './at-work-push.ts'
+import { noteStreamed } from '../kernel/fresh-for.ts'
 import type { NowFeed } from './now-push.ts'
 
 /**
@@ -273,6 +274,8 @@ async function* allFrames(sql: SQL, input: FollowInput, beat: boolean): AsyncGen
       lastBeatAt = Date.now()
     }
     const { changes, next } = await changesAfter(sql, { cursor, issue, limit: batch })
+    // before a page or a feed hears of them, so neither is served an answer from before
+    for (const change of changes) noteStreamed(change)
     for (const change of changes) yield { type: 'change', change }
     cursor = next
     const push = atWork?.poll(changes)

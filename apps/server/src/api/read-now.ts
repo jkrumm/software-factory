@@ -3,6 +3,7 @@ import {
   BottleneckQuery,
   ErrorBody,
   hourOfKey,
+  KEPT_READS,
   LimitHourKey,
   LimitNowReply,
   NOW_STRETCH_MAX_DAYS,
@@ -100,7 +101,7 @@ export const nowRunner = (deps: NowDeps | undefined) => {
         }),
       )
     },
-    { keepMs: NOW_FRESH_MS, keeps: polled.keeps },
+    { keepMs: NOW_FRESH_MS, keeps: polled.keeps, movedBy: KEPT_READS.now },
   )
 }
 

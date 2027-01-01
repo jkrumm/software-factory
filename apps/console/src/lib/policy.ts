@@ -1,3 +1,5 @@
+import { type KeptRead, movesRead } from '@software-factory/contract'
+
 /** How often a stream-fed query refetches while the stream is not on time. */
 export const POLL_MS = 15_000
 /**
@@ -166,7 +168,7 @@ export const UNPACED: ReadonlySet<string> = new Set([
   ...AGGREGATE_ROOTS,
 ])
 
-/** What `needs`, `chain` and `pulse` read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */
+/** What `chain`, the queue and the library read: Issues, their Decisions, artifacts, Errands and quarantined signals. Hook events (`session`) are not among them. */
 const LISTED_KINDS = new Set(['issue', 'decision', 'artifact', 'errand', 'signal'])
 
 const ISSUE_ID = /^(?:issue_)?([1-9][0-9]*)$/
@@ -208,6 +210,11 @@ const issueAffected: RootRule = (change, key) => {
 }
 
 const anyChange: RootRule = () => true
+/** A read the server keeps an answer of: read again for exactly the changes that drop that answer. */
+const kept =
+  (read: KeptRead): RootRule =>
+  (change) =>
+    movesRead(read, change)
 /** Left to its own cadence (`live.ts`: a due read, its own pacer or the stream's push). A gap in the stream still refetches it. */
 const debouncedRoot: RootRule = () => false
 
@@ -245,24 +252,23 @@ const said: RootRule = (change) => on('thread')(change, ['thread']) && !isAgentH
 const BY_ROOT: Record<string, RootRule> = {
   now: debouncedRoot,
   'flow-map': debouncedRoot,
-  needs: listsAffected,
-  // a chat's open question is a matter: what a chat says moves the list too
-  yours: (change, key) => listsAffected(change, key) || said(change, key),
-  settled: listsAffected,
+  needs: kept('needs'),
+  yours: kept('yours'),
+  settled: kept('settled'),
   // the stream carries it (`at-work-push.ts`): no change reads it again, a gap does
   'at-work': debouncedRoot,
-  'look-at': listsAffected,
+  'look-at': kept('look-at'),
   'issue-cards': (change) => change.kind === 'issue' || !isKnownKind(change.kind),
   chain: either(listsAffected, on('queue')),
-  pulse: listsAffected,
-  faults: listsAffected,
+  pulse: kept('pulse'),
+  faults: kept('faults'),
   left: listsAffected,
   'plan-roadmap': debouncedRoot,
   'plan-graph': debouncedRoot,
   // a message and an act on it at once; what an Issue or a plan moved, at its own pace (`live.ts`)
   'plan-words': said,
   queue: either(listsAffected, on('queue')),
-  'project-index': either(listsAffected, on('plan')),
+  'project-index': kept('project-index'),
   'project-page': either(listsAffected, on('plan')),
   'project-plan': either(listsAffected, on('plan')),
   places: either(machines, on('agent')),
@@ -337,7 +343,7 @@ function threadAffected(change: Change): boolean {
  * Whether a change can alter what `/v1/now` counts. An agent's turns and steps count nothing: they move its station,
  * which the stream carries.
  */
-export const altersNow = (change: Change): boolean => either(listsAffected, machines, on('queue'))(change, ['now'])
+export const altersNow = (change: Change): boolean => movesRead('now', change)
 
 /** Whether a change can alter how work flows, where each change stands among it. */
 export const altersFlowMap = (change: Change): boolean =>

@@ -1,3 +1,4 @@
+import { changeGroup, type ChangeGroup } from '@software-factory/contract'
 import { noteAnswer, ofThisRequest, outsideRequest, reportLine, requestPart } from './telemetry.ts'
 import { ReadAbandoned, type Turns } from './turns.ts'
 
@@ -13,15 +14,52 @@ export const writeGeneration = (): number => writes.generation
 
 /** Counted apart from the writes: the stored readings follow a person's write alone, and a change is too often for them. */
 const changes = { heard: 0, generation: 0 }
-const generationNow = (): number => writes.generation + changes.generation
+
+/** How many streamed cursors are remembered: a page that reconnects hears again what others heard, and that drops nothing. */
+const CURSORS_KEPT = 5_000
+/** What the change stream said, counted for each group; `unknown` is a change no table names, `all` every one. */
+const streamed = {
+  newest: 0,
+  all: 0,
+  unknown: 0,
+  groups: new Map<ChangeGroup, number>(),
+  cursors: new Set<string>(),
+}
+const generationNow = (): number => writes.generation + changes.generation + streamed.all
+const generationOfGroups =
+  (groups: readonly ChangeGroup[]): (() => number) =>
+  () =>
+    groups.reduce(
+      (sum, group) => sum + (streamed.groups.get(group) ?? 0),
+      writes.generation + changes.generation + streamed.unknown,
+    )
+
+/**
+ * The change stream calls this for each change before a page hears of it: only the answers the change can alter are
+ * outdated (`movedBy`). Once per cursor, and never by comparing cursors or times: a change can commit behind a later one.
+ */
+export function noteStreamed(change: { cursor: string; kind: string; subject: string | null; at: string }): void {
+  if (streamed.cursors.has(change.cursor)) return
+  streamed.cursors.add(change.cursor)
+  if (streamed.cursors.size > CURSORS_KEPT) {
+    const [oldest] = streamed.cursors
+    if (oldest !== undefined) streamed.cursors.delete(oldest)
+  }
+  const group = changeGroup(change.kind, change.subject)
+  if (group) streamed.groups.set(group, (streamed.groups.get(group) ?? 0) + 1)
+  else streamed.unknown += 1
+  streamed.all += 1
+  streamed.newest = Math.max(streamed.newest, Date.parse(change.at))
+}
 
 /**
  * A page that follows the change stream names the newest change it was told of (`x-factory-since`, the change's own
  * time). One newer than any named before outdates the shared answers as a write does: the change was committed before the page heard of it, so
  * every answer computed from now on holds it, and none from before is served. A time far ahead of the clock is not believed.
+ * One the stream of this process already told of (`noteStreamed`) outdated what it moves then, and does nothing here.
  */
 export function noteChange(at: number, now: number = Date.now()): void {
-  if (!(at > changes.heard) || at > now + 60_000) return
+  if (!(at > Math.max(changes.heard, streamed.newest)) || at > now + 60_000) return
   changes.heard = at
   changes.generation += 1
 }
@@ -51,6 +89,8 @@ export function sharedRun<K extends string, T>(
     line?: Turns
     /** only a person's write outdates a kept answer; a change the stream told of does not (it is at most `staleMs` behind) */
     afterWritesOnly?: boolean
+    /** of the changes the stream told of, only these outdate a kept answer, and one of an unknown kind; absent, every one does */
+    movedBy?: readonly ChangeGroup[]
   } = {},
 ): (key: K, caller?: AbortSignal) => Promise<T> {
   const keepMs = options.keepMs ?? 0
@@ -58,7 +98,11 @@ export function sharedRun<K extends string, T>(
   const now = options.now ?? Date.now
   const keeps = options.keeps ?? (() => true)
   const { line } = options
-  const generationOf = options.afterWritesOnly ? writeGeneration : generationNow
+  const generationOf = options.afterWritesOnly
+    ? writeGeneration
+    : options.movedBy
+      ? generationOfGroups(options.movedBy)
+      : generationNow
   interface Run {
     run: Promise<T>
     generation: number

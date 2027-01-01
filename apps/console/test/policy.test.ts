@@ -1,8 +1,10 @@
 // scans: apps/console/src/queries/
+import { CHANGE_KINDS, changeGroup } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
 import {
   affected,
   AGGREGATE_ROOTS,
+  altersNow,
   issueNumber,
   safeToReload,
   STREAM_ROOTS,
@@ -132,6 +134,23 @@ describe('affected', () => {
       expect(affected(load)([root])).toBe(false)
       expect(affected(account)([root])).toBe(false)
     }
+  })
+
+  test('every kind has a group, and what the server drops needs for reads it again', () => {
+    for (const kind of CHANGE_KINDS) expect(changeGroup(kind, kind === 'place' ? 'load' : null)).not.toBeNull()
+    for (const change of [
+      { kind: 'queue', subject: 'next', ref: null },
+      { kind: 'plan', subject: 'status', ref: null },
+      { kind: 'agent', subject: 'team', ref: null },
+    ])
+      expect(affected(change)(['needs'])).toBe(true)
+    expect(affected({ kind: 'agent', subject: 'step', ref: null })(['needs'])).toBe(false)
+  })
+
+  test('the counts move with the queue and the host, not with a plan or an agent', () => {
+    expect(altersNow({ kind: 'queue', ref: null })).toBe(true)
+    expect(altersNow({ kind: 'place', subject: 'load', ref: null })).toBe(true)
+    for (const kind of ['plan', 'agent', 'session']) expect(altersNow({ kind, ref: null })).toBe(false)
   })
 
   test('a change of a kind this bundle does not know alters everything', () => {
