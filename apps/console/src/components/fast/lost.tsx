@@ -7,22 +7,20 @@ import { navTarget } from 'basalt-ui/router'
 import { causeWords, minuteWords, nothingLost, productName, repairWords, restWords, shipWords } from '@/lib/delivery'
 
 function lostRow(line: WayLost, now: number): NonNullable<RowListProps['items']>[number] {
-  return {
+  const row = {
     key: `${line.cause} ${line.product}`,
     label: causeWords(line),
-    detail: `${productName(line.product)}, ${shipWords(line.ships)}`,
     value: minuteWords(line.minutes),
-    ...(line.repair
-      ? {
-          act: {
-            label: repairWords(line.repair, now),
-            href: navTarget(
-              linkOptions({ to: '/issues/$id', params: { id: line.repair.issue.replace('issue_', '') } }),
-            ),
-          },
-        }
-      : {}),
     data: { 'data-testid': 'way-lost-line' },
+  }
+  const product = productName(line.product)
+  if (!line.repair) return { ...row, detail: `${product}, ${shipWords(line.ships)}` }
+  // The repair is words on the second line, not an `act` button, which takes the name's width on a phone.
+  // The ships stand last: a narrow line cuts them first.
+  return {
+    ...row,
+    detail: [product, repairWords(line.repair, now), shipWords(line.ships)].join(' · '),
+    href: navTarget(linkOptions({ to: '/issues/$id', params: { id: line.repair.issue.replace('issue_', '') } })),
   }
 }
 
