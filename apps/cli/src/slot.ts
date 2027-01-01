@@ -709,6 +709,13 @@ async function slotRun(
     )
     if (ran !== null) return ran
   }
+  // its container is Linux, and no grant or held slot moves the command: run, it would fail there for no macOS
+  if (away && input.mac)
+    throw usage(
+      'slot run --mac: this lead host runs the command in a Linux container, so it did not run. A step declared `where: mini` in project.yaml runs on the mini; any other needs this lead there',
+      '',
+      `factory lead to-mini issue_${away.issue} --attempt ${away.attempt} --reason "a --mac command needs macOS"`,
+    )
   // Inside a slot already (a whole check somebody wrapped): the steps below it are that slot's, they do not queue again.
   if (io.env.FACTORY_SLOT_ACTIVE === '1') {
     if (!input.quick) await sayHeld(input.name ?? unnamedStep(program, args), input.command, io)
@@ -1498,7 +1505,8 @@ async function slotRun(
     // a run whose cost is measured and recorded; only a server's slot is also renewed
     const measured = holding || quickHeld
     const localHeld = typeof outcome === 'object' && outcome.onHost
-    const ranOn = holding ? hostName(grantedHost) : 'this machine'
+    // a lead's own grant reads as one on the mini, and its command runs here
+    const ranOn = holding ? (away ? 'this lead host' : hostName(grantedHost)) : 'this machine'
     const waitedMs = Date.now() - lineSince
     if (!holding) await release()
     if (stopped) return 128 + (constants.signals[stopped] ?? 1)
