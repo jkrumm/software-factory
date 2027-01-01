@@ -55,6 +55,7 @@ import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { loadPageTrialConfig } from './adapters/basalt/trial-config.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
 import { githubBatch } from './adapters/github/batch.ts'
+import { githubCause } from './adapters/github/cause.ts'
 import { BATCH_LOOP, batchLoop } from './app/loops/batch.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { gitPublicRefs } from './adapters/git/product-ref.ts'
@@ -500,6 +501,16 @@ export function composeLoops(ctx: LoopContext) {
     batchLoop(wiring(BATCH_LOOP), {
       uow,
       clock: ctx.clock,
+      cause: {
+        uow,
+        clock: ctx.clock,
+        cause: githubCause({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
+        file: async (body, finding) => {
+          const filed = await file(body, finding)
+          return filed.ok ? filed : err(portError('refused', `intake: ${filed.error.kind}`))
+        },
+        note: (cause) => intake.noteCause(cause),
+      },
       forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
       low: () => ctx.githubMeter.low(),
       planOnly: new Map<string, boolean>(),

@@ -1,7 +1,9 @@
 title: "A red batch names the change that broke it"
 repo: software-factory
-after: [ld-batch-run]
-seat: {role: lead, moveUp: true}
+after: [ ld-batch-run ]
+seat: { role: lead, moveUp: true }
+issue: 14354
+outcome: done
 facts:
   why: |-
     OpenClaw runs its full tests hourly and 15 % of them were green in a week, as nobody is told whose red it is.

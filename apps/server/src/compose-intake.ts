@@ -1,4 +1,5 @@
 import type { SQL } from 'bun'
+import { readBatchVerdict } from './read/batch-verdict.ts'
 import { githubPoller } from './adapters/intake/github.ts'
 import type { GithubMeter } from './adapters/github/meter.ts'
 import { launchdPoller } from './adapters/intake/launchd.ts'
@@ -8,7 +9,7 @@ import { makeRestartRunbook } from './adapters/intake/runbook.ts'
 import { selfPaced } from './adapters/intake/schedule.ts'
 import type { IntakeEnv } from './adapters/intake/settings.ts'
 import { infraTopology, loadInfra } from './adapters/intake/topology.ts'
-import type { ProjectSignals, TriageWorkflow } from './domains/intake/ports.ts'
+import type { IntakeSink, ProjectSignals, TriageWorkflow } from './domains/intake/ports.ts'
 import type { IntakeApi } from './api/intake.ts'
 import { createIntake, DEFAULT_INTAKE_SETTINGS, type IntakeWrites } from './app/intake.ts'
 import type { IntakeDeps } from './app/intake-kit.ts'
@@ -21,6 +22,8 @@ export interface ComposedIntake {
   api: IntakeApi
   /** the door's health lines (a refused or silent source, an unrouted monitor that stays down); what the read API shows */
   doorLines(finishedMs: number): Promise<string[]>
+  /** puts a red batch's verdict on its open incidents (`IntakeSink.noteCause`) */
+  noteCause: IntakeSink['noteCause']
   /** why the GitHub poller did not read a repo's checks whole (`githubPoller.unread`); null where it did */
   unreadChecks(repo: string): string | null
   /** starts the pollers and the heal pass on their schedules; `draining` is the server's drain, which ends a pass in flight */
@@ -82,6 +85,7 @@ export async function composeIntake(input: {
     apiUrl: env.github.apiUrl,
     backlog: env.github.backlog,
     clock: input.clock,
+    verdictOf: (slug, sha) => readBatchVerdict(input.sql, slug, sha),
     ...(input.githubMeter
       ? { fetch: input.githubMeter.fetchFor('intake'), low: () => input.githubMeter?.low() === true }
       : {}),
@@ -96,6 +100,7 @@ export async function composeIntake(input: {
   const stops: ((graceMs?: number) => Promise<void>)[] = []
   return {
     api: intake,
+    noteCause: (cause) => intake.sink.noteCause(cause),
     unreadChecks: (repo: string) => github.unread(repo),
     async doorLines(finishedMs) {
       const lines = await intake.healthLines(finishedMs)

@@ -16,6 +16,9 @@ import {
   baseRunWorkflows,
   runsOnPush,
   redRunWords,
+  declaresBatch,
+  isFlaky,
+  verdictArgs,
   neverRan,
   type BranchRun,
   workflowNameOf,
@@ -247,4 +250,45 @@ test('the commit a run tested: a started run names it in its title, and no other
   expect(testedShaOf({ event: 'workflow_dispatch', head_sha: tip, display_title: `${title} x` })).toBe(tip)
   // the title of a pull request is its author's text
   expect(testedShaOf({ event: 'pull_request', head_sha: tip, display_title: title })).toBe(tip)
+})
+
+test('a branch of a repo with a batch is judged by full.yml, where that file is on it', () => {
+  const texts = new Map([
+    ['ci.yml', 'on: [push, pull_request]'],
+    ['full.yml', 'on: workflow_dispatch'],
+  ])
+  expect(baseRunWorkflows(texts, 'ci.yml', 'master', true)).toEqual(['full.yml'])
+  expect(baseRunWorkflows(texts, 'ci.yml', 'master')).toEqual(['ci.yml'])
+  expect(baseRunWorkflows(new Map([['ci.yml', 'on: push']]), 'ci.yml', 'master', true)).toEqual(['ci.yml'])
+  // a workflow a push starts still counts where the CI workflow is not started by one
+  const moved = new Map([...texts, ['ci.yml', 'on: pull_request'], ['deploy.yml', 'on: push']])
+  expect(baseRunWorkflows(moved, 'ci.yml', 'master', true)).toEqual(['full.yml', 'deploy.yml'])
+  expect(declaresBatch('batch:\n  changes: 5\n')).toBe(true)
+  expect(declaresBatch('name: app\n')).toBe(false)
+})
+
+test('a red full run that was flaky counts as green; a verdict that is none leaves it red', async () => {
+  const sha = 'a'.repeat(40)
+  const run = {
+    status: 'completed',
+    conclusion: 'failure',
+    url: 'https://github.com/o/app/actions/runs/7',
+    event: 'workflow_dispatch',
+    headSha: 'f'.repeat(40),
+    displayTitle: `CI full run of ${sha}`,
+  }
+  expect(verdictArgs(run)).toEqual(['read', 'batch-verdict', '--slug', 'o/app', '--sha', sha, '--format', 'json'])
+  expect(verdictArgs({ ...run, url: undefined })).toBeUndefined()
+  expect(isFlaky('{"state":"flaky","words":""}')).toBe(true)
+  expect(isFlaky('{"state":"pending","words":""}')).toBe(false)
+  expect(isFlaky('not found')).toBeUndefined()
+  const judged = (flaky: boolean) =>
+    redRunOnBase({
+      runs: [run],
+      liveNames: new Set(),
+      jobsOf: async () => null,
+      cleared: async () => flaky,
+    })
+  expect(await judged(true)).toBeUndefined()
+  expect(await judged(false)).toBe(run)
 })

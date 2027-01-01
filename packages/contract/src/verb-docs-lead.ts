@@ -946,6 +946,12 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read landing --from 2026-12-31 --to 2027-01-01 --format plain',
     index: ['read', 'hermes'],
   },
+  'read batch-verdict': {
+    task: 'read',
+    line: 'was a red full run flaky, and which change broke it',
+    example: 'factory read batch-verdict --slug octo/app --sha 0123456789012345678901234567890123456789',
+    index: ['read', 'hermes'],
+  },
   'read ci-products': {
     task: 'read',
     line: 'which product has slow CI, and at which job',

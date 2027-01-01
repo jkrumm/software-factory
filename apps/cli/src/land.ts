@@ -75,6 +75,11 @@ import {
   redRunOnBase,
   baseRunWorkflows,
   redRunWords,
+  declaresBatch,
+  FULL_CI_WORKFLOW,
+  isFlaky,
+  verdictArgs,
+  type NamedRun,
   workflowsAt,
   runIdsIn,
   scanGuard,
@@ -3661,7 +3666,10 @@ class Lander {
   /** The default branch's red run, if the last judged one of a workflow is (`baseRunWorkflows`); a read that fails refuses. */
   private async redOnBase() {
     const { names, texts } = await this.workflowsOnBase()
-    for (const workflow of baseRunWorkflows(texts, this.repo.ciWorkflow, this.repo.base)) {
+    // a repo with a batch runs the whole suite in full.yml alone: that says whether its default branch is red
+    const batch = texts.has(FULL_CI_WORKFLOW) && (await this.batchOnBase())
+    for (const workflow of baseRunWorkflows(texts, this.repo.ciWorkflow, this.repo.base, batch)) {
+      const full = workflow === FULL_CI_WORKFLOW
       const ran = await this.sh.gh([
         'gh',
         'run',
@@ -3672,12 +3680,9 @@ class Lander {
         '--limit',
         '10',
         '--json',
-        'status,conclusion,url,workflowName',
+        full ? 'status,conclusion,url,workflowName,event,headSha,displayTitle' : 'status,conclusion,url,workflowName',
       ])
-      const runs =
-        ran.code === 0
-          ? json<{ status: string; conclusion: string; url: string; workflowName?: string }[]>(ran.out)
-          : null
+      const runs = ran.code === 0 ? json<(NamedRun & { event?: string; headSha?: string })[]>(ran.out) : null
       if (runs === null)
         throw await ghRefused(
           this.sh,
@@ -3694,10 +3699,35 @@ class Lander {
           return viewed.code === 0 ? (json<{ jobs?: RunJob[] }>(viewed.out)?.jobs ?? null) : null
         },
         passed: (run) => this.out(`guard: ${run.url} never ran (no job reached a step): not counted`),
+        ...(full ? { cleared: (run: NamedRun) => this.flaky(run) } : {}),
       })
       if (red) return { ...red, words: redRunWords(red, workflow) }
     }
     return undefined
+  }
+
+  /** Whether the default branch's committed project.yaml declares a batch; a read that fails refuses. */
+  private async batchOnBase(): Promise<boolean> {
+    const listed = await this.sh.read(['git', 'ls-tree', '--name-only', this.origin, '--', 'project.yaml'])
+    if (listed === '') return false
+    const text = listed === null ? null : await this.sh.read(['git', 'show', `${this.origin}:project.yaml`])
+    if (text === null)
+      throw new Refused('guard', `project.yaml on ${this.repo.base} cannot be read`, 'factory land again')
+    return declaresBatch(text)
+  }
+
+  /** Whether the server found this red full run flaky. A verdict that cannot be read leaves it red, and says so. */
+  private async flaky(run: NamedRun & { event?: string; headSha?: string }): Promise<boolean> {
+    const args = verdictArgs(run)
+    if (!args) return false
+    const ran = await this.sh.run(['factory', ...args])
+    const flaky = ran.code === 0 ? isFlaky(ran.out) : undefined
+    if (flaky === undefined)
+      this.out(
+        `guard: the verdict on ${run.url} cannot be read: ${lastLines(ran.err || ran.out) || `exit ${ran.code}`}`,
+      )
+    if (flaky) this.out(`guard: ${run.url} failed only in tests that passed again on the same commit: not red`)
+    return flaky === true
   }
 
   /** The default branch's workflow files (`workflowsAt`); a read that fails refuses. */

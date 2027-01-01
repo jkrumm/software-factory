@@ -67,6 +67,7 @@ function setup(
     apiUrl?: string | null
     backlog?: boolean
     low?: boolean
+    verdictOf?: NonNullable<Parameters<typeof githubPoller>[0]['verdictOf']>
     /** keeps warnings apart in `warned`; without it they land in `logged` */
     levels?: boolean
   } = {},
@@ -122,6 +123,7 @@ function setup(
     subjects: (_source, prefix) =>
       Promise.resolve(ok((options.subjects ?? []).filter((state) => state.subject.startsWith(prefix)))),
     pendingWritebacks: () => Promise.resolve(ok(options.writebacks ?? [])),
+    noteCause: () => Promise.resolve(ok(0)),
     noteRedBranch(red) {
       redBranches.push(red)
       return Promise.resolve(ok(red.pulls.length))
@@ -144,6 +146,7 @@ function setup(
     ...(options.apiUrl === null ? {} : { apiUrl: options.apiUrl ?? API }),
     ...(options.backlog ? { backlog: true } : {}),
     ...(options.low ? { low: () => true } : {}),
+    ...(options.verdictOf ? { verdictOf: options.verdictOf } : {}),
     fetch: fetchFake,
     run,
     log: (line) => logged.push(line),
@@ -656,7 +659,10 @@ describe('the GitHub red checks source', () => {
 
   describe('a full run of a commit behind the head', () => {
     /** the newest full run, filed under the head (SHA2), tested SHA1; `contains`: the head holds SHA1 */
-    function tested(conclusion: string, { contains = true, name = 'unit', passedBetween = false } = {}) {
+    function tested(
+      conclusion: string,
+      { contains = true, name = 'unit', passedBetween = false, testedSha = SHA1 } = {},
+    ) {
       const BETWEEN = 'c'.repeat(40)
       const { world, answer, run } = checksWorld()
       world.sha = SHA2
@@ -675,7 +681,7 @@ describe('the GitHub red checks source', () => {
         status: 'completed',
         conclusion,
         head_sha: SHA2,
-        display_title: `CI full run of ${SHA1}`,
+        display_title: `CI full run of ${testedSha}`,
       }
       world.runs = [job]
       return {
@@ -704,6 +710,20 @@ describe('the GitHub red checks source', () => {
       await gh.poller.pass()
       return gh.received.filter((r) => r.signal.source === 'checks').map((r) => r.alert?.event)
     }
+
+    test('the red of a run that tested the head itself carries the words of its verdict', async () => {
+      const w = tested('failure', { testedSha: SHA2 })
+      const words = 'change abc turned apps/a.test.ts red'
+      const gh = setup({
+        projects: [WITH_CHECKS],
+        answer: w.answer,
+        verdictOf: async () => ({ state: 'red', words }),
+      })
+      await gh.poller.pass()
+      const [down] = gh.received.filter((r) => r.signal.source === 'checks')
+      expect(down?.alert?.event).toBe(`down@${SHA2}:unit`)
+      expect(JSON.stringify(down?.signal)).toContain(words)
+    })
 
     test('its red is filed under the commit it tested', async () => {
       expect(await sent(tested('failure'))).toEqual([`down@${SHA1}:unit`])

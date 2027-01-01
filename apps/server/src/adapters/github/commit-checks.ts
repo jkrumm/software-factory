@@ -1,4 +1,11 @@
-import { FULL_CI_WORKFLOW, runIdIn, testedShaOf } from '@software-factory/contract'
+import {
+  type BatchVerdictModel,
+  CAUSE_CI_WORKFLOW,
+  CAUSE_JOB,
+  FULL_CI_WORKFLOW,
+  runIdIn,
+  testedShaOf,
+} from '@software-factory/contract'
 import * as z from 'zod'
 import { conclusionVerdict } from '../../kernel/checks.ts'
 import { CheckRuns, CommitStatus, forbidden, GithubHttpError } from './checks.ts'
@@ -16,11 +23,15 @@ const FULL_RUNS_KEPT_MS = 20_000
 const NO_FULL_RUNS_KEPT_MS = 3_600_000
 const FULL_SHA = /^[0-9a-f]{40}$/
 const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
+/** How long a red full run waits for the server to take it up before it is read as it is. */
+const VERDICT_HOLD_MS = 10 * 60_000
+/** The longest a red full run reads as still running: the loop gives up at 90 minutes, and no error of it hides a red longer. */
+const VERDICT_WAIT_MS = 2 * 60 * 60_000
 
 const GithubCommit = z.looseObject({ sha: z.string().min(1) })
 
 const WorkflowList = z.looseObject({
-  workflows: z.array(z.looseObject({ id: z.number().int() })),
+  workflows: z.array(z.looseObject({ id: z.number().int(), path: z.string().optional() })),
 })
 
 const WorkflowRuns = z.looseObject({
@@ -34,6 +45,7 @@ const WorkflowRuns = z.looseObject({
       head_sha: z.string().default(''),
       display_title: z.string().nullish(),
       conclusion: z.string().nullish(),
+      updated_at: z.string().optional(),
     }),
   ),
 })
@@ -63,6 +75,8 @@ export interface CommitChecksDeps {
   read: <T>(url: string, schema: z.ZodType<T>) => Promise<T>
   /** hears of a full page of any of the answers and of refused commit statuses */
   log?: (repo: string, line: string) => void
+  /** the stored verdict of a commit's full run (`factory.batch_verdicts`); absent: a red run is read as GitHub has it */
+  verdictOf?: (repo: string, sha: string) => Promise<BatchVerdictModel>
 }
 
 /**
@@ -85,7 +99,35 @@ export function commitChecks(deps: CommitChecksDeps) {
       WorkflowJobs,
     )
     if (jobs.length >= CHECKS_PAGE_SIZE) log(repo, 'a full page of jobs, more may be unseen')
-    return jobs
+    // GitHub files a cause run under the branch's tip, whatever commit it tests: its job is no check of any
+    return jobs.filter((job) => job.name !== CAUSE_JOB)
+  }
+
+  /** What the server says of a red full run; `pending` too while it may still take the run up. */
+  async function verdictFor(repo: string, run: ListedRun): Promise<BatchVerdictModel | null> {
+    const verdict = await deps.verdictOf?.(repo, run.head_sha)
+    if (!verdict) return null
+    const age = run.updated_at === undefined ? Number.POSITIVE_INFINITY : Date.now() - Date.parse(run.updated_at)
+    if (verdict.state === 'none' && age < VERDICT_HOLD_MS) return { state: 'pending', words: '' }
+    return verdict.state === 'pending' && age >= VERDICT_WAIT_MS ? { state: 'none', words: '' } : verdict
+  }
+
+  /**
+   * A full run's jobs as the verdict has them: a flaky run's red jobs are green, and an undecided one's are still running.
+   * `keepRed`: where a red only blocks an older green from healing, an undecided job stays red.
+   */
+  async function judgedJobs(
+    repo: string,
+    run: ListedRun,
+    jobs: CheckRunItem[],
+    keepRed = false,
+  ): Promise<CheckRunItem[]> {
+    const red = (job: CheckRunItem) => conclusionVerdict(job.conclusion) === 'red'
+    if (!jobs.some(red)) return jobs
+    const state = (await verdictFor(repo, run))?.state
+    if (state === 'flaky') return jobs.map((job) => (red(job) ? { ...job, conclusion: 'success' } : job))
+    if (state !== 'pending' || keepRed) return jobs
+    return jobs.map((job) => (red(job) ? { ...job, status: 'in_progress', conclusion: null } : job))
   }
 
   /** One page of a workflow's runs on a branch, newest first; `status` narrows them (`completed`). */
@@ -155,7 +197,7 @@ export function commitChecks(deps: CommitChecksDeps) {
     const ofRun = new Map(full.map((run) => [String(run.id), run]))
     const other = runs.filter((item) => !ofRun.has(runIdIn(item.html_url) ?? ''))
     const own = full.find((run) => run.head_sha === sha && run.conclusion !== 'cancelled')
-    return own ? [...other, ...(await fullJobsOf(repo, own))] : other
+    return own ? [...other, ...(await judgedJobs(repo, own, await fullJobsOf(repo, own)))] : other
   }
 
   /** The green jobs of the branch's runs that tested one of the commits; an open run speaks by the jobs it has finished. */
@@ -256,14 +298,16 @@ export function commitChecks(deps: CommitChecksDeps) {
             namesCommit(run) ? { ...job, head_sha: run.head_sha, started: true } : job,
           )
         if (run.status === 'completed') kept.set(attempt, jobs)
-        return jobs
+        return namesCommit(run) ? judgedJobs(repo, run, jobs, true) : jobs
       }
       const spokenFor = (jobs: CheckRunItem[], wanted: ReadonlySet<string>): CheckRunItem[] =>
         jobs.filter(
           (job) => job.status === 'completed' && conclusionVerdict(job.conclusion) && wanted.has(nameOf(job.name)),
         )
       const histories = []
-      for (const { id } of workflows.workflows) {
+      for (const { id, path } of workflows.workflows) {
+        // its runs hold no check: reading back through them would only cost the budget
+        if (path?.endsWith(`/${CAUSE_CI_WORKFLOW}`)) continue
         // GitHub lists the newest run first
         const [newest, ...older] = await workflowRuns(repo, id, branch)
         if (newest) histories.push({ newest, older })
@@ -319,7 +363,8 @@ export function commitChecks(deps: CommitChecksDeps) {
         try {
           const listed = await read(`${url}?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)
           if (listed.check_runs.length >= CHECKS_PAGE_SIZE) log(repo, FULL_CHECKS_PAGE)
-          return { runs: await onTested(repo, ref, listed.check_runs), fromActions: false }
+          const checks = listed.check_runs.filter((item) => item.name !== CAUSE_JOB)
+          return { runs: await onTested(repo, ref, checks), fromActions: false }
         } catch (error) {
           if (!forbidden(error)) throw error
         }
@@ -340,12 +385,14 @@ export function commitChecks(deps: CommitChecksDeps) {
       repo: string,
       branch: string,
       nameOf: (jobName: string) => string,
-    ): Promise<{ sha: string; jobs: CheckRunItem[] } | null> {
+    ): Promise<{ sha: string; jobs: CheckRunItem[]; words: string } | null> {
       const last = (await fullRunsOf(repo)).find(
         (run) => run.status === 'completed' && run.head_sha !== '' && conclusionVerdict(run.conclusion),
       )
       if (!last || conclusionVerdict(last.conclusion) !== 'red') return null
-      const jobs = (await fullJobsOf(repo, last)).filter((job) => conclusionVerdict(job.conclusion) === 'red')
+      const judged = await judgedJobs(repo, last, await fullJobsOf(repo, last))
+      const jobs = judged.filter((job) => conclusionVerdict(job.conclusion) === 'red')
+      if (jobs.length === 0) return null
       const compared = await read(
         `${api}/repos/${repo}/compare/${last.head_sha}...${encodeURIComponent(branch)}?per_page=${CHECKS_PAGE_SIZE}`,
         ComparedCommits,
@@ -353,7 +400,8 @@ export function commitChecks(deps: CommitChecksDeps) {
       if (compared.status !== 'ahead' && compared.status !== 'identical') return null
       const passed = await passedOn(repo, branch, new Set(compared.commits.map((commit) => commit.sha)))
       const passedNames = new Set(passed.map((job) => nameOf(job.name)))
-      return { sha: last.head_sha, jobs: jobs.filter((job) => !passedNames.has(nameOf(job.name))) }
+      const words = (await verdictFor(repo, last))?.words ?? ''
+      return { sha: last.head_sha, jobs: jobs.filter((job) => !passedNames.has(nameOf(job.name))), words }
     },
 
     /** The commit's statuses; none, and `refused`, where the token may not read them (said once). */

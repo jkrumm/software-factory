@@ -1,0 +1,113 @@
+name: cause
+
+# Only the named test files on one commit of master: the factory's loop `batch` runs the files a red batch run named, first on
+# the same commit (green there is flaky), then on each change since the last green run, to name the change that broke them.
+# Its own file, so a green run here is never a green master. By hand:
+# `gh workflow run cause.yml --ref master -f sha=<commit> -f batch=<the red commit> -f files="<test files> static"`.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'The commit of master to test, its whole id'
+        required: true
+        type: string
+      batch:
+        description: 'The commit of the red batch run this is for, its whole id'
+        required: true
+        type: string
+      files:
+        description: 'Test files separated by a space; static runs the static checks'
+        required: true
+        type: string
+
+# GitHub files this run under master's tip. The server reads both commits from this title (`causeRunOf`, packages/contract/src/landing.ts).
+run-name: CI cause run of ${{ inputs.sha }} for ${{ inputs.batch }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cause-${{ inputs.sha }}-${{ inputs.batch }}
+  cancel-in-progress: false
+
+jobs:
+  cause:
+    name: cause run
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+      # A commit that is no whole id or not on master, and a name that is no test file, run nothing. Inputs reach the shell through env alone.
+      - env:
+          SHA: ${{ inputs.sha }}
+          BATCH: ${{ inputs.batch }}
+          FILES: ${{ inputs.files }}
+        run: |
+          set -f
+          for id in "$SHA" "$BATCH"; do
+            [[ "$id" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a whole commit id"; exit 1; }
+            git merge-base --is-ancestor "$id" origin/master || { echo "::error::$id is not on master"; exit 1; }
+          done
+          for file in $FILES; do
+            [[ "$file" == static || "$file" =~ ^(apps|packages|scripts|integrations|tests)/[A-Za-z0-9._/-]+\.(test|e2e)\.tsx?$ ]] ||
+              { echo "::error::not a test file"; exit 1; }
+          done
+          git checkout --quiet --detach "$SHA"
+      - id: setup
+        uses: ./.github/actions/setup
+        with:
+          playwright: ${{ contains(inputs.files, '.e2e.') }}
+      - name: Herdr Core 0.1.23
+        if: contains(inputs.files, '.hc.test.ts')
+        timeout-minutes: 5
+        env:
+          HC_URL: https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
+          HC_SHA256: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+        run: |
+          mkdir "$RUNNER_TEMP/hc"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/hc/core.tar.gz" "$HC_URL"
+          echo "$HC_SHA256  $RUNNER_TEMP/hc/core.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/hc/core.tar.gz" -C "$RUNNER_TEMP/hc"
+          ln -s herdr-core "$RUNNER_TEMP/hc/hc"
+          printf 'HC_CONTRACT=1\nHC_BIN=%s\n' "$RUNNER_TEMP/hc/hc" >> "$GITHUB_ENV"
+      # The server reads what is red from the ends of the steps below and from the test names in the log: keep their names.
+      - name: static checks
+        if: contains(format(' {0} ', inputs.files), ' static ')
+        timeout-minutes: 30
+        run: make check-fast CHECK_FAST_ALL=1 UNIT_SHARD=none guide-check
+      - name: unit tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 30
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          set -f
+          run=()
+          # a file the commit does not have yet is not red there
+          for file in $FILES; do [[ -f "$file" && "$file" != tests/* ]] && run+=("./$file"); done
+          (( ${#run[@]} == 0 )) || bun test --parallel=4 "${run[@]}"
+      - name: scenarios
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 30
+        env:
+          FILES: ${{ inputs.files }}
+        run: |
+          set -f
+          run=()
+          for file in $FILES; do [[ -f "$file" && "$file" == tests/*.test.ts* ]] && run+=("./$file"); done
+          # the script runs the files of tests/scenarios/serial.txt one at a time, as a full run does
+          (( ${#run[@]} == 0 )) || FILES="$(printf '%s\n' "${run[@]}")" bash scripts/test-scenarios.sh
+      - name: browser tests
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        timeout-minutes: 30
+        env:
+          FILES: ${{ inputs.files }}
+          E2E_WORKERS: '2'
+        run: |
+          set -f
+          run=()
+          for file in $FILES; do [[ -f "$file" && "$file" == *.e2e.ts* ]] && run+=("$file"); done
+          (( ${#run[@]} == 0 )) || make e2e E2E_FILES="${run[*]}"

@@ -68,7 +68,31 @@ export function createPollers(d: { deps: IntakeDeps; receive: Receive }) {
     })
   }
 
+  async function noteCause(cause: Parameters<IntakeSink['noteCause']>[0]): Out<number> {
+    return uow.run(async (s) => {
+      let told = 0
+      for (const job of cause.jobs) {
+        const subject = await s.intake.latestSubject('checks', `${cause.slug}:${job}`)
+        const issue = subject ? await loadIssue(s.work, subject.issueId) : null
+        if (!issue || !isOpen(issue)) continue
+        const noted = await recordIn(s.work, deps, {
+          issueId: issue.id,
+          key: keyOf('noted', 'batch-cause', cause.sha, issue.id),
+          event: { kind: 'noted', payload: { text: cause.words }, actor: 'factory' },
+        })
+        if (!noted.ok) return noted
+        if (noted.value.result === 'applied') told++
+      }
+      return ok(told)
+    })
+  }
+
   const sink: IntakeSink = {
+    noteCause: async (cause) => {
+      const out = await noteCause(cause)
+      return out.ok ? out : err(failureOf(out.error))
+    },
+
     receive: async (r) => {
       const out = await receive(r)
       return out.ok ? out : err(failureOf(out.error))

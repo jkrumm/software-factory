@@ -9,7 +9,7 @@ import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { conclusionVerdict, isFinishedRun, shardFamilyOf, statusVerdict } from '../../kernel/checks.ts'
 import { reportLine } from '../../kernel/telemetry.ts'
 import { githubGet, GithubHttpError, githubHeaders, rateLimited } from '../github/checks.ts'
-import { type CheckRunItem, commitChecks } from '../github/commit-checks.ts'
+import { type CheckRunItem, commitChecks, type CommitChecksDeps } from '../github/commit-checks.ts'
 import { type JobEvidence, JOB_RATE_LIMITED, jobRef, readJobEvidence, runRef } from './github-job.ts'
 import { GITHUB_API, parseRemote, plainName } from '../github/reader.ts'
 import { helperEnv, runHelper, type RunProcess } from './process.ts'
@@ -48,6 +48,8 @@ export interface GithubPollerDeps {
   backlog?: boolean
   /** whether the pass waits because the shared budget is nearly spent (`githubMeter`) */
   low?: () => boolean
+  /** the stored verdict of a red batch run (`commitChecks`) */
+  verdictOf?: CommitChecksDeps['verdictOf']
 }
 
 const Issues = z.array(
@@ -85,6 +87,8 @@ interface Check {
   url: string | null
   /** the workflow's name, where the check was read as an Actions job */
   workflowName?: string
+  /** what a red batch run's verdict says of it */
+  words?: string
 }
 
 const markerOf = (issueId: string): string => `<!-- factory-issue:${issueId} -->`
@@ -122,6 +126,7 @@ function checkReceived(
         title,
         ...(workflowName ? [`Workflow: ${workflowName}`] : []),
         ...(evidence?.steps?.length ? [`Failed steps: ${evidence.steps.join('; ')}`] : []),
+        ...(check.words ? [check.words] : []),
       ].join('\n'),
       link: check.url,
       probe: false,
@@ -261,7 +266,12 @@ export function githubPoller(deps: GithubPollerDeps): {
     throw new GithubHttpError(done.failure === 'timeout' ? 'error' : done.failure, done.limited)
   }
 
-  const commitReads = commitChecks({ api, read, log: (repo, line) => log(`github intake: ${repo} ${line}`) })
+  const commitReads = commitChecks({
+    api,
+    read,
+    log: (repo, line) => log(`github intake: ${repo} ${line}`),
+    ...(deps.verdictOf ? { verdictOf: deps.verdictOf } : {}),
+  })
 
   async function file(received: Received): Promise<Triaged | undefined> {
     const answer = await deps.sink.receive(received)
@@ -675,6 +685,12 @@ export function githubPoller(deps: GithubPollerDeps): {
       step = 'full-run'
       // the full tests run on one commit in about ten: what they found red there stands until the head says otherwise
       const full = await commitReads.redFullRun(repo, branch, checkName)
+      // where the head is the tested commit, its red jobs are already among the head's own checks
+      const own = (full?.jobs ?? []).filter((job) => checks.get(job.name)?.url === job.html_url)
+      for (const job of own) {
+        const check = checks.get(job.name)
+        if (check?.state === 'down' && full?.words) checks.set(job.name, { ...check, words: full.words })
+      }
       const fullReds = (full?.jobs ?? []).filter((job) => !checks.has(job.name))
       for (const job of fullReds) {
         checks.set(job.name, {
@@ -685,6 +701,8 @@ export function githubPoller(deps: GithubPollerDeps): {
           result: job.conclusion ?? '',
           url: job.html_url ?? null,
           ...(job.workflow_name ? { workflowName: job.workflow_name } : {}),
+          // the incident carries the change the batch's verdict names
+          ...(full?.words ? { words: full.words } : {}),
         })
       }
       for (const status of head.statuses) {

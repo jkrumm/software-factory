@@ -222,6 +222,8 @@ describe('master red', () => {
     expect(masterRed([RUNNING, RED])).toContain('failure')
     expect(masterRed(null)).toContain('cannot be read')
     expect(masterRed([])).toBeNull()
+    // a red the server found flaky counts as green
+    expect(masterRed([RED], undefined, () => true)).toBeNull()
     expect(masterRed([CANCELLED, GREEN])).toBeNull()
     expect(masterRed([CANCELLED, RED])).toContain('failure')
   })
