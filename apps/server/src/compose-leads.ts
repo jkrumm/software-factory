@@ -268,6 +268,12 @@ export function composeLeads(input: {
     visibility: githubVisibility(input.github),
     refs: checkouts,
     clock: input.clock,
+    unread: (names) =>
+      reportLine(
+        'warn',
+        `leads: ref checkouts: GitHub did not say whether these are public, the hosts keep what they hold: ${names.join(', ')}`,
+        'leads.refs',
+      ),
   })
   const ownBin = join(s.home, '.local', 'bin')
   const bin = join(ownBin, 'factory')

@@ -638,7 +638,6 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
       try {
         if (visibility === 'public') await refCheckout(host, repo, there.get(name))
         else await refWithout(host, name, visibility, there.get(name))
-        if (visibility === 'unknown') problems.push(`${name}: its visibility could not be read`)
       } catch (error) {
         if (!(error instanceof Failed || error instanceof GitTimeout || error instanceof CannotExecute)) throw error
         problems.push(`${name}: ${error.message}`)
