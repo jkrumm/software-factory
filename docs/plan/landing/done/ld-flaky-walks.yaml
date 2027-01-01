@@ -1,5 +1,7 @@
 title: "The screen walks and the ports scenario stop failing by chance"
 repo: software-factory
+issue: 14302
+outcome: done
 facts:
   why: |-
     Three shared suites were in 49 red runs of 7 days that were not the change's own fault.
