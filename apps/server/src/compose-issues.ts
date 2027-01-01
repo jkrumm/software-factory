@@ -7,7 +7,6 @@ import {
   pinCollection,
   readCollection,
   unreadCollection,
-  showCollection,
 } from './app/artifact-collections.ts'
 import {
   linkArtifactToIssue,
@@ -73,7 +72,6 @@ export function composeIssues(input: {
     unreadArtifact: (request) => unreadArtifact(filing, request),
     unreadCollection: (request) => unreadCollection(filing, request),
     listCollections: () => listCollections(filing),
-    showCollection: (id) => showCollection(filing, id),
     newCollection: (request) => newCollection(filing, request),
     editCollection: (request) => editCollection(filing, request),
     pinCollection: (request) => pinCollection(filing, request),

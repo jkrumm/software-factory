@@ -224,6 +224,6 @@ test('a bad body is exit 2 and the bare Issue number works', async () => {
     body({ attempt: 1, outcome: 'finished', reason: 'x' }),
   ])
   expect(bad.code).toBe(2)
-  const missing = await w.cli(['lead', 'get', '999'])
+  const missing = await w.cli(['issue', 'show', '999'])
   expect(missing.code).toBe(4)
 })

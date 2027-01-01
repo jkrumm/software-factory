@@ -3542,7 +3542,7 @@ export const PulseModel = z
     at,
     /** the factory in one sentence, with the segments a screen links */
     headline: Headline,
-    /** the days of planned supply per product and in all (`read horizon`) */
+    /** the days of planned supply per product and in all (`horizon.ts`) */
     horizon: HorizonFigures,
     /** the runway the headline's part was built from (`read runway`), so one screen reads one figure */
     runway: RunwayModel,
@@ -3644,7 +3644,7 @@ export const StaleWaitParked = z
   .meta({ id: 'StaleWaitParked' })
 export type StaleWaitParked = z.infer<typeof StaleWaitParked>
 
-/** The Issues held or waiting for `thresholdHours` or more with no act touching them in that time (`GET /v1/stale-waits`). */
+/** The Issues held or waiting for `thresholdHours` or more with no act touching them in that time (`read/stale-waits.ts`). */
 export const StaleWaitsModel = z
   .strictObject({
     at,

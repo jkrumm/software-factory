@@ -57,9 +57,9 @@ test('start: admitted runs start_lead; the fake hc shows one terminal with its k
     .sql`SELECT done_at FROM factory.issue_effects WHERE key = ${`start_lead:${issue}:1`}`
   expect(effect?.done_at).not.toBeNull()
 
-  const lead = await w.cli(['lead', 'get', issue])
+  const lead = await w.cli(['read', 'sessions', '--issue', issue])
   expect(lead.code).toBe(0)
-  expect(JSON.parse(lead.out)).toMatchObject({ attempt: 1, key: 'lead-1-1', state: 'starting', turns: 0 })
+  expect(JSON.parse(lead.out)).toMatchObject({ sessions: [{ id: 'lead-1-1', state: 'starting', turn: 0 }] })
 })
 
 test('the same tick again starts nothing twice', async () => {

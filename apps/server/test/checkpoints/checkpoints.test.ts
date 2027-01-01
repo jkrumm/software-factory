@@ -35,7 +35,6 @@ import {
   turnBackErrand,
   giveVerdict,
   listArtifacts,
-  listPages,
   raiseErrand,
   reviseArtifact,
   showArtifact,
@@ -255,6 +254,8 @@ const effectsOf = async (issueId: IssueId, kind: string): Promise<number> => {
     await db.sql`SELECT count(*)::int AS n FROM factory.issue_effects WHERE issue_id = ${issueId} AND kind = ${kind}`
   return (row as { n: number }).n
 }
+
+const linePages = () => deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.pages(10)))
 
 describe('asking', () => {
   test('a Decision makes the Issue wait for it, and is an artifact with its form as revision 1', async () => {
@@ -3065,7 +3066,7 @@ describe("the owner's line", () => {
     }
     const [page] = await db.sql`SELECT attempts, sent_at, error FROM factory.checkpoint_pages`
     expect(page).toMatchObject({ attempts: 12, sent_at: null, error: 'gone: ntfy answered 503' })
-    expect(value(await listPages(deps, 10))[0]?.status).toBe('failing')
+    expect(value(await linePages())[0]?.status).toBe('failing')
 
     // the line comes back: it goes once
     sendResult = () => ok(undefined)
@@ -3073,7 +3074,7 @@ describe("the owner's line", () => {
     expect(value(await sendDuePages(deps)).sent).toHaveLength(1)
     expect(value(await sendDuePages(deps))).toEqual({ sent: [], failed: [] })
     expect(sent).toHaveLength(1)
-    expect(value(await listPages(deps, 10))[0]?.status).toBe('sent')
+    expect(value(await linePages())[0]?.status).toBe('sent')
   })
 
   /** A Decision whose page ntfy took. */

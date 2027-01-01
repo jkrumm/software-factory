@@ -32,7 +32,7 @@ import { readStoredPlanFiles } from './stored-plan-files.ts'
 import { readTierMinutes } from './tier-minutes.ts'
 
 /**
- * The one horizon read (`read horizon`, `plan list`, the roadmap, the Pulse): the plans' ready and work-blocked Issues
+ * The one horizon read (`plan list`, the roadmap, the Pulse): the plans' ready and work-blocked Issues
  * over what each product shipped a day, floored by the longest remaining chain. A work repo is on none of it. Read-only SQL.
  */
 

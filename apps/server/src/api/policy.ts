@@ -52,8 +52,7 @@ import type { MemberName } from '../kernel/events.ts'
  *   landed and its page; the owner and the orchestrator are on them like on every row. What they say there is stored as the
  *   agent's (the page as its writer's); `landed` refuses them in its handler.
  * - public: `GET /health`, the only route without a token.
- * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/products` and `/v1/products/:key` (chats, matters and documents), `GET /v1/yours`, `GET /v1/settled`, `GET /v1/errands` and `GET /v1/errands/:id` (a lead reads Errands; the read token does not: their words are the owner's), `GET /v1/words` and `GET /v1/words/:memo` (the owner's spoken words: owner, orchestrator and Hermes alone) and a lead's own session read
- *   (`GET /v1/issues/:id/lead`) and what a lead said and did last (`GET /v1/sessions/:id/live` and `.../screen`, the owner and the orchestrator alone), a session's story (`GET /v1/sessions/:id/story`), the marks (`GET /v1/marks[/:id[/crops/:which]]`, the owner's words on a running page and its screenshots, a work repo's too) and the chats (`GET /v1/threads[/:thread]`; `POST /v1/threads` and its `POST .../messages` are owner and orchestrator), which are placed before it. A GET outside `/v1` is the owner's.
+ * - read: `GET /v1/*`, for owner, agent and read, except `GET /v1/products` and `/v1/products/:key` (chats, matters and documents), `GET /v1/yours`, `GET /v1/settled`, `GET /v1/errands` and `GET /v1/errands/:id` (a lead reads Errands; the read token does not: their words are the owner's), `GET /v1/words` and `GET /v1/words/:memo` (the owner's spoken words: owner, orchestrator and Hermes alone) and what a lead said and did last (`GET /v1/sessions/:id/live` and `.../screen`, the owner and the orchestrator alone), a session's story (`GET /v1/sessions/:id/story`), the marks (`GET /v1/marks[/:id[/crops/:which]]`, the owner's words on a running page and its screenshots, a work repo's too) and the chats (`GET /v1/threads[/:thread]`; `POST /v1/threads` and its `POST .../messages` are owner and orchestrator), which are placed before it. A GET outside `/v1` is the owner's.
  * - lead verbs: what a lead session calls on its own Issue (owner and agent): `POST /issues/:id/withdraw` (the filer of the Issue's signals takes it back while no lead has it; the server checks the state and that `from` is the only source, and records `cancelled` as the factory, never as an owner touch), the `POST /v1/issues/:id/*` verbs (`replan` included: the server gates it on the Replan's approved Spec and its own project's Issues, while `/planning/after|unafter` and `cancel` stay the collab class's, never a lead's), `ship`,
  *   `quality`, a revision, a standalone Report (`POST /v1/artifacts`), an artifact's link to an Issue (`POST /v1/artifacts/:id/links`), and a Report's retire and restore (`POST /v1/artifacts/:id/retire|restore`; none is scoped to the caller's own Issue: an agent may file a Report under any repo inside the roots and link or retire any artifact), a collection of artifacts and its pin (`POST /v1/artifact-collections[/:id[/pin|/unpin]]`), its answer to an annotation (`POST /v1/artifacts/:id/annotations/:annotationId/reply`; the server gates it on the Issue's current attempt when an Issue owns the artifact), its answer to a mark (`POST /v1/marks/:id/reply`, gated the same way for a mark of an Issue; `POST /v1/marks/holds[/release]` are a planning session's, owner and orchestrator, and `GET /v1/marks/holds` is what `mark doctor` asks), a request for the owner's hands (`POST /v1/errands/requests`; a lead's names its Issue, which joins the Errand and may close it as not_needed: its `doneWhen` or `check` is a shell command the server runs, so only a caller that can run shell itself may set one), an Errand's check run now (`POST /v1/errands/:id/check`: it runs the command the Errand already carries), its own session read, a note to a session, a note on an Issue (`POST /issues/:id/note`: recorded as the factory's and fenced as data, `wake` refused; a closed Issue answers 409), the signal it files, the test slots it takes, and the
  *   door routes it sets or removes (`POST /door/routes`, `/door/routes/remove`; a lead may route a monitor to any project, a route is recorded as `lead:<issue>`, and it removes only a route to its own Issue's repo; `app/intake-routes.ts` holds the check), the registry it reads (`GET /door/routes`), its project (`GET /projects`, `GET /projects/:name`, `POST /projects/sync`) and the queue it waits in (`GET /queue`).
@@ -185,7 +184,6 @@ export const POLICY: readonly Rule[] = [
   // an agent's note is recorded as the factory's, a member's as its own, both fenced as data, and neither may wake; any Issue, as a session note reaches any lead
   rule('POST', '/issues/:id/note', byConsole(byThread(SHARED))),
   rule('GET', '/issues/:id/quality', SHARED),
-  rule('GET', '/v1/issues/:id/lead', SHARED),
   // a lead on another machine asks the mini to land or deploy over its socket (`REMOTE_LEAD`); the handler refuses a token
   rule('POST', '/v1/issues/:id/requests', ['owner']),
   rule('GET', '/v1/issues/:id/requests/:kind', ['owner']),
@@ -261,7 +259,6 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/places', SHARED),
   rule('GET', '/v1/machines/macbook/mode', SHARED),
   rule('GET', '/v1/artifact-collections', SHARED),
-  rule('GET', '/v1/artifact-collections/:id', SHARED),
   // before `/:id`, which admits the read token: a search would show it a work repo's words
   rule('GET', '/v1/artifacts/search', SHARED),
   rule('GET', '/v1/library', SHARED),
@@ -277,7 +274,6 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/artifacts/:id/view', [...SHARED, 'read']),
   // a document's plans, read apart from the document; the read token gets none of them
   rule('GET', '/v1/artifacts/:id/plans', SHARED),
-  rule('GET', '/v1/pages', SHARED),
   // tenant and repo names of work repos: the read token never sees them; a lead and a member read the figures with those names redacted
   rule('GET', '/v1/throughput', SHARED),
   // test, suite and branch names are a repo's own words, a work repo's too
@@ -314,7 +310,6 @@ export const POLICY: readonly Rule[] = [
   rule('GET', '/v1/projects/:name', READ),
   rule('GET', '/v1/projects/:name/hygiene', READ),
   rule('GET', '/v1/projects/:name/setup', READ),
-  rule('GET', '/v1/schema/project', READ),
   // a member's packet repeats the team's words, which the read token never sees
   rule('GET', '/v1/packet/:member', COLLAB),
   // the words of acts and findings, a work repo's too: the read token never sees them
@@ -550,7 +545,7 @@ const own = (scope: RemoteScope, method: Method, ...routes: string[]): RemoteRul
 
 /** Every route a lead on another machine may call; all else is 403 on its socket. The two hook routes are the socket's own. */
 export const REMOTE_LEAD: readonly RemoteRule[] = [
-  ...own('any', 'GET', '/health', '/v1/schema/project'),
+  ...own('any', 'GET', '/health'),
   ...own('any', 'POST', '/v1/relay'),
   ...own(
     'issue',
@@ -566,15 +561,7 @@ export const REMOTE_LEAD: readonly RemoteRule[] = [
     '/issues/:id/ship',
     '/issues/:id/note',
   ),
-  ...own(
-    'issue',
-    'GET',
-    '/v1/issues/:id',
-    '/v1/issues/:id/lead',
-    '/v1/issues/:id/spans',
-    '/v1/issues/:id/picture',
-    '/issues/:id/quality',
-  ),
+  ...own('issue', 'GET', '/v1/issues/:id', '/v1/issues/:id/spans', '/v1/issues/:id/picture', '/issues/:id/quality'),
   ...own('issue', 'POST', '/v1/issues/:id/requests'),
   ...own('issue', 'GET', '/v1/issues/:id/requests/:kind'),
   ...own('issues', 'GET', '/v1/issue-set'),

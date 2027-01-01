@@ -1,8 +1,10 @@
 title: "Reads nobody asks for are gone"
 repo: software-factory
-after: [cl-end-reads, in-spans]
-seat: {role: lead, moveUp: true}
+after: [ cl-end-reads, in-spans ]
+seat: { role: lead, moveUp: true }
 prio: 4
+issue: 14347
+outcome: done
 facts:
   why: |-
     The API has 132 GET routes. One has no caller in the source and no request in 14 days, six more were asked 2 to 18 times in 14 days, and this plan adds reads. Each costs a contract, a policy row, a test and a line in the help.

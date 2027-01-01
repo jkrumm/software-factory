@@ -196,12 +196,6 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'pin a collection to the Artifacts screen',
     example: 'factory artifact collection-pin collection_01a2',
   },
-  'artifact collection-show': {
-    task: 'read',
-    line: 'one collection and its pages',
-    example: 'factory artifact collection-show collection_01a2',
-    index: ['hermes'],
-  },
   'artifact link': {
     task: 'steer',
     line: 'link an artifact to an Issue, or set its plans (--plan)',
@@ -504,12 +498,6 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     callers: ['agent', 'owner', 'orchestrator'],
     index: ['agent'],
     flags: ' [also --partial "<unmet line>"]',
-  },
-  'lead get': {
-    task: 'read',
-    line: "the current attempt's lead and session",
-    example: 'factory lead get 5128 --format plain',
-    index: ['hermes'],
   },
   'lead check-room': {
     task: 'read',
@@ -904,12 +892,6 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read left --issue 5128 --format plain',
     index: ['read', 'hermes'],
   },
-  'read horizon': {
-    task: 'read',
-    line: 'days of planned supply per product',
-    example: 'factory read horizon --format plain',
-    index: ['read', 'hermes'],
-  },
   'read runway': {
     task: 'read',
     line: 'when the filed work runs dry, per project',
@@ -976,12 +958,6 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     example: 'factory read week-spend --weeks 2 --format plain',
     index: ['read', 'hermes'],
   },
-  'read session': {
-    task: 'read',
-    line: 'one lead session',
-    example: 'factory read session lead-5128-1 --format plain',
-    index: ['read', 'hermes'],
-  },
   'read sessions': {
     task: 'read',
     line: 'lead sessions for an Issue',
@@ -992,12 +968,6 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     task: 'read',
     line: 'what happened since the last visit',
     example: 'factory read since --format plain',
-    index: ['read', 'hermes'],
-  },
-  'read stale-waits': {
-    task: 'read',
-    line: 'waits untouched for at least 72 hours',
-    example: 'factory read stale-waits --format plain',
     index: ['read', 'hermes'],
   },
   'read test-failures': {
@@ -1011,12 +981,6 @@ export const VERB_DOCS_LEAD: Readonly<Record<string, VerbEntry>> = {
     line: 'host memory and CPU by process, repo and tenant',
     example: 'factory read throughput --format plain',
     index: ['agent', 'hermes', 'member'],
-  },
-  'schema project': {
-    task: 'read',
-    line: 'the server project file JSON Schema',
-    example: 'factory schema project --format json',
-    index: ['read', 'hermes'],
   },
   'session note': {
     task: 'steer',

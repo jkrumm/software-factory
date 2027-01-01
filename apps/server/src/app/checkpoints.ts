@@ -120,7 +120,6 @@ import type {
   CheckpointStore,
   DecisionFilter,
   DecisionRecord,
-  PageRecord,
   RevisionRecord,
   VerdictRecord,
 } from '../domains/checkpoints/ports.ts'
@@ -3309,8 +3308,4 @@ export function errandIssues(deps: CheckpointDeps, id: ErrandId): Promise<Checkp
     const joined = (await errands.joinsOf(id)).map((join) => join.issueId)
     return ok(errand.issueId ? [errand.issueId, ...joined] : joined)
   })
-}
-
-export function listPages(deps: CheckpointDeps, limit: number): Promise<CheckpointResult<PageRecord[]>> {
-  return deps.uow.run(async ({ checkpoints }) => ok(await checkpoints.pages(limit)))
 }

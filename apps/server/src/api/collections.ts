@@ -60,13 +60,7 @@ export const collectionRoutes = (
   api:
     | Pick<
         IssueApi,
-        | 'listCollections'
-        | 'showCollection'
-        | 'newCollection'
-        | 'editCollection'
-        | 'pinCollection'
-        | 'readCollection'
-        | 'unreadCollection'
+        'listCollections' | 'newCollection' | 'editCollection' | 'pinCollection' | 'readCollection' | 'unreadCollection'
       >
     | undefined,
 ) => {
@@ -93,20 +87,6 @@ export const collectionRoutes = (
           summary:
             'the collections of artifacts, pinned first, each with its pages, member count, last change and open comments',
         },
-      },
-    )
-    .get(
-      '/v1/artifact-collections/:id',
-      async ({ params }) => {
-        if (!wired) return unwired()
-        const id = idOf('collection', params.id)
-        if (!id) return unknown(params.id)
-        return replyOf(await wired.showCollection(id))
-      },
-      {
-        params: Params,
-        response: { 200: CollectionReply, ...errorResponses(404, 503) },
-        detail: { operationId: 'artifact.collection-show', summary: 'one collection: its pages, lead page and pin' },
       },
     )
     .post(

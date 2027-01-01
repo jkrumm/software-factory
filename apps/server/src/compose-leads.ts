@@ -43,7 +43,6 @@ import { LeadGuard } from './app/lead-guard.ts'
 import { LeadRevivals } from './app/lead-revivals.ts'
 import type { LeadDeps, LeadsUow } from './app/leads.ts'
 import { replayLines, recordHook, stopCheck } from './app/leads-hooks.ts'
-import { leadSession } from './app/leads-session.ts'
 import { leadChanges } from './app/lead-changes.ts'
 import { gitChanges } from './adapters/git/changes.ts'
 import { leadLive, sessionScreen } from './app/lead-live.ts'
@@ -500,7 +499,6 @@ export function composeLeads(input: {
           { ...deps, handsOver: s.landingHandover(deps.clock.now()) },
           { issueId: issue, attempt: body.attempt },
         ),
-      session: (issue) => leadSession(deps, issue),
       live: (session) => leadLive({ uow: deps.uow, live }, session),
       screen: (session) => sessionScreen({ ...deps, threadUow: input.threadUow }, session),
       changes: (session) => leadChanges({ ...deps, changes: gitChanges() }, session),

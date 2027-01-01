@@ -58,7 +58,7 @@ export interface TeamLoopDeps {
   /** `read/errand-handed-back.ts` */
   handedBack(now: Date): Promise<string[]>
   lastReadyAt(now: Date): Promise<Date | null>
-  /** the entries of `read stale-waits`, with the queue reasons so that holds count */
+  /** the stale waits (`read/stale-waits.ts`), with the queue reasons so that holds count */
   staleWaits(now: Date): Promise<{ issue: string; hours: number }[]>
   /** what is open with the owner (`read/needs.ts` `countYours`) */
   openMatters(): Promise<number>

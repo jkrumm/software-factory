@@ -22,7 +22,6 @@ import {
   IssueCureBody,
   PrioAnswer,
   PrioBody,
-  ProjectJsonSchema,
   ProjectList,
   PlanShowQuery,
   ProjectPlanModel,
@@ -44,7 +43,6 @@ import {
 } from '@software-factory/contract'
 import { readProductRows } from '../read/product-rows.ts'
 import { DEFAULT_PRODUCTS_FILE } from '../read/products.ts'
-import { projectJsonSchema } from '@software-factory/contract/project'
 import { Elysia } from 'elysia'
 import { readPlanDocuments } from '../read/plan-documents.ts'
 import * as z from 'zod'
@@ -553,14 +551,6 @@ export const planningRoutes = (
     { line },
   )
   return new Elysia()
-    .get('/v1/schema/project', ({ status }) => status(200, projectJsonSchema()), {
-      response: { 200: ProjectJsonSchema },
-      detail: {
-        operationId: 'schema.project',
-        summary:
-          'the JSON Schema of project.yaml this server parses with (docs/project.md; offline: factory project schema --format json)',
-      },
-    })
     .get(
       '/projects',
       async ({ status }) => {

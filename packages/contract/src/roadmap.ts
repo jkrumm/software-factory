@@ -152,7 +152,7 @@ export const RoadmapWeekDay = z.strictObject({
 export type RoadmapWeekDay = z.infer<typeof RoadmapWeekDay>
 
 export const RoadmapHorizon = z.strictObject({
-  /** days of planned supply as `read horizon` reads them; null when the product holds none */
+  /** days of planned supply as the horizon (`read/horizon.ts`) reads them; null when the product holds none */
   days: z.number().min(0).nullable(),
   /** ready and work-blocked Issues of its plans */
   supply: z.number().int().min(0),
@@ -229,7 +229,7 @@ export const RoadmapModel = z
     at: z.string().describe('an ISO timestamp'),
     /** the days of supply a plan keeps ready at home and away, and the top of the horizon bar */
     target: z.strictObject({ home: z.number(), away: z.number(), scaleDays: z.number() }),
-    /** `read horizon`'s figure in all: what the headline reads */
+    /** the horizon's figure in all: what the headline reads */
     fleet: RoadmapHorizon.omit({ offScale: true }),
     /** in the order of the owner's Herdr groups; a group with no product is left out */
     groups: z.array(RoadmapGroup),

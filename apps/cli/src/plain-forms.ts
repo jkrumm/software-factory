@@ -52,8 +52,6 @@ import type {
   LibraryModel,
   PlanRoadmapModel,
   RoadmapModel,
-  HorizonFigure,
-  HorizonModel,
   RunwayFigure,
   RunwayModel,
   PlanListModel,
@@ -70,7 +68,6 @@ import type {
   SeenCounts,
   ShipSplitModel,
   WeekSpendModel,
-  StaleWaitsModel,
   TeamFigure,
   TeamModel,
   ThreadNamedView,
@@ -135,22 +132,6 @@ export function pulsePlain(data: unknown): string {
   const { headline, runway: _runway, reasonCounts, ...rest } = data as PulseModel
   const waits = reasonCounts.map((count) => `waits on ${count.kind}: first ${count.first}, in all ${count.any}`)
   return [headline.line, ...waits, plain(rest)].join('\n')
-}
-
-/**
- * `read stale-waits --format plain`: the count with its threshold, then one line per group (project, kind, count, the oldest
- * wait's day and the setter). Each Issue, its root and its last act are in --format json.
- */
-export function staleWaitsPlain(data: unknown): string {
-  const model = data as StaleWaitsModel
-  const head = `${model.count} stale waits (${model.thresholdHours} h or more, no act)${model.queueRead ? '' : ': queue reasons unread'}`
-  const { count, byKind } = model.parked
-  const parked = byKind.map((entry) => `${entry.kind} x${entry.count}`).join(', ')
-  return [
-    head,
-    ...model.groups.map((group) => group.words),
-    ...(count > 0 ? [`${count} parked, not counted: ${parked}`] : []),
-  ].join('\n')
 }
 
 const teamFigure = (figure: TeamFigure | null): string => {
@@ -632,25 +613,6 @@ export function projectShowPlain(data: unknown): string {
   for (const row of project.plan.rows)
     lines.push([row.key, stateWords(row), row.issue ?? '-', row.reason ?? '-'].join('\t'))
   return lines.join('\n')
-}
-
-/** `read horizon --format plain`: the figure in all, then one line per product: product, days, supply, shipped in 7 days, critical path, why. */
-export function horizonPlain(data: unknown): string {
-  const { all, products, queueRead } = data as HorizonModel
-  const line = (name: string, f: HorizonFigure): string =>
-    [
-      name,
-      `${f.days}d`,
-      `supply ${f.supply}`,
-      `shipped ${f.shipped7d}`,
-      `path ${f.criticalPathDays}d`,
-      f.why ?? '-',
-    ].join('\t')
-  return [
-    line('all', all),
-    ...(queueRead ? [] : ['queue reasons unread: a change that cannot start yet may count as can start']),
-    ...products.map((p) => line(p.product, p)),
-  ].join('\n')
 }
 
 /**

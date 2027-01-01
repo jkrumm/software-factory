@@ -112,7 +112,6 @@ export interface IssueApi {
     id: CollectionId
     unread: boolean
   }): Promise<Result<Collection, StandaloneArtifactError | PortError>>
-  showCollection(id: CollectionId): Promise<Result<Collection, StandaloneArtifactError | PortError>>
   newCollection(input: {
     title: string
     repo?: string | undefined
@@ -198,7 +197,6 @@ const unwired: IssueApi = {
   unreadArtifact: gone,
   unreadCollection: gone,
   listCollections: gone,
-  showCollection: gone,
   newCollection: gone,
   editCollection: gone,
   pinCollection: gone,

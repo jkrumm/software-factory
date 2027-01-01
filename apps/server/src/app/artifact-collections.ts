@@ -58,16 +58,6 @@ export function listCollections(
   })
 }
 
-export function showCollection(
-  deps: Pick<CollectionDeps, 'uow'>,
-  id: CollectionId,
-): Promise<Result<Collection, StandaloneArtifactError | PortError>> {
-  return deps.uow.run<Collection, StandaloneArtifactError>(async ({ collections }) => {
-    const found = await collections.collection(id)
-    return found ? ok(await finish(collections, id, 'replayed')) : err({ kind: 'not_found', what: 'collection', id })
-  })
-}
-
 /** The project an artifact concerns: its own repo when standalone, else its Issue's. */
 async function projectOfArtifact(
   stores: PlanningStores & { checkpoints: CheckpointStore },

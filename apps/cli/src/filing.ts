@@ -43,7 +43,6 @@ import {
   leftPlain,
   planRoadmapPlain,
   roadmapPlain,
-  horizonPlain,
   runwayPlain,
   planListPlain,
   planStatsPlain,
@@ -58,7 +57,6 @@ import {
   fixFollowPlain,
   insightsPlain,
   shipNotice,
-  staleWaitsPlain,
   teamPlain,
   syncNotice,
   throughputPlain,
@@ -541,10 +539,6 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
     help: 'alerts: each shipped Issue an alert filed, at day 3 and day 7 after it closed, from the stored signals of its subjects. quiet: no down. same: a down filed an Issue that names the same operation. other: it names another. unclear: an operation is missing, or the down was held or joined. not due: the day has not come, or the Issue is open.',
     plain: fixFollowPlain,
   },
-  'read.horizon': {
-    help: 'The days of planned supply, per product and in all: the ready and work-blocked Issues of the plans over the Issues the product shipped a day in the last 7 days (one in 7 days when it shipped none), floored by the longest remaining chain, each Issue at the median working time of its seat tier; a date wait adds nothing. It promises no date. --format plain prints all, then one line per product (product, days, supply, shipped in 7 days, critical path, why it reads 0).',
-    plain: horizonPlain,
-  },
   'read.runway': {
     help: "How long the filed work lasts: the running, ready and work-blocked Issues, each at the median working minutes of its seat tier over 7 days (the project's own, else all projects'), over the working minutes the leads delivered a day in the last 7 and the last 14 days. A date wait or a wait on the owner is no work; --format json lists those under dated with their dates, and has the shipped Issues per day. --format plain prints all, then one line per project: project, days (low-high), the weekdays it runs dry, running, ready, blocked, why it reads 0 or no days.",
     plain: runwayPlain,
@@ -597,10 +591,6 @@ export const OPERATION_EXTENSIONS: Readonly<Record<string, OperationExtension>> 
   'read.pulse': {
     help: "--format plain prints the headline first (shipped and planned in 24 h, what waits on you, what is held behind your items, how long the queued work lasts, which products have nothing queued), then the other fields one per line; --format json has the headline's segments with their links under headline.parts.",
     plain: pulsePlain,
-  },
-  'read.stale-waits': {
-    help: 'An Issue counts when its wait or hold has run 72 hours or more and no act touched it in that time (an act is any applied event of an actor that is not one of the factory\'s own loops: the owner, his delegate, a lead, a team member). Kinds: drain (a queue switch), timer, gate (a Decision, Errand, Spec or artifact review), dependency, review (a reviewer outside), paused, stalled. --format plain prints the count and one line per project, kind and setter ("weatherorb drain x25 since 22 Nov, setter none"); --format json lists each Issue with its root, setter, hours and last act. queueRead false: the capacity read failed and held Issues (drains, dates, chains, Specs) are not in the count.',
-    plain: staleWaitsPlain,
   },
   'read.packet': {
     help: "A Markdown text of capped sections (4 characters a token). basalt-maintainer: nine, 6,000 tokens. throughput-manager: nine, 6,000 (wakes, the limit by hour with its cure, flow, steps, the mini, red tests, CI, changes due, team), each figure beside the one before. queue-manager: thirteen, 8,300: wake, since your last shift, flow now, stale waits, the open matters, repeated Errands, blocked chain, horizon, capacity, team, your acts of 24 hours (reversed, stood: its Issue closed, pending: still open), owner notes, queued Issues that are superseded, duplicate or old. Sections not built yet say so. --since is an earlier shift's number or an ISO instant. A work repo contributes counts and ids, no words. --format plain prints the text; --all prints it past 8 KB.",

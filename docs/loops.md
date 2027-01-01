@@ -62,7 +62,7 @@ What each loop decides and files (the rules are in the named docblocks):
   charter's "Wakes on" (`team/throughput-manager.md`), a failed shift every pass and the rest in the sweep. The Queue Manager's, every 45 seconds, the events: a need whose Errands (grouped as the friction loop groups them) were raised
   twice within 48 hours, one wake per time the need came back; a request handed back to nobody; an
   owner's `team note`; a failed shift of its own (a shift only a failed one had woken wakes nothing more). `team refer` queues its wake itself.
-  Every 45 minutes, the sweep: each Issue of `read stale-waits` once a day, and no Issue ready for 60 minutes (`queue_intervals`) while an
+  Every 45 minutes, the sweep: each stale wait once a day, and no Issue ready for 60 minutes (`queue_intervals`) while an
   account and the host (leads under the lead aim) have room, once a day. A reason names ids, never a repo or an Issue's words. The open matters: once a day in the pass from 06:30 to 09:00 host time,
   and once a day at the owner's first return after four hours or more away (queued by the visit route `POST /v1/since/visit`, not by the pass), neither when
   nothing is open with him. No condition, no wake, no shift.

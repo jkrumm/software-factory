@@ -101,8 +101,8 @@ key:
 
 This repo points at its own copy instead, `# yaml-language-server: $schema=schema/project.schema.json`, so a schema
 change is checked against the file in the same branch. Another repo adds the URL line above in its own change; the
-factory never edits another repo's file. The server also serves the schema it parses with, `GET /v1/schema/project`
-(`factory schema project`), for a tool that must match the running release rather than master.
+factory never edits another repo's file. `factory project schema --format json` prints the schema of the installed
+CLI, for a tool that must match a running release rather than master.
 
 ## Choosing the values
 

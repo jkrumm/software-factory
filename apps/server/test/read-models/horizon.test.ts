@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { HorizonModel, PlanListModel, PulseModel } from '@software-factory/contract'
+import { PlanListModel, PulseModel } from '@software-factory/contract'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { createApp } from '../../src/api/app.ts'
 import { type PathNode, pathDaysOf, productOfPlan } from '../../src/read/horizon.ts'
@@ -131,7 +131,7 @@ const get = async (path: string): Promise<unknown> => {
 
 describe('the horizon', () => {
   const product = async (name: string) => {
-    const found = HorizonModel.parse(await get('horizon')).products.find((p) => p.product === name)
+    const found = PulseModel.parse(await get('pulse')).horizon.products.find((p) => p.product === name)
     if (!found) throw new Error(`no product ${name}`)
     return found
   }
