@@ -4,7 +4,8 @@
  * `FACTORY_SLOT_ACTIVE` to do it. Two rules come of it: an Apple step under a holder of the Apple class runs in that class
  * (it would otherwise wait for its own caller), one at a time, and the time a nested call waits in the line is not counted against the
  * holder's run limit. Both count only for a descendant of the holder: a process that left its tree (the late simulator
- * shutdown) holds nothing.
+ * shutdown) holds nothing. A nested call also names the holder's server slot (`SlotBody.under`): while it waits or runs,
+ * the holder takes no place, and it goes on without queueing when the call ends.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,6 +22,8 @@ const Holder = z.object({
    * them under one holder (`make -j2`) never run at once. A step running in its turn hands its own command a new one.
    */
   turn: z.string().min(1).optional(),
+  /** its server slot's id, which a nested call names so this holder takes no place meanwhile; none without a server grant */
+  id: z.string().min(1).optional(),
   /** where the nested calls note their waits */
   waits: z.string().min(1),
 })

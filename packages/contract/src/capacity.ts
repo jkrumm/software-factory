@@ -527,6 +527,11 @@ export const SlotBody = z
      * step, typed as its `make` call
      */
     relay: z.boolean().optional(),
+    /**
+     * The id of the slot run whose command made this call: that holder takes no place while this call waits or runs, and
+     * takes it again when the call ends. Ignored for a lead on another machine.
+     */
+    under: z.string().min(1).max(200).optional(),
   })
   .meta({ id: 'SlotBody' })
 

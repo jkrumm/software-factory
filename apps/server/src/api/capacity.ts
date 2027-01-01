@@ -147,6 +147,7 @@ export interface CapacityApi {
       confirms: boolean | undefined
       runningOn: { host: StepHost; slot: number } | undefined
       landing: 'window' | undefined
+      under: string | undefined
       relay: boolean | undefined
     },
     lead?: RemoteLead | null,
@@ -711,6 +712,7 @@ export const capacityRoutes = (api?: CapacityApi) => {
             runningOn: body.runningOn,
             branch: body.branch,
             landing: body.landing,
+            under: body.under,
             relay: body.relay,
           },
           remoteLeadOf(request),

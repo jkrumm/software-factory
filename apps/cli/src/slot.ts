@@ -650,7 +650,8 @@ export function makeCallOf(command: readonly string[]): MakeCall | null {
  * `quick` (`--quick`) takes the quick lane's one place instead of a test slot: no line, no server grant, a run limit of
  * 2 min, and a cost recorded as the step `<name> quick` so the full step's learned size stays its own.
  * **A slot call under another one's command** (`slot-holder.ts`): an Apple step under an Apple holder runs in its
- * class, and a nested call's wait in the line is not counted against the run limit above it.
+ * class, a nested call's wait in the line is not counted against the run limit above it, and the holder above takes no
+ * place while the nested call waits or runs.
  * **A lead's check that takes its own slots** (`checks.ownSlots`, `own-slots.ts`) runs as it is, so each of its steps queues and is
  * placed on its own.
  * **A step already run on the same tree answers at once:** the same step, command, environment and directory on the
@@ -740,7 +741,7 @@ async function slotRun(
       return EX_TEMPFAIL
     }
     io.err(`factory: "${name}" runs in the Apple slot its caller already holds\n`)
-    const own: Holder = { pid: process.pid, turn: turnOf(above.waits), waits: above.waits }
+    const own: Holder = { ...above, pid: process.pid, turn: turnOf(above.waits) }
     try {
       return await runHeld(program, args, {
         ...io,
@@ -894,6 +895,7 @@ async function slotRun(
     pin,
     notOn: notOn.length === 0 ? undefined : notOn,
     relay: relayable ? true : undefined,
+    under: above?.id,
     // only a step a held merge window waits for stops others: the holder's own, or the run it waits on (a batch's top)
     landing:
       io.env.FACTORY_LANDING === 'window' || windowWaitsOn(io.env.FACTORY_LANDING_TOP ?? '') ? 'window' : undefined,
@@ -1525,7 +1527,7 @@ async function slotRun(
       if (waits !== undefined) {
         // a step between two Apple steps passes the class's turn on
         const turn = above?.turn ?? (APPLE_STEP.test(name) ? turnOf(waits) : undefined)
-        holder = { pid: process.pid, waits, ...(turn === undefined ? {} : { turn }) }
+        holder = { pid: process.pid, waits, ...(turn === undefined ? {} : { turn }), ...(holding ? { id } : {}) }
       }
     }
     io.err(`factory: "${name}" runs on ${ranOn}\n`)
