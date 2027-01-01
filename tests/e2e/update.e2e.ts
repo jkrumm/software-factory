@@ -317,16 +317,34 @@ test.describe('old data', () => {
     let release!: () => void
     const released = new Promise<void>((resolve) => (release = resolve))
     const held: Promise<void>[] = []
+    // The screen's read is refused with an answer, never aborted: a dropped connection is a server restart to the page. A
+    // read that falls due with others goes inside `/v1/batch`, so it is refused there too.
+    // 409: a 401, 403 or 404 stops a read's polling, and a read that is not polled is never old
+    const refused = { status: 409, body: {} }
     await page.route('**/v1/**', (route) => {
-      if (new URL(route.request().url()).pathname === '/v1/yours') return failScreen ? route.abort() : route.fallback()
-      const continued = first.then(() => released).then(() => route.fallback())
+      const { pathname, searchParams } = new URL(route.request().url())
+      // never answered: a stream that connects stops the screen's polling, and a read that is not polled is never old
+      if (pathname === '/v1/stream') return
+      if (pathname === '/v1/yours')
+        return failScreen ? route.fulfill({ status: refused.status, json: refused.body }) : route.fallback()
+      const passOn = async () => {
+        const reads = searchParams.getAll('read')
+        if (!failScreen || !reads.includes('/v1/yours')) return route.fallback()
+        const response = await route.fetch()
+        const { answers } = (await response.json()) as { answers: object[] }
+        await route.fulfill({
+          response,
+          json: { answers: answers.map((one, at) => (reads[at] === '/v1/yours' ? refused : one)) },
+        })
+      }
+      const continued = first.then(() => released).then(passOn)
       held.push(continued)
       return continued
     })
     await page.goto('/yours')
     await expect(nav(page)).toBeVisible()
     await expect(page.getByTestId('yours-list').getByRole('link').first()).toBeVisible()
-    // the stream is held with the shell's reads, so the screen polls
+    // the stream is never answered, so the screen polls
     await expect(chip(page)).toHaveText(/^(Live|Polling) \d/)
     failScreen = true
     await page.clock.fastForward(150_000)
