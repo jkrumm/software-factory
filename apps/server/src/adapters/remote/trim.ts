@@ -57,6 +57,7 @@ import {
   BOX_DIR_LABEL,
   BOX_LABEL,
   FLUSH_ON_EXIT,
+  offMuxEdge,
   STEP_CACHE_VOLUME,
   STEP_COPY_LABEL,
   STEP_IMAGE_REVISION,
@@ -127,7 +128,7 @@ export const UNREGISTER_FUNCTION = [
 ].join('\n')
 
 /** A script as one `sh -c` word: a MacBook's login shell is zsh, which reads a glob that matches nothing as an error. */
-export const viaSh = (script: string): string => `sh -c ${shq(script)}`
+export const viaSh = (script: string): string => offMuxEdge(`sh -c ${shq(script)}`)
 
 /** A copy a step is setting up has a `.run` written within this: the size rule leaves it. */
 const SETUP_MINUTES = 15

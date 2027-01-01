@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import {
   FLUSH_ON_EXIT,
+  offMuxEdge,
   type RemoteGrant,
   RETURN_PATH,
   STEP_CACHE_VOLUME,
@@ -128,7 +129,7 @@ export const isHostPath = (path: string): boolean => /^[A-Za-z0-9._/~-]{1,300}$/
 export const shq = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
 
 /** A script as one `sh -c` word: a MacBook's login shell is zsh, whose globs and quoting are not the script's POSIX sh. */
-export const viaSh = (script: string): string => `sh -c ${shq(script)}`
+export const viaSh = (script: string): string => offMuxEdge(`sh -c ${shq(script)}`)
 
 /** The host's git on the project's bare repository, and on the grant's worktree of it. */
 export const repoGit = (grant: Pick<RemoteGrant, 'repo'>): string => {
