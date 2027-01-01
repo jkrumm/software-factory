@@ -248,9 +248,11 @@ click, and keeps the working screen where it was.
 - **A list of things is basalt-ui's `RowList` with a `size`** (32 one line, 48 two, 72 with a picture): no card, fixed
   columns (place, seat, time), 28 px free at the right for "...". Only time at a station stands bare: his own reads
   "takes 20 min", proving "2 h left". Text is cut at the row's edge, save his act (29 December
-  2026): never cut. A flat row stops a name at two lines, so Yours (on the Overview and `/yours`) keeps rows of its
-  own until basalt-ui's row wraps a name whole; wide, 12 px stand before the time; at 390 the end,
-  product and time wrap under the words (both held in `overview.e2e.ts`). Built so: Waiting and Proving, the stretch's lines, a chat's documents and earlier agents, a change's minutes, a collection's pages, what shipped, the
+  2026): never cut. A flat row stops a name at two lines, so Yours (on the Overview, `/yours` and a product's page) keeps
+  rows of its own until basalt-ui's row wraps a name whole; on the Overview, 12 px stand before the time when wide, and at
+  390 the end, product and time wrap under the words (`overview.e2e.ts`); a product's page keeps its time beside the words
+  and shows every one of them (`products.e2e.ts`).
+  Built so: Waiting and Proving, the stretch's lines, a chat's documents and earlier agents, a change's minutes, a collection's pages, what shipped, the
   Library's documents, a product's live changes, open plans and work, the clock's changes, What it left, an Issue's
   documents, lost time, what was tried and Went wrong, what was settled without him, a product's upkeep
   findings and setup findings, the other repairs, CI's test steps, the repeat share by product, a change's chain, an

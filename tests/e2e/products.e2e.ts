@@ -373,3 +373,29 @@ test('j and k keep the focused row clear of the writing box', async ({ page }) =
     }
   }
 })
+
+for (const width of [390, 1280])
+  test(`a product page shows every word of his act, at ${width}`, async ({ page }) => {
+    const act =
+      'Unlock the console of the small machine, sign in with the passkey and stay connected until every waiting test row has run through, then say here whether the second screen stayed dark or woke'
+    await page.route(/\/v1\/products\/(?!live$)[^/?]+(\?|$)/, async (route) => {
+      const response = await route.fetch()
+      const body = (await response.json()) as ProductModel
+      body.matters = [{ id: 'errand_1', act, minutes: 20 }]
+      await route.fulfill({ response, json: body })
+    })
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto(`/products/${PROJECT}`)
+    await settle(page)
+    const words = section(page, 'Yours').getByText(act, { exact: true })
+    await expect(words).toBeVisible()
+    // nothing is cut: no clamp, and the words take no more room than their box gives them
+    const cut = await words.evaluate((node) => ({
+      clamp: getComputedStyle(node).webkitLineClamp,
+      below: node.scrollHeight - node.clientHeight,
+      beside: node.scrollWidth - node.clientWidth,
+    }))
+    expect(cut).toEqual({ clamp: 'none', below: 0, beside: 0 })
+    // more than the two lines of 20 px a flat row would give them
+    expect((await words.boundingBox())?.height).toBeGreaterThan(50)
+  })
