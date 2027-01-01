@@ -58,7 +58,7 @@ export function meanCores(samples: readonly RentedSample[], windowMs: number, no
   return busy / (windowMs / SAMPLE_MS)
 }
 
-const resting = (m: RentedMachine, now: Date): boolean =>
+const coolingDown = (m: RentedMachine, now: Date): boolean =>
   m.cooldownUntil !== null && m.cooldownUntil.getTime() > now.getTime()
 
 const paused = (m: RentedMachine): boolean => m.state === 'suspended' && m.pausedItself
@@ -73,11 +73,13 @@ export function certAction(input: {
   const { machine, expiresAt, now } = input
   const left = expiresAt === null ? 0 : expiresAt.getTime() - now.getTime()
   if (machine.state === 'running') return left < CERT_RENEW_MS ? 'issue' : 'none'
-  return paused(machine) && !resting(machine, now) && left < CERT_LOW_MS ? 'resume' : 'none'
+  return paused(machine) && !coolingDown(machine, now) && left < CERT_LOW_MS ? 'resume' : 'none'
 }
 
 const away = (why: string): RemoteOffer => ({ serving: false, offered: 0, why })
 const none = (why: string): RemoteOffer => ({ serving: true, offered: 0, why })
+/** No step for a while by a limit of its own: a screen calls it resting and says `rests`, once. */
+const rest = (offer: RemoteOffer, rests: string): RemoteOffer => ({ ...offer, rests })
 
 /** Whether it serves and takes a step now: one at a time, within its duty limit. A step already running goes on. */
 export function rentedOffer(input: {
@@ -88,8 +90,10 @@ export function rentedOffer(input: {
   now: Date
 }): RemoteOffer {
   const { machine, samples, certExpiresAt, now } = input
-  if (machine.cooldownUntil !== null && resting(machine, now))
-    return away(`it rests until ${whenWords(machine.cooldownUntil)}`)
+  if (machine.cooldownUntil !== null && coolingDown(machine, now)) {
+    const until = whenWords(machine.cooldownUntil)
+    return rest(away(`it rests until ${until}`), `it takes no new step until ${until}, so it stays in the free plan`)
+  }
   if (machine.state === 'stopped') return away('it is stopped')
   if (machine.state === 'suspended' && !machine.pausedItself) return away('it was paused by hand')
   if (machine.state !== 'running' && !paused(machine)) return away(`its state is ${machine.state}`)
@@ -97,11 +101,22 @@ export function rentedOffer(input: {
     return none('it waits for a new ssh certificate')
   if (samples === null) return none('its CPU use could not be read')
   if (meanCores(samples, DUTY_SHORT_MS, now) > DUTY_SHORT_CORES)
-    return none('its CPU use over the last 15 minutes is above one core')
-  if (meanCores(samples, DUTY_HOUR_MS, now) > DUTY_HOUR_CORES) return none('it is near an hour of full load')
+    return rest(
+      none('its CPU use over the last 15 minutes is above one core'),
+      'it ran over one core for 15 minutes, so it takes no new step and stays in the free plan',
+    )
+  if (meanCores(samples, DUTY_HOUR_MS, now) > DUTY_HOUR_CORES)
+    return rest(
+      none('it is near an hour of full load'),
+      'it ran over two cores for an hour, so it takes no new step and stays in the free plan',
+    )
   if (machine.state === 'running' && machine.runStartedAt !== null && machine.maxRunMinutes !== null) {
     const ends = new Date(machine.runStartedAt.getTime() + machine.maxRunMinutes * 60_000)
-    if (ends.getTime() - now.getTime() < RUN_LEFT_MS) return none(`its run ends at ${whenWords(ends)}`)
+    if (ends.getTime() - now.getTime() < RUN_LEFT_MS)
+      return rest(
+        none(`its run ends at ${whenWords(ends)}`),
+        `it takes no new step before ${whenWords(ends)}, when its longest run ends`,
+      )
   }
   return { serving: true, offered: 1, why: machine.state === 'running' ? 'offers 1' : 'offers 1, paused' }
 }

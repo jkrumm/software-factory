@@ -73,6 +73,9 @@ export function loadPercent(place: Place): number | null {
   return state === 'off' || used === null || limit === null || limit <= 0 ? null : Math.round((used / limit) * 100)
 }
 
+/** What a machine that takes no work is called: one that rests by its own limit is not off. */
+export const offWords = (place: Pick<Place, 'resting'>): string => (place.resting ? 'resting' : 'takes no work')
+
 export function machineSigns(model: PlacesModel, old: boolean): Sign[] {
   return machinesInOrder(model).map((place) => {
     const value = loadPercent(place)
@@ -81,7 +84,7 @@ export function machineSigns(model: PlacesModel, old: boolean): Sign[] {
     const figure =
       value === null
         ? place.state === 'off' && !place.silent
-          ? 'takes no work'
+          ? offWords(place)
           : 'no reading'
         : `${percentWords(value)} of its limit`
     return {

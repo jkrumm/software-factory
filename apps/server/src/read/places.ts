@@ -249,12 +249,14 @@ function headOf(machines: readonly Place[]): PlacesModel['head'] {
   const full = machines.filter((p) => p.state === 'full')
   const room = machines.filter((p) => p.state === 'room')
   const silent = machines.filter((p) => p.silent)
-  const off = machines.filter((p) => p.state === 'off' && !p.silent)
+  const resting = machines.filter((p) => p.resting && !p.silent)
+  const off = machines.filter((p) => p.state === 'off' && !p.silent && !p.resting)
   const unread = machines.filter((p) => p.state === 'unread')
   const clauses = [
     clause(full, 'is full', 'are full'),
     clause(room, 'has room', 'have room'),
     clause(silent, 'does not answer', 'do not answer'),
+    clause(resting, 'is resting', 'are resting'),
     clause(off, 'takes no work', 'take no work'),
     clause(unread, 'is not read', 'are not read'),
   ].filter((c) => c !== null)
@@ -389,6 +391,7 @@ export async function readPlaces(
             ? 'its one slot is busy'
             : `all ${slotCount} slots are busy`
           : null),
+      ...(entry.resting && !silent ? { resting: true } : {}),
       silent,
       since: silent ? entry.lastContactAt : null,
       used,

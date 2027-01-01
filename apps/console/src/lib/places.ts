@@ -1,5 +1,6 @@
 import type { Place, PlacesModel } from '@software-factory/contract'
 import { format } from './format.ts'
+import { capital } from './limit-room.ts'
 import type { Load } from './now.ts'
 import { timeWords } from './sealed.ts'
 
@@ -36,7 +37,7 @@ function placeLoad(place: Place, now: number): PlaceLoad {
       share: null,
       words: place.since === null ? 'never heard' : `away since ${timeWords(place.since, now)}`,
     }
-  if (place.state === 'off') return { ...base, share: null, words: 'off' }
+  if (place.state === 'off') return { ...base, share: null, words: place.resting ? 'resting' : 'off' }
   const { used, limit } = place
   if (used === null || limit === null || limit <= 0)
     return { ...base, share: null, words: place.key === 'github-reads' ? 'not read this hour' : 'not counted' }
@@ -83,8 +84,8 @@ export interface PlaceBlock {
   name: string
   load: PlaceLoad
   state: Place['state']
-  /** "Full", "Has room", "Takes no work", "Not read" */
-  stateWords: string
+  /** "Full", "Has room", "Takes no work", "Not read"; null while it rests: the figure says that */
+  stateWords: string | null
   reason: string | null
   /** "27.6 of 36 load", "of 40 jobs at once" */
   usage: string
@@ -132,7 +133,8 @@ function linesOf(runs: Place['running'], work: number, now: number) {
 
 function usageOf(place: Place): string {
   const { used, limit, unit } = place
-  if (limit === null) return place.state === 'off' ? 'takes no work' : 'not read'
+  // a place that takes no work says so in its figure and its mark
+  if (limit === null) return place.state === 'off' ? '' : 'not read'
   if (used === null) return `of ${whole(limit)} ${unit === 'jobs' ? 'jobs at once' : UNIT[unit]}`
   return `${unit === 'load' ? one(used) : whole(used)} of ${whole(limit)} ${UNIT[unit]}`
 }
@@ -153,9 +155,14 @@ export function placeBlock(place: Place, now: number): PlaceBlock {
     // the figure of a silent machine is the word; since when stands beside it
     load: place.since === null ? load : { ...load, words: 'away' },
     state: place.state,
-    stateWords: place.silent ? 'Does not answer' : STATE_WORDS[place.state],
+    stateWords: place.silent ? 'Does not answer' : place.resting ? null : STATE_WORDS[place.state],
     // the words of a silent machine already say since when
-    reason: place.silent && place.since !== null ? null : place.reason,
+    reason:
+      place.silent && place.since !== null
+        ? null
+        : place.resting && place.reason !== null
+          ? capital(place.reason)
+          : place.reason,
     usage:
       place.since === null
         ? place.silent

@@ -176,6 +176,16 @@ test('a step host that offers no slot takes no work, it is not full', async () =
   expect(model.head.title).toBe('The mini has room, the MacBook takes no work')
 })
 
+test('a step host that rests by its own limit is named as resting, with the reason once', async () => {
+  const rests = 'it ran over one core for 15 minutes, so it takes no new step and stays in the free plan'
+  for (const serving of [true, false]) {
+    const resting = { ...answer(ago(0)), offer: { serving, offered: 0, why: 'over', rests, reasons: [] } }
+    const model = await read([host('macbook', { kind: 'runner-mode', answer: resting })])
+    expect(place(model, 'macbook')).toMatchObject({ state: 'off', resting: true, reason: rests, silent: false })
+    expect(model.head.title).toBe('The mini has room, the MacBook is resting')
+  }
+})
+
 test('a machine over its ceiling is full', async () => {
   const model = await read([], 14)
   // its load line would repeat "14 of 12 load"

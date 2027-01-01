@@ -1954,6 +1954,8 @@ export const MachineEntry = z
     state: z.enum(['available', 'constrained', 'off']),
     /** why it is constrained or off, or which of its figures could not be read, in words; null: nothing to say */
     reason: z.string().nullable(),
+    /** it is up and takes no step for a while by a limit of its own, which `reason` says; absent: it does not rest */
+    resting: z.boolean().optional(),
     /** CPU and memory together; a figure the machine did not give is null */
     usage: z.strictObject({
       cpuBusyPct: z.number().nullable(),
@@ -2053,6 +2055,8 @@ export const Place = z
     /** `full`: at its limit or work stands in line; `off`: no work goes there; `unread`: no figure says how loaded it is */
     state: z.enum(['full', 'room', 'off', 'unread']),
     reason: z.string().nullable(),
+    /** `off` only because it rests by a limit of its own, which `reason` says; absent: it does not rest */
+    resting: z.boolean().optional(),
     /** it does not answer */
     silent: z.boolean(),
     /** since when it has not answered; null while it answers, or with no contact on record */

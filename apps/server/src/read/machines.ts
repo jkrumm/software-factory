@@ -151,6 +151,7 @@ function stepHostEntry(input: {
     leadSeats: leads && { running: input.running, atMost: leads.atMost },
   }
   const offered = answer?.offer?.offered ?? null
+  const rests = answer?.offer?.rests
   const blank = {
     ...base,
     state: 'off' as const,
@@ -168,7 +169,8 @@ function stepHostEntry(input: {
     return {
       ...blank,
       presence: host.kind === 'runner-mode' ? presenceOf(answer.offer) : null,
-      reason: `not serving steps: ${answer.offer.why}`,
+      reason: rests ?? `not serving steps: ${answer.offer.why}`,
+      ...(rests === undefined ? {} : { resting: true }),
       steps: { ...steps, slots: 0 },
     }
   const { reading } = answer
@@ -196,7 +198,7 @@ function stepHostEntry(input: {
     more:
       [
         busyOut ? noIdleCoreWhy(reading, now) : null,
-        offered === 0 ? `it offers no step slot: ${answer.offer?.why}` : null,
+        offered === 0 ? (rests ?? `it offers no step slot: ${answer.offer?.why}`) : null,
         diskFullWhy(reading),
       ]
         .filter((why) => why !== null)
@@ -206,6 +208,7 @@ function stepHostEntry(input: {
     ...base,
     presence: host.kind === 'runner-mode' ? presenceOf(answer.offer) : null,
     ...verdict,
+    ...(rests === undefined ? {} : { resting: true }),
     // no line is crossed by a figure that was not read, so the state stays; the words say why the figures are missing
     reason:
       [
