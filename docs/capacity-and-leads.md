@@ -39,6 +39,8 @@ stalled (`unreported`), not running: its session is ended, and the stall's wake 
 **API errors** (`domains/leads/apierror.ts`, `kindOfApiError`). A turn that ends on an API error fires `StopFailure`. A transient error (429, 5xx,
 a timeout, a 403 `authentication_failed`, a malformed OpenCode stream event) gets one `continue` after a growing delay, at most five per incident; three leads failing within five
 minutes are one staggered edge incident (`STAGGER_MS`). An auth error (401, a revoked token) marks the account and raises one login Errand.
+A context that refills after each compact ("Autocompact is thrashing") gets one fresh conversation in the worktree, and a second such end leaves a working Issue
+waiting (a watching one has shipped: it keeps its session and gets a note) (`app/leads-fresh.ts`).
 A `continue` is counted only once the session took it: typed with no turn begun 20 s on, it is lost, costs none of the five, and is typed again 30 s after (six
 times at most, then the steward's nudge is what is left). An error that is the host losing its line (ENOTFOUND, EAI_AGAIN, "Can't reach the API server") is resumed only
 while linewatch (loopback, `/api/status`) does not say the line is down; leads of it are resumed 10 s apart once it is back, and a `continue` whose turn failed offline

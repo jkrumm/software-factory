@@ -282,6 +282,20 @@ describe('a lead program', () => {
     expect(terminal.labels['factory.program']).toBe('claude-code')
   })
 
+  test('a fresh start replaces a finished terminal that did work, which a plain start takes for the session', async () => {
+    await terminals().start(input('lead-12-1', { program: 'stub' }))
+    await withState(statePath, (state) => {
+      const done = Object.values(state.terminals).find((t) => t.labels['factory.key'] === 'lead-12-1')
+      if (done) Object.assign(done, { state: 'finished', reported: true, turn: 2, exit_code: 137 })
+    })
+    const old = only('lead-12-1').address
+    const plain = await terminals().start(input('lead-12-1', { program: 'stub' }))
+    expect(plain.ok && plain.value.address).toBe(old)
+    const fresh = await terminals().start(input('lead-12-1', { program: 'stub', fresh: true }))
+    expect(fresh.ok && fresh.value.address).not.toBe(old)
+    expect(only('lead-12-1').state).toBe('live')
+  })
+
   test('a revive that finds the agent running says so and starts nothing', async () => {
     const first = await terminals().start(input('lead-11-1', { program: 'stub' }))
     const again = await terminals().revive({ ...input('lead-11-1', { program: 'stub' }), session: 's-11' })

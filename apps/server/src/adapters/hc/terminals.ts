@@ -806,7 +806,7 @@ export class HcTerminals implements Terminals {
     // A dormant lead's finished terminal did its work too, and is exactly what a resume replaces.
     // A member's session repeats nothing by a second run (a chat's prompt only points at a message): a finished one is replaced by a fresh session.
     const worked = found.find((t) => t.state === 'finished' && (t.reported || t.status !== null || t.turn >= 1))
-    if (worked && !resume && !input.member) return { terminal: worked, proven: true, wasRunning: false }
+    if (worked && !resume && !input.member && !input.fresh) return { terminal: worked, proven: true, wasRunning: false }
     return null
   }
 

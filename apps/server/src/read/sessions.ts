@@ -264,6 +264,8 @@ export function sentenceOf(state: ReadSessionCard['state'], view: SessionView): 
   if (kind.name === 'transient') {
     return `Stopped on an API error (${kind.label}): the factory sends a \`continue\`${kind.offline ? ' once the line is back' : ''}.`
   }
+  if (kind.name === 'context')
+    return 'Stopped: its context fills up again after every compact. The factory starts a fresh session.'
   if (kind.name === 'auth') return `Stopped on an API error (${kind.label}): waiting for the account's login.`
   return `Stopped on an API error (${kind.label}).`
 }
