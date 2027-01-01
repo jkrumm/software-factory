@@ -51,6 +51,7 @@ const ICONS: Record<ActId, Icon> = {
   notes: NotePencilIcon,
   'its-agent': UserIcon,
   'open-again': ArrowCounterClockwiseIcon,
+  'put-away': CheckIcon,
   continue: PencilSimpleIcon,
   'new-chat': PencilSimpleIcon,
   'fresh-chat': PencilSimpleIcon,

@@ -404,6 +404,8 @@ export const POLICY: readonly Rule[] = [
   rule('POST', '/v1/threads/:thread/unread', byConsole(HIS_AND_HERMES)),
   rule('POST', '/v1/threads/:thread/pin', byConsole(HIS_AND_HERMES)),
   rule('POST', '/v1/threads/:thread/unpin', byConsole(HIS_AND_HERMES)),
+  rule('POST', '/v1/threads/:thread/put-away', byConsole(HIS_AND_HERMES)),
+  rule('POST', '/v1/threads/:thread/put-back', byConsole(HIS_AND_HERMES)),
   // the agent's receipt and what it says on its own: its handlers refuse another chat
   rule('POST', '/v1/threads/:thread/take', THREAD),
   rule('POST', '/v1/threads/:thread/say', byHermes(THREAD)),

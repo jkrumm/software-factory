@@ -545,6 +545,10 @@ export const ThreadListItemView = z
     /** an answer, question or news newer than the owner has read */
     new: z.boolean(),
     pinned: z.boolean(),
+    /** it ended by itself and the owner has not put it away: the rail keeps it, with the act "Put away" */
+    held: z.boolean(),
+    /** he put it away after it ended: the rail lists it no more */
+    putAway: z.boolean(),
     /** why it ended; `endedAt` says when */
     endWhy: z.string().nullable(),
     /** when the owner last read it; null: never since this is stored */

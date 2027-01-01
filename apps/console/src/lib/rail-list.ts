@@ -6,7 +6,7 @@ import { isTalk, SEVERAL_PRODUCTS } from './chats-page.ts'
  * The chats of the rail (`docs/design/chat-rail.md`): "Just talk" with at most five talks (`isTalk`), then
  * each product with an agent at work in the last six hours, an open chat or a pin, under it its listed chats, and
  * "Several products" for the chats over several; the groups with a listed chat first, then the others, each alphabetical. A chat is listed while it asks, is stuck, works, waits, is new or pinned, is on screen, or he wrote in it or
- * opened it within a day. What was listed stays until he changes the page. Order and choice only: the shell turns a row
+ * opened it within a day. One that ended by itself stays until he puts it away. What was listed stays until he changes the page. Order and choice only: the shell turns a row
  * into its link, its words and its acts.
  */
 export const TALK_CHATS = 5
@@ -76,14 +76,17 @@ export function railChats(
 }
 
 export function railList({ threads, talks, on, products, current, now, kept }: RailInput): RailList {
+  // what he put away after it ended is gone at once; what ended by itself stays until he does
   const listed = (chat: ThreadListItemView): boolean =>
-    wants(chat) ||
-    live(chat) ||
-    chat.pinned ||
-    chat.thread === current ||
-    kept.chats.has(chat.thread) ||
-    recent(chat.hisAt, now, CHAT_RECENT_MS) ||
-    recent(chat.openedAt, now, CHAT_RECENT_MS)
+    !(chat.state === 'ended' && chat.putAway) &&
+    (chat.held ||
+      wants(chat) ||
+      live(chat) ||
+      chat.pinned ||
+      chat.thread === current ||
+      kept.chats.has(chat.thread) ||
+      recent(chat.hisAt, now, CHAT_RECENT_MS) ||
+      recent(chat.openedAt, now, CHAT_RECENT_MS))
 
   const names = new Map<string, string>()
   for (const one of products) names.set(one.key, one.name)
@@ -142,7 +145,9 @@ export function railList({ threads, talks, on, products, current, now, kept }: R
     Math.max(...[chat.since, chat.hisAt, chat.openedAt].map((at) => (at === null ? 0 : Date.parse(at))))
   const rank = (chat: ThreadListItemView) => (stayed(chat) ? 0 : wants(chat) ? 1 : live(chat) ? 2 : 3)
   const ranked = loose.filter(listed).toSorted((a, b) => rank(a) - rank(b) || touched(b) - touched(a))
-  const taken = new Set(ranked.filter((chat, i) => i < TALK_CHATS || stayed(chat)).map((chat) => chat.thread))
+  const taken = new Set(
+    ranked.filter((chat, i) => i < TALK_CHATS || stayed(chat) || chat.held).map((chat) => chat.thread),
+  )
   const talk = loose.filter((chat) => taken.has(chat.thread))
   const earlier = Math.max(0, talks - talk.length)
 

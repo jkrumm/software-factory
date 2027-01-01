@@ -42,6 +42,7 @@ const chat: ChatFacts = {
   new: false,
   endWhy: null,
   endedAt: null,
+  held: false,
   installed: false,
 }
 const ended = { ...chat, state: 'ended' as const, endedAt: '2026-12-25T10:00:00.000Z' }
@@ -70,6 +71,7 @@ const LISTS: Record<string, Act[]> = {
   chat: chatActs(chat),
   quietChat: chatActs({ ...chat, state: 'quiet', pinned: true }),
   endedChat: chatActs(ended),
+  heldChat: chatActs({ ...ended, held: true }),
   askingEndedChat: chatActs({ ...ended, state: 'asks' }),
   joinedChat: chatActs({ ...ended, endWhy: `${WENT_ON}Fix the import` }),
   talkPage: talkActs(false),
@@ -144,6 +146,15 @@ describe('every list', () => {
 
 test('an ended chat that still asks has the acts of an ended one', () => {
   expect(LISTS.askingEndedChat).toEqual(LISTS.endedChat)
+})
+
+test('an ended chat not yet put away carries the act that puts it away, with its way back', () => {
+  expect(LISTS.heldChat?.[0]).toMatchObject({
+    id: 'put-away',
+    label: 'Put away',
+    does: { write: { route: '/v1/threads/:thread/put-away' }, undo: { route: '/v1/threads/:thread/put-back' } },
+  })
+  expect(LISTS.endedChat?.map((act) => act.id)).not.toContain('put-away')
 })
 
 test('a product with no repo names no project and says why it cannot be stopped', () => {

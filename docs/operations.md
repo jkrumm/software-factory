@@ -85,6 +85,8 @@ text stands closed below, and `errand raise|request` answer such an act or `--if
   - `threads/:thread/read` (how far he has read a chat, forward only: one row, no session started)
   - `threads/:thread/pin` (the rail keeps the chat: one row, no session started)
   - `threads/:thread/unpin` (takes the pin back)
+  - `threads/:thread/put-away` (an ended chat leaves the rail: one time on its row, no session started)
+  - `threads/:thread/put-back` (takes that back)
   - `threads/:thread/end` (the chat menu: close a chat; all of the menu changes no Issue, and a message into an ended chat opens it again)
   - `threads/:thread/split` (begin a chat with a message)
   - `threads/:thread/join` (join one chat into another)

@@ -142,6 +142,11 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
   const live = new Map((threads?.threads ?? []).map((chat) => [chat.thread, chat]))
   const heads = new Map((products ?? []).map((head) => [head.key, head]))
 
+  // one the list reads no more, or he put away, goes at once: a row held under the mouse would be the one he clicked
+  const stands = (old: ThreadListItemView) => {
+    const chat = live.get(old.thread)
+    return chat !== undefined && !(chat.state === 'ended' && chat.putAway)
+  }
   const chatHref = (id: string) => navTarget(linkOptions({ to: '/chats/$id', params: { id } }))
   const row = (old: ThreadListItemView) => {
     const chat = live.get(old.thread) ?? old
@@ -194,7 +199,7 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
           add: { label: 'New chat', onPress: newChat({ new: true, for: '' }) },
         },
         rows: [
-          ...held.talk.map(row),
+          ...held.talk.filter(stands).map(row),
           ...(held.earlier > 0 ? [{ id: 'earlier', title: `${held.earlier} earlier`, href: chatHref('talk') }] : []),
         ],
       },
@@ -244,7 +249,7 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
                 }),
             ...(full ? { facts: factsOf(full) } : {}),
           },
-          rows: chats.map(row),
+          rows: chats.filter(stands).map(row),
         }
       }),
       {

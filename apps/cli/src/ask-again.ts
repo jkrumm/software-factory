@@ -104,6 +104,9 @@ export const REPLAYED_BY_CONTENT: ReadonlySet<string> = new Set([
   'thread.seat',
   'thread.probe-seat',
   'thread.unpin',
+  // put away twice keeps the chat away, back twice keeps it there
+  'thread.put-away',
+  'thread.put-back',
   // the same page again is no new version, and the same title changes nothing
   'thread.write-notes',
   'thread.name',

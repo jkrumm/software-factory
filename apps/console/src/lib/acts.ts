@@ -74,6 +74,7 @@ export type ActId =
   | 'notes'
   | 'its-agent'
   | 'open-again'
+  | 'put-away'
   | 'continue'
   | 'new-chat'
   | 'fresh-chat'
@@ -309,7 +310,7 @@ export const talkActs = (installed: boolean): Act[] => [
 
 export type ChatFacts = Pick<
   ThreadListItemView,
-  'thread' | 'title' | 'state' | 'pinned' | 'product' | 'newProduct' | 'new' | 'endWhy' | 'endedAt'
+  'thread' | 'title' | 'state' | 'pinned' | 'product' | 'newProduct' | 'new' | 'endWhy' | 'endedAt' | 'held'
 > & { installed: boolean }
 
 export interface DocumentFacts {
@@ -376,6 +377,21 @@ export function chatActs(chat: ChatFacts): Act[] {
   // by `endedAt`: an ended chat whose question is open reads as asking
   if (chat.endedAt !== null)
     return [
+      ...(chat.held
+        ? [
+            {
+              id: 'put-away' as const,
+              label: 'Put away',
+              does: {
+                kind: 'write' as const,
+                write: verb('put-away'),
+                undo: verb('put-back'),
+                done: 'Put away',
+                failed: 'Not put away',
+              },
+            },
+          ]
+        : []),
       {
         id: 'open-again',
         label: 'Open again',
