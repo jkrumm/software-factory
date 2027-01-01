@@ -1,6 +1,8 @@
 title: "What only the old pages used is gone from the server and the Console"
 repo: "software-factory"
-after: ["dn-walk","cl-frame-links","cl-rows-last"]
+after: [ "dn-walk", "cl-frame-links", "cl-rows-last" ]
+issue: 14321
+outcome: done
 facts:
   why: |-
     Every replaced page leaves reads, components, words and tests behind; each new page then costs more to keep right.
