@@ -108,26 +108,3 @@ export function lineRows(
     }
   })
 }
-
-/** A line of text on the chart, px: what two names stand apart at least, and one stands off the plot's edges by half. */
-const NAME_HEIGHT = 14
-
-/**
- * Where each line's name stands, px from the plot's top: at its value, moved only as far as keeps it inside the plot and
- * off the name above. Every shown line is named, which a placer that drops what does not fit would not hold to.
- */
-export function standApart(at: readonly number[], height: number): number[] {
-  const order = at.map((y, i) => ({ y, i })).toSorted((a, b) => a.y - b.y)
-  const placed: number[] = []
-  let floor = NAME_HEIGHT / 2
-  for (const { y, i } of order) {
-    placed[i] = Math.max(y, floor)
-    floor = placed[i] + NAME_HEIGHT
-  }
-  let ceiling = height - NAME_HEIGHT / 2
-  for (const { i } of order.toReversed()) {
-    placed[i] = Math.min(placed[i] ?? ceiling, ceiling)
-    ceiling = placed[i] - NAME_HEIGHT
-  }
-  return placed
-}

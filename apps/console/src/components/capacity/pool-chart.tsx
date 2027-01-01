@@ -1,20 +1,65 @@
 import type { AccountLines, AccountsView } from '@software-factory/contract'
-import { CartesianChart, type Series, text } from 'basalt-ui/charts'
+import { CartesianChart, type ChartPlot, chartLabels, type LabelBox, type Series, text } from 'basalt-ui/charts'
 import { alpha, BASALT } from 'basalt-ui/tokens'
 import { useState } from 'react'
 import { lineColor, lineInk } from '@/components/kit/line-color'
 import { SERIES } from '@/components/kit/series'
-import { type LineRow, lineRows, standApart } from '@/lib/account-lines'
+import { type LineRow, lineRows } from '@/lib/account-lines'
 import { format } from '@/lib/format'
 import { hhmm } from '@/lib/sealed'
 import { changeWords, lineName } from '@/lib/subscriptions'
 import { useWidth } from '@/lib/width'
 import tokens from '@/basalt.tokens'
 
+/** Where a name may stand beside its point, the first that is clear of every drawn line wins. */
+const NAME_SPOTS = [
+  'above-left',
+  'below-right',
+  'left',
+  'above-right',
+  'below-left',
+  'right',
+  'above',
+  'below',
+] as const
+
+const NAME_PX = 11
+/** A name steps back along its own line by at least this much before it is tried again. */
+const NAME_STEP_PX = 8
+
+interface Name {
+  id: string
+  used: number
+  text: string
+}
+
+/**
+ * Each name beside its own line: at now, else further back along it, clear of every drawn line and of the names before
+ * it. One with no clear spot anywhere is left out: the row under the chart has its colour and figure.
+ */
+function placeNames(plot: ChartPlot<LineRow>, names: readonly Name[], now: Date) {
+  const frame = { width: plot.plotWidth, height: plot.plotHeight }
+  const taken: LabelBox[] = []
+  return names.flatMap(({ id, used, text: words }) => {
+    let tried = Infinity
+    const back = plot.data.toReversed().map((row) => ({ at: row.at, used: row.at < now ? row.past[id] : null }))
+    for (const anchor of [{ at: now, used }, ...back]) {
+      const x = plot.x(anchor.at)
+      if (x === null || anchor.used === null || anchor.used === undefined || tried - x < NAME_STEP_PX) continue
+      tried = x
+      const label = { key: id, text: words, x, y: plot.y(anchor.used), size: NAME_PX, spots: NAME_SPOTS }
+      const spot = chartLabels.place([label], frame, { obstacles: taken }).placed[0]
+      if (!spot) continue
+      taken.push(spot)
+      return [{ ...spot, at: anchor.at, used: anchor.used }]
+    }
+    return []
+  })
+}
+
 /** The room the y labels take beside the plot, and the least a shade is wide for "Counts in full again" inside it. */
 const Y_LABELS_PX = 40
 const FULL_WORDS_PX = 136
-const NAME_PX = 11
 
 const percent = (value: number) => `${Math.round(value)} %`
 const day = (ms: number) => format.date(new Date(ms), 'day')
@@ -122,25 +167,18 @@ export function PoolChart({
             const used = figures[id]
             return used === null || used === undefined ? [] : [{ id, used, text: `${lineName(id)} ${percent(used)}` }]
           })
-          const at = standApart(
-            names.map((name) => plot.y(name.used)),
-            plot.plotHeight,
-          )
           return [
-            text(
-              names.map((name, i) => ({ ...name, off: (at[i] ?? 0) - plot.y(name.used) })),
-              {
-                key: (l) => l.id,
-                x: () => now,
-                y: (l) => l.used,
-                text: (l) => l.text,
-                dx: -4,
-                dy: (l) => l.off,
-                fill: (l) => lineInk(l.id, ids),
-                fontSize: NAME_PX,
-                anchor: 'end',
-              },
-            ),
+            text(placeNames(plot, names, now), {
+              key: (l) => l.key,
+              x: (l) => l.at,
+              y: (l) => l.used,
+              text: (l) => l.text,
+              dx: (l) => l.dx,
+              dy: (l) => l.dy,
+              fill: (l) => lineInk(l.key, ids),
+              fontSize: NAME_PX,
+              anchor: (l) => l.textAnchor,
+            }),
           ]
         }}
       />
