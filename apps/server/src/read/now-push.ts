@@ -1,8 +1,6 @@
-import type { NowModel, NowPush, ReadChange } from '@software-factory/contract'
+import { type NowModel, type NowPush, pushesRead, type ReadChange } from '@software-factory/contract'
 import { type PushFeed, pushFeed } from './push-feed.ts'
 
-/** The kinds of change that can alter a count of `GET /v1/now`; of `place` only the host's load. */
-const MOVES: ReadonlySet<string> = new Set(['issue', 'decision', 'artifact', 'errand', 'signal', 'queue'])
 /** Two changes in a row are both on screen within 5 seconds, the read included. */
 const GAP_MS = 3_000
 
@@ -34,7 +32,7 @@ export function nowFeed(options: {
 }): NowFeed {
   return pushFeed<NowModel, Sent, NowPush>({
     ...options,
-    moves: (change: ReadChange) => MOVES.has(change.kind) || (change.kind === 'place' && change.subject === 'load'),
+    moves: (change: ReadChange) => pushesRead('now', change),
     gapMs: GAP_MS,
     frame: frameOf,
     failed: { failed: true },

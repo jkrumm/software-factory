@@ -3,7 +3,9 @@ name: "The chat list is kept"
 kind: feature
 repo: software-factory
 prio: 11
-after: [in-kinds]
+after: [ in-kinds ]
+issue: 14265
+outcome: done
 facts:
   why: |-
     The list of chats is on every page: some 204 asks an hour at a median of 100 ms in a night hour without the two old tabs that distorted 29 December. It is the only one of these lists with no kept answer: GET /v1/threads runs its list, its facts and its seats at every ask.

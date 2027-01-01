@@ -38,6 +38,8 @@ export const KEPT_READS = {
   yours: [...LIST, 'team', 'thread'],
   settled: [...LIST, 'thread'],
   'look-at': [...LIST, 'thread'],
+  // the chats' list: a chat's own change and its agent's seat at a hook
+  threads: [...LIST, 'thread', 'chat-agent'],
   flow: LIST,
   'project-index': LIST,
   pulse: [...LIST, 'thread', 'load'],
@@ -47,8 +49,19 @@ export const KEPT_READS = {
 } as const satisfies Record<string, readonly ChangeGroup[]>
 export type KeptRead = keyof typeof KEPT_READS
 
-/** Whether a change can alter the answer of `read`. */
-export function movesRead(read: KeptRead, change: { kind: string; subject?: string | null | undefined }): boolean {
+type Change = { kind: string; subject?: string | null | undefined }
+
+const lists = (read: KeptRead, group: ChangeGroup): boolean =>
+  (KEPT_READS[read] as readonly ChangeGroup[]).includes(group)
+
+/** Whether a change can alter the answer of `read`: one of an unknown kind can. */
+export function movesRead(read: KeptRead, change: Change): boolean {
   const group = changeGroup(change.kind, change.subject)
-  return group === null || (KEPT_READS[read] as readonly ChangeGroup[]).includes(group)
+  return group === null || lists(read, group)
+}
+
+/** Whether a pushed `read` is read again for a change: for one its groups name alone, never for an unknown kind. */
+export function pushesRead(read: KeptRead, change: Change): boolean {
+  const group = changeGroup(change.kind, change.subject)
+  return group !== null && lists(read, group)
 }

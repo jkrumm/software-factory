@@ -27,10 +27,25 @@ export const suiteNow = (): number => {
   return at
 }
 
+/**
+ * A test writes rows straight into the tables, and a change no open page heard is told to nobody: the server would answer
+ * the next load with what it kept from before. A change a page names drops every kept answer, so each load names one.
+ */
+function loadsFresh(page: Page): void {
+  const goto = page.goto.bind(page)
+  page.goto = async (url, options) => {
+    const api = await (await fetch(`${fromEnv('E2E_CONTROL_URL')}/api-url`)).text()
+    // a test that stopped the server loads the shell without it, and a stopped server keeps nothing
+    await fetch(`${api}/health`, { headers: { 'x-factory-since': String(Date.now()) } }).catch(() => undefined)
+    return goto(url, options)
+  }
+}
+
 /** What every page a test reads gets before its first load; the `page` fixture does it, a page a test makes itself needs it too. */
 export async function preparePage(page: Page): Promise<void> {
   if (process.env.E2E_PAGE_CLOCK) await page.clock.setFixedTime(suiteNow())
   watchNetwork(page)
+  loadsFresh(page)
   await splitBatches(page)
 }
 
