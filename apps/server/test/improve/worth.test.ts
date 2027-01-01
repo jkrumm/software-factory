@@ -167,7 +167,9 @@ describe('how the factory is used', () => {
   test('a call refused over 100 times in a day, not at 100', () => {
     const call = (times: number) => use({ refusedCalls: [{ operation: 'hook.post', day: '2026-12-24', times }] })
     expect(rules(call(101))).toEqual([['call-refused', 'p', 101]])
-    expect(found(call(101)).candidates[0]?.claim).toBe('"hook post" was refused 101 times on Thu 24 Dec.')
+    expect(found(call(101)).candidates[0]?.claim).toBe(
+      `"hook post" was refused 101 times on ${dayWords('2026-12-24')}.`,
+    )
     expect(rules(call(100))).toEqual([])
   })
 
