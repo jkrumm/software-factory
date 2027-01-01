@@ -1,7 +1,9 @@
 import { existsSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFile, rm } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { send } from '@software-factory/client'
 import { GreenStep, type MakeCall, whenWords } from '@software-factory/contract'
+import { collect } from './collect.ts'
 import type { Endpoint } from './endpoint.ts'
 
 /**
@@ -46,6 +48,49 @@ export function commandKeyOf(command: readonly string[], env: Readonly<Record<st
   return new Bun.CryptoHasher('sha256').update(JSON.stringify([command, seen])).digest('hex')
 }
 
+/** What tools leave and remove on their own: its absence says nothing of a run's output. */
+const PASSING = /(^|\/)(\.cache|\.turbo|__pycache__|\.DS_Store|\.eslintcache|[^/]*\.(log|tsbuildinfo))\/?$/
+
+/** Where a step's record of its ignored files lives: in the worktree's own git directory, so a new worktree has none. */
+async function outputsRecord(root: string, name: string, cwd: string): Promise<string | null> {
+  const key = new Bun.CryptoHasher('sha256').update(JSON.stringify([name, cwd])).digest('hex')
+  const found = await collect(['git', '-C', root, 'rev-parse', '--git-path', `factory-outputs/${key}`], {
+    timeoutMs: 60_000,
+  })
+  return found.code === 0 ? resolve(root, found.stdout.trim()) : null
+}
+
+/**
+ * Notes what git ignores in the worktree after a run that may answer later calls. The tree a call is compared by holds no
+ * ignored file, and a later step may read one this run built (a `dist`).
+ */
+export async function recordOutputs(root: string, name: string, cwd: string): Promise<void> {
+  const record = await outputsRecord(root, name, cwd)
+  if (record === null) return
+  // first: an earlier run's note must not stand for this one when listing or writing fails
+  await rm(record, { force: true })
+  const listed = await collect(
+    ['git', '-C', root, 'ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'],
+    { timeoutMs: 120_000 },
+  )
+  if (listed.code !== 0) return
+  const left = listed.stdout.split('\0').filter((path) => path !== '' && !PASSING.test(path))
+  // unwritten, the next call runs the step
+  await Bun.write(record, JSON.stringify(left)).catch(() => undefined)
+}
+
+/** Whether everything the last recorded run of this step left ignored is still there. No record: not known, so no. */
+async function outputsStand(root: string, name: string, cwd: string): Promise<boolean> {
+  const record = await outputsRecord(root, name, cwd)
+  if (record === null) return false
+  try {
+    const left: unknown = JSON.parse(await readFile(record, 'utf8'))
+    return Array.isArray(left) && left.every((path) => typeof path === 'string' && existsSync(join(root, path)))
+  } catch {
+    return false
+  }
+}
+
 /** The answer of an earlier run: the lines for stderr and the exit code. */
 export interface Answered {
   lines: string
@@ -54,7 +99,7 @@ export interface Answered {
 
 /**
  * Whether an earlier run already answers this call, having counted the answer; null: it runs (no such run, a file a green
- * step returns is gone, or a server that does not say).
+ * step returns or left ignored is gone, or a server that does not say).
  */
 export async function answeredByRun(input: {
   endpoint: Endpoint
@@ -66,7 +111,7 @@ export async function answeredByRun(input: {
   tree: string
   commandKey: string
 }): Promise<Answered | null> {
-  const { endpoint, token, root, name } = input
+  const { endpoint, token, root, name, cwd } = input
   const answer = await send({
     ...endpoint,
     method: 'POST',
@@ -79,7 +124,9 @@ export async function answeredByRun(input: {
   const green = found?.green
   const red = found?.red
   const run = green?.run ?? red?.run
-  if (run === undefined || (green && !green.returns.every((path) => existsSync(join(root, path))))) return null
+  if (run === undefined) return null
+  if (green && !(green.returns.every((path) => existsSync(join(root, path))) && (await outputsStand(root, name, cwd))))
+    return null
   await send({ ...endpoint, method: 'POST', path: '/slots/answered', body: { run }, token })
   const ran = (colour: string, at: string, host: string | null): string =>
     `factory: "${name}" already ran ${colour} on this tree (run ${run}, ${whenWords(at)}, on ${host ?? 'mini'}); not run again`

@@ -53,7 +53,7 @@ import { declaredRemote, declaresNative, ownImageCalls, ownSlotsCheck, relayStep
 import { callerCwd } from './caller-cwd.ts'
 import { remoteLeadIn } from './lead-remote.ts'
 import { type Relayed, remoteStepVerb } from './lead-step.ts'
-import { answeredByRun, commandKeyOf } from './green.ts'
+import { answeredByRun, commandKeyOf, recordOutputs } from './green.ts'
 import { HOLDER_ENV, type Holder, holderAbove, noteWait, queuedMs, takeTurn, turnOf } from './slot-holder.ts'
 import { restartPatience } from './restart-wait.ts'
 import { type Part, PART_ENV, partOf, runParts, SIBLING_RED, ENDED_FOR_SIBLING } from './slot-split.ts'
@@ -871,7 +871,9 @@ async function slotRun(
   /** what a finished run records to answer by: only a run that left the tree as it was answers a later call */
   const provedBy = async (tree: string | null): Promise<{ tree?: string; commandKey?: string }> => {
     if (tree === null || commandKey === undefined) return {}
-    return (await treeNowOf()) !== tree ? { tree } : { tree, commandKey }
+    if ((await treeNowOf()) !== tree) return { tree }
+    if (cwd !== undefined && repoRoot !== null) await recordOutputs(repoRoot, recordedName, cwd)
+    return { tree, commandKey }
   }
   const slotBody = () => ({
     name,
