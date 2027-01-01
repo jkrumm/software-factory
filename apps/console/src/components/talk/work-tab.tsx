@@ -30,14 +30,10 @@ import { changeId } from '@/lib/mark'
 const AT_WORK_SHOWN = 6
 const NEXT_SHOWN = 3
 
-const LOOK: Record<
-  Cell['state'],
-  { state: 'shipped' | 'stuck' | 'working' | 'ready' | 'blocked'; className?: string }
-> = {
+const LOOK: Record<Cell['state'], { state: 'shipped' | 'stuck' | 'working' | 'ready' | 'blocked' | 'asks' }> = {
   shipped: { state: 'shipped' },
   stuck: { state: 'stuck' },
-  // oxlint-disable-next-line basalt/tw-off-law -- ChangeMark has no state for a change that waits for him upstream:issue_13608
-  asks: { state: 'working', className: 'bg-brand' },
+  asks: { state: 'asks' },
   working: { state: 'working' },
   ready: { state: 'ready' },
   blocked: { state: 'blocked' },
@@ -46,7 +42,7 @@ const LOOK: Record<
 const signOf = (label: string, look: (typeof LOOK)[Cell['state']]) => ({
   label,
   icon: ({ className }: { className?: string }) => (
-    <span aria-hidden className={cn(changeMarkVariants({ state: look.state }), look.className, className)} />
+    <span aria-hidden className={cn(changeMarkVariants({ state: look.state }), className)} />
   ),
 })
 
