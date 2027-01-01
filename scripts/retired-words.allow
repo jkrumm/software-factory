@@ -19,6 +19,7 @@ apps/cli/test/remote-step.test.ts manifest  # bun's own line "downloading packag
 apps/console/README.md manifest  # the PWA web app manifest, a browser file
 apps/console/vite.config.ts manifest  # the PWA web app manifest, a browser file
 tests/e2e/shell.e2e.ts manifest  # the PWA web app manifest, a browser file
+docs/operations.md manifest  # bun's own error text "package manifest", quoted as it prints in the host-failure rule
 apps/server/test/hygiene/hygiene.test.ts wave  # fixture documents the sweep must find a retired word in
 apps/server/src/adapters/checkpoints/queued-asks.ts human queue  # ask-human.sh's queue directory is the dotfiles' word, read as it is
 packages/contract/src/read-models.ts held signal  # the Needs item kind `held_signal`, a wire name the installed Herdr bar reads (integrations/herdr)
