@@ -1,3 +1,4 @@
+// scans: apps/server/migrations
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { CHAT_MODEL } from './support/chat-model.ts'
 import {

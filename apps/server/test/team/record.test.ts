@@ -1,3 +1,4 @@
+// scans: apps/server/migrations
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { postgresTeamStore } from '../../src/adapters/postgres/team-store.ts'
