@@ -16,13 +16,13 @@
     "terser": "5.51.4"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "@shadcn/lint": "0.2.5",
     "@types/bun": "1.5.0",
     "basalt-config": "2.6.0",
     "basalt-ui": "3.90.0",
     "fallow": "3.38.1",
-    "oxc-parser": "0.148.0",
+    "oxc-parser": "0.164.0",
     "typescript": "7.0.2"
   }
 }
