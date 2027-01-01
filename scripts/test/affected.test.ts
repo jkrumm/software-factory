@@ -36,6 +36,58 @@ describe('affected', () => {
     expect(affected(small, ['apps/console/src/list.tsx']).picked.e2e).toEqual(['tests/e2e/one.e2e.ts'])
   })
 
+  const barrel = tree({
+    'packages/c/package.json': '{"name":"@x/c"}',
+    'packages/c/src/index.ts': [
+      '// one line a module',
+      "export * from './a.ts'",
+      "export { b as renamed } from './b.ts'",
+      "export * from './d.ts'",
+    ].join('\n'),
+    'packages/c/src/a.ts': 'export const a = 1',
+    'packages/c/src/b.ts': 'export const b = 1',
+    'packages/c/src/d.ts': 'export const d = 1\nexport type D = string',
+    'apps/s/named-a.test.ts': "import { a, type D } from '@x/c'\na",
+    'apps/s/named-b.test.ts': "import type { D } from '@x/c'\nimport {\n  renamed as r,\n} from '@x/c'\nr",
+    'apps/s/space.test.ts': "import * as c from '@x/c'\nc",
+    'apps/s/gone.test.ts': "import { removed } from '@x/c'\nremoved",
+    'apps/s/lazy.test.ts': "import { a } from '@x/c'\nawait import('@x/c')\na",
+  })
+  const index = barrel.read('packages/c/src/index.ts')
+  const unit = (changed: string[], before = index): string[] =>
+    affected({ ...barrel, before: () => before }, changed).picked.unit.map((file) =>
+      file.slice('apps/s/'.length, -'.test.ts'.length),
+    )
+
+  test('a name taken from a barrel reaches its module alone', () => {
+    expect(unit(['packages/c/src/a.ts'])).toEqual(['named-a', 'space', 'gone', 'lazy'])
+    expect(unit(['packages/c/src/b.ts'])).toEqual(['named-b', 'space', 'gone', 'lazy'])
+    expect(unit(['packages/c/src/d.ts'])).toEqual(['space', 'gone', 'lazy'])
+  })
+
+  test('a changed barrel that hands on as before picks who takes all of it or a name it no longer has', () => {
+    const changed = ['packages/c/src/index.ts']
+    expect(unit(changed)).toEqual(['space', 'gone', 'lazy'])
+    expect(affected({ ...barrel, before: () => index }, changed).everything).toEqual([])
+  })
+
+  test('a changed barrel that points a name at an unchanged module picks every taker', () => {
+    const changed = ['packages/c/src/index.ts']
+    const all = ['named-a', 'named-b', 'space', 'gone', 'lazy']
+    expect(unit(changed, index.replace("from './b.ts'", "from './other.ts'"))).toEqual(all)
+    expect(unit(changed, index.replace("export * from './a.ts'", ''))).toEqual(all)
+    expect(affected(barrel, changed).picked.unit).toHaveLength(5)
+    // a line added for a module that changed with it moves nothing else
+    const added = index.replace("export * from './d.ts'", '')
+    expect(unit([...changed, 'packages/c/src/d.ts'], added)).toEqual(['space', 'gone', 'lazy'])
+  })
+
+  test('a changed barrel that drops a line picks every taker, even of a module that changed with it', () => {
+    const before = `${index}\nexport { d as a } from './d.ts'`
+    const changed = ['packages/c/src/index.ts', 'packages/c/src/d.ts']
+    expect(unit(changed, before)).toEqual(['named-a', 'named-b', 'space', 'gone', 'lazy'])
+  })
+
   test('a docs change picks no browser test', () => {
     expect(affected(small, ['docs/a.md']).picked).toEqual({ unit: [], scenarios: [], e2e: [] })
   })
