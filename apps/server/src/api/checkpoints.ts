@@ -66,6 +66,7 @@ import {
 } from '../domains/checkpoints/ports.ts'
 import type { Place } from '../domains/checkpoints/place.ts'
 import { idOf, issueNumber } from '../kernel/ids.ts'
+import { threadCallOf } from './thread-gate.ts'
 import type { PortError } from '../kernel/result.ts'
 import type { SessionFacts } from '../read/artifact-writers.ts'
 import type { ArtifactPlans } from '../read/artifact-plans.ts'
@@ -1135,6 +1136,7 @@ export const checkpointRoutes = (
           note: body.note ?? null,
           by: lead ? 'lead' : collabActorOf(request),
           ...(leadIssue ? { issue: leadIssue } : {}),
+          his: threadCallOf(request)?.his ?? null,
           ...(body.confirmedBy ? { confirmedBy: body.confirmedBy } : {}),
           ...(body.outcome ? { outcome: body.outcome } : {}),
           ...(body.run ? { run: body.run } : {}),
@@ -1158,7 +1160,7 @@ export const checkpointRoutes = (
         detail: {
           operationId: 'errand.done',
           summary:
-            "the owner did it, found it not needed, or answers it with `note` (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's), or relay the owner's answer; a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn",
+            "the owner did it, found it not needed, or answers it with `note` (`outcome`); the orchestrator may close one its operator confirmed, with `confirmedBy` (recorded as the orchestrator's), or relay the owner's answer; the agent of a chat closes one as `done` with `confirmedBy`, or as `not_needed` with `confirmedBy` reading `message <n>`, a message of the owner in its chat younger than the Errand; a lead closes an Errand its own Issue raised or joined, as `not_needed` and with a note (recorded as the lead's): the lead hears it as its next turn",
         },
       },
     )

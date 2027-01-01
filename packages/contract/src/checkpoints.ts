@@ -999,7 +999,8 @@ export const ErrandDoneBody = z
     /**
      * who confirmed the work and how (the operator's report, the file or page that was looked at). The orchestrator may close
      * an Errand only with it, only as `done`; it is recorded as the orchestrator's close and the lead reads the evidence. The
-     * owner's own close ignores it.
+     * owner's own close ignores it. The agent of a chat passes it too; for its `not_needed` it must read `message <n>`, a
+     * message of the owner in that chat younger than the Errand.
      */
     confirmedBy: z.string().trim().min(1).max(300).optional(),
     /**

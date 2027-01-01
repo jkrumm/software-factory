@@ -1,4 +1,5 @@
 import { ErrorBody, QUEUE_REASON_MAX } from '@software-factory/contract'
+import { namedMessage } from '../app/checkpoints.ts'
 import type { Admitted, Threads, WriteRefs } from '../app/threads.ts'
 import { type ArtifactId, type CollectionId } from '../domains/checkpoints/artifact.ts'
 import { agentRepoOf } from '../kernel/events.ts'
@@ -58,7 +59,11 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'POST /v1/sessions/:session/note': onSession,
   'POST /v1/errands/requests': (_, body) => ({ repos: reposWith(body, body.source), plans: words(body.plan) }),
   'POST /v1/errands/:id/check': onErrand,
-  'POST /v1/errands/:id/done': onErrand,
+  // its `--confirmed-by` may name the message of his the close follows, in place of FACTORY_MESSAGE
+  'POST /v1/errands/:id/done': (id, body) => ({
+    ...onErrand(id),
+    message: namedMessage(words(body.confirmedBy)[0]),
+  }),
   'POST /v1/errands/:id/turn-back': onErrand,
   // what a landing of `plan put --folder` does: read and file every repo's plans, and report its merge window
   'POST /projects/sync': () => ({}),
@@ -131,13 +136,14 @@ export async function admitWrite(
   }
   const refsOf = WRITES[`${request.method} ${route}`]
   if (!refsOf) return forbidden(`the agent of a chat has no ${request.method} ${route}`)
+  // a route names its target `:id`, the session note `:session`, the queue `:issue` or `:project`
+  const refs = refsOf(
+    fields(params).id ?? fields(params).session ?? fields(params).issue ?? fields(params).project,
+    fields(body),
+  )
   const done = await threads.admit(thread, {
-    // a route names its target `:id`, the session note `:session`, the queue `:issue` or `:project`
-    ...refsOf(
-      fields(params).id ?? fields(params).session ?? fields(params).issue ?? fields(params).project,
-      fields(body),
-    ),
-    message: callerFilerOf(request)?.message ?? null,
+    ...refs,
+    message: refs.message ?? callerFilerOf(request)?.message ?? null,
   })
   if (!done.ok) return refused(done.error)
   calls.set(request, { thread, ...done.value })

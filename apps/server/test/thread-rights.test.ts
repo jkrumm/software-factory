@@ -853,6 +853,61 @@ describe('his hands', () => {
     expect((await errandRow(approval.id))?.closed_kind).toBeNull()
   })
 
+  test('a not_needed of a chat needs a message of his here, younger than the Errand, and the Issue goes on', async () => {
+    const before = await said('drop that one')
+    const issue = (await filed('poker', 'mine')).issue
+    await started(issue)
+    const raised = await raiseErrand(errandDeps, {
+      issueId: issue,
+      attempt: 1,
+      raw: { summary: 'Remove the old previews', need: 'hands', host: 'portal', tried: 'looked for a command: none' },
+    })
+    if (!raised.ok) throw new Error(JSON.stringify(raised.error))
+    const id = raised.value.errand.id
+    const other = await chats.create({
+      id: 'second',
+      text: 'another chat',
+      product: 'planning-poker',
+      products: [],
+      author: 'owner',
+    })
+    if (!other.ok) throw new Error(other.error.kind)
+    const elsewhere = await chats.send(other.value.thread.thread, { id: 'm-e', text: 'drop it', author: 'owner' })
+    const host = await chats.send(chat, { id: 'm-h', text: 'drop it', author: 'host' })
+    if (!elsewhere.ok || !host.ok) throw new Error('no message')
+    const drop = (confirmedBy?: string) =>
+      post(`/v1/errands/${id}/done`, { outcome: 'not_needed', ...(confirmedBy ? { confirmedBy } : {}) })
+
+    const bare = await drop()
+    expect(bare.status).toBe(422)
+    expect(await bare.text()).toContain('--confirmed-by')
+    for (const confirmedBy of ['he said so', `message ${host.value.n}`, `message ${elsewhere.value.n}`])
+      expect((await drop(confirmedBy)).status).toBe(422)
+    const old = await drop(`message ${before}`)
+    expect(old.status).toBe(422)
+    expect(await old.text()).toContain('older than this Errand')
+    expect((await errandRow(id))?.closed_kind).toBeNull()
+
+    const his = await said('the previews can be dropped')
+    expect((await drop(`message ${his}`)).status).toBe(200)
+    expect(await errandRow(id)).toMatchObject({
+      closed_kind: 'not_needed',
+      closed_by: `thread:${chat}`,
+      done_note: `confirmed by message ${his}: "the previews can be dropped"`,
+    })
+    expect(await issueRow(issue)).toMatchObject({ state: 'working' })
+    expect((await notesOf(issue)).at(-1)?.text).toContain('as not needed')
+  })
+
+  test('an approval Errand is not dropped on his message', async () => {
+    const made = await asked({ command: 'make deploy', check: undefined, text: 'Release it' })
+    await db.sql`UPDATE factory.errands SET need = 'approval' WHERE id = ${made.id}`
+    const his = await said('drop it')
+    const body = { outcome: 'not_needed', confirmedBy: `message ${his}` }
+    expect((await post(`/v1/errands/${made.id}/done`, body)).status).toBe(422)
+    expect((await errandRow(made.id))?.closed_kind).toBeNull()
+  })
+
   test('a turn-back reaches the lead and names the agent of a chat, never the owner', async () => {
     const issue = (await filed('poker', 'mine')).issue
     await started(issue)
