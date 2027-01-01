@@ -366,11 +366,7 @@ async function missing(
       const own = dirs.map((d) => readText(root, posix.join(d, 'Makefile'))).filter((m) => m !== undefined)
       const makefiles = [...own, ...copied]
       if (!makefiles.length) continue
-      if (
-        own.map(makeTargets).some((m) => m.includes) ||
-        makefiles.map(makeTargets).some((m) => m.targets.has(claim.value))
-      )
-        continue
+      if (makefiles.map(makeTargets).some((m) => m.includes || m.targets.has(claim.value))) continue
       out.push(`${claim.line}: make ${claim.value} (no such target)`)
     } else if (claim.kind === 'script') {
       const scripts = dirs
