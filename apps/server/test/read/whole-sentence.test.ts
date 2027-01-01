@@ -1,6 +1,6 @@
 import { WHEN_PATTERN } from '@software-factory/contract'
 import { describe, expect, test } from 'bun:test'
-import { aboutOf, plainText, whyOf } from '../../src/read/plain.ts'
+import { aboutOf, closingOf, plainText, whyOf } from '../../src/read/plain.ts'
 
 const why = (value: string) => whyOf([{ name: 'why', value }])
 
@@ -53,6 +53,12 @@ describe('a summary keeps only a whole sentence', () => {
     expect(aboutOf('Red probe', 'Swept: repo @ 3f2a9c1.\n\n## 1 of 2: deps\nProbe: deps.')).toBe('Red probe')
     expect(aboutOf('Red probe', 'Swept: repo @ 3f2a9c1. ## 1 of 2: deps Probe: deps.')).toBe('Red probe')
     expect(aboutOf('Red probe', '## 1 of 2: deps\nProbe: deps.')).toBe('Red probe')
+  })
+
+  test('a closing reason keeps only a whole sentence, or none', () => {
+    expect(closingOf('Shipped in 3f2a9c1.')).toBeNull()
+    expect(closingOf('Shipped in 3f2a9c1. The app stays old.')).toBe('The app stays old.')
+    expect(closingOf('Closed as a duplicate of issue_12.')).toBe('Closed as a duplicate of an Issue.')
   })
 
   test('e.g. ends no sentence', () => {
