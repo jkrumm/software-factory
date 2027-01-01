@@ -160,6 +160,9 @@ const sentencesOf = (text: string): string[] =>
     .trim()
     .split(/(?<!\b(?:e\.g|i\.e|vs)\.)(?<=[.!?]) /i)
 
+/** The first whole sentence of an Issue's closing reason, for its card; null when none is left. */
+export const closingOf = (reason: string): string | null => wholeSentence(sentencesOf(reason))
+
 export type LineKind = 'ask' | 'health'
 
 const NOTHING: Record<LineKind, string> = { ask: 'A question for the owner', health: 'A line that needs a look' }

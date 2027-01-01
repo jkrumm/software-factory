@@ -37,7 +37,7 @@ import type { QueueReasons } from './flow.ts'
 import { holdsOf } from './now.ts'
 import { DEFAULT_PRODUCTS_FILE } from './products.ts'
 import { namedBy, queuedCause, readWaitNames, startedCause } from './wait-cause.ts'
-import { aboutOf, firstSentence, plainText, whyOf } from './plain.ts'
+import { aboutOf, closingOf, whyOf } from './plain.ts'
 import { namedChange, storedPlanName } from './short-name.ts'
 import {
   deriveLeads,
@@ -285,7 +285,7 @@ function cardOf(input: {
   const live = open && latest?.alive ? latest : undefined
   const account = latest?.card.account ?? null
   const closing = extras.closings.get(row.id)
-  const closingSentence = !open && closing ? firstSentence(plainText(closing)) : ''
+  const closingSentence = !open && closing ? (closingOf(closing) ?? '') : ''
   const queued = row.state === 'queued' ? input.queue?.get(row.id) : undefined
   const startFault = row.state === 'working' ? extras.startFaults.get(row.id) : undefined
   // what there is now, of a change that closed as done: it stands before how it was closed
