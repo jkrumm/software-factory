@@ -80,6 +80,7 @@ or a sleep. Nothing to tell: begin "Nothing new".
 Read only: no switch, reset, clean or commit.
 
 - Drafts in `FACTORY_THREAD_DIR`, repos in `FACTORY_THREAD_REPOS`.
+- Disk is tight: delete used copies and builds.
 - Product code: an Issue or a plan step.
 
 ## The state (add `--format plain`)

@@ -995,6 +995,9 @@ it there:
   90 days name; once a day the host loop deletes every other file older than a day (`app/quality-read.ts` `sweepShipPictures`).
 - **Pictures of chats** (`thread-files/<sha256>.<type>`, backed up nightly, never pruned there) stay as long as a message names them; the same daily
   pass deletes every other one older than a day (`app/thread-files.ts` `sweepThreadFiles`).
+- **Chat folders** (`threads/<number>`, not backed up) are kept. The same daily pass removes, from a chat that ended over
+  two days ago, `node_modules`, `target` and `.build` beside the file that declares them (`clearEndedThreadBuilds`); an open chat's agent
+  clears its own copies and build output (`config/thread/charter.md`).
 - **Picture copies** (`pictures/<sha256>.<type>`, and `pictures/by-src/<sha256 of the address>` naming it) hold every picture
   an artifact links from a `FACTORY_CONSOLE_IMAGE_HOSTS` host, copied at hand-over (`adapters/blobs/picture-copies.ts`),
   because a presigned link ends after seven days. Nothing sweeps them. A picture with no copy shows a line that says so; for
