@@ -1,7 +1,9 @@
 title: "A landed change counts as proven only after its batch"
 repo: software-factory
-after: [ld-cause]
-seat: {role: lead, moveUp: true}
+after: [ ld-cause ]
+seat: { role: lead, moveUp: true }
+issue: 14416
+outcome: done
 facts:
   why: |-
     The Watch passes a commit that has no CI run after 10 minutes. In batches nine of ten commits have none, so changes would close untested.
