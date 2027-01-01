@@ -1,4 +1,4 @@
-import { failedTests, storedCiName } from '@software-factory/contract'
+import { failedTests, storedCiName, testedShaOf } from '@software-factory/contract'
 import * as z from 'zod'
 import type {
   CiJobs,
@@ -130,6 +130,7 @@ const LedgerRun = z.looseObject({
   id: z.number().int(),
   name: z.string().nullish(),
   path: z.string().nullish(),
+  display_title: z.string().nullish(),
   event: z.string(),
   head_branch: z.string().nullish(),
   head_sha: z.string(),
@@ -162,6 +163,7 @@ function ledgerRunOf(run: z.infer<typeof LedgerRun>, fallbackAttempt = 1): CiLed
     event: run.event,
     headBranch: run.head_branch ?? null,
     headSha: run.head_sha,
+    testedSha: testedShaOf(run),
     runAttempt: attempt,
     queuedAt: queuedAt > startedAt ? startedAt : queuedAt,
     startedAt,

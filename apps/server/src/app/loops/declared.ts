@@ -2,6 +2,7 @@ import { ASKS_LOOP } from './asks.ts'
 import { PIN_LOOP } from './pin.ts'
 import { PRODUCT_LIVE_LOOP } from './product-live.ts'
 import { BASALT_DRIFT_LOOP } from './basalt-drift.ts'
+import { BATCH_LOOP } from './batch.ts'
 import { CHAT_POSTS_LOOP } from './chat-posts.ts'
 import { CI_LEDGER_LOOP } from './ci-ledger.ts'
 import { CHECKPOINTS_LOOP, LEADS_LOOP, PLANNING_LOOP, SEND_LOOP, WATCH_LOOP } from './composed.ts'
@@ -45,6 +46,7 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   FIX_CAUSES_LOOP,
   SELFWATCH_LOOP,
   CI_LEDGER_LOOP,
+  BATCH_LOOP,
   HOST_LOOP,
   REAPER_LOOP,
   ERRANDS_LOOP,

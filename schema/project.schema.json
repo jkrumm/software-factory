@@ -762,6 +762,29 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*\\.ya?ml$"
     },
+    "batch": {
+      "description": "when all tests run on the default branch: the workflow full.yml is started on its newest commit. Unset: never",
+      "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
+      "type": "object",
+      "properties": {
+        "changes": {
+          "default": 10,
+          "description": "so many landed changes since the last tested commit start a run",
+          "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "after": {
+          "default": "60m",
+          "description": "the oldest untested change waits at most this long for a run",
+          "consumer": "the batch loop (apps/server/src/app/loops/batch.ts)",
+          "type": "string",
+          "pattern": "^(\\d+)(s|m|h|d)$"
+        }
+      },
+      "additionalProperties": false
+    },
     "doctor": {
       "default": null,
       "description": "`make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running",

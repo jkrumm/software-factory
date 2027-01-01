@@ -948,7 +948,7 @@ export function ciPlain(data: unknown): string {
   const minutes = (value: number | null) => (value === null ? '-' : `${value} min`)
   return [
     `${whenWords(ci.from)} to ${whenWords(ci.to)}`,
-    ...ran.flatMap(({ repo, storedThrough, windows }) => [
+    ...ran.flatMap(({ repo, storedThrough, windows, batches = [] }) => [
       `${repo}\tstored through ${whenWords(storedThrough)}`,
       ...windows.map((w) => {
         const { slowest, usualSlowestJob: usual } = w.greenPr
@@ -963,6 +963,16 @@ export function ciPlain(data: unknown): string {
           ...(usual ? [`usual longest job ${usual.name} ${usual.medianMinutes} min in ${usual.runs}`] : []),
         ].join('\t')
       }),
+      ...batches.map((run) =>
+        [
+          '  all tests',
+          run.sha.slice(0, 10),
+          run.conclusion,
+          `${run.minutes} min`,
+          whenWords(run.startedAt),
+          `run ${run.runId}`,
+        ].join('\t'),
+      ),
     ]),
     ...(idle.length ? [`no run in the asked window\t${idle.map(({ repo }) => repo).join(', ')}`] : []),
     ...ci.notes.map((note) => `note\t${note}`),

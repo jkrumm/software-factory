@@ -157,6 +157,28 @@ export function ciWorkflowAmong(files: readonly string[], named: string = DEFAUL
     : named
 }
 
+/** The workflow that runs every test on one commit of the default branch (a batch run: `project.yaml` `batch`, loop `batch`). */
+export const FULL_CI_WORKFLOW = 'full.yml'
+
+/** A whole commit id: the only form a batch run is started with. */
+export const COMMIT_SHA = /^[0-9a-f]{40}$/
+
+/** The title a full run gives itself (`run-name`), in this repo's full.yml and in basalt-ui's ci.yml. */
+const FULL_RUN_TITLE = /^CI full run of ([0-9a-f]{40})$/
+
+/**
+ * The commit a run tested. GitHub files a started run under the tip its branch had then, while it checks out the commit it
+ * was given, which only its title names. The title of any other event is somebody's words (a pull request's), never read.
+ */
+export function testedShaOf(run: {
+  event?: string | null | undefined
+  head_sha: string
+  display_title?: string | null | undefined
+}): string {
+  if (run.event !== 'workflow_dispatch') return run.head_sha
+  return FULL_RUN_TITLE.exec(run.display_title ?? '')?.[1] ?? run.head_sha
+}
+
 /** A finished or running CI run of a branch, as `gh run list --json status,conclusion,url` lists it. */
 export interface BranchRun {
   status?: string

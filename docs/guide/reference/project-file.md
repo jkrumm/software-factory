@@ -81,6 +81,9 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `checks.offMini[].step` | string | required | the step name, its variables after it, as in the short form |
 | `checks.offMini[].jobs` | list of string | required | the names of the CI jobs that hold the same tests as the step |
 | `ciWorkflow` | string | `"ci.yml"` | the file name of the repo's CI workflow (`ci.yml`, `build.yml`; `ci.yml` in a repo that holds no such file and one other workflow means that workflow): the run of it on the head is the CI `factory land` waits for and `make merge-guard` (`MERGE_GUARD_WORKFLOW`) judges |
+| `batch` | object | — | when all tests run on the default branch: the workflow full.yml is started on its newest commit. Unset: never |
+| `batch.changes` | integer 1–100 | `10` | so many landed changes since the last tested commit start a run |
+| `batch.after` | duration | `"60m"` | the oldest untested change waits at most this long for a run |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
 | `hygiene` | object | `{"check":true,"pages":[],"holds":[],"waive":[],"skip":[],"only":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
 | `hygiene.check` | boolean | `true` | `false`: the repo's `make check` needs a lab the factory host does not have, so the weekly pass skips its `check` probe (with `reason`) |

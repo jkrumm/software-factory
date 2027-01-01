@@ -1,4 +1,10 @@
-import { CI_WINDOW_DEFAULT_HOURS, type CiModel, type CiWindowFigures, whenWords } from '@software-factory/contract'
+import {
+  CI_WINDOW_DEFAULT_HOURS,
+  type CiModel,
+  type CiWindowFigures,
+  FULL_CI_WORKFLOW,
+  whenWords,
+} from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { CI_LEDGER_KEEP_DAYS } from '../kernel/ci-retention.ts'
@@ -24,6 +30,8 @@ const Run = z.object({
   event: z.string(),
   head_branch: z.string().nullable(),
   head_sha: z.string(),
+  tested_sha: z.string(),
+  workflow_file: z.string().nullable(),
   conclusion: z.string(),
   created_at: z.date(),
   minutes: num,
@@ -105,6 +113,28 @@ function figuresOf(
   }
 }
 
+/** The full runs created in the window, newest first: the commit each tested, never the tip GitHub files it under. */
+function batchesOf(window: Window, runs: readonly Run[]): NonNullable<CiModel['repos'][number]['batches']> {
+  return runs
+    .filter(
+      (run) =>
+        run.newest &&
+        run.workflow_file === FULL_CI_WORKFLOW &&
+        run.created_at >= window.from &&
+        run.created_at < window.to,
+    )
+    .toSorted((a, b) => b.created_at.getTime() - a.created_at.getTime())
+    .map((run) => ({
+      sha: run.tested_sha,
+      runId: run.run_id,
+      startedAt: run.created_at.toISOString(),
+      minutes: round(run.minutes),
+      conclusion: run.conclusion,
+    }))
+}
+
+const withBatches = (batches: ReturnType<typeof batchesOf>) => (batches.length > 0 ? { batches } : {})
+
 export interface CiInput {
   now: Date
   from?: Date | undefined
@@ -137,7 +167,8 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
     shippedSince(sql, first),
     boundedRead(sql, 5_000, async (tx) => {
       const runs: unknown[] = await tx`
-        SELECT repo, run_id, event, head_branch, head_sha, conclusion,
+        SELECT repo, run_id, event, head_branch, head_sha,
+          coalesce(tested_sha, head_sha) AS tested_sha, workflow_file, conclusion,
           -- a rerun's row is queued when it was rerun: the run was created with its first attempt
           coalesce((SELECT f.queued_at FROM factory.ci_runs f
             WHERE f.repo = ci_runs.repo AND f.run_id = ci_runs.run_id AND f.run_attempt = 1), queued_at) AS created_at,
@@ -170,6 +201,7 @@ export async function readCi(sql: SQL, input: CiInput): Promise<CiModel> {
   const repos = [...byRepo]
     .map(([repo, runs]) => ({
       repo,
+      ...withBatches(batchesOf({ from, to }, runs)),
       storedThrough: (through.get(repo) as Date).toISOString(),
       windows: windows.map((window) =>
         figuresOf(

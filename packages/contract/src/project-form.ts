@@ -36,6 +36,7 @@ const GROUPS: Record<string, string> = {
   ship: 'Landing',
   merge: 'Landing',
   ciWorkflow: 'Landing',
+  batch: 'Checks',
   accounts: 'Leads',
   rules: 'Leads',
   leads: 'Leads',
@@ -75,6 +76,9 @@ const LABELS: Record<string, string> = {
   ship: 'Changes land by',
   merge: 'Who merges',
   ciWorkflow: 'CI workflow',
+  batch: 'Full test runs',
+  'batch.changes': 'Changes per run',
+  'batch.after': 'Longest wait',
   accounts: 'Claude accounts',
   rules: 'Extra rule files',
   leads: 'Most leads',
@@ -147,6 +151,7 @@ const LABELS: Record<string, string> = {
 }
 
 const UNITS: Record<string, string> = {
+  'batch.changes': 'changes',
   leads: 'leads',
   'hygiene.idleAfterDays': 'days',
   'hygiene.deps.runtimeStaleDays': 'days',

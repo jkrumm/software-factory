@@ -414,6 +414,7 @@ docs-check` fails when it is stale):
 | `fix-causes` | 6 h | none |
 | `selfwatch` | 5 min | none |
 | `ci-ledger` | 15 min | none |
+| `batch` | 2 min | none |
 | `host` | 1 min | none |
 | `reaper` | 5 min | none |
 | `errands` | 1 h | `factory-errand` |

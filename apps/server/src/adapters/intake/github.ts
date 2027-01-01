@@ -537,12 +537,15 @@ export function githubPoller(deps: GithubPollerDeps): {
       return failedRead(error, 'branch-runs')
     }
     if (!jobs) return { ...healed, whole: false }
+    /** the names a started run speaks for: it may have tested a commit before the red one */
+    const started = new Set<string>()
     for (const name of absent) {
       const same = jobs.filter((job) => job.status === 'completed' && checkName(job.name) === name)
       const verdicts = same.map((job) => conclusionVerdict(job.conclusion))
       if (verdicts.includes('red')) continue
       const green = same.find((job) => conclusionVerdict(job.conclusion) === 'green')
       if (!green) continue
+      if (green.started) started.add(name)
       checks.set(name, {
         name: green.name,
         sha: green.head_sha,
@@ -556,9 +559,9 @@ export function githubPoller(deps: GithubPollerDeps): {
     healed.whole = await healStatusFromBranch(repo, branch, { absent, running }, jobs, checks)
     // no entry of a running name is the head's own: each came from the branch
     for (const name of absent) {
-      const up = running.has(name) ? checks.get(name) : undefined
+      const up = running.has(name) || started.has(name) ? checks.get(name) : undefined
       if (!up) continue
-      healed.green.add(name)
+      if (running.has(name)) healed.green.add(name)
       const subject = `${prefix}${name}`
       if (!open.has(subject)) continue
       const red = open.get(subject)
@@ -669,6 +672,21 @@ export function githubPoller(deps: GithubPollerDeps): {
           ...(item.workflow_name ? { workflowName: item.workflow_name } : {}),
         })
       }
+      step = 'full-run'
+      // the full tests run on one commit in about ten: what they found red there stands until the head says otherwise
+      const full = await commitReads.redFullRun(repo, branch, checkName)
+      const fullReds = (full?.jobs ?? []).filter((job) => !checks.has(job.name))
+      for (const job of fullReds) {
+        checks.set(job.name, {
+          name: job.name,
+          sha: full?.sha ?? '',
+          state: 'down',
+          kind: 'check_run',
+          result: job.conclusion ?? '',
+          url: job.html_url ?? null,
+          ...(job.workflow_name ? { workflowName: job.workflow_name } : {}),
+        })
+      }
       for (const status of head.statuses) {
         const verdict = statusVerdict(status.state)
         if (!verdict) continue
@@ -693,11 +711,12 @@ export function githubPoller(deps: GithubPollerDeps): {
       step = 'episodes'
       const unsettledOf = (settled: ReadonlySet<string>) =>
         new Set(
-          head.runs
-            .filter((item) =>
+          [
+            ...head.runs.filter((item) =>
               isFinishedRun(item) ? conclusionVerdict(item.conclusion) === 'red' : !settled.has(checkName(item.name)),
-            )
-            .map((item) => shardFamilyOf(item.name)),
+            ),
+            ...fullReds,
+          ].map((item) => shardFamilyOf(item.name)),
         )
       const onHead = unsettledOf(new Set())
       // a green read back for a name the head still runs is judged with its family's last conclusions

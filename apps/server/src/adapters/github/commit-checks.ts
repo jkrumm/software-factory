@@ -1,6 +1,7 @@
+import { FULL_CI_WORKFLOW, runIdIn, testedShaOf } from '@software-factory/contract'
 import * as z from 'zod'
 import { conclusionVerdict } from '../../kernel/checks.ts'
-import { CheckRuns, CommitStatus, forbidden } from './checks.ts'
+import { CheckRuns, CommitStatus, forbidden, GithubHttpError } from './checks.ts'
 
 /** The most one request reads; a commit with more checks than this logs a line and the rest is unseen. */
 const CHECKS_PAGE_SIZE = 100
@@ -8,6 +9,11 @@ const CHECKS_PAGE_SIZE = 100
 const RECENT_COMMITS = 10
 /** the runs of any status of a workflow read back for a job its newest run did not run */
 const BRANCH_RUNS = 30
+/** the newest full runs asked for: a day has fewer */
+const FULL_RUNS = 30
+/** How long the list of full runs answers: one look at many commits asks once, and a repo with no such workflow hourly. */
+const FULL_RUNS_KEPT_MS = 20_000
+const NO_FULL_RUNS_KEPT_MS = 3_600_000
 const FULL_SHA = /^[0-9a-f]{40}$/
 const FULL_CHECKS_PAGE = 'a full page of checks, more may be unseen'
 
@@ -26,15 +32,24 @@ const WorkflowRuns = z.looseObject({
       status: z.string(),
       run_attempt: z.number().int().default(1),
       head_sha: z.string().default(''),
+      display_title: z.string().nullish(),
+      conclusion: z.string().nullish(),
     }),
   ),
 })
 
 const Compared = z.looseObject({ status: z.string() })
+const ComparedCommits = Compared.extend({ commits: z.array(GithubCommit).default([]) })
 
 /** A job of a workflow run says what its check run says, under the same name. */
 const WorkflowJobs = z.looseObject({
-  jobs: z.array(CheckRuns.shape.check_runs.element.extend({ workflow_name: z.string().nullish() })),
+  jobs: z.array(
+    CheckRuns.shape.check_runs.element.extend({
+      workflow_name: z.string().nullish(),
+      /** set here, never by GitHub: the job's run was started by hand or by the server, on any commit */
+      started: z.boolean().optional(),
+    }),
+  ),
 })
 
 /** A check run, or an Actions job standing in for one: only the job names its workflow. */
@@ -80,7 +95,88 @@ export function commitChecks(deps: CommitChecksDeps) {
       `${api}/repos/${repo}/actions/workflows/${workflowId}/runs?branch=${encodeURIComponent(branch)}${narrowed}&per_page=${BRANCH_RUNS}`,
       WorkflowRuns,
     )
-    return listed.workflow_runs
+    return listed.workflow_runs.map((run) => ({ ...run, head_sha: testedShaOf(run) }))
+  }
+
+  /** A full run: its title names the commit it tested, which may be older than another run's. Any other started run tested the commit it is filed under. */
+  const namesCommit = (run: ListedRun): boolean => testedShaOf({ ...run, head_sha: '' }) !== ''
+
+  type ListedRun = z.output<typeof WorkflowRuns>['workflow_runs'][number]
+  const fullRuns = new Map<string, { until: number; runs: ListedRun[] }>()
+  /** per repo, the jobs of its completed full runs, by run and attempt: they change no more */
+  const fullJobs = new Map<string, Map<string, CheckRunItem[]>>()
+
+  /** The newest full runs (`FULL_CI_WORKFLOW`), `head_sha` the commit each tested (empty where its title names none); none in a repo without that workflow. */
+  async function fullRunsOf(repo: string): Promise<ListedRun[]> {
+    const known = fullRuns.get(repo)
+    if (known && known.until > Date.now()) return known.runs
+    let runs: ListedRun[] = []
+    let keptMs = FULL_RUNS_KEPT_MS
+    try {
+      const listed = await read(
+        `${api}/repos/${repo}/actions/workflows/${FULL_CI_WORKFLOW}/runs?per_page=${FULL_RUNS}`,
+        WorkflowRuns,
+      )
+      runs = listed.workflow_runs.map((run) => ({ ...run, head_sha: testedShaOf({ ...run, head_sha: '' }) }))
+    } catch (error) {
+      const absent = error instanceof GithubHttpError && error.status === 404
+      if (!absent && !forbidden(error)) throw error
+      if (!absent) log(repo, `the runs of ${FULL_CI_WORKFLOW} may not be read, they are unseen`)
+      keptMs = NO_FULL_RUNS_KEPT_MS
+    }
+    fullRuns.set(repo, { until: Date.now() + keptMs, runs })
+    return runs
+  }
+
+  /** The jobs of a full run, filed under the commit it tested. */
+  async function fullJobsOf(repo: string, run: ListedRun): Promise<CheckRunItem[]> {
+    const kept = fullJobs.get(repo) ?? new Map<string, CheckRunItem[]>()
+    fullJobs.set(repo, kept)
+    const attempt = `${run.id}:${run.run_attempt}`
+    const jobs =
+      kept.get(attempt) ??
+      (await jobsOf(repo, run.id)).map((job) => ({ ...job, head_sha: run.head_sha, started: true }))
+    if (run.status === 'completed') kept.set(attempt, jobs)
+    const listed = new Set((fullRuns.get(repo)?.runs ?? []).map((one) => `${one.id}:${one.run_attempt}`))
+    for (const old of kept.keys()) if (!listed.has(old)) kept.delete(old)
+    return jobs
+  }
+
+  /**
+   * The checks that tested the commit, of those GitHub files under it: a full run started while the commit was the branch's
+   * tip is filed there and may have tested another one, and the full run of this commit may be filed under a later tip.
+   */
+  async function onTested(repo: string, ref: string, runs: CheckRunItem[]): Promise<CheckRunItem[]> {
+    const full = await fullRunsOf(repo)
+    if (full.length === 0) return runs
+    const sha = FULL_SHA.test(ref)
+      ? ref
+      : (await read(`${api}/repos/${repo}/commits/${encodeURIComponent(ref)}`, GithubCommit)).sha
+    const ofRun = new Map(full.map((run) => [String(run.id), run]))
+    const other = runs.filter((item) => !ofRun.has(runIdIn(item.html_url) ?? ''))
+    const own = full.find((run) => run.head_sha === sha && run.conclusion !== 'cancelled')
+    return own ? [...other, ...(await fullJobsOf(repo, own))] : other
+  }
+
+  /** The green jobs of the branch's runs that tested one of the commits; an open run speaks by the jobs it has finished. */
+  async function passedOn(repo: string, branch: string, commits: ReadonlySet<string>): Promise<CheckRunItem[]> {
+    if (commits.size === 0) return []
+    const listed = await read(
+      `${api}/repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=${CHECKS_PAGE_SIZE}`,
+      WorkflowRuns,
+    )
+    const before = laterJobs.get(repo)
+    const kept = new Map<string, CheckRunItem[]>()
+    const passed: CheckRunItem[] = []
+    for (const run of listed.workflow_runs) {
+      if (!commits.has(testedShaOf(run))) continue
+      const attempt = `${run.id}:${run.run_attempt}`
+      const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
+      if (run.status === 'completed') kept.set(attempt, jobs)
+      passed.push(...jobs.filter((job) => job.status === 'completed' && conclusionVerdict(job.conclusion) === 'green'))
+    }
+    laterJobs.set(repo, kept)
+    return passed
   }
 
   /**
@@ -114,6 +210,9 @@ export function commitChecks(deps: CommitChecksDeps) {
     runJobs.set(repo, kept)
     return found
   }
+
+  /** per repo, the jobs of each completed run on a commit after the red full run's, by run and attempt */
+  const laterJobs = new Map<string, Map<string, CheckRunItem[]>>()
 
   /** per repo, the jobs of each completed default-branch run last read, by run and attempt */
   const branchJobs = new Map<string, Map<string, CheckRunItem[]>>()
@@ -149,9 +248,13 @@ export function commitChecks(deps: CommitChecksDeps) {
       }
       const before = branchJobs.get(repo)
       const kept = new Map<string, CheckRunItem[]>()
-      const jobsOnce = async (run: { id: number; run_attempt: number; status: string }): Promise<CheckRunItem[]> => {
+      const jobsOnce = async (run: ListedRun): Promise<CheckRunItem[]> => {
         const attempt = `${run.id}:${run.run_attempt}`
-        const jobs = before?.get(attempt) ?? (await jobsOf(repo, run.id))
+        const jobs =
+          before?.get(attempt) ??
+          (await jobsOf(repo, run.id)).map((job) =>
+            namesCommit(run) ? { ...job, head_sha: run.head_sha, started: true } : job,
+          )
         if (run.status === 'completed') kept.set(attempt, jobs)
         return jobs
       }
@@ -216,7 +319,7 @@ export function commitChecks(deps: CommitChecksDeps) {
         try {
           const listed = await read(`${url}?filter=latest&per_page=${CHECKS_PAGE_SIZE}`, CheckRuns)
           if (listed.check_runs.length >= CHECKS_PAGE_SIZE) log(repo, FULL_CHECKS_PAGE)
-          return { runs: listed.check_runs, fromActions: false }
+          return { runs: await onTested(repo, ref, listed.check_runs), fromActions: false }
         } catch (error) {
           if (!forbidden(error)) throw error
         }
@@ -225,7 +328,32 @@ export function commitChecks(deps: CommitChecksDeps) {
       const jobs = await actionsJobs(repo, ref)
       // kept only once the Actions jobs answered: a token that reads neither is asked again every time
       noCheckRuns.add(repo)
-      return { runs: jobs, fromActions: true }
+      return { runs: await onTested(repo, ref, jobs), fromActions: true }
+    },
+
+    /**
+     * The red jobs of the newest full run that ended, and the commit it tested, less those a run on a later commit of the
+     * branch already passed: an older red never undoes a newer green. Null: it was not red, or the branch does not hold its
+     * commit. A failed read throws.
+     */
+    async redFullRun(
+      repo: string,
+      branch: string,
+      nameOf: (jobName: string) => string,
+    ): Promise<{ sha: string; jobs: CheckRunItem[] } | null> {
+      const last = (await fullRunsOf(repo)).find(
+        (run) => run.status === 'completed' && run.head_sha !== '' && conclusionVerdict(run.conclusion),
+      )
+      if (!last || conclusionVerdict(last.conclusion) !== 'red') return null
+      const jobs = (await fullJobsOf(repo, last)).filter((job) => conclusionVerdict(job.conclusion) === 'red')
+      const compared = await read(
+        `${api}/repos/${repo}/compare/${last.head_sha}...${encodeURIComponent(branch)}?per_page=${CHECKS_PAGE_SIZE}`,
+        ComparedCommits,
+      )
+      if (compared.status !== 'ahead' && compared.status !== 'identical') return null
+      const passed = await passedOn(repo, branch, new Set(compared.commits.map((commit) => commit.sha)))
+      const passedNames = new Set(passed.map((job) => nameOf(job.name)))
+      return { sha: last.head_sha, jobs: jobs.filter((job) => !passedNames.has(nameOf(job.name))) }
     },
 
     /** The commit's statuses; none, and `refused`, where the token may not read them (said once). */
