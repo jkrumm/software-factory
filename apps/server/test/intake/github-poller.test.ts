@@ -90,6 +90,8 @@ function setup(
     calls.push(call)
     const forced = options.answer?.(text, call)
     if (forced) return Promise.resolve(forced)
+    // a repo without the full workflow, which most are
+    if (text.includes('/actions/workflows/full.yml/')) return Promise.resolve(new Response(null, { status: 404 }))
     if (call.method === 'GET' && text.includes('/issues?labels=')) return Promise.resolve(Response.json(world.labelled))
     if (call.method === 'GET' && text.includes('/issues?creator=')) return Promise.resolve(Response.json(world.own))
     if (call.method === 'GET' && text.includes('/issues?state=open'))
@@ -650,6 +652,91 @@ describe('the GitHub red checks source', () => {
       ['o/r:ci', `up@${SHA2}:ci`, 'up'],
     ])
     expect(checks[0]?.signal.title).toBe('Passing check "ci" on o/r (main)')
+  })
+
+  describe('a full run of a commit behind the head', () => {
+    /** the newest full run, filed under the head (SHA2), tested SHA1; `contains`: the head holds SHA1 */
+    function tested(conclusion: string, { contains = true, name = 'unit', passedBetween = false } = {}) {
+      const BETWEEN = 'c'.repeat(40)
+      const { world, answer, run } = checksWorld()
+      world.sha = SHA2
+      const job = {
+        name,
+        head_sha: SHA2,
+        status: 'completed',
+        conclusion,
+        html_url: 'https://github.com/o/r/actions/runs/50/job/1',
+      }
+      const between = { id: 60, workflow_id: 1, event: 'push', status: 'in_progress', head_sha: BETWEEN }
+      const full = {
+        id: 50,
+        workflow_id: 9,
+        event: 'workflow_dispatch',
+        status: 'completed',
+        conclusion,
+        head_sha: SHA2,
+        display_title: `CI full run of ${SHA1}`,
+      }
+      world.runs = [job]
+      return {
+        world,
+        run,
+        answer: (url: string): Response | undefined => {
+          if (url.includes('/actions/workflows?')) return Response.json({ workflows: [{ id: 9 }] })
+          if (/\/actions\/workflows\/(full\.yml|9)\/runs/.test(url)) return Response.json({ workflow_runs: [full] })
+          if (url.includes('/actions/runs/50/jobs')) return Response.json({ jobs: [job] })
+          if (url.includes('/actions/runs/60/jobs'))
+            return Response.json({ jobs: [{ ...job, head_sha: BETWEEN, conclusion: 'success' }] })
+          if (url.includes('/actions/runs?branch=main'))
+            return Response.json({ workflow_runs: passedBetween ? [between, full] : [full] })
+          if (url.includes('/compare/'))
+            return Response.json({
+              status: contains ? 'ahead' : 'diverged',
+              commits: [{ sha: BETWEEN }, { sha: SHA2 }],
+            })
+          if (url.endsWith('/commits/main')) return Response.json({ sha: SHA2 })
+          return answer(url)
+        },
+      }
+    }
+    const sent = async (w: { answer: (url: string) => Response | undefined }, subjects: SubjectState[] = []) => {
+      const gh = setup({ projects: [WITH_CHECKS], answer: w.answer, subjects })
+      await gh.poller.pass()
+      return gh.received.filter((r) => r.signal.source === 'checks').map((r) => r.alert?.event)
+    }
+
+    test('its red is filed under the commit it tested', async () => {
+      expect(await sent(tested('failure'))).toEqual([`down@${SHA1}:unit`])
+    })
+
+    test("the head's own verdict of the same check is newer and wins", async () => {
+      const w = tested('failure')
+      w.world.runs = [w.run('unit', 'success')]
+      expect(await sent(w)).toEqual([])
+    })
+
+    test('a red a later commit already passed says nothing, also once the head carries no verdict of it', async () => {
+      expect(await sent(tested('failure', { passedBetween: true }))).toEqual([])
+    })
+
+    test('a red shard of it holds back the green of its family on the head', async () => {
+      const w = tested('failure', { name: 'unit (2/3)' })
+      w.world.runs = [w.run('unit (1/3)', 'success')]
+      expect(await sent(w, [{ ...open('o/r:unit (1/3)'), downSha: SHA1 }])).toEqual([`down@${SHA1}:unit (2/3)`])
+      const passed = tested('failure', { name: 'unit (2/3)', passedBetween: true })
+      passed.world.runs = [passed.run('unit (1/3)', 'success')]
+      expect(await sent(passed, [{ ...open('o/r:unit (1/3)'), downSha: SHA1 }])).toEqual([`up@${SHA2}:unit (1/3)`])
+    })
+
+    test('a red of a commit the branch does not hold says nothing', async () => {
+      expect(await sent(tested('failure', { contains: false }))).toEqual([])
+    })
+
+    test('its green heals a red of that commit or before it, never a later one', async () => {
+      expect(await sent(tested('success'), [{ ...open('o/r:unit'), downSha: SHA1 }])).toEqual([`up@${SHA1}:unit`])
+      const before = tested('success', { contains: false })
+      expect(await sent(before, [{ ...open('o/r:unit'), downSha: SHA2 }])).toEqual([])
+    })
   })
 
   describe('a check of a workflow that only runs by hand', () => {

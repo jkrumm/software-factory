@@ -57,12 +57,23 @@ export const CiWindowFigures = z.strictObject({
 })
 export type CiWindowFigures = z.infer<typeof CiWindowFigures>
 
+/** A full run of the default branch (`FULL_CI_WORKFLOW`) that ended, with the commit it tested. */
+export const CiBatchRun = z.strictObject({
+  sha: z.string(),
+  runId: z.number().int(),
+  startedAt: z.string(),
+  minutes: z.number(),
+  conclusion: z.string(),
+})
+
 export const CiRepo = z.strictObject({
   repo: z.string(),
   /** the newest run of the repo the ledger holds ended then */
   storedThrough: z.string(),
   /** the asked window first, then the same hours of the earlier days */
   windows: z.array(CiWindowFigures),
+  /** the full runs created in the asked window, newest first; absent: none */
+  batches: z.array(CiBatchRun).optional(),
 })
 
 export const CiModel = z

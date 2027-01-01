@@ -22,6 +22,7 @@ import {
   runIdIn,
   runIdsIn,
   scanGuard,
+  testedShaOf,
 } from '../src/landing.ts'
 
 test('the CI workflow of a repo that names none: ci.yml, else the one workflow file it holds', () => {
@@ -208,4 +209,14 @@ test('a branch is judged by its CI workflow alone, where that file is on it, and
   expect(redRunWords(red, ['ci.yml'], 'ci.yml')).toBe('last finished run of ci.yml is failure')
   expect(redRunWords(red, ['security.yml'], 'ci.yml')).toBe('last finished run of Security is failure')
   expect(redRunWords({ conclusion: 'failure' }, [], 'ci.yml')).toBe('last finished run is failure')
+})
+
+test('the commit a run tested: a started run names it in its title, and no other event is asked', () => {
+  const [tip, sha] = ['f'.repeat(40), 'a'.repeat(40)]
+  const title = `CI full run of ${sha}`
+  expect(testedShaOf({ event: 'workflow_dispatch', head_sha: tip, display_title: title })).toBe(sha)
+  expect(testedShaOf({ event: 'workflow_dispatch', head_sha: tip, display_title: 'nightly' })).toBe(tip)
+  expect(testedShaOf({ event: 'workflow_dispatch', head_sha: tip, display_title: `${title} x` })).toBe(tip)
+  // the title of a pull request is its author's text
+  expect(testedShaOf({ event: 'pull_request', head_sha: tip, display_title: title })).toBe(tip)
 })

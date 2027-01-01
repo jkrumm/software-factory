@@ -1113,6 +1113,21 @@ const Signals = z.strictObject({
     ),
 })
 
+const BATCH = 'the batch loop (apps/server/src/app/loops/batch.ts)'
+
+const Batch = z.strictObject({
+  changes: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(10)
+    .meta(about('so many landed changes since the last tested commit start a run', BATCH)),
+  after: Duration({ min: UNIT_MS.m, max: UNIT_MS.d }, 'a duration like 30m or 2h, at least 1m and at most 1d')
+    .default('60m')
+    .meta(about('the oldest untested change waits at most this long for a run', BATCH)),
+})
+
 const HealRule = z.strictObject({
   when: z
     .string()
@@ -1477,6 +1492,12 @@ const projectObject = () =>
             'the land verb (apps/cli/src/land.ts)',
           ),
         ),
+      batch: Batch.optional().meta(
+        about(
+          'when all tests run on the default branch: the workflow full.yml is started on its newest commit. Unset: never',
+          BATCH,
+        ),
+      ),
       doctor: MakeCommand.nullable()
         .default(null)
         .meta(

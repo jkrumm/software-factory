@@ -17,7 +17,7 @@ const MAX_CACHE_CHARS = 32 * 1024 * 1024
 const HTTP_TIMEOUT_MS = 15_000
 
 /** Who in the server asks GitHub. */
-export type GithubCaller = 'intake' | 'ci' | 'ci-ledger' | 'ci-live' | 'ci-times' | 'branches'
+export type GithubCaller = 'intake' | 'ci' | 'batch' | 'ci-ledger' | 'ci-live' | 'ci-times' | 'branches'
 
 const Core = z.looseObject({
   resources: z.looseObject({

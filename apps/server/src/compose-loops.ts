@@ -54,6 +54,8 @@ import { resumeRulesOf } from './app/leads-api-errors.ts'
 import { createBasaltSources } from './adapters/basalt/sources.ts'
 import { loadPageTrialConfig } from './adapters/basalt/trial-config.ts'
 import { BASALT_DRIFT_LOOP, basaltDriftLoop } from './app/loops/basalt-drift.ts'
+import { githubBatch } from './adapters/github/batch.ts'
+import { BATCH_LOOP, batchLoop } from './app/loops/batch.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { gitPublicRefs } from './adapters/git/product-ref.ts'
 import { PRODUCT_LIVE_LOOP, productLiveLoop } from './app/loops/product-live.ts'
@@ -494,6 +496,13 @@ export function composeLoops(ctx: LoopContext) {
       jobs: githubCiJobs({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       reds: githubCiReds({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       low: () => ctx.githubMeter.low(),
+    }),
+    batchLoop(wiring(BATCH_LOOP), {
+      uow,
+      clock: ctx.clock,
+      forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
+      low: () => ctx.githubMeter.low(),
+      planOnly: new Map<string, boolean>(),
     }),
     throughputLoop(wiring(THROUGHPUT_LOOP), throughputDeps),
     basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), {

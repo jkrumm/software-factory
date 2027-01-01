@@ -837,6 +837,54 @@ test('github CI: coveredBy is the first later commit of the branch with a green 
   expect(await ci({ c2: runs('failure') }).coveredBy(asked)).toEqual({ ok: true, value: null })
 })
 
+test('github CI: a full run speaks for the commit its name says, not for the tip GitHub files it under', async () => {
+  const repo = await withOrigin('https://github.com/o/app.git')
+  const [tip, tested, red] = ['c'.repeat(40), 'b'.repeat(40), 'a'.repeat(40)]
+  const job = (conclusion: string, sha: string) => ({
+    name: 'unit',
+    head_sha: sha,
+    status: 'completed',
+    conclusion,
+    html_url: 'https://github.com/o/app/actions/runs/50/job/1',
+  })
+  const ci = (conclusion: string) =>
+    githubCi({
+      token: 't',
+      apiUrl: 'https://api.example.test',
+      fetch: github({
+        '/repos/o/app/commits': [
+          { sha: tip, parents: [{ sha: tested }] },
+          { sha: tested, parents: [{ sha: red }] },
+        ],
+        // GitHub shows the run's checks on the tip, and none on the commit it tested
+        [`/repos/o/app/commits/${tip}/check-runs`]: { check_runs: [job(conclusion, tip)] },
+        [`/repos/o/app/commits/${tip}/status`]: { sha: tip, statuses: [] },
+        [`/repos/o/app/commits/${tested}/check-runs`]: { check_runs: [] },
+        [`/repos/o/app/commits/${tested}/status`]: { sha: tested, statuses: [] },
+        '/repos/o/app/actions/workflows/full.yml/runs': {
+          workflow_runs: [
+            {
+              id: 50,
+              workflow_id: 9,
+              event: 'workflow_dispatch',
+              status: 'completed',
+              conclusion,
+              head_sha: tip,
+              display_title: `CI full run of ${tested}`,
+            },
+          ],
+        },
+        '/repos/o/app/actions/runs/50/jobs': { jobs: [job(conclusion, tip)] },
+        '/repos/o/app/actions/runs': { workflow_runs: [] },
+      }),
+    })
+  const asked = { repo: repo.path, sha: red }
+  expect(await ci('success').coveredBy(asked)).toEqual({ ok: true, value: tested })
+  expect(await ci('failure').coveredBy(asked)).toEqual({ ok: true, value: null })
+  expect(await ci('failure').ofCommit({ repo: repo.path, sha: tip })).toMatchObject({ value: { status: 'missing' } })
+  expect(await ci('failure').ofCommit({ repo: repo.path, sha: tested })).toMatchObject({ value: { status: 'red' } })
+})
+
 test('the ci check: a red already on the first parent with the same failing check is inherited; any other parent leaves it the change’s', async () => {
   const repo = await fresh()
   const asked: string[] = []

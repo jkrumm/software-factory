@@ -77,6 +77,7 @@ const StoredCiRunRow = z.object({
   event: z.string(),
   head_branch: z.string().nullable(),
   head_sha: z.string(),
+  tested_sha: z.string().nullable(),
   queued_at: z.date(),
   started_at: z.date(),
   finished_at: z.date(),
@@ -90,6 +91,7 @@ const holdsRun = (row: z.infer<typeof StoredCiRunRow>, run: CiLedgerRun): boolea
   row.event === run.event &&
   row.head_branch === run.headBranch &&
   row.head_sha === run.headSha &&
+  row.tested_sha === run.testedSha &&
   row.queued_at.getTime() === run.queuedAt.getTime() &&
   row.started_at.getTime() === run.startedAt.getTime() &&
   row.finished_at.getTime() === run.finishedAt.getTime() &&
@@ -268,7 +270,7 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       if (runs.length === 0) return 0
       // compared here, not by a WHERE on the DO UPDATE: that still locks each row, which writes the same pages
       const rows: unknown[] = await tx`
-        SELECT run_id::text AS id, run_attempt, workflow, workflow_file, event, head_branch, head_sha, queued_at, started_at,
+        SELECT run_id::text AS id, run_attempt, workflow, workflow_file, event, head_branch, head_sha, tested_sha, queued_at, started_at,
           finished_at, conclusion
         FROM factory.ci_runs WHERE repo = ${repo} AND run_id IN ${tx(runs.map((r) => r.runId))}`
       const stored = new Map(
@@ -281,14 +283,14 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       for (const r of changed)
         await tx`
           INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_branch, head_sha, run_attempt, queued_at, started_at,
-             finished_at, conclusion, workflow_file)
+             finished_at, conclusion, workflow_file, tested_sha)
           VALUES (${repo}, ${r.runId}, ${r.workflow}, ${r.event}, ${r.headBranch}, ${r.headSha}, ${r.runAttempt}, ${r.queuedAt},
-                  ${r.startedAt}, ${r.finishedAt}, ${r.conclusion}, ${r.workflowFile})
+                  ${r.startedAt}, ${r.finishedAt}, ${r.conclusion}, ${r.workflowFile}, ${r.testedSha})
           ON CONFLICT (repo, run_id, run_attempt) DO UPDATE SET
             workflow = excluded.workflow, workflow_file = excluded.workflow_file, event = excluded.event,
             head_branch = excluded.head_branch, head_sha = excluded.head_sha,
             queued_at = excluded.queued_at, started_at = excluded.started_at, finished_at = excluded.finished_at,
-            conclusion = excluded.conclusion`
+            conclusion = excluded.conclusion, tested_sha = excluded.tested_sha`
       return runs.length
     },
 

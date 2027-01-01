@@ -100,6 +100,7 @@ describe('githubCiLedger', () => {
         run(4, { run_started_at: null }),
         // a clock that disagrees with itself is clamped, never refused
         run(5, { run_started_at: '2026-11-07T09:00:00Z', updated_at: '2026-11-07T08:00:00Z' }),
+        run(6, { event: 'workflow_dispatch', display_title: `CI full run of ${'d'.repeat(40)}` }),
       ],
       calls,
     )('app', new Date('2026-11-01T00:00:00Z'))
@@ -111,7 +112,9 @@ describe('githubCiLedger', () => {
       [1, '2026-11-07T10:00:00.000Z', '2026-11-07T10:02:00.000Z', '2026-11-07T10:12:00.000Z'],
       [2, '2026-11-07T11:00:00.000Z', '2026-11-07T11:00:00.000Z', '2026-11-07T11:05:00.000Z'],
       [5, '2026-11-07T09:00:00.000Z', '2026-11-07T09:00:00.000Z', '2026-11-07T09:00:00.000Z'],
+      [6, '2026-11-07T10:00:00.000Z', '2026-11-07T10:02:00.000Z', '2026-11-07T10:12:00.000Z'],
     ])
+    expect(read.value.map((r) => r.testedSha)).toEqual(['abc123', 'abc123', 'abc123', 'd'.repeat(40)])
     expect(read.value[0]).toMatchObject({
       workflow: 'CI',
       workflowFile: 'ci.yml',

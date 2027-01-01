@@ -192,6 +192,8 @@ export interface CiLedgerRun {
   event: string
   headBranch: string | null
   headSha: string
+  /** the commit it tested: a started run is filed under the branch's tip and tests the commit its title names */
+  testedSha: string
   runAttempt: number
   queuedAt: Date
   startedAt: Date

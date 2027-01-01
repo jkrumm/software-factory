@@ -1,3 +1,4 @@
+import { testedShaOf } from '@software-factory/contract'
 import * as z from 'zod'
 import {
   type CiLine,
@@ -65,6 +66,8 @@ const ProvingRuns = z.looseObject({
   workflow_runs: z.array(
     z.looseObject({
       head_sha: z.string().min(1),
+      event: z.string().nullish(),
+      display_title: z.string().nullish(),
       html_url: z.string().nullish(),
       head_commit: z.looseObject({ tree_id: z.string().min(1) }).nullish(),
     }),
@@ -97,6 +100,7 @@ const ListedRun = z.looseObject({
   conclusion: z.string().nullish(),
   head_sha: z.string().min(1),
   event: z.string().nullish(),
+  display_title: z.string().nullish(),
 })
 
 const Runs = z.looseObject({ workflow_runs: z.array(ListedRun) })
@@ -107,7 +111,7 @@ function workflowRunOf(run: z.output<typeof ListedRun>): WorkflowRun {
     path: run.path.replace(/@.*$/, ''),
     status: run.status ?? 'unknown',
     conclusion: run.conclusion ?? null,
-    sha: run.head_sha,
+    sha: testedShaOf(run),
     ...(run.event ? { event: run.event } : {}),
     ...(typeof run.id === 'number' ? { id: run.id } : {}),
   }
@@ -282,7 +286,10 @@ export function githubCi(options: GithubCiOptions): Ci {
         ProvingRuns,
       )
       if (!listed.ok) return listed
-      const run = listed.value.workflow_runs.find((one) => one.head_commit?.tree_id === tree)
+      const run = listed.value.workflow_runs.find(
+        // the tree listed is the branch tip's: a started run may have tested another commit
+        (one) => one.head_commit?.tree_id === tree && testedShaOf(one) === one.head_sha,
+      )
       if (!run) return ok(null)
       const reason = `the run on ${run.head_sha.slice(0, 7)}, same tree, proved it`
       proof = { status: 'green', url: run.html_url ?? null, reason }
@@ -365,7 +372,10 @@ export function githubCi(options: GithubCiOptions): Ci {
           unread = listed.error
           continue
         }
-        for (const run of listed.value.workflow_runs) if (run.head_sha !== sha) found.add(run.head_sha)
+        for (const run of listed.value.workflow_runs) {
+          const tested = testedShaOf(run)
+          if (tested !== sha) found.add(tested)
+        }
       }
     }
     return { found: [...found], unread }

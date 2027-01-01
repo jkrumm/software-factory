@@ -1,0 +1,35 @@
+name: full-schedule
+
+# The full run (full.yml) where the factory's server did not start one: every 3 hours, on master's newest commit, when that
+# commit has none and none runs. A workflow of its own: a run of full.yml that skipped its tests would end green under the
+# commit's name.
+on:
+  schedule:
+    - cron: '41 */3 * * *'
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: full-schedule
+  cancel-in-progress: false
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/full.yml/runs?per_page=50" --jq '.workflow_runs[] | [.status, .display_title] | @tsv')
+          if grep -qF "$sha" <<<"$runs"; then
+            echo "$sha has a full run"
+          elif grep -v '^completed' <<<"$runs" | grep -q .; then
+            echo "a full run is on its way"
+          else
+            gh workflow run full.yml --repo "$GITHUB_REPOSITORY" --ref master -f sha="$sha"
+          fi

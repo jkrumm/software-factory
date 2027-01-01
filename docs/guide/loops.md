@@ -28,6 +28,7 @@ Plain code on a timer that moves work along.
 - `send` pages you for what waits on you.
 - `reviews` reads the pull requests that wait on a review.
 - `ci-ledger` stores finished CI runs.
+- `batch` starts all tests on the default branch once for about ten landed changes.
 - `watch` runs Verify and the probes.
 - `letter` builds your daily letter in code at 07:00 and sends it on ntfy.
 

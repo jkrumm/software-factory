@@ -1,0 +1,83 @@
+import type { PortError, Result } from '../../kernel/result.ts'
+
+/**
+ * When all tests run on a default branch (`project.yaml` `batch`): once for a number of landed changes, or when the oldest
+ * untested one has waited long enough, or at once when a repair of a red check landed.
+ */
+
+/** One push or merge to the default branch: a landed change, whatever its number of commits. */
+export interface LandedChange {
+  before: string
+  after: string
+  at: Date
+}
+
+/** A run of the full workflow: the commit it tests and, once it ended, how. */
+export interface FullRun {
+  sha: string
+  done: boolean
+  conclusion: string | null
+}
+
+export interface BatchRule {
+  changes: number
+  afterMs: number
+}
+
+export type BatchReason = 'changes' | 'age' | 'repair'
+
+/** A run that ended so judged its commit; a cancelled one did not. */
+const JUDGED = new Set(['success', 'failure', 'timed_out'])
+
+/** The changes (given newest first) that landed after the newest one a full run judged, oldest first. */
+export function untested(changes: readonly LandedChange[], runs: readonly FullRun[]): LandedChange[] {
+  const judged = new Set(runs.filter((run) => run.done && JUDGED.has(run.conclusion ?? '')).map((run) => run.sha))
+  const last = changes.findIndex((change) => judged.has(change.after))
+  return (last === -1 ? [...changes] : changes.slice(0, last)).reverse()
+}
+
+/** Why a run is due for these untested changes, oldest first; null while it is not. */
+export function batchDue(input: {
+  waiting: readonly LandedChange[]
+  rule: BatchRule
+  repaired: boolean
+  now: Date
+}): BatchReason | null {
+  const [first] = input.waiting
+  if (!first) return null
+  if (input.repaired) return 'repair'
+  if (input.waiting.length >= input.rule.changes) return 'changes'
+  return input.now.getTime() - first.at.getTime() >= input.rule.afterMs ? 'age' : null
+}
+
+/** The full runs and landings of a repo at its forge (called outside any transaction). */
+export interface BatchForge {
+  /** the newest runs of the full workflow and the newest landings on the default branch, each newest first */
+  look(
+    repo: string,
+  ): Promise<Result<{ slug: string; branch: string; runs: FullRun[]; changes: LandedChange[] }, PortError>>
+  /** whether a change touches plan files alone, which no test reads */
+  planOnly(slug: string, change: LandedChange): Promise<Result<boolean, PortError>>
+  /** starts the full workflow on a commit of the branch */
+  start(input: { slug: string; branch: string; sha: string }): Promise<Result<void, PortError>>
+}
+
+export interface BatchAsk {
+  key: string
+  repo: string
+  sha: string
+  reason: BatchReason
+  at: Date
+}
+
+/** The runs asked for (`factory.batch_runs`). */
+export interface BatchStore {
+  /** false: the key is taken, unless its request failed or got no answer before `retryBefore` */
+  claim(ask: BatchAsk & { retryBefore: Date }): Promise<boolean>
+  /** what came of the request: `problem` null is a started run */
+  settle(key: string, at: Date, problem: string | null): Promise<void>
+  /** the newest run asked for that did not fail */
+  latest(repo: string): Promise<{ sha: string; askedAt: Date } | null>
+  /** whether an Issue filed for a red check of `slug` landed on the project's branch since then */
+  repairLanded(input: { project: string; slug: string; since: Date }): Promise<boolean>
+}

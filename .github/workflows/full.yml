@@ -1,0 +1,108 @@
+name: full
+
+# Every test on one commit of master: the batch run. The factory's loop `batch` starts it once for about ten landed changes
+# (project.yaml `batch`), full-schedule.yml where the server did not, and a person by hand:
+# `gh workflow run full.yml --ref master -f sha=<commit>` (no sha: the tip).
+# The jobs are those of ci.yml under the same names, so a red here and there is one check; scripts/test/full-workflow.test.ts
+# holds the two equal. Nothing is skipped on a proof, and no red job cancels another: the run names everything that is red.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'The commit of master to test, its whole id (default: the tip)'
+        required: false
+        type: string
+
+# GitHub files this run under master's tip. The commit it tested is read from this title (`testedShaOf`, packages/contract/src/landing.ts).
+run-name: CI full run of ${{ inputs.sha || github.sha }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-${{ inputs.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  # A commit that is no whole id, or not on master, is tested by no job. The input reaches the shell through env alone.
+  commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: master
+          fetch-depth: 0
+          filter: blob:none
+      - env:
+          SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha is not a whole commit id"; exit 1; }
+          git merge-base --is-ancestor "$SHA" origin/master || { echo "::error::$SHA is not on master"; exit 1; }
+
+  static:
+    needs: commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          playwright: 'false'
+      - run: make check-fast CHECK_FAST_ALL=1 UNIT_SHARD=none guide-check
+
+  ci:
+    name: ${{ matrix.name }}
+    needs: commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: unit (1/3), make: test-unit UNIT_SHARD=1/3 }
+          - { name: unit (2/3), make: test-unit UNIT_SHARD=2/3 }
+          - { name: unit (3/3), make: test-unit UNIT_SHARD=3/3 }
+          - { name: scenarios (1/3), make: test-scenarios SHARD=1/3 }
+          - { name: scenarios (2/3), make: test-scenarios SHARD=2/3 }
+          - { name: scenarios (3/3), make: test-scenarios SHARD=3/3, hc: 'true' }
+          - { name: e2e (1/6), make: e2e E2E_SHARD=1/6, playwright: 'true', workers: '2' }
+          - { name: e2e (2/6), make: e2e E2E_SHARD=2/6, playwright: 'true', workers: '2' }
+          - { name: e2e (3/6), make: e2e E2E_SHARD=3/6, playwright: 'true', workers: '2' }
+          - { name: e2e (4/6), make: e2e E2E_SHARD=4/6, playwright: 'true', workers: '2' }
+          - { name: e2e (5/6), make: e2e E2E_SHARD=5/6, playwright: 'true', workers: '2' }
+          - { name: e2e (6/6), make: e2e E2E_SHARD=6/6, playwright: 'true', workers: '2' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 1
+      - uses: ./.github/actions/setup
+        with:
+          playwright: ${{ matrix.playwright || 'false' }}
+      - run: make ${{ matrix.make }}
+        env:
+          E2E_WORKERS: ${{ matrix.workers }}
+      - name: terminal contract on Herdr Core 0.1.23
+        if: matrix.hc == 'true'
+        timeout-minutes: 5
+        env:
+          HC_URL: https://releases.herdr.dev/core/0.1.23/herdr-core-linux-x86_64.tar.gz
+          HC_SHA256: c2779a183d8dae5183e08a3492b7fcb24e95d5da26386428365a884a9c02066d
+        run: |
+          mkdir "$RUNNER_TEMP/hc"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/hc/core.tar.gz" "$HC_URL"
+          echo "$HC_SHA256  $RUNNER_TEMP/hc/core.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/hc/core.tar.gz" -C "$RUNNER_TEMP/hc"
+          ln -s herdr-core "$RUNNER_TEMP/hc/hc"
+          HC_CONTRACT=1 HC_BIN="$RUNNER_TEMP/hc/hc" bun test ./apps/server/test/leads/terminal-contract.hc.test.ts
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure() && matrix.playwright == 'true'
+        with:
+          name: e2e-results-${{ strategy.job-index }}
+          path: tests/e2e/out
+          if-no-files-found: ignore
+          retention-days: 3

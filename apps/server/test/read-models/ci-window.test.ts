@@ -69,6 +69,20 @@ test('the asked window and the same hours of the day before', async () => {
   expect(model.notes.join(' ')).toContain('the job minutes of 1 run(s)')
 })
 
+test('the full runs of the window are listed with the commit each tested, not the tip it is filed under', async () => {
+  await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, workflow_file, event, head_branch, head_sha, tested_sha,
+      queued_at, started_at, finished_at, conclusion)
+    VALUES ('batched', 90, 'full', 'full.yml', 'workflow_dispatch', 'master', 'tip', 'tested', ${FROM}, ${FROM},
+      ${new Date(FROM.getTime() + 8 * 60_000)}, 'failure')`
+  const model = CiModel.parse(await readCi(db.sql, { now: TO, from: FROM, to: TO, before: 0, open: null }))
+  const batches = (name: string) => model.repos.find((repo) => repo.repo === name)?.batches
+  expect(batches('batched')).toEqual([
+    { sha: 'tested', runId: 90, startedAt: FROM.toISOString(), minutes: 8, conclusion: 'failure' },
+  ])
+  expect(batches('app')).toBeUndefined()
+  await db.sql`DELETE FROM factory.ci_runs WHERE repo = 'batched'`
+})
+
 test('a run rerun later stays in the window it was created in', async () => {
   const later = new Date(TO.getTime() + 24 * HOUR)
   await run({ id: 5, at: new Date(FROM.getTime() + HOUR), minutes: 2, attempt: 2 })
