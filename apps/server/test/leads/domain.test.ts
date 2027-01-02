@@ -671,10 +671,9 @@ describe('the brief', () => {
   test('the basalt-ui section names the design skill only where basalt-ui is installed', () => {
     const withIt = buildBrief({ ...input, basaltSkill: 'basalt-design' })
     expect(headings(withIt)).toContain('## Basalt UI in this repo')
-    expect(withIt).toContain('load the `basalt-design` skill. The basalt hook refuses')
-    expect(buildBrief({ ...input, basaltSkill: 'basalt-site' })).toContain(
-      'load the `basalt-site` skill. The basalt hook refuses',
-    )
+    expect(withIt).toContain('load the `basalt-design` skill.')
+    expect(withIt).not.toContain('refuses that first UI edit once')
+    expect(buildBrief({ ...input, basaltSkill: 'basalt-site' })).toContain('load the `basalt-site` skill.')
     expect(buildBrief(input)).not.toContain('basalt-design')
   })
 

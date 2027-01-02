@@ -214,12 +214,12 @@ function checksSection({ fast, full, ci, ownSlots }: CheckTiers): string {
 This repo has check tiers: \`fast\` is \`${fast}\`, \`full\` is \`${full}\`. ${gate}${bare}${staticChecks}${chained} Load the \`review\` skill in the same script that runs \`${fast}\` before your first review.\n\nA new worktree has no installed dependencies: before the first \`${fast}\` or a probe, install the repo's locked dependencies with no slot, which takes seconds (the repo's Makefile or AGENTS.md names the command).`
 }
 
-/** A repo with basalt-ui: the lead loads the skill its hook names before the first UI edit, which the hook refuses without it. */
+/** A repo with basalt-ui: the lead loads the skill its hook names before the first UI edit. */
 function basaltSection(skill: BasaltSkill): string {
   return [
     '## Basalt UI in this repo',
     '',
-    `This repo has basalt-ui (\`.basalt/hook.mjs\`). Before your first edit to a UI file (\`.tsx\`, \`.jsx\`, \`.astro\` or \`.css\`), load the \`${skill}\` skill. The basalt hook refuses that first UI edit once, so the skill is read first: load it, then make the same edit again. \`DESIGN.md\` settles the design. A change that edits no UI file needs no skill.`,
+    `This repo has basalt-ui (\`.basalt/hook.mjs\`). Before your first edit to a UI file (\`.tsx\`, \`.jsx\`, \`.astro\` or \`.css\`), load the \`${skill}\` skill. \`DESIGN.md\` settles the design. A change that edits no UI file needs no skill.`,
   ].join('\n')
 }
 
