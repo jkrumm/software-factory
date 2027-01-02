@@ -705,7 +705,8 @@ clone there and pushes it to the out repo itself.
 Its container has no docker, so `factory slot run` there sends a declared step with a `dockerfile` (`steps.defaults.image`
 too) or `remote: false` to the mini as a third kind of request (`apps/cli/src/lead-step.ts`): a snapshot of the worktree
 with the step's `carry` and `returns`, pushed to `refs/factory/steps/<issue>-<attempt>` of the out repo, plus the step's
-name and the values of its `vars`. The typed command stays behind, and a command that is no `make` call is a step only by
+name and the values of its `vars`. The mini fetches that snapshot by its commit, never by the ref: steps asked for at
+once push over it. The typed command stays behind, and a command that is no `make` call is a step only by
 its `--name`. The mini takes the step and its variables from the default branch's `project.yaml`, puts the snapshot in a
 second twin (`<branch>-steps`, installed from its lockfile) and runs `factory slot run` with `make <step.make>` there, so
 the step is placed and charged as any other. A step waits for no land or deploy, one runs per attempt, and the files

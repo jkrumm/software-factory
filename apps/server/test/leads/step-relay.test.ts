@@ -103,7 +103,7 @@ beforeAll(async () => {
   mkdirSync(host)
   writeFileSync(
     join(base, 'bin', 'ssh'),
-    `#!/bin/sh\nwhile [ "$1" = -o ]; do shift 2; done\nshift\ncd '${host}' && HOME='${host}' exec sh -c "$*"\n`,
+    `#!/bin/sh\nwhile [ "$1" = -o ]; do shift 2; done\nshift\n# as on a real host: the sshd does not pass GIT_PROTOCOL on, so git speaks protocol 0\nunset GIT_PROTOCOL\ncd '${host}' && HOME='${host}' exec sh -c "$*"\n`,
   )
   writeFileSync(join(base, 'hc'), FAKE_HC)
   writeFileSync(join(base, 'factory'), FAKE_FACTORY)
@@ -176,9 +176,9 @@ const started = () =>
   existsSync(join(base, 'started')) ? readFileSync(join(base, 'started'), 'utf8').trim().split('\n') : []
 
 /** As the CLI pushes it: the worktree with an edit no commit of the branch holds and the carried, ignored file. */
-function snapshot(): { sha: string; tree: string } {
+function snapshot(work = 'uncommitted\n'): { sha: string; tree: string } {
   const clone = hostPath('work/7-1')
-  writeFileSync(join(clone, 'work.txt'), 'uncommitted\n')
+  writeFileSync(join(clone, 'work.txt'), work)
   writeFileSync(join(clone, 'secret.env'), 'carried\n')
   sh(clone, 'git', 'add', '-A')
   sh(clone, 'git', 'add', '-f', 'secret.env')
@@ -240,6 +240,15 @@ describe('a lead on another machine asks the mini to run a step', () => {
     expect(started()).toEqual([`slot run --name proj e2e -- make test-e2e GREP=a b|${twin}`])
     expect(log.written?.ref).toBe('refs/factory/step-returns/7-1')
     expect(sh(hostPath('hub/proj.git'), 'git', 'show', `${log.written?.sha}:out/report.txt`)).toBe('seen')
+  })
+
+  test('a step is fetched by its commit although a later step of the attempt pushed over the ref', async () => {
+    const first = snapshot()
+    const later = snapshot('a later edit\n')
+    expect(later.sha).not.toBe(first.sha)
+    const twin = join(repo, '.claude', 'worktrees', 'factory-7-1-steps')
+    expect(await port.stepTwin(checkout(), first.sha)).toEqual({ ok: true, value: { path: twin } })
+    expect(sh(twin, 'git', 'rev-parse', 'HEAD')).toBe(first.sha)
   })
 
   test('the next step sees none of the last one, and the checkout is removed with its step twin', async () => {
