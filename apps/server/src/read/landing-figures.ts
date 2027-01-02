@@ -64,6 +64,7 @@ const Run = z.object({
   finished_at: z.date(),
   job_minutes: num.nullable(),
   stood_in: z.boolean(),
+  released: z.boolean().nullable(),
 })
 type Run = z.infer<typeof Run>
 
@@ -301,7 +302,7 @@ export async function readLanding(sql: SQL, input: LandingInput): Promise<Landin
         SELECT repo, run_id, run_attempt, workflow, workflow_file, event, head_branch, head_sha, tested_sha, conclusion,
           coalesce((SELECT f.queued_at FROM factory.ci_runs f
             WHERE f.repo = ci_runs.repo AND f.run_id = ci_runs.run_id AND f.run_attempt = 1), queued_at) AS created_at,
-          started_at, finished_at, job_minutes, coalesce(stood_in, false) AS stood_in
+          started_at, finished_at, job_minutes, coalesce(stood_in, false) AS stood_in, released
         FROM factory.ci_runs WHERE finished_at >= ${since} AND queued_at < ${runsUntil}`
       const failed: unknown[] = await tx`
         SELECT f.repo, f.run_id, f.run_attempt, concat_ws(' ', f.file, f.name) AS test

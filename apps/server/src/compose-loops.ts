@@ -27,6 +27,7 @@ import {
   githubCiAttempt,
   githubCiJobs,
   githubCiLedger,
+  githubCiPublished,
   githubCiLive,
   githubCiReds,
 } from './adapters/selfwatch/github.ts'
@@ -517,6 +518,7 @@ export function composeLoops(ctx: LoopContext) {
       attempt: githubCiAttempt({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       jobs: githubCiJobs({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       reds: githubCiReds({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
+      published: githubCiPublished({ locate, ...github, fetch: ctx.githubMeter.fetchFor('ci-ledger') }),
       low: () => ctx.githubMeter.low(),
     }),
     batchLoop(wiring(BATCH_LOOP), {

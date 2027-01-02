@@ -7,6 +7,7 @@ import type {
   CiLedgerRun,
   CiLedgerRuns,
   CiLive,
+  CiPublished,
   CiReds,
   CiRunTime,
   CiTimes,
@@ -236,9 +237,48 @@ const RunJobs = z.looseObject({
       completed_at: z.string().nullish(),
       runner_name: z.string().nullish(),
       labels: z.array(z.string()).nullish(),
+      steps: z.array(z.looseObject({ name: z.string(), conclusion: z.string().nullish() })).nullish(),
     }),
   ),
 })
+
+const DEPLOY_NAME = /^deploy\b/i
+
+/**
+ * Whether a run's own deploy was left out: the steps named for one decide where there are any (a job that skips them still
+ * succeeds), else the jobs named for one.
+ */
+function deployedNothing(jobs: z.infer<typeof RunJobs>['jobs']): boolean {
+  const steps = jobs.flatMap((job) => job.steps ?? []).filter((step) => DEPLOY_NAME.test(step.name))
+  const named = steps.length > 0 ? steps : jobs.filter((job) => DEPLOY_NAME.test(job.name))
+  return named.some((part) => part.conclusion === 'skipped') && !named.some((part) => part.conclusion === 'success')
+}
+
+const RELEASES_PAGE_SIZE = 100
+const RELEASES_MAX_PAGES = 5
+const Releases = z.array(z.looseObject({ published_at: z.string().nullish() }))
+
+/** The releases GitHub holds for a repo, page by page until one older than `since`. A draft has no publish time. */
+export function githubCiPublished(options: GithubCiOptions): CiPublished {
+  const { api, read, slugOf } = githubReader(options)
+
+  return async (repo, since) => {
+    const found = await slugOf(repo)
+    if (!found.ok) return found
+    const at: Date[] = []
+    for (let page = 1; page <= RELEASES_MAX_PAGES; page++) {
+      const answer = await read(
+        `${api}/repos/${found.value}/releases?per_page=${RELEASES_PAGE_SIZE}&page=${page}`,
+        Releases,
+      )
+      if (!answer.ok) return answer
+      for (const release of answer.value) if (release.published_at) at.push(new Date(release.published_at))
+      if (answer.value.length < RELEASES_PAGE_SIZE) return ok({ at, from: null })
+      if (at.some((published) => published < since)) break
+    }
+    return ok({ at, from: at.reduce((a, b) => (a < b ? a : b), new Date()) })
+  }
+}
 
 /**
  * What the jobs of one workflow run say, for the CI ledger: the jobs that ran (on a runner, not skipped), their minutes,
@@ -294,6 +334,7 @@ export function githubCiJobs(options: GithubCiOptions): CiJobs {
       stoodIn: jobs.length === 1 && jobs[0]?.name === STAND_IN_JOB,
       jobTimes,
       slowestJob: slowest,
+      deployedNothing: deployedNothing(listed),
     }
     return ok(stats)
   }

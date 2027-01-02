@@ -292,9 +292,13 @@ ${[who, elsewhere, where].filter(Boolean).join('\n\n')}`
  */
 function shippingSection({ tests, releases }: ShippingWays, page: boolean): string {
   const testsRun = tests === 'together' ? 'in a batch' : 'before every change'
-  const releasesRun = releases === 'together' ? 'on a timer' : releases === 'none' ? 'not at all' : 'by each change'
+  // 'none' is the file's deploy mode: a workflow of the repo's own may still release it
+  const releasesRun =
+    releases === 'none'
+      ? ', and the factory releases nothing of it: a workflow of the repo may'
+      : ` and its releases ${releases === 'together' ? 'on a timer' : 'by each change'}`
   const where = page ? ' The reasons are in `docs/shipping.md`.' : ''
-  return `## How it ships\n\nIts tests run ${testsRun} and its releases ${releasesRun}. No extra full suite or deploy by hand.${where}`
+  return `## How it ships\n\nIts tests run ${testsRun}${releasesRun}. No extra full suite or deploy by hand.${where}`
 }
 
 /** Only for a project the factory releases: it takes the deploy out of the standing order to land. */

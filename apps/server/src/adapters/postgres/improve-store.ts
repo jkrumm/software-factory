@@ -3,6 +3,7 @@ import type { SQL } from 'bun'
 import * as z from 'zod'
 import { LEDGER_KPIS, type FindingRow } from '../../domains/improve/throughput.ts'
 import type { CiFailedTest, CiLedgerRun, ImproveStore } from '../../domains/improve/ports.ts'
+import { DEPLOY_FILE, RELEASE_ONLY_FILE } from '../../kernel/release-file.ts'
 import { LOCKS } from './locks.ts'
 import { pruneTestResults } from './test-results.ts'
 
@@ -69,6 +70,7 @@ const RunAttemptRow = z.object({ id: z.string(), run_attempt: z.number() })
 const IdRow = z.object({ id: z.string() })
 const SpansRow = z.object({ job_spans: z.array(z.array(z.string())) })
 const RedRunRow = z.object({ repo: z.string(), id: z.string(), run_attempt: z.number() })
+const ReleaseRunRow = z.object({ id: z.string(), run_attempt: z.number(), started_at: z.date(), finished_at: z.date() })
 const StoredCiRunRow = z.object({
   id: z.string(),
   run_attempt: z.number(),
@@ -343,8 +345,41 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
           runner_wait_seconds = ${stats.longestWaitSeconds}, self_hosted = ${stats.selfHosted},
           stood_in = ${stats.stoodIn},
           slowest_job = ${stats.slowestJob?.name ?? null}, slowest_job_minutes = ${stats.slowestJob?.minutes ?? null},
-          job_spans = ${JSON.stringify(spans)}::text::jsonb, jobs = ${JSON.stringify(stats.jobTimes)}::text::jsonb
+          job_spans = ${JSON.stringify(spans)}::text::jsonb, jobs = ${JSON.stringify(stats.jobTimes)}::text::jsonb,
+          released = CASE WHEN ${stats.deployedNothing} AND workflow_file ~ ${DEPLOY_FILE.source} THEN false ELSE released END
         WHERE repo = ${repo} AND run_id = ${runId} AND run_attempt = (SELECT max(run_attempt) FROM factory.ci_runs WHERE repo = ${repo} AND run_id = ${runId})`
+    },
+
+    async ciReleasesToJudge(repo, limit) {
+      const rows: unknown[] = await tx`
+        SELECT run_id::text AS id, run_attempt, started_at, finished_at FROM factory.ci_runs
+        WHERE repo = ${repo} AND released IS NULL AND conclusion = 'success' AND workflow_file ~ ${RELEASE_ONLY_FILE.source}
+        ORDER BY finished_at DESC LIMIT ${limit}`
+      return rows
+        .map((raw) => ReleaseRunRow.parse(raw))
+        .map((row) => ({
+          runId: Number(row.id),
+          attempt: row.run_attempt,
+          startedAt: row.started_at,
+          finishedAt: row.finished_at,
+        }))
+    },
+
+    async recordCiReleased(repo, judged) {
+      for (const released of [true, false]) {
+        const of = judged.filter((run) => run.released === released)
+        if (of.length === 0) continue
+        await tx`
+          UPDATE factory.ci_runs SET released = ${released}
+          WHERE repo = ${repo} AND (run_id, run_attempt) IN (
+            SELECT * FROM unnest(${tx.array(
+              of.map((run) => run.runId),
+              'BIGINT',
+            )}, ${tx.array(
+              of.map((run) => run.attempt),
+              'INTEGER',
+            )}))`
+      }
     },
 
     async ciRedsToRead(repos, limit) {

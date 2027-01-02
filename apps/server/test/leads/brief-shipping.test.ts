@@ -41,6 +41,14 @@ describe('the line on how a project ships', () => {
     expect(brief).not.toContain('## Releases in this project')
   })
 
+  test('a project the factory does not deploy is not said to release nothing at all', () => {
+    const brief = buildBrief({ ...input, shipping: { tests: 'together', releases: 'none' } })
+    expect(brief).toContain(
+      'Its tests run in a batch, and the factory releases nothing of it: a workflow of the repo may. No extra full suite',
+    )
+    expect(brief).not.toContain('not at all')
+  })
+
   test('a work repo, which has no way, gets the brief of today', () => {
     expect(buildBrief({ ...input, shipping: null })).toBe(buildBrief(input))
   })

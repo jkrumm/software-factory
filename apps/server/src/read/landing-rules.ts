@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import { RUN_MS } from '../kernel/batch-run.ts'
 import { TOGETHER_HOLD_MS } from '../kernel/plan-together.ts'
+import { RELEASE_OR_DEPLOY_FILE } from '../kernel/release-file.ts'
 import { isPr } from './ci-green.ts'
 
 /**
@@ -120,17 +121,25 @@ export interface RuleRun {
   head_sha: string
   tested_sha: string | null
   conclusion: string
+  /** false: a release or deploy run that released nothing; null or absent: not judged */
+  released?: boolean | null | undefined
   /** when its first attempt was queued */
   created_at: Date
   finished_at: Date
 }
 
-/** A workflow that releases or deploys, by its file: `release.yml`, `deploy-web.yml`; `publish.yml` is a release's own step. */
-const RELEASE_FILE = /(^|-)(release|deploy)(-|\.)/
-
-/** A successful run of such a workflow off a pull request: one release. */
-export const isRelease = (run: { conclusion: string; event: string; workflow_file: string | null }): boolean =>
-  run.conclusion === 'success' && !isPr(run.event) && run.workflow_file !== null && RELEASE_FILE.test(run.workflow_file)
+/** A successful run of a release or deploy workflow off a pull request that released something: one release. */
+export const isRelease = (run: {
+  conclusion: string
+  event: string
+  workflow_file: string | null
+  released?: boolean | null | undefined
+}): boolean =>
+  run.conclusion === 'success' &&
+  run.released !== false &&
+  !isPr(run.event) &&
+  run.workflow_file !== null &&
+  RELEASE_OR_DEPLOY_FILE.test(run.workflow_file)
 
 /** A run that runs every test of one commit of the default branch. */
 export const isFull = (run: Pick<RuleRun, 'workflow' | 'workflow_file'>): boolean =>

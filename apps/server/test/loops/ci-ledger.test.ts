@@ -3,9 +3,9 @@ import { type TestCluster } from '@software-factory/tests/pg'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 import { githubCiAttempt, githubCiJobs, githubCiLedger, githubCiReds } from '../../src/adapters/selfwatch/github.ts'
 import { postgresLoopStore } from '../../src/adapters/postgres/loop-store.ts'
-import { ciLedgerLoop, ciLedgerPass } from '../../src/app/loops/ci-ledger.ts'
+import { ciLedgerLoop, ciLedgerPass, releasedBy } from '../../src/app/loops/ci-ledger.ts'
 import type { UnitOfWork } from '../../src/app/unit-of-work.ts'
-import type { CiJobs, CiLedgerAttempt, CiLedgerRuns, CiReds } from '../../src/domains/improve/ports.ts'
+import type { CiJobs, CiLedgerAttempt, CiLedgerRuns, CiPublished, CiReds } from '../../src/domains/improve/ports.ts'
 import type { LoopStore } from '../../src/app/loops/stores.ts'
 import { PassStopped, withPassStop } from '../../src/kernel/pass-stop.ts'
 import { err, ok, portError } from '../../src/kernel/result.ts'
@@ -43,7 +43,11 @@ const noJobs: CiJobs = async () =>
     stoodIn: false,
     jobTimes: [],
     slowestJob: null,
+    deployedNothing: false,
   })
+
+/** A repo that publishes no GitHub release. */
+const noReleases: CiPublished = async () => ok({ at: [], from: null })
 
 /** A logs read that is never asked for: no run in the test ended red, or none of its jobs did. */
 const noReds: CiReds = { failedJobs: async () => ok([]), failedTests: async () => ok([]) }
@@ -169,6 +173,7 @@ describe('ciLedgerPass', () => {
         ledger,
         attempt: noAttempt,
         jobs: noJobs,
+        published: noReleases,
         reds: noReds,
         projects,
         always: [],
@@ -196,6 +201,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      published: noReleases,
       reds: noReds,
       projects,
       always: ['broken', 'factory'],
@@ -227,6 +233,7 @@ describe('ciLedgerPass', () => {
           ledger,
           attempt: noAttempt,
           jobs: noJobs,
+          published: noReleases,
           reds: noReds,
           projects,
           always: [],
@@ -252,6 +259,7 @@ describe('ciLedgerPass', () => {
         ledger,
         attempt: noAttempt,
         jobs: noJobs,
+        published: noReleases,
         reds: noReds,
         projects,
         always: [],
@@ -272,6 +280,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      published: noReleases,
       reds: noReds,
       projects,
       always: [],
@@ -296,6 +305,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      published: noReleases,
       reds: noReds,
       projects: async () => ['app', 'gone', 'slow'],
       always: [],
@@ -336,6 +346,7 @@ describe('ciLedgerPass', () => {
       ledger,
       attempt: noAttempt,
       jobs: noJobs,
+      published: noReleases,
       reds: noReds,
       projects: async () => ['scratch'],
       always: [],
@@ -410,6 +421,7 @@ describe('githubCiJobs', () => {
           { name: 'c', minutes: 1 },
         ],
         slowestJob: { name: 'a', minutes: 5 },
+        deployedNothing: false,
       }),
     )
     expect(calls[0]).toContain('/repos/o/app/actions/runs/77/jobs?filter=latest')
@@ -448,10 +460,74 @@ describe('githubCiJobs', () => {
         stoodIn: false,
         jobTimes: [],
         slowestJob: null,
+        deployedNothing: false,
       }),
     )
     const gone = await githubJobs(() => new Response('{}', { status: 404 }))('app', 4)
     expect(!gone.ok && gone.error.kind).toBe('refused')
+  })
+})
+
+describe('what a release or deploy run released', () => {
+  test('a deploy whose deploy steps or job were skipped released nothing; one that retried and passed did', async () => {
+    const skipped = { conclusion: 'skipped' }
+    const of = async (jobs: unknown[]) => {
+      const read = await githubJobs(() => Response.json({ jobs }))('app', 9)
+      return read.ok && read.value?.deployedNothing
+    }
+    expect(await of([job('Pick'), job('Deploy site', skipped)])).toBe(true)
+    expect(await of([job('Deploy Marketing', { steps: [{ name: 'Deploy', conclusion: 'skipped' }] })])).toBe(true)
+    const retried = [
+      { name: 'Deploy', conclusion: 'success' },
+      { name: 'Deploy again after a failed first try', conclusion: 'skipped' },
+    ]
+    expect(await of([job('Deploy site', { steps: retried })])).toBe(false)
+    expect(await of([job('build')])).toBe(false)
+  })
+
+  test('a release run counts only where a release was published while it ran', async () => {
+    // run() starts each one at 10:00 and ends it five minutes on; the second publishes nothing
+    const release = (id: number, hour: number) =>
+      run(id, {
+        path: '.github/workflows/release.yml',
+        event: 'workflow_dispatch',
+        run_started_at: `2026-11-07T0${hour}:00:00Z`,
+        updated_at: `2026-11-07T0${hour}:05:00Z`,
+      })
+    let asked = 0
+    const deps = {
+      uow,
+      clock,
+      ledger: async (repo: string, since: Date) => github([release(601, 8), release(602, 9)])(repo, since),
+      attempt: noAttempt,
+      jobs: noJobs,
+      published: (async () => {
+        asked++
+        return ok({ at: [new Date('2026-11-07T09:02:00Z')], from: null })
+      }) satisfies CiPublished,
+      reds: noReds,
+      projects: async () => ['released-app'],
+      always: [],
+      refused: new Map<string, number>(),
+    }
+    await ciLedgerPass(deps)
+    await ciLedgerPass(deps)
+    expect(
+      await db.sql`SELECT run_id::int AS id, released FROM factory.ci_runs WHERE repo = 'released-app' ORDER BY run_id`,
+    ).toEqual([
+      { id: 601, released: false },
+      { id: 602, released: true },
+    ])
+    expect(asked).toBe(1)
+  })
+
+  test('a repo with no GitHub release counts every run, and a run older than the list stays unjudged', () => {
+    const at = (hour: number) => new Date(`2026-11-07T0${hour}:00:00Z`)
+    const runs = [1, 5].map((hour) => ({ runId: hour, attempt: 1, startedAt: at(hour), finishedAt: at(hour + 1) }))
+    expect(releasedBy(runs, { at: [], from: null }).map((judged) => judged.released)).toEqual([true, true])
+    expect(releasedBy(runs, { at: [at(8)], from: at(4) }).map((judged) => [judged.runId, judged.released])).toEqual([
+      [5, false],
+    ])
   })
 })
 
@@ -466,6 +542,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
     stoodIn: false,
     jobTimes: [],
     slowestJob: null,
+    deployedNothing: false,
   }
   const rows = () =>
     db.sql`SELECT run_id::int AS id, job_count, job_minutes, runner_wait_seconds, jobs_read_at IS NOT NULL AS read
@@ -489,6 +566,7 @@ describe('ciLedgerPass reads the jobs of a run once', () => {
       ledger,
       attempt: noAttempt,
       jobs,
+      published: noReleases,
       reds: noReds,
       projects: async () => ['jobs-app'],
       always: [],
@@ -521,6 +599,7 @@ describe('a rerun of a run whose jobs were read', () => {
       stoodIn: false,
       jobTimes: [],
       slowestJob: null,
+      deployedNothing: false,
     }
     const asked: number[] = []
     const jobs: CiJobs = async (_repo, id) => {
@@ -538,6 +617,7 @@ describe('a rerun of a run whose jobs were read', () => {
       ledger,
       attempt: noAttempt,
       jobs,
+      published: noReleases,
       reds: noReds,
       projects: async () => ['rerun-app'],
       always: [],
@@ -570,6 +650,7 @@ describe('the job spans the store keeps', () => {
     stoodIn: false,
     jobTimes: [],
     slowestJob: null,
+    deployedNothing: false,
   }
   const stored = () =>
     db.sql`SELECT job_count, job_spans FROM factory.ci_runs WHERE repo = 'spans-app' ORDER BY run_attempt`
@@ -627,6 +708,7 @@ test('a stop ends the pass at once, in the middle of a GitHub read that does not
       ledger: hanging,
       attempt: noAttempt,
       jobs: noJobs,
+      published: noReleases,
       reds: noReds,
       projects,
       always: ['software-factory'],
@@ -660,6 +742,7 @@ describe('the attempts of a rerun', () => {
       ledger,
       attempt,
       jobs: noJobs,
+      published: noReleases,
       reds: noReds,
       projects: async () => [repo],
       always: [],
@@ -746,6 +829,7 @@ describe('the attempts of a rerun', () => {
       ledger,
       attempt: attempts(),
       jobs,
+      published: noReleases,
       reds: noReds,
       projects: async () => ['keyless-jobs'],
       always: [],
@@ -808,6 +892,7 @@ describe('the tests a red run failed on', () => {
       ledger: github(runs),
       attempt: githubAttempt(red(801, { run_started_at: '2026-11-07T08:00:00Z', updated_at: '2026-11-07T08:05:00Z' })),
       jobs: noJobs,
+      published: noReleases,
       reds,
       projects: async () => [repo],
       always: [],

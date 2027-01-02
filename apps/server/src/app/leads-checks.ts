@@ -77,7 +77,8 @@ export function storedShipping(
     )
     if (!read.ok) return err(read.error)
     const shipping = read.value
-    // the brief speaks of the lead's own deploy: a release workflow of the repo does not change that it has none
+    // the brief speaks of the lead's own deploy: a release workflow of the repo does not change that it has none, and
+    // the line says the factory releases nothing rather than that nothing is released
     const releases = mode === 'none' && shipping?.releases.way !== 'together' ? 'none' : shipping?.releases.way
     return ok<ShippingWays | null>(shipping && releases ? { tests: shipping.tests.way, releases } : null)
   }
