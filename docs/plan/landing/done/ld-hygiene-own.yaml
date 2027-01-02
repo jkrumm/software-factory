@@ -1,6 +1,8 @@
 title: "The hygiene run keeps the rules itself"
 repo: software-factory
-after: [ld-batch-repos]
+after: [ ld-batch-repos ]
+issue: 14444
+outcome: done
 facts:
   why: |-
     The weekly hygiene check runs each repo's full tests on the mini, also where a batch has just run them.
