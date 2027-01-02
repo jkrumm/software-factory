@@ -7,7 +7,7 @@ import { key } from '../kernel/keys.ts'
 import { ok } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
-import { leadGone, notesSince, seatOf, NO_ORIGIN, trialWindow } from './leads-start.ts'
+import { leadGone, notesSince, seatOf, NO_ORIGIN, leadWindow } from './leads-start.ts'
 
 /** What the lead said at its last turn end, cut to what one argument of a process can carry beside the brief. */
 const REPORT_MAX_CHARS = 2_000
@@ -109,7 +109,7 @@ async function freshHeld(deps: LeadDeps, pending: Pending): Promise<FreshOutcome
     account: row.account,
     ...(projectEnv.ok && Object.keys(projectEnv.value).length > 0 ? { env: projectEnv.value } : {}),
     tabName: tabName(current.title),
-    ...trialWindow(issue, seat.value.program),
+    ...leadWindow(seat.value.program),
   })
   if (!started.ok) {
     // Nothing started: the next pass tries again, three times at most, as for a dormant lead's wake.

@@ -9,7 +9,7 @@ import type { Issue } from '../domains/work/issue.ts'
 import type { EffectOf } from '../domains/work/effects.ts'
 import { type IssueId, issueNumber } from '../kernel/ids.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import { leadGone, NO_ORIGIN, seatOf, trialWindow } from './leads-start.ts'
+import { leadGone, NO_ORIGIN, seatOf, leadWindow } from './leads-start.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 import { hostDown } from './leads-silence.ts'
 import { openCheckout } from './lead-lines.ts'
@@ -519,7 +519,7 @@ export async function reviveAndTell(
         ...(projectEnv.ok && Object.keys(projectEnv.value).length > 0 ? { env: projectEnv.value } : {}),
         tabName: tabName(dormant.issue.title),
         session: dormant.session,
-        ...trialWindow(issue, seat.value.program),
+        ...leadWindow(seat.value.program),
       })
   if (!started.ok) {
     // A lead host that is away says nothing of the session: the start is tried again for as long as it lasts.

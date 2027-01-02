@@ -5,6 +5,8 @@ needs:
   - { row: in-lead-window, days: 3 }
 measures: "Tokens per shipped Issue on even against odd numbers over three days: at least 8 % fewer, and red first checks, red CI and first-watch failures not clearly higher"
 prio: 7
+issue: 14531
+outcome: done
 facts:
   why: |-
     in-lead-window gives leads of even Issue numbers a limit of 200,000 tokens. This step reads the two sides and ends the trial.
