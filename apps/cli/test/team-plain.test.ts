@@ -44,6 +44,22 @@ test('one line per member', () => {
     members: [{ ...member, figure: { kind: 'step_waits', minutes: 900, before: 400 } }],
   })
   expect(waited).toContain('\tstep wait on the mini 24 h 900 min (before 400)\t')
+  const landed = teamPlain({
+    at: '2026-12-06T12:00:00Z',
+    cap: 12,
+    members: [
+      {
+        ...member,
+        figure: {
+          kind: 'step_waits',
+          minutes: 900,
+          before: 400,
+          landing: { ciMinutesPerChange: 12, redMinutes: 30, before: { ciMinutesPerChange: null, redMinutes: 0 } },
+        },
+      },
+    ],
+  })
+  expect(landed).toContain('\tCI min per landed change 24 h 12 (before none); default branch red 30 min (before 0)\t')
   const capped = teamPlain({
     at: '2026-12-06T12:00:00Z',
     cap: 12,

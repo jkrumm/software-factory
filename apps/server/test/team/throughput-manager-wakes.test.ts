@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { type TeamLoopDeps, teamWakePass } from '../../src/app/loops/team.ts'
-import { lookWakes, type ThroughputFacts } from '../../src/domains/team/throughput-manager-wakes.ts'
+import { type LandingWatch, lookWakes, type ThroughputFacts } from '../../src/domains/team/throughput-manager-wakes.ts'
 import { beginShift } from '../../src/domains/team/wakes.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
@@ -24,9 +24,9 @@ function world() {
     hours: [],
     cures: [],
     waiting: [],
-    redTests: [],
+    flakyTests: [],
+    landing: [],
     movableHours: 0,
-    hosts: [],
     ciCost: [],
   }
   const look = { changeDue: false, limitNamed: false }
@@ -177,27 +177,27 @@ describe('a young repair without a verdict', () => {
   })
 })
 
-describe('one test red on many branches', () => {
-  const red = (branches: number) => [{ repo: 'app', suite: 'unit', name: 'adds', branches }]
+describe('a flaky test', () => {
+  const flaky = (commits: number) => [{ repo: 'app', file: 'unit', name: 'adds', commits }]
 
-  test('four branches wake nothing, five once in three days', async () => {
+  test('two commits wake nothing, three once in three days', async () => {
     const w = world()
-    w.facts.redTests = red(4)
+    w.facts.flakyTests = flaky(2)
     expect(await w.pass()).toBe(0)
-    w.facts.redTests = red(5)
+    w.facts.flakyTests = flaky(3)
     expect(await w.pass()).toBe(1)
     w.later(72 * HOUR - MINUTE)
     expect(await w.pass()).toBe(0)
     w.later(MINUTE)
     expect(await w.pass()).toBe(1)
-    expect(w.reasons()[0]).toBe('one test was red on 5 branches within 24 hours')
+    expect(w.reasons()[0]).toBe('one test was red, then green on the same commit, on 3 commits within 7 days')
   })
 })
 
 describe('what a key and a failure hold', () => {
   test('a wake key names no repo, test or project', async () => {
     const w = world()
-    w.facts.redTests = [{ repo: 'secret-repo', suite: 'secret-suite', name: 'secret test', branches: 5 }]
+    w.facts.flakyTests = [{ repo: 'secret-repo', file: 'secret-file', name: 'secret test', commits: 3 }]
     w.facts.hours = judged(w.clock.now(), 'merge', 'secret-project')
     expect(await w.pass()).toBe(2)
     expect(JSON.stringify(w.store.rows)).not.toContain('secret')
@@ -293,38 +293,90 @@ describe('at once', () => {
 })
 
 describe('work another machine could take', () => {
-  /** the night of 30 December: the mini full of movable work, the VPS and the MacBook under 20% busy */
-  const night = (w: ReturnType<typeof world>) => {
-    w.facts.movableHours = 12
-    w.facts.hosts = [
-      { busyPct: 15, servingMinutes: 600 },
-      { busyPct: 18, servingMinutes: 500 },
-    ]
+  test('two hours wake once a day, whether a host stood idle or not', async () => {
+    const w = world()
+    w.facts.movableHours = 1.9
+    expect(await w.pass()).toBe(0)
+    w.facts.movableHours = 2
+    expect(await w.pass()).toBe(1)
+    expect(await w.pass()).toBe(0)
+    w.clock.set(local(8, 8))
+    expect(await w.pass()).toBe(1)
+  })
+})
+
+describe('the landing rules', () => {
+  const now = local(7, 12)
+  const ago = (ms: number) => new Date(now.getTime() - ms)
+  const stretch = (from: number, to: number) => ({ from: ago(from).getTime(), to: ago(to).getTime() })
+  const quiet = (): LandingWatch => ({
+    repo: 'app',
+    overdue: [],
+    red: [],
+    unnamed: [],
+    days: [],
+    letThroughShare: null,
+  })
+  const day = (over: Partial<LandingWatch['days'][number]> = {}) => ({
+    redMinutes: 0,
+    releasesOverCadence: 0,
+    redNotOwnShare: 0,
+    ...over,
+  })
+  const woken = async (watch: Partial<LandingWatch>) => {
+    const w = world()
+    w.facts.landing = [{ ...quiet(), ...watch }]
+    await w.pass()
+    return w.reasons()
   }
 
-  test('the night of 30 December wakes once, and not twice in 24 hours', async () => {
+  test('a batch overdue, a red batch over two hours and one without a name for sixty minutes', async () => {
+    expect(await woken({})).toEqual([])
+    expect(await woken({ overdue: [ago(HOUR)] })).toEqual(['a batch was 2 hours overdue, in 1 repo'])
+    expect(await woken({ red: [stretch(2 * HOUR - MINUTE, 0)] })).toEqual([])
+    expect(await woken({ red: [stretch(3 * HOUR, 0)] })).toHaveLength(1)
+    expect(await woken({ unnamed: [stretch(HOUR - MINUTE, 0)] })).toEqual([])
+    expect(await woken({ unnamed: [stretch(2 * HOUR, 0)] })).toHaveLength(1)
+  })
+
+  test.each([
+    ['master red over 60 minutes', { redMinutes: 61 }, { redMinutes: 60 }],
+    ['releases over the cadence', { releasesOverCadence: 1 }, { releasesOverCadence: null }],
+    ['over 5 % red by chance', { redNotOwnShare: 0.06 }, { redNotOwnShare: 0.05 }],
+  ])('%s wakes on two days running, not on one', async (_, over, under) => {
+    expect(await woken({ days: [day(over), day(under)] })).toEqual([])
+    expect(await woken({ days: [day(over)] })).toEqual([])
+    expect(await woken({ days: [day(over), day(over)] })).toHaveLength(1)
+  })
+
+  test('over 4 % let through in 7 days', async () => {
+    expect(await woken({ letThroughShare: 0.04 })).toEqual([])
+    expect(await woken({ letThroughShare: 0.05 })).toHaveLength(1)
+  })
+
+  test('one wake a day per figure, and the same breach does not wake again', async () => {
     const w = world()
-    night(w)
+    w.facts.landing = [{ ...quiet(), overdue: [ago(HOUR)] }]
     expect(await w.pass()).toBe(1)
-    w.later(24 * HOUR - MINUTE)
+    w.clock.set(local(8, 12))
     expect(await w.pass()).toBe(0)
-    w.later(MINUTE)
+    w.facts.landing = [{ ...quiet(), overdue: [local(8, 11)] }]
     expect(await w.pass()).toBe(1)
   })
 
-  test('under 6 hours, busy hosts and a host that did not serve wake nothing', async () => {
+  test("the day's wakes are one shift: none before 08:00, all in one look, none later that day", async () => {
     const w = world()
-    night(w)
-    w.facts.movableHours = 5.9
+    w.clock.set(local(7, 7, 59))
+    w.facts.movableHours = 3
+    w.facts.landing = [{ ...quiet(), letThroughShare: 0.1 }]
     expect(await w.pass()).toBe(0)
-    w.facts.movableHours = 12
-    // a MacBook that is away serves no minute
-    w.facts.hosts = [
-      { busyPct: 70, servingMinutes: 600 },
-      { busyPct: null, servingMinutes: 0 },
-      { busyPct: 2, servingMinutes: 30 },
-    ]
+    w.clock.set(local(7, 8))
+    expect(await w.pass()).toBe(2)
+    w.facts.flakyTests = [{ repo: 'app', file: 'a', name: 'b', commits: 3 }]
+    w.later(HOUR)
     expect(await w.pass()).toBe(0)
+    w.clock.set(local(8, 8))
+    expect(await w.pass()).toBe(3)
   })
 })
 

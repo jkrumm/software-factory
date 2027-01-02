@@ -1,5 +1,6 @@
 import {
   BASALT_PACKET_TOKEN_CAP,
+  dayWords,
   PacketModel,
   PACKET_TOKEN_CAP,
   THROUGHPUT_PACKET_TOKEN_CAP,
@@ -20,6 +21,9 @@ import type { StepHostReading } from './read/machines.ts'
 import { readBasaltMaintainerPacket, type Unreleased } from './read/packet-basalt-maintainer.ts'
 import { type PacketCapacity, readQueueManagerPacket } from './read/packet-queue-manager.ts'
 import { readThroughputManagerPacket } from './read/packet-throughput-manager.ts'
+import { finders } from './app/loops/finders.ts'
+import type { LandingInput } from './read/landing-figures.ts'
+import { loopReads } from './read/loops.ts'
 import { renderPacket } from './read/packet.ts'
 import type { PulseHost, SlotsReading } from './read/pulse.ts'
 import type { SeatTable } from './read/seats.ts'
@@ -51,6 +55,8 @@ export interface PacketDeps {
   longWaitMs?: number
   seatTable?: SeatTable
   epoch?: Date | null
+  /** this server's own releases, which the landing rules count from its deploy log */
+  self?: LandingInput['self']
   /** git in the libraries' repos, for the asks closed and not released; absent: the packet leaves them out */
   unreleased?: UnreleasedSource['unreleased']
 }
@@ -98,6 +104,14 @@ function capacityOf(state: CapacityState): PacketCapacity {
         }
       }),
   }
+}
+
+/** The finders muted now, each with its end, for the Throughput Manager's landing rules. */
+async function mutedFinders(sql: SQL, now: Date): Promise<string[]> {
+  const model = await finders(loopReads(sql), now, { cost: async () => null })
+  return model.finders
+    .filter((one) => one.status === 'muted')
+    .map((one) => `${one.loop} ${one.finder} until ${one.mutedUntil ? dayWords(one.mutedUntil) : 'open'}`)
 }
 
 export function packetReader(deps: PacketDeps): PacketRead {
@@ -187,6 +201,8 @@ export function packetReader(deps: PacketDeps): PacketRead {
                 now,
                 team: team.value,
                 cures: () => cureLines(deps.sql, now),
+                muted: () => mutedFinders(deps.sql, now),
+                self: deps.self,
               }),
             ]
           : [PACKET_TOKEN_CAP, await queueManager(now, record, team.value, queue)]

@@ -11,7 +11,7 @@ import * as z from 'zod'
 
 const HOUR_MS = 3_600_000
 /** A landed change is overdue when no full run that holds it has finished this long after. */
-const BATCH_DUE_MS = 2 * HOUR_MS
+export const BATCH_DUE_MS = 2 * HOUR_MS
 /** The ledger reads GitHub about this often: a younger deadline is not judged yet. */
 const LEDGER_LAG_MS = 15 * 60_000
 const JUDGED = new Set(['success', 'failure', 'timed_out'])
@@ -128,7 +128,9 @@ export interface Broken {
   landings: Date[]
   /** landed changes no full run finished for in time, by when they landed */
   overdue: Date[]
-  /** while a full run was red and no change was named for it */
+  /** while a full run was red: until a green one or its flaky verdict */
+  red: Stretch[]
+  /** the same until a change was named for it */
   unnamed: Stretch[]
   /** changes a red batch named: the quick check let them through; by when the verdict fell */
   letThrough: Date[]
@@ -163,19 +165,21 @@ export function brokenRules(repo: string, rows: RuleRows, runs: readonly RuleRun
 
   const verdicts = rules.batch ? rows.verdicts.filter((row) => row.repo === repo) : []
   const named = verdicts.filter((row) => row.culprits.length > 0)
-  const unnamed = judged
-    .filter((run) => run.conclusion !== 'success')
-    .map((run) => {
-      const from = run.finished_at.getTime()
-      const ends = [
-        ...named.flatMap((row) => row.decided_at?.getTime() ?? []),
-        ...verdicts.flatMap((row) =>
-          row.sha === testedBy(run) && row.verdict === 'flaky' ? (row.decided_at?.getTime() ?? []) : [],
-        ),
-        ...green.map((other) => other.finished_at.getTime()),
-      ].filter((at) => at >= from)
-      return { from, to: Math.min(until, ...ends) }
-    })
+  const redRuns = judged.filter((run) => run.conclusion !== 'success')
+  const redUntil = (extra: readonly number[]): Stretch[] =>
+    merged(
+      redRuns.map((run) => {
+        const from = run.finished_at.getTime()
+        const ends = [
+          ...extra,
+          ...verdicts.flatMap((row) =>
+            row.sha === testedBy(run) && row.verdict === 'flaky' ? (row.decided_at?.getTime() ?? []) : [],
+          ),
+          ...green.map((other) => other.finished_at.getTime()),
+        ].filter((at) => at >= from)
+        return { from, to: Math.min(until, ...ends) }
+      }),
+    )
   const culprits = new Map<string, Date>()
   for (const row of named)
     for (const sha of row.culprits) if (row.decided_at && !culprits.has(sha)) culprits.set(sha, row.decided_at)
@@ -193,7 +197,8 @@ export function brokenRules(repo: string, rows: RuleRows, runs: readonly RuleRun
     rules,
     landings,
     overdue,
-    unnamed: merged(unnamed),
+    red: redUntil([]),
+    unnamed: redUntil(named.flatMap((row) => row.decided_at?.getTime() ?? [])),
     letThrough: [...culprits.values()],
     released: releases.map((release) => release.ended_at),
     atOnce: releases.filter((release) => release.reason !== 'timer').map((release) => release.ended_at),

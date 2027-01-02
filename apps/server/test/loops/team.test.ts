@@ -16,12 +16,8 @@ import { fixedClock } from '../../src/kernel/clock.ts'
 import { key } from '../../src/kernel/keys.ts'
 import { cureLines, openCures } from '../../src/app/next-cure.ts'
 import { throughputSweepWakes } from '../../src/domains/team/throughput-manager-wakes.ts'
-import {
-  readLastReadyAt,
-  readLookFacts,
-  readStepAndTestFacts,
-  readWaitingRepairs,
-} from '../../src/read/team-wake-facts.ts'
+import { readLastReadyAt, readLookFacts, readStepFacts, readWaitingRepairs } from '../../src/read/team-wake-facts.ts'
+import { readFlakyTests } from '../../src/read/flaky-tests.ts'
 import { resetMigrated, startMigratedCluster } from '../support/migrated-cluster.ts'
 import { memoryTeamStore } from '../support/team-memory-store.ts'
 
@@ -396,7 +392,7 @@ describe('the reads, on the database', () => {
       VALUES (${id}, 'app', ${kind}, 'why', ${from}, ${to})`
   }
 
-  test('the step waits, low-aim minutes, red tests and what the daily look reads', async () => {
+  test('the step waits, low-aim minutes, flaky tests and what the daily look reads', async () => {
     const { sql } = cluster
     const now = local(7, 12)
     const ago = (minutes: number) => new Date(now.getTime() - minutes * MINUTE)
@@ -419,22 +415,33 @@ describe('the reads, on the database', () => {
       await sql`INSERT INTO factory.slot_shadow (at, live_slots, live_max, aim_slots, holders, waiters, class_waiters,
           swap_growing, reason) VALUES (${at}, 4, 6, ${aim}, 1, ${waiters}, ${classWaiters}, false, 'x')`
     }
-    for (let branch = 1; branch <= 5; branch += 1) {
-      const [step] = await sql`INSERT INTO factory.step_costs (at, name, duration_ms, wait_ms, branch)
-        VALUES (${ago(60 * branch)}, 'app test', 1, 0, ${`factory/${branch}`}) RETURNING id`
-      for (const [test, status] of [
-        ['adds', 'fail'],
-        ['subtracts', branch === 5 ? 'pass' : 'flaky'],
-      ] as const) {
-        await sql`INSERT INTO factory.test_results (step_cost_id, at, repo, test_suite_name, test_case_name,
-            test_case_result_status, duration_ms) VALUES (${step.id}, ${ago(60 * branch)}, 'app', 'unit', ${test}, ${status}, 1)`
-      }
+    await sql`INSERT INTO factory.planning_projects (name, repo, source, project) VALUES ('app', '/w/app', 'file', '{}'::jsonb)`
+    const run = async (input: { id: number; repo?: string; sha: string; conclusion: string; ago: number }) => {
+      const { id, repo = 'app', sha, conclusion } = input
+      const at = ago(input.ago)
+      await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_sha, tested_sha, queued_at, started_at,
+          finished_at, conclusion) VALUES (${repo}, ${id}, 'ci', 'push', ${sha}, ${sha}, ${at}, ${at}, ${at}, ${conclusion})`
     }
-    expect(await readStepAndTestFacts(sql, now, { lowAim: 3, redBranches: 5 })).toEqual({
-      waitMinutes: 2,
-      lowAimMinutes: 1,
-      redTests: [{ repo: 'app', suite: 'unit', name: 'adds', branches: 5 }],
-    })
+    const failed = async (id: number, name: string, repo = 'app') => {
+      await sql`INSERT INTO factory.ci_failed_tests (repo, run_id, run_attempt, job, file, name)
+        VALUES (${repo}, ${id}, 1, 'unit', 'a.test.ts', ${name})`
+    }
+    // 'adds' is red then green on three commits; 'subtracts' on two, and once red on a commit that stayed red
+    for (const commit of [1, 2, 3, 4]) {
+      await run({ id: commit, sha: `c${commit}`, conclusion: 'failure', ago: 100 * commit })
+      if (commit <= 3) await run({ id: commit + 10, sha: `c${commit}`, conclusion: 'success', ago: 100 * commit - 30 })
+    }
+    for (const commit of [1, 2, 3]) await failed(commit, 'adds')
+    for (const commit of [1, 2, 4]) await failed(commit, 'subtracts')
+    await run({ id: 1, repo: 'work-repo-1', sha: 'w', conclusion: 'failure', ago: 100 })
+    await run({ id: 2, repo: 'work-repo-1', sha: 'w', conclusion: 'success', ago: 50 })
+    await failed(1, 'adds', 'work-repo-1')
+    expect(await readStepFacts(sql, now, { lowAim: 3 })).toEqual({ waitMinutes: 2, lowAimMinutes: 1 })
+    expect(await readFlakyTests(sql, now, 3)).toEqual([{ repo: 'app', file: 'a.test.ts', name: 'adds', commits: 3 }])
+    expect((await readFlakyTests(sql, now, 1)).map((one) => `${one.repo} ${one.name} ${one.commits}`)).toEqual([
+      'app adds 3',
+      'app subtracts 2',
+    ])
 
     expect(await readLookFacts(sql, now)).toEqual({ changeDue: false, limitNamed: false })
     await sql`INSERT INTO factory.machine_changes (key, at, what, by, figure)

@@ -8,8 +8,11 @@ import { readCiProducts } from './ci-products.ts'
 import { readCi } from './ci-window.ts'
 import { readLimitHours } from './limit-hours.ts'
 import { readLimitNow } from './limit-now.ts'
+import { readLandingMemberFigure, readLandingWatch } from './landing-watch.ts'
+import type { LandingInput } from './landing-figures.ts'
 import { ciCostOf, LEAD_PREFIX, readMovableWork } from './movable-work.ts'
 import type { PacketSection } from './packet.ts'
+import { readFlakyTests } from './flaky-tests.ts'
 import {
   namedIssues,
   type PacketTeamFacts,
@@ -24,22 +27,25 @@ import {
 import { loadOpenProjects } from './work.ts'
 
 /**
- * The Throughput Manager's packet: nine sections, each figure beside the one of the window before, from stored rows only
+ * The Throughput Manager's packet: ten sections, the landing rules first, each figure beside the one of the window before, from stored rows only
  * (no call to GitHub or to a step host). A source that cannot be read prints "unread", never 0. Read-only SQL.
  */
 
 /** The caps in tokens, in section order; they add up to the packet's. */
 const CAPS = [
+  ['Landing rules', 900],
   ['Wakes, and what you wrote last', 500],
   ['The limit now and in the last 24 hours', 1_300],
   ['Flow', 500],
   ['Steps (the Apple slot apart)', 1_100],
   ['The mini', 650],
-  ['Tests red on three or more branches, 24 hours', 500],
+  ['Tests red, then green on one commit, 7 days', 500],
   ['CI by repo, 24 hours', 650],
   ['Changes due a judgement', 400],
   ['Team and your acts', 400],
 ] as const
+
+type LandingSelf = LandingInput['self']
 
 const TIMEOUT_MS = 4_000
 const HOUR_MS = 3_600_000
@@ -86,6 +92,43 @@ interface Input {
 }
 
 const hidden = (input: Input, text: string): boolean => input.named?.test(text) === true
+
+// 1. landing rules
+
+const percent = (share: number): string => `${n1(100 * share)}%`
+
+async function landingLines(
+  sql: SQL,
+  input: Input & { muted: () => Promise<string[]> },
+  self: LandingSelf,
+): Promise<string[]> {
+  const { now, repos } = input
+  const parts = await Promise.all([
+    source('landing figure', async () => {
+      const { before, ...current } = await readLandingMemberFigure(sql, now)
+      return [
+        `- CI min per landed change, 24 h: ${maybe(current.ciMinutesPerChange)} (before ${maybe(before.ciMinutesPerChange)}); default branch red, min: ${n0(current.redMinutes)} (${n0(before.redMinutes)})`,
+      ]
+    }),
+    source('rules by repo', async () => {
+      const watched = (await readLandingWatch(sql, now, self)).filter((one) => repos.open(one.repo))
+      if (watched.length === 0) return ['- no repo with a batch or a cadence']
+      const since = now.getTime() - DAY_MS
+      const minutes = (stretches: readonly { from: number; to: number }[]): string =>
+        n0(stretches.reduce((sum, one) => sum + Math.max(0, one.to - Math.max(one.from, since)), 0) / 60_000)
+      return watched.map((one) => {
+        const due = one.overdue.filter((at) => at.getTime() > since).length
+        const days = (of: (day: (typeof one.days)[number]) => string): string => one.days.map(of).join('/') || 'none'
+        return `- ${one.repo}: overdue in 24 h ${due}, batch red ${minutes(one.red)} min (unnamed ${minutes(one.unnamed)}); the last two days: red ${days((d) => n0(d.redMinutes))} min, over cadence ${days((d) => maybe(d.releasesOverCadence, n0))}, not own ${days((d) => maybe(d.redNotOwnShare, percent))}; let through in 7 days ${maybe(one.letThroughShare, percent)}`
+      })
+    }),
+    source('muted finders', async () => {
+      const names = await input.muted()
+      return [`- muted finders: ${names.join('; ') || 'none'}`]
+    }),
+  ])
+  return parts.flat()
+}
 
 // 2. the limit
 
@@ -506,47 +549,16 @@ async function movableLines(sql: SQL, input: Input): Promise<string[]> {
   ]
 }
 
-// 6. red tests
-
-const Red = z.object({
-  repo: z.string().nullable(),
-  suite: z.string(),
-  name: z.string(),
-  runs: z.number(),
-  branches: z.number(),
-  before: z.number(),
-  seen: z.date(),
-})
+// 6. flaky tests
 
 async function testSection(sql: SQL, input: Input): Promise<string[]> {
   const { now, repos } = input
-  const day = ago(now, DAY_MS)
-  const found = await rows(
-    sql,
-    Red,
-    (tx) => tx`
-    SELECT p.name AS repo, t.test_suite_name AS suite, t.test_case_name AS name,
-      (count(DISTINCT s.id) FILTER (WHERE s.at > ${day}))::int AS runs,
-      (count(DISTINCT s.branch) FILTER (WHERE s.at > ${day}))::int AS branches,
-      (count(DISTINCT s.branch) FILTER (WHERE s.at <= ${day}))::int AS before,
-      max(s.at) AS seen
-    FROM factory.test_result_rows t JOIN factory.step_costs s ON s.id = t.step_cost_id
-    LEFT JOIN factory.planning_projects p ON p.repo = s.repo
-    WHERE t.test_case_result_status = 'fail' AND s.at > ${ago(now, 2 * DAY_MS)} AND s.at <= ${now}
-    GROUP BY 1, 2, 3
-    HAVING count(DISTINCT s.branch) FILTER (WHERE s.at > ${day}) >= 3
-    ORDER BY branches DESC, runs DESC, name`,
-  )
+  const found = await readFlakyTests(sql, now, 2)
   if (found.length === 0) return ['- none']
-  const open = found.filter((t) => repos.open(t.repo) && !hidden(input, `${t.suite} ${t.name}`))
+  const open = found.filter((t) => repos.open(t.repo) && !hidden(input, `${t.file} ${t.name}`))
   const other = found.length - open.length
   return [
-    ...open
-      .slice(0, MAX_TESTS)
-      .map(
-        (t) =>
-          `- ${t.repo}: ${t.suite} > ${t.name}: ${t.runs} runs, ${t.branches} branches (${t.before} the day before), last ${stamp(t.seen)}`,
-      ),
+    ...open.slice(0, MAX_TESTS).map((t) => `- ${t.repo}: ${t.file} > ${t.name}: on ${t.commits} commits`),
     ...(open.length > MAX_TESTS ? [`- ${open.length - MAX_TESTS} more`] : []),
     ...(other > 0 ? [`- ${other} more in private repositories`] : []),
   ]
@@ -710,7 +722,14 @@ async function changeSection(sql: SQL, input: Input): Promise<string[]> {
 
 export async function readThroughputManagerPacket(
   sql: SQL,
-  input: { now: Date; team: PacketTeamFacts; cures: () => Promise<CureLines> },
+  input: {
+    now: Date
+    team: PacketTeamFacts
+    cures: () => Promise<CureLines>
+    /** the muted finders, as lines of the landing rules */
+    muted: () => Promise<string[]>
+    self?: LandingSelf
+  },
 ): Promise<PacketSection[]> {
   const { now, team } = input
   const projects = await loadOpenProjects(sql)
@@ -721,6 +740,7 @@ export async function readThroughputManagerPacket(
   const own = teamSections({ ...team, referrals: [], others: [] }, issues, repos, named).team
   const rest = teamSections({ ...team, own: [] }, issues, repos, named)
   const entries = await Promise.all([
+    source('landing rules', () => landingLines(sql, { ...shared, muted: input.muted }, input.self)),
     Promise.resolve([
       ...wakeSection({ ...team, wakes: team.wakes.map((w) => ({ ...w, reason: hide(w.reason) })) }),
       ...own,

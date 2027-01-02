@@ -11,7 +11,7 @@ import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { isPr } from './ci-green.ts'
 import { readDeployLog, releasesIn } from './deploy-log.ts'
-import { brokenRules, isFull, merged, readRuleRows, type Rules, type Stretch } from './landing-rules.ts'
+import { type Broken, brokenRules, isFull, merged, readRuleRows, type Rules, type Stretch } from './landing-rules.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { MOVABLE } from './movable-work.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
@@ -260,7 +260,18 @@ function notOwnOf(reds: readonly Run[], runs: readonly Run[], failed: ReadonlyMa
   )
 }
 
+/** The figures, and beside them what a watch on the rules reads: each ruled repo's broken rules and the ruled repos added up. */
+export interface Landing {
+  model: LandingModel
+  ruled: LandingModel['all']
+  broken: ReadonlyMap<string, Broken>
+}
+
 export async function readLandingFigures(sql: SQL, input: LandingInput): Promise<LandingModel> {
+  return (await readLanding(sql, input)).model
+}
+
+export async function readLanding(sql: SQL, input: LandingInput): Promise<Landing> {
   const now = input.now.getTime()
   const to = (input.to ?? input.now).getTime()
   // yesterday and today unless asked
@@ -415,8 +426,10 @@ export async function readLandingFigures(sql: SQL, input: LandingInput): Promise
     ...stored.rules.landings.map((row) => row.repo),
     ...stored.rules.rules.keys(),
   ])
+  const withRules = new Map<string, Broken>()
   for (const repo of [...ruled].filter(heard)) {
     const broken = brokenRules(repo, stored.rules, ran.get(repo) ?? [], Math.min(to, now))
+    if (broken.rules.batch || broken.rules.cadenceMs !== null) withRules.set(repo, broken)
     for (const at of broken.landings) {
       const tally = tallyAt(repo, at.getTime())
       if (tally) tally.landings += 1
@@ -470,7 +483,7 @@ export async function readLandingFigures(sql: SQL, input: LandingInput): Promise
     .map((repo) => answer(repo, [repo]))
     .toSorted((a, b) => b.window.changes - a.window.changes || a.repo.localeCompare(b.repo))
   const oldest = now - CI_LEDGER_KEEP_DAYS * DAY_MS
-  return {
+  const model: LandingModel = {
     from: split.toISOString(),
     to: end.toISOString(),
     beforeFrom: before > 0 ? start.toISOString() : null,
@@ -486,4 +499,5 @@ export async function readLandingFigures(sql: SQL, input: LandingInput): Promise
         : []),
     ],
   }
+  return { model, ruled: answer('ruled', [...withRules.keys()]), broken: withRules }
 }

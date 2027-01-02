@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { LandingModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { readLandingFigures } from '../../src/read/landing-figures.ts'
+import { readLandingMemberFigure, readLandingWatch } from '../../src/read/landing-watch.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
 /**
@@ -102,4 +103,19 @@ test('each rule figure is zero where the rule is kept and counts where it breaks
     movableMiniHours: 2,
   })
   expect(model.all.window).toMatchObject({ batchOverdue: 1, liveBehindGreenMinutes: 18 * 60, letThroughShare: 0.5 })
+})
+
+test("the Throughput Manager's view: where each rule breaks, and the member's figure", async () => {
+  const watch = await readLandingWatch(db.sql, TO)
+  const bad = watch.find((one) => one.repo === 'bad')
+  expect(watch.map((one) => one.repo).toSorted()).toEqual(['bad', 'good'])
+  expect(bad?.overdue).toEqual([at('03:00')])
+  expect(bad?.red).toEqual([{ from: at('04:00').getTime(), to: at('06:00').getTime() }])
+  expect(bad?.unnamed).toEqual([{ from: at('04:00').getTime(), to: at('05:30').getTime() }])
+  expect(bad?.days.at(-1)).toMatchObject({ day: '2026-12-31', redMinutes: 120, releasesOverCadence: 1 })
+  expect(bad?.letThroughShare).toBe(1)
+  expect(await readLandingMemberFigure(db.sql, TO)).toMatchObject({
+    redMinutes: 120,
+    before: { redMinutes: 0, ciMinutesPerChange: null },
+  })
 })

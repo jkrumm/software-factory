@@ -22,16 +22,20 @@ const STEPS_APART_MS = 6 * HOUR_MS
 export const LIMIT_HOURS_RUNNING = 3
 /** An hour is judged 90 minutes after it ends: a newest verdict older than this says nothing about now. */
 const JUDGED_STALE_MS = 5 * HOUR_MS
-/** One test red on this many branches within the window the facts cover (24 hours). */
-export const RED_BRANCHES = 5
+/** One test red, then green on the same commit, on this many commits within the window the facts cover (7 days). */
+export const FLIP_COMMITS = 3
 const TEST_APART_MS = 72 * HOUR_MS
-/** Processor hours of work another machine could have taken, in 24 hours, that wake while a step host stood idle. */
-const OFFLOAD_HOURS = 6
-/** A step host under this busy share on average, over the minutes it served, stood idle. */
-const IDLE_BUSY_PCT = 50
-/** A host that served less than this says nothing about its day. */
-const IDLE_SERVING_MINUTES = 60
-const OFFLOAD_APART_MS = 24 * HOUR_MS
+/** Processor hours of work another machine could have taken, in 24 hours, that wake. */
+const OFFLOAD_HOURS = 2
+const DAY_MS = 24 * HOUR_MS
+/** A red batch lasting longer than this wakes, and one with no change named for it this long. */
+const RED_BATCH_MS = 2 * HOUR_MS
+const UNNAMED_MS = HOUR_MS
+const RED_DAY_MINUTES = 60
+const CHANCE_SHARE = 0.05
+const LET_THROUGH_SHARE = 0.04
+/** The key prefixes of the wakes that are one shift a day. */
+const DAILY = ['landing', 'test', 'offload']
 /** Runner minutes per shipped change over this many times the median of the week before wake. */
 const CI_GROWTH = 1.3
 /** A repo with fewer shipped changes in the day says nothing. */
@@ -50,6 +54,26 @@ export interface WaitingRepair extends CureLimit {
   from: Date
 }
 
+export interface Stretch {
+  from: number
+  to: number
+}
+
+/** Where one repo with a batch or a release cadence stands against the landing rules; no work repo. */
+export interface LandingWatch {
+  repo: string
+  /** when each landed change that no full run finished for became overdue */
+  overdue: readonly Date[]
+  /** while a full run was red: until a green one or a flaky verdict */
+  red: readonly Stretch[]
+  /** the same until a change was named for it */
+  unnamed: readonly Stretch[]
+  /** the two newest complete days; a figure of a rule the repo lacks is null */
+  days: readonly { redMinutes: number; releasesOverCadence: number | null; redNotOwnShare: number | null }[]
+  /** of the changes landed in 7 days, the share the quick check let through */
+  letThroughShare: number | null
+}
+
 export interface ThroughputFacts {
   /** minutes steps waited on the mini in the last 60, the Apple slot apart */
   waitMinutes: number
@@ -61,12 +85,11 @@ export interface ThroughputFacts {
   cures: readonly CureLimit[]
   /** the repairs that wait for their verdict */
   waiting: readonly WaitingRepair[]
-  /** tests failed or flaky on `RED_BRANCHES` branches or more within 24 hours */
-  redTests: readonly { repo: string; suite: string; name: string; branches: number }[]
+  /** tests red, then green on the same commit, on `FLIP_COMMITS` commits or more within 7 days */
+  flakyTests: readonly { repo: string; file: string; name: string; commits: number }[]
+  landing: readonly LandingWatch[]
   /** processor hours of the last 24 that stayed on the mini for a removable cause */
   movableHours: number
-  /** each step host that served in them: its mean busy share and for how long it served */
-  hosts: readonly { busyPct: number | null; servingMinutes: number }[]
   /** runner minutes per shipped change of each repo whose name may be said, against the median of the week before */
   ciCost: readonly { repo: string; ships: number; perShip: number | null; median: number | null }[]
 }
@@ -117,30 +140,106 @@ function limitWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
   ]
 }
 
+/** When the newest wake under `prefix` arrived, but no longer than 24 hours ago: what is older was seen. */
+function seenUntil(events: readonly TeamEvent[], prefix: string, now: Date): number {
+  const woken = arrivedWakes(events, THROUGHPUT_MANAGER)
+    .filter((wake) => wake.key.startsWith(`${prefix}:`))
+    .map((wake) => wake.at.getTime())
+  return Math.max(now.getTime() - DAY_MS, ...woken)
+}
+
+/** One figure of the landing rules: whether a repo breaks it since `since`, and what a wake says of it. */
+interface LandingFigure {
+  figure: string
+  broken: (repo: LandingWatch, since: number) => boolean
+  words: string
+}
+
+const lasted = (stretches: readonly Stretch[], ms: number, since: number): boolean =>
+  stretches.some((stretch) => stretch.to > since && stretch.to - stretch.from > ms)
+
+const bothDays = (repo: LandingWatch, over: (day: LandingWatch['days'][number]) => boolean): boolean =>
+  repo.days.length === 2 && repo.days.every(over)
+
+const LANDING_FIGURES: readonly LandingFigure[] = [
+  {
+    figure: 'overdue',
+    broken: (repo, since) => repo.overdue.some((due) => due.getTime() > since),
+    words: 'a batch was 2 hours overdue',
+  },
+  {
+    figure: 'red-batch',
+    broken: (repo, since) => lasted(repo.red, RED_BATCH_MS, since) || lasted(repo.unnamed, UNNAMED_MS, since),
+    words: 'a batch was red over 2 hours, or 60 minutes with no change named',
+  },
+  {
+    figure: 'master-red',
+    broken: (repo) => bothDays(repo, (day) => day.redMinutes > RED_DAY_MINUTES),
+    words: `the default branch was red over ${RED_DAY_MINUTES} minutes two days running`,
+  },
+  {
+    figure: 'cadence',
+    broken: (repo) => bothDays(repo, (day) => (day.releasesOverCadence ?? 0) > 0),
+    words: 'releases were over the cadence two days running',
+  },
+  {
+    figure: 'chance',
+    broken: (repo) => bothDays(repo, (day) => (day.redNotOwnShare ?? 0) > CHANCE_SHARE),
+    words: `over ${CHANCE_SHARE * 100} % of red pull request runs were not the change's own two days running`,
+  },
+  {
+    figure: 'let-through',
+    broken: (repo) => (repo.letThroughShare ?? 0) > LET_THROUGH_SHARE,
+    words: `over ${LET_THROUGH_SHARE * 100} % of the changes landed in 7 days were let through`,
+  },
+]
+
+/** One wake a day per figure, however many repos break it. */
+function landingWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
+  return LANDING_FIGURES.flatMap(({ figure, broken, words }) => {
+    const since = seenUntil(events, `landing:${figure}`, now)
+    const repos = facts.landing.filter((repo) => broken(repo, since)).length
+    if (repos === 0) return []
+    return [
+      { wake: key('landing', figure, localDay(now)), reason: `${words}, in ${repos} repo${repos === 1 ? '' : 's'}` },
+    ]
+  })
+}
+
 function testWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
-  return facts.redTests.flatMap((test) => {
-    const subject = `test:${digest(test.repo, test.suite, test.name)}`
-    if (test.branches < RED_BRANCHES || !apart(events, subject, TEST_APART_MS, now)) return []
+  return facts.flakyTests.flatMap((test) => {
+    const subject = `test:${digest(test.repo, test.file, test.name)}`
+    if (test.commits < FLIP_COMMITS || !apart(events, subject, TEST_APART_MS, now)) return []
     return [
       {
         wake: `${subject}:${now.getTime()}`,
-        reason: `one test was red on ${test.branches} branches within 24 hours`,
+        reason: `one test was red, then green on the same commit, on ${test.commits} commits within 7 days`,
       },
     ]
   })
 }
 
-function offloadWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
-  const idle = facts.hosts.some(
-    (h) => h.busyPct !== null && h.busyPct < IDLE_BUSY_PCT && h.servingMinutes >= IDLE_SERVING_MINUTES,
-  )
-  if (facts.movableHours < OFFLOAD_HOURS || !idle || !apart(events, 'offload', OFFLOAD_APART_MS, now)) return []
+function offloadWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
+  if (facts.movableHours < OFFLOAD_HOURS) return []
   return [
     {
-      wake: key('offload', now.getTime()),
-      reason: `${Math.round(facts.movableHours)} processor hours another machine could have taken stayed on the mini in 24 hours while a step host stood under ${IDLE_BUSY_PCT}% busy`,
+      wake: key('offload', localDay(now)),
+      reason: `${Math.round(facts.movableHours)} processor hours another machine could have taken stayed on the mini in 24 hours`,
     },
   ]
+}
+
+/**
+ * The landing rules, the flaky tests and the movable work are one shift a day: from the morning look's hour, the first sweep
+ * that finds any of them wakes for all it finds, and no later one of that day adds to them.
+ */
+function dailyWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
+  if (now.getHours() < LOOK_FROM_HOUR) return []
+  const woken = arrivedWakes(events, THROUGHPUT_MANAGER).some(
+    (wake) => DAILY.some((prefix) => wake.key.startsWith(`${prefix}:`)) && localDay(wake.at) === localDay(now),
+  )
+  if (woken) return []
+  return [...landingWakes(events, facts, now), ...testWakes(events, facts, now), ...offloadWakes(facts, now)]
 }
 
 function ciCostWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
@@ -173,8 +272,7 @@ export function throughputSweepWakes(input: {
   return [
     ...stepWakes(events, facts, now),
     ...limitWakes(facts, now),
-    ...testWakes(events, facts, now),
-    ...offloadWakes(events, facts, now),
+    ...dailyWakes(events, facts, now),
     ...ciCostWakes(events, facts, now),
   ]
 }

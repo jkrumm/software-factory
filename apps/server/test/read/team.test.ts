@@ -296,7 +296,8 @@ describe('the team over the database', () => {
     await wait('check', 1, 500, 'other')
     await wait('check', 49, 500)
     const figure = (await readTeamFacts(db.sql, { now: NOW })).stepWaits
-    expect(figure).toEqual({ minutes: 45, before: 7 })
+    const none = { ciMinutesPerChange: null, redMinutes: 0 }
+    expect(figure).toEqual({ minutes: 45, before: 7, landing: { ...none, before: none } })
     const packet = await readThroughputManagerPacket(db.sql, {
       now: NOW,
       team: {
@@ -316,6 +317,7 @@ describe('the team over the database', () => {
         notes: [],
       },
       cures: async () => () => '',
+      muted: async () => [],
     })
     expect(packet.flatMap((section) => section.entries)).toContain(
       '- wait on the mini 24 h: 45 min (slots 45); before: 7 min (slots 7)',
@@ -325,7 +327,7 @@ describe('the team over the database', () => {
   test('step waits that cannot be read are unread, and the other members still read', async () => {
     await db.sql`INSERT INTO factory.slot_waits (at, name, outcome, wait_ms, split)
       VALUES (${ago(1)}, 'check', 'granted', 1, '{"slots":"x"}')`
-    expect((await readTeamFacts(db.sql, { now: NOW })).stepWaits).toEqual({ minutes: null, before: null })
+    expect((await readTeamFacts(db.sql, { now: NOW })).stepWaits).toMatchObject({ minutes: null, before: null })
   })
 
   test('before any drift run the Basalt Maintainer has no figure', async () => {
