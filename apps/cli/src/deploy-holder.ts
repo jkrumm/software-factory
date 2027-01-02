@@ -14,7 +14,7 @@ import { callerCwd } from './caller-cwd.ts'
 const Holder = z.object({ pid: z.number(), command: z.array(z.string()), cwd: z.string(), since: z.string() })
 
 /** Variables that change what a deploy does: a caller that sets one runs its own, whatever the holder deploys. */
-const OWN_RUN = ['FACTORY_REF', 'FACTORY_DEPLOY_FORCE', 'DRY_RUN']
+export const DEPLOY_VARIABLES = ['FACTORY_REF', 'FACTORY_DEPLOY_FORCE', 'DRY_RUN']
 const GIT_TIMEOUT_MS = 30_000
 const SHA = /^[0-9a-f]{40}$/
 
@@ -104,7 +104,7 @@ export function watchHolder(at: Place, lock: string, command: string[], io: Io) 
     said.add(line)
     io.err(`factory: deploy lock for ${at.project}: ${line}\n`)
   }
-  const ownRun = OWN_RUN.some((name) => io.env[name])
+  const ownRun = DEPLOY_VARIABLES.some((name) => io.env[name])
   let needed: Awaited<ReturnType<typeof neededCommit>> | undefined
 
   return async (): Promise<number | undefined> => {

@@ -906,6 +906,7 @@ On a red master (a batch repo's red inside its 2 hours too, NL111) that landing,
 
 `make deploy`, `make rollback` and `make verify` act on the mini only; `DRY_RUN=1` prints the plan of a deploy or rollback (`make verify` has none and writes a probe mark and the views), `FACTORY_REF=<branch>`
 proves a branch live before it is merged.
+From a lead on a lead host, `factory deploy-lock … make deploy` carries no variable: with `DRY_RUN`, `FACTORY_REF` or `FACTORY_DEPLOY_FORCE` set it is refused and nothing runs.
 
 With no `FACTORY_REF`, `make deploy` and `make verify` take master. Where `project.yaml` on master states `deploy.cadence` and origin has the branch `green` (the last commit all tests passed on, `docs/project.md` "batch"), they take `green` (`scripts/release-ref.sh`); a dry run reads the tracking refs of its checkout and asks no remote.
 

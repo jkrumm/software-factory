@@ -13,6 +13,7 @@ import {
   type LeadRequestBody,
   LeadRequestLog,
 } from '@software-factory/contract'
+import { DEPLOY_VARIABLES } from './deploy-holder.ts'
 import { endpointOf } from './endpoint.ts'
 import { FactoryError, usage } from './exit.ts'
 import type { Io } from './operation.ts'
@@ -251,7 +252,7 @@ export async function remoteVerifyVerb(targets: string[], to: RemoteCall): Promi
   return out.end(ran.code)
 }
 
-/** The project's `make deploy`, the one thing the mini runs for it: the server builds the command itself. */
+/** The project's `make deploy`, with no deploy variable as the request carries none: the one thing the mini runs for it: the server builds the command itself. */
 export async function remoteDeployVerb(
   input: { project: string; command: readonly string[] },
   to: RemoteCall,
@@ -263,6 +264,12 @@ export async function remoteDeployVerb(
       `on a lead host deploy-lock runs only the project's make deploy on the mini, not: ${input.command.join(' ')}`,
       '',
       `factory deploy-lock --project ${input.project} -- make deploy`,
+    )
+  // dropped on the way, DRY_RUN=1 would deploy for real
+  const set = DEPLOY_VARIABLES.filter((name) => to.io.env[name])
+  if (set.length)
+    throw usage(
+      `on a lead host deploy-lock cannot pass ${set.join(', ')} to the mini, whose deploy would run without: nothing ran. Unset for a real deploy of the default ref`,
     )
   const out = sink(to.io, undefined)
   const ran = await request({ kind: 'deploy', flags: [], project: input.project }, to, out)

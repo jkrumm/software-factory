@@ -184,4 +184,15 @@ describe('factory land of a lead on another machine', () => {
     expect(await remoteDeployVerb({ project: 'mine', command: ['make', '-B', '-C', '/x', 'deploy'] }, to)).toBe(7)
     expect(bodies).toEqual([{ kind: 'deploy', flags: [], project: 'mine' }])
   })
+
+  test.each(['DRY_RUN', 'FACTORY_REF', 'FACTORY_DEPLOY_FORCE'])(
+    'deploy-lock with %s set asks nothing of the mini',
+    async (name) => {
+      const own = io().io
+      const to = { io: { ...own, env: { ...own.env, [name]: '1' } }, lead: LEAD, cwd: clone }
+      const before = paths.length
+      await expect(remoteDeployVerb({ project: 'mine', command: ['make', 'deploy'] }, to)).rejects.toThrow(name)
+      expect(paths.length).toBe(before)
+    },
+  )
 })
