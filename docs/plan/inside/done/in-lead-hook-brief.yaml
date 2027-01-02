@@ -4,6 +4,8 @@ lane: spine
 needs:
   - { row: in-lead-hook, days: 3 }
 prio: 3
+issue: 14542
+outcome: done
 facts:
   why: |-
     The brief says the design hook refuses the first edit of a screen file and the edit must be made again. Once in-lead-hook is released the hook refuses no such edit, and that sentence teaches a wrong habit.
