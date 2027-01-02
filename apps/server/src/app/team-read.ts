@@ -74,7 +74,12 @@ export interface TeamFacts {
   writes: readonly FieldWrite[]
   staleWaits: { count: number; queueRead: boolean } | null
   /** step minutes waited on the mini in the last 24 hours and the 24 before, the Apple slot apart */
-  stepWaits: { minutes: number | null; before: number | null } | null
+  stepWaits: {
+    minutes: number | null
+    before: number | null
+    /** the Throughput Manager's figure; null: unread */
+    landing?: Extract<TeamFigure, { kind: 'step_waits' }>['landing']
+  } | null
   /** the drift job's newest run and the libraries of the stored ones, newest first; null before its first run */
   drift: {
     latest: DriftRecord

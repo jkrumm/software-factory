@@ -3755,6 +3755,13 @@ export const TeamLibraryLag = z
   })
   .meta({ id: 'TeamLibraryLag' })
 
+const TeamLandingFigure = z.strictObject({
+  /** null: no change landed */
+  ciMinutesPerChange: z.number().min(0).nullable(),
+  /** minutes the default branch was red */
+  redMinutes: z.number().min(0),
+})
+
 /** The one figure a member's charter names. */
 export const TeamFigure = z
   .discriminatedUnion('kind', [
@@ -3777,6 +3784,14 @@ export const TeamFigure = z
       minutes: z.number().int().min(0).nullable(),
       /** the same of the 24 hours before */
       before: z.number().int().min(0).nullable(),
+      /**
+       * the member's figure: the landing rules over the repos with a batch or a cadence, the last 24 hours; null: unread.
+       * The kind and `minutes`, `before` are what an open page still reads.
+       */
+      landing: z
+        .strictObject({ ...TeamLandingFigure.shape, before: TeamLandingFigure })
+        .nullable()
+        .optional(),
     }),
   ])
   .meta({ id: 'TeamFigure' })
@@ -3852,7 +3867,7 @@ export const LetterQuery = z.object({
 export const PACKET_TOKEN_CAP = 8_300
 /** The Basalt Maintainer's is smaller: its subject is narrower. */
 export const BASALT_PACKET_TOKEN_CAP = 6_000
-export const THROUGHPUT_PACKET_TOKEN_CAP = 6_000
+export const THROUGHPUT_PACKET_TOKEN_CAP = 6_900
 
 export const PacketSectionInfo = z
   .strictObject({

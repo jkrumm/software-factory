@@ -85,18 +85,25 @@ async function seed(): Promise<void> {
   await step(1, 'nowhere', 'stray', { wait: 1000 })
   await sql`INSERT INTO factory.step_host_samples (host, at, answered, offering) VALUES ('away-host', ${ago(1)}, true, true)`
 
-  for (const [branch, repo, name] of [
-    ['a', 'alpha', 'flaky one'],
-    ['b', 'alpha', 'flaky one'],
-    ['c', 'alpha', 'flaky one'],
-    ['a', 'work-repo-1', 'SECRET test'],
-    ['b', 'work-repo-1', 'SECRET test'],
-    ['c', 'work-repo-1', 'SECRET test'],
-  ] as const) {
-    const id = await step(2, repo, 'unit', { branch })
-    await sql`INSERT INTO factory.test_results (step_cost_id, at, test_suite_name, test_case_name, test_case_result_status, duration_ms)
-      VALUES (${id}, ${ago(2)}, 'suite', ${name}, 'fail', 10)`
-  }
+  // 'flaky one' is red then green on three commits, in an open repo and in a work repo
+  let run = 100
+  for (const repo of ['alpha', 'work-repo-1'])
+    for (const commit of [1, 2, 3]) {
+      const name = repo === 'alpha' ? 'flaky one' : 'SECRET test'
+      for (const [hours, conclusion] of [
+        [3 * DAY + 1, 'failure'],
+        [3 * DAY, 'success'],
+      ] as const) {
+        run += 1
+        await sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, event, head_sha, tested_sha, queued_at, started_at,
+            finished_at, conclusion)
+          VALUES (${repo}, ${run}, 'ci', 'push', ${`c${commit}`}, ${`c${commit}`}, ${ago(hours)}, ${ago(hours)}, ${ago(hours)},
+            ${conclusion})`
+        if (conclusion === 'failure')
+          await sql`INSERT INTO factory.ci_failed_tests (repo, run_id, run_attempt, job, file, name)
+            VALUES (${repo}, ${run}, 1, 'unit', 'a.test.ts', ${name})`
+      }
+    }
 
   for (const [hours, idle] of [
     [0.5, 40],
@@ -142,11 +149,11 @@ beforeAll(async () => {
 afterAll(() => db.stop())
 
 describe("the Throughput Manager's packet", () => {
-  test('has nine sections under 6,000 tokens', async () => {
+  test('has ten sections under 6,900 tokens, the landing rules first', async () => {
     const packet = await build()
     expect(packet.cap).toBe(THROUGHPUT_PACKET_TOKEN_CAP)
     expect(tokensOf(packet.text)).toBeLessThanOrEqual(THROUGHPUT_PACKET_TOKEN_CAP)
-    expect(packet.sections.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9])
+    expect(packet.sections.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
     expect(packet.sections.reduce((sum, s) => sum + s.cap, 0)).toBe(THROUGHPUT_PACKET_TOKEN_CAP)
     expect(packet.text).not.toContain('unread')
   })
@@ -156,8 +163,9 @@ describe("the Throughput Manager's packet", () => {
     const has = (n: number, ...lines: string[]) => {
       for (const line of lines) expect(sectionOf(text, n)).toContain(line)
     }
+    has(1, 'CI min per landed change, 24 h:', 'no repo with a batch or a cadence', 'muted finders: none')
     has(
-      2,
+      3,
       'now: memory',
       'cured by issue_1 (queued)',
       'memory 93 sets, cured by issue_1',
@@ -165,28 +173,28 @@ describe("the Throughput Manager's packet", () => {
       'the 24 h before: ci 1',
     )
     has(
-      3,
+      4,
       'closed(done) 24 h: 1(1); before: 2(2)',
       '6/8; 1 h average 6, a day before 3',
       'queued by reason: 7: memory 7; a day before: 2: memory 2',
     )
     has(
-      4,
+      5,
       'wait on the mini 24 h: 10 min (slots 10); before: 20 min',
       'step CPU off the mini 24 h: ',
       'away-host 23 (24)',
       'alpha check 5 (1)',
     )
-    has(5, 'idle 40%', 'the hour before: idle 70%', 'lead 2 (1)', 'com.apple.Virtualization [system] 4 (3)')
-    has(6, 'alpha: suite > flaky one: 3 runs, 3 branches (0 the day before)', '1 more in private repositories')
-    has(7, 'alpha: 1 runs (1), 30 min (10)', 'unit 9 min (unit 6 min)')
+    has(6, 'idle 40%', 'the hour before: idle 70%', 'lead 2 (1)', 'com.apple.Virtualization [system] 4 (3)')
+    has(7, 'alpha: a.test.ts > flaky one: on 3 commits')
+    has(8, 'alpha: 1 runs (1), 30 min (10)', 'unit 9 min (unit 6 min)')
     has(
-      8,
+      9,
       'slot ceiling 6; step wait, before 900 min',
       'read again, worse: lead aim 12; swap, worked at 23 h, now 44 h',
       'judge again, is it still so: pace 5; swap, before not recorded, worked at 3 GiB',
     )
-    expect(sectionOf(text, 8)).not.toContain('too young')
+    expect(sectionOf(text, 9)).not.toContain('too young')
     expect(text).not.toContain('SECRET')
   })
 
@@ -195,8 +203,8 @@ describe("the Throughput Manager's packet", () => {
     await db.sql`ALTER TABLE factory.ci_runs RENAME TO ci_runs_gone`
     try {
       const { text } = await build()
-      expect(sectionOf(text, 7)).toContain('unread')
-      for (const n of [3, 4, 5, 6, 8]) expect(sectionOf(text, n)).toBe(sectionOf(whole.text, n))
+      for (const n of [1, 7, 8]) expect(sectionOf(text, n)).toContain('unread')
+      for (const n of [3, 4, 5, 6, 9]) expect(sectionOf(text, n)).toBe(sectionOf(whole.text, n))
     } finally {
       await db.sql`ALTER TABLE factory.ci_runs_gone RENAME TO ci_runs`
     }

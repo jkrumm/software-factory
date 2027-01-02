@@ -84,6 +84,7 @@ test('the packet line names no work repo', async () => {
       notes: [],
     },
     cures: async () => () => '',
+    muted: async () => [],
   })
   const lines = packet.flatMap((section) => section.entries)
   expect(lines).toContain(

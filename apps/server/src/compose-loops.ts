@@ -104,6 +104,7 @@ import { DEFAULT_STEWARD_RULES, type LoopSettings } from './app/loops/settings.t
 import { SHIFTS_LOOP, shiftsLoop } from './app/loops/shifts.ts'
 import { LETTER_LOOP, type LetterDeps, letterLoop } from './app/loops/letter.ts'
 import { readCommentAsks } from './read/comment-asks.ts'
+import { CONSOLE_REPO } from './app/quality-ship.ts'
 import { restingIds } from './app/matters-later.ts'
 import { readNight, readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
@@ -735,7 +736,7 @@ export function composeLoops(ctx: LoopContext) {
       staleWaits: async (now) =>
         (await readStaleWaits(sql, { now, queue: await ctx.team.queueReasons(), redact: false })).entries,
       openMatters: () => countYours(sql, ctx.clock.now()),
-      throughputFacts: (now) => readThroughputFacts(sql, now),
+      throughputFacts: (now) => readThroughputFacts(sql, now, { repo: CONSOLE_REPO, dataDir: ctx.dataDir }),
       lookFacts: (now) => readLookFacts(sql, now),
     }
   }

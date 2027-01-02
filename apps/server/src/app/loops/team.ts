@@ -17,7 +17,7 @@ import {
   isLookTime,
   LIMIT_HOURS_RUNNING,
   LOW_AIM,
-  RED_BRANCHES,
+  FLIP_COMMITS,
   lookWakes,
   THROUGHPUT_MANAGER,
   type ThroughputFacts,
@@ -25,7 +25,10 @@ import {
   throughputSweepWakes,
 } from '../../domains/team/throughput-manager-wakes.ts'
 import type { WakeCandidate } from '../../domains/team/wakes.ts'
-import { readCiCostFacts, readStepAndTestFacts, readWaitingRepairs } from '../../read/team-wake-facts.ts'
+import type { LandingInput } from '../../read/landing-figures.ts'
+import { readLandingWatch } from '../../read/landing-watch.ts'
+import { readCiCostFacts, readStepFacts, readWaitingRepairs } from '../../read/team-wake-facts.ts'
+import { readFlakyTests } from '../../read/flaky-tests.ts'
 import { readCureFacts } from '../../read/limit-cure.ts'
 import { readMovableWork } from '../../read/movable-work.ts'
 import type { Clock } from '../../kernel/clock.ts'
@@ -179,13 +182,14 @@ export async function returnWakePass(deps: TeamLoopDeps): Promise<Result<number,
 }
 
 /** What the Throughput Manager's sweep looks at, from stored rows. */
-export async function readThroughputFacts(sql: SQL, now: Date): Promise<ThroughputFacts> {
+export async function readThroughputFacts(sql: SQL, now: Date, self?: LandingInput['self']): Promise<ThroughputFacts> {
   const movable = await readMovableWork(sql, now)
   return {
     movableHours: movable.hours,
-    hosts: movable.hosts,
     ciCost: await readCiCostFacts(sql, now),
-    ...(await readStepAndTestFacts(sql, now, { lowAim: LOW_AIM, redBranches: RED_BRANCHES })),
+    ...(await readStepFacts(sql, now, { lowAim: LOW_AIM })),
+    flakyTests: await readFlakyTests(sql, now, FLIP_COMMITS),
+    landing: await readLandingWatch(sql, now, self),
     hours: (await readCureFacts(sql, LIMIT_HOURS_RUNNING)).hours,
     cures: await openCures(sql, now),
     waiting: await readWaitingRepairs(sql, now),

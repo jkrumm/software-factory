@@ -141,6 +141,11 @@ const teamFigure = (figure: TeamFigure | null): string => {
   if (figure.kind === 'stale_waits')
     return `stale waits ${figure.count}${figure.queueRead ? '' : ' (queue reasons unread)'}`
   if (figure.kind === 'step_waits') {
+    if (figure.landing) {
+      const { before, ...now } = figure.landing
+      const per = (of: number | null) => (of === null ? 'none' : String(of))
+      return `CI min per landed change 24 h ${per(now.ciMinutesPerChange)} (before ${per(before.ciMinutesPerChange)}); default branch red ${now.redMinutes} min (before ${before.redMinutes})`
+    }
     if (figure.minutes === null) return 'step wait on the mini unread'
     return `step wait on the mini 24 h ${figure.minutes} min (before ${figure.before})`
   }

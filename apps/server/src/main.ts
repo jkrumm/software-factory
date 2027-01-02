@@ -608,6 +608,7 @@ async function serve(booted: Booted): Promise<void> {
     seatTable,
     epoch,
     unreleased: (repo, library) => libraries.unreleased(repo, library),
+    self: { repo: SELF_REPO, dataDir: factoryDataDir(env, { home: leadSettings.home }) },
   })
   /** where the plans chats hold stand: their news, and what keeps a chat open. `held` asks for the step standing still */
   const planLooks = async (refs: readonly string[], held?: { queue: QueueReasons | null }) =>
