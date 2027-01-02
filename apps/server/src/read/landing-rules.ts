@@ -5,6 +5,7 @@ import * as z from 'zod'
 import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import { RUN_MS } from '../kernel/batch-run.ts'
 import { TOGETHER_HOLD_MS } from '../kernel/plan-together.ts'
+import { isPr } from './ci-green.ts'
 
 /**
  * Where a repo breaks a landing rule (`project.yaml` `batch`, `deploy.cadence`), from stored rows alone: merge windows
@@ -123,6 +124,13 @@ export interface RuleRun {
   created_at: Date
   finished_at: Date
 }
+
+/** A workflow that releases or deploys, by its file: `release.yml`, `deploy-web.yml`; `publish.yml` is a release's own step. */
+const RELEASE_FILE = /(^|-)(release|deploy)(-|\.)/
+
+/** A successful run of such a workflow off a pull request: one release. */
+export const isRelease = (run: { conclusion: string; event: string; workflow_file: string | null }): boolean =>
+  run.conclusion === 'success' && !isPr(run.event) && run.workflow_file !== null && RELEASE_FILE.test(run.workflow_file)
 
 /** A run that runs every test of one commit of the default branch. */
 export const isFull = (run: Pick<RuleRun, 'workflow' | 'workflow_file'>): boolean =>

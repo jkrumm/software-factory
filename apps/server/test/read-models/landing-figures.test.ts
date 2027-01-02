@@ -116,6 +116,14 @@ test('each figure of a day', async () => {
   expect(model.all.window).toEqual(app?.window as NonNullable<typeof app>['window'])
 })
 
+test('how it ships counts the same releases: the release workflow and this server deploys', async () => {
+  await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('app', 'app', 'file', '{"deploy":{"mode":"none"}}')`
+  const model = await read()
+  await db.sql`DELETE FROM factory.planning_projects`
+  expect(model.shipping[0]?.releases).toMatchObject({ way: 'each', figure: model.all.window.releases })
+})
+
 test('a red default branch is counted on into a window that starts after it turned red', async () => {
   const model = await read(at('10:30'), at('10:40'))
   expect(model.repos[0]?.window.redMinutes).toBe(10)

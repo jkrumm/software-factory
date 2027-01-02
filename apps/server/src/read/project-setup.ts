@@ -100,6 +100,8 @@ export async function readProjectSetup(
     schema: unknown
     /** the read token: a work project is not found */
     redact?: boolean
+    /** the repo this server deploys itself (`readShipping`) */
+    self?: { repo: string; dataDir: string } | undefined
   },
 ): Promise<ProjectSetupModel | null> {
   const project = projectOf(await loadProjects(sql), options.name)
@@ -111,7 +113,7 @@ export async function readProjectSetup(
     ...raw,
     steps: { ...(isRecord(raw.steps) ? raw.steps : {}), ...(stepDefaults ? { defaults: stepDefaults } : {}) },
   }
-  const [shipping] = await readShipping(sql, { now: options.now, repo: project.name })
+  const [shipping] = await readShipping(sql, { now: options.now, repo: project.name, self: options.self })
   return {
     shipping: shipping ?? null,
     at: options.now.toISOString(),

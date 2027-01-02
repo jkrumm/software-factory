@@ -94,12 +94,17 @@ export type ShippingWay = (typeof SHIPPING_WAYS)[number]
 const EACH_MAX_MINUTES = 5
 /** Past this many changes shipped in seven days, releasing every change needs a reason. */
 const EACH_MAX_SHIPPED = 20
+/** Releases under this share of the changes shipped mean that releases carried several changes. */
+const EACH_MIN_RELEASE_SHARE = 0.8
 /** Under this many changes in seven days there are too few figures to judge. */
 const JUDGED_MIN_SHIPPED = 5
 
 const ShippingAnswer = z.strictObject({
   way: z.enum(SHIPPING_WAYS),
-  /** tests: the minutes a change takes, null with no run recorded; releases: the changes shipped in seven days */
+  /**
+   * tests: the minutes a change takes, null with no run recorded; releases: in seven days, the changes shipped, or the
+   * releases where the way is judged on them
+   */
   figure: amount.nullable(),
   sentence: z.string(),
 })
@@ -120,6 +125,8 @@ export interface ShippingInput {
   shipped: number
   ciMinutes: number
   checkMinutes: number | null
+  /** the releases of the last seven days, as `LandingFigures.releases` counts them; 0 with a deploy: none is recorded */
+  releases: number
 }
 
 const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
@@ -137,6 +144,10 @@ function testsOf(input: ShippingInput): ShippingAnswer {
   const perChange = input.shipped > 0 && input.ciMinutes > 0 ? input.ciMinutes / input.shipped : null
   const measured = [perChange, input.checkMinutes].filter((value) => value !== null)
   const figure = measured.length > 0 ? Math.round(Math.max(...measured) * 100) / 100 : null
+  // the larger of the two is judged, and named for what it is: CI minutes add up jobs that run side by side
+  const ofCi = perChange !== null && perChange > (input.checkMinutes ?? 0)
+  const time = figure === null ? '' : minutesWords(figure)
+  const takes = ofCi ? `cost ${time} of CI a change` : `take ${time}`
   if (input.batch)
     return {
       way: 'together',
@@ -151,25 +162,53 @@ function testsOf(input: ShippingInput): ShippingAnswer {
       sentence: `${before}: ${counted(input.shipped, 'change')} in seven days is too few to judge`,
     }
   if (figure === null) return { way: 'each', figure, sentence: `${before}: no run of them is recorded` }
-  if (figure <= EACH_MAX_MINUTES)
-    return { way: 'each', figure, sentence: `${before}: they take ${minutesWords(figure)}` }
+  if (figure <= EACH_MAX_MINUTES) return { way: 'each', figure, sentence: `${before}: they ${takes}` }
   return input.noBatch === null
-    ? { way: 'open', figure, sentence: `${before} and take ${minutesWords(figure)}: nothing says why not in batches` }
-    : { way: 'stated', figure, sentence: `${before}, though they take ${minutesWords(figure)}: ${input.noBatch}` }
+    ? { way: 'open', figure, sentence: `${before} and ${takes}: nothing says why not in batches` }
+    : { way: 'stated', figure, sentence: `${before}, though they ${takes}: ${input.noBatch}` }
+}
+
+/** Over the limit a timer is asked for: `open` while the file does not say why there is none. */
+function limitedReleases(
+  input: ShippingInput,
+  figure: number,
+  said: { each: string; open: string; stated: string },
+): ShippingAnswer {
+  if (figure <= EACH_MAX_SHIPPED) return { way: 'each', figure, sentence: said.each }
+  return input.noCadence === null
+    ? { way: 'open', figure, sentence: `${said.open}: nothing says why not on a timer` }
+    : { way: 'stated', figure, sentence: `${said.stated}: ${input.noCadence}` }
 }
 
 function releasesOf(input: ShippingInput): ShippingAnswer {
-  const figure = input.shipped
+  const { shipped, releases } = input
   if (input.cadence !== null)
-    return { way: 'together', figure, sentence: `Releases leave together, every ${spanWords(input.cadence)}` }
-  if (input.deployMode === 'none')
-    return { way: 'none', figure, sentence: 'Nothing is released: the project has no deploy' }
+    return { way: 'together', figure: shipped, sentence: `Releases leave together, every ${spanWords(input.cadence)}` }
+  const left = `${counted(releases, 'release')} in seven days`
+  if (input.deployMode === 'none') {
+    if (releases === 0)
+      return { way: 'none', figure: shipped, sentence: 'Nothing is released: the project has no deploy' }
+    const own = 'Its own workflow releases it'
+    return limitedReleases(input, releases, {
+      each: `${own}: ${left}`,
+      open: `${own}, with ${left}`,
+      stated: `${own}, with ${left}`,
+    })
+  }
+  const changes = counted(shipped, 'change')
+  // no release recorded says nothing of how many left, and a lead's own `make deploy` of another repo is none: the
+  // sentence says what is recorded, not that nothing else left
+  if (releases > 0 && releases < shipped * EACH_MIN_RELEASE_SHARE) {
+    const carried = `${counted(releases, 'release')} recorded for ${changes} shipped in seven days`
+    return limitedReleases(input, releases, { each: carried, open: carried, stated: carried })
+  }
   const each = 'Every change is released by itself'
-  const shipped = `${counted(figure, 'change')} shipped in seven days`
-  if (figure <= EACH_MAX_SHIPPED) return { way: 'each', figure, sentence: `${each}: ${shipped}` }
-  return input.noCadence === null
-    ? { way: 'open', figure, sentence: `${each} and ${shipped}: nothing says why not on a timer` }
-    : { way: 'stated', figure, sentence: `${each}, though ${shipped}: ${input.noCadence}` }
+  const said = `${changes} shipped in seven days`
+  return limitedReleases(input, shipped, {
+    each: `${each}: ${said}`,
+    open: `${each} and ${said}`,
+    stated: `${each}, though ${said}`,
+  })
 }
 
 export const shippingOf = (input: ShippingInput): ProjectShipping => ({

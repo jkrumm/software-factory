@@ -61,21 +61,25 @@ export function storedShipping(
   uow: UnitOfWork<{ planning: PlanningStore }>,
   sql: SQL,
   now: () => Date,
+  self?: { repo: string; dataDir: string },
 ): NonNullable<Checks['shipping']> {
   return async (repo) => {
     const named = await uow.run(async ({ planning }) => {
       const project = projectOf(await planning.projects(), repo)
-      return ok(project && !isWork(project) ? project.name : null)
+      return ok(project && !isWork(project) ? { name: project.name, mode: project.project.deploy.mode } : null)
     })
     if (!named.ok) return err(named.error)
     if (named.value === null) return ok(null)
-    const read = await readShipping(sql, { now: now(), repo: named.value }).then(
+    const { name, mode } = named.value
+    const read = await readShipping(sql, { now: now(), repo: name, self }).then(
       (rows) => ok(rows[0] ?? null),
       (cause: unknown) => err(portError('unreadable', `shipping: ${String(cause)}`)),
     )
     if (!read.ok) return err(read.error)
     const shipping = read.value
-    return ok<ShippingWays | null>(shipping ? { tests: shipping.tests.way, releases: shipping.releases.way } : null)
+    // the brief speaks of the lead's own deploy: a release workflow of the repo does not change that it has none
+    const releases = mode === 'none' && shipping?.releases.way !== 'together' ? 'none' : shipping?.releases.way
+    return ok<ShippingWays | null>(shipping && releases ? { tests: shipping.tests.way, releases } : null)
   }
 }
 
