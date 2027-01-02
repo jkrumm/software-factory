@@ -365,7 +365,7 @@ describe('the brief', () => {
   test('only a project the factory releases is told that its lead deploys nothing', () => {
     const brief = buildBrief({ ...input, cadence: '2h' })
     expect(brief).toContain('## Releases in this project')
-    expect(brief).toContain('every 2h at most')
+    expect(brief).toContain('The factory deploys this project itself')
     expect(buildBrief({ ...input, cadence: null })).toBe(buildBrief(input))
     expect(buildBrief(input)).not.toContain('## Releases in this project')
   })

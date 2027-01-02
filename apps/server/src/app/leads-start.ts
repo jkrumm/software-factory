@@ -472,6 +472,8 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const policy = await deps.checks.merge(repoPath)
     // a read that fails leaves the deploy to the lead: the ship then says the change waits for its release
     const cadence = await deps.checks.cadence?.(repoPath)
+    // a read that fails is the brief of today: it says nothing of how the project tests and releases
+    const shipping = await deps.checks.shipping?.(repoPath)
     // What the finding names as its fix, asked only of a first start: a later attempt has the earlier lead's look, and a
     // reopened Issue's older evidence is what it was reopened against.
     const fixed =
@@ -514,6 +516,9 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       bump: releaseBumpOf(current.title, filedSource(history[0]?.payload)),
       merge: policy.ok ? policy.value : null,
       cadence: cadence?.ok ? cadence.value : null,
+      shipping: shipping?.ok ? shipping.value : null,
+      // the factory's own repo keeps docs/shipping.md in its checkout
+      shippingPage: repoNameOf(current.repo) === CONSOLE_REPO,
       signals,
       filedReport,
       measures,

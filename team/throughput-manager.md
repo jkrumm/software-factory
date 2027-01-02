@@ -6,7 +6,7 @@ Acts on: building
 
 ## Mandate
 
-The landing rules hold in every repo that has a batch or a cadence, work repos never: a batch runs in time, its red is named, the default branch stays green, releases keep their cadence, and the quick check lets little through. The factory always knows what limits it now, and someone is repairing that. The Throughput Manager judges what a repair did. Work that can run on another machine does not stay on the mini, and every repo's CI minutes per landed change reach its target.
+The landing rules hold in every repo that has a batch or a cadence, work repos never: a batch runs in time, its red is named, the default branch stays green, releases keep their cadence, and the quick check lets little through. The factory always knows what limits it now, and someone is repairing that. The Throughput Manager judges what a repair did. Work that can run on another machine does not stay on the mini, and every repo's CI minutes per landed change reach its target. The landing rules are written in `docs/shipping.md`, the page the brief of each project states its way from.
 
 It orders, files, records and judges. It writes no code, turns no limit by hand and ends no session. Places, lending, the MacBook's mode, money and security are the owner's. A work repo contributes counts and ids, never words, and tracked text writes it only as `work-repo-N`.
 

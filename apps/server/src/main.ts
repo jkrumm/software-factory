@@ -152,7 +152,7 @@ import { startWatchPort } from './app/quality-watch.ts'
 import { factoryDataDir, loadCheckpointSettings } from './checkpoint-settings.ts'
 import { storedReadings } from './kernel/stored-readings.ts'
 import { readingFiles } from './adapters/files/reading-files.ts'
-import { storedChecks, storedSteps } from './app/leads-checks.ts'
+import { storedChecks, storedShipping, storedSteps } from './app/leads-checks.ts'
 import { composeLeads, lightReaders, openReaders, SELF_REPO } from './compose-leads.ts'
 import { originPrivacy, repoPrivacy } from './adapters/github/privacy.ts'
 import { defaultTools } from './adapters/hygiene/git.ts'
@@ -738,7 +738,10 @@ async function serve(booted: Booted): Promise<void> {
       uow.run(async ({ planning }) => ok((await planning.projects()).map((project) => project.repo))),
     api: (request) => app.handle(request),
     capacity: planning.leads,
-    checks: storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
+    checks: {
+      ...storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
+      shipping: storedShipping(uow, sql, () => clock.now()),
+    },
     consoleUrl: checkpointSettings.line.consoleUrl,
     consolePort: loadConsoleSettings(env).port,
     steps: storedSteps(uow),
