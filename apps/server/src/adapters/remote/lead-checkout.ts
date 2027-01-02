@@ -426,10 +426,11 @@ export function sshLeadCheckouts(options: LeadCheckoutsOptions): LeadCheckouts &
   async function stepTwin(checkout: LeadCheckout, sha: string): Promise<{ path: string }> {
     const { repo, host } = checkout
     const at = names(checkout)
-    const spec = `+${at.step}:${at.stepFetched}`
-    await must(repo, ['fetch', '-q', '--no-tags', remote(host, at.out), spec], TRANSFER_TIMEOUT_MS)
-    if ((await rev(repo, at.stepFetched)) !== sha)
-      throw new Failed(`${at.step} of the out repo is not ${sha}`, 'refused')
+    // By commit, not by the ref: every step of the attempt pushes over that one ref, and steps are asked for at once.
+    // A host whose sshd drops GIT_PROTOCOL speaks protocol 0, which hands out an unadvertised commit only when told to.
+    const uploadPack = '--upload-pack=git -c uploadpack.allowAnySHA1InWant=true upload-pack'
+    const fetch = ['fetch', '-q', '--no-tags', uploadPack, remote(host, at.out), `+${sha}:${at.stepFetched}`]
+    await must(repo, fetch, TRANSFER_TIMEOUT_MS)
     const path = at.stepTwin
     if (existsSync(join(path, '.git'))) {
       await must(path, ['checkout', '-q', '-f', '--detach', sha], TREE_TIMEOUT_MS)
