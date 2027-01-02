@@ -11,7 +11,16 @@ import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { isPr } from './ci-green.ts'
 import { readDeployLog, releasesIn } from './deploy-log.ts'
-import { type Broken, brokenRules, isFull, merged, readRuleRows, type Rules, type Stretch } from './landing-rules.ts'
+import {
+  type Broken,
+  brokenRules,
+  isFull,
+  isRelease,
+  merged,
+  readRuleRows,
+  type Rules,
+  type Stretch,
+} from './landing-rules.ts'
 import { readShipping } from './landing-shipping.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { MOVABLE } from './movable-work.ts'
@@ -37,8 +46,6 @@ const ELSEWHERE_MS = DAY_MS
 
 const RED = new Set(['failure', 'timed_out'])
 const DEFAULT_BRANCHES = new Set(['master', 'main'])
-/** A workflow that releases or deploys, by its file: `release.yml`, `deploy-web.yml`; `publish.yml` is a release's own step. */
-const RELEASE_FILE = /(^|-)(release|deploy)(-|\.)/
 
 const num = z.coerce.number()
 const Run = z.object({
@@ -383,12 +390,7 @@ export async function readLanding(sql: SQL, input: LandingInput): Promise<Landin
     for (const run of runs) {
       const created = tallyAt(repo, run.created_at.getTime())
       if (created) created.ciMinutes += run.job_minutes ?? 0
-      if (
-        run.conclusion === 'success' &&
-        !isPr(run.event) &&
-        run.workflow_file !== null &&
-        RELEASE_FILE.test(run.workflow_file)
-      ) {
+      if (isRelease(run)) {
         const done = tallyAt(repo, run.finished_at.getTime())
         if (done) done.releases += 1
       }

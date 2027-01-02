@@ -1128,6 +1128,7 @@ export const readModelRoutes = (
           name: projectParam(params.name),
           schema: PROJECT_SCHEMA,
           redact,
+          self: deps.dataDir ? { repo: CONSOLE_REPO, dataDir: deps.dataDir } : undefined,
         })
         return model ? Response.json(ProjectSetupModel.parse(model)) : noProject(projectParam(params.name))
       },

@@ -740,7 +740,10 @@ async function serve(booted: Booted): Promise<void> {
     capacity: planning.leads,
     checks: {
       ...storedChecks(uow, { workGhConfigDir: loopSettings.ghConfigDirWork }),
-      shipping: storedShipping(uow, sql, () => clock.now()),
+      shipping: storedShipping(uow, sql, () => clock.now(), {
+        repo: SELF_REPO,
+        dataDir: factoryDataDir(env, { home: leadSettings.home }),
+      }),
     },
     consoleUrl: checkpointSettings.line.consoleUrl,
     consolePort: loadConsoleSettings(env).port,
