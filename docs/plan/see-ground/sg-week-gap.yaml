@@ -1,0 +1,27 @@
+title: "After the first full-price day the owner decides what keeps a week from running out"
+kind: chore
+seat: { role: lead }
+prio: 60
+gates:
+  - { date: 2027-01-05T08:00:00Z }
+facts:
+  why: |-
+    From 4 January usage counts in full. The pool forecast of 2 January needs 144 % of a week at the usual pace and runs out on 12 January, before the reset of 13 January; at the busy pace it runs out on 6 January. A third of the work, about 31 %, is too much for what the pool holds.
+  what: |-
+    - `claude-account status --json`, the field pool: week_percent, per_day, runs_out, days.
+    - `factory read week-spend --weeks 2`: shares by model and kind. `factory read seats --days 7`: cost and first-pass rate by seat.
+    - config/roles.json, the row `lead` (sonnet, medium).
+    - modelpick docs/decisions/claude-5-6.md: on a Max window a Haiku token weighs 0.24 to 0.42 of a Sonnet token.
+
+    Read on 2027-01-02. Open each line again before you act.
+  change: |-
+    1. Read the forecast again. If the usual case no longer runs out before a reset, close the row and say so.
+    2. Else ask him with `factory issue ask --class direction`. The one seat change large enough to close the gap alone is `lead` from sonnet medium to haiku high (an estimate from the weights above, not measured). The other way is less work started. Give both with the read's figures and a recommendation.
+    3. Change config/roles.json only on his answer.
+  acceptance: |-
+    - The closing note gives the forecast of that day with its source, and either that it no longer runs out or his answer and what changed for it.
+  decided: |-
+    - No seat changes by itself: which work is worth which model is his direction. This plan's.
+    - A default taken is no ruling: with no answer the seats stay. This plan's.
+  not: |-
+    Building. A new forecast or a new limit. The sweep helpers' models: sg-helper-models.
