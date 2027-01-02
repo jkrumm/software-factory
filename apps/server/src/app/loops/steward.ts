@@ -63,6 +63,7 @@ import { type CheckpointDeps, raiseErrand } from '../checkpoints.ts'
 import type { IntakeError } from '../intake.ts'
 import { type Claimed, claimRound } from './claim.ts'
 import { recordIn, type WriteDeps } from '../issues.ts'
+import { stallDeafLead } from '../leads-stall.ts'
 import type { PlanningDeps } from '../planning-deps.ts'
 import { type DeferStores, recordDeferral, settleIssue } from '../planning-chain.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
@@ -1057,35 +1058,6 @@ export async function stallUnstarted(deps: StewardDeps, id: IssueId, pass: Stewa
   )
   if (!stalled.ok) return tally(pass, id, stalled)
   if (stalled.value) pass.noted++
-}
-
-/**
- * A lead that began no turn after its notes is not running: the Issue is stalled, which the Console shows, and its session is
- * ended, so the stall's wake starts it anew with the note as its first message.
- */
-async function stallDeafLead(
-  deps: StewardDeps,
-  facts: Pick<StallFacts, 'issue' | 'attempt' | 'since'>,
-  detail: string,
-): Out<boolean> {
-  const stalled = await deps.uow.run(async ({ work, leads }) => {
-    const done = await recordIn(work, deps, {
-      issueId: facts.issue,
-      key: key('stalled', 'steward', 'deaf', facts.issue, facts.since),
-      event: {
-        kind: 'stalled',
-        payload: { attempt: facts.attempt, cause: 'unreported', detail: detail.slice(0, 500) },
-        actor: 'factory',
-      },
-    })
-    if (!done.ok) return err(portError('refused', JSON.stringify(done.error)))
-    if (done.value.result !== 'applied') return ok(false)
-    if (deps.endSession) await leads.markDormant(facts.issue, facts.attempt, deps.clock.now())
-    return ok(true)
-  })
-  if (!stalled.ok || !stalled.value || !deps.endSession) return stalled
-  const ended = await deps.endSession(leadKey(facts.issue, facts.attempt))
-  return ended.ok ? stalled : ended
 }
 
 /** One working Issue: the lead gets a nudge naming the Issue's last event, `maxWakes` times; after that the workflow is asked. */

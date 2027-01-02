@@ -1,11 +1,9 @@
 import { leadKey } from '../domains/leads/names.ts'
 import { DEFAULT_PROGRAM, type Delivery, type LeadAttempt } from '../domains/leads/ports.ts'
 import { deriveSession, type HookFact } from '../domains/leads/session.ts'
-import type { IssueId } from '../kernel/ids.ts'
-import { key } from '../kernel/keys.ts'
-import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
-import { recordIn } from './issues.ts'
+import { ok, type PortError, type Result } from '../kernel/result.ts'
 import { hostDown } from './leads-silence.ts'
+import { stallDeafLead } from './leads-stall.ts'
 import { type LeadDeps, loadIssue } from './leads.ts'
 
 /** A typed note that brought no turn this long is lost: the hooks report a turn within seconds of its prompt. */
@@ -103,39 +101,12 @@ async function resend(deps: LeadDeps, name: string, step: Extract<Step, { kind: 
   })
 }
 
-/** The Issue shows as stalled and the session is ended, so the stall's wake starts it anew with the news as its first message. */
-async function stall(
-  deps: LeadDeps,
-  input: { issue: IssueId; attempt: number; since: number },
-): Promise<Result<void, PortError>> {
-  const { issue, attempt, since } = input
-  const stalled = await deps.uow.run<boolean, PortError>(async ({ work, leads }) => {
-    const done = await recordIn(work, deps, {
-      issueId: issue,
-      key: key('stalled', 'leads', 'unheard', issue, since),
-      event: {
-        kind: 'stalled',
-        payload: {
-          attempt,
-          cause: 'unreported',
-          detail: `the lead began no turn after a note was typed to it ${MAX_RESENDS + 1} times: it was not delivered, and its session is started again`,
-        },
-        actor: 'factory',
-      },
-    })
-    if (!done.ok) return err(portError('refused', JSON.stringify(done.error)))
-    if (done.value.result !== 'applied') return ok(false)
-    await leads.markDormant(issue, attempt, deps.clock.now())
-    return ok(true)
-  })
-  if (!stalled.ok) return stalled
-  return stalled.value ? deps.terminals.quiesce(leadKey(issue, attempt)) : ok(undefined)
-}
-
 /** One step of the lead tick, before the outbox: types lost notes again, then stalls the Issue of a lead that takes none. */
 export async function resendUnheard(deps: LeadDeps): Promise<void> {
   const followed = await deps.uow.run(async ({ leads }) => ok(await leads.followed()))
   if (!followed.ok) return
+  // One lead's failed stall is told at the end: it keeps no other lead's note waiting.
+  const failed: string[] = []
   for (const row of followed.value) {
     const { issueId: issue, attempt } = row
     if (!row.terminal || row.dormantAt || hostDown(deps, row.host)) continue
@@ -148,8 +119,13 @@ export async function resendUnheard(deps: LeadDeps): Promise<void> {
       const step = await look(deps, row)
       if (!step.ok || step.value.kind === 'none') return
       if (step.value.kind === 'resend') return resend(deps, name, step.value)
-      const stalled = await stall(deps, { issue, attempt, since: step.value.since })
-      if (!stalled.ok) throw new Error(`${issue}: ${stalled.error.detail}`)
+      const stalled = await stallDeafLead(
+        { ...deps, endSession: (lead) => deps.terminals.quiesce(lead) },
+        { issue, attempt, since: step.value.since },
+        `the lead began no turn after a note was typed to it ${MAX_RESENDS + 1} times: it was not delivered, and its session is started again`,
+      )
+      if (!stalled.ok) failed.push(`${issue}: ${stalled.error.detail}`)
     })
   }
+  if (failed.length > 0) throw new Error(failed.join('; '))
 }
