@@ -1,7 +1,7 @@
 import { existsSync, symlinkSync } from 'node:fs'
-import { mkdtemp } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { parseYamlText } from '@software-factory/contract/plan'
 import { EXIT, FactoryError, usage } from './exit.ts'
 import { mergerOfCheckout } from './land.ts'
@@ -138,7 +138,7 @@ export async function refuseBrokenPlan(
 }
 
 /** Lands the branch's one commit; a push that lost a race is landed again, as `land` says itself. */
-export async function land(commands: Commands, project: string, cwd: string): Promise<void> {
+async function land(commands: Commands, project: string, cwd: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
     const ran = await commands.run(['factory', 'land', '--project', project], { cwd, show: true })
     if (ran.code === 0) return
@@ -172,19 +172,20 @@ interface ShownProject {
   branch?: string | null
   source?: string
   work?: boolean
+  planStore?: string
   closedPlans?: string[]
 }
 
-/**
- * A chat's agent lands nothing in a work repo. The server refuses its writes there, but the push is this process's own, so
- * a project that does not say it is none is refused.
- */
-function refuseWork(io: Io, project: string, shown: ShownProject): void {
-  if (io.env.FACTORY_THREAD && shown.work !== false)
-    throw usage(`${project} is a work repo: the agent of a chat lands no plan there`)
+/** The push is this process's own: a project that does not say it is no work repo gets none from a chat's agent. */
+function refuseUnsaid(io: Io, project: string, shown: ShownProject): void {
+  if (io.env.FACTORY_THREAD && shown.work === undefined)
+    throw usage(`${project} does not say whether it is a work repo: the agent of a chat lands no plan there`)
 }
 
-/** A row's `repo:` is where the planning pass files its Issue, as the factory: a chat names no work repo there either. */
+/**
+ * A row's `repo:` is where the planning pass files its Issue, as the factory. A chat's plan that is pushed names no work
+ * repo there: the row's text would stand in a tracked file.
+ */
 export async function refuseWorkRows(
   commands: Commands,
   io: Io,
@@ -198,23 +199,49 @@ export async function refuseWorkRows(
     return typeof repo === 'string' && repo !== project ? [repo] : []
   })
   for (const repo of new Set(named)) {
-    refuseWork(io, repo, await commands.json<ShownProject>(['factory', 'project', 'show', repo]))
+    const shown = await commands.json<ShownProject>(['factory', 'project', 'show', repo])
+    refuseUnsaid(io, repo, shown)
+    if (shown.work)
+      throw usage(`${repo} is a work repo: a row for it stands in a plan of ${repo}, never in one that is pushed`)
   }
 }
 
+/** A temporary worktree of `at` of a repo, on the branch of `scratch`, which the clean-up removes from that repo. */
+async function addTree(commands: Commands, scratch: Scratch, repo: string, at: string): Promise<string> {
+  scratch.repo = repo
+  scratch.dir = await mkdtemp(join(tmpdir(), 'plan-put-'))
+  const tree = join(scratch.dir, 'tree')
+  const add = ['worktree', 'add', '--quiet', '--no-track', '-b', scratch.branch, tree, at]
+  await commands.must(['git', '-C', repo, ...add])
+  return tree
+}
+
+export interface PutTree {
+  tree: string
+  /** where the plan folder that was read stands, for a message */
+  base: string
+  /** a work project's: the tree is of its plan store, and nothing of it is pushed */
+  stored: boolean
+  /** makes the tree's one commit the plan's: landed on the default branch, or taken into the store; answers its sha */
+  publish: () => Promise<string>
+}
+
+const headOf = async (commands: Commands, tree: string): Promise<string> =>
+  (await commands.must(['git', '-C', tree, 'rev-parse', 'HEAD'])).trim()
+
 /**
- * A temporary worktree of the project's default branch, on the branch of `scratch`; the checkout's files are never
- * touched. A repo whose merge is a person's is refused first, by name.
+ * A temporary worktree to write the plan in: of the project's default branch, or for a work project of its plan store.
+ * The checkout's files are never touched. A repo whose merge is a person's is refused first, by name.
  */
 export async function openTree(
   commands: Commands,
   io: Io,
   input: { project: string; plan: string },
   scratch: Scratch,
-): Promise<{ tree: string; base: string }> {
+): Promise<PutTree> {
   const { project, plan } = input
   const shown = await commands.json<ShownProject>(['factory', 'project', 'show', project])
-  refuseWork(io, project, shown)
+  refuseUnsaid(io, project, shown)
   // a closed plan files nothing, ever: refused before anything is written
   if (shown.closedPlans?.includes(`${project}/${plan}`))
     throw usage(`plan ${project}/${plan} is closed: that is final; land the work as a new plan`)
@@ -223,29 +250,95 @@ export async function openTree(
     throw usage(`no checkout of ${project} on this host`, '', `factory project show ${project}`)
   const base = shown.branch?.replace(/^origin\//, '')
   if (!base) throw usage(`the default branch of ${project} is not known`, '', `factory project show ${project}`)
+  if (shown.work) return openStore(commands, { project, repo, base, store: shown.planStore }, scratch)
   await fetchBase(commands, repo, base)
   if ((await mergerOfCheckout(repo, base, io)) === 'person')
     throw usage(
       `${project} leaves the merge to a person: a row lands there by pull request. Commit docs/plan/${plan}/ on a branch and open one`,
     )
 
-  scratch.repo = repo
-  scratch.dir = await mkdtemp(join(tmpdir(), 'plan-put-'))
-  const tree = join(scratch.dir, 'tree')
-  await commands.must([
-    'git',
-    '-C',
-    repo,
-    'worktree',
-    'add',
-    '--quiet',
-    '--no-track',
-    '-b',
-    scratch.branch,
-    tree,
-    `origin/${base}`,
-  ])
+  const tree = await addTree(commands, scratch, repo, `origin/${base}`)
   // the repo's own git hooks may need its dependencies, which a new worktree does not have
   if (existsSync(join(repo, 'node_modules'))) symlinkSync(join(repo, 'node_modules'), join(tree, 'node_modules'))
-  return { tree, base }
+  const publish = async () => {
+    await land(commands, project, tree)
+    return headOf(commands, tree)
+  }
+  return { tree, base, stored: false, publish }
+}
+
+/**
+ * A new plan store, seeded with the `docs/plan/` the default branch holds, so that nothing filed from it is lost when the
+ * server reads the store instead. The work repo is only read.
+ */
+async function createStore(commands: Commands, input: { repo: string; base: string; store: string }): Promise<void> {
+  const { repo, base, store } = input
+  await fetchBase(commands, repo, base)
+  await mkdir(dirname(store), { recursive: true })
+  const made = await mkdtemp(`${store}.new-`)
+  try {
+    const git = ['git', '-C', made]
+    await commands.must(['git', 'init', '--quiet', '--bare', '--initial-branch=main', made])
+    const seed = await mkdtemp(join(tmpdir(), 'plan-seed-'))
+    try {
+      const listed = await commands.must([
+        'git',
+        '-C',
+        repo,
+        'ls-tree',
+        '-r',
+        '-z',
+        '--name-only',
+        `origin/${base}`,
+        '--',
+        'docs/plan/',
+      ])
+      for (const path of listed.split('\0').filter(Boolean)) {
+        await mkdir(dirname(join(seed, path)), { recursive: true })
+        await writeFile(join(seed, path), await commands.must(['git', '-C', repo, 'show', `origin/${base}:${path}`]))
+      }
+      const work = [...git, `--work-tree=${seed}`]
+      await commands.must([...work, 'add', '--all'])
+      await commands.must([...work, 'commit', '--quiet', '--allow-empty', '-m', 'docs(plan): start the store'])
+    } finally {
+      await rm(seed, { recursive: true, force: true })
+    }
+    // a put that made it meanwhile has won, and its store stands
+    await rename(made, store).catch((error: unknown) => {
+      if (!existsSync(join(store, 'HEAD'))) throw error
+    })
+  } finally {
+    await rm(made, { recursive: true, force: true })
+  }
+}
+
+/** The worktree of a work project's plan store; its commit moves the store's `main`, and nothing leaves this host. */
+async function openStore(
+  commands: Commands,
+  input: { project: string; repo: string; base: string; store: string | undefined },
+  scratch: Scratch,
+): Promise<PutTree> {
+  const { project, repo, base, store } = input
+  // the store stands in the server's data directory, which only the server's host has
+  if (!store || !existsSync(dirname(dirname(store))))
+    throw usage(
+      `${project} is a work repo: its plans are kept on the factory's own host, and this is not it`,
+      '',
+      `factory project show ${project}`,
+    )
+  if (!existsSync(join(store, 'HEAD'))) await createStore(commands, { repo, base, store })
+  let from = (await commands.must(['git', '-C', store, 'rev-parse', 'main'])).trim()
+  const tree = await addTree(commands, scratch, store, from)
+  const publish = async () => {
+    for (let attempt = 1; ; attempt++) {
+      const commit = await headOf(commands, tree)
+      const moved = await commands.run(['git', '-C', store, 'update-ref', 'refs/heads/main', commit, from])
+      if (moved.code === 0) return commit
+      if (attempt >= LANDS) throw new FactoryError('general', `nothing landed: ${moved.err.trim()}`)
+      // another put moved it first: this commit goes on top of that one
+      from = (await commands.must(['git', '-C', store, 'rev-parse', 'main'])).trim()
+      await commands.must(['git', '-C', tree, 'rebase', '--quiet', from])
+    }
+  }
+  return { tree, base: 'its plan store', stored: true, publish }
 }

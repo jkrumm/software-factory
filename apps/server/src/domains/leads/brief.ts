@@ -67,6 +67,8 @@ export interface BriefInput {
   consoleUrl?: string | null
   /** the repo is public, or nothing said that it is private: the brief says who reads it */
   publicRepo?: boolean
+  /** the repo is a work repo, or nothing said that it is not: the brief says that no factory file goes into it */
+  workRepo?: boolean
   /** the verb index of a lead's caller class, as the contract prints it (`verbIndex`): the same in every brief */
   verbs: string
   /**
@@ -342,6 +344,10 @@ Add \`--seen-by\`, the widest that fits: \`others\`, \`him\` (owner only), \`lib
 const PUBLIC_REPO =
   'This repo counts as public. A public repo is read by anyone: his health, money, family, places, mail and employer stay out of it.'
 
+/** For a lead of a work repo: rule 4 names a file to commit, which here is the one thing it must not do. */
+const workRepo = (repo: string): string =>
+  `This is a work repo: no file of the factory goes into it, no plan row, \`docs/plan\` file or \`project.yaml\`, also not git-ignored. That overrides rule 4. Its plans are kept on the factory's host: read them with \`factory plan show ${repo}\`; what needs a row of its own is \`factory signal file\`.`
+
 /**
  * The lead's first prompt: the standing orders and the verbs, which are the same in every brief, then what is this
  * attempt's. Anything that came from outside (the title, a note) is data in a fence.
@@ -355,7 +361,7 @@ export function buildBrief(input: BriefInput): string {
     SHOWN_AT_SHIP,
     `# This Issue
 
-You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.${input.publicRepo ? `\n\n${PUBLIC_REPO}` : ''}${input.consoleUrl ? `\n\nThe live Console: ${input.consoleUrl}. Before your deploy look at your change with \`make e2e\` or \`make shot\`; after it, here.` : ''}
+You are the lead of attempt ${input.attempt} of Issue ${issue.number} (\`${issue.id}\`), in repo \`${issue.repo}\`. Your worktree is \`${input.worktree.path}\` on branch \`${input.worktree.branch}\`.${input.publicRepo ? `\n\n${PUBLIC_REPO}` : ''}${input.workRepo ? `\n\n${workRepo(issue.repo)}` : ''}${input.consoleUrl ? `\n\nThe live Console: ${input.consoleUrl}. Before your deploy look at your change with \`make e2e\` or \`make shot\`; after it, here.` : ''}
 
 ## As filed${input.amended?.at ? `, amended ${input.amended.at.toISOString()}` : ''}
 

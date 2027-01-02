@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { npmRegistry } from './adapters/npm/registry.ts'
 import { deskAccountSource, packageAccountDesk } from './adapters/planning/accounts-source.ts'
-import { gitProjectSource } from './adapters/planning/git-projects.ts'
+import { gitProjectSource, planStorePath } from './adapters/planning/git-projects.ts'
 import { hostReader } from './adapters/planning/host.ts'
 import { boxReaper } from './adapters/remote/boxes.ts'
 import { instaboxApi } from './adapters/remote/instabox-api.ts'
@@ -168,6 +168,7 @@ export function composePlanning(input: {
   const { writes, roles, settings, release, doctor, gates } = input
   // The away verbs also read the metered key's spend: the baseline of a cap, and the cap against it.
   const awayDeps: AwayDeps = { ...writes, spend: (now) => readSpend(now) }
+  const planStoreDir = join(input.linkScope, 'plan-store')
   const sync = {
     ...writes,
     roles,
@@ -176,6 +177,7 @@ export function composePlanning(input: {
       roots: settings.repoRoots,
       allow: settings.repoAllow,
       projectsDir: settings.projectsDir,
+      planStoreDir,
       release,
       timeoutMs: settings.gitTimeoutMs,
     }),
@@ -423,6 +425,7 @@ export function composePlanning(input: {
   return {
     planning: {
       projects: (signal) => projectStates(writes, signal),
+      planStore: (project) => planStorePath(planStoreDir, project),
       closedPlans: (project) =>
         writes.uow.run(async ({ planning }) => {
           const events = await planning.planEvents()

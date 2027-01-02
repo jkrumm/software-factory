@@ -46,6 +46,11 @@ class FakeSource implements ProjectSource {
   repos = new Map<string, { ref: RepoRef; read: RepoRead | 'fail' }>()
   reads: string[] = []
 
+  /** no repo of these tests has a store: a work repo's plan is proven on the real source (thread-rights.test.ts) */
+  async stored() {
+    return ok(null)
+  }
+
   add(directory: string, read: Partial<RepoRead> = {}): RepoRef {
     const ref = { directory, path: `/src/${directory}` }
     this.repos.set(ref.path, {

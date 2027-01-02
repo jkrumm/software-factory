@@ -19,6 +19,8 @@ export interface GitProjectsOptions {
   allow?: readonly string[]
   /** the directory of host-local project files, `<directory>/<repo-name>.yaml`; null or unset: none is read */
   projectsDir?: string | null
+  /** the directory of the bare repos that hold work projects' plans (`planStorePath`); unset: none is read */
+  planStoreDir?: string
   /** the commit the running server was built from; unset, or no commit of the repo read: nothing is ahead of it */
   release?: string
   timeoutMs: number
@@ -97,8 +99,21 @@ async function refStamp(repo: string, branch: string | null): Promise<string | n
 
 export { parseYamlText }
 
-/** The text of one blob a sync stored (a plan's `plan.md`), as the repo holds it. */
-export const gitBlobText =
+/** The bare repo on this host that holds a work project's plans on its `main` (docs/plan.md "A work repo's plans"). */
+export const planStorePath = (dir: string, project: string): string => join(dir, `${project}.git`)
+
+/** The text of one blob a sync stored (a plan's `plan.md`): the repo holds it, or the project's plan store. */
+export const planText = (options: { timeoutMs: number; storeDir: string; run?: Run }) => {
+  const read = gitBlobText(options)
+  return async (repo: string, blob: string, project: string): Promise<Result<string, PortError>> => {
+    const path = planStorePath(options.storeDir, project)
+    const there = await stat(path).catch(() => null)
+    return read(there ? path : repo, blob)
+  }
+}
+
+/** The text of one blob, as a repo holds it. */
+const gitBlobText =
   (options: { timeoutMs: number; run?: Run }) =>
   async (repo: string, blob: string): Promise<Result<string, PortError>> => {
     try {
@@ -451,6 +466,21 @@ export function gitProjectSource(options: GitProjectsOptions): ProjectSource & B
     },
 
     present: isRepo,
+
+    async stored(project, known) {
+      if (!options.planStoreDir) return ok(null)
+      const path = planStorePath(options.planStoreDir, project)
+      const there = await stat(join(path, 'HEAD')).catch((error: NodeJS.ErrnoException) => error)
+      if (there instanceof Error) {
+        return there.code === 'ENOENT' ? ok(null) : err(portError('unreadable', `${path}: ${there.message}`))
+      }
+      const head = await git(path, ['rev-parse', '--verify', 'main^{commit}'])
+      if (head.code !== 0) return err(failure(path, 'rev-parse main', head))
+      const commit = head.stdout.trim()
+      const listed = await listFiles(path, commit, [PLAN_FOLDER_PREFIX])
+      if (!listed.ok) return listed
+      return readFolder(path, commit, listed.value, known ?? new Map(), isPlanFolderFile)
+    },
 
     async read(repo, { fetch, known }) {
       if (fetch) await fetchOrigin(repo.path)

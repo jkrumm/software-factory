@@ -109,7 +109,7 @@ import { restingIds } from './app/matters-later.ts'
 import { readNight, readQueuePauses } from './read/letter.ts'
 import { STEWARD_LOOP, stewardLoop } from './app/loops/steward.ts'
 import { readThroughputFacts, returnWakePass, TEAM_LOOP, type TeamLoopDeps, teamLoop } from './app/loops/team.ts'
-import { gitBlobText } from './adapters/planning/git-projects.ts'
+import { planText } from './adapters/planning/git-projects.ts'
 import { TELEMETRY_REVIEW_LOOP, telemetryReviewLoop } from './app/loops/telemetry-review.ts'
 import { THREADS_LOOP, threadsLoop } from './app/loops/threads.ts'
 import { CHAT_POSTS_LOOP, chatPostsLoop } from './app/loops/chat-posts.ts'
@@ -583,7 +583,7 @@ export function composeLoops(ctx: LoopContext) {
       agw: ctx.agw,
       checker: hygieneChecker,
       projects: async () => (await projectBudgets()).map((b) => ({ project: b.project, repo: b.repo })),
-      planText: gitBlobText({ timeoutMs: planningEnv.gitTimeoutMs }),
+      planText: planText({ timeoutMs: planningEnv.gitTimeoutMs, storeDir: join(ctx.dataDir, 'plan-store') }),
       file,
       retryMs: WORKFLOWS.telemetryReview.retry.backoffMs,
     }),

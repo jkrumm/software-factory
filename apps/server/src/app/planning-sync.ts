@@ -4,6 +4,7 @@ import { knownBlobs, planGone, syncedFolder } from '../domains/planning/folder.t
 import type { GatePorts } from '../domains/planning/gates.ts'
 import { syncedInitiatives } from '../domains/planning/initiatives.ts'
 import type { PlanningStore, ProjectSource, RepoRef } from '../domains/planning/ports.ts'
+import { isWork } from '../domains/planning/signals.ts'
 import {
   projectName,
   projectOf,
@@ -114,7 +115,17 @@ async function readAndStore(deps: SyncDeps, options: { fetch: boolean }): Promis
   // results come back in the order of the refs, so the errors and the names of a clash keep that order whatever ends first
   const fetched = await mapBounded([...refs.values()], READ_CONCURRENCY, async (ref) => {
     const blobs = known.value.blobs.get(ref.path)
-    return { ref, read: await deps.source.read(ref, { ...options, ...(blobs ? { known: blobs } : {}) }) }
+    const read = await deps.source.read(ref, { ...options, ...(blobs ? { known: blobs } : {}) })
+    const kept = known.value.projects.find((project) => project.repo === ref.path)
+    if (!read.ok || !kept || !isWork(kept)) return { ref, read }
+    // a work project's plans are the host's, not its branch's; a store that cannot be read leaves the stored rows
+    const { folder, ...rest } = read.value
+    const stored = await deps.source.stored(kept.name, blobs)
+    if (!stored.ok) {
+      errors.push(`${ref.path}: ${stored.error.detail}`)
+      return { ref, read: ok(rest) }
+    }
+    return { ref, read: ok({ ...rest, ...(stored.value ? { folder: stored.value } : folder ? { folder } : {}) }) }
   })
   const reads: { ref: RepoRef; read: Awaited<ReturnType<ProjectSource['read']>> & { ok: true } }[] = []
   for (const { ref, read } of fetched) {

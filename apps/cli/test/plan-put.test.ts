@@ -478,3 +478,63 @@ describe('factory plan put --folder', () => {
     await expectClean()
   })
 })
+
+describe("a work repo's plans", () => {
+  const store = () => join(dir, 'data', 'plan-store', 'app.git')
+  const stored = (path: string) => git(store(), 'show', `main:${path}`)
+  /** all of the work repo that a push, a branch or a file would change */
+  const workRepo = async () => ({
+    head: await git(work, 'rev-parse', 'HEAD'),
+    status: await git(work, 'status', '--porcelain', '--ignored'),
+    branches: await git(work, 'branch', '--list'),
+    remote: await git(origin, 'for-each-ref'),
+  })
+  const after = (key: string) => row(key).replace('facts:', `after: [${key}]\nfacts:`)
+
+  beforeEach(async () => {
+    await mkdir(join(dir, 'data'), { recursive: true })
+    await projectShow({ work: true, planStore: store() })
+  })
+
+  test('a chat puts, changes and drops rows there, and the repo is left as it was', async () => {
+    const before = await workRepo()
+    const folder = await draft({ 'plan.md': PLAN_MD, 'big-a.yaml': row('A'), 'big-b.yaml': after('big-a') })
+    const put = await folderPut(folder, [], CHAT)
+    expect(put.code).toBe(0)
+    expect(put.out).toContain('2 added (big-a, big-b)')
+    expect(await stored('docs/plan/big/big-b.yaml')).toBe(after('big-a').trim())
+    // what the default branch held is in the store, which the server reads instead of it
+    expect(await stored('docs/plan/demo/plan.md')).toBe(PLAN_MD.trim())
+    expect(put.out).toContain(`commit: ${await git(store(), 'rev-parse', 'main')}`)
+
+    const changed = await folderPut(await draft({ 'big-a.yaml': row('A, changed') }), ['--drop', 'big-b'], CHAT)
+    expect(changed.code).toBe(0)
+    expect(changed.out).toContain('1 changed (big-a), 1 dropped (big-b)')
+    expect(await git(store(), 'ls-tree', '--name-only', 'main', 'docs/plan/big/')).toBe(
+      'docs/plan/big/big-a.yaml\ndocs/plan/big/plan.md',
+    )
+
+    await writeFile(join(dir, 'one.yaml'), row('One'))
+    const one = await run(['app/demo', 'demo-one', '--row', `@${join(dir, 'one.yaml')}`], CHAT).done
+    expect([one.code, one.out]).toEqual([0, expect.stringContaining('added: demo/demo-one')])
+    expect(await stored('docs/plan/demo/demo-one.yaml')).toBe(row('One').trim())
+
+    expect(await workRepo()).toEqual(before)
+    expect(await calls()).not.toContain('factory land')
+    expect(await git(store(), 'worktree', 'list')).not.toContain('plan-put')
+    expect(await git(store(), 'branch', '--list', 'plan-put/*')).toBe('')
+    await expectClean()
+  })
+
+  test('a broken row is not taken into the store, and a host without the data directory is refused', async () => {
+    const broken = await draft({ 'plan.md': PLAN_MD, 'big-a.yaml': 'title: One\nnonsense: true\n' })
+    const bad = await folderPut(broken, [], CHAT)
+    expect([bad.code, bad.err]).toEqual([2, expect.stringContaining('docs/plan/big/big-a.yaml:')])
+    expect(await git(store(), 'log', '--format=%s', 'main')).toBe('docs(plan): start the store')
+
+    await projectShow({ work: true, planStore: join(dir, 'gone', 'plan-store', 'app.git') })
+    const away = await folderPut(await draft({ 'plan.md': PLAN_MD }), [], CHAT)
+    expect([away.code, away.err]).toEqual([2, expect.stringContaining('this is not it')])
+    await expectClean()
+  })
+})

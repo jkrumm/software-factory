@@ -204,11 +204,18 @@ async function readFolder(path: string, rows: PlanRowsRead | undefined): Promise
  * warning but an advisory one are one finding), its plan file (`readPlan`): rows with no plan folder yet, done rows nothing waits for, and held rows others
  * wait for, a finding each; and its plan folder (`readFolder`): closed rows not yet in `done/`.
  */
-export async function projectProbe(_tools: Tools, path: string, rows?: PlanRowsRead): Promise<Outcome> {
+export async function projectProbe(
+  _tools: Tools,
+  path: string,
+  rows?: PlanRowsRead,
+  /** a work repo: its plans are on the factory's host, and a finding about a plan file here would have a lead commit one */
+  work = false,
+): Promise<Outcome> {
   if (!existsSync(join(path, FILE))) return skipped(`no ${FILE}`)
   const project = await lintProject(path)
-  const plan = await readPlan(path, rows)
-  const folder = await readFolder(path, rows)
+  const notHere = { detail: 'plans of a work repo: not in it', findings: [], unjudged: [] }
+  const plan = work ? notHere : await readPlan(path, rows)
+  const folder = work ? notHere : await readFolder(path, rows)
   const reads = [project, ...(plan ? [plan] : []), ...(folder ? [folder] : [])]
   const findings = reads.flatMap((read) => read.findings)
   const detail = [

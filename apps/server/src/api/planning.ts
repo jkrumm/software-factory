@@ -87,6 +87,8 @@ rowStatesMatch satisfies true
 export interface PlanningApi {
   /** the closed plans of one project, as `<project>/<plan>` */
   closedPlans(project: string): Promise<Result<string[], PortError>>
+  /** where this host keeps a work project's plans, for the CLI that writes them */
+  planStore(project: string): string
   /** `signal` aborted, no further query is sent and the call throws its reason */
   projects(signal?: AbortSignal): Promise<Result<ProjectState[], PortError>>
   /** `landed`: the plan row the caller just landed, kept with its session before the sync reads anything */
@@ -580,7 +582,8 @@ export const planningRoutes = (
         if (!found) return status(404, failure(`no project ${params.name}`, 'not_found'))
         const closedPlans = await api.closedPlans(found.project.name)
         if (!closedPlans.ok) return status(503, failureOf(closedPlans.error).body)
-        return status(200, { ...view(found), closedPlans: closedPlans.value })
+        const planStore = isWorkProject(found) ? { planStore: api.planStore(found.project.name) } : {}
+        return status(200, { ...view(found), ...planStore, closedPlans: closedPlans.value })
       },
       {
         params: z.object({ name: z.string() }),

@@ -73,7 +73,7 @@ export interface TelemetryReviewDeps {
   /** the followed projects; the pass reviews those with an upkeep plan */
   projects(): Promise<TelemetryProject[]>
   /** the text of one blob of a repo: the `plan.md` the plans' sync read */
-  planText(repo: string, blob: string): Promise<Result<string, PortError>>
+  planText(repo: string, blob: string, project: string): Promise<Result<string, PortError>>
   /** intake's entry for a loop (`intake.api.file` with the finding): the finding's key decides a repeat, never its words */
   file(body: SignalRequest, finding: LoopFinding): Promise<Result<Triaged, IntakeError>>
   /** how long after a call that came to nothing the product is asked again */
@@ -193,7 +193,7 @@ async function upkeepOf(
     pass.notes.push(`${id} is ${status}: not reviewed`)
     return ok(null)
   }
-  const text = await deps.planText(repo, blob)
+  const text = await deps.planText(repo, blob, project.project)
   const parsed = text.ok ? parsePlanMd(text.value) : null
   const bounds = !text.ok ? errorText(text.error) : !parsed?.ok ? parsed?.message : upkeepBoundsOf(parsed.body)
   if (typeof bounds !== 'object') {

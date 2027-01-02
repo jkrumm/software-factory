@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { CHAT_MODEL } from './support/chat-model.ts'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { type Signal, ThreadsView, ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
@@ -13,6 +14,11 @@ import type { CapacityApi } from '../src/api/capacity.ts'
 import { setQueueState } from '../src/app/capacity-queue.ts'
 import { queueNext } from '../src/app/queue-next.ts'
 import { ruleFor } from '../src/api/policy.ts'
+import { gitProjectSource } from '../src/adapters/planning/git-projects.ts'
+import type { PlanningApi } from '../src/api/planning.ts'
+import { planningPass } from '../src/app/planning-pass.ts'
+import { projectStates } from '../src/app/planning-views.ts'
+import type { SyncDeps } from '../src/app/planning-sync.ts'
 import { type NewIssueDeps } from '../src/app/issue-new.ts'
 import { recordIssueEvent } from '../src/app/issues.ts'
 import { threads, type Threads } from '../src/app/threads.ts'
@@ -35,6 +41,7 @@ import { resetMigrated, startMigratedCluster } from './support/migrated-cluster.
 
 const T0 = new Date('2026-12-25T10:00:00Z')
 const TOKENS = { owner: 'owner-token-0000000001', agent: 'agent-token-000000000001' }
+const READ_TOKENS = { ...TOKENS, read: 'read-token-0000000000001' }
 const PRODUCTS = {
   products: [
     { name: 'Planning Poker', repos: ['poker'] },
@@ -79,6 +86,13 @@ async function project(name: string, work = false) {
     branch: null,
     syncedAt: T0,
   })
+}
+
+async function stored(name: string, repo: string) {
+  await project(name, true)
+  const found = (await postgresPlanningStore(db.sql).projects()).find((p) => p.name === name)
+  if (!found) throw new Error(`no project ${name}`)
+  return { ...found, repo }
 }
 
 /** every call moves the clock, so what is said after a pause is later than it */
@@ -320,6 +334,108 @@ describe('filing', () => {
 })
 
 describe('a work repo', () => {
+  test("its plan is read from the host's store, files its rows in order and hides from the read token", async () => {
+    const root = join(dir, 'host')
+    const repo = join(root, 'repos', 'day-job')
+    const store = join(root, 'plan-store', 'day-job.git')
+    const run = async (cwd: string, ...args: string[]) => {
+      const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com']
+      const proc = Bun.spawn(['git', '-C', cwd, ...identity, ...args], {
+        env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' },
+        stderr: 'pipe',
+      })
+      const [code, errors] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
+      if (code !== 0) throw new Error(`git ${args.join(' ')}: ${errors}`)
+    }
+    await rm(root, { recursive: true, force: true })
+    await mkdir(repo, { recursive: true })
+    await run(repo, 'init', '-q', '-b', 'main')
+    await run(repo, 'commit', '-q', '--allow-empty', '-m', 'init')
+    const drafts = join(root, 'drafts')
+    await mkdir(join(drafts, 'docs/plan/secret'), { recursive: true })
+    await run(drafts, 'init', '-q', '-b', 'main')
+    const row = (name: string, extra = '') =>
+      `title: ${name}\n${extra}facts:\n  why: because\n  what: a step\n  change: add it\n  acceptance: it runs\n`
+    const plan = '---\nproduct: day-job\nname: Secret\nabout: [day-job]\noutcome: It runs.\ntitle: It runs.\n---\n'
+    const commit = async (files: Record<string, string | null>) => {
+      for (const [name, text] of Object.entries(files)) {
+        const path = join(drafts, 'docs/plan/secret', name)
+        if (text === null) await rm(path)
+        else await writeFile(path, text)
+      }
+      await run(drafts, 'add', '-A')
+      await run(drafts, 'commit', '-q', '-m', 'plan')
+      await run(drafts, 'push', '-q', store, 'main')
+    }
+    await mkdir(store, { recursive: true })
+    await run(store, 'init', '-q', '--bare', '-b', 'main')
+    await commit({ 'plan.md': plan, 'first.yaml': row('First'), 'second.yaml': row('Second', 'after: [first]\n') })
+
+    // the project as a work repo with no project.yaml reads: its plan is the store's alone
+    await postgresPlanningStore(db.sql).removeProject('day-job')
+    await postgresPlanningStore(db.sql).saveProject({ ...(await stored('day-job', repo)) })
+    const deps = {
+      ...writes,
+      source: gitProjectSource({
+        roots: [join(root, 'repos')],
+        planStoreDir: join(root, 'plan-store'),
+        timeoutMs: 20_000,
+      }),
+      roles: { role: async () => ok({ tier: 'sonnet' as const, effort: 'high' as const }) },
+    } as unknown as SyncDeps
+    const titles = async () =>
+      (await db.sql`SELECT title, state FROM factory.issues WHERE repo = 'day-job' ORDER BY id`) as {
+        title: string
+        state: string
+      }[]
+    const close = async (id: string) => {
+      const steps = [
+        ['settled', {}, 'factory'],
+        ['admitted', {}, 'factory'],
+        ['lead_started', { attempt: 1, terminal: 't' }, 'factory'],
+        ['closed', { attempt: 1, outcome: 'done', reason: 'shipped' }, 'lead'],
+      ] as const
+      for (const [kind, payload, actor] of steps) {
+        const event = { kind, payload, actor } as Parameters<typeof recordIssueEvent>[1]['event']
+        const done = await recordIssueEvent(writes, { issueId: id as IssueId, key: key('test', id, kind), event })
+        expect(done).toMatchObject({ ok: true, value: { result: 'applied' } })
+      }
+    }
+    const pass = async () => {
+      const passed = await planningPass(deps, { fetch: false })
+      expect(passed).toMatchObject({ ok: true, value: { errors: [] } })
+    }
+    await pass()
+    expect((await titles()).map((issue) => issue.title)).toEqual(['First'])
+
+    // one row changed and one dropped: the filed Issue's lead is told, and the dropped row is never filed
+    await commit({ 'first.yaml': row('First').replace('add it', 'add both'), 'second.yaml': null })
+    await pass()
+    const told = await db.sql`
+      SELECT payload->>'planNote' AS note FROM factory.issue_events WHERE issue_id = 'issue_1' AND kind = 'amended'`
+    expect([...told]).toEqual([{ note: 'Plan row first changed.\nchange: add both' }])
+
+    await commit({ 'third.yaml': row('Third', 'after: [first]\n') })
+    await close('issue_1')
+    await pass()
+    expect((await titles()).map((issue) => issue.title)).toEqual(['First', 'Third'])
+
+    wire({ planning: { projects: async () => projectStates(writes) } as unknown as PlanningApi, tokens: READ_TOKENS })
+    const read = await app.handle(
+      new Request('http://localhost/v1/projects/day-job/plan', {
+        headers: { authorization: `Bearer ${READ_TOKENS.read}` },
+      }),
+    )
+    const answer = await read.text()
+    expect(read.status).toBe(404)
+    expect(answer).not.toContain('secret')
+    // the project's own route names the store: the read token is refused it
+    const shown = await app.handle(
+      new Request('http://localhost/projects/day-job', { headers: { authorization: `Bearer ${READ_TOKENS.read}` } }),
+    )
+    expect(shown.status).toBe(403)
+  })
+
   test('is filed in and steered as any other, and the product joins the chat', async () => {
     const message = await said('fix it there')
     const theirs = await filed('day-job', 'theirs', { message })
