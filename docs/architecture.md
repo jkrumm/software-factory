@@ -692,6 +692,14 @@ there are trusted (`--relayed`); else the lead runs the step itself. Only `make`
 sent; any other command stays in the container. Where no step host runs it, or the attempt's one step request is taken,
 the call goes back to the line of the lead's host.
 
+A lead's second off-host step does not wait for the step twin while the first runs, and that is intended. The mini runs
+one step request per attempt at a time, and a refused relayed step (`remote: true`, sent off the lead's host) joins that
+host's line, granted once it fits there and within the leads' share (a host's first lead step need only fit). Waiting
+would serialize the lead's parallel steps, each minutes long. A step the lead's container cannot run (dockerfile,
+`remote: false`) ends with the refusal and is asked again. Server traces, 26 December 2026 to 2 January 2027: 1,493 lead
+requests accepted, 20 refused with 409 (all kinds and reasons), from 3 attempts. A second step twin awaits measured need
+(Issue 14565).
+
 Such a lead lands and deploys by request (`app/lead-requests.ts`). `factory land` there runs from the attempt's branch
 alone (the mini lands no other, so `plan put` lands on the mini only), pushes it to the attempt's out repo
 and asks the mini, which runs `factory land` with the same flags in the twin; `factory deploy-lock ... -- make deploy`
