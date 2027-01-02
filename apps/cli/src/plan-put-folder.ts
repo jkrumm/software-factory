@@ -8,7 +8,6 @@ import type { Io } from './operation.ts'
 import { render } from './output.ts'
 import {
   type Commands,
-  land,
   openTree,
   refuseBrokenPlan,
   refuseWorkRows,
@@ -407,7 +406,7 @@ export async function putFolder(commands: Commands, io: Io, input: FolderPut, sc
   const files = await draftOf(io, input.folder, drop)
   const thread = io.env.FACTORY_THREAD
   const message = io.env.FACTORY_MESSAGE && /^\d+$/.test(io.env.FACTORY_MESSAGE) ? io.env.FACTORY_MESSAGE : undefined
-  const { tree } = await openTree(commands, io, { project, plan }, scratch)
+  const { tree, stored, publish } = await openTree(commands, io, { project, plan }, scratch)
   const root = join(tree, 'docs', 'plan')
   const planDir = join(root, plan)
   if (!files.has('plan.md') && !existsSync(join(planDir, 'plan.md')))
@@ -426,7 +425,7 @@ export async function putFolder(commands: Commands, io: Io, input: FolderPut, sc
   }
   const changes = await writeDraft(io, planDir, files, drop)
   // the rows as they were count too: a dropped row, or one that loses its `repo:`, still reaches that repo
-  await refuseWorkRows(commands, io, project, [...before.values(), ...changes.rows.values()])
+  if (!stored) await refuseWorkRows(commands, io, project, [...before.values(), ...changes.rows.values()])
   const wrote = changes.plan || changes.added.length + changes.changed.length + changes.dropped.length > 0
   if (!wrote) return answer(io, format, { project, plan, dryRun, changes, started: [] })
 
@@ -442,8 +441,7 @@ export async function putFolder(commands: Commands, io: Io, input: FolderPut, sc
   await commands.must(['git', '-C', tree, 'add', '--all', '--', relative(tree, planDir)])
   const talk = thread ? ['-m', `Talk: ${thread}, ${message ? `message ${message}` : 'own idea'}`] : []
   await commands.must(['git', '-C', tree, 'commit', '--quiet', '-m', `docs(plan): land ${id}`, ...talk])
-  await land(commands, project, tree)
-  const commit = (await commands.must(['git', '-C', tree, 'rev-parse', 'HEAD'])).trim()
+  const commit = await publish()
 
   // the plan is landed: a server that cannot be asked leaves the rest unsaid, never a failed put
   const asked = async <T>(read: () => Promise<T>): Promise<T | null> => {

@@ -487,11 +487,14 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
             ]),
           )
         : undefined
+    // unknown counts as a work repo: the sentence costs a lead of another repo nothing it needs
+    const work = await deps.checks.work(repoPath)
     // unknown counts as public
     const publicRepo = deps.repoPrivate !== undefined && (await deps.repoPrivate(repoPath)) !== true
     const prompt = buildBrief({
       ...(fixed ? { fixed } : {}),
       ...(publicRepo ? { publicRepo } : {}),
+      ...(!work.ok || work.value ? { workRepo: true } : {}),
       issue: {
         id: issue,
         number: issueNumber(issue),

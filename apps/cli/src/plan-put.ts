@@ -12,7 +12,6 @@ import { putFolder } from './plan-put-folder.ts'
 import {
   Commands,
   GIT_MS,
-  land,
   openTree,
   refuseBrokenPlan,
   refuseWorkRows,
@@ -77,19 +76,21 @@ async function put(
   scratch: Scratch,
 ): Promise<number> {
   const { project, plan, key, text, dryRun, format } = input
-  const { tree, base } = await openTree(commands, io, { project, plan }, scratch)
+  const { tree, base, stored, publish } = await openTree(commands, io, { project, plan }, scratch)
   const root = join(tree, 'docs', 'plan')
   const folder = join(root, plan)
   const file = join(folder, `${key}.yaml`)
   // the row as it was counts too: one that loses its `repo:` still reaches that repo
   const was = existsSync(file) ? [await io.readFile(file)] : []
-  await refuseWorkRows(commands, io, project, [...was, text])
+  if (!stored) await refuseWorkRows(commands, io, project, [...was, text])
   const path = relative(tree, file)
   if (!existsSync(join(folder, 'plan.md')))
     throw usage(
       `no plan ${project}/${plan} on ${base}: docs/plan/${plan}/plan.md is not there`,
       '',
-      `factory plan new ${project}/${plan} --name <words> --outcome <sentence>`,
+      stored
+        ? `factory plan put ${project}/${plan} --folder <dir with its plan.md>`
+        : `factory plan new ${project}/${plan} --name <words> --outcome <sentence>`,
     )
   if (existsSync(join(folder, 'done', `${key}.yaml`)))
     throw usage(`${key} is done (docs/plan/${plan}/done/${key}.yaml): a new step takes a new key`)
@@ -106,8 +107,7 @@ async function put(
   await commands.must(['git', '-C', tree, 'add', '--', path])
   const verb = result === 'added' ? 'add' : 'change'
   await commands.must(['git', '-C', tree, 'commit', '--quiet', '-m', `docs(plan): ${verb} ${plan}/${key}`])
-  await land(commands, project, tree)
-  const commit = (await commands.must(['git', '-C', tree, 'rev-parse', 'HEAD'])).trim()
+  const commit = await publish()
 
   // the row is landed: a server that cannot be asked leaves its state unknown, never a failed put
   let row: { state: string; reason: string | null } | undefined
@@ -151,8 +151,9 @@ function answer(
 
 /**
  * `factory plan put`: one row of a plan (`<key> --row`), or a whole plan from a folder (`--folder`, `plan-put-folder.ts`),
- * landed with the caller's own git access from a temporary worktree of the project's default branch. The worktree and its
- * branch are removed however it ends.
+ * landed with the caller's own git access from a temporary worktree of the project's default branch; for a work project
+ * the worktree is one of its plan store on this host and nothing is landed or pushed. Worktree and branch are removed
+ * however it ends.
  */
 export async function planPutVerb(argv: readonly string[], io: Io): Promise<number> {
   const { values, positionals } = argumentsOf(argv)

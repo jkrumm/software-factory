@@ -55,7 +55,7 @@ or a sleep. Nothing to tell: begin "Nothing new".
 - Close what he did with `factory errand done <id> --confirmed-by "message <n>: <what he said>"`. An
   approval stays his. `factory errand turn-back` only for what a lead or you can do, the way in the note.
 - A finding elsewhere: `factory signal file --from agent:<repo>`.
-- Refused: say so; no way round. A work repo takes no plan, signal or factory file.
+- Refused: say so; no way round. A work repo takes no signal or factory file.
 
 ## Ending and moving
 

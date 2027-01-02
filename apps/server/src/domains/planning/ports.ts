@@ -4,6 +4,7 @@ import type { Result } from '../../kernel/result.ts'
 import type { Closure, Edge, EdgeEvent, EdgeKind, EdgeSource, PendingEdge } from './chain.ts'
 import type { OpenIssue } from './queue.ts'
 import type { ReplanTrigger } from './replan.ts'
+import type { PlanFolderRead } from './folder.ts'
 import type { RepoRead, StoredProject } from './sync.ts'
 import type { CallLoop, CallOutcome, CallRow } from './calls.ts'
 import type { IssueKind, TriageCandidate } from '@software-factory/contract'
@@ -38,6 +39,8 @@ export interface ProjectSource {
    * blob `known` holds for its path is not read
    */
   read(repo: RepoRef, options: { fetch: boolean; known?: ReadonlyMap<string, string> }): Promise<Result<RepoRead>>
+  /** a work project's plan folder as the host keeps it, by the project's name; null: it keeps none */
+  stored(project: string, known?: ReadonlyMap<string, string>): Promise<Result<PlanFolderRead | null>>
 }
 
 export interface PlanLanding {

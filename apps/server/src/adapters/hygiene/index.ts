@@ -149,7 +149,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
       advisories: () => advisoriesProbe(tools, path),
       links: async () => linksProbe(path, await docs),
       retired: async () => retiredProbe(tools, path, await markdown),
-      project: () => projectProbe(tools, path, options.plan),
+      project: () => projectProbe(tools, path, options.plan, options.work === true),
       deps: () => depsProbe(tools, path, registryLookup(tools), released),
       ci: () => ciProbe(tools, path),
       agentsmd: () => agentsmdProbe(tools, path),
