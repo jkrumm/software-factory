@@ -429,7 +429,7 @@ export async function readLanding(sql: SQL, input: LandingInput): Promise<Landin
   const withRules = new Map<string, Broken>()
   for (const repo of [...ruled].filter(heard)) {
     const broken = brokenRules(repo, stored.rules, ran.get(repo) ?? [], Math.min(to, now))
-    if (broken.rules.batch || broken.rules.cadenceMs !== null) withRules.set(repo, broken)
+    if (broken.rules.dueMs !== null || broken.rules.cadenceMs !== null) withRules.set(repo, broken)
     for (const at of broken.landings) {
       const tally = tallyAt(repo, at.getTime())
       if (tally) tally.landings += 1
@@ -468,7 +468,7 @@ export async function readLanding(sql: SQL, input: LandingInput): Promise<Landin
   const answer = (repo: string, names: readonly string[]) => {
     const own = names.flatMap((name) => tallies.get(name) ?? [])
     const has = {
-      batch: names.some((name) => ruleOf(name)?.batch === true),
+      batch: names.some((name) => (ruleOf(name)?.dueMs ?? null) !== null),
       cadence: names.some((name) => (ruleOf(name)?.cadenceMs ?? null) !== null),
     }
     const at = (span: Span): Tally[] => own.flatMap((of) => of.get(keyOf(span.day, span.inside)) ?? [])

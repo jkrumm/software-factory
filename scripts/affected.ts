@@ -8,7 +8,9 @@
  * modules behind the names taken count) or were edited themselves; tests whose `// scans:` line names
  * a changed file; and, as a browser test drives a screen and imports none of it, each tests/e2e file that names a path whose
  * route (with its parent routes) imports a changed Console file. A `// heavy:` test is left out unless its list is hit.
- * A change this cannot place (a lockfile, the test setup, a CI file, a file nothing imports or scans) picks everything.
+ * A change this cannot place (a dependency, the test setup, a CI file, a file nothing imports or scans) picks everything.
+ * A dependency change whose moved packages are all tools no test runs (TOOLS) picks nothing by itself.
+ * Each pick has a distance, the nearer the likelier to fail: CI runs the nearest first within its budget (ci-jobs.ts).
  */
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -27,6 +29,10 @@ export type Affected = {
   all: Record<Suite, string[]>
   /** The changed files that picked a whole suite, with why. */
   everything: string[]
+  /** A changed file is one a fault in which breaks each test (CI, the test setup, a migration): no budget trims. */
+  whole: boolean
+  /** Steps from the change to a test: 0 edited, 1 beside or importing a changed file. A pick not named is farthest. */
+  distance: Record<string, number>
 }
 
 const CODE = /\.[cm]?[jt]sx?$/
@@ -49,11 +55,90 @@ export function suiteOf(file: string): Suite | undefined {
 const inert = (file: string): boolean =>
   /\.md$|^docs\/|^\.claude\/|^\.basalt\/|(^|\/)(LICENSE|\.gitignore|\.gitattributes)$/.test(file)
 
-/** The dependencies, the schema, the test setup and CI: no import names what they change. */
-const setsEverything = (file: string): boolean =>
-  /(^|\/)(bun\.lock|package\.json|bunfig\.toml|tsconfig[^/]*\.json|Makefile)$|^\.github\/|^apps\/server\/migrations\/|^tests\/support\/|^tests\/e2e\/(playwright\.config\.ts|global-setup\.ts|step\.Dockerfile)$/.test(
+/** The schema, the test setup and CI: no import names what they change, and a fault there breaks each test. */
+const setsWhole = (file: string): boolean =>
+  /(^|\/)(bunfig\.toml|tsconfig[^/]*\.json|Makefile)$|^\.github\/|^apps\/server\/migrations\/|^tests\/support\/|^tests\/e2e\/(playwright\.config\.ts|global-setup\.ts|step\.Dockerfile)$/.test(
     file,
   )
+
+const DEPENDENCIES = /(^|\/)(bun\.lock|package\.json)$/
+
+/** Packages only lint, format and types run: a change that moves nothing else picks no test. */
+const TOOLS = /^(basalt-config|@shadcn\/lint|fallow|typescript|@types\/.+)$/
+const FIELDS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'] as const
+
+type PackageJson = Partial<Record<(typeof FIELDS)[number], Record<string, string>>> & Record<string, unknown>
+/** bun.lock: JSON with trailing commas. A package is `[name@version, …, { dependencies }, …]`. */
+type Lock = Record<string, unknown> & {
+  workspaces: Record<string, PackageJson>
+  packages: Record<string, unknown[]>
+}
+
+const parseLock = (text: string): Lock => JSON.parse(text.replace(/,(?=\s*[}\]])/g, '')) as Lock
+
+/** A package.json without the versions of the tools. */
+const untooled = (pkg: PackageJson): PackageJson => {
+  const out: PackageJson = { ...pkg }
+  for (const field of FIELDS)
+    if (out[field]) out[field] = Object.fromEntries(Object.entries(out[field]).filter(([name]) => !TOOLS.test(name)))
+  return out
+}
+
+/** Every version of every package of a lock, by name. */
+function versions(lock: Lock): Map<string, { ids: Set<string>; needs: string[] }> {
+  const found = new Map<string, { ids: Set<string>; needs: string[] }>()
+  for (const entry of Object.values(lock.packages)) {
+    const id = String(entry[0])
+    const name = id.slice(0, id.indexOf('@', 1))
+    const held = found.get(name) ?? { ids: new Set<string>(), needs: [] }
+    found.set(name, held)
+    held.ids.add(JSON.stringify(entry))
+    for (const part of entry)
+      if (part && typeof part === 'object') {
+        const { dependencies, optionalDependencies, peerDependencies } = part as PackageJson
+        held.needs.push(...Object.keys({ ...dependencies, ...optionalDependencies }))
+        // bun installs a missing peer itself, so no dependency need name it; a tool as a peer stays a tool
+        held.needs.push(...Object.keys(peerDependencies ?? {}).filter((peer) => !TOOLS.test(peer)))
+      }
+  }
+  return found
+}
+
+/** Whether the lock moved only packages that no dependency outside the tools reaches. */
+function lockMovesTools(before: Lock, after: Lock): boolean {
+  const rest = ({ packages: _moved, workspaces, ...other }: Lock): string =>
+    JSON.stringify([other, Object.entries(workspaces).map(([dir, pkg]) => [dir, untooled(pkg)])])
+  if (rest(before) !== rest(after)) return false
+  const sides = [versions(before), versions(after)]
+  const used = new Set<string>()
+  const queue = [before, after].flatMap((lock) =>
+    Object.values(lock.workspaces).flatMap((pkg) => FIELDS.flatMap((field) => Object.keys(untooled(pkg)[field] ?? {}))),
+  )
+  for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
+    if (used.has(name)) continue
+    used.add(name)
+    for (const side of sides) queue.push(...(side.get(name)?.needs ?? []))
+  }
+  const ids = (side: number, name: string): string => [...(sides[side]?.get(name)?.ids ?? [])].sort().join()
+  return [...used].every((name) => ids(0, name) === ids(1, name))
+}
+
+/** Whether every changed dependency file moves tools alone. Any doubt (no base, unreadable) is no. */
+function toolsAlone(tree: Tree, changed: readonly string[]): boolean {
+  return changed
+    .filter((file) => DEPENDENCIES.test(file))
+    .every((file) => {
+      const before = tree.before?.(file)
+      if (before === undefined || !tree.files.includes(file)) return false
+      try {
+        if (file.endsWith('bun.lock')) return lockMovesTools(parseLock(before), parseLock(tree.read(file)))
+        const pkg = (text: string): string => JSON.stringify(untooled(JSON.parse(text) as PackageJson))
+        return pkg(before) === pkg(tree.read(file))
+      } catch {
+        return false
+      }
+    })
+}
 
 /** `import … from 'x'` and `export … from 'x'`: the keyword, a `type` mark, what is taken, the quote, the specifier. */
 const CLAUSE =
@@ -294,8 +379,12 @@ function visited(source: string): string[][] {
   return paths
 }
 
-/** Each browser test with the Console files behind the screens whose paths it names. */
-function screens(tree: Tree, tests: string[], deps: (file: string) => string[]): Map<string, Set<string>> {
+/** Each browser test with the screens whose paths it names and the Console files behind them. */
+function screens(
+  tree: Tree,
+  tests: string[],
+  deps: (file: string) => string[],
+): Map<string, { routes: Set<string>; held: Set<string> }> {
   const routes = tree.files.filter((f) => f.startsWith(ROUTES) && CODE.test(f) && !/\/__root\.|\.test\./.test(f))
   const held = new Map(routes.map((route) => [route, closure(route, deps, WIRING)]))
   // What only the root layout holds (the shell, the palette) is on every screen: the first page stands for them.
@@ -305,7 +394,7 @@ function screens(tree: Tree, tests: string[], deps: (file: string) => string[]):
   if (index && root)
     for (const file of closure(root, deps, WIRING)) if (!elsewhere.has(file)) held.get(index)?.add(file)
 
-  const map = new Map<string, Set<string>>()
+  const map = new Map<string, { routes: Set<string>; held: Set<string> }>()
   for (const test of tests) {
     const sources = [test, ...deps(test).filter((dep) => dep.endsWith('-suite.ts'))]
     const opened = new Set<string>()
@@ -328,7 +417,7 @@ function screens(tree: Tree, tests: string[], deps: (file: string) => string[]):
         if (held.has(parent)) opened.add(parent)
       }
     }
-    map.set(test, new Set([...opened].flatMap((route) => [...(held.get(route) ?? [])])))
+    map.set(test, { routes: opened, held: new Set([...opened].flatMap((route) => [...(held.get(route) ?? [])])) })
   }
   return map
 }
@@ -363,15 +452,26 @@ export function affected(tree: Tree, changed: readonly string[]): Affected {
         if (list) list.push(file)
         else users.set(dep, [file])
       }
-  const reached = new Set(changed)
+  // breadth first: a file's depth is the fewest imports between it and the change
+  const depth = new Map(changed.map((file) => [file, 0]))
   const queue = [...changed]
-  for (let file = queue.pop(); file !== undefined; file = queue.pop())
+  for (const file of queue) {
+    const next = (depth.get(file) ?? 0) + 1
     for (const user of users.get(file) ?? [])
-      if (!reached.has(user)) {
-        reached.add(user)
+      if (!depth.has(user)) {
+        depth.set(user, next)
         queue.push(user)
       }
-  const picked = new Set(tests.filter((test) => reached.has(test)))
+  }
+  const picked = new Set(tests.filter((test) => depth.has(test)))
+  const distance: Record<string, number> = {}
+  const near = (test: string, steps: number): void => {
+    distance[test] = Math.min(distance[test] ?? steps, steps)
+  }
+  for (const test of picked) near(test, depth.get(test) ?? 0)
+  const stem = (file: string): string => posix.basename(file).replace(/(\.(test|spec|e2e))?\.[cm]?[jt]sx?$/, '')
+  const stems = new Set(changed.filter((file) => CODE.test(file)).map(stem))
+  for (const test of picked) if (stems.has(stem(test))) near(test, 1)
 
   const scanned = new Set<string>()
   const left = new Set<string>()
@@ -382,6 +482,7 @@ export function affected(tree: Tree, changed: readonly string[]): Affected {
         if (matches(spec, file)) {
           picked.add(test)
           scanned.add(file)
+          near(test, spec === file ? 1 : 2)
         }
     const [list] = marked(source, 'heavy')
     if (list && files.has(list) && !changed.includes(test)) {
@@ -398,15 +499,26 @@ export function affected(tree: Tree, changed: readonly string[]): Affected {
 
   const screen = changed.filter((file) => file.startsWith(CONSOLE) && !WIRING.has(file))
   if (screen.length > 0)
-    for (const [test, held] of screens(tree, all.e2e, deps)) if (screen.some((file) => held.has(file))) picked.add(test)
+    for (const [test, { routes, held }] of screens(tree, all.e2e, deps))
+      if (screen.some((file) => held.has(file))) {
+        picked.add(test)
+        for (const route of routes) {
+          const steps = depth.get(route)
+          if (steps !== undefined) near(test, steps + 1)
+        }
+      }
 
   // A browser test reaches a route by its path, and a deleted route file is in no route list to match it.
   if (changed.some((file) => file.startsWith(ROUTES) && !files.has(file) && !TEST.test(file)))
     for (const test of all.e2e) picked.add(test)
 
   const everything: string[] = []
+  const tools = toolsAlone(tree, changed)
   for (const file of changed) {
-    if (setsEverything(file)) everything.push(`${file}: dependencies, test setup or CI`)
+    if (setsWhole(file)) everything.push(`${file}: test setup, schema or CI`)
+    else if (DEPENDENCIES.test(file)) {
+      if (!tools) everything.push(`${file}: dependencies`)
+    }
     // A deleted source file is no unknown (whoever imported it changed with it), a test file is its own, and
     // main.tsx, which nothing imports, picks nothing like the rest of the wiring.
     else if (
@@ -422,7 +534,13 @@ export function affected(tree: Tree, changed: readonly string[]): Affected {
   }
   const out = (suite: Suite): string[] =>
     everything.length > 0 ? all[suite] : all[suite].filter((test) => picked.has(test) && !left.has(test))
-  return { picked: { unit: out('unit'), scenarios: out('scenarios'), e2e: out('e2e') }, all, everything }
+  return {
+    picked: { unit: out('unit'), scenarios: out('scenarios'), e2e: out('e2e') },
+    all,
+    everything,
+    whole: changed.some(setsWhole),
+    distance,
+  }
 }
 
 function git(args: string[]): string {
@@ -464,4 +582,9 @@ if (import.meta.main) {
     if (!only || only === suite) for (const file of result.picked[suite]) process.stdout.write(`${file}\n`)
   for (const why of result.everything) process.stderr.write(`everything: ${why}\n`)
   process.stderr.write(`${counts(result)} test files\n`)
+  // imported here: ci-jobs.ts reads this module's types, and only this command asks what CI would leave
+  const { planJobs, leftWords } = await import('./ci-jobs.ts')
+  const { left } = await planJobs({ root: '.', ...result })
+  const words = leftWords(left)
+  if (words) process.stderr.write(`${words}\n`)
 }

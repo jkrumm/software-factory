@@ -334,7 +334,7 @@ describe('the landing rules', () => {
 
   test('a batch overdue, a red batch over two hours and one without a name for sixty minutes', async () => {
     expect(await woken({})).toEqual([])
-    expect(await woken({ overdue: [ago(HOUR)] })).toEqual(['a batch was 2 hours overdue, in 1 repo'])
+    expect(await woken({ overdue: [ago(HOUR)] })).toEqual(['a batch was overdue, in 1 repo'])
     expect(await woken({ red: [stretch(2 * HOUR - MINUTE, 0)] })).toEqual([])
     expect(await woken({ red: [stretch(3 * HOUR, 0)] })).toHaveLength(1)
     expect(await woken({ unnamed: [stretch(HOUR - MINUTE, 0)] })).toEqual([])

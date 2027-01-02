@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { LandingModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
 import { readLandingFigures } from '../../src/read/landing-figures.ts'
+import { brokenRules, readRuleRows } from '../../src/read/landing-rules.ts'
 import { readLandingMemberFigure, readLandingWatch } from '../../src/read/landing-watch.ts'
 import { startMigratedCluster } from '../support/migrated-cluster.ts'
 
@@ -118,4 +119,14 @@ test("the Throughput Manager's view: where each rule breaks, and the member's fi
     redMinutes: 120,
     before: { redMinutes: 0, ciMinutesPerChange: null },
   })
+})
+
+// last: it adds a repo, which the reads above would list
+test("a change is overdue after the repo's own batch wait and one run, not after a fixed time", async () => {
+  await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('slow', '/src/slow', 'file', ${{ batch: { after: '3h', paths: [] } }}::jsonb)`
+  await landed('slow', '01:00')
+  const rows = await db.sql.begin((tx) => readRuleRows(tx, { since: FROM, until: TO }))
+  expect(brokenRules('slow', rows, [], at('05:00').getTime()).overdue).toEqual([])
+  expect(brokenRules('slow', rows, [], at('05:15').getTime()).overdue).toEqual([at('01:00')])
 })

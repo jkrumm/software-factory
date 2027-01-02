@@ -103,6 +103,67 @@ describe('affected', () => {
     }
   })
 
+  test('a distance is 0 for an edited test, 1 beside or importing the change, then one a step of imports', () => {
+    const chain = tree({
+      'apps/s/a.ts': 'export const a = 1',
+      'apps/s/b.ts': "import { a } from './a.ts'\nexport const b = a",
+      'apps/s/a.test.ts': "import { b } from './b.ts'\nb",
+      'apps/s/near.test.ts': "import { a } from './a.ts'\na",
+      'apps/s/far.test.ts': "import { b } from './b.ts'\nb",
+      'apps/s/own.test.ts': '',
+    })
+    expect(affected(chain, ['apps/s/a.ts', 'apps/s/own.test.ts']).distance).toEqual({
+      'apps/s/a.test.ts': 1,
+      'apps/s/near.test.ts': 1,
+      'apps/s/far.test.ts': 2,
+      'apps/s/own.test.ts': 0,
+    })
+  })
+
+  test('CI, the test setup and a migration are whole, a dependency is not', () => {
+    for (const file of ['.github/workflows/ci.yml', 'tests/support/a.ts', 'apps/server/migrations/0001_a.sql'])
+      expect(affected(small, [file]).whole).toBe(true)
+    expect(affected(small, ['bun.lock']).whole).toBe(false)
+  })
+
+  const lock = (versions: Record<string, string>): string => `{
+    "lockfileVersion": 1,
+    "workspaces": { "": { "dependencies": { "elysia": "${versions.elysia}", }, "devDependencies": { "typescript": "${versions.typescript}", }, }, },
+    "packages": {
+      "elysia": ["elysia@${versions.elysia}", "", { "dependencies": { "cookie": "1" } }, "x"],
+      "cookie": ["cookie@${versions.cookie}", "", {}, "x"],
+      "typescript": ["typescript@${versions.typescript}", "", { "dependencies": { "native": "1" } }, "x"],
+      "native": ["native@${versions.typescript}", "", {}, "x"],
+    }
+  }`
+  const pkg = (versions: Record<string, string>): string =>
+    JSON.stringify({
+      dependencies: { elysia: versions.elysia },
+      devDependencies: { typescript: versions.typescript },
+    })
+  const old = { elysia: '1', cookie: '1', typescript: '1' }
+  const moved = (change: Partial<typeof old>) => {
+    const now = { ...old, ...change }
+    const at = tree({ 'package.json': pkg(now), 'bun.lock': lock(now), 'apps/s/a.test.ts': '' })
+    const before = (path: string): string => (path === 'bun.lock' ? lock(old) : pkg(old))
+    return affected({ ...at, before }, ['package.json', 'bun.lock']).picked.unit
+  }
+
+  test('a move of lint, format and type tools alone picks no test', () => {
+    expect(moved({ typescript: '2' })).toEqual([])
+    // cookie reached as a peer alone, which bun installs itself
+    const asPeer = (text: string) => text.replace('"dependencies": { "cookie"', '"peerDependencies": { "cookie"')
+    const now = { ...old, cookie: '2' }
+    const at = tree({ 'bun.lock': asPeer(lock(now)), 'apps/s/a.test.ts': '' })
+    expect(affected({ ...at, before: () => asPeer(lock(old)) }, ['bun.lock']).picked.unit).toEqual(['apps/s/a.test.ts'])
+  })
+
+  test('a move of anything a dependency reaches picks the tests', () => {
+    expect(moved({ elysia: '2' })).toEqual(['apps/s/a.test.ts'])
+    expect(moved({ cookie: '2' })).toEqual(['apps/s/a.test.ts'])
+    expect(moved({ typescript: '2', cookie: '2' })).toEqual(['apps/s/a.test.ts'])
+  })
+
   test('the entry module and a deleted code file pick nothing', () => {
     for (const file of ['apps/console/src/main.tsx', 'scripts/gone.ts'])
       expect(affected(small, [file]).picked).toEqual({ unit: [], scenarios: [], e2e: [] })

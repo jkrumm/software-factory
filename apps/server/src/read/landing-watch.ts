@@ -1,7 +1,6 @@
 import type { SQL } from 'bun'
 import type { LandingWatch } from '../domains/team/throughput-manager-wakes.ts'
 import { type LandingInput, readLanding } from './landing-figures.ts'
-import { BATCH_DUE_MS } from './landing-rules.ts'
 import { loadOpenProjects } from './work.ts'
 
 /**
@@ -23,7 +22,7 @@ export async function readLandingWatch(sql: SQL, now: Date, self?: Self): Promis
     const own = model.repos.find((one) => one.repo === repo)
     return {
       repo,
-      overdue: rules.overdue.map((landed) => new Date(landed.getTime() + BATCH_DUE_MS)),
+      overdue: rules.overdue.map((landed) => new Date(landed.getTime() + (rules.rules.dueMs ?? 0))),
       red: rules.red,
       unnamed: rules.unnamed,
       days: (own?.days ?? []).filter((day) => day.day < today).slice(-2),

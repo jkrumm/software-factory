@@ -20,7 +20,7 @@ The server wakes it; no clock starts a shift.
 
 - Steps wait: 240+ minutes of step wait on the mini in the last hour (Apple slot apart), or a slot aim of 3 or less with a step waiting in 10 of the last 60 minutes. At most once in six hours.
 - A limit without a repair: one limit named three hours running, no Issue at work cures it and no repair of it under 24 hours old waits for its verdict. Once daily per limit and project.
-- The landing rules, per figure: a batch 2 hours overdue; a red batch over 2 hours, or 60 minutes with no change named; two days running, the default branch red over 60 minutes, releases over the cadence, or over 5 % of red pull request runs not the change's own; over 4 % of the changes of 7 days let through. One wake a day per figure.
+- The landing rules, per figure: a batch overdue (its `batch.after` plus an hour); a red batch over 2 hours, or 60 minutes with no change named; two days running, the default branch red over 60 minutes, releases over the cadence, or over 5 % of red pull request runs not the change's own; over 4 % of the changes of 7 days let through. One wake a day per figure.
 - A flaky test: red, then green on the same commit, on three commits within 7 days. Once in three days for each test.
 - The daily 08:00 look, only when a change is due a judgement or a limit was named within 24 hours.
 - `offload`: 2+ processor hours that could run elsewhere stayed on the mini in 24 hours, whether a step host stood idle or not.
