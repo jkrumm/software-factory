@@ -71,6 +71,10 @@ and "Confirm a red on another machine" above are two of them.
 
 **What keeps the old path:** A fresh container per step still ran about 2,550 of 14,400 off-mini steps that week: 1,535 parts of the split `basalt-ui unit-fast` step (a warm box takes one run at a time), 433 on InstaBox (rented hosts get no box), 115 of ntfy-mac (not in `FACTORY_STEP_BOX_PROJECTS`) and 467 others.
 
+Fixed on 2 January (issue 14528): a busy box now sends the caller to the next box of the worktree, ntfy-mac is on the list
+(for its `site-check`; its other steps are `native: true` and take no box), and a new agent has 60 s to listen instead of
+the 100 tries that ran out while it still read the tree. What stays on the old path: "Steps in a box" in operations.md.
+
 **What limits the factory now:** The mini's processor limited the week (70 of 166 judged hours), and shutterflow's cap of agents at once limited the last 24 hours (18 of 22). The of-box plan puts whole leads on another host next if the mini gained under one core; it gained none, although steps used 2.8 cores there against 1.6 before.
 
 Before: 19 December 07:05 to 26 December 07:05 UTC. After: the 7 days from there, boxes on for every admitted project. Only

@@ -224,11 +224,13 @@ describe('openBox', () => {
     const running = first.client.run({ id: 'long', command: sh('sleep 30'), env: {}, limitMs: 60_000 }, () => {})
     while ((await first.client.status()).run === null) await Bun.sleep(10)
     const before = asked().length
-    await expect(open(host)).rejects.toBeInstanceOf(BoxBusy)
+    const beside = await open(host)
+    beside.client.close()
+    expect(beside.name).not.toBe(first.name)
     expect(
       asked()
         .slice(before)
-        .filter((line) => /^(update|rm|run) /.test(line)),
+        .filter((line) => /^(update|rm|run) /.test(line) && new RegExp(`${first.name}( |-install |$)`).test(line)),
     ).toEqual([])
     await first.client.cancel('long')
     await running
@@ -248,12 +250,24 @@ describe('openBox', () => {
     expect([again.how, pushes]).toEqual(['started', 2])
   })
 
-  test('a box another caller is setting up is busy', async () => {
-    const host = fakeHost()
-    const name = boxName({ root: worktree, image: 'factory-step:bun-1.5.0-r1', platform: '', network: false })
-    mkdirSync(join(home, `factory-steps/p/${name.slice('factory-'.length)}.lock`), { recursive: true })
-    await expect(open(host)).rejects.toBeInstanceOf(BoxBusy)
+  const seatOf = (seat: number): string =>
+    boxName({ root: worktree, image: 'factory-step:bun-1.5.0-r1', platform: '', network: false, seat })
+  const hold = (seat: number): void => {
+    mkdirSync(join(home, `factory-steps/p/${seatOf(seat).slice('factory-'.length)}.lock`), { recursive: true })
+  }
+
+  test('a box another caller is setting up sends the next one to the following seat', async () => {
+    hold(1)
+    const box = await open(fakeHost())
+    box.client.close()
+    expect([box.name, box.how]).toEqual([seatOf(2), 'started'])
   })
+
+  test('with every seat of the worktree taken the caller is busy', async () => {
+    for (let seat = 1; seat <= 8; seat++) hold(seat)
+    await expect(open(fakeHost())).rejects.toBeInstanceOf(BoxBusy)
+    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(seatOf)).size).toBe(8)
+  }, 20_000)
 
   test('over ssh a script reaches the host, with its input, and a pipe carries bytes both ways', async () => {
     const ssh = join(home, 'bin/ssh')

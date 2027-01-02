@@ -616,7 +616,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   container. It is reused while it is up, installs again in place when only an installed lockfile changed, and gets each run's grant
   as its memory ceiling (`docker update`). It has no cpu cap, only the lowest priority: capped at the host's idle cores, the
   scenario shard on the VPS was throttled in 98 % of its periods and took 355 s instead of 214 s, into the test timeouts. Its agent runs on the image's own `bun`: a repo's image without one gets no box, which the step
-  says. It holds no place in any line. The server looks at each host's boxes once a minute and
+  says. A box takes one run at a time: a caller that finds it busy (a split step's next part, a second step of the worktree)
+  takes the next box of the same worktree, image, platform and network rule, up to 8, each with a checkout and
+  `node_modules` of its own. It holds no place in any line. The server looks at each host's boxes once a minute and
   removes one, with its checkout and `node_modules` volume, when its worktree on the mini is gone, after 30 idle minutes, or
   while the host's memory line is tripped. Over the boxes' own disk line (82 % on a server, 85 % on the MacBook; the
   retention's 75 % ends no box) it also removes boxes used within those 30 minutes, least recently used first, reading the
@@ -629,7 +631,9 @@ number and stored row is keyed on the host's name. `FACTORY_SLOT_HOST` and `FACT
   origin's default moved). Before the command the run empties the JUnit directory and `/tmp`, removes the files of earlier
   runs (`git clean`, bar `node_modules`) and puts HEAD on a snapshot commit, as a fresh checkout does. A box that cannot be
   had or refuses the run sends the step the old way in the same grant, said once on stderr (an install instead goes to the
-  mini); a run the box took is never run twice. A signal or the run limit cancels the run in the box. `step_costs.phases` has `boxOpenMs`, `boxSendMs` and `box`
+  mini); a run the box took is never run twice. What runs the old way by design: a step on a rented host (InstaBox, no box
+  on the free plan), a project the list leaves out, an image without `bun`, and a box its host fails to start. A `native:
+  true` step runs in no container at all, so no box either. A signal or the run limit cancels the run in the box. `step_costs.phases` has `boxOpenMs`, `boxSendMs` and `box`
   (`started`, `reused`: warm, `reinstalled`). The box's lock is held until the results are read; giving it back, and
   dropping a pushed ref, is left to a detached `ssh` nobody waits for, so the next look waits half a second for a lock.
 - **What a box run writes comes back** (`returnChanged`, `apps/cli/src/returns.ts`): every file the command changed or
