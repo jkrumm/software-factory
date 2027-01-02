@@ -6,6 +6,7 @@ import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
 import { filePictureCopies } from '../src/adapters/blobs/picture-copies.ts'
+import { postgresThreadStore } from '../src/adapters/postgres/thread-store.ts'
 import { postgresPlanningStore } from '../src/adapters/postgres/planning-store.ts'
 import { createApp } from '../src/api/app.ts'
 import type { CapacityApi } from '../src/api/capacity.ts'
@@ -195,6 +196,125 @@ describe('the rule', () => {
     expect(rightsOf([repo, unknown], [])).toEqual({ allowed: false, repo: 'nobody' })
     expect(rightsOf([repo, repo], ['planning-poker'])).toEqual({ allowed: true, joins: ['iris'] })
     expect(rightsOf([repo], ['iris'])).toEqual({ allowed: true, joins: [] })
+  })
+})
+
+describe('filing', () => {
+  test('one message files three Issues, the same filing twice is one, and each holds his words whole', async () => {
+    const text = `clean up all of it, ${'really all of it. '.repeat(400)}`
+    const message = await said(text)
+    const issues = []
+    for (const title of ['one', 'two', 'three']) issues.push(await filed('poker', title, { message }))
+    expect(new Set(issues.map((i) => i.issue)).size).toBe(3)
+    const again = await filed('poker', 'one', { message })
+    expect(again).toMatchObject({ issue: issues[0]?.issue, filed: false })
+    const [first] = issues
+    if (!first) throw new Error('none')
+    expect(await issueRow(first.issue)).toMatchObject({ origin: 'you', state: 'settling' })
+    const notes = await notesOf(first.issue)
+    expect(notes.map((n) => n.actor)).toEqual([`thread:${chat}`, 'owner'])
+    expect(notes[1]?.text).toBe(text)
+  })
+
+  test("its own idea is the factory's, on another product, which joins the chat as an act", async () => {
+    const made = await filed('iris', 'an idea')
+    expect(await issueRow(made.issue)).toMatchObject({ origin: 'factory' })
+    expect((await notesOf(made.issue)).map((n) => n.actor)).toEqual([`thread:${chat}`])
+    expect(await chatProducts()).toEqual(['planning-poker', 'iris'])
+    const acts = await db.sql`SELECT act, target FROM factory.thread_acts ORDER BY id`
+    expect(acts).toContainEqual({ act: 'thread.product', target: 'iris' })
+    expect((await filed('iris', 'an idea')).filed).toBe(false)
+  })
+
+  test('a talk that files leaves its products empty, has no work, and keeps a line of what it did', async () => {
+    const made = await chats.create({ id: 'talk', text: 'do that', product: null, products: [], author: 'owner' })
+    if (!made.ok) throw new Error(made.error.kind)
+    chat = made.value.thread.thread
+    const { issue } = await filed('iris', 'from a talk', { message: made.value.messages[0]?.n ?? 0 })
+    expect(await chatProducts()).toEqual([])
+    expect([...(await db.sql`SELECT act, target FROM factory.thread_acts`)]).toEqual([
+      { act: 'issue.new', target: issue },
+    ])
+    expect((await readChatWork(db.sql, [chat])).get(chat)).toEqual([])
+  })
+
+  test("the chat's `artifact new` records the document it wrote, which makes it the document's writer", async () => {
+    const ids: string[] = []
+    for (const title of ['Findings', 'More findings']) {
+      const made = await post('/v1/artifacts', { repo: 'poker', title, content: `# ${title}` })
+      expect(made.status).toBe(200)
+      ids.push(((await made.json()) as { artifact: { id: string } }).artifact.id)
+    }
+    const acts = await db.sql`SELECT target FROM factory.thread_acts WHERE act = 'artifact.new' ORDER BY id`
+    expect(acts.map((row: { target: string }) => row.target)).toEqual(ids)
+    expect(await postgresThreadStore(db.sql).writerOf(ids[1] ?? '')).toBe(chat)
+  })
+
+  test('each artifact and collection write is an act with its id and title, two under one message as two', async () => {
+    const message = await said('write it down')
+    const idOfMade = async (path: string, body: object, field: 'artifact' | 'collection') => {
+      const response = await post(path, body, { message })
+      expect({ path, status: response.status }).toEqual({ path, status: 200 })
+      return ((await response.json()) as Record<typeof field, { id: string }>)[field].id
+    }
+    const report = (title: string) => idOfMade('/v1/artifacts', { repo: 'poker', title, content: title }, 'artifact')
+    const collection = (title: string, add: string[]) =>
+      idOfMade('/v1/artifact-collections', { title, repo: 'poker', add, key: title }, 'collection')
+    const first = await report('Findings')
+    const second = await report('More findings')
+    const set = await collection('Evidence', [first])
+    const other = await collection('Other evidence', [second])
+    const marked = await post(
+      `/v1/artifacts/${first}/annotations`,
+      { quote: 'Findings', comment: 'why?' },
+      { owner: true },
+    )
+    expect(marked.status).toBe(200)
+    const [annotation] = (await db.sql`SELECT id FROM factory.annotations`) as { id: string }[]
+    const issue = (await filed('poker', 'linked', { owner: true })).issue
+
+    const writes: [string, object, string][] = [
+      [`/v1/artifacts/${first}/links`, { issue }, 'artifact.link'],
+      [`/v1/artifacts/${first}/annotations/${annotation?.id}/reply`, { disposition: 'applied', note: 'x' }, ''],
+      [`/v1/artifacts/${first}/revisions`, { content: 'again' }, ''],
+      [`/v1/artifacts/${first}/retire`, {}, ''],
+      [`/v1/artifacts/${first}/restore`, {}, ''],
+      [`/v1/artifact-collections/${set}`, { title: 'All evidence' }, ''],
+      [`/v1/artifact-collections/${set}/pin`, {}, ''],
+      [`/v1/artifact-collections/${set}/unpin`, {}, ''],
+    ]
+    for (const [path, body] of writes) {
+      expect({ path, status: (await post(path, body, { message })).status }).toEqual({ path, status: 200 })
+    }
+
+    const response = await app.handle(
+      new Request(`http://localhost/v1/threads/${chat}`, { headers: { authorization: `Bearer ${TOKENS.owner}` } }),
+    )
+    const acts = ThreadView.parse(await response.json()).messages.find((m) => m.n === message)?.acts ?? []
+    const report1 = { target: first, title: 'Findings' }
+    const set1 = { target: set, title: 'All evidence' }
+    expect(acts.map(({ target, title }) => ({ target, title }))).toEqual([
+      report1,
+      { target: second, title: 'More findings' },
+      set1,
+      { target: other, title: 'Other evidence' },
+      ...Array.from({ length: 5 }, () => report1),
+      ...Array.from({ length: 3 }, () => set1),
+    ])
+    expect(new Set(acts.map((a) => `${a.act} ${a.target}`)).size).toBe(12)
+  })
+
+  test("another product's cancel is taken and the product joins the chat", async () => {
+    const theirs = await filed('iris', 'theirs', { owner: true })
+    const response = await post(`/issues/${theirs.issue}/cancel`, { reason: 'not needed' })
+    expect(response.status).toBe(200)
+    expect(await issueRow(theirs.issue)).toMatchObject({ state: 'closed' })
+    expect(await chatProducts()).toEqual(['planning-poker', 'iris'])
+  })
+
+  test('a chain cancel stays the owner’s', async () => {
+    const mine = await filed('poker', 'mine')
+    expect((await post(`/issues/${mine.issue}/cancel`, { reason: 'x', cascade: true })).status).toBe(403)
   })
 })
 
