@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { CHAT_MODEL } from './support/chat-model.ts'
 import { mkdtemp, rm } from 'node:fs/promises'
-import { ThreadsView, ThreadView } from '@software-factory/contract'
+import { type Signal, ThreadsView, ThreadView } from '@software-factory/contract'
 import { defaultProject } from '@software-factory/contract/project'
 import type { TestCluster } from '@software-factory/tests/pg'
 import { fileBlobStore } from '../src/adapters/blobs/filesystem.ts'
@@ -22,6 +22,7 @@ import { envelopeOfRequest } from '../src/app/intake-envelope.ts'
 import { composeIssues } from '../src/compose-issues.ts'
 import { composeUow } from '../src/compose-store.ts'
 import { noteText } from '../src/domains/leads/note.ts'
+import { gate } from '../src/domains/intake/rules.ts'
 import { rightsOf } from '../src/domains/threads/rights.ts'
 import { type IssueId, systemIds } from '../src/kernel/ids.ts'
 import { key } from '../src/kernel/keys.ts'
@@ -349,6 +350,25 @@ describe('a work repo', () => {
     })
     const made = await chats.create({ id: 'w', text: 'x', product: 'mixed', products: [], author: 'owner' })
     expect(made).toMatchObject({ ok: true, value: { thread: { product: 'mixed', products: ['mixed'] } } })
+  })
+
+  test('no machine source is heard there still: his lift is for chats and their agent', () => {
+    const work = { repo: 'day-job', work: true, host: null, sources: [], github: null, launchd: [], heal: [] }
+    for (const source of ['ntfy', 'otel', 'kuma'] as const) {
+      const signal: Signal = {
+        source,
+        kind: 'alert',
+        origin: 'infrastructure',
+        trust: 'machine',
+        repo: 'day-job',
+        fingerprint: source,
+        title: 'it is down',
+        text: '',
+        link: null,
+        probe: false,
+      }
+      expect(gate(signal, work)).toMatchObject({ pass: false, detail: 'work_repo' })
+    }
   })
 
   test('a repo the factory does not know is refused', async () => {
