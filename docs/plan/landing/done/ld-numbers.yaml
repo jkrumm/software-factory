@@ -1,7 +1,9 @@
 title: "The figures show where a rule breaks"
 repo: software-factory
-after: [ld-release, ld-figures]
-seat: {role: lead, moveUp: true}
+after: [ ld-release, ld-figures ]
+seat: { role: lead, moveUp: true }
+issue: 14455
+outcome: done
 facts:
   why: |-
     The Throughput Manager can only hold what is measured. Batch runs are started by hand in GitHub's eyes, so today's CI figures leave them out.
