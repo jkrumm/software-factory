@@ -1,7 +1,9 @@
 title: "The Throughput Manager holds the landing rules"
 repo: software-factory
-after: [ld-numbers]
-seat: {role: lead, moveUp: true}
+after: [ ld-numbers ]
+seat: { role: lead, moveUp: true }
+issue: 14460
+outcome: done
 facts:
   why: |-
     The owner: "schauen, dass der Throughput Agent das alles richtig etabliert". Its charter measures waits on the mini, and its wake for flaky tests counts local runs only, so it goes blind with batches.
