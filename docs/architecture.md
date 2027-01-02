@@ -691,7 +691,7 @@ on another step host. Either way another step host must have room now; the answe
 The CLI sends the step through the request relay, described below, with `--off-mini`: the mini's placement picks the step
 host, never the mini itself. A red there is the lead's answer only when a second step host confirms it or the step's reds
 there are trusted (`--relayed`); else the lead runs the step itself. Only `make` of the step's own target with its declared `vars`, from the worktree's root, is
-sent; any other command stays in the container. Where no step host runs it, or another step of the attempt is at the mini,
+sent (the `FACTORY_SLOT_ACTIVE=1` a recipe types on its inner `make` aside, which is not sent either); any other command stays in the container. Where no step host runs it, or another step of the attempt is at the mini,
 the call goes back to the line of the lead's host.
 
 A lead's second off-host step does not wait for the step twin while the first runs, and that is intended. The mini runs

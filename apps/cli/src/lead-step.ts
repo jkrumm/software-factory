@@ -11,7 +11,7 @@ import { RETURN_PATH } from '@software-factory/contract'
 import { FactoryError } from './exit.ts'
 import { git, must, type RemoteCall, type RemoteLeadSession, request, sink } from './lead-remote.ts'
 import type { Io } from './operation.ts'
-import { type MiniStep, miniStepOf } from './own-slots.ts'
+import { type MiniStep, miniStepOf, SLOT_HELD_VAR } from './own-slots.ts'
 import { makeCommandOf, makeValue, snapshot } from './remote-step.ts'
 import { applyReturns } from './returns.ts'
 import { takeTurn } from './slot-holder.ts'
@@ -61,11 +61,11 @@ function varsOf(
     const value = set[name]
     if (value !== undefined) vars[name] = makeValue(value)
   }
-  // every one of them, so the server refuses what the step does not name
+  // all the others, so the server refuses what the step does not name
   for (const word of make?.args ?? []) {
     const [, name, value] = ASSIGNED.exec(word) ?? []
-    // `factory slot run` on the mini sets this itself: a recipe's line carries it, and no step names it
-    if (name !== undefined && value !== undefined && name !== 'FACTORY_SLOT_ACTIVE') vars[name] = value
+    // `factory slot run` on the mini sets this one itself
+    if (name !== undefined && name !== SLOT_HELD_VAR && value !== undefined) vars[name] = value
   }
   return vars
 }
