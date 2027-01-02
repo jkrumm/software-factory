@@ -2366,6 +2366,23 @@ describe('CI got slower', () => {
       })
       return rankCandidates(facts).filter((c) => c.kpi === 'ci_gate_minutes' && c.project === repo)
     }
+    // full.yml holds no other kind of run: its runs count whatever their title says
+    await runs({
+      repo: 'batch-full',
+      count: 5,
+      minutes: 20,
+      until: T0,
+      event: 'workflow_dispatch',
+      workflow: 'full.yml',
+    })
+    const full = await readWindowFacts(db.sql, {
+      from: ago(7 * DAY),
+      to: T0,
+      baseline: true,
+      peakBudgetMib: new Map(),
+      ci: new Map([['batch-full', { push: false, workflow: 'ci.yml', batch: 'full.yml' }]]),
+    })
+    expect(full.ci?.map((c) => [c.workflow, c.event, c.now.minutes])).toEqual([['full.yml', 'batch', 20]])
     const slow = await gates('batch-slow', 22)
     expect(slow.map((c) => [c.subject, c.value, c.target, c.costMinutes])).toEqual([['apple.yml batch', 22, 15, 35]])
     expect(await gates('batch-quick', 14)).toEqual([])
