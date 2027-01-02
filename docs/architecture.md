@@ -122,7 +122,8 @@ cell fails `tsc`. The state, wait, event, queue reason and outcome tables in `do
 - **A review wait takes Decisions.** While an Issue waits for the verdict on a Concept or Spec, the lead may raise and
   amend Decisions about it (`wait.decisions`, each linked by `decisions.artifact_id`). The wait keeps its `since` and
   `told` and ends when the verdict is given and every such Decision is answered, in either order (`verdictGiven`): one
-  `note_lead` covers both.
+  `note_lead` covers both. A typed note is delivered only once a turn takes it: a lead that stays idle with no turn since
+  is typed to again twice, then stalled and started anew (`app/leads-unheard.ts`).
 - **Model test** (`apps/server/test/work/model.test.ts`): a seeded generator plays random event sequences and checks
   invariants: a machine wait always has an exit that needs no person; a wait on the owner always states what it holds;
   a closed Issue reopens only by its verb, within 30 days.
