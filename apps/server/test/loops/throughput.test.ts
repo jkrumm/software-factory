@@ -153,6 +153,14 @@ describe('the ranking', () => {
     expect(ranked.find((c) => c.kpi === 'step_peak_mib')).toMatchObject({ value: 3000, target: 2048, subject: 'full' })
   })
 
+  test('a compiler that grew is no finding and has no after; another process with the same growth is both', () => {
+    const grown = (name: string) => ({ name, class: 'lead', project: 'a', grownMib: 3000, minutes: 40 })
+    const f = facts({ processes: [grown('rustc'), grown('node')] })
+    expect(rankCandidates(f).map((c) => [c.kpi, c.subject])).toEqual([['process_growth_mib', 'node']])
+    expect(figureOf(f, { project: 'a', kpi: 'process_growth_mib', subject: 'rustc' })).toBeNull()
+    expect(figureOf(f, { project: 'a', kpi: 'process_growth_mib', subject: 'node' })).toBe(3000)
+  })
+
   test('a figure that prints as its target files nothing; one above it still files', () => {
     const per = (minutes: number) => [{ project: 'a', minutes, closed: 1000, baselineMedian: 0.27 }]
     // 0.34 is over 1.25 x the median of 0.27, yet it prints as 0.3 against a target of 0.3

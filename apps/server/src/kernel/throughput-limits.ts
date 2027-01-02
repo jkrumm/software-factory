@@ -32,6 +32,13 @@ export const isKernelTask = (name: string): boolean => name === 'kernel_task'
  */
 export const isTransientScanner = (name: string): boolean => name.startsWith('XProtectRemediator')
 /**
+ * Compiler processes. One grows from near zero to the size of what it compiles and exits, so its max minus min is no leak,
+ * and every compile of a large crate would qualify again (a rustc of one crate read 1.7 GiB, 2027-01-02). The growth rule does
+ * not read them; `step_peak_mib` judges the memory of the step that compiles.
+ */
+const COMPILERS: ReadonlySet<string> = new Set(['rustc', 'swift-frontend', 'clang', 'cc1', 'cc1plus'])
+export const isCompiler = (name: string): boolean => COMPILERS.has(name)
+/**
  * macOS's file-events daemon. It grows without bound on the dev host (61 GiB on 2026-11-06; 3430 MB on 2026-11-30), and no
  * repo's lead can shrink it: dotfiles' hourly job `com.jkrumm.fseventsd-watch` (scripts/fseventsd-watch.sh) restarts it above
  * 1.5 GiB, which is the remedy. The growth rule does not read it, unconditionally: the job is the guard (its jobrun record is graded),
