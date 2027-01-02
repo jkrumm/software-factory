@@ -798,6 +798,16 @@ const WaivedFinding = z.strictObject({
       ),
     ),
   reason: z.string().trim().min(1).max(300).meta(about('why this one stays', HYGIENE)),
+  until: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, 'a day as YYYY-MM-DD')
+    .optional()
+    .meta(
+      about(
+        'the last day the waiver holds: from the next day on the finding is filed again. Unset: it holds until removed',
+        HYGIENE,
+      ),
+    ),
 })
 
 /** The most page globs a project may declare. */
@@ -964,7 +974,7 @@ const Hygiene = z
       .default([])
       .meta(
         about(
-          `single findings the repo keeps as they are, each with its reason, at most ${MAX_WAIVERS}: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line lifts it`,
+          `single findings the repo keeps as they are, each with its reason, at most ${MAX_WAIVERS}: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line or passing its \`until\` lifts it`,
           HYGIENE,
         ),
       ),

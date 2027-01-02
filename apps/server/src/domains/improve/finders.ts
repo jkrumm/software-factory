@@ -64,12 +64,15 @@ export interface FinderVerdict {
   unread: number
 }
 
+/** Keys that are a finder of their own: a new rule on a probe that has a record proves itself first, one Issue at a time. */
+export const OWN_FINDERS: ReadonlySet<string> = new Set(['ci:landing'])
+
 /**
- * A judgment finding belongs to the finder of its kind (`judgment:stale`), a recurring one to its own key; any other key by its
- * first segment (`links:docs/x.md` is `links`).
+ * A judgment finding belongs to the finder of its kind (`judgment:stale`), a recurring one and one of `OWN_FINDERS` to its own
+ * key; any other key by its first segment (`links:docs/x.md` is `links`).
  */
 export function finderOf(loop: FindingLoop, key: string): string {
-  if (loop === 'hygiene' && recurs(key)) return key
+  if (loop === 'hygiene' && (recurs(key) || OWN_FINDERS.has(key))) return key
   const parts = key.split(':')
   if (loop === 'hygiene' && parts[0] === 'judgment') return parts.slice(0, 2).join(':')
   return parts[0] ?? key

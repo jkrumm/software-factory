@@ -6,6 +6,7 @@ import { defaultTools } from '../../src/adapters/hygiene/git.ts'
 import type { PrivacyLookup } from '../../src/adapters/github/privacy.ts'
 import { ciProbe, pinBreach, runnerBreach, runsMake } from '../../src/adapters/hygiene/probes/ci.ts'
 import { githubRepoOf } from '../../src/adapters/hygiene/probes/github-repo.ts'
+import { batchSignalText, probeSection } from '../../src/domains/hygiene/hygiene.ts'
 
 let base: string
 let counter = 0
@@ -42,7 +43,7 @@ function repo(
 }
 
 const workflow = (runsOn: string, steps: string): string =>
-  `name: ci\non: push\njobs:\n  build:\n    runs-on: ${runsOn}\n    steps:\n${steps}`
+  `name: ci\non: push\njobs:\n  build:\n    runs-on: ${runsOn}\n    timeout-minutes: 5\n    steps:\n${steps}`
 
 const CALLER = (inputs: string): string =>
   `name: ci\non: push\njobs:\n  check:\n    uses: jkrumm/basalt-server/.github/workflows/check.yml@${'b'.repeat(40)}\n${inputs}`
@@ -341,7 +342,7 @@ describe('privileged jobs', () => {
   const expression = (inner: string): string => ['$', `{{ ${inner} }}`].join('')
   const breaches = async (head: string, job: string): Promise<string> => {
     const dir = repo({
-      '.github/workflows/ci.yml': `on: push\n${head}jobs:\n  build:\n    runs-on: ubuntu-latest\n${job}`,
+      '.github/workflows/ci.yml': `on: push\n${head}jobs:\n  build:\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n${job}`,
     })
     const out = await ciProbe(defaultTools(), dir, pub)
     return out.findings.flatMap((f) => f.lines).join('\n')
@@ -367,5 +368,88 @@ describe('privileged jobs', () => {
     expect(await breaches('', `    permissions:\n      contents: write\n${steps}`)).toContain('contents: write')
     expect(await breaches('permissions: write-all\n', `    permissions:\n      contents: read\n${steps}`)).toBe('')
     expect(await breaches('permissions:\n  issues: write\n', steps)).toBe('')
+  })
+})
+
+describe('the landing rules', () => {
+  const WF = '.github/workflows/'
+  const job = (name: string, body = ''): string =>
+    `  ${name}:\n    runs-on: ubuntu-latest\n${body}    steps:\n      - run: make ${name}\n`
+  const wf = (on: string, ...jobs: string[]): string => `on: ${on}\njobs:\n${jobs.join('')}`
+  const TIMED = '    timeout-minutes: 5\n'
+  const landing = async (files: Record<string, string>) =>
+    (await ciProbe(defaultTools(), repo(files), pub)).findings.find((entry) => entry.key === 'ci:landing')
+
+  test('a job without a time limit is a fault in every repo; a reusable caller states none', async () => {
+    const found = await landing({
+      [`${WF}ci.yml`]: wf('push', job('a'), job('b', TIMED), job('c'), '  d:\n    uses: ./.github/workflows/x.yml\n'),
+    })
+    expect(found?.procedure).toEqual(['Every fault of ci:landing:', 'ci.yml: no `timeout-minutes` on a, c'])
+    expect(found?.count).toBe(2)
+  })
+
+  test('a push is judged only where the project has a batch or a cadence', async () => {
+    const files = {
+      [`${WF}full.yml`]: wf('{ push: { branches: [master] } }', job('test', TIMED)),
+      [`${WF}ship.yml`]: wf('[push]', job('deploy', TIMED)),
+    }
+    expect(await landing(files)).toBeUndefined()
+    const outside = await landing({ ...files, 'project.yaml': 'batch: {}\ndeploy: { cadence: 2h }\n' })
+    expect(outside?.procedure).toHaveLength(3)
+    expect(outside?.procedure?.[1]).toContain('full.yml: the batch workflow is still started by a push')
+    expect(outside?.procedure?.[2]).toContain('ship.yml job deploy: deploys on a push beside `deploy.cadence: 2h`')
+  })
+
+  test('the named batch workflow, tag pushes and a documents site', async () => {
+    const files = {
+      'project.yaml': 'batch: { workflow: apple.yml }\ndeploy: { cadence: 1h }\n',
+      [`${WF}full.yml`]: wf('push', job('test', TIMED)),
+      [`${WF}apple.yml`]: wf('{ workflow_dispatch: {} }', job('test', TIMED)),
+      [`${WF}release.yml`]: wf('{ push: { tags: [v*] } }', job('deploy', TIMED)),
+      [`${WF}pages.yml`]: wf(
+        'push',
+        `  site:\n${TIMED}    runs-on: x\n    steps:\n      - uses: actions/deploy-pages@v5\n`,
+      ),
+    }
+    expect(await landing(files)).toBeUndefined()
+    const named = await landing({ ...files, [`${WF}apple.yml`]: wf('push', job('test', TIMED)) })
+    expect(named?.procedure).toHaveLength(2)
+  })
+
+  test('every fault is named, however many and however long', async () => {
+    const files = Object.fromEntries(
+      Array.from({ length: 30 }, (_, n) => [
+        `${WF}a-workflow-with-a-rather-long-name-${n}.yml`,
+        wf('workflow_dispatch', job(`first-job-of-workflow-${n}`), job(`second-job-of-workflow-${n}`)),
+      ]),
+    )
+    const found = await landing(files)
+    expect(found?.count).toBe(60)
+    if (!found) throw new Error('no finding')
+    const filler = probeSection({
+      probe: 'links',
+      key: 'links:a.md',
+      title: 'Hygiene: broken links',
+      lines: ['a'],
+      plan: Array.from({ length: 200 }, () => 'x'.repeat(100)),
+      count: 1,
+    })
+    // the text of a full batch, where every section is cut to its share
+    const sections = [probeSection(found), filler, filler, filler, filler]
+    const text = batchSignalText(sections, { repo: 'app', ref: 'a'.repeat(40) })
+    for (let n = 0; n < 30; n++) expect(text).toContain(`second-job-of-workflow-${n}`)
+  })
+
+  test('a file that does not read is no clean answer', async () => {
+    const broken: Record<string, string>[] = [
+      { [`${WF}ci.yml`]: 'jobs: [' },
+      { [`${WF}ci.yml`]: wf('push', job('a', TIMED)), 'project.yaml': 'batch: [' },
+      // a project file that is there and cannot be read
+      { [`${WF}ci.yml`]: wf('push', job('a', TIMED)), 'project.yaml/a.txt': 'x' },
+    ]
+    for (const files of broken) {
+      const outcome = await ciProbe(defaultTools(), repo(files), pub)
+      expect(outcome.unjudged).toContain('ci:landing')
+    }
   })
 })

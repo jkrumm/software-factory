@@ -1,7 +1,9 @@
 title: "A daily check finds a repo that leaves the rules"
 repo: software-factory
-after: [ld-batch-repos, ld-release]
-seat: {role: lead, moveUp: true}
+after: [ ld-batch-repos, ld-release ]
+seat: { role: lead, moveUp: true }
+issue: 14454
+outcome: done
 facts:
   why: |-
     The owner: "wir müssen auch den Hygiene-Ding da bauen". Checks grow back: a second run, a release on push, a job without a limit.

@@ -11,7 +11,7 @@ import {
   verdictOf,
   type FinderIssue,
 } from '../../src/domains/improve/finders.ts'
-import { finders } from '../../src/app/loops/finders.ts'
+import { finderExists, finders } from '../../src/app/loops/finders.ts'
 import { readGate } from '../../src/app/loops/gate.ts'
 import { PLAN_TIDY_KEY } from '../../src/kernel/recurring-findings.ts'
 import type { Verdict } from '../../src/domains/improve/ledger.ts'
@@ -253,4 +253,10 @@ test('a paused repo files nothing but a security finding, and files again once t
   expect(held.allows('cochange:a|b', 'web')).toBe(true)
   paused = []
   expect((await gate()).allows('links:a.md', 'app')).toBe(true)
+})
+
+test('the landing rules are a finder of their own, so a probe with a record does not file them everywhere at once', () => {
+  expect(finderOf('hygiene', 'ci:landing')).toBe('ci:landing')
+  expect(finderOf('hygiene', 'ci:gate')).toBe('ci')
+  expect(finderExists('hygiene', 'ci:landing')).toBe(true)
 })

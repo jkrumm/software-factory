@@ -926,8 +926,15 @@ async function redDoctor(deps: HygieneDeps, project: StoredProject): Promise<str
   return reading && !reading.ok ? doctorMessage(project.name, reading) : undefined
 }
 
-const waivedKeys = (project: StoredProject): ReadonlySet<string> =>
-  new Set((project.project.hygiene.waive ?? []).map((entry) => entry.key))
+/** The keys of the waivers that still hold: one with an `until` ends after that day by itself. */
+const waivedKeys = (project: StoredProject, now: Date): ReadonlySet<string> => {
+  const today = now.toISOString().slice(0, 10)
+  return new Set(
+    (project.project.hygiene.waive ?? [])
+      .filter((entry) => entry.until === undefined || entry.until >= today)
+      .map((entry) => entry.key),
+  )
+}
 
 /**
  * Whether the pass sweeps a project: a committed one that is not work, as before, and any project whose file names probes under
@@ -990,7 +997,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
         passId: work.row.id,
         ciWorkflow: project.project.ciWorkflow,
         readable,
-        waived: waivedKeys(project),
+        waived: waivedKeys(project, now),
       },
       work.row,
     )
@@ -1026,7 +1033,7 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
       members: project.project.members,
       skip: hygiene.skip,
       holds: hygiene.holds,
-      waived: waivedKeys(project),
+      waived: waivedKeys(project, now),
       deps: {
         runtimeStaleDays: hygiene.deps?.runtimeStaleDays ?? HYGIENE_DEFAULTS.deps.runtimeStaleDays,
         behindRows: hygiene.deps?.behindRows ?? HYGIENE_DEFAULTS.deps.behindRows,

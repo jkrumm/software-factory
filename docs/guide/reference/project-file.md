@@ -106,9 +106,10 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `hygiene.holds[].version` | string | required | the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either |
 | `hygiene.holds[].reason` | string | required | why: the plan and the Setup view show it |
 | `hygiene.holds[].ecosystem` | `npm`, `cargo`, `python`, `swift`, `docker`, `actions`, `runtime` | `"npm"` | whose dependency it is (npm, cargo, python, swift, docker, actions, runtime; default npm) |
-| `hygiene.waive` | list of object | `[]` | single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line lifts it |
+| `hygiene.waive` | list of object | `[]` | single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line or passing its `until` lifts it |
 | `hygiene.waive[].key` | string | required | the finding's exact key, as the Issue and the project page show it (`links:docs/a.md`, `probe:<name>`, `judgment:<kind>:<path>`) |
 | `hygiene.waive[].reason` | string | required | why this one stays |
+| `hygiene.waive[].until` | string | — | the last day the waiver holds: from the next day on the finding is filed again. Unset: it holds until removed |
 | `hygiene.skip` | list of object | `[]` | built-in probes the repo opts out of, each with its reason (advisories, links, retired, project, deps, ci, agentsmd, readme, need, offers, stale, deadcode, runrules, browser, context) |
 | `hygiene.skip[].probe` | `advisories`, `links`, `retired`, `project`, `deps`, `ci`, `agentsmd`, `readme`, `need`, `offers`, `stale`, `deadcode`, `runrules`, `browser`, `context` | required | the built-in probe switched off |
 | `hygiene.skip[].reason` | string | required | why: a probe is never switched off without one; the pass shows it |
