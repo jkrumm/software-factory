@@ -10,6 +10,7 @@ import { quiesceLeads } from './leads-quiesce.ts'
 import { endSilentHosts, startCollectOutlived } from './leads-silence.ts'
 import { drainLeads } from './host-drain.ts'
 import { endSilentTurns, holdWalledLeads } from './leads-held.ts'
+import { resendUnheard } from './leads-unheard.ts'
 import { type ApiErrorMemory, handleApiErrors, NO_API_ERRORS } from './leads-api-errors.ts'
 import { type LeadDeps } from './leads.ts'
 import { keepLines } from './lead-lines.ts'
@@ -138,6 +139,17 @@ export async function leadTick(deps: LeadTickDeps): Promise<Result<TickAnswer, P
         'error',
         `quiescing failed: ${error instanceof Error ? error.message : String(error)}`,
         'leads.quiesce_failed',
+        errorAttrs(error),
+      )
+    })
+  }
+  // Before the outbox: a note typed in this pass is judged only once its turn has had time to begin.
+  if (!draining()) {
+    await resendUnheard(deps.leads).catch((error: unknown) => {
+      reportLine(
+        'error',
+        `resending unheard notes failed: ${error instanceof Error ? error.message : String(error)}`,
+        'leads.resend_unheard_failed',
         errorAttrs(error),
       )
     })

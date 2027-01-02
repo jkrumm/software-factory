@@ -995,6 +995,8 @@ export interface LeadStore {
 
   /** the `continue` deliveries of an attempt, oldest first */
   resumesOf(issue: IssueId, attempt: number): Promise<Delivery[]>
+  /** the note deliveries of an attempt, oldest first */
+  notesOf(issue: IssueId, attempt: number): Promise<Delivery[]>
   authMarks(): Promise<AuthMarkRow[]>
   /** marks the account (or marks it again after the owner cleared it) */
   markAuth(input: { account: string; at: Date; errandKey: string; label: string }): Promise<void>

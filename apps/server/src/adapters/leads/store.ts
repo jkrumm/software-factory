@@ -433,6 +433,13 @@ export function postgresLeadStore(tx: SQL): LeadStore {
       return rows.map(deliveryOf)
     },
 
+    async notesOf(issue, attempt) {
+      const rows: unknown[] = await tx`
+        SELECT * FROM factory.lead_deliveries
+        WHERE issue_id = ${issue} AND attempt = ${attempt} AND kind = 'note' ORDER BY claimed_at, key`
+      return rows.map(deliveryOf)
+    },
+
     async authMarks() {
       const rows: unknown[] = await tx`SELECT * FROM factory.account_auth_marks ORDER BY account`
       return rows.map((raw): AuthMarkRow => {
