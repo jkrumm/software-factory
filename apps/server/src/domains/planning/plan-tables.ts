@@ -32,6 +32,8 @@ export interface PlanRecord {
   notLookedAt: string | null
   /** the plan.md's later block as parsed; null: none */
   later: unknown
+  /** `together`: one full test run and one release after its last row has landed (`kernel/plan-together.ts`); null: not said */
+  release: 'together' | null
   /** the document ids the plan.md names; null until a sync has read it */
   documents: string[] | null
   /** the git blob and the commit it was read at */

@@ -10,7 +10,7 @@ const ReleaseRow = z.object({
   key: z.string(),
   repo: z.string(),
   sha: z.string(),
-  reason: z.enum(['timer', 'asked', ...RELEASE_URGENCIES]),
+  reason: z.enum(['timer', 'plan', 'asked', ...RELEASE_URGENCIES]),
   started_at: z.date(),
   ended_at: z.date().nullable(),
   outcome: z.enum(['live', 'refused', 'busy']).nullable(),
@@ -23,6 +23,8 @@ const HeldRow = z.object({
   repo: z.string(),
   commit: z.string(),
   urgent: z.enum(RELEASE_URGENCIES).nullable(),
+  tests: z.boolean(),
+  since: z.date(),
 })
 const CountRow = z.object({ n: z.number().int() })
 const UrgentRow = z.object({ sha: z.string().nullable() })
@@ -95,8 +97,11 @@ export function postgresReleaseStore(tx: SQL): ReleaseStore {
 
     async held() {
       const rows: unknown[] = await tx`
-        SELECT id, wait->>'repo' AS repo, wait->>'commit' AS commit, wait->>'urgent' AS urgent
-        FROM factory.issues WHERE state = 'waiting' AND wait_reason = 'release' ORDER BY updated_at`
+        SELECT i.id, i.wait->>'repo' AS repo, i.wait->>'commit' AS commit, i.wait->>'urgent' AS urgent,
+          coalesce((i.wait->>'tests')::boolean, false) AS tests, coalesce(e.at, i.updated_at) AS since
+        FROM factory.issues i
+        LEFT JOIN factory.issue_events e ON e.issue_id = i.id AND e.version = (i.wait->>'since')::int
+        WHERE i.state = 'waiting' AND i.wait_reason = 'release' ORDER BY i.updated_at`
       return rows.map((row) => HeldRow.parse(row)).map(({ id, ...row }) => ({ issue: id as IssueId, ...row }))
     },
 

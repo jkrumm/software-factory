@@ -337,7 +337,7 @@ Admission picks the machine a lead starts on: a passing lead host always beats t
   own CI is not green or that a full run tested. If that run is red with its
   verdict, the changes it names (`batch_verdicts.culprits`) go back and the others pass as `inherited`, even when it could
   name none (the red branch's incident holds that one). The check turns red after `batch.after` plus an hour from landing,
-  extended by two hours while a red run has no verdict. A change of plan files alone waits for no run. Code:
+  extended by two hours while a red run has no verdict, and by 24 hours for a row of a plan released together. A change of plan files alone waits for no run. Code:
   `domains/quality/batch-proof.ts`, `adapters/quality/batch-judge.ts`. A pass whose CI
   could not be read is marked `unread` and counted apart (`read/ci-unread.ts`). A pending CI wins over a red `make verify` until it settles.
 - **The head's run stands** where the ship found the merged commit's tree equal to the pull request head's (compared once, stored as `head` on the

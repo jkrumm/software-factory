@@ -26,6 +26,7 @@ import { type IssueId, issueId, issueNumber } from '../kernel/ids.ts'
 import { storedRef } from '../kernel/row-facts.ts'
 import { key } from '../kernel/keys.ts'
 import { nameFrom } from '../kernel/name.ts'
+import { landedFor } from '../kernel/plan-together.ts'
 import { sheetText } from '../kernel/sheet.ts'
 import { throwIfStopping } from '../kernel/pass-stop.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
@@ -33,6 +34,7 @@ import { fileIn, recordIn, type WriteDeps } from './issues.ts'
 import type { DependencyWait } from '../domains/planning/ports.ts'
 import type { PlanningDeps, PlanningStores } from './planning-deps.ts'
 import { laterPlansOf } from './plan-later.ts'
+import { plansTogether } from './plan-together.ts'
 import { checkGates } from './planning-gates.ts'
 import { reconcileGates, writeRowWaits } from './planning-rows.ts'
 import { namedIssues, type PlanView, planViews, rowIssues } from './planning-row-states.ts'
@@ -344,6 +346,34 @@ async function closuresOfClosed(
 }
 
 /**
+ * How each blocker of these edges closed, and for a row of a plan released together whose change has landed, that it
+ * landed: its close waits for the plan's one full run, the next row does not (`kernel/plan-together.ts`).
+ */
+async function releasesOf(
+  stores: PlanningStores,
+  edges: readonly Edge[],
+): Promise<Map<IssueId, Map<IssueId, Closure>>> {
+  const closures = await closuresOfClosed(
+    stores,
+    edges.map((e) => e.after),
+  )
+  const plans = await plansTogether(stores)
+  return new Map(
+    [...Map.groupBy(edges, (e) => e.issue)].map(([issue, own]) => [
+      issue,
+      new Map(
+        own.flatMap(({ after }) => {
+          const closure = closures.get(after)
+          if (closure) return [[after, closure] as const]
+          const at = landedFor(plans, { issue, after })
+          return at ? [[after, { outcome: 'done', reason: null, at }] as const] : []
+        }),
+      ),
+    ]),
+  )
+}
+
+/**
  * Applies the closes seen to the open edges, once each (`judgeEdges`): an edge whose blocker closed in an outcome its
  * kind accepts is marked satisfied; a `needs` edge whose blocker closed without shipping is marked broken and holds its
  * Issue. A release by a close that did not ship is noted on the dependent (`noteUnshippedBlockers`). Returns how many
@@ -353,11 +383,12 @@ export async function satisfyEdges(stores: PlanningStores, deps: WriteDeps): Pro
   const now = deps.clock.now()
   const open = (await stores.planning.edges()).filter((e) => !e.satisfied && holds(e))
   if (open.length === 0) return ok(0)
-  const closures = await closuresOfClosed(
-    stores,
-    open.map((e) => e.after),
+  const releases = await releasesOf(stores, open)
+  const verdicts = [...Map.groupBy(open, (e) => e.issue)].map(([issue, own]) =>
+    judgeEdges(own, releases.get(issue) ?? new Map(), now),
   )
-  const verdict = judgeEdges(open, closures, now)
+  const verdict = { release: verdicts.flatMap((v) => v.release), broken: verdicts.flatMap((v) => v.broken) }
+  const closures = new Map([...releases.values()].flatMap((own) => [...own]))
   await stores.planning.markSatisfied(verdict.release, now)
   for (const { edge, reason } of verdict.broken) await stores.planning.markBroken(edge, reason, now)
   const noted = await noteUnshippedBlockers(stores, deps, verdict.release, closures)
@@ -417,12 +448,9 @@ export async function chainEdges(stores: PlanningStores): Promise<Edge[]> {
   const edges = await stores.planning.edges()
   const timed = edges.filter((e) => !e.satisfied && e.days)
   if (timed.length === 0) return edges
-  const closures = await closuresOfClosed(
-    stores,
-    timed.map((e) => e.after),
-  )
+  const releases = await releasesOf(stores, timed)
   return edges.map((e) => {
-    const closure = closures.get(e.after)
+    const closure = releases.get(e.issue)?.get(e.after)
     if (e.satisfied || !e.days || !closure) return e
     return {
       ...e,
@@ -449,9 +477,11 @@ async function noteReopenedBlockers(stores: PlanningStores, deps: PlanningDeps):
   const live = released.filter((e) => dependents.get(e.issue) === 'open')
   if (live.length === 0) return ok(0)
   const blockers = await stores.reads.statesOf(live.map((e) => e.after))
+  // a landed row of a plan released together opened the edge before its close: it never closed, so it did not reopen
+  const plans = await plansTogether(stores, { paused: true })
   let noted = 0
   for (const edge of live) {
-    if (blockers.get(edge.after) !== 'open') continue
+    if (blockers.get(edge.after) !== 'open' || landedFor(plans, edge)) continue
     const recorded = await recordIn(stores.work, deps, {
       issueId: edge.issue,
       key: key('edge', 'reopened', edge.issue, edge.after, (edge.satisfiedAt as Date).toISOString()),
@@ -497,6 +527,7 @@ async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promi
   const closures = await stores.reads.closuresOf(blockers)
   const edges = (await stores.planning.edges()).filter((e) => (e.kind ?? 'after') === 'after')
   const gates = await stores.planning.gates()
+  const plans = await plansTogether(stores, { paused: true })
   const woken: IssueId[] = []
   for (const wait of waits) {
     const passed = wait.gates.map((name) =>
@@ -519,7 +550,12 @@ async function wakeDependents(stores: PlanningStores, deps: PlanningDeps): Promi
       ...wait.after.map((id) => {
         const closure = closures.get(id)
         const how = closure ? closedText(closure, reasonRoom) : states.get(id) === 'closed' ? 'closed' : null
-        const open = edgeOf(id) ? 'closed and has since reopened' : 'is still open, and the wait for it was removed'
+        const landed = landedFor(plans, { issue: wait.issue, after: id })
+        const open = !edgeOf(id)
+          ? 'is still open, and the wait for it was removed'
+          : landed
+            ? 'has landed; all tests of its plan run after the last row'
+            : 'closed and has since reopened'
         return `Issue ${issueNumber(id)} ${how ?? open}`
       }),
       ...passed.flatMap((gate) =>

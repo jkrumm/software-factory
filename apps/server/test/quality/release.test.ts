@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import { type BatchRule, batchDue, releaseNeedsRun } from '../../src/domains/quality/batch.ts'
-import { type Release, bothHalves, expandOf, releaseDue, releaseResult } from '../../src/domains/quality/release.ts'
+import {
+  type Release,
+  bothHalves,
+  expandOf,
+  planRelease,
+  releaseDue,
+  releaseResult,
+} from '../../src/domains/quality/release.ts'
+import { type PlanInRepo, landedFor, togetherLine } from '../../src/kernel/plan-together.ts'
+import type { IssueId } from '../../src/kernel/ids.ts'
 
 const HOUR = 3_600_000
 const NOW = new Date('2027-01-02T12:00:00Z')
@@ -103,5 +112,83 @@ describe('the full run a release waits for', () => {
     expect(batchDue({ waiting, rule, repaired: false, urgent: false, now: NOW })).toBeNull()
     expect(batchDue({ waiting, rule, repaired: false, urgent: true, now: NOW })).toBe('release')
     expect(batchDue({ waiting: [], rule, repaired: false, urgent: true, now: NOW })).toBeNull()
+  })
+})
+
+describe('a plan released together', () => {
+  const id = (n: number) => `issue_${n}` as IssueId
+  /** `big`, of three rows with the Issues 1 to 3, the first `landed` of them landed */
+  const plan = (landed: number, extra: Partial<PlanInRepo> = {}): PlanInRepo => ({
+    plan: 'app/big',
+    repo: 'app',
+    covered: true,
+    rows: 3,
+    left: 3 - landed,
+    issues: new Set([1, 2, 3].map(id)),
+    landed: new Map([1, 2, 3].slice(0, landed).map((n) => [id(n), ago(HOUR)])),
+    untested: 0,
+    ahead: new Set(),
+    ...extra,
+  })
+  const held = (n: number, hours = 1) => ({
+    issue: id(n),
+    repo: 'app',
+    commit: `c${n}`,
+    urgent: null,
+    tests: false,
+    since: ago(hours * HOUR),
+  })
+  const planState = (plans: PlanInRepo[], waiting: ReturnType<typeof held>[], inTarget: number[]) =>
+    planRelease({ plans, waiting, inTarget: new Set(inTarget.map(id)), now: NOW })
+
+  test('holds the release until every row has landed and is tested, then lets it leave at once', () => {
+    expect(planState([plan(2)], [held(1), held(2)], [1, 2])).toEqual({ holds: true, ready: [] })
+    expect(planState([plan(3)], [held(1), held(2), held(3)], [1, 2])).toEqual({ holds: true, ready: [] })
+    expect(planState([plan(3)], [held(1), held(2), held(3)], [1, 2, 3])).toEqual({ holds: false, ready: ['c1'] })
+  })
+
+  test('holds nothing after 24 hours, and nothing while none of its changes waits here', () => {
+    expect(planState([plan(2)], [held(1, 24), held(2)], [1, 2]).holds).toBe(false)
+    expect(planState([plan(0)], [held(9)], [9])).toEqual({ holds: false, ready: [] })
+  })
+
+  test('the timer waits for it, and what may not wait leaves', () => {
+    expect(due([], { planHolds: true })).toBeNull()
+    expect(due([], { planHolds: true, atOnce: urgent })).toBe('security')
+  })
+
+  test('once ready it does not wait for the cadence, but stops as the timer does after a release that could not go back', () => {
+    const atOnce = [{ commit: 'new', reason: 'plan' as const }]
+    expect(due([release({ startedAt: ago(1) })], { atOnce })).toBe('plan')
+    expect(due([release({ outcome: 'refused', wentBack: false })], { atOnce })).toBeNull()
+    expect(due([release({ outcome: 'refused', wentBack: false })], { atOnce: [...atOnce, ...urgent] })).toBe('security')
+  })
+
+  test('its run: not for the number or the age of its changes, but at once after the last, after a repair or after a day', () => {
+    const change = (after: string, hours: number) => ({ before: 'x', after, at: ago(hours * HOUR) })
+    const rule: BatchRule = { changes: 2, afterMs: HOUR }
+    const mine = [change('a', 9), change('b', 8), change('c', 7)]
+    const all = new Set(['a', 'b', 'c'])
+    const dueWith = (waiting: typeof mine, held: Set<string>, complete: Set<string>, repaired = false) =>
+      batchDue({ waiting, rule, repaired, urgent: false, plans: { held, complete }, now: NOW })
+    expect(dueWith(mine, all, new Set())).toBeNull()
+    expect(dueWith(mine, new Set(), all)).toBe('plan')
+    expect(dueWith(mine, all, new Set(), true)).toBe('repair')
+    expect(dueWith([...mine, change('other', 2)], all, new Set())).toBe('age')
+    expect(dueWith([change('a', 24), change('b', 1)], all, new Set())).toBe('age')
+  })
+
+  test('a landed row opens the next step of its own plan alone', () => {
+    const edge = { issue: id(2), after: id(1) }
+    expect(landedFor([plan(1)], edge)).toEqual(ago(HOUR))
+    expect(landedFor([plan(0)], edge)).toBeNull()
+    expect(landedFor([plan(1)], { ...edge, issue: id(9) })).toBeNull()
+    expect(landedFor([plan(1, { covered: false })], edge)).toBeNull()
+  })
+
+  test('says in one line what it waits for, and nothing once all of it is out', () => {
+    expect(togetherLine(plan(2))).toBe('2 of 3 landed; all tests and one release after the last')
+    expect(togetherLine(plan(3))).toBe('3 of 3 landed; all tests, then one release')
+    expect(togetherLine(plan(3, { landed: new Map() }))).toBeNull()
   })
 })

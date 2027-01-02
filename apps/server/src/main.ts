@@ -1,5 +1,5 @@
 import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
-import { readBatchVerdict } from './read/batch-verdict.ts'
+import { readBatchRuling, readBatchVerdict } from './read/batch-verdict.ts'
 import { connect } from './adapters/postgres/connection.ts'
 import { agwAmend } from './adapters/agw/amend.ts'
 import { clearStallSwitches } from './adapters/loops/stall-switch.ts'
@@ -69,6 +69,7 @@ import { queueNext } from './app/queue-next.ts'
 import { deployNow } from './app/deploy-now.ts'
 import { hostDrains } from './app/host-drain.ts'
 import { releaseUrgencyOf } from './app/release-urgency.ts'
+import { testsWaitOf } from './app/plan-together.ts'
 import { macbookMode } from './app/macbook-mode.ts'
 import { sshMacbookControl } from './adapters/remote/runner-mode.ts'
 import { runHelper } from './adapters/intake/process.ts'
@@ -102,6 +103,8 @@ import { loadLoopSettings } from './app/loops/settings.ts'
 import { reaperProcesses } from './adapters/planning/reaper-processes.ts'
 import { githubCiTimes } from './adapters/selfwatch/github.ts'
 import { githubMeter } from './adapters/github/meter.ts'
+import { githubBatch } from './adapters/github/batch.ts'
+import { batchJudge } from './adapters/quality/batch-judge.ts'
 import { routeTimer } from './api/route-timer.ts'
 import { postgresRefusalSink } from './adapters/postgres/refusal-sink.ts'
 import { postgresWordStore } from './adapters/postgres/word-store.ts'
@@ -776,6 +779,15 @@ async function serve(booted: Booted): Promise<void> {
   const draining = new AbortController()
   // apart from the blobs, which are backed up
   const pictures = filePictures(join(factoryDataDir(env, { home: leadSettings.home }), 'ships'))
+  const fullRuns = batchJudge({
+    forge: githubBatch({
+      locate: (repo) => repos.locate(repo),
+      token: intakeEnv.github.token,
+      apiUrl: intakeEnv.github.apiUrl,
+      fetch: githubSpend.fetchFor('batch'),
+    }),
+    ruling: (slug, sha) => readBatchRuling(sql, slug, sha),
+  })
   const shipping = {
     ...writes,
     pictures,
@@ -799,6 +811,7 @@ async function serve(booted: Booted): Promise<void> {
     // an alert that cannot be read is not down: the gate never refuses on it
     alertsDown: (issueId: IssueId) => alertsDownOf(uow, issueId),
     urgency: (ship: Parameters<typeof releaseUrgencyOf>[1]) => releaseUrgencyOf(uow, ship),
+    testsWait: (ship: Parameters<typeof testsWaitOf>[1]) => testsWaitOf({ uow, judge: fullRuns }, ship),
   }
 
   const dataDir = factoryDataDir(env, { home: leadSettings.home })

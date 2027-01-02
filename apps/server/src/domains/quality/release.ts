@@ -1,5 +1,6 @@
 import type { ReleaseUrgency } from '@software-factory/contract'
 import type { IssueId } from '../../kernel/ids.ts'
+import { heldTooLong, type PlanInRepo } from '../../kernel/plan-together.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 
 /**
@@ -7,7 +8,8 @@ import type { PortError, Result } from '../../kernel/result.ts'
  * security fix, a change taken back or an ask (`factory deploy now`). What leaves is the newest commit all tests passed on.
  */
 
-export type ReleaseReason = 'timer' | 'asked' | ReleaseUrgency
+/** `plan`: every row of a plan released together has landed and is tested */
+export type ReleaseReason = 'timer' | 'asked' | 'plan' | ReleaseUrgency
 
 /** `busy`: nothing was shipped (the deploy lock was not free, or the process died), so the next pass tries again. */
 export type ReleaseOutcome = 'live' | 'refused' | 'busy'
@@ -45,18 +47,49 @@ export function releaseDue(input: {
   cadenceMs: number
   /** what must leave at once and is in the target */
   atOnce: readonly AtOnce[]
+  /** a plan released together still lands here: the timer waits for it (`planRelease`) */
+  planHolds?: boolean
   /** whether the target brings something a deploy carries beyond the last refused commit */
   pastRefused: boolean
   now: Date
 }): ReleaseReason | null {
   const counted = input.releases.filter((release) => release.outcome !== 'busy')
   if (counted.some((release) => release.outcome === 'refused' && release.sha === input.target)) return null
-  const [urgent] = input.atOnce
+  const urgent = input.atOnce.find(({ reason }) => reason !== 'plan')
   if (urgent) return urgent.reason
+  const planReady = input.atOnce.length > 0
+  if (input.planHolds && !planReady) return null
   const [last] = counted
+  if (last?.outcome === 'refused' && (last.wentBack === false || !input.pastRefused)) return null
+  if (planReady) return 'plan'
   if (!last) return 'timer'
-  if (last.outcome === 'refused' && (last.wentBack === false || !input.pastRefused)) return null
   return input.now.getTime() - last.startedAt.getTime() >= input.cadenceMs ? 'timer' : null
+}
+
+/**
+ * What plans released together do to the release of their repo. `holds`: one of them has changes waiting here and is not
+ * all landed or not all tested, for at most a day after the oldest. `ready`: a commit of each plan whose every row has
+ * landed and is in the target, which leaves at once.
+ */
+export function planRelease(input: {
+  plans: readonly PlanInRepo[]
+  /** the Issues that wait for the release and are not live */
+  waiting: readonly HeldIssue[]
+  /** those of them the target holds */
+  inTarget: ReadonlySet<IssueId>
+  now: Date
+}): { holds: boolean; ready: string[] } {
+  const own = input.plans.flatMap((plan) => {
+    const issues = input.waiting.filter(({ issue }) => plan.issues.has(issue))
+    const [first] = issues
+    if (!first) return []
+    const ready = plan.left === 0 && issues.every(({ issue }) => input.inTarget.has(issue))
+    return [{ ready, commit: first.commit, late: issues.some(({ since }) => heldTooLong(since, input.now)) }]
+  })
+  return {
+    holds: own.some(({ ready, late }) => !ready && !late),
+    ready: own.filter(({ ready }) => ready).map(({ commit }) => commit),
+  }
 }
 
 /** What the steps of a release answered: exit codes, null for a step that did not run. */
@@ -161,6 +194,10 @@ export interface HeldIssue {
   repo: string
   commit: string
   urgent: ReleaseUrgency | null
+  /** it waits for the full test run of its plan, not for a release */
+  tests: boolean
+  /** when the wait began */
+  since: Date
 }
 
 export interface ReleaseAsk {

@@ -226,6 +226,8 @@ export const LANGUAGE = {
     'A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall',
   release:
     'One make deploy the factory runs itself, for a project whose project.yaml states deploy.cadence: the newest commit all tests passed on leaves when that time is over, or at once for an incident, a security fix, a change that had been taken back or factory deploy now <repo>. Each is stored with its reason (factory.releases). Without the key every lead deploys its own change, and there are none',
+  'released together':
+    'A plan whose plan.md says release: together: one full run and one release after its last row has landed, for at most 24 hours (docs/plan.md)',
   report: 'For information, never waits. A spike is a Report with a verdict',
   request:
     'An Errand no Issue raised (factory errand request, what ask-human.sh posts): no lead; it reaches the owner at once, except a request from ask-human, which passes the Errand screen first (one an agent can do is closed with the reason). It carries the command to run, where the hands must be (macbook, iphone, portal, any), a done when or a check, an expiry (7 days when it has neither), and a key that replaces an older open request with the same key',

@@ -1092,6 +1092,8 @@ export function projectPlanPlain(data: unknown): string {
   const lines: string[] = []
   if (plan.error) lines.push(`planError: ${plan.error}`)
   for (const warning of plan.warnings) lines.push(`warning: ${warning}`)
+  const together = Object.entries(plan.together ?? {})
+  for (const [folder, line] of together) lines.push(together.length > 1 ? `${folder}: ${line}` : line)
   // first, so the output's cut at its size limit never hides that the plan has documents, listed after the rows
   const documents = plan.documents?.length ?? 0
   const ref = `${plan.project}/${plan.rows[0]?.plan}`

@@ -2,7 +2,9 @@ import { FULL_CI_WORKFLOW, namesFullRun, testedShaOf } from '@software-factory/c
 import { durationMs } from '@software-factory/contract/project'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { issuePlanRows } from '../adapters/postgres/issue-plan.ts'
 import { RUN_MS } from '../kernel/batch-run.ts'
+import { TOGETHER_HOLD_MS } from '../kernel/plan-together.ts'
 
 /**
  * Where a repo breaks a landing rule (`project.yaml` `batch`, `deploy.cadence`), from stored rows alone: merge windows
@@ -13,6 +15,8 @@ import { RUN_MS } from '../kernel/batch-run.ts'
 /** The ledger reads GitHub about this often: a younger deadline is not judged yet. */
 const LEDGER_LAG_MS = 15 * 60_000
 const JUDGED = new Set(['success', 'failure', 'timed_out'])
+/** The reasons of a release that waited: for the timer, or for the last row of its plan. */
+const WAITED = new Set(['timer', 'plan'])
 
 /** What a repo's project.yaml asks of it; `paths`: its batch tests those files alone. */
 export interface Rules {
@@ -33,7 +37,8 @@ const RuleRow = z.object({
   paths: z.boolean(),
   cadence: z.string().nullable(),
 })
-const Landing = z.object({ repo: z.string(), at: z.date() })
+/** `together`: the landing is a row's of a plan released together, whose run waits for the plan's last row */
+const Landing = z.object({ repo: z.string(), at: z.date(), together: z.boolean().default(false) })
 const Verdict = z.object({
   repo: z.string(),
   sha: z.string(),
@@ -69,7 +74,14 @@ export async function readRuleRows(tx: SQL, options: { since: Date; until: Date 
       project->'deploy'->>'cadence' AS cadence
     FROM factory.planning_projects WHERE source = 'file' AND coalesce(project->>'work', 'false') <> 'true'`
   const landings: unknown[] = await tx`
-    SELECT project AS repo, released_at AS at FROM factory.merge_windows
+    WITH together AS MATERIALIZED (
+      SELECT a.worktree_path FROM ${issuePlanRows(tx)}
+      JOIN factory.plans p ON p.id = issue_plan.plan AND p.release = 'together'
+      JOIN factory.lead_attempts a ON a.issue_id = issue_plan.issue_id
+      WHERE a.worktree_path IS NOT NULL
+    )
+    SELECT project AS repo, released_at AS at, coalesce(cwd IN (SELECT worktree_path FROM together), false) AS together
+    FROM factory.merge_windows
     WHERE released_at >= ${since} AND released_at < ${until} AND exit_code = 0 AND acquired_at IS NOT NULL`
   const verdicts: unknown[] = await tx`
     SELECT repo, sha, verdict, decided_at,
@@ -166,18 +178,16 @@ export function brokenRules(repo: string, rows: RuleRows, runs: readonly RuleRun
           .toSorted((a, b) => a.finished_at.getTime() - b.finished_at.getTime())
       : []
   const green = judged.filter((run) => run.conclusion === 'success')
-  const landings = rows.landings.filter((row) => row.repo === repo).map((row) => row.at)
-  const overdue =
-    dueMs !== null
-      ? landings.filter((at) => {
-          const due = at.getTime() + dueMs
-          // a run queued before the change landed does not hold it
-          return (
-            due + LEDGER_LAG_MS <= until &&
-            !judged.some((run) => run.created_at >= at && run.finished_at.getTime() <= due)
-          )
-        })
-      : []
+  const landed = rows.landings.filter((row) => row.repo === repo)
+  const landings = landed.map((row) => row.at)
+  const lateOf = ({ at, together }: (typeof landed)[number], ruleMs: number): boolean => {
+    const due = at.getTime() + ruleMs + (together ? TOGETHER_HOLD_MS : 0)
+    // a run queued before the change landed does not hold it
+    return (
+      due + LEDGER_LAG_MS <= until && !judged.some((run) => run.created_at >= at && run.finished_at.getTime() <= due)
+    )
+  }
+  const overdue = dueMs !== null ? landed.filter((row) => lateOf(row, dueMs)).map((row) => row.at) : []
 
   const verdicts = dueMs !== null ? rows.verdicts.filter((row) => row.repo === repo) : []
   const named = verdicts.filter((row) => row.culprits.length > 0)
@@ -217,7 +227,7 @@ export function brokenRules(repo: string, rows: RuleRows, runs: readonly RuleRun
     unnamed: redUntil(named.flatMap((row) => row.decided_at?.getTime() ?? [])),
     letThrough: [...culprits.values()],
     released: releases.map((release) => release.ended_at),
-    atOnce: releases.filter((release) => release.reason !== 'timer').map((release) => release.ended_at),
+    atOnce: releases.filter((release) => !WAITED.has(release.reason)).map((release) => release.ended_at),
     timedFrom: releases[0]?.started_at.getTime() ?? null,
     behindAt,
   }

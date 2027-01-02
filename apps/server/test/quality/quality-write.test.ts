@@ -1955,6 +1955,21 @@ describe('the watch', () => {
       })
     })
 
+    test('a row of a plan released together waits for its tests where there is no cadence, unless it may not wait', async () => {
+      project = { ...project, deployMode: 'make', batch: { afterMs: 3_600_000, workflow: 'full.yml', paths: [] } }
+      proofAnswer = () => ok([{ name: 'deployed version', ok: true, detail: 'deployed holds' }])
+      const shipAs = async (extra: Partial<ReturnType<typeof deps>>) => {
+        const issueId = await working()
+        const body = { issueId, attempt: 1, call: 'call-1', commits: [SHA], acceptance: { statements: [] } }
+        const answer = value(await shipIssue({ ...deps(), testsWait: async () => 'demo', ...extra }, body))
+        return { notice: answer.notice ?? '', state: await stateOf(issueId) }
+      }
+      const held = await shipAs({})
+      expect(held.state).toMatchObject({ state: 'waiting', wait_reason: 'release' })
+      expect(held.notice).toContain('the one full test run of its plan')
+      expect((await shipAs({ urgency: async () => 'security' as const })).state).toMatchObject({ state: 'watching' })
+    })
+
     test('a ship that names no commit is held to its own merge, not to the tip another lead moved', async () => {
       project = { ...project, deployMode: 'make' }
       checkoutAnswer = ok({

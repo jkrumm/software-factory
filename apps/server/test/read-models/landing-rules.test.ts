@@ -130,3 +130,23 @@ test("a change is overdue after the repo's own batch wait and one run, not after
   expect(brokenRules('slow', rows, [], at('05:00').getTime()).overdue).toEqual([])
   expect(brokenRules('slow', rows, [], at('05:15').getTime()).overdue).toEqual([at('01:00')])
 })
+
+test('a change of a plan released together is overdue a day later than any other, and its release waited as it should', () => {
+  const landing = { repo: 'app', at: at('01:00') }
+  const overdueAfter = (hours: number, together: boolean) =>
+    brokenRules(
+      'app',
+      {
+        rules: new Map([['app', { dueMs: 2 * 3_600_000, paths: false, cadenceMs: 7_200_000 }]]),
+        landings: [{ ...landing, together }],
+        verdicts: [],
+        releases: [{ repo: 'app', sha: sha('a'), reason: 'plan', started_at: at('02:00'), ended_at: at('02:00') }],
+      },
+      [],
+      landing.at.getTime() + hours * 3_600_000,
+    )
+  expect(overdueAfter(3, false).overdue).toHaveLength(1)
+  expect(overdueAfter(3, true).overdue).toHaveLength(0)
+  expect(overdueAfter(27, true).overdue).toHaveLength(1)
+  expect(overdueAfter(3, true).atOnce).toEqual([])
+})

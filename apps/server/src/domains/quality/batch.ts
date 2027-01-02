@@ -1,8 +1,10 @@
+import { heldTooLong } from '../../kernel/plan-together.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 
 /**
  * When all tests run on a default branch (`project.yaml` `batch`): once for a number of landed changes, or when the oldest
- * untested one has waited long enough, or at once when a repair of a red check landed or a release may not wait.
+ * untested one has waited long enough, or at once when a repair of a red check landed or a release may not wait. The
+ * changes of a plan released together wait for its last row instead, for at most a day.
  */
 
 /** One push or merge to the default branch: a landed change, whatever its number of commits. */
@@ -42,7 +44,8 @@ export interface BatchTarget {
   paths: readonly string[]
 }
 
-export type BatchReason = 'changes' | 'age' | 'repair' | 'release'
+/** `plan`: the last row of a plan released together has landed */
+export type BatchReason = 'changes' | 'age' | 'repair' | 'release' | 'plan'
 
 /** A run that ended so judged its commit; a cancelled one did not. */
 const JUDGED = new Set(['success', 'failure', 'timed_out'])
@@ -94,14 +97,29 @@ export function batchDue(input: {
   repaired: boolean
   /** a release that may not wait needs one of them tested */
   urgent: boolean
+  /** what of them belongs to plans released together (`kernel/plan-together.ts`); absent: nothing does */
+  plans?: PlanChanges
   now: Date
 }): BatchReason | null {
-  const [first] = input.waiting
-  if (!first) return null
+  const { waiting, rule, now, plans } = input
+  if (waiting.length === 0) return null
   if (input.urgent) return 'release'
   if (input.repaired) return 'repair'
-  if (input.waiting.length >= input.rule.changes) return 'changes'
-  return input.now.getTime() - first.at.getTime() >= input.rule.afterMs ? 'age' : null
+  if (waiting.some((change) => plans?.complete.has(change.after))) return 'plan'
+  const counted = waiting.filter((change) => !plans?.held.has(change.after))
+  if (counted.length >= rule.changes) return 'changes'
+  const [first] = counted
+  if (first && now.getTime() - first.at.getTime() >= rule.afterMs) return 'age'
+  const held = waiting.find((change) => plans?.held.has(change.after))
+  return held && heldTooLong(held.at, now) ? 'age' : null
+}
+
+/** Landed changes of plans released together, by commit. */
+export interface PlanChanges {
+  /** of a plan that still has rows to land here: no run starts for their number or age alone */
+  held: ReadonlySet<string>
+  /** of a plan whose last row here has landed: their run starts at once */
+  complete: ReadonlySet<string>
 }
 
 /** The full runs and landings of a repo at its forge (called outside any transaction). */

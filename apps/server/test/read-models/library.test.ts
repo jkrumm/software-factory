@@ -301,6 +301,7 @@ describe('the library', () => {
         decided: null,
         chunks: null,
         notLookedAt: null,
+        release: null,
         later: later ? { after: [...later.after] } : null,
         documents: [],
         blob: 'blob',
