@@ -265,12 +265,17 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
   // 2. the ranking
   let facts: WindowFacts
   let recent: WindowFacts
+  let lastDay: WindowFacts
   try {
     const rankFrom = new Date(now.getTime() - RANK_DAYS * DAY_MS)
     facts = await deps.facts({ from: rankFrom, to: now }, { baseline: true, peakBudgetMib, ci })
     recent = await deps.facts(
       { from: new Date(now.getTime() - RECENT_DAYS * DAY_MS), to: now },
       { baseline: false, comparedFrom: rankFrom, peakBudgetMib, ci },
+    )
+    lastDay = await deps.facts(
+      { from: new Date(now.getTime() - DAY_MS), to: now },
+      { baseline: false, comparedFrom: rankFrom, peakBudgetMib },
     )
   } catch (error) {
     pass.notes.push(`costs not read: ${error instanceof Error ? error.message : String(error)}`)
@@ -311,6 +316,8 @@ export async function throughputPass(deps: ThroughputDeps): Promise<Result<Throu
     if (!own && (top.has(candidate.project) || pass.held.includes(candidate.project))) continue
     // a cost the newest days already left behind (fixed, or a burst that ended) is not asked for again
     if (alreadyAtTarget(recent, candidate)) continue
+    // kept-home minutes stop the day their cause goes, while the average over days holds them on
+    if (candidate.kpi === 'kept_home_minutes' && alreadyAtTarget(lastDay, candidate)) continue
     if (!gate.allows(`${candidate.kpi}:${candidate.subject}`, candidate.project)) continue
     if (own) lost.push(candidate)
     else top.set(candidate.project, candidate)

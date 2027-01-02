@@ -31,7 +31,7 @@ capacity most over the last 7 days, in minutes, and files the largest cost per p
 
 `step_peak_mib` and `kept_home_minutes` count single runs. After a fix shipped (`lastFixes`; for a step peak also the Issue of a
 `budgets.peak` breach) only the runs since then count, in the ranking and in every list of the review's packet, and a step tier needs 3
-(`countedSince`). A `slot_minutes_per_issue`, `queued_minutes` or `kept_home_minutes` cost under 30 minutes is not a finding (a step peak needs 1 minute of runs over its budget), nor is any cost the newest 3 days already left behind (a step peak whose tier has no run in them, while the project ran other steps, is left behind too); at most 5 a pass (`kernel/signal-budget.ts`);
+(`countedSince`). A `slot_minutes_per_issue`, `queued_minutes` or `kept_home_minutes` cost under 30 minutes is not a finding (a step peak needs 1 minute of runs over its budget), nor is any cost the newest 3 days already left behind (a step peak whose tier has no run in them, while the project ran other steps, is left behind too); a `kept_home_minutes` cost also has to be over its target in the newest 24 hours, by the same rules; at most 5 a pass (`kernel/signal-budget.ts`);
 a project holds one open improvement. The signal carries the measured before, a target (half a time figure; the median for the per-Issue ratio; the
 peak budget for a step), and the query that reads it again.
 

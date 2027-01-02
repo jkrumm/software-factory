@@ -2085,6 +2085,44 @@ test('a day of an unnamed step that queued for the mini is one finding on its re
   expect(read.ok && read.value.ledger.find((l) => l.project === 'kept-ui')).toMatchObject({ status: 'moved', after: 0 })
 })
 
+test('kept-home minutes the newest 24 h left behind file nothing; those still over the target file', async () => {
+  const at = new Date('2027-06-10T03:00:00Z')
+  const why = 'the step "build" is not named in project.yaml steps'
+  const runs = async (repo: string, hoursAgo: number, waitMs: number) => {
+    const start = new Date(at.getTime() - hoursAgo * HOUR)
+    await db.sql`
+      INSERT INTO factory.step_placements (at, name, host, reason, why)
+      SELECT ${start}::timestamptz + i * interval '1 minute', ${`${repo} build`}, 'mini', 'stays', ${why}
+      FROM generate_series(1, 10) i`
+    await db.sql`
+      INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code)
+      SELECT ${start}::timestamptz + i * interval '1 minute' + interval '1 second', ${`${repo} build`}, ${repo}, 1000, ${waitMs}, 0
+      FROM generate_series(1, 10) i`
+  }
+  // two days back both kept steps home, the gone one more of them, so it ranks first; only the other still does
+  await runs('kept-gone', 48, 3 * 3_600_000)
+  await runs('kept-still', 48, 3_600_000)
+  await runs('kept-gone', 12, 1000)
+  await runs('kept-still', 12, 3_600_000)
+
+  const filed: string[] = []
+  const pass = await throughputPass({
+    uow,
+    clock: { now: () => at },
+    tenants: { project: 'dotfiles', budgetMib: 6144 },
+    projects: async () => ['kept-gone', 'kept-still'].map((project) => ({ project, repo: project, peakMib: null })),
+    facts: (bounds, options) => readWindowFacts(db.sql, { ...bounds, ...options }),
+    fates: async () => new Map(),
+    file: (async (body: { repo?: string }) => {
+      filed.push(body.repo ?? '')
+      return ok({ outcome: 'dropped', detail: 'repeat', issue: null, signal: null })
+    }) as never,
+  })
+
+  expect(pass.ok).toBe(true)
+  expect(filed).toEqual(['kept-still'])
+})
+
 test("an old reason that today's remote: true overrides adds no kept-home minutes, an undeclared step's still does", async () => {
   const day = async (name: string, why: string) => {
     await db.sql`
