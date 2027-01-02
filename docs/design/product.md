@@ -78,7 +78,7 @@ page's acts are the "..." at the sentence: no button stops all work.
 
 Left, 2 of 3: the settings that matter in groups (how it ships, what a check may cost, what comes in by itself, weekly
 care), then folded: every other setting, the file itself, the plan keys. A group or a field the repo's file does not have
-is not drawn. Right: what is open in production, findings with "Fix it now", the checks of each day or week, the alarms,
+is not drawn. "How it ships" opens with two derived sentences, how the repo tests and how it releases, and why (none on a work repo). Right: what is open in production, findings with "Fix it now", the checks of each day or week, the alarms,
 then folds (what agents did, what went wrong before, landing, probe settings, marks). Narrow: one column, settings first.
 A product of several repos has a switch for the repo beside the head.
 

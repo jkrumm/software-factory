@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { LandingModel } from '@software-factory/contract'
 import { type TestCluster } from '@software-factory/tests/pg'
+import { landingPlain } from '../../../cli/src/plain-forms.ts'
 import { readLandingFigures } from '../../src/read/landing-figures.ts'
 import { brokenRules, readRuleRows } from '../../src/read/landing-rules.ts'
 import { readLandingMemberFigure, readLandingWatch } from '../../src/read/landing-watch.ts'
@@ -121,6 +122,13 @@ test("the Throughput Manager's view: where each rule breaks, and the member's fi
   })
 })
 
+test('every project that is no work repo says how it ships, one line each', async () => {
+  const model = LandingModel.parse(await readLandingFigures(db.sql, { now: TO, from: FROM, to: TO, open: null }))
+  expect(model.shipping.map((one) => [one.repo, one.tests.way])).toContainEqual(['good', 'together'])
+  const plain = landingPlain(model)
+  for (const one of model.shipping) expect(plain).toContain(`\n${one.repo}\t${one.tests.sentence}\t`)
+})
+
 // last: it adds a repo, which the reads above would list
 test("a change is overdue after the repo's own batch wait and one run, not after a fixed time", async () => {
   await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
@@ -149,4 +157,19 @@ test('a change of a plan released together is overdue a day later than any other
   expect(overdueAfter(3, true).overdue).toHaveLength(0)
   expect(overdueAfter(27, true).overdue).toHaveLength(1)
   expect(overdueAfter(3, true).atOnce).toEqual([])
+})
+
+// a second directory of a name: both are `good` on disk, and each keeps its own check's time
+test('two checkouts of one directory name keep their own check time', async () => {
+  await db.sql`INSERT INTO factory.planning_projects (name, repo, source, project)
+    VALUES ('good~1a2b3c4d', '/other/good', 'file', ${{}}::jsonb)`
+  const check = (repo: string, ms: number) =>
+    db.sql`INSERT INTO factory.step_costs (at, name, repo, duration_ms, wait_ms, exit_code)
+      VALUES (${at('09:00')}, 'factory-1-1 check', ${repo}, ${ms}, 0, 0)`
+  await check('/other/good', 420000)
+  await check('/src/good', 60000)
+  const model = LandingModel.parse(await readLandingFigures(db.sql, { now: TO, from: FROM, to: TO, open: null }))
+  const figureOf = (name: string) => model.shipping.find((one) => one.repo === name)?.tests.figure
+  expect(figureOf('good~1a2b3c4d')).toBe(7)
+  expect(figureOf('good')).toBe(1)
 })

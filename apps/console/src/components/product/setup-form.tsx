@@ -15,7 +15,16 @@ import { type FormEvent, type KeyboardEvent, type ReactNode, useState } from 're
 import { Fold } from '@/components/kit'
 import { PlanKeys } from '@/components/project/setup'
 import { useSayInChat } from '@/components/talk/say-in-chat'
-import { changeSentence, changesOf, type Draft, footWords, splitSettings, valueWords, withEdit } from '@/lib/setup'
+import {
+  changeSentence,
+  changesOf,
+  type Draft,
+  footWords,
+  HOW_IT_SHIPS,
+  splitSettings,
+  valueWords,
+  withEdit,
+} from '@/lib/setup'
 
 /** One key as a row: its name, the control its kind asks for, and the few words beside it. */
 function Setting({
@@ -177,6 +186,12 @@ export function SetupForm({
           {open.map((group) => (
             <Section key={group.title} title={group.title}>
               <div className="min-w-0">
+                {group.title === HOW_IT_SHIPS && model.shipping ? (
+                  <ul aria-label="The way it ships" className="grid gap-1 border-b pb-3 text-sm">
+                    <li>{model.shipping.tests.sentence}</li>
+                    <li>{model.shipping.releases.sentence}</li>
+                  </ul>
+                ) : null}
                 {group.settings.map(({ field, label, hint, unset }) => setting(field, label, hint, unset))}
               </div>
             </Section>

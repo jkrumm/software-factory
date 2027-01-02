@@ -82,6 +82,102 @@ export const LandingRepo = z.strictObject({
   days: z.array(LandingDay),
 })
 
+/**
+ * Which way a project tests and releases, per axis, derived from its file and the last seven days: `together` (a batch,
+ * a release timer), `each` change by itself within the limit, `stated` (over the limit, the file says why), `open` (over
+ * it and nothing says why) and, for releases, `none` (nothing deploys).
+ */
+export const SHIPPING_WAYS = ['together', 'each', 'stated', 'open', 'none'] as const
+export type ShippingWay = (typeof SHIPPING_WAYS)[number]
+
+/** Past this many minutes of CI a landed change, or of the check itself, testing every change needs a reason. */
+const EACH_MAX_MINUTES = 5
+/** Past this many changes shipped in seven days, releasing every change needs a reason. */
+const EACH_MAX_SHIPPED = 20
+/** Under this many changes in seven days there are too few figures to judge. */
+const JUDGED_MIN_SHIPPED = 5
+
+const ShippingAnswer = z.strictObject({
+  way: z.enum(SHIPPING_WAYS),
+  /** tests: the minutes a change takes, null with no run recorded; releases: the changes shipped in seven days */
+  figure: amount.nullable(),
+  sentence: z.string(),
+})
+type ShippingAnswer = z.infer<typeof ShippingAnswer>
+
+export const ProjectShipping = z.strictObject({ repo: z.string(), tests: ShippingAnswer, releases: ShippingAnswer })
+export type ProjectShipping = z.infer<typeof ProjectShipping>
+
+export interface ShippingInput {
+  repo: string
+  /** of `batch`; null: the file has none */
+  batch: { changes: number; after: string } | null
+  cadence: string | null
+  deployMode: string
+  noBatch: string | null
+  noCadence: string | null
+  /** the last seven days: changes shipped, CI runner minutes, the median minutes of the check (null: none recorded) */
+  shipped: number
+  ciMinutes: number
+  checkMinutes: number | null
+}
+
+const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+const minutesWords = (minutes: number): string =>
+  minutes < 1 ? 'under a minute' : counted(Math.round(minutes * 10) / 10, 'minute')
+
+const UNIT_WORDS: Record<string, string> = { s: 'second', m: 'minute', h: 'hour', d: 'day' }
+
+/** `2h` as `2 hours`. */
+const spanWords = (duration: string): string =>
+  counted(Number(duration.slice(0, -1)), UNIT_WORDS[duration.slice(-1)] ?? duration.slice(-1))
+
+function testsOf(input: ShippingInput): ShippingAnswer {
+  const perChange = input.shipped > 0 && input.ciMinutes > 0 ? input.ciMinutes / input.shipped : null
+  const measured = [perChange, input.checkMinutes].filter((value) => value !== null)
+  const figure = measured.length > 0 ? Math.round(Math.max(...measured) * 100) / 100 : null
+  if (input.batch)
+    return {
+      way: 'together',
+      figure,
+      sentence: `All tests run together: once for ${counted(input.batch.changes, 'change')} or after ${spanWords(input.batch.after)} at most`,
+    }
+  const before = 'All tests run before every change'
+  if (input.shipped < JUDGED_MIN_SHIPPED)
+    return {
+      way: 'each',
+      figure,
+      sentence: `${before}: ${counted(input.shipped, 'change')} in seven days is too few to judge`,
+    }
+  if (figure === null) return { way: 'each', figure, sentence: `${before}: no run of them is recorded` }
+  if (figure <= EACH_MAX_MINUTES)
+    return { way: 'each', figure, sentence: `${before}: they take ${minutesWords(figure)}` }
+  return input.noBatch === null
+    ? { way: 'open', figure, sentence: `${before} and take ${minutesWords(figure)}: nothing says why not in batches` }
+    : { way: 'stated', figure, sentence: `${before}, though they take ${minutesWords(figure)}: ${input.noBatch}` }
+}
+
+function releasesOf(input: ShippingInput): ShippingAnswer {
+  const figure = input.shipped
+  if (input.cadence !== null)
+    return { way: 'together', figure, sentence: `Releases leave together, every ${spanWords(input.cadence)}` }
+  if (input.deployMode === 'none')
+    return { way: 'none', figure, sentence: 'Nothing is released: the project has no deploy' }
+  const each = 'Every change is released by itself'
+  const shipped = `${counted(figure, 'change')} shipped in seven days`
+  if (figure <= EACH_MAX_SHIPPED) return { way: 'each', figure, sentence: `${each}: ${shipped}` }
+  return input.noCadence === null
+    ? { way: 'open', figure, sentence: `${each} and ${shipped}: nothing says why not on a timer` }
+    : { way: 'stated', figure, sentence: `${each}, though ${shipped}: ${input.noCadence}` }
+}
+
+export const shippingOf = (input: ShippingInput): ProjectShipping => ({
+  repo: input.repo,
+  tests: testsOf(input),
+  releases: releasesOf(input),
+})
+
 export const LandingModel = z
   .strictObject({
     from: z.string(),
@@ -91,6 +187,8 @@ export const LandingModel = z
     /** every repo of the answer together: counts and minutes add up, the quick check's figures are over all its runs */
     all: LandingRepo,
     repos: z.array(LandingRepo),
+    /** how every project that is no work repo tests and releases, by its file and the last seven days */
+    shipping: z.array(ProjectShipping),
     notes: z.array(z.string()),
   })
   .meta({ id: 'LandingModel' })

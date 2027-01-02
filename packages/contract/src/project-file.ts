@@ -1360,6 +1360,22 @@ const About = z.strictObject({
 })
 
 /** How many member repos one home project may list. */
+const SHIPPING = 'the landing read and the Setup view (apps/server/src/read/landing-shipping.ts)'
+
+const Shipping = z.strictObject({
+  noBatch: OneLine.max(200)
+    .optional()
+    .meta(about('why all tests do not run in batches although the limit is passed; refused beside `batch`', SHIPPING)),
+  noCadence: OneLine.max(200)
+    .optional()
+    .meta(
+      about(
+        'why releases do not leave on a timer although the limit is passed; refused beside `deploy.cadence`',
+        SHIPPING,
+      ),
+    ),
+})
+
 const MAX_MEMBERS = 50
 
 const MEMBER_CONSUMERS =
@@ -1568,6 +1584,13 @@ const projectObject = () =>
           BATCH,
         ),
       ),
+      // no schema default, like `views`: a stored row carries the key only when the file names it
+      shipping: Shipping.optional().meta(
+        about(
+          'why a project over a limit keeps testing or releasing change by change. Both ways are derived from the file and the last seven days; write a sentence only where `factory read landing` says one is missing. Unset: none',
+          SHIPPING,
+        ),
+      ),
       doctor: MakeCommand.nullable()
         .default(null)
         .meta(
@@ -1623,6 +1646,14 @@ const projectObject = () =>
         const unknown = vars.map((word) => word.split('=')[0]).filter((word) => !step.vars?.includes(word ?? ''))
         if (unknown.length > 0) refuse(`step "${name}" declares no \`vars\` ${unknown.join(', ')}`)
       })
+    })
+    .superRefine((project, ctx) => {
+      const refuse = (key: string, message: string) =>
+        ctx.addIssue({ code: 'custom', path: ['shipping', key], message })
+      if (project.shipping?.noBatch !== undefined && project.batch !== undefined)
+        refuse('noBatch', '`noBatch` says why there is no `batch`: remove one of the two')
+      if (project.shipping?.noCadence !== undefined && project.deploy.cadence !== undefined)
+        refuse('noCadence', '`noCadence` says why there is no `deploy.cadence`: remove one of the two')
     })
     .superRefine((project, ctx) => {
       if (project.about === undefined) return

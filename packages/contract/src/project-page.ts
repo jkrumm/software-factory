@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { HygieneCatalogueEntry } from './hygiene-catalogue.ts'
+import { ProjectShipping } from './landing-figures.ts'
 import { IssueRef } from './planning.ts'
 import { SETTING_KINDS } from './project-form.ts'
 import { REASON_COUNTS } from './reasons.ts'
@@ -399,6 +400,8 @@ export const ProjectSetupModel = z
     fields: z.array(ProjectSetupField),
     /** the file in force with its defaults filled in, as YAML */
     yaml: z.string(),
+    /** how the project tests and releases, and why; null: a work repo */
+    shipping: ProjectShipping.nullable(),
   })
   .meta({ id: 'ProjectSetupModel' })
 export type ProjectSetupModel = z.infer<typeof ProjectSetupModel>
