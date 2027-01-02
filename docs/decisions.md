@@ -1121,3 +1121,40 @@ Read: the bursts over the ceiling come from several causes. Owner and system pro
 - **NL110 While a repo has a batch, a pull request runs the tests its change can break, and a clean rebase gets no second run (Issue 14375, 2027-01-01).** Plan row `landing:ld-quick`. It widens NL66 and accepts what NL109 measured (1.27 % of rebased runs here hold a real break), because the batch runs every test on master. The pull request stays the carrier. `scripts/ci-proven.ts` picks the jobs (`scripts/ci-jobs.ts`, `scripts/affected.ts`), `land` asks for an exact replay of the green head (`cleanRebase` in `apps/cli/src/land.ts`), and the push of such a merge runs `static` alone. Decided: clean means git alone replays the green head into the same tree, so a renumbered migration or a regenerated file still waits for CI. Until plan row `ld-green`, a deploy ships the newest master before its batch has tested it. Revert: set the repo variable `CI_FULL_ON_PR` for full pull request runs; remove `batch` from `project.yaml` for all of it.
 
 - **NL111 A red batch stops the lands only after two hours, and the change is asked back after half an hour (Issue 14415, 2027-01-01).** Plan row `landing:ld-red`. It narrows NL28 for a repo with a `batch`: about one batch in five may be red, so the others go on, but not for ever. `factory land`, `make merge-guard` and the hygiene landing refuse a red `full.yml` only once the first red run of the streak ended 2 hours ago; then only `--allow-red` lands. A repo without a batch, and every other workflow a push starts, refuse at once as before. After 30 minutes with no repair landed, the server asks the lead of each named change to revert it; a change with a migration (a file under `migrations/` or `drizzle/`, or `.sql`, or a list of files that is not whole) is repaired forward. The server takes nothing back itself (plan row `ld-back`). Decided: the grace is counted from the end of the first red run, not from when it was asked for. Revert: compare `createdAt` in `batchRedReads`. Decided: a lead that waits or is gone is passed over for the incident's first open Issue, so one lead is asked, never two. Revert: note both in `noteTakeBack`. Decided: the two times are constants (`RED_BATCH_GRACE_MS`, `TAKE_BACK_AFTER_MS`); `ld-trial-read` may change them.
+
+- **NL112 Every Claude Code lead compacts at 200,000 tokens (Issue 14531, 2027-01-02).** Plan row `inside:in-lead-window-read`,
+  which ends the trial of `inside:in-lead-window` and its rule: fixed before the figures were seen. Population: every Issue
+  whose first lead started after the trial went live (30 December, 07:48 UTC), closed done, on Claude Code, not moved to
+  another seat. Even numbers had 200,000, odd ones the owner's 400,000. Tokens are cache reads, cache writes, fresh input and
+  output of the Issue's sessions; a red share is of the Issues that have the run.
+
+  | All repos | Even (200k) | Odd (400k) |
+  |-|-|-|
+  | Issues (with usage) | 681 (590) | 672 (585) |
+  | tokens per Issue, median / mean / geometric mean (million) | 4.22 / 5.75 / 3.65 | 4.33 / 7.28 / 4.22 |
+  | Issues with a compaction | 46.4 % | 7.4 % |
+  | first `check-fast` red | 21.8 % of 261 | 18.2 % of 269 |
+  | a red CI run | 17.3 % of 347 | 20.2 % of 342 |
+  | first watch failed | 0.30 % of 668 | 0.46 % of 657 |
+  | median hours, start to ship | 0.89 (668) | 0.85 (657) |
+
+  | software-factory | Even (200k) | Odd (400k) |
+  |-|-|-|
+  | Issues (with usage) | 191 (148) | 186 (145) |
+  | tokens per Issue, median / mean / geometric mean (million) | 4.97 / 7.52 / 4.77 | 5.27 / 8.52 / 5.33 |
+  | Issues with a compaction | 53.9 % | 7.0 % |
+  | first `check-fast` red | 20.0 % of 170 | 15.5 % of 168 |
+  | a red CI run | 25.4 % of 177 | 28.0 % of 182 |
+  | first watch failed | 0 % of 186 | 0 % of 183 |
+  | median hours, start to ship | 0.94 (186) | 0.82 (183) |
+
+  The geometric mean of tokens is 13.5 % lower on the even side (software-factory: 10.6 %), past the 8 % asked. The one red share
+  that is higher, the first `check-fast`, is 3.6 points up (software-factory: 4.5), under twice the spread of a sample this
+  size (7.0 and 8.3 points), so not clearly higher. The limit applied: no even lead's own context passed 167,000 tokens, while
+  179 of 585 odd ones passed 210,000. The row also hoped for under 0.97 million tokens per Issue against 1.09 million the
+  week before: counted as its change says (cache reads included), both sides are far above that, so the target is missed. It
+  is no part of the rule, which compares the two sides. The row expected starts of 27 to 29 December; the trial began on the
+  30th, so the sample is what started since. About 13 % of each side has no usage stored and is left out of the token figures.
+
+  Decided: every Claude Code lead starts and resumes at 200,000 tokens; OpenCode, chats and team members keep the owner's
+  setting. Revert: drop `LEAD_COMPACT_WINDOW` and `leadWindow`.

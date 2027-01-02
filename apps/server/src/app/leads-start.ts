@@ -558,7 +558,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       account,
       ...(projectEnv.ok && Object.keys(projectEnv.value).length > 0 ? { env: projectEnv.value } : {}),
       tabName: tabName(current.title),
-      ...trialWindow(issue, role.value.program),
+      ...leadWindow(role.value.program),
     })
     if (!started.ok) return fail(started.error, START_STEPS.terminal)
 
@@ -603,14 +603,12 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
   return recorded.ok ? ok(undefined) : err(stepError(START_STEPS.record, toPortError(recorded.error)))
 }
 
-/** Even Issue numbers, judged by in-lead-window-read. */
-const LEAD_WINDOW_TRIAL = 200_000
+/** NL112: 13.5 % fewer tokens per Issue than at the owner's 400,000, with no red share clearly higher. */
+const LEAD_COMPACT_WINDOW = 200_000
 
 /** The compaction limit a Claude Code lead of `issue` starts and resumes with, as the start call takes it. */
-export const trialWindow = (issue: IssueId, program: string | undefined): { compactWindow?: number } =>
-  issueNumber(issue) % 2 === 0 && (program ?? DEFAULT_PROGRAM) === DEFAULT_PROGRAM
-    ? { compactWindow: LEAD_WINDOW_TRIAL }
-    : {}
+export const leadWindow = (program: string | undefined): { compactWindow?: number } =>
+  (program ?? DEFAULT_PROGRAM) === DEFAULT_PROGRAM ? { compactWindow: LEAD_COMPACT_WINDOW } : {}
 
 /** An Issue no loop or monitor filed, or one whose origin is not at hand: the light rule reads its kind and size alone. */
 export const NO_ORIGIN: SeatOrigin = { hygieneKey: null, unroutedMonitor: false, text: '', amended: '' }

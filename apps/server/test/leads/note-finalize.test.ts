@@ -325,12 +325,8 @@ describe('note_lead', () => {
     expect(w.terminals.typed).toHaveLength(2)
   })
 
-  test.each([
-    ['odd', 0, undefined],
-    ['even', 1, 200_000],
-  ])('a resumed %s lead keeps its side of the compaction trial', async (_side, before, limit) => {
+  test('a resumed Claude Code lead keeps the compaction limit', async () => {
     w.seatAccount = 'me'
-    for (let i = 0; i < before; i++) await w.admitted()
     const { issue, effect } = await withNote()
     const name = `lead-${issueNumber(issue)}-1`
     await w.db.sql`
@@ -340,7 +336,7 @@ describe('note_lead', () => {
     w.seatAccount = 'other'
     expect((await noteLead(w.deps, effect)).ok).toBe(true)
     expect(w.terminals.revived).toHaveLength(1)
-    expect(w.terminals.revived[0]?.compactWindow).toBe(limit)
+    expect(w.terminals.revived[0]?.compactWindow).toBe(200_000)
   })
 
   test('a lead whose attempt was given another account is started again there, same session, with the note as its first message', async () => {

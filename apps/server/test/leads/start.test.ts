@@ -105,13 +105,9 @@ describe('start_lead', () => {
     ])
   })
 
-  test('an even Issue starts with the trial compaction limit, an odd one without', async () => {
-    const odd = await w.admitted([])
-    const even = await w.admitted([])
-    await startLead(w.deps, effect(odd))
-    await startLead(w.deps, effect(even))
-    expect(w.terminals.started[0]).not.toHaveProperty('compactWindow')
-    expect(w.terminals.started[1]?.compactWindow).toBe(200_000)
+  test('a Claude Code lead starts with the compaction limit', async () => {
+    await startLead(w.deps, effect(await w.admitted([])))
+    expect(w.terminals.started[0]?.compactWindow).toBe(200_000)
   })
 
   test('the brief carries the project check tiers when it has them, and none when it has none', async () => {
