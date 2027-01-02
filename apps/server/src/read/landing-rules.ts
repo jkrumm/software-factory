@@ -2,6 +2,7 @@ import { FULL_CI_WORKFLOW, namesFullRun, testedShaOf } from '@software-factory/c
 import { durationMs } from '@software-factory/contract/project'
 import type { SQL } from 'bun'
 import * as z from 'zod'
+import { RUN_MS } from '../kernel/batch-run.ts'
 
 /**
  * Where a repo breaks a landing rule (`project.yaml` `batch`, `deploy.cadence`), from stored rows alone: merge windows
@@ -9,23 +10,29 @@ import * as z from 'zod'
  * adds these up per UTC day.
  */
 
-const HOUR_MS = 3_600_000
-/** A landed change is overdue when no full run that holds it has finished this long after. */
-export const BATCH_DUE_MS = 2 * HOUR_MS
 /** The ledger reads GitHub about this often: a younger deadline is not judged yet. */
 const LEDGER_LAG_MS = 15 * 60_000
 const JUDGED = new Set(['success', 'failure', 'timed_out'])
 
 /** What a repo's project.yaml asks of it; `paths`: its batch tests those files alone. */
 export interface Rules {
-  batch: boolean
+  /**
+   * A landed change is overdue when no full run that holds it has finished this long after: the repo's `batch.after`,
+   * the longest wait for a run to start, and one run. Null: no batch.
+   */
+  dueMs: number | null
   paths: boolean
   cadenceMs: number | null
 }
 
-const NO_RULES: Rules = { batch: false, paths: false, cadenceMs: null }
+const NO_RULES: Rules = { dueMs: null, paths: false, cadenceMs: null }
 
-const RuleRow = z.object({ name: z.string(), batch: z.boolean(), paths: z.boolean(), cadence: z.string().nullable() })
+const RuleRow = z.object({
+  name: z.string(),
+  after: z.string().nullable(),
+  paths: z.boolean(),
+  cadence: z.string().nullable(),
+})
 const Landing = z.object({ repo: z.string(), at: z.date() })
 const Verdict = z.object({
   repo: z.string(),
@@ -56,7 +63,8 @@ export async function readRuleRows(tx: SQL, options: { since: Date; until: Date 
   const { since, until } = options
   // a work repo hears the owner alone: no batch and no timer runs for it
   const rules: unknown[] = await tx`
-    SELECT name, coalesce(jsonb_typeof(project->'batch') = 'object', false) AS batch,
+    SELECT name,
+      CASE WHEN jsonb_typeof(project->'batch') = 'object' THEN coalesce(project->'batch'->>'after', '60m') END AS after,
       coalesce(jsonb_array_length(project->'batch'->'paths') > 0, false) AS paths,
       project->'deploy'->>'cadence' AS cadence
     FROM factory.planning_projects WHERE source = 'file' AND coalesce(project->>'work', 'false') <> 'true'`
@@ -74,9 +82,14 @@ export async function readRuleRows(tx: SQL, options: { since: Date; until: Date 
     rules: new Map(
       rules.map((raw) => {
         const row = RuleRow.parse(raw)
+        const afterMs = row.after ? durationMs(row.after) : null
         return [
           row.name,
-          { batch: row.batch, paths: row.paths, cadenceMs: row.cadence ? (durationMs(row.cadence) ?? null) : null },
+          {
+            dueMs: afterMs ? afterMs + RUN_MS : null,
+            paths: row.paths,
+            cadenceMs: row.cadence ? (durationMs(row.cadence) ?? null) : null,
+          },
         ]
       }),
     ),
@@ -145,25 +158,28 @@ export interface Broken {
 
 export function brokenRules(repo: string, rows: RuleRows, runs: readonly RuleRun[], until: number): Broken {
   const rules = rows.rules.get(repo) ?? NO_RULES
-  const judged = rules.batch
-    ? runs
-        .filter((run) => isFull(run) && JUDGED.has(run.conclusion))
-        .toSorted((a, b) => a.finished_at.getTime() - b.finished_at.getTime())
-    : []
+  const { dueMs } = rules
+  const judged =
+    dueMs !== null
+      ? runs
+          .filter((run) => isFull(run) && JUDGED.has(run.conclusion))
+          .toSorted((a, b) => a.finished_at.getTime() - b.finished_at.getTime())
+      : []
   const green = judged.filter((run) => run.conclusion === 'success')
   const landings = rows.landings.filter((row) => row.repo === repo).map((row) => row.at)
-  const overdue = rules.batch
-    ? landings.filter((at) => {
-        const due = at.getTime() + BATCH_DUE_MS
-        // a run queued before the change landed does not hold it
-        return (
-          due + LEDGER_LAG_MS <= until &&
-          !judged.some((run) => run.created_at >= at && run.finished_at.getTime() <= due)
-        )
-      })
-    : []
+  const overdue =
+    dueMs !== null
+      ? landings.filter((at) => {
+          const due = at.getTime() + dueMs
+          // a run queued before the change landed does not hold it
+          return (
+            due + LEDGER_LAG_MS <= until &&
+            !judged.some((run) => run.created_at >= at && run.finished_at.getTime() <= due)
+          )
+        })
+      : []
 
-  const verdicts = rules.batch ? rows.verdicts.filter((row) => row.repo === repo) : []
+  const verdicts = dueMs !== null ? rows.verdicts.filter((row) => row.repo === repo) : []
   const named = verdicts.filter((row) => row.culprits.length > 0)
   const redRuns = judged.filter((run) => run.conclusion !== 'success')
   const redUntil = (extra: readonly number[]): Stretch[] =>
@@ -187,7 +203,7 @@ export function brokenRules(repo: string, rows: RuleRows, runs: readonly RuleRun
   const releases = rules.cadenceMs === null ? [] : rows.releases.filter((row) => row.repo === repo)
   const behindAt = (at: number): number | null => {
     const live = releases.findLast((release) => release.ended_at.getTime() <= at)
-    if (!live || !rules.batch) return null
+    if (!live || dueMs === null) return null
     const waiting = green.find(
       (run) => run.finished_at > live.started_at && run.finished_at.getTime() <= at && testedBy(run) !== live.sha,
     )

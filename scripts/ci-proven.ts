@@ -48,7 +48,7 @@ import { YAML } from 'bun'
 import { type BranchRun, redRun } from '../packages/contract/src/landing.ts'
 import { isPlanFolderOnly } from '../packages/contract/src/plan-only.ts'
 import { affectedHere, counts } from './affected.ts'
-import { planJobs } from './ci-jobs.ts'
+import { leftWords, planJobs } from './ci-jobs.ts'
 
 const WORKFLOW = 'ci.yml'
 
@@ -776,11 +776,11 @@ export async function affectedJobs(root = '.'): Promise<{ output: string; summar
   try {
     // the checkout is the pull request's merge commit: its first parent is the base
     const result = affectedHere('HEAD^1', { tracked: true })
-    const jobs = await planJobs({ root, picked: result.picked })
+    const { jobs, left } = await planJobs({ root, ...result })
     const why = result.everything.length > 0 ? ` Everything runs: ${result.everything.slice(0, 5).join('; ')}.` : ''
     return {
       output: `jobs=${JSON.stringify(jobs)}\n`,
-      summary: `Runs the tests this change can break: ${counts(result)} test files.${why}\n`,
+      summary: `Runs the tests this change can break: ${counts(result)} test files.${why}\n${leftWords(left)}\n`,
     }
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error)

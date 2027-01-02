@@ -162,7 +162,7 @@ const LANDING_FIGURES: readonly LandingFigure[] = [
   {
     figure: 'overdue',
     broken: (repo, since) => repo.overdue.some((due) => due.getTime() > since),
-    words: 'a batch was 2 hours overdue',
+    words: 'a batch was overdue',
   },
   {
     figure: 'red-batch',

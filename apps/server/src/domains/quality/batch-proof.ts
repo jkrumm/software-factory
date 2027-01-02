@@ -1,3 +1,4 @@
+import { RUN_MS } from '../../kernel/batch-run.ts'
 import type { PortError, Result } from '../../kernel/result.ts'
 import type { Check } from './watch.ts'
 
@@ -6,8 +7,6 @@ import type { Check } from './watch.ts'
  * that contains it, and by that run's stored verdict where it is red.
  */
 
-/** One full run is allowed this long, beside the longest wait for it to start (`batch.after`). */
-const RUN_MS = 60 * 60_000
 /** A run that ended red may take this much longer for its verdict (the loop `batch` gives up well before). */
 const VERDICT_MS = 2 * 60 * 60_000
 

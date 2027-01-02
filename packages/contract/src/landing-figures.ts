@@ -51,7 +51,10 @@ export const LandingFigures = z.strictObject({
   changesPerAgentHour: amount.nullable(),
   /** merge windows that merged */
   landings: count,
-  /** landed changes with no finished full run 2 hours later; null here and below: no repo of the row has a `batch` */
+  /**
+   * landed changes with no finished full run in time (the repo's `batch.after` plus an hour); null here and below: no repo
+   * of the row has a `batch`
+   */
   batchOverdue: count.nullable(),
   /** minutes a full run was red and no change was named for it, until one was, it was flaky or a full run passed */
   redUnnamedMinutes: amount.nullable(),

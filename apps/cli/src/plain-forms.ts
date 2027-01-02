@@ -970,7 +970,7 @@ export function landingPlain(data: unknown): string {
       ...(f.batchOverdue === null
         ? []
         : [
-            `no batch after 2 h ${f.batchOverdue}`,
+            `batch overdue ${f.batchOverdue}`,
             `red unnamed ${f.redUnnamedMinutes} min`,
             `let through ${f.letThrough} (${or(f.letThroughShare === null ? null : Math.round(f.letThroughShare * 100), ' %')})`,
           ]),
