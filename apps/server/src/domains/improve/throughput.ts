@@ -18,6 +18,7 @@ import {
   SLOT_MEMORY_MIB,
   TENANT_DAY_HOURS,
   TENANT_GROWTH_MIB,
+  isCompiler,
   isFileEventsDaemon,
   isKernelTask,
   isSharedMemoryProgram,
@@ -512,6 +513,7 @@ export function rankCandidates(facts: WindowFacts, tenants: TenantPolicy | null 
       isFileEventsDaemon(p.name) ||
       isKernelTask(p.name) ||
       isTransientScanner(p.name) ||
+      isCompiler(p.name) ||
       p.class === 'tenant' ||
       p.class === 'owner'
     )
@@ -774,6 +776,8 @@ export function figureOf(
       return s ? s.peakP90Mib : null
     }
     case 'process_growth_mib':
+      // a row filed on a compiler before the rule left it out: nothing reads its growth, so no verdict on its fix
+      if (isCompiler(finding.subject)) return null
       return Math.max(
         0,
         ...facts.processes
