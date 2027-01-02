@@ -379,6 +379,8 @@ test("the setup is the project.yaml in force as a form with the schema's descrip
   expect(field('host')).toMatchObject({ value: '', isDefault: true })
   expect(field('jobs')).toBeUndefined()
   expect(setup.yaml).toContain('leads: 3')
+  // a project with no runs still says how it ships
+  expect(setup.shipping).toMatchObject({ repo: 'open-app', tests: { way: 'each' }, releases: { way: 'each' } })
   expect((await call('/v1/projects/work-app/setup', TOKENS.read)).status).toBe(404)
   expect((await call('/v1/projects/nothing/setup', TOKENS.owner)).status).toBe(404)
 })

@@ -980,6 +980,8 @@ export function landingPlain(data: unknown): string {
     ].join('\t')
   return [
     `${whenWords(model.from)} to ${whenWords(model.to)}`,
+    // an older server says nothing of it
+    ...(model.shipping ?? []).map((one) => `${one.repo}\t${one.tests.sentence}\t${one.releases.sentence}`),
     ...[model.all, ...model.repos].flatMap((repo) => [
       repo.repo,
       line('window', repo.window),

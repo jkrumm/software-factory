@@ -10,6 +10,7 @@ import type { SQL } from 'bun'
 import { stringify } from 'yaml'
 import * as z from 'zod'
 import { projectOf } from '../kernel/project-of.ts'
+import { readShipping } from './landing-shipping.ts'
 import { loadProjects } from './project-page.ts'
 
 /**
@@ -110,7 +111,9 @@ export async function readProjectSetup(
     ...raw,
     steps: { ...(isRecord(raw.steps) ? raw.steps : {}), ...(stepDefaults ? { defaults: stepDefaults } : {}) },
   }
+  const [shipping] = await readShipping(sql, { now: options.now, repo: project.name })
   return {
+    shipping: shipping ?? null,
     at: options.now.toISOString(),
     project: project.name,
     source: project.source,

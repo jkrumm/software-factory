@@ -12,6 +12,7 @@ import { boundedRead } from './bounded.ts'
 import { isPr } from './ci-green.ts'
 import { readDeployLog, releasesIn } from './deploy-log.ts'
 import { type Broken, brokenRules, isFull, merged, readRuleRows, type Rules, type Stretch } from './landing-rules.ts'
+import { readShipping } from './landing-shipping.ts'
 import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
 import { MOVABLE } from './movable-work.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
@@ -262,13 +263,14 @@ function notOwnOf(reds: readonly Run[], runs: readonly Run[], failed: ReadonlyMa
 
 /** The figures, and beside them what a watch on the rules reads: each ruled repo's broken rules and the ruled repos added up. */
 export interface Landing {
-  model: LandingModel
+  model: Omit<LandingModel, 'shipping'>
   ruled: LandingModel['all']
   broken: ReadonlyMap<string, Broken>
 }
 
 export async function readLandingFigures(sql: SQL, input: LandingInput): Promise<LandingModel> {
-  return (await readLanding(sql, input)).model
+  const [{ model }, shipping] = await Promise.all([readLanding(sql, input), readShipping(sql, input)])
+  return { ...model, shipping }
 }
 
 export async function readLanding(sql: SQL, input: LandingInput): Promise<Landing> {
@@ -483,7 +485,7 @@ export async function readLanding(sql: SQL, input: LandingInput): Promise<Landin
     .map((repo) => answer(repo, [repo]))
     .toSorted((a, b) => b.window.changes - a.window.changes || a.repo.localeCompare(b.repo))
   const oldest = now - CI_LEDGER_KEEP_DAYS * DAY_MS
-  const model: LandingModel = {
+  const model: Landing['model'] = {
     from: split.toISOString(),
     to: end.toISOString(),
     beforeFrom: before > 0 ? start.toISOString() : null,

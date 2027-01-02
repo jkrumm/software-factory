@@ -1,6 +1,8 @@
 title: "Every project shows which way it ships and why"
 repo: software-factory
-seat: {role: lead, moveUp: true}
+seat: { role: lead, moveUp: true }
+issue: 14568
+outcome: done
 facts:
   why: |-
     The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". 3 of 38 projects have a batch and none a release timer. For the others nothing says whether that is right or forgotten.

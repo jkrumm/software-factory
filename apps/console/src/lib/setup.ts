@@ -12,9 +12,12 @@ interface Shown {
   unset?: string
 }
 
+/** The group the repo's two shipping sentences stand in, above its settings. */
+export const HOW_IT_SHIPS = 'How it ships'
+
 const SHOWN_GROUPS: readonly { title: string; settings: readonly Shown[] }[] = [
   {
-    title: 'How it ships',
+    title: HOW_IT_SHIPS,
     settings: [
       { path: 'deploy.mode', label: 'Goes live by', hint: 'what a shipped change takes to production' },
       { path: 'deploy.hold', label: 'Watched for', hint: 'then a change counts as done' },

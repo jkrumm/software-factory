@@ -89,6 +89,9 @@ Every key of a repo's `project.yaml`. Type `duration` is `30s`, `30m`, `2h` or `
 | `batch.workflow` | string | `"full.yml"` | the workflow that runs the batch: started with the input `sha`, its run named `CI full run of <sha>` |
 | `batch.inputs` | map of string | `{}` | inputs the workflow is started with besides `sha` |
 | `batch.paths` | list of string | `[]` | globs of the files the batch tests (`*` within a folder, `**` across folders): a change that touches none counts as tested without a run. Empty: every file |
+| `shipping` | object | — | why a project over a limit keeps testing or releasing change by change. Both ways are derived from the file and the last seven days; write a sentence only where `factory read landing` says one is missing. Unset: none |
+| `shipping.noBatch` | string | — | why all tests do not run in batches although the limit is passed; refused beside `batch` |
+| `shipping.noCadence` | string | — | why releases do not leave on a timer although the limit is passed; refused beside `deploy.cadence` |
 | `doctor` | string or null | `null` | `make doctor`: a read-only command of seconds that exits 0 when this host can run the project, else non-zero with one line per missing prerequisite and its fix. Red keeps every lead of the repo from being admitted (but the lead of the Issue self-watch files to fix it) and the hygiene `check` probe from running |
 | `hygiene` | object | `{"check":true,"pages":[],"holds":[],"waive":[],"skip":[],"only":[],"probes":[]}` | what the weekly hygiene pass runs on the repo |
 | `hygiene.check` | boolean | `true` | `false`: the repo's `make check` needs a lab the factory host does not have, so the weekly pass skips its `check` probe (with `reason`) |

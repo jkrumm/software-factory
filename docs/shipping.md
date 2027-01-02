@@ -77,7 +77,8 @@ A project works in one of two ways:
 - **Each:** the whole check takes under five minutes, so it runs before every landing, and nothing is bundled. (live)
 
 Tests and releases are judged apart, so a project can bundle one and not the other. A project is "each" until its
-measured figures say otherwise, and a reading that says so for every project is still to come. (being built)
+measured figures say otherwise. `factory read landing` and the project's Setup view say for every project which way it
+tests and releases, and why. A project over a limit states its reason in `shipping` in its project file. (live)
 
 ## Who keeps it
 
