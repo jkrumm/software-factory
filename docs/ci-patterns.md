@@ -65,6 +65,43 @@ and "Confirm a red on another machine" above are two of them.
 | Admit the repo to a step host | the project is not admitted to it | give the host's entry in `FACTORY_STEP_HOSTS` `projects` `["*"]`, or add the name to its list; a work repo is never admitted by `*` |
 | Run a step from inside the worktree | the command names a program outside it (a shell or a timer around the step) | call the Make target itself, or teach the factory to read through the wrapper |
 
+## Warm boxes after a week (2 January)
+
+**Verdict:** A week of warm boxes did not give the mini room, so the old step path cannot go yet. Step wait on the mini was meant to halve but rose from 41 to 73 hours a day, and median step start missed its under-1 s target (MacBook 8.9 s, VPS 7.4 s). Only the MacBook's share of hours without a step met its target (14 %, under a quarter).
+
+**What keeps the old path:** A fresh container per step still ran about 2,550 of 14,400 off-mini steps that week: 1,535 parts of the split `basalt-ui unit-fast` step (a warm box takes one run at a time), 433 on InstaBox (rented hosts get no box), 115 of ntfy-mac (not in `FACTORY_STEP_BOX_PROJECTS`) and 467 others.
+
+**What limits the factory now:** The mini's processor limited the week (70 of 166 judged hours), and shutterflow's cap of agents at once limited the last 24 hours (18 of 22). The of-box plan puts whole leads on another host next if the mini gained under one core; it gained none, although steps used 2.8 cores there against 1.6 before.
+
+Before: 19 December 07:05 to 26 December 07:05 UTC. After: the 7 days from there, boxes on for every admitted project. Only
+41 hours lie between #1939 and the boxes, so most of the week before is older than #1939. "41 h" is that stretch alone
+(24 December 09:00 to 26 December 02:31).
+
+Reads: **CL** `factory read capacity-loop` (`--days 14` less `--days 7` for before), **MU** `factory read machine-use`, **TP**
+`factory read throughput` (`--hours 336` less `--hours 168`), **SQL** a read-only query of `factory.step_costs`,
+`slot_waits` and `host_samples`, for what no read gives with an end in the past.
+
+| Figure | Before | After | 41 h | Read |
+|-|-|-|-|-|
+| Step wait a day, all hosts | 44.4 h | 91.7 h | | CL |
+| Step wait a day, mini alone (target: half) | 40.9 h | 73.1 h | 31.8 h | SQL |
+| Hours with no step, MacBook (target: under 25 %) | 1 of 86 (0.3 h a day) | 24 of 167, 14 % (3.4 h a day) | 1 of 40 | SQL |
+| Hours with no step, VPS | 5 of 86 (1.4 h a day) | 9 of 167 (1.3 h a day) | 2 of 40 | SQL |
+| Median start a step, MacBook (target: under 1 s) | 6.4 s | 8.9 s | 6.1 s | SQL, after also CL and MU |
+| Median start a step, VPS | 4.7 s | 7.4 s | 6.2 s | SQL, after also CL and MU |
+| Median slower than the mini, MacBook | -0.8 s | 13.4 s | -16.6 s | SQL, after also CL and MU |
+| Median slower than the mini, VPS | 48.2 s | 44.6 s | 39.1 s | SQL, after also CL and MU |
+| Leads running, mean | 19.2 | 20.6 | 20.9 | SQL |
+| Leads' CPU on the mini, cores (per lead) | 1.42 (0.074) | 2.21 (0.107) | 2.25 (0.108) | SQL; TP agrees |
+| Steps' CPU on the mini, cores (per lead) | 1.57 (0.082) | 2.76 (0.134) | 2.60 (0.124) | SQL; TP agrees |
+| Issues closed an hour | 20.0 | 17.2 | 29.0 | CL |
+| Minutes of memory pressure on the mini a day | 68 | 70 | | TP |
+
+- The MacBook and the VPS became step hosts on 22 December 16:31, so their "before" counts 86 hours.
+- A class CPU figure misses a process that ends between two minute samples.
+- Median start after, by what the run found (SQL): a reused box 3.0 s on the MacBook and 2.7 s on the VPS, a new one 19.4 and
+  10.5 s, a reinstall 8.3 and 2.8 s. 34 % of the MacBook's box runs and 51 % of the VPS's started a new box.
+
 ## Traps
 
 - **More places do not help a full CPU.** Closed Issues an hour levelled off at about 17 from 20 leads on, up to 42 leads. The size of
