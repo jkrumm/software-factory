@@ -12,6 +12,7 @@ import type { IssueWriteError, Recorded } from '../app/issues.ts'
 import type { shipPicture } from '../app/quality-read.ts'
 import type { ShipAnswer, ShipInput } from '../app/quality-ship.ts'
 import { parseAcceptance, placeholderWhy } from '../domains/quality/evidence.ts'
+import { oversizedPicture } from '../domains/quality/pictures.ts'
 import type { StoredEvidence, QualityView } from '../domains/quality/store.ts'
 import type { OwnerActor } from '../kernel/events.ts'
 import type { IssueId } from '../kernel/ids.ts'
@@ -110,6 +111,16 @@ export const qualityRoutes = (writes: QualityWrites) =>
             422,
             failure(
               `acceptance line ${placeholder} is not met with no why: give the reason in --not-met "<why>" (or --met "<what shows it>" if it holds); a refused ship frees its --call name for the corrected one`,
+              'refused',
+            ),
+          )
+        // a ship stored without its picture cannot get it later: the same call replays
+        const oversized = body.picture === undefined ? undefined : oversizedPicture(body.picture)
+        if (oversized)
+          return status(
+            422,
+            failure(
+              `${oversized}. Nothing was stored. Shrink the file and ship again with the same --call.`,
               'refused',
             ),
           )
