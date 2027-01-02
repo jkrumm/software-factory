@@ -183,6 +183,13 @@ describe('a declared step of a lead on another machine', () => {
     expect(bodies[0]?.step).toMatchObject({ vars: { GREP: '^a$$b', SHARD: '$(N)' } })
   })
 
+  test('a recipe’s own make line is the step of its target: its typed values reach the mini past make’s quiet flags', async () => {
+    bodies.length = 0
+    await run(['make', '--no-print-directory', 'test-e2e', 'FACTORY_SLOT_ACTIVE=1', 'SHARD=1/2'], 'proj e2e')
+    expect(bodies[0]?.step).toMatchObject({ name: 'e2e', vars: { SHARD: '1/2' } })
+    expect(Object.keys(bodies[0]?.step.vars ?? {})).toEqual(['SHARD'])
+  })
+
   test('a returned path outside the worktree is refused and nothing is written', async () => {
     rmSync(join(clone, 'out'), { recursive: true, force: true })
     returns = ['out', '../outside']

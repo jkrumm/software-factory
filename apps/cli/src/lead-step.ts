@@ -64,7 +64,8 @@ function varsOf(
   // every one of them, so the server refuses what the step does not name
   for (const word of make?.args ?? []) {
     const [, name, value] = ASSIGNED.exec(word) ?? []
-    if (name !== undefined && value !== undefined) vars[name] = value
+    // `factory slot run` on the mini sets this itself: a recipe's line carries it, and no step names it
+    if (name !== undefined && value !== undefined && name !== 'FACTORY_SLOT_ACTIVE') vars[name] = value
   }
   return vars
 }
