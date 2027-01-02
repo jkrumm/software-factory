@@ -18,7 +18,7 @@ import { plain } from './words.ts'
 /**
  * What the agent of a chat is told before its messages: where the plans it holds stand, what waits for the owner there,
  * the other chats and plans, the newest ships. `readThreadState` reads it outside a request (the sources are the roadmap's
- * field `now`, the plan graphs and the needs; no work repo is in it); the rest is pure and makes lines with stable keys,
+ * field `now`, the plan graphs and the needs; of a work repo only the queue and the asks of the chat's own products); the rest is pure and makes lines with stable keys,
  * so a later take prints what changed.
  */
 
@@ -125,27 +125,29 @@ const nameOfKey = (node: Pick<PlanGraphNode, 'key' | 'issue' | 'id'>): string =>
 
 const QueuedRow = z.object({ id: z.string(), repo: z.string(), state: z.string() })
 
-/** Which repos of the chat's products strangers read; a work project is in neither list. */
+/** Which repos of the chat's products strangers read; a work repo is none of them. */
 function reposOf(
   input: ThreadStateInput,
   projects: Awaited<ReturnType<typeof loadProjects>>,
   products: Products,
 ): NonNullable<ThreadFacts['repos']> {
-  const mine = projects.filter((project) => !project.work && input.inProducts(products.productOf(project.name)))
+  const mine = projects.filter((project) => input.inProducts(products.productOf(project.name)))
   const [hidden, open] = [true, false].map((wanted) =>
-    mine.filter((project) => (input.isPrivate?.(project.repo) === true) === wanted).map((project) => project.name),
+    mine
+      .filter((project) => (project.work || input.isPrivate?.(project.repo) === true) === wanted)
+      .map((project) => project.name),
   )
   return { public: open ?? [], private: hidden ?? [] }
 }
 
-/** One line's facts for each of the chat's products; a work project is in none. */
+/** One line's facts for each of the chat's products. */
 async function readQueues(
   sql: SQL,
   input: ThreadStateInput,
   projects: Awaited<ReturnType<typeof loadProjects>>,
   products: Products,
 ): Promise<QueueFact[]> {
-  const mine = projects.filter((project) => !project.work && input.inProducts(products.productOf(project.name)))
+  const mine = projects.filter((project) => input.inProducts(products.productOf(project.name)))
   if (mine.length === 0) return []
   const [places, raw] = await Promise.all([
     readLeadPlaces(sql, mine, input.now),
@@ -291,13 +293,10 @@ export async function readThreadState(sql: SQL, input: ThreadStateInput): Promis
     })
   }
 
-  // a request no Issue raised names no repo of its own, so the needs count it as possibly a work repo's: here the repo or plan
-  // its asker named decides, and one that names neither is in no product
+  // a request no Issue raised names no repo of its own: the repo or plan its asker named decides its product, and one that
+  // names neither is in none
   const asked = needs.items.filter(
-    (item) =>
-      (!item.work || item.repo === null) &&
-      !item.productWork &&
-      ((item.plan !== null && heldRefs.has(item.plan)) || (item.product !== null && inProducts(item.product))),
+    (item) => (item.plan !== null && heldRefs.has(item.plan)) || (item.product !== null && inProducts(item.product)),
   )
   const loose = asked.filter((item) => item.kind === 'errand' && item.issue === null).map((item) => item.id)
   const textRows: unknown[] =

@@ -2,6 +2,7 @@ import { useLocation, useNavigate } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { notify, persisted, useControl } from 'basalt-ui'
 import { Button } from 'basalt-ui/ui/button'
+import { ArrowUUpLeftIcon, TrashIcon } from '@phosphor-icons/react'
 import { useState, type ComponentProps, type Ref } from 'react'
 import * as z from 'zod'
 import type { ThreadAbout } from '@software-factory/contract'
@@ -9,12 +10,22 @@ import { WritingBox } from '@/components/talk/box'
 import { ForPicker } from '@/components/talk/for-picker'
 import { useModelPicker } from '@/components/talk/model-picker'
 import { useOutbox } from '@/components/talk/outbox'
+import { PictureRow } from '@/components/talk/picture-strip'
 import { startThread } from '@/lib/api'
 import { aboutStore, chipLine, withChip } from '@/lib/about'
 import { ModelChoice, modelNote } from '@/lib/chat-model'
-import { forBody } from '@/lib/for-choice'
+import { choiceOf, forBody } from '@/lib/for-choice'
 import { newNameOf, productNamed, usedLast } from '@/lib/for-picker'
-import { type Box, draftStore, newBoxOf, outboxStore, pictureStore, useDraftAdded } from '@/lib/talk'
+import {
+  addToDraft,
+  type Box,
+  draftStore,
+  newBoxOf,
+  outboxStore,
+  type Pending,
+  pictureStore,
+  useDraftAdded,
+} from '@/lib/talk'
 import { nowQuery } from '@/queries/now'
 import { threadKey, useThreads } from '@/queries/threads'
 
@@ -136,6 +147,27 @@ function NewChatBox({
   })
   const waiting = pending[0]
   const refusal = waiting ? refused.get(waiting.id) : undefined
+  /** A refused message goes back into the box as it was written: nothing of it is only on the device. */
+  const putBack = (one: Pending) => {
+    const pictures = (one.files ?? []).map((sha) => ({ id: crypto.randomUUID(), sha, data: null, why: null }))
+    pictureStore(box).set((now) => [...now, ...pictures])
+    // over the most a message carries, the send says so and he takes one off
+    aboutStore(box).set((now) => {
+      let all = now
+      for (const chip of one.about ?? []) all = withChip(all, chip) ?? [...all, chip]
+      return all
+    })
+    const chosenThen = choiceOf(one)
+    setPicked(chosenThen)
+    chosenFor.set(chosenThen)
+    if (one.tier !== undefined && one.effort !== undefined) {
+      const choice = { tier: one.tier, effort: one.effort }
+      setAnswers(choice)
+      modelFor.set(choice)
+    }
+    addToDraft(box, one.text)
+    drop(one.id)
+  }
   return (
     <div ref={ref} className="flex min-w-0 flex-col gap-2" data-testid="new-chat">
       <WritingBox
@@ -181,17 +213,30 @@ function NewChatBox({
           draft.set('')
         }}
       />
-      {waiting ? (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground" data-testid="talk-new">
-          <output>
-            {refusal ?? (unreachable ? 'The factory does not answer. What you write is kept and sent.' : 'Sending')}
-          </output>
-          {refusal ? (
+      {waiting && refusal !== undefined ? (
+        <div className="flex min-w-0 flex-col items-start gap-2 text-sm" data-testid="talk-new">
+          <output className="text-muted-foreground">{refusal}</output>
+          <p className="w-full break-words whitespace-pre-wrap">{waiting.text}</p>
+          <PictureRow files={waiting.files ?? []} />
+          {waiting.about ? (
+            <p className="text-muted-foreground">Attached: {waiting.about.map((chip) => chip.label).join(', ')}</p>
+          ) : null}
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" onClick={() => putBack(waiting)}>
+              <ArrowUUpLeftIcon />
+              Put it back
+            </Button>
             <Button variant="ghost" size="sm" onClick={() => drop(waiting.id)}>
+              <TrashIcon />
               Drop it
             </Button>
-          ) : null}
+          </div>
         </div>
+      ) : null}
+      {waiting && refusal === undefined ? (
+        <output className="text-sm text-muted-foreground" data-testid="talk-new">
+          {unreachable ? 'The factory does not answer. What you write is kept and sent.' : 'Sending'}
+        </output>
       ) : null}
     </div>
   )

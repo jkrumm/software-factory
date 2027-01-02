@@ -50,7 +50,7 @@ function targetOf(route: string, params: unknown, made: Record<string, unknown>,
 }
 
 /**
- * Admits each write of the agent of a chat before it happens (`thread-gate.ts`: no work repo), then stores it.
+ * Admits each write of the agent of a chat before it happens (`thread-gate.ts`: a repo the factory knows), then stores it.
  *
  * Stores each write the agent of a chat made as an act of that chat, after a 2xx answer and before the caller has it, so
  * its next take sees what this one set going. One hook for every route: a row of the policy table is all a new one needs.

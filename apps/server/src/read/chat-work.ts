@@ -145,8 +145,8 @@ function groupOf(issue: IssueRow, asks: boolean): WorkGroup {
 }
 
 /**
- * The work of each of these chats; a chat joined into one adds what it filed. A work repo's work is in none, and a talk
- * has none: what he orders there is filed at its product and only a line says so.
+ * The work of each of these chats; a chat joined into one adds what it filed. A work repo's plan rows are in none (a chat lands no plan
+ * there), and a talk has none: what he orders there is filed at its product and only a line says so.
  */
 export async function readChatWork(sql: SQL, asked: readonly number[]): Promise<Map<number, WorkEntry[]>> {
   const out = new Map<number, WorkEntry[]>(asked.map((thread) => [thread, []]))
@@ -225,7 +225,7 @@ export async function readChatWork(sql: SQL, asked: readonly number[]): Promise<
       key: string | null,
       filedAt: Date | null,
     ): void => {
-      if (!issue || isWorkRepo(issue.repo, open)) return
+      if (!issue) return
       const before = entries.get(issue.id)
       const question = questions.get(issue.id) ?? null
       entries.set(issue.id, {

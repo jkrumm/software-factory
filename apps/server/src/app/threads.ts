@@ -203,7 +203,7 @@ export interface AgentFiles {
 /** How many products of his newest chats the "For" list names first. */
 const USED_MAX = 4
 
-/** Every product without a work repo and with a checkout here; `-<slug>` beside it leaves one out. */
+/** Every product with a checkout here; `-<slug>` beside it leaves one out. */
 const ALL = 'all'
 
 const NO_GROUPS: ProjectGroups = { order: [], of: () => 'Other' }
@@ -280,9 +280,9 @@ const STATE_STALE_MS = 5 * 60_000
 const STATE_WAIT_MS = 2000
 
 export type ThreadError =
-  /** no such chat, or one that is off. One answer for both, so it tells nothing of a work repo */
+  /** no such chat, or one that is off: one answer for both */
   | { kind: 'no_thread'; thread: number }
-  /** not listed, or off: a work repo or no project at all. One answer for all, for the same reason; null: none is listed */
+  /** not listed, or no project at all: one answer for both; null: none is listed */
   | { kind: 'no_product'; product: string | null }
   | { kind: 'text'; detail: string }
   /** the sender's id is another chat's message */
@@ -291,8 +291,8 @@ export type ThreadError =
   | { kind: 'told_elsewhere'; id: string; thread: number }
   | { kind: 'unknown_message'; n: number }
   | { kind: 'unknown_renewal'; id: number }
-  /** a write of the agent's on a work repo */
-  | { kind: 'work_repo'; repo: string }
+  /** a write of the agent's, or a card, on a repo that is no project */
+  | { kind: 'unknown_repo'; repo: string }
   /** a write the agent may make only on a message of his, which it did not name; `newest`: his last one here */
   | { kind: 'needs_word'; detail: string; newest: number | null }
   /** a write of the agent's on an artifact that is no Report */
@@ -794,32 +794,26 @@ export function threads(deps: ThreadsDeps) {
         reposBySlug.set(slug, new Set(products.reposOf(name)))
       }
     }
-    const offWhy = (slug: string): string | null => {
-      const repos = reposBySlug.get(slug)
-      if (!repos) return 'no project has it'
-      return [...repos].some((repo) => products.isWork(repo)) ? 'it has a work repo' : null
-    }
+    const offWhy = (slug: string): string | null => (reposBySlug.has(slug) ? null : 'no project has it')
     /** a repo as the rights rule reads it: by its project's name, its path or a folder below it */
     const rightsRepo = (repo: string): RightsRepo => {
       const project = stored.find((p) => p.name === repo || p.repo === repo || repo.startsWith(`${p.repo}/`))
       const product = products.productOf(project?.name ?? repo)
-      const slug = products.keyOf(product)
-      // a product whose slug an earlier one has is judged by its own repos too
-      const productHasWork = offWhy(slug) !== null || products.reposOf(product).some((one) => products.isWork(one))
-      return { repo, work: isWorkRepo(repo, open), product: slug, productHasWork }
+      return { repo, known: project !== undefined, product: products.keyOf(product) }
     }
     const nameOf = (slug: string): string => names.get(slug) ?? slug
-    /** why a name cannot begin a new product: a product or a repo has it; null when nobody has it */
-    const nameTaken = (name: string): string | null => {
+    /** the product that has this name, as its own or as one of its repos'; null when nobody has it */
+    const holderOf = (name: string): string | null => {
       const key = newProductKey(name)
       const holder = [...reposBySlug].find(([slug, repos]) =>
         [slug, nameOf(slug), ...repos].some((word) => newProductKey(word) === key),
-      )?.[0]
-      if (holder === undefined) return null
-      const work = offWhy(holder) !== null || [...(reposBySlug.get(holder) ?? [])].some((repo) => products.isWork(repo))
-      return work
-        ? `${name} is the name of a work repo`
-        : `${nameOf(holder)} has the name ${name} already: begin the chat for it`
+      )
+      return holder?.[0] ?? null
+    }
+    /** why a name cannot begin a new product; null when nobody has it */
+    const nameTaken = (name: string): string | null => {
+      const holder = holderOf(name)
+      return holder === null ? null : `${nameOf(holder)} has the name ${name} already: begin the chat for it`
     }
     const checkedOut = (slug: string): boolean => {
       // the repo the chat's agent starts in is the product's first
@@ -837,6 +831,7 @@ export function threads(deps: ThreadsDeps) {
       shadowed: shadowed.map((one) => ({ ...one, first: nameOf(one.slug) })),
       reposOf: (slug: string): readonly string[] => [...(reposBySlug.get(slug) ?? [])],
       nameOf,
+      holderOf,
       nameTaken,
       offWhy,
       rightsRepo,
@@ -871,7 +866,7 @@ export function threads(deps: ThreadsDeps) {
       repo = replay(issue, history).repo
     } else return err({ kind: 'text', detail: `${ref} is no file, artifact_<n> or issue_<n>` })
     const home = repo ? rightsRepo(repo) : null
-    if (home && (home.work || home.productHasWork)) return err({ kind: 'work_repo', repo: home.repo })
+    if (home && !home.known) return err({ kind: 'unknown_repo', repo: home.repo })
     return ok(artifact ?? issue ?? ref)
   }
 
@@ -923,8 +918,7 @@ export function threads(deps: ThreadsDeps) {
       if (document.repo === null) return false
       const { offWhy, rightsRepo, isListed } = await productsNow(planning, file)
       const home = rightsRepo(document.repo)
-      // a work repo's words stay out of every chat
-      if (home.work || home.productHasWork) return false
+      if (!home.known) return false
       const on = (chat: Pick<Thread, 'product' | 'products'>) =>
         (chat.product === null || isListed(chat.product)) && chat.products.every((slug) => offWhy(slug) === null)
       let chat = await chatOfDocument(store, document)
@@ -980,12 +974,13 @@ export function threads(deps: ThreadsDeps) {
       /** the products whose chats the setting has on, `all` resolved */
       listedSlugs: () => readonly string[],
       nameTaken: (name: string) => string | null,
+      holderOf: (name: string) => string | null,
     ) => Promise<Result<T, E>>,
   ): Promise<Result<T, E | PortError>> => {
     const file = await productsFile()
     return uow.run<T, E>(async (stores) => {
       const { planning, threads: store } = stores
-      const { offWhy, reposOf, rightsRepo, isListed, listedSlugs, shadowed, nameTaken } = await productsNow(
+      const { offWhy, reposOf, rightsRepo, isListed, listedSlugs, shadowed, nameTaken, holderOf } = await productsNow(
         planning,
         file,
       )
@@ -1009,7 +1004,7 @@ export function threads(deps: ThreadsDeps) {
         const off = products.find((slug) => offWhy(slug) !== null)
         return off === undefined ? null : { product: off }
       }
-      return work(store, offOf, stores, reposOf, rightsRepo, listedSlugs, nameTaken)
+      return work(store, offOf, stores, reposOf, rightsRepo, listedSlugs, nameTaken, holderOf)
     })
   }
 
@@ -1301,7 +1296,7 @@ export function threads(deps: ThreadsDeps) {
       run<{ thread: number; title: string } | null>(async (store, offOf, _stores, _reposOf, rightsRepo) => {
         if (document.repo === null) return ok(null)
         const home = rightsRepo(document.repo)
-        if (home.work || home.productHasWork) return ok(null)
+        if (!home.known) return ok(null)
         const chat = await chatOfDocument(store, document)
         return ok(chat && !offOf(chat) ? { thread: chat.thread, title: chat.title } : null)
       }),
@@ -1387,7 +1382,7 @@ export function threads(deps: ThreadsDeps) {
           if (repo === null) return err({ kind: 'text', detail: 'name a chat, a plan, an Issue or a product' })
           const slug = repo === to.product && !offOf({ product: repo, products: [repo] })
           product = slugOf(repo)
-          if ((!slug && rightsRepo(repo).work) || offOf({ product, products: [product] }))
+          if ((!slug && !rightsRepo(repo).known) || offOf({ product, products: [product] }))
             return err({ kind: 'no_product', product })
           const holder = plan === null || toNew ? null : await store.holderOf(plan)
           number = toNew ? null : await findChat(store, offOf, { holder, product, machine: to.machine })
@@ -1469,7 +1464,7 @@ export function threads(deps: ThreadsDeps) {
           if (added) stored++
         }
         for (const fault of faults) {
-          const products = new Set(fault.projects.map(rightsRepo).flatMap((one) => (one.work ? [] : [one.product])))
+          const products = new Set(fault.projects.map(rightsRepo).flatMap((one) => (one.known ? [one.product] : [])))
           for (const product of products) {
             const began = await store.byId(beganId(fault.id, product))
             const { endedAt } = fault
@@ -1495,8 +1490,8 @@ export function threads(deps: ThreadsDeps) {
       const [first] = marks
       if (!first || listed.length === 0) return ok(null)
       const sent = await run<SentToChat | null, never>(async (store, offOf, stores, _reposOf, rightsRepo) => {
-        const { product, work } = rightsRepo(repo)
-        if (work || offOf({ product, products: [product] })) return ok(null)
+        const { product, known } = rightsRepo(repo)
+        if (!known || offOf({ product, products: [product] })) return ok(null)
         const id = key('marks', batch)
         let message = await store.byId(id)
         if (!message) {
@@ -1547,7 +1542,7 @@ export function threads(deps: ThreadsDeps) {
         const repos = await reposOfWrite(stores, { ...refs, repos: named })
         if (!repos.ok) return repos
         const rights = rightsOf(repos.value.map(rightsRepo), thread.products)
-        if (!rights.allowed) return err({ kind: 'work_repo', repo: rights.repo })
+        if (!rights.allowed) return err({ kind: 'unknown_repo', repo: rights.repo })
         // a talk files at the product and stays without one
         const joins = isTalk(thread) ? [] : rights.joins
         const given = refs.message ?? null
@@ -1623,7 +1618,7 @@ export function threads(deps: ThreadsDeps) {
       text: string
       product: string | null
       products: readonly string[]
-      /** a name no product has: the chat is for a new one, so `product` and `products` are empty */
+      /** a name for a new product, with `product` and `products` empty; one a product or repo has begins its chat */
       newProduct?: string
       /** the tier and effort it answers with; left out: the factory's own choice */
       seat?: ChatSeat
@@ -1636,24 +1631,32 @@ export function threads(deps: ThreadsDeps) {
       const missing = await filesRefusal(input.files ?? [])
       if (missing) return err(missing)
       const made = await run<ThreadPage>(
-        async (store, offOf, stores, _reposOf, _rightsRepo, _listedSlugs, nameTaken) => {
+        async (store, offOf, stores, _reposOf, _rightsRepo, _listedSlugs, nameTaken, holderOf) => {
           const refusal =
             (input.author === 'probe' ? null : idRefusal(input.id)) ??
             textRefusal(input.text) ??
             aboutRefusal(input.about ?? [])
           if (refusal !== null) return err({ kind: 'text', detail: refusal })
-          const products = touched(input.product, input.products)
-          const off = offOf({ product: input.product, products })
-          if (off) return err({ kind: 'no_product', product: off.product })
-          // the same id again answers the chat, whatever has become of the name meanwhile
+          let product = input.product
+          let products = touched(input.product, input.products)
           let newProduct: string | null = null
+          // the same id again answers the chat, whatever has become of the name meanwhile
           if (input.newProduct !== undefined && (await store.madeBy(input.id)) === null) {
-            const named = await newNameFor(store, { name: input.newProduct, products, nameTaken })
-            if (!named.ok) return named
-            newProduct = named.value
+            // a client may keep a first message for a name a product has by now: it is that product's chat
+            const holder = products.length === 0 ? holderOf(input.newProduct.trim()) : null
+            if (holder === null) {
+              const named = await newNameFor(store, { name: input.newProduct, products, nameTaken })
+              if (!named.ok) return named
+              newProduct = named.value
+            } else {
+              product = holder
+              products = [holder]
+            }
           }
+          const off = offOf({ product, products })
+          if (off) return err({ kind: 'no_product', product: off.product })
           const at = clock.now()
-          const number = await store.open({ madeId: input.id, product: input.product, products, newProduct, at })
+          const number = await store.open({ madeId: input.id, product, products, newProduct, at })
           if (number === null) {
             const made = await store.madeBy(input.id)
             return made === null || offOf(made)
@@ -1721,10 +1724,15 @@ export function threads(deps: ThreadsDeps) {
           const holder = await store.holderOf(plan)
           if (holder !== null) return err({ kind: 'move', detail: `plan ${plan} is held by chat ${holder}` })
         }
+        const projects = openProjectsOf(await stores.planning.projects())
+        const ofWork = plans.find((plan) => isWorkRepo(plan.split('/')[0] ?? '', projects))
+        // its plans are left out of every chat (`plansHeld`), so it would hold one nobody sees
+        if (ofWork !== undefined)
+          return err({ kind: 'text', detail: `${ofWork} is a work repo's plan: no chat holds one` })
         const repos = await reposOfWrite(stores, { plans })
         if (!repos.ok) return repos
         const rights = rightsOf(repos.value.map(rightsRepo), [input.product])
-        if (!rights.allowed) return err({ kind: 'work_repo', repo: rights.repo })
+        if (!rights.allowed) return err({ kind: 'unknown_repo', repo: rights.repo })
         const at = clock.now()
         const products = [input.product, ...rights.joins]
         const number = await store.open({

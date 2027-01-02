@@ -18,6 +18,9 @@ writes. A new chat's box on `/chats` stands open. "Just talk" is its first line 
 no product is guessed. In a chat "For" names its product and another pick moves the chat. While the agent works it says "Add to what it does now". The model menu has one line a tier, the
 effort, the factory's choice marked, and at its foot when a fresh agent goes on with the notes.
 
+A new chat the server refuses shows its reason and what was not sent under the box, with "Put it back" (words,
+pictures, attached things and "For" return to the box) and "Drop it".
+
 The same box stands at the foot of the Overview, a product, a plan, the page of a change no agent works on, Documents and
 a document, each with its own hint. It begins a chat, and the thing shown goes with the message as `about`, with no chip,
 so the box stays one line. A room beside a chat has none.

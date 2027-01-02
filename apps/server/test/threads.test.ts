@@ -246,15 +246,8 @@ describe('beginning a chat', () => {
     expect(await list()).toEqual([])
   })
 
-  test('a work repo, an unlisted home and an unknown product are refused with one answer', async () => {
-    const refused = [
-      { product: 'mixed' },
-      { product: 'unlisted' },
-      { product: 'nobody' },
-      { product: 'planning-poker', products: ['mixed'] },
-      { product: null, products: ['iris', 'day-job'] },
-      { product: null, products: ['no-such'] },
-    ]
+  test('an unlisted home and an unknown product are refused with one answer', async () => {
+    const refused = [{ product: 'unlisted' }, { product: 'nobody' }, { product: null, products: ['no-such'] }]
     for (const body of refused) {
       const response = await begin({ id: 'a', ...body })
       expect(response.status).toBe(404)
@@ -263,13 +256,15 @@ describe('beginning a chat', () => {
     expect(await list()).toEqual([])
   })
 
-  test('a chat is off once a product it touches has a work repo', async () => {
-    const chat = await begun({ id: 'a', product: 'planning-poker', products: ['iris'] })
+  test('a chat begins for a work repo, alone or beside others, and stays on', async () => {
+    const alone = await begun({ id: 'a', product: 'mixed' })
+    expect([alone.product, alone.products]).toEqual(['mixed', ['mixed']])
+    const beside = await begun({ id: 'b', product: 'planning-poker', products: ['mixed'] })
+    expect(beside.products).toEqual(['planning-poker', 'mixed'])
     await project('iris', true)
-    expect((await call('owner', `/${chat.thread}`)).status).toBe(404)
-    expect((await send(chat.thread, { id: 'b', text: 'x' })).status).toBe(404)
-    expect((await begin({ id: 'a', product: 'planning-poker' })).status).toBe(409)
-    expect(await list()).toEqual([])
+    const turned = await begun({ id: 'c', product: 'iris' })
+    expect((await send(turned.thread, { id: 'd', text: 'x' })).status).toBe(200)
+    for (const path of ['', `/${alone.thread}`]) expect((await call('read', path)).status).toBe(403)
   })
 
   test('the list: the newest made first, ended ones on ask, a title or the first four words', async () => {
@@ -543,10 +538,11 @@ describe('a chat opened with no message', () => {
     expect(await list()).toHaveLength(1)
   })
 
-  test('a work repo and a product that is off are refused', async () => {
-    expect((await open({ product: 'mixed', plans: [] })).status).toBe(404)
+  test('a work repo’s plan and a product that is off are refused', async () => {
     expect((await open({ product: 'unlisted', plans: [] })).status).toBe(404)
-    expect((await open({ plans: ['day-job/talk'] })).status).toBe(403)
+    expect(await error(await open({ plans: ['day-job/talk'] }))).toBe(
+      "day-job/talk is a work repo's plan: no chat holds one",
+    )
     expect((await open({}, 'read')).status).toBe(403)
     expect(await list()).toEqual([])
   })
@@ -787,10 +783,7 @@ describe('the messages of a chat', () => {
   test('a listed product that is off is told once', async () => {
     await chats.check()
     await chats.check()
-    expect(logged).toEqual([
-      'the chats of mixed (FACTORY_THREADS) are off: it has a work repo',
-      'the chats of nobody (FACTORY_THREADS) are off: no project has it',
-    ])
+    expect(logged).toEqual(['the chats of nobody (FACTORY_THREADS) are off: no project has it'])
   })
 })
 describe('a chat for a new product', () => {
@@ -808,28 +801,37 @@ describe('a chat for a new product', () => {
     expect((await picker()).newProducts).toEqual(['Garden'])
   })
 
-  test('the name of a work repo or of a product there is begins no new one', async () => {
+  test('the name of a product or of a repo of one begins that product’s chat, a work repo’s too', async () => {
     const names: [string, string][] = [
-      ['day job', 'work repo'],
-      ['Mixed', 'work repo'],
-      ['planning poker', 'has the name'],
-      ['poker', 'has the name'],
-      ['a/b', 'a name of 1 to 40'],
+      ['day job', 'mixed'],
+      ['Mixed', 'mixed'],
+      ['planning poker', 'planning-poker'],
+      ['poker', 'planning-poker'],
+      ['iris.', 'iris'],
     ]
-    for (const [newProduct, words] of names) {
-      const refused = await begin({ id: newProduct, newProduct })
-      expect(refused.status).toBe(422)
-      expect(await error(refused)).toContain(words)
+    for (const [newProduct, product] of names) {
+      const chat = await begun({ id: newProduct, newProduct })
+      expect([newProduct, chat.product, chat.products, chat.newProduct]).toEqual([newProduct, product, [product], null])
     }
+    // sent again under its id, as a client's outbox does, it is the same chat
+    expect((await begun({ id: 'day job', newProduct: 'day job' })).product).toBe('mixed')
+    expect(await list()).toHaveLength(names.length)
+  })
+
+  test('a name no product can have, or one beside a product, begins nothing', async () => {
+    const refused = await begin({ id: 'a', newProduct: 'a/b' })
+    expect(refused.status).toBe(422)
+    expect(await error(refused)).toContain('a name of 1 to 40')
     const both = await begin({ id: 'both', newProduct: 'Garden', product: 'iris' })
     expect(await error(both)).toContain('not both')
+    const unlisted = await begin({ id: 'c', newProduct: 'unlisted' })
+    expect(unlisted.status).toBe(404)
     expect(await list()).toEqual([])
   })
 
   test('punctuation at an edge of a name makes no other name', async () => {
     await begun({ id: 'a', newProduct: 'Garden' })
     expect((await begun({ id: 'b', newProduct: 'garden.' })).newProduct).toBe('Garden')
-    expect((await begin({ id: 'c', newProduct: 'iris.' })).status).toBe(422)
   })
 
   test('two names that differ only beyond a-z stay two', async () => {
@@ -898,29 +900,30 @@ describe('FACTORY_THREADS=all', () => {
     return view.value.on.map((one) => one.product).toSorted()
   }
 
-  test('every product without a work repo is on, and a repo synced later has them too', async () => {
+  test('every product is on, one with a work repo too, and a repo synced later has them too', async () => {
     const wired = everything(['all'])
-    expect(await on(wired)).toEqual(['iris', 'planning-poker', 'unlisted'])
+    expect(await on(wired)).toEqual(['iris', 'mixed', 'planning-poker', 'unlisted'])
     await project('added')
-    expect(await on(wired)).toEqual(['added', 'iris', 'planning-poker', 'unlisted'])
+    expect(await on(wired)).toEqual(['added', 'iris', 'mixed', 'planning-poker', 'unlisted'])
     await wired.check()
     // what is off under `all` is meant to be: no line
     expect(logged).toEqual([])
   })
 
-  test('an exception is left out, and no chat is begun for it or for a work repo', async () => {
+  test('an exception is left out, and no chat is begun for it', async () => {
     const wired = everything(['all', '-iris'])
-    expect(await on(wired)).toEqual(['planning-poker', 'unlisted'])
-    for (const product of ['iris', 'mixed']) {
-      expect(await wired.create({ id: product, text: 'x', product, products: [], author: 'owner' })).toMatchObject({
+    expect(await on(wired)).toEqual(['mixed', 'planning-poker', 'unlisted'])
+    expect(await wired.create({ id: 'iris', text: 'x', product: 'iris', products: [], author: 'owner' })).toMatchObject(
+      {
         ok: false,
         error: { kind: 'no_product' },
-      })
-    }
+      },
+    )
   })
 
   test('a product whose first repo has no checkout here is left out', async () => {
     expect(await on(everything(['all'], { checkout: (path) => path !== '/src/iris' }))).toEqual([
+      'mixed',
       'planning-poker',
       'unlisted',
     ])
@@ -1283,8 +1286,8 @@ describe('what the agent shows', () => {
     expect((await cards()).map((m) => m.card)).toEqual(['artifact_2'])
   })
 
-  test('a work document, an unknown one and an Issue that never shipped are refused', async () => {
-    await document('artifact_3', 'day-job', 'Theirs.')
+  test('a document of no project, an unknown one and an Issue that never shipped are refused', async () => {
+    await document('artifact_3', 'nowhere', 'Theirs.')
     await db.sql`INSERT INTO factory.issues (id, repo, state, version, title) VALUES ('issue_9', 'poker', 'queued', 1, 'Not yet')`
     expect((await show({ ref: 'artifact_3' })).status).toBe(403)
     expect((await show({ ref: 'artifact_4' })).status).toBe(422)
@@ -2520,11 +2523,11 @@ describe('his sentence from a page', () => {
     expect(fresh.title).toBe('A step')
   })
 
-  test('two clicks are one message, a work repo takes none', async () => {
+  test('two clicks are one message, a repo nobody listed takes none', async () => {
     const [one, two] = await Promise.all([said({ product: 'poker' }, 's1'), said({ product: 'poker' }, 's1')])
     expect(two.n).toBe(one.n)
     expect(await count()).toBe(1)
-    expect((await say('console', { product: 'day-job' }, 's2')).status).toBe(404)
+    expect((await say('console', { product: 'nowhere' }, 's2')).status).toBe(404)
   })
 
   test('Undo takes it back before the agent took it, and not after', async () => {

@@ -574,7 +574,7 @@ export const ThreadsView = z
     used: z.array(z.string()),
     /** the names of new products in open chats, each once: no product or repo has them yet */
     newProducts: z.array(z.string()),
-    /** the products a chat may be started for: listed in `FACTORY_THREADS` and with no work repo */
+    /** the products a chat may be started for: listed in `FACTORY_THREADS` */
     on: z.array(
       z.object({
         product: z.string(),

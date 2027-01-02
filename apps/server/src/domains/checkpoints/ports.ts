@@ -371,9 +371,9 @@ export interface CheckpointStore {
     plan?: string
     /**
      * Only the documents of this chat: those its agent filed or revised, those of its plans and those a message of it
-     * names by id. `open` are the projects that are no work repo; a document of any other is left out.
+     * names by id.
      */
-    chat?: { thread: number; open: readonly { name: string; repo: string }[] }
+    chat?: number
     retired?: boolean
     /** order by when the owner last opened each, never-opened ones last */
     byOpened?: boolean

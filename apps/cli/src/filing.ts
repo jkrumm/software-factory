@@ -178,8 +178,8 @@ const text = (value: unknown, placeholder: string): string =>
  * it is a file; facts given inline or on stdin are the lead's to write into the text.
  */
 function signalFixOf({ invocation, env, status, message }: FixContext): string {
-  // a work repo drops an agent's signal (NL18): the refusal of a chat's agent there has no command that gets past it
-  if (status !== 403 || !(env.FACTORY_SESSION ?? '') || message.includes(' is a work repo')) return ''
+  // an unknown repo drops an agent's signal (NL18): the refusal of a chat's agent there has no command that gets past it
+  if (status !== 403 || !(env.FACTORY_SESSION ?? '') || message.includes(' is no project the factory knows')) return ''
   const { repo, title, facts } = invocation.flags
   const target = text(repo, '<repo>')
   const file = typeof facts === 'string' && facts.startsWith('@') && !facts.startsWith('@@') ? facts : '@<your facts>'

@@ -49,7 +49,7 @@ const Env = z.object({
   FACTORY_TEST_MODE: z.enum(['0', '1']).optional(),
   /** the team members the server runs, comma-separated (`queue-manager`, `basalt-maintainer`, `throughput-manager`); unset: none */
   FACTORY_TEAM: z.string().optional(),
-  /** the products whose chats are on, comma-separated slugs (`planning-poker`), or `all` (no work repo, a checkout here) with `-<slug>` to leave one out; unset: none */
+  /** the products whose chats are on, comma-separated slugs (`planning-poker`), or `all` (every product with a checkout here) with `-<slug>` to leave one out; unset: none */
   FACTORY_THREADS: z.string().optional(),
   /** the devices whose spoken memo is the owner's word behind a write of Hermes, comma-separated */
   FACTORY_IRIS_DEVICES: z.string().default('iphone,macbook'),
