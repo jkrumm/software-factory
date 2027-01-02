@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-labelledby="t d">
+<style>
+text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif }
+.title { font-size: 0.9375rem; font-weight: 600; fill: #e5e5e9 }
+.sub { font-size: 0.8125rem; fill: #b6b6b9 }
+.name { font-size: 0.8125rem; font-weight: 600; fill: #e5e5e9 }
+.cap { font-size: 0.8125rem; font-weight: 600; fill: #a1a1a5 }
+.on-accent { fill: #ffffff }
+.step { fill: #38383b; stroke: rgba(229, 229, 233, 0.09) }
+.card { fill: #323235; stroke: rgba(229, 229, 233, 0.09) }
+.zone { fill: #27272a; stroke: #969699; stroke-dasharray: 5 4 }
+.edge { fill: #4374a6 }
+.bar { fill: #a2c3f0 }
+.flow { fill: none; stroke: #969699; stroke-width: 1.5 }
+.head { fill: #969699 }
+.heavy { fill: none; stroke: #969699; stroke-width: 4 }
+.dashed { fill: none; stroke: #969699; stroke-width: 1.5; stroke-dasharray: 3 4 }
+.path { fill: none; stroke: #4374a6; stroke-width: 14; stroke-linejoin: round; opacity: 0.35 }
+.loop { fill: none; stroke: #a2c3f0; stroke-width: 1.5; stroke-dasharray: 6 4 }
+.loop-head { fill: #a2c3f0 }
+</style>
+  <title id="t">How a change ships</title>
+  <desc id="d">Four moments from left to right: while building, at landing, together and release. Each says when it comes, what runs and what a red does. A red of the full run goes back to the agent whose change it names. Four things skip the timer: an incident, a security fix, a change taken back and an ask.</desc>
+  <defs>
+    <marker id="flow-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="head" d="M0 1 L10 5 L0 9 z"/></marker>
+    <marker id="loop-head" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path class="loop-head" d="M0 1 L10 5 L0 9 z"/></marker>
+  </defs>
+
+  <rect class="edge" x="20" y="20" width="920" height="50" rx="8"/>
+  <text class="name on-accent" x="480" y="49" text-anchor="middle">Checked small, proven together, released together</text>
+  <rect class="card" x="20" y="90" width="218" height="206" rx="8"/>
+  <text class="title" x="129" y="116" text-anchor="middle">While building</text>
+  <text class="sub" x="129" y="136" text-anchor="middle">each edit</text>
+  <rect class="step" x="30" y="152" width="198" height="58" rx="8"/>
+  <text class="cap" x="129" y="175" text-anchor="middle">runs</text>
+  <text class="sub" x="129" y="195" text-anchor="middle">the tests it can break</text>
+  <rect class="step" x="30" y="224" width="198" height="58" rx="8"/>
+  <text class="cap" x="129" y="247" text-anchor="middle">red</text>
+  <text class="sub" x="129" y="267" text-anchor="middle">its agent repairs it</text>
+  <path class="flow" d="M238 181 H253" marker-end="url(#flow-head)"/>
+  <rect class="card" x="254" y="90" width="218" height="206" rx="8"/>
+  <text class="title" x="363" y="116" text-anchor="middle">At landing</text>
+  <text class="sub" x="363" y="136" text-anchor="middle">each change</text>
+  <rect class="step" x="264" y="152" width="198" height="58" rx="8"/>
+  <text class="cap" x="363" y="175" text-anchor="middle">runs</text>
+  <text class="sub" x="363" y="195" text-anchor="middle">one quick check, under 5 min</text>
+  <rect class="step" x="264" y="224" width="198" height="58" rx="8"/>
+  <text class="cap" x="363" y="247" text-anchor="middle">red</text>
+  <text class="sub" x="363" y="267" text-anchor="middle">it does not land</text>
+  <path class="flow" d="M472 181 H487" marker-end="url(#flow-head)"/>
+  <rect class="card" x="488" y="90" width="218" height="206" rx="8"/>
+  <text class="title" x="597" y="116" text-anchor="middle">Together</text>
+  <text class="sub" x="597" y="136" text-anchor="middle">about ten changes</text>
+  <rect class="step" x="498" y="152" width="198" height="58" rx="8"/>
+  <text class="cap" x="597" y="175" text-anchor="middle">runs</text>
+  <text class="sub" x="597" y="195" text-anchor="middle">all tests, once</text>
+  <rect class="step" x="498" y="224" width="198" height="58" rx="8"/>
+  <text class="cap" x="597" y="247" text-anchor="middle">red</text>
+  <text class="sub" x="597" y="267" text-anchor="middle">the change is named</text>
+  <path class="flow" d="M706 181 H721" marker-end="url(#flow-head)"/>
+  <rect class="card" x="722" y="90" width="218" height="206" rx="8"/>
+  <text class="title" x="831" y="116" text-anchor="middle">Release</text>
+  <text class="sub" x="831" y="136" text-anchor="middle">the project’s timer</text>
+  <rect class="step" x="732" y="152" width="198" height="58" rx="8"/>
+  <text class="cap" x="831" y="175" text-anchor="middle">leaves</text>
+  <text class="sub" x="831" y="195" text-anchor="middle">the newest all-green commit</text>
+  <rect class="step" x="732" y="224" width="198" height="58" rx="8"/>
+  <text class="cap" x="831" y="247" text-anchor="middle">red</text>
+  <text class="sub" x="831" y="267" text-anchor="middle">it is taken back</text>
+  <path class="loop" d="M597 296 V316 H129 V298" marker-end="url(#loop-head)"/>
+  <text class="sub" x="363" y="334" text-anchor="middle">the named change goes back to its agent</text>
+  <rect class="zone" x="488" y="346" width="452" height="40" rx="8"/>
+  <text class="sub" x="714" y="371" text-anchor="middle">At once: an incident, a security fix, a take-back, an ask</text>
+  <path class="flow" d="M831 346 V298" marker-end="url(#flow-head)"/>
+</svg>
