@@ -106,6 +106,12 @@ export function miniStepOf(name: string | undefined, target: string | null, root
 }
 
 /**
+ * The word a recipe types on its inner `make` (Makefile `test-scenarios`, `e2e`) to say it holds a slot. No step names it
+ * in `vars`, and whoever runs the step elsewhere sets it itself, so it neither stops a relay nor is sent.
+ */
+export const SLOT_HELD_VAR = 'FACTORY_SLOT_ACTIVE'
+
+/**
  * The declared `remote: true` step a command of a lead on another machine is, where the mini can run exactly it: `make` of
  * the step's own target with its declared `vars` only, and no `dockerfile` (such a step goes to the mini anyway). Null:
  * anything else, which stays in the container.
@@ -133,7 +139,8 @@ export function relayStepOf(
   const step = steps[only]
   if (step?.remote !== true || step.dockerfile !== undefined) return null
   const { vars = [], carry, returns = [] } = step
-  if (![...assigned, ...Object.keys(make.env)].every((variable) => vars.includes(variable))) return null
+  const typed = [...assigned, ...Object.keys(make.env)].filter((variable) => variable !== SLOT_HELD_VAR)
+  if (!typed.every((variable) => vars.includes(variable))) return null
   return { kind: 'yes', step: only, vars, carry, returns }
 }
 

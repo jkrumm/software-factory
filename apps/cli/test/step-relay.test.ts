@@ -177,6 +177,10 @@ describe('a declared step of a lead on another machine', () => {
     bodies.length = 0
     expect((await run(['make', 'test-e2e', 'SHARD=1/2', 'OTHER=x'])).code).toBe(3)
     expect(bodies[0]?.step).toMatchObject({ name: 'e2e', vars: { SHARD: '1/2', OTHER: 'x' } })
+    // a recipe's held-slot word is no variable of the step
+    bodies.length = 0
+    await run(['make', 'test-e2e', 'FACTORY_SLOT_ACTIVE=1', 'SHARD=1/2'])
+    expect(bodies[0]?.step.vars).toEqual({ SHARD: '1/2' })
     // an environment's `$` survives make's expansion on the mini; a typed assignment stays as typed
     bodies.length = 0
     await run(['make', 'test-e2e', 'SHARD=$(N)'], undefined, { GREP: '^a$b' })
@@ -279,6 +283,14 @@ describe('a remote: true step of a lead whose host is full', () => {
       flags: ['--off-mini', '--relayed'],
       step: { name: 'quick', vars: { N: '4' } },
     })
+  })
+
+  test('the line a recipe types inside its own slot run is sent, without the held-slot word', async () => {
+    const asked = sent()
+    hostFull = true
+    const ran = await slotRun('/usr/bin/make', '--no-print-directory', 'quick-check', 'FACTORY_SLOT_ACTIVE=1', 'N=4')
+    expect(ran).toMatchObject({ code: 3, said: 'e2e: 1 failed\n' })
+    expect(asked.map((body) => body.step.vars)).toEqual([{ N: '4' }])
   })
 
   test('stays in the container while its host has room', async () => {

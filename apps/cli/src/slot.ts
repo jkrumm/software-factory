@@ -566,7 +566,8 @@ async function sayHeld(name: string, command: readonly string[], io: Io): Promis
 
 /** The command as a step the mini can run for a remote lead (`relayStepOf`): only from the worktree's own root. */
 async function relayOf(name: string, command: readonly string[], cwd: string): Promise<Relayed | null> {
-  const make = makeCommandOf(command)
+  // a recipe's `$(MAKE)` is a path on a lead host, whose `make` is a shim for the system's
+  const make = makeCommandOf(portableCommand(command))
   if (make === null || (await git(cwd, ['rev-parse', '--show-prefix'])) !== '') return null
   const found = relayStepOf(name, make, cwd)
   return found === null ? null : { found, make }
