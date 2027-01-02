@@ -1,5 +1,8 @@
 title: "The ntfy-mac checks stay on the MacBook"
 repo: ntfy-mac
+issue: 14304
+outcome: done
+closed: 2027-01-01T19:00:03.633Z
 facts:
   why: |-
     check-fast and test are made for the MacBook, yet took 16 processor hours on the mini in 7 days: after a red on the MacBook alone they are held at home, 173 times in the last 24 hours.

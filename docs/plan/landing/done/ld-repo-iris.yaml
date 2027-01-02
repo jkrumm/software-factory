@@ -1,7 +1,10 @@
 title: "Iris tests its Apple apps once for ten changes"
 repo: iris
-after: [ld-batch-repos]
-seat: {role: lead, moveUp: true}
+after: [ ld-batch-repos ]
+seat: { role: lead, moveUp: true }
+issue: 14445
+outcome: done
+closed: 2027-01-02T00:56:27.618Z
 facts:
   why: |-
     The Apple workflow took 5,781 job minutes on push in 7 days. GitHub gives about five Macs at once to all repos, and up to 21 jobs waited for them.

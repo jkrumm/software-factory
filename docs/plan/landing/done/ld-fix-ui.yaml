@@ -1,6 +1,9 @@
 title: "Agents of basalt-ui no longer release after each change"
 repo: basalt-ui
-after: [ld-fix-due]
+after: [ ld-fix-due ]
+issue: 14362
+outcome: done
+closed: 2027-01-01T16:47:42.839Z
 facts:
   why: |-
     36 releases in the week to 1 January started 127 full test runs: most proofs were too old when a release got its turn behind others. One starter ends that.

@@ -1,5 +1,8 @@
 title: "The browser tests of documents and chats stop failing by chance"
 repo: software-factory
+issue: 14300
+outcome: done
+closed: 2027-01-01T16:51:33.896Z
 facts:
   why: |-
     Of 479 red pull request runs in 7 days 62 % were flaky or red elsewhere too. These two files alone were in 96 of them. In a batch each would turn ten changes red.

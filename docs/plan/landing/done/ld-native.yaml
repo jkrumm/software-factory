@@ -1,5 +1,8 @@
 title: "The fast check of basalt-native-lab leaves Apple builds to CI"
 repo: basalt-native-lab
+issue: 14303
+outcome: done
+closed: 2027-01-01T21:41:27.267Z
 facts:
   why: |-
     Its Apple builds took 65 processor hours on the mini in 7 days, and the one Apple place was busy 1,111 of 1,440 minutes. CI builds the same on hosted Macs.

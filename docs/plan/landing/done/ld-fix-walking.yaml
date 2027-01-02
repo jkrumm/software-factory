@@ -1,5 +1,8 @@
 title: "walkingpad-mac tests a push once, not three times"
 repo: walkingpad-mac
+issue: 14335
+outcome: done
+closed: 2027-01-01T16:00:40.390Z
 facts:
   why: |-
     The Go tests with the race detector run in the commit hook, the push hook and the fast check, then in CI.

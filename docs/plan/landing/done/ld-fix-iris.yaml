@@ -1,5 +1,8 @@
 title: "Iris runs its web check once per push"
 repo: iris
+issue: 14332
+outcome: done
+closed: 2027-01-01T15:49:40.561Z
 facts:
   why: |-
     The check job runs `WEB_E2E=0 make check`, which includes check-web; the web job beside it runs `make check-web` again.

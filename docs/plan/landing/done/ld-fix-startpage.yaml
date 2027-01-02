@@ -1,6 +1,9 @@
 title: "The start page's browser check leaves the mini"
 repo: basalt-ui-startpage
-seat: {role: lead, moveUp: true}
+seat: { role: lead, moveUp: true }
+issue: 14334
+outcome: done
+closed: 2027-01-01T17:51:14.150Z
 facts:
   why: |-
     It ran 95 times in 7 days on the mini, 438 minutes, and 50 runs were red. Its paint times are measured on a busy machine.

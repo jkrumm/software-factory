@@ -1,7 +1,10 @@
 title: "basalt-ui tests only what a change reaches"
 repo: basalt-ui
-after: [ld-batch-repos, ld-fix-ui, ld-site]
-seat: {role: lead, moveUp: true}
+after: [ ld-batch-repos, ld-fix-ui, ld-site ]
+seat: { role: lead, moveUp: true }
+issue: 14524
+outcome: done
+closed: 2027-01-02T10:45:53.297Z
 facts:
   why: |-
     The Astro and browser parts took 20,431 of 42,522 pull request minutes in 7 days, and run whole as soon as package source or the lockfile changed. 509 changes landed.

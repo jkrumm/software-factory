@@ -4,6 +4,9 @@ seat: { role: lead }
 prio: 50
 gates:
   - { date: 2027-01-02T08:00:00Z }
+issue: 14540
+outcome: done
+closed: 2027-01-02T08:02:53.357Z
 facts:
   why: |-
     From 4 January, 01:00 Berlin, the same work takes twice the share of a week. At last week's pace that would be about one and a half weeks per week. Whatever was loosened for the holidays has to end by itself that night.

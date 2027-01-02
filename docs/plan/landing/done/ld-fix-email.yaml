@@ -1,6 +1,9 @@
 title: "The mail gateway deploys only after its check is green"
 repo: email-gateway
-seat: {role: lead, moveUp: true}
+seat: { role: lead, moveUp: true }
+issue: 14330
+outcome: done
+closed: 2027-01-01T16:11:17.396Z
 facts:
   why: |-
     Check and deploy start together on each push, so a red master is deployed all the same.

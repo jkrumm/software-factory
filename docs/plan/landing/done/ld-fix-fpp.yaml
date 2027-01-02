@@ -1,5 +1,8 @@
 title: "Planning Poker repeats only the night test that failed"
 repo: free-planning-poker
+issue: 14331
+outcome: done
+closed: 2027-01-01T22:26:17.972Z
 facts:
   why: |-
     Five hand starts of the nightly run in 7 days each ran all of it, about 75 job minutes. 66 preview sites were built.

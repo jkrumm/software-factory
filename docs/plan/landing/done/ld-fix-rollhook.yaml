@@ -1,5 +1,8 @@
 title: "rollhook.com is released twice a day"
 repo: rollhook
+issue: 14333
+outcome: done
+closed: 2027-01-01T16:54:33.792Z
 facts:
   why: |-
     The website was released 44 times in 7 days, and each pull request built a preview that no one opens as far as the record shows (30 job minutes).

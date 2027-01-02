@@ -1,7 +1,10 @@
 title: "vps states why it releases each change"
 repo: vps
-after: [ld-ways]
-seat: {role: light, moveUp: true}
+after: [ ld-ways ]
+seat: { role: light, moveUp: true }
+issue: 14582
+outcome: done
+closed: 2027-01-02T09:34:56.372Z
 facts:
   why: |-
     The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". About 20 to 30 changes a week, each deployed alone.

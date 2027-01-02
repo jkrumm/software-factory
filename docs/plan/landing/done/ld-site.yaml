@@ -1,5 +1,8 @@
 title: "The basalt-ui website is released twice a day"
 repo: basalt-ui
+issue: 14307
+outcome: done
+closed: 2027-01-01T15:24:28.336Z
 facts:
   why: |-
     The website was released 430 times in 7 days, most often of all. 307 of 439 runs were started by hand or by an agent, because AGENTS.md tells them to. Nobody waits for it.

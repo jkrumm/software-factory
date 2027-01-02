@@ -1,7 +1,10 @@
 title: "basalt-native-lab tests only the apps the last ten changes touched"
 repo: basalt-native-lab
-after: [ld-batch-repos, ld-native]
-seat: {role: lead, moveUp: true}
+after: [ ld-batch-repos, ld-native ]
+seat: { role: lead, moveUp: true }
+issue: 14446
+outcome: done
+closed: 2027-01-02T01:26:34.524Z
 facts:
   why: |-
     Each push builds each arm it touches, 3,870 job minutes in 7 days. Since ld-native an Apple change also waits 27 to 42 minutes for a hosted run before it lands.
