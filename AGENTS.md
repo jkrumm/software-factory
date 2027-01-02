@@ -42,12 +42,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **Trust boundary.** The owner's and orchestrator's tokens can start Claude Code with `--dangerously-skip-permissions`, so a
   spawn's repo must be inside `FACTORY_REPO_ROOTS` after `realpath`, or be one of `FACTORY_REPO_ALLOW` (`adapters/git/repos.ts`);
   a work repo of another organisation is admitted by name there, never by adding its parent. The API is loopback only.
-- **The Console listener** (`api/console.ts`), bar `/marks`, answers 405 to anything but `GET`/`HEAD` and its `WRITES`
-  verbs and can never start a session (bar a chat's agent: a new chat, a message or a page's sentence and its Undo, Try again or Go on, from any tailnet device; and a lead he wakes with Go on; a chat's notes are his page, of a rhythm it only takes one away, and a chat's model is his to set) or cancel, reopen or file an Issue by its own words. It calls the API as `console`, its
-  own token made at start: `policy.ts` names it on every `GET` under `/v1`, on `GET /capacity` (a view reads it) and on the write rows, which are its `WRITES`. `/marks` is the marks listener's
-  to answer: a Send there may file one Issue per batch, through the marks path only. **A verb that starts work or changes an Issue goes
-  through the Issue or a chat, never onto that list (bar Stop and Go on on a chat's cards, where Go on restarts landed steps, and an agent page's message, Stop and Go on);** what stores one row of the owner's own and is taken back with one call (the read
-  and visit marks, `queue next`) may. `docs/operations.md` "The Console listener".
+- **The Console listener** (`api/console.ts`) answers 405 to anything but `GET`/`HEAD` and its `WRITES` verbs, and calls as `console`, never as the owner. A verb that starts work or changes an Issue goes through the Issue or a chat, never onto its list (bar a chat's own words and Stop and Go on). `docs/operations.md` "The Console listener".
 - **Work repos hear the owner, and the lead of his Issue speaks for him** (NL18: no `project.yaml`, or `work: true`): outside text
   and machine sources are refused (the hygiene loop's finding of probes its file names under `hygiene.only` is the owner's, NL78); the read token never sees their words (`read/surface.ts`). Their text may go to agw (NL22).
 - **The door** (`apps/door`) holds only `FACTORY_DOOR_TOKEN`; the repo comes from `factory.door_routes`, never the payload.
@@ -67,18 +62,9 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 
 ## Validate and ship
 
-`make check-fast` is the lead's check. Run it bare: it takes its own slot (`checks.ownSlots`, so a lead's `factory slot run` around it takes none). It is everything of `make check` that is not a test run, then the unit tests of what changed
-since its last green run in the worktree (the whole branch without one, after a rebase, or with `UNIT_SINCE=`), then, for a Console or basalt-ui version change, the tablet's 44 px test, which reports and never refuses (`scripts/tablet-touch.sh`). A test that walks a source tree, or judges the migrated schema, names it (`apps/server/migrations`) in a line `// scans: <git pathspec> ...`, or `--changed` leaves it out (`scripts/unit-changed.sh`). One with `// heavy: <list file>` runs only when a path of that list or the test itself changed; `full.yml` runs it always. Outside CI it first applies `bun fmt` (commit what it reformats); that, `make check-quick` and the static
-checks run before it asks for a slot, and the unit tests take the slot after them. The static checks are a `factory slot run` of their own: a step host or a mini test slot, as placement picks (`scripts/static-steps.sh`). A bare `bun test <files>` gets the load-scaled timeout from `bunfig.toml`'s preload
-(`--timeout` has no effect, `TEST_TIMEOUT_MS=` does); give more than a few files `--parallel=4`, and always `--bail` (a red run stops at its first failure; a hung file otherwise waits out every test's timeout). Over five files, a directory or a shell expansion, such a run takes a test slot (dotfiles hook `test-slot`), so it may queue. CI runs the gate sharded: a pull request only the tests its change can break while `project.yaml` states `batch` (`docs/operations.md` "Check tiers"), `full.yml` all of them.
-`make quick` adds format, lint, types and the tests this change can break, browser tests too (`scripts/affected.ts`).
-`make check` takes minutes: its suites take a test slot each (`unit`, `scenarios`, `e2e`, each may run on a step host; "queued for a test slot" is a wait, not a hang), and it runs
-locally only for a change to the test layout, the Makefile or CI itself. Otherwise a lead's Playwright run is
-`make e2e E2E_FILES="<names>"` (a picture to look at: a throwaway test writes it to `tests/e2e/out/look/`, never to `/tmp`, never with `--mac`); after a red run repeat the one test with the line it prints, then run the file once; the whole suite is CI's. Tiers and slot rules: `docs/operations.md` "Check tiers".
+`make check-fast` is the lead's check: run it bare, it takes its own slot (`checks.ownSlots`). `make check` runs locally only for a change to the test layout, the Makefile or CI; CI runs the rest, sharded. A few test files: `bun test <files> --bail`; a Playwright run: `make e2e E2E_FILES="<names>"`. Tiers, slots, the `// scans:` and `// heavy:` markers and the tablet test: `docs/operations.md` "Check tiers".
 
-Changes land through a pull request (`project.yaml` `ship:`), conventional commits, no AI attribution. A lead lands with
-`factory land` (rebase, review check, push, pull request, CI, `make merge-guard`, then the merge window; `--base <branch>` for a non-default branch, `--allow-red` only for the one change that fixes a red master). `make deploy`, `make rollback` and `make verify` act on the mini only (`DRY_RUN=1` prints the plan,
-`FACTORY_REF=<branch>` proves a branch live before it merges). Steps, refusals and deploy variables: `docs/operations.md` "Merging" and "Deploy".
+Changes land through a pull request (`project.yaml` `ship:`), conventional commits, no AI attribution: `factory land` opens the pull request and merges it (`docs/operations.md` "Merging"). `make deploy`, `make rollback` and `make verify` act on the mini only; `DRY_RUN=1` prints the plan, `FACTORY_REF=<branch>` proves a branch live before it merges ("Deploy").
 
 ## Where to look
 
