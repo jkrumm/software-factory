@@ -354,6 +354,8 @@ export function postgresImproveStore(tx: SQL): ImproveStore {
       const rows: unknown[] = await tx`
         SELECT run_id::text AS id, run_attempt, started_at, finished_at FROM factory.ci_runs
         WHERE repo = ${repo} AND released IS NULL AND conclusion = 'success' AND workflow_file ~ ${RELEASE_ONLY_FILE.source}
+          -- a run a publication started began after it: it stays unjudged, so it counts
+          AND event <> 'release'
         ORDER BY finished_at DESC LIMIT ${limit}`
       return rows
         .map((raw) => ReleaseRunRow.parse(raw))

@@ -494,11 +494,13 @@ describe('what a release or deploy run released', () => {
         run_started_at: `2026-11-07T0${hour}:00:00Z`,
         updated_at: `2026-11-07T0${hour}:05:00Z`,
       })
+    // started by the publication itself, so never judged
+    const onPublish = run(603, { path: '.github/workflows/release.yml', event: 'release' })
     let asked = 0
     const deps = {
       uow,
       clock,
-      ledger: async (repo: string, since: Date) => github([release(601, 8), release(602, 9)])(repo, since),
+      ledger: async (repo: string, since: Date) => github([release(601, 8), release(602, 9), onPublish])(repo, since),
       attempt: noAttempt,
       jobs: noJobs,
       published: (async () => {
@@ -517,6 +519,7 @@ describe('what a release or deploy run released', () => {
     ).toEqual([
       { id: 601, released: false },
       { id: 602, released: true },
+      { id: 603, released: null },
     ])
     expect(asked).toBe(1)
   })
