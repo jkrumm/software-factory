@@ -248,7 +248,7 @@ the repo's labelled GitHub issues). A repo with no CI files nothing. A work proj
   never heals it. A subject whose name a head check says something of is judged by the head alone. A full page of 100 workflows heals nothing (one
   log line): a workflow beyond it may have the name red.
 - **The weekly `check` probe** is skipped where the watch stands for it: the file says `checks.ci: true`, or asks for
-  the watch (`signals.github.checks: true`). A repo with neither keeps the probe, since the watch sees only what CI runs.
+  the watch (`signals.github.checks: true`). A repo with neither keeps the probe, since the watch sees only what CI runs, unless it has a `batch:` block and the watch is on: the watch then reads that batch run's red, so the probe is skipped too (a work repo keeps it: the watch does not read it).
 
 ## Places
 

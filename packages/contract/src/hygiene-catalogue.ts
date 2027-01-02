@@ -71,7 +71,7 @@ export const HYGIENE_CATALOGUE = [
   {
     name: 'check',
     summary:
-      "`make check` on the default branch in a throwaway checkout, inside a test slot; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose red default branch the intake's check watch files (`checks.ci: true` or `signals.github.checks: true`, the watch not off) skips this probe, so the one fact has one detector.",
+      "`make check` on the default branch in a throwaway checkout, inside a test slot, on a step host where the repo allows it; red is one finding with the tail of the output, confirmed in the project's own checkout when that is clean at the same commit. A project whose red default branch the intake's check watch files (`checks.ci: true` or `signals.github.checks: true`, the watch not off) skips this probe, so the one fact has one detector. A project with a `batch:` block that the checks watch reads skips it too: its batch runs every test and the watch files the red.",
     enabled: 'on',
     detect: null,
     cost: 'make',

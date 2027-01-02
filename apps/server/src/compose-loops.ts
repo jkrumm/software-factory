@@ -131,6 +131,7 @@ import type { loadCheckpointSettings } from './checkpoint-settings.ts'
 import type { composeIntake } from './compose-intake.ts'
 import type { composeLeads } from './compose-leads.ts'
 import type { composePlanning } from './compose-planning.ts'
+import type { LentTrees } from './kernel/lent-trees.ts'
 import type { ServerUow } from './compose-store.ts'
 import { type ReadHealthLine, type ReadOverview, THRESHOLDS } from '@software-factory/contract'
 import { ERRAND_REPEAT_DAYS } from './domains/improve/errand-repeats.ts'
@@ -190,6 +191,8 @@ export interface LoopContext {
   planningEnv: ReturnType<typeof planningSettings>
   agw: ReturnType<typeof agwPort>
   planning: ReturnType<typeof composePlanning>
+  /** the one registry of lent checkouts, shared with the slot verbs */
+  trees: LentTrees
   leads: Awaited<ReturnType<typeof composeLeads>>
   intake: Awaited<ReturnType<typeof composeIntake>>
   github: { token: string | null; apiUrl: string }
@@ -256,6 +259,7 @@ export function composeLoops(ctx: LoopContext) {
   const projectBudgets = () => readProjectBudgets(uow)
   const hygieneChecker = createHygieneChecker({
     repos,
+    trees: ctx.trees,
     workDir: ctx.dataDir,
     workGhConfigDir: loopSettings.ghConfigDirWork,
     repoRoots: leadSettings.repoRoots,

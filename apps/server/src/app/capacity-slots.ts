@@ -173,6 +173,10 @@ export function namedByMake<T extends { name: string; cwd?: string | undefined; 
   return step === undefined ? input : { ...input, name: step }
 }
 
+/** The call with its directory as the project lookup reads it (`kernel/lent-trees.ts`). */
+const placed = <T extends { cwd?: string | undefined }>(deps: PlanningDeps, input: T): T =>
+  input.cwd === undefined || !deps.trees ? input : { ...input, cwd: deps.trees.place(input.cwd) }
+
 export async function projectsOf(deps: PlanningDeps) {
   const found = await deps.uow.run(async ({ planning }) => ok(await planning.projects()))
   return found.ok ? found.value : []
@@ -214,7 +218,7 @@ const OUTSIDE_THE_TREE: readonly string[] = ['mac', 'apple', 'secrets', 'service
  */
 export async function greenStep(deps: PlanningDeps, input: GreenStepBody): Promise<Result<GreenStep, PortError>> {
   const projects = await projectsOf(deps)
-  const { cwd, name: label } = namedByMake(projects, input)
+  const { cwd, name: label } = namedByMake(projects, placed(deps, input))
   const owner = stepOwnerIn(projects, label, cwd)
   const name = stepNameOf(label, cwd, owner?.name, declaredFor(projects, label, cwd))
   const rule =
@@ -591,7 +595,7 @@ export async function touchSlot(
   },
 ): Promise<Result<SlotGrant, PortError>> {
   const projects = await projectsOf(deps)
-  const input = namedByMake(projects, request)
+  const input = namedByMake(projects, placed(deps, request))
   const runMs = runLimitMs(projects, input)
   const [ram, load] = await Promise.all([deps.host.ramMib(), deps.host.load()])
   const ramMib = ram.ok ? ram.value : null
@@ -1641,7 +1645,7 @@ export async function recordStepStart(deps: PlanningDeps, input: StepStart): Pro
   const projects = await projectsOf(deps)
   // a host's install output: credentials out before it is stored or logged
   const error = scrub(input.error ?? 'no error kept')
-  const project = ownerIn(projects, input.cwd)?.name ?? input.cwd
+  const project = ownerIn(projects, placed(deps, input).cwd)?.name ?? input.cwd
   const recorded = await deps.uow.run(async ({ capacity }) => {
     if (input.started === true)
       await capacity.clearHostStartFaults(input.host, new Date(deps.clock.now().getTime() - input.agoMs))
@@ -1672,7 +1676,7 @@ export async function recordStepCost(
   file?: SignalFiler,
 ): Promise<Result<true, PortError>> {
   const projects = await projectsOf(deps)
-  const { cwd, commit, branch, dirty, make: _, ...measured } = namedByMake(projects, input)
+  const { cwd, commit, branch, dirty, make: _, ...measured } = namedByMake(projects, placed(deps, input))
   const held = ownerIn(projects, cwd)
   const owner = stepOwnerIn(projects, measured.name, cwd)
   const repo = owner?.repo ?? null

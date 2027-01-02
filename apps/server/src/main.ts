@@ -129,6 +129,7 @@ import { errorAttrs, installTelemetry, kindAttrs, reportLine } from './kernel/te
 import type { SignalFiler } from './app/capacity-slots.ts'
 import { testLineOf } from './domains/capacity/slots.ts'
 import { composePlanning } from './compose-planning.ts'
+import { lentTrees } from './kernel/lent-trees.ts'
 import { teamUses } from './app/team.ts'
 import { teamWakes } from './app/team-wakes.ts'
 import { readTeamSpend } from './read/team-spend.ts'
@@ -420,7 +421,8 @@ async function serve(booted: Booted): Promise<void> {
     psBin: planningEnv.psBin,
   })
   // `standings` lets every look at the lead aim see the lands that wait (`app/landing-leads.ts`)
-  const writes = { uow, clock, ids: systemIds, standings: mergeWindow }
+  const trees = lentTrees()
+  const writes = { uow, clock, ids: systemIds, standings: mergeWindow, trees }
   const reaperProcessTable = reaperProcesses({ psBin: planningEnv.psBin, lsofBin: planningEnv.lsofBin })
   // Planning and capacity own the projects and the claims; the leads, intake and the checkpoints take their ports.
   const roles = fileRoles(
@@ -875,6 +877,7 @@ async function serve(booted: Booted): Promise<void> {
   })
   const { runner, pushDesk, pushErrand, deskOnReturn, teamOnReturn, hostTop, reviewRollout } = composeLoops({
     marks: send,
+    trees,
     threadWake: async () => {
       const woken = await chatWakes.tick()
       const traced = await chatTraces.tick()

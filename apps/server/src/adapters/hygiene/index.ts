@@ -1,3 +1,4 @@
+import type { LentTrees } from '../../kernel/lent-trees.ts'
 import { HYGIENE_DEFAULTS } from '@software-factory/contract'
 import { foldDependencies } from '../../domains/hygiene/dependency-refresh.ts'
 import {
@@ -55,6 +56,8 @@ export interface HygieneCheckerOptions {
   workGhConfigDir?: string | null
   /** the command that puts a scripted fix's check in a test slot (`factory slot run`); empty: no fix that needs a check runs */
   slot?: string[]
+  /** where the check probe's throwaway checkout is lent to its project, so a step host may take the run */
+  trees?: LentTrees
   /** the clock of a fix's cooldown rule; the system's by default */
   now?: () => Date
   /** publish dates for the `deps` plan's cooldown; the registries by default */
@@ -88,6 +91,7 @@ export function createHygieneChecker(options: HygieneCheckerOptions): HygieneChe
     ...(options.osv ? { osv: options.osv } : {}),
     ...(options.gh ? { gh: options.gh } : {}),
     ...(options.slot ? { slot: options.slot } : {}),
+    ...(options.trees ? { lend: (tree: string, repo: string) => options.trees?.lend(tree, repo) ?? (() => {}) } : {}),
   }
 
   const { workGhConfigDir, repoRoots, hostServices } = options

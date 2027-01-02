@@ -15,6 +15,8 @@ export interface Tools {
   gh: string
   /** the command a scripted fix puts before its check, so the check runs in one of the host's test slots (`factory slot run`); empty: no slot, the fix is not run */
   slot: string[]
+  /** makes a checkout outside `repo`'s directory count as its tree for a step until the returned call (`kernel/lent-trees.ts`) */
+  lend: (tree: string, repo: string) => () => void
   /** the command that takes a project's merge window around what follows `--project <name> --` (`factory merge-lock`); empty: no fix lands a pull request */
   mergeLock: string[]
   /** `factory plan tidy`: moves the closed rows of the checkout's plan folder to `done/`, staged */
@@ -32,6 +34,7 @@ export const defaultTools = (git = 'git'): Tools => ({
   osv: 'osv-scanner',
   gh: 'gh',
   slot: ['factory', 'slot', 'run', '--name', 'hygiene-fix', '--'],
+  lend: () => () => {},
   mergeLock: ['factory', 'merge-lock'],
   tidy: ['factory', 'plan', 'tidy'],
   planCheck: ['factory', 'plan', 'check'],

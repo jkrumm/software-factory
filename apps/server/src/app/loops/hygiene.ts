@@ -119,6 +119,8 @@ export type HygienePass =
 
 /** Why the `check` probe is skipped where the intake's check watch files the project's red default branch. */
 const CHECKS_OWN_RED = "its red default branch is filed by the intake's check watch (an incident, healed when green)"
+const BATCH_OWNS_RED =
+  'its batch runs every test on the default branch and the checks watch files its red (project.yaml `batch`)'
 
 const reasonOf = (error: IntakeError): string => ('detail' in error ? `${error.kind}: ${error.detail}` : error.kind)
 
@@ -996,11 +998,13 @@ export async function hygienePass(deps: HygieneDeps): Promise<Result<HygienePass
   const { hygiene } = project.project
   // A project that names probes under `hygiene.only` is swept for those alone: no check (so no doctor), no plan, no judgment.
   const only = hygiene.only.length > 0 ? hygiene.only : undefined
-  // A red default branch is filed by one detector: the intake's check watch where CI can turn it red, this probe elsewhere.
+  // A red default branch is filed by one detector: the intake's check watch where CI can turn it red, the watch's batch read where a batch runs, this probe elsewhere.
   const skipCheck = !hygiene.check
     ? hygiene.reason
     : watchOwnsRed(project)
-      ? CHECKS_OWN_RED
+      ? project.project.batch !== undefined
+        ? BATCH_OWNS_RED
+        : CHECKS_OWN_RED
       : only
         ? undefined
         : await redDoctor(deps, project)

@@ -523,6 +523,29 @@ test("a red doctor skips the project's check with its lines, so hygiene.check ne
   ])
 })
 
+test('a batch skips its check only where the checks watch reads the batch red: an unwatched project runs it', async () => {
+  const batched = (name: string, signals: Record<string, unknown> = {}) =>
+    ({
+      ...project(name),
+      project: {
+        hygiene: { check: true, only: [] },
+        batch: { changes: 10 },
+        ship: [{ via: 'push' }],
+        signals,
+      },
+    }) as unknown as StoredProject
+  const w = world([], new Set(), [
+    batched('a-batched'),
+    project('b-plain'),
+    batched('c-unwatched', { github: { checks: false } }),
+  ])
+  for (let i = 0; i < 3; i++) await hygienePass(w.deps)
+  expect(w.skips).toHaveLength(3)
+  expect(w.skips[0]).toContain('batch')
+  expect(w.skips[1]).toBeUndefined()
+  expect(w.skips[2]).toBeUndefined()
+})
+
 test('the sweep is handed the held plan rows that rows not yet done wait for', async () => {
   const planned = {
     ...project('a-planned'),
