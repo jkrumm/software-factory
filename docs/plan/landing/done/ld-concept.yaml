@@ -1,6 +1,8 @@
 title: "The concept: how a change is tested, landed and released"
 repo: software-factory
-seat: {tier: opus, effort: medium, why: "every later row, the check, the brief and the skills point to this page"}
+seat: { tier: opus, effort: medium, why: "every later row, the check, the brief and the skills point to this page" }
+issue: 14567
+outcome: done
 facts:
   why: |-
     The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". The rules are built, but they stand in six documents and eight decisions, and no page says what they are for.

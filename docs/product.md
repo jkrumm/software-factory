@@ -33,6 +33,18 @@ decided and what is out. Where it is silent the lead looks in a fixed order: the
 documents, the code, the running system, then takes the smallest change. A fix it sees beside the row is a signal and a
 product idea is an `Idea:` line.
 
+## How a change ships
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="pictures/model-ships.dark.svg">
+  <img src="pictures/model-ships.light.svg" alt="Four moments: while building, at landing, together and release, each with what runs and what a red does. A red of the full run goes back to the agent of the change it names; an incident, a security fix, a change taken back and an ask leave at once.">
+</picture>
+
+**A test runs when it can find something new, and a release leaves when somebody gains from it.** A change runs only the
+tests it can break, all tests run once for about ten changes, and one release carries what they proved. A project whose
+whole check is short runs it before every landing and bundles nothing. The rules, and which of them are live:
+[how a change ships](shipping.md).
+
 ## A plan, from sitting to read-back
 
 <picture>
