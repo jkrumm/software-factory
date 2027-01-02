@@ -1,0 +1,19 @@
+title: "vps states why it releases each change"
+repo: vps
+after: [ld-ways]
+seat: {role: light, moveUp: true}
+facts:
+  why: |-
+    The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". About 20 to 30 changes a week, each deployed alone.
+  what: |-
+    project.yaml.
+  change: |-
+    1. Add the block `shipping` with one line, `noCadence: "The deploy is the only real test and touches production, so each change goes live alone."`.
+    2. Change nothing else.
+  acceptance: |-
+    - `factory project check` accepts the file.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    A timer or a batch for this repo: its whole check is short and bundling its deploys would raise the risk.

@@ -1,0 +1,22 @@
+title: "Basalt-swift builds its sample apps once for ten changes"
+repo: basalt-swift
+after: [ld-trial-read]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    9.4 CI minutes a change in the week to 2 January (386 minutes, 41 changes), 12.8 in the last two days; its target is 5. The Mac and iPhone sample apps are built on the pushes that touch them, on hosted Macs that Iris and others wait for.
+  what: |-
+    .github/workflows/ci.yml (jobs select, check, starter, starter-ios), project.yaml, Makefile:20 and :72, README.md and AGENTS.md (which commit an app pins). Shape to copy: .github/workflows/full.yml and the batch block of project.yaml in jkrumm/basalt-native-lab.
+  change: |-
+    1. New .github/workflows/full.yml: workflow_dispatch with the input sha, run name `CI full run of <sha>`, checks out that sha and runs check, consumer-check, starter-check for the Mac and for iOS.
+    2. ci.yml: starter and starter-ios leave push; pull requests keep them. The nightly schedule goes, because the batch covers it. select and check stay on push.
+    3. project.yaml: `batch: { changes: 10, after: 6h }` and `checks: { fast: make check, full: make check }`.
+    4. README.md and AGENTS.md: an app pins a commit that the branch green holds.
+  acceptance: |-
+    - Two days live: every landed change is in a finished batch, and `factory read landing --repo basalt-swift` shows at most 5 CI minutes a change, or the ship note says which job is left over.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - 6 hours and not 60 minutes: at about six changes a day hourly batches would save nothing.
+  not: |-
+    The steps' move to the MacBook.

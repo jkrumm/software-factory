@@ -1,6 +1,6 @@
-title: "One page holds the rules"
+title: "The old rule texts point to the one page"
 repo: software-factory
-after: [ld-self]
+after: [ld-self, ld-concept]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
@@ -8,7 +8,7 @@ facts:
   what: |-
     docs/operations.md "Check tiers" and "Merging", AGENTS.md "Validate and ship", docs/decisions.md NL28, NL29, NL66, NL83, NL86, NL88, NL89, NL109, docs/project.md, apps/server/src/domains/leads/brief.ts.
   change: |-
-    1. docs/shipping.md: when a check runs, where, its limit, what a red does, when a release leaves, and which repos are exempt and why. One table, under 120 lines.
+    1. docs/shipping.md stands since ld-concept: set each rule to what is live now, with the figures of ld-trial-read, and keep it under 120 lines.
     2. The named parts become a pointer to it; brief, charter and hygiene catalogue link it.
     3. One new decision replaces the eight; the old ones say so.
     4. Delete only code that no project.yaml of any repo can still reach: basalt-ui and free-planning-poker keep pull requests and the merge window.

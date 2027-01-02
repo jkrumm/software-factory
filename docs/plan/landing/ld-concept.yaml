@@ -1,0 +1,31 @@
+title: "The concept: how a change is tested, landed and released"
+repo: software-factory
+seat: {tier: opus, effort: medium, why: "every later row, the check, the brief and the skills point to this page"}
+facts:
+  why: |-
+    The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". The rules are built, but they stand in six documents and eight decisions, and no page says what they are for.
+  what: |-
+    docs/shipping.md (new), docs/product.md (sections "Loops that close" and "Principles"), docs/AGENTS.md (the rules for pictures), AGENTS.md "Where to look", docs/loops.md (batch, release), docs/project.md (batch, deploy.cadence), docs/decisions.md NL110, NL111.
+  change: |-
+    1. docs/shipping.md, under 120 lines, idea first and mechanics last. It says, in this order:
+       - The idea: a test runs when it can find something new, and a release leaves when somebody gains from it. Work is checked small, proven together and released together.
+       - The four moments. While building: the tests the change can break. At landing: one quick check, under five minutes. Together: all tests once for about ten changes or after the project's longest wait. Release: the newest commit that all tests passed on, on the project's timer.
+       - A plan of 10 to 15 features (`release: together`, issue_14534): each step lands by itself, all tests run once after the last step, one release. At most 24 hours without a full run.
+       - What leaves at once: an incident, a security fix, a change taken back, an ask.
+       - What a red does at each moment, and who repairs it.
+       - The two ways of a project. Together: batch and timer. Each: the whole check takes under five minutes, so it runs before every landing and nothing is bundled. A project is "each" until its measured figures say otherwise.
+       - Who keeps it: the daily check for files, the CI target for minutes, the Throughput Manager for figures. One line each, with the read that shows it.
+       - Exceptions, one line each with the reason: Apple suites on hosted Macs, a project whose deploy is its only real test, a paused project.
+    2. Each rule says whether it is live today or waits for the trial's result (ld-trial-read). Read the state from `factory plan show software-factory/landing`, never from this row.
+    3. docs/product.md gets a short section "How a change ships" with one picture made as docs/AGENTS.md says, and points to the page. AGENTS.md "Where to look" gets one line.
+    4. Run the page through the prose skill.
+  acceptance: |-
+    - docs/shipping.md exists, has under 120 lines and no code block: `test $(wc -l < docs/shipping.md) -lt 120`.
+    - `rg -n "shipping.md" AGENTS.md docs/product.md` finds both.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - The page comes before the trial's result: figures may move, the idea does not. It was the plan's last step before.
+    - No private project is named on it.
+  not: |-
+    Taking the old documents back to pointers and folding the old decisions (ld-page). Code (ld-ways, ld-ways-brief, ld-ways-check).

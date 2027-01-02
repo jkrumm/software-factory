@@ -1,6 +1,6 @@
 title: "New repos start with the new rules"
 repo: dotfiles
-after: [ld-trial-read]
+after: [ld-trial-read, ld-concept, ld-ways]
 seat: {role: lead, moveUp: true}
 facts:
   why: |-
@@ -12,6 +12,8 @@ facts:
     2. rollhook: a deploy is a release on the timer or by hand.
     3. The pull request list keeps basalt-ui, free-planning-poker and weatherorb; the others leave, in the hook's fallback list too.
     4. scripts/github-config.sh only tightens in a factory session (:61-70): file one Errand for the owner to run it for the repos that left.
+    5. repo-standards names docs/shipping.md of jkrumm/software-factory as the page the rules come from, and says when a project states a sentence under `shipping`. skills/plan/SKILL.md gets the same pointer.
+    6. project.yaml of this repo states `shipping.noCadence`: "A deploy changes the tools every agent uses, and each change is proved alone." Its check takes a minute, so it gets no batch.
   acceptance: |-
     - `make check` passes, with the test that holds list and hook equal.
     - `rg -n "deploy on every merge" skills` finds nothing.

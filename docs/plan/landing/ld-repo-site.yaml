@@ -1,0 +1,23 @@
+title: "jkrumm.com is released twice a day"
+repo: jkrumm.com
+after: [ld-repo-mail]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    22 releases in the week to 2 January for 15 changes, each after a full check the agent had just run.
+  what: |-
+    .github/workflows/deploy.yml (on.push, the env STAGE), Makefile:25-34, project.yaml (deploy, hold), docs/alchemy.md. Shape to copy: the commit of ld-repo-mail in jkrumm/basalt-ui-mail.
+  change: |-
+    1. project.yaml: `cadence: 12h` under deploy, and `hold: 0m`, because the deploy now waits for its end.
+    2. deploy.yml loses push. workflow_dispatch and the pull request previews stay, and so does `make check` before the deploy.
+    3. `make deploy` starts the workflow on master with gh, waits for its run and ends with its result.
+    4. The comments in project.yaml, deploy.yml and docs/alchemy.md say the new way.
+  acceptance: |-
+    - After two days: at most 2 releases a day, except what left at once.
+    - `make version` prints the released commit.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - An article that must be out at once leaves with `factory deploy now`.
+  not: |-
+    The content of the site.

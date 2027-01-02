@@ -1,0 +1,25 @@
+title: "Every project shows which way it ships and why"
+repo: software-factory
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". 3 of 38 projects have a batch and none a release timer. For the others nothing says whether that is right or forgotten.
+  what: |-
+    packages/contract/src/project-file.ts (Deploy at :140, Batch at :1160), packages/contract/src/project-form.ts, packages/contract/src/landing-figures.ts, apps/server/src/read/landing-rules.ts, apps/server/src/read/landing-figures.ts, apps/server/src/read/project-setup.ts, docs/project.md.
+  change: |-
+    1. project.yaml takes an optional block `shipping` with two optional sentences: `noBatch` (why all tests do not run in batches although the limit is passed) and `noCadence` (why releases do not leave on a timer although the limit is passed). At most 200 characters each. `noBatch` beside `batch`, or `noCadence` beside `deploy.cadence`, is refused. No default: a stored row carries the key only when the file names it.
+    2. A pure function derives the way of a project from its file and the last seven days, per axis:
+       - Tests: `together` with a batch; else `each` while CI takes at most 5 minutes a landed change and the median of its full or fast check is at most 5 minutes; else `stated` with its sentence; else `open`.
+       - Releases: `together` with a cadence; `none` with deploy.mode none; else `each` while at most 20 changes shipped in seven days; else `stated`; else `open`.
+       Each answer carries its figure and one plain sentence, such as "All tests run before every change: they take 1 minute".
+    3. `factory read landing` gives both per project (json fields and one plain line), and the project page's Setup view shows both sentences. Work repos are left out, as in the read today.
+    4. Too few figures (under five changes in seven days) is `each`, and says so.
+  acceptance: |-
+    - Unit tests: each answer of both axes, both refused pairs, a project with no runs.
+    - `factory read landing --format plain` has the line for every project that is no work repo.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - Derived, not declared: a small project writes nothing, and the answer turns by itself when it outgrows the limit. Only a project over a limit states a sentence.
+  not: |-
+    Filing a finding for an open answer (ld-ways-check). The sentences of the projects (ld-why-vps, ld-standard).

@@ -1,0 +1,22 @@
+title: "The daily check reports a project that ships no stated way"
+repo: software-factory
+after: [ld-ways, ld-standard, ld-why-vps, ld-repo-ui, ld-repo-server, ld-repo-ntfy, ld-repo-agw, ld-repo-rollhook, ld-repo-action, ld-repo-fpp, ld-repo-swift, ld-repo-mail, ld-repo-draw, ld-repo-site]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". A small project that grows, or a new one, would drift back to all tests and a release for every change, and nobody would see it.
+  what: |-
+    apps/server/src/adapters/hygiene/probes/ci.ts:207-380 (LANDING_KEY, landingFaults), packages/contract/src/hygiene-catalogue.ts:154, docs/hygiene.md.
+  change: |-
+    1. The finding ci:landing gets one line for each axis that is `open` on two days in a row, with its figure and both ways out: add `batch` or `deploy.cadence`, or state the sentence under `shipping`.
+    2. A stated sentence is read again after 90 days: the finding then asks whether it still holds.
+    3. It stays one finding per repo and one Issue that repairs all lines. An open plan row or Issue for the same axis in that repo keeps the line back.
+  acceptance: |-
+    - Probe fixtures: open once, open twice, stated, stated 91 days ago, a work repo.
+    - The first live pass files at most 3 Issues.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - It waits for the repos' own rows, so that it never files what the plan already does.
+  not: |-
+    Minutes over a project's CI target, which has its own daily wake (issue_14527).

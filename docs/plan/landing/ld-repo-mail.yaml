@@ -1,0 +1,24 @@
+title: "The Basalt Mail demo is released twice a day"
+repo: basalt-ui-mail
+after: [ld-trial-read]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    46 releases of the demo in the week to 2 January, one for nearly every change. Nobody needs the demo within minutes.
+  what: |-
+    .github/workflows/deploy-web.yml (on.push), Makefile:36-43 (deploy, version, verify), scripts/verify-web.sh, project.yaml (deploy), AGENTS.md. How the timer works: docs/loops.md "release" and docs/project.md `deploy.cadence` in jkrumm/software-factory.
+  change: |-
+    1. project.yaml: `cadence: 12h` under deploy. The project has no batch, so the newest commit of master leaves.
+    2. deploy-web.yml loses push and keeps workflow_dispatch.
+    3. `make deploy` starts that workflow on master with gh, finds the run it started, waits for it and ends with its result. It prints the run's address on a red.
+    4. `make verify` asks for the commit of the last successful run of the workflow, not for the newest commit of master. `make version` stays.
+    5. The comments in project.yaml, the Makefile and AGENTS.md say the new way.
+  acceptance: |-
+    - After two days: at most 2 releases a day, except what left at once, and `factory read landing --repo basalt-ui-mail` shows them.
+    - A landed change reads "landed, waits for its release" and closes after the release.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+    - The first project on the factory's timer, because a demo page risks least. ld-repo-draw and ld-repo-site copy its shape.
+  not: |-
+    npm releases, which a person starts.

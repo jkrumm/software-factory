@@ -1,0 +1,20 @@
+title: "Every agent is told how its project ships"
+repo: software-factory
+after: [ld-concept, ld-ways]
+facts:
+  why: |-
+    The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". An agent hears its checks and, with a timer, its release. Nothing tells it the way as a whole, so it runs full suites and deploys out of habit.
+  what: |-
+    apps/server/src/domains/leads/brief.ts (checksSection at :201, releaseSection at :284), team/throughput-manager.md.
+  change: |-
+    1. The brief of a project that is no work repo gets one line above the checks section, built from the way ld-ways derives: how its tests run, how it releases, and that no full suite and no extra deploy is run by hand. It ends with the path docs/shipping.md only in this repo, whose checkout has the page.
+    2. Nothing the two sections already say is said twice: cut what the line replaces.
+    3. team/throughput-manager.md names docs/shipping.md as the page its landing rules come from.
+  acceptance: |-
+    - Brief tests: a project with batch and cadence, one with neither, and a work repo, whose brief is unchanged.
+    - The brief of a project with both is no longer than today.
+    - `make check-fast` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    The landing by push (ld-land). The plan skill (issue_14535) and the standard for new repos (ld-standard).

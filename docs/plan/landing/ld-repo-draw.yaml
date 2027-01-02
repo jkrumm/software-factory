@@ -1,0 +1,23 @@
+title: "Basalt Draw is released twice a day"
+repo: basalt-ui-draw
+after: [ld-repo-mail]
+seat: {role: lead, moveUp: true}
+facts:
+  why: |-
+    37 releases of the website and its server in the week to 2 January for 21 changes.
+  what: |-
+    .github/workflows/deploy-web.yml and deploy-server.yml (on.push), Makefile:73-80, scripts/verify-web.sh, project.yaml (deploy), docs/hosting.md. Shape to copy: the commit of ld-repo-mail in jkrumm/basalt-ui-mail.
+  change: |-
+    1. project.yaml: `cadence: 12h` under deploy.
+    2. Both workflows lose push and keep workflow_dispatch.
+    3. `make deploy` starts the server first, waits, then the website, each only when its own paths changed since its last successful run. The server migrates its database at its start, so a red there stops before the website.
+    4. `make verify` and `make version` ask for the commits those runs deployed, not for the newest of master.
+    5. A migration that takes something away names its expand in its first line, as docs/project.md of jkrumm/software-factory says.
+  acceptance: |-
+    - After two days: at most 2 releases a day, except what left at once.
+    - A test holds that a change of the website alone starts no server release.
+    - `make check` passes.
+  decided: |-
+    This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
+  not: |-
+    npm releases. check.yml on push stays, because the npm release asks for its green run.

@@ -1,6 +1,6 @@
 title: "Read what the rules did in every repo"
 repo: software-factory
-after: [ld-repo-ui, ld-repo-server, ld-repo-iris, ld-repo-ntfy, ld-repo-native, ld-repo-agw, ld-repo-rollhook, ld-repo-action, ld-repo-fpp, ld-hygiene, ld-hygiene-own, ld-manager, ld-page, ld-fix-ui, ld-fix-startpage, ld-fix-email, ld-fix-iris, ld-fix-walking]
+after: [ld-ways-check, ld-page, ld-repo-iris, ld-repo-native, ld-hygiene, ld-hygiene-own, ld-manager, ld-fix-ui, ld-fix-startpage, ld-fix-email, ld-fix-iris, ld-fix-walking]
 measures: "CI minutes per landed change, releases a day, test hours on the mini and changes shipped a day, per repo, 7 days after against the week to 1 January 2027"
 facts:
   why: |-
@@ -14,6 +14,7 @@ facts:
   acceptance: |-
     - The Report has a line for each of the repos with a row here.
     - It names the next limit with its figure.
+    - It shows the way of every project, also of those without a row, and no project is open.
   decided: |-
     This plan's, from the read of all repos on 1 January 2027, unless a line quotes the owner.
   not: |-
