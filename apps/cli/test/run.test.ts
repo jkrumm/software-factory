@@ -935,9 +935,9 @@ describe('an error line carries a fix', () => {
     )
   })
 
-  test('a work repo refusal has no signal fix: the signal would be dropped', async () => {
-    answer = { status: 403, body: { error: 'day-job is a work repo: nothing is filed there', code: 'forbidden' } }
-    const result = await cli(['issue', 'new', '--repo', 'day-job', '--title', 't', '--facts', '{}'], {
+  test('an unknown repo refusal has no signal fix: the signal would be dropped', async () => {
+    answer = { status: 403, body: { error: 'nobody is no project the factory knows', code: 'forbidden' } }
+    const result = await cli(['issue', 'new', '--repo', 'nobody', '--title', 't', '--facts', '{}'], {
       FACTORY_TOKEN: 'agent-t',
       FACTORY_SESSION: 'thread-1',
     })

@@ -84,7 +84,7 @@ async function bootWorld(): Promise<{ env: WorldEnv; stop: () => Promise<void> }
     FACTORY_PROJECT_GROUPS_FILE: groupsFile,
     // admission looks only at the seed's ticks: ten minutes into a run every /work page called its queue old
     FACTORY_QUEUE_LOOK_OLD_MS: '86400000',
-    // `chat` is the estate's work repo: listed, and still no product a chat may be started for
+    // `chat` is the estate's work repo: listed like any other, and a chat may be started for it
     FACTORY_THREADS: `${THREAD_PRODUCT},chat`,
   }
   const lab = await startLab({

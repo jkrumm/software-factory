@@ -620,16 +620,12 @@ describe('the list', () => {
     expect(await count(80)).toBe(await count(1))
   })
 
-  test("a work repo's product is nowhere", async () => {
+  test("a work repo's chats are listed and read like any other", async () => {
     const home = await chat('a', 'mixed')
     const touching = await chat('b', null, 100, ['poker', 'mixed'])
-    const open = await chat('c', null, 100, ['poker', 'iris'])
     const body = await list()
-    expect(body.threads.map((item) => item.thread)).toEqual([open])
-    expect(JSON.stringify(body)).not.toContain('mixed')
-    // the home of the chat over several is none of them, and the work repo's is never named
-    expect(body.used).toEqual([])
-    for (const thread of [home, touching]) expect((await read(thread, 1)).status).toBe(404)
+    expect(body.threads.map((item) => item.thread).sort()).toEqual([home, touching])
+    for (const thread of [home, touching]) expect((await read(thread, 1)).status).toBe(200)
   })
 
   test('the read token is refused the list and the marks', async () => {

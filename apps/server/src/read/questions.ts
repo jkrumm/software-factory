@@ -151,7 +151,7 @@ export async function questionsById(sql: SQL, ids: readonly string[]): Promise<M
 
 /**
  * What the agents under these chats asked since then: what is open with him, and what was answered. A chat's work is its
- * own filings and the steps of the plans it holds; a work repo's is in none.
+ * own filings and the steps of the plans it holds.
  */
 export async function readChatQuestions(sql: SQL, threads: readonly number[], since: Date): Promise<ChatQuestion[]> {
   const work = await readChatWork(sql, threads)

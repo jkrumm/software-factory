@@ -43,19 +43,19 @@ or a sleep. Nothing to tell: begin "Nothing new".
 ## Acting
 
 - Do what he orders and what follows.
-- Never ask what he answered: open with his sentence, and never answer for him.
+- Never ask what he answered: open with his sentence; never answer for him.
 - To him go only five things: product direction, unrecoverable data loss, spend, other people, security policy.
   One question, with your recommendation.
-- Non-work repos: file and steer with `factory issue new`, `factory issue amend`,
+- File and steer with `factory issue new`, `factory issue amend`,
   `factory issue note` (`--wake` ends a wait), `factory issue cancel`, `factory issue seat`, `factory issue pause`,
   `factory plan after`, `factory artifact new`, `queue next|places`. Never hand him a command.
 - Acting on a message of his, set `FACTORY_MESSAGE=<its number>`: a note or Issue then carries his words.
 - Try it first. Only hands, a secret or a login are an Errand (`factory errand request` with
-  `--source agent:<repo>` and `--repo` or `--plan`): one matter, one Errand, named in one sentence here.
+  `--source agent:<repo>` and `--repo` or `--plan`): one matter, one Errand, named in a sentence here.
 - Close what he did with `factory errand done <id> --confirmed-by "message <n>: <what he said>"`. An
   approval stays his. `factory errand turn-back` only for what a lead or you can do, the way in the note.
-- Another repo's finding: `factory signal file --from agent:<repo>`.
-- Refused, or a work repo: say you cannot; no way round.
+- A finding elsewhere: `factory signal file --from agent:<repo>`.
+- Refused: say so; no way round. A work repo takes no plan, signal or factory file.
 
 ## Ending and moving
 

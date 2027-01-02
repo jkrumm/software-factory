@@ -43,10 +43,13 @@ afterAll(async () => {
   await db.stop()
 })
 
-const pageWith = async (isPrivate: (repo: string) => boolean | undefined) => {
+const pageWith = async (
+  isPrivate: (repo: string) => boolean | undefined,
+  inProducts: (product: string) => boolean = () => true,
+) => {
   const facts = await readThreadState(db.sql, {
     now: NOW,
-    inProducts: () => true,
+    inProducts,
     held: [],
     productsFile: undefined,
     slate: slateOf,
@@ -58,15 +61,22 @@ const pageWith = async (isPrivate: (repo: string) => boolean | undefined) => {
 }
 
 describe('who reads a repo', () => {
-  test("a mixed product prints both lists, and no work repo's name", async () => {
+  test('a mixed product prints both lists, a work repo of it as private', async () => {
     const page = await pageWith((repo) => repo !== '/src/open')
-    expect(page).toContain('- Public repos here: open. Private: closed, silent.')
+    expect(page).toContain('- Public repos here: open. Private: closed, day-job, silent.')
+  })
+
+  test('a chat that is not for a work repo is not told its name', async () => {
+    const page = await pageWith(
+      () => false,
+      (product) => product !== 'day-job',
+    )
     expect(page).not.toContain('day-job')
   })
 
   test('no answer counts as public', async () => {
     const page = await pageWith((repo) => (repo === '/src/closed' ? true : undefined))
-    expect(page).toContain('- Public repos here: open, silent. Private: closed.')
+    expect(page).toContain('- Public repos here: open, silent. Private: closed, day-job.')
   })
 
   test('a failed refresh keeps the last answer that could be read, so the take still names it private', async () => {
@@ -83,7 +93,7 @@ describe('who reads a repo', () => {
     now = 25 * 60 * 60_000
     failing = true
     expect(await privacy.read('/src/closed')).toBe(true)
-    expect(await pageWith(privacy.cached)).toContain('Private: closed.')
+    expect(await pageWith(privacy.cached)).toContain('Private: closed, day-job.')
   })
 
   test('the cache never waits, asks once a day and keeps a failed lookup unknown', async () => {

@@ -614,13 +614,8 @@ export const checkpointRoutes = (
       async ({ query }) => {
         const issueId = query.issue ? issueRef(query.issue) : undefined
         if (issueId === null) return unknownId('Issue', query.issue ?? '')
-        // with no list of projects nothing is known to be open: a chat's read is then empty
-        const chat =
-          query.thread === undefined
-            ? undefined
-            : { thread: query.thread, open: openProjects ? await openProjects() : [] }
         const result = await uses.artifacts({
-          ...(chat ? { chat } : {}),
+          ...(query.thread ? { chat: query.thread } : {}),
           ...(issueId ? { issueId } : {}),
           ...(query.kind ? { kind: query.kind } : {}),
           ...(query.contentFormat ? { format: query.contentFormat } : {}),
@@ -630,7 +625,7 @@ export const checkpointRoutes = (
           ...(query.opened === 'true' ? { byOpened: true } : {}),
           ...(query.before ? { before: query.before as ArtifactId } : {}),
           // one plan's or one chat's documents come whole: they are few beside every artifact
-          limit: query.limit ?? (query.plan || chat ? 500 : 50),
+          limit: query.limit ?? (query.plan || query.thread ? 500 : 50),
         })
         if (!result.ok) return failed(result.error)
         // The list shows each artifact without its revisions' detail; `artifact show` has them.

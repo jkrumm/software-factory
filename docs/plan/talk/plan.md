@@ -72,7 +72,7 @@ documents with his marks, and "from now on".
 
 **No-gos**
 - No headless `claude -p`, no Agent SDK, no second server.
-- No chat for a work repo, and no write of an agent to one.
+- No plan of a work repo landed from a chat (NL18, amended 2027-01-02: a chat may be for a work repo and file there).
 - No page that needs a sentence of an agent to be complete: code writes what is missing from the record.
 - No microphone of our own: the phone hands voice to Iris.
 - No old screen goes here. The plans overview and desk take theirs away, two weeks after each successor.

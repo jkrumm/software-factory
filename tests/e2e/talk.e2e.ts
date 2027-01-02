@@ -1335,12 +1335,12 @@ const find = (page: Page) => page.getByPlaceholder('Search', { exact: true })
 const row = (page: Page, name: string) =>
   page.getByRole('option').filter({ has: page.getByText(name, { exact: true }) })
 
-test('the work repo is no product to choose', async ({ page }) => {
+test('a work repo is a product to choose like any other', async ({ page }) => {
   await page.goto('/chats?for=argo')
   await expect(forButton(page)).toHaveAccessibleName('For: argo')
   await forButton(page).click()
   await expect(row(page, 'argo').first()).toBeVisible()
-  await expect(row(page, 'chat')).toHaveCount(0)
+  await expect(row(page, 'chat').first()).toBeVisible()
 })
 
 test('a new name in "For" begins a chat that stands in the rail under it', async ({ page }) => {
