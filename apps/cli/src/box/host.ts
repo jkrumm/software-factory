@@ -24,7 +24,8 @@ import type { BytePipe } from './frames.ts'
 /**
  * Starting and reusing the warm boxes of a step host (plan `of`, docs/operations.md "Steps off the mini"). A box is one
  * container for one worktree, image, platform and network rule, named from their hash, with the mounts, user, caches and
- * ceilings of a step's own container. It holds a checkout of its own beside the slot copies (`<project>/box-<hash>`) and
+ * ceilings of a step's own container. It takes one run at a time: a caller that finds it busy takes the next one of the
+ * same worktree (a split step's parts, two steps side by side). It holds a checkout of its own beside the slot copies (`<project>/box-<hash>`) and
  * runs the agent; later changes of the tree come through it. A box is no place in any line: it only idles until a run.
  * The server ends it (`adapters/remote/boxes.ts`) once its worktree is gone, it idles for 30 minutes, or the host's
  * memory or disk line trips.
@@ -86,6 +87,10 @@ const START_TIMEOUT_MS = 600_000
 /** A lock older than this is a caller that died: a living one refreshes it. */
 const LOCK_STALE_MINUTES = 30
 const LOCK_REFRESH_MS = 10 * 60_000
+/** Boxes one worktree may have per image on a host: a split step has at most this many parts. */
+const SEATS = 8
+/** How long a new agent may take to listen: it reads the whole worktree first, at the lowest cpu priority. */
+const LISTEN_S = 60
 /** Where the agent listens, in the container's own /tmp. */
 const SOCKET = '/tmp/box.sock'
 const AGENT = '/factory/agent.js'
@@ -107,8 +112,17 @@ export class BoxBusy extends Error {
   override name = 'BoxBusy'
 }
 
-export function boxName(input: { root: string; image: string; platform: string; network: boolean }): string {
-  const words = [input.root, input.image, input.platform, String(input.network)].join('\n')
+/** `seat` counts the boxes of one worktree from 1. */
+export function boxName(input: {
+  root: string
+  image: string
+  platform: string
+  network: boolean
+  seat?: number
+}): string {
+  const { seat = 1 } = input
+  // the first seat's words carry no number
+  const words = [input.root, input.image, input.platform, String(input.network), ...(seat > 1 ? [seat] : [])].join('\n')
   return `factory-box-${createHash('sha256').update(words).digest('hex').slice(0, 16)}`
 }
 
@@ -205,7 +219,8 @@ function lookScript(grant: RemoteGrant, name: string, defaultRef: string | null)
     `mkdir ${dir}.lock 2>/dev/null || { sleep ${RELEASING_S}; mkdir ${dir}.lock 2>/dev/null; } || exit 75`,
     // a look that fails gives the lock back at once
     `trap '[ $? -eq 0 ] || rmdir "$HOME"/${grant.dir}.lock' EXIT`,
-    `if [ "$(docker inspect -f '{{.State.Running}}' ${name} 2>/dev/null)" = true ]; then`,
+    // a box whose `.run` was removed under it is started anew
+    `if [ "$(docker inspect -f '{{.State.Running}}' ${name} 2>/dev/null)" = true ] && [ -d ${dir}.run ]; then`,
     // before anything touches the box: another caller's run keeps its ceilings and its container
     `  for run in ${dir}.run/state/runs/*/; do [ ! -f "$run/running" ] || exit 75; done`,
     `  touch ${dir}.run/used`,
@@ -294,9 +309,11 @@ function startScript(
     ...passwdLines(grant, input.image),
     ...installLines(grant, input),
     `${agent} >/dev/null || exit 125`,
-    'i=0',
+    `until_s=$(($(date +%s) + ${LISTEN_S}))`,
     `until docker exec ${name} test -S ${SOCKET} 2>/dev/null; do`,
-    `  i=$((i + 1)); [ "$i" -lt 100 ] || { echo "factory: the box's agent did not listen" >&2; docker logs ${name} >&2; exit 125; }`,
+    // a container that died will never listen
+    `  [ "$(docker inspect -f '{{.State.Running}}' ${name} 2>/dev/null)" = true ] && [ "$(date +%s)" -lt "$until_s" ] ||`,
+    `    { echo "factory: the box's agent did not listen" >&2; docker logs ${name} >&2; exit 125; }`,
     '  sleep 0.1',
     'done',
     limitLine(grant, name),
@@ -305,13 +322,23 @@ function startScript(
 
 /**
  * A box ready for a run: reused while it is up and its lockfile is the worktree's, reinstalled in place when only the
- * lockfile changed, else started. Throws `BoxBusy` where another caller has it, and an `Error` where the host will not
- * give one: the caller runs its step the old way.
+ * lockfile changed, else started. Throws `BoxBusy` where other callers have every seat, and an `Error` where the host
+ * will not give one: the caller runs its step the old way.
  */
 export async function openBox(request: BoxRequest): Promise<OpenBox> {
   const began = Date.now()
+  for (let seat = 1; ; seat++) {
+    try {
+      return await openSeat(request, { seat, began })
+    } catch (error) {
+      if (!(error instanceof BoxBusy) || seat === SEATS) throw error
+    }
+  }
+}
+
+async function openSeat(request: BoxRequest, { seat, began }: { seat: number; began: number }): Promise<OpenBox> {
   const { host, image, root, lockfile, folders } = request
-  const name = boxName({ root, image, platform: request.grant.platform ?? '', network: request.grant.network })
+  const name = boxName({ root, image, platform: request.grant.platform ?? '', network: request.grant.network, seat })
   const grant = boxGrant(request.grant, name)
   const script = async (words: string, stdin?: string): Promise<string> => {
     const done = await host.run(words, stdin)
