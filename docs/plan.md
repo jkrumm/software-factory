@@ -108,9 +108,21 @@ unknown fields are refused, and a file is at most 64 KiB.
 
 `plan.md` starts with a frontmatter between two `---` lines: `product`, `title`, and optionally `name` (one to three
 words, at most 40 characters), `about` (the projects the plan builds, 1 to 10), `outcome` (at most 200 characters),
-`not_looked_at` (what the plan did not look at, at most 500 characters; shown with its steps), `concept` (where the concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`), `chunks` and
-`later` ("A later plan"). A plan with an open row file writes all of `name`, `about` and `outcome`, or none. The body is
+`not_looked_at` (what the plan did not look at, at most 500 characters; shown with its steps), `concept` (where the concept lives), `appetite` (`{usd, days}`), `decided` (a list of `{date, words}`), `chunks`,
+`release` ("A plan released together") and `later` ("A later plan"). A plan with an open row file writes all of `name`, `about` and `outcome`, or none. The body is
 free text.
+
+### A plan released together
+
+`release: together` in `plan.md` has a plan tested in full once and released once, after its last row. Without the key nothing changes. It counts in each repo its rows build that has `batch` or `deploy.cadence`, and for basalt-ui's release Issue, which has neither; its changes still land on the default branch one by one. A repo that deploys on every push (`deploy.mode: auto`) still does: there the key holds the full run alone.
+
+- While the plan has rows to land there, its landed changes start no full run by their number or age, and the release timer and basalt-ui's release Issue wait. Once the last row has landed the run starts at once, and when it is green one release leaves.
+- A row that has landed opens its dependents in the same plan, `after` and `needs` alike: its Issue closes only after the one run. Rows of other plans still wait for the close. A row that only measures does not hold the run.
+- An incident, a security fix, a change taken back, a repair of a red check and `factory deploy now` do not wait. They take along what has landed. In a repo with a batch and no cadence such a change keeps the repo's own rule.
+- A change of another plan keeps the repo's own rule, and its run tests everything landed.
+- The wait ends by itself 24 hours after the oldest untested change, or when the plan is paused, closed or made later. The repo's own rules then apply until the plan goes on.
+
+`factory plan show` says what such a plan waits for in its first line: "9 of 12 landed; all tests and one release after the last".
 
 `chunks` names the chunks of a plan. A row's chunk is the second segment of its key (`ag-eff-spike` is in chunk `eff`); `chunks` maps a readable name to the segments it holds, for example `Launch: [v1, cutover, release]`, and a segment no entry names is its own chunk, named by the segment. A segment in two chunks, or a name with no segment, is a `factory plan check` error. The server stores the map with the plan and serves it in `plan show` (`chunks`, by plan folder) and `read plan-graph`; `read plan-roadmap` counts each chunk's rows done of total (no screen draws it yet). A plan's `title` is stored too and named in that read.
 

@@ -58,6 +58,12 @@ const TimerRow = z.object({
 })
 
 const StateRow = z.object({ id: z.string(), state: z.string() })
+const LandedRow = z.object({ id: z.string(), at: z.date(), tests: z.boolean(), watched: z.boolean() })
+const WindowRow = z.object({ issue_id: z.string(), acquired_at: z.date(), released_at: z.date() })
+const LandedCommitRow = z.object({ sha: z.string(), issue_id: z.string() })
+
+/** how far the forge's clock and this machine's may differ on when a branch moved */
+const MERGE_SKEW_MS = 5_000
 
 const PlanIssueRow = z.object({
   id: z.string(),
@@ -180,6 +186,50 @@ export function readIssues(tx: SQL): IssueReads {
         rows.map((raw) => {
           const row = StateRow.parse(raw)
           return [idOf(row.id), row.state] as const
+        }),
+      )
+    },
+
+    async landedOf(ids) {
+      if (ids.length === 0) return new Map()
+      const rows: unknown[] = await tx`
+        SELECT i.id, max(e.at) AS at, i.state = 'watching' AS watched, coalesce(bool_or(i.state = 'waiting' AND i.wait->>'tests' = 'true'), false) AS tests
+        FROM factory.issues i
+        JOIN factory.issue_events e ON e.issue_id = i.id AND e.kind = 'shipped' AND e.result = 'applied'
+        WHERE i.id IN ${tx([...ids])} AND (
+          i.state = 'watching' OR (i.state = 'waiting' AND (
+            i.wait_reason = 'release' OR (i.wait_reason = 'dependency' AND i.wait->>'watching' = 'true'))))
+        GROUP BY i.id`
+      return new Map(rows.map((raw) => LandedRow.parse(raw)).map(({ id, ...change }) => [idOf(id), change] as const))
+    },
+
+    async landersOf(project, changes) {
+      if (changes.length === 0) return new Map()
+      const from = new Date(Math.min(...changes.map((change) => change.at.getTime())) - MERGE_SKEW_MS)
+      // the merge window is one lead's at a time, so the window open when the branch moved names the lead that moved it
+      const held: unknown[] = await tx`
+        SELECT a.issue_id, w.acquired_at, w.released_at
+        FROM factory.merge_windows w JOIN factory.lead_attempts a ON a.worktree_path = w.cwd
+        WHERE w.project = ${project} AND w.exit_code = 0 AND w.acquired_at IS NOT NULL AND w.released_at >= ${from}
+        ORDER BY w.acquired_at DESC`
+      const windows = held.map((raw) => WindowRow.parse(raw))
+      const shipped: unknown[] = await tx`
+        SELECT c.sha, q.issue_id FROM factory.landed_commits c JOIN factory.quality_evidence q ON q.id = c.evidence_id
+        WHERE c.sha IN ${tx(changes.map((change) => change.sha))}`
+      const byShip = new Map(
+        shipped.map((raw) => LandedCommitRow.parse(raw)).map((row) => [row.sha, idOf(row.issue_id)] as const),
+      )
+      return new Map(
+        changes.flatMap(({ sha, at }) => {
+          // the ship names the commit itself; until it does, the window it landed in names the lead
+          const ship = byShip.get(sha)
+          if (ship) return [[sha, ship] as const]
+          const window = windows.find(
+            (w) =>
+              w.acquired_at.getTime() - MERGE_SKEW_MS <= at.getTime() &&
+              at.getTime() <= w.released_at.getTime() + MERGE_SKEW_MS,
+          )
+          return window ? [[sha, idOf(window.issue_id)] as const] : []
         }),
       )
     },

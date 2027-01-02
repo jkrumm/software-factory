@@ -340,6 +340,8 @@ export const PAYLOADS = {
         urgent: z.enum(RELEASE_URGENCIES).optional(),
         /** the name of the project that releases it: the Issue's own `repo` may be a path, or another repo */
         repo: text,
+        /** it waits for the one full test run of its plan, not for a release */
+        tests: z.literal(true).optional(),
       })
       .optional(),
   }),

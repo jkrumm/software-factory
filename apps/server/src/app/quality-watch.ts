@@ -28,6 +28,7 @@ import type { IdSource, IssueId } from '../kernel/ids.ts'
 import { key } from '../kernel/keys.ts'
 import { passMoved } from '../kernel/pass-time.ts'
 import { repoNameOf } from '../kernel/repo-name.ts'
+import { TOGETHER_HOLD_MS } from '../kernel/plan-together.ts'
 import { err, ok, portError, type PortError, type Result } from '../kernel/result.ts'
 import { recordIn } from './issues.ts'
 import { moveUpIfDue } from './move-up.ts'
@@ -108,6 +109,8 @@ export interface WatchDeps extends OpenDeps {
    * read that fails is none too: a monitor that cannot be read never holds a watch.
    */
   alerts?: (issueId: IssueId) => Promise<readonly AlertState[]>
+  /** whether the Issue is a row of a plan released together: its full run may come a day later. Unset: none is */
+  together?: (issueId: IssueId) => Promise<boolean>
 }
 
 const LEASE_MS = 15 * 60_000
@@ -283,6 +286,8 @@ async function checkOne(
 
   const project = await deps.projects.checksOf(repo, ship?.commits?.base)
   if (!project.ok) return releaseThen(release, project)
+  const { batch } = project.value
+  const waitsMs = batch && (await deps.together?.(watch.issueId)) ? TOGETHER_HOLD_MS : 0
   const input: ProofInput = {
     repo,
     makeVerify: project.value.makeVerify,
@@ -301,7 +306,7 @@ async function checkOne(
             mergedAt: ship.commits.mergedAt,
             now: now.toISOString(),
             ...(head ? { head } : {}),
-            ...(project.value.batch ? { batch: { ...project.value.batch, commits: ship.commits.commits } } : {}),
+            ...(batch ? { batch: { ...batch, afterMs: batch.afterMs + waitsMs, commits: ship.commits.commits } } : {}),
           },
         }
       : {}),

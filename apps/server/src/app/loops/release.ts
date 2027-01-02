@@ -3,12 +3,14 @@ import type { LoopFinding } from '../../domains/intake/model.ts'
 import type { PlanningStore } from '../../domains/planning/ports.ts'
 import { isWork } from '../../domains/planning/signals.ts'
 import type { StoredProject } from '../../domains/planning/sync.ts'
+import type { BatchJudge } from '../../domains/quality/batch-proof.ts'
 import type { Projects } from '../../domains/quality/ports.ts'
 import {
   type AtOnce,
   bothHalves,
   type HeldIssue,
   type Release,
+  planRelease,
   releaseDue,
   type ReleaseReason,
   releaseResult,
@@ -22,9 +24,11 @@ import type { Clock } from '../../kernel/clock.ts'
 import type { IdSource, IssueId } from '../../kernel/ids.ts'
 import { key as keyOf } from '../../kernel/keys.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
+import { TOGETHER_HOLD_MS } from '../../kernel/plan-together.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import { loadIssue } from '../intake-kit.ts'
 import { recordIn } from '../issues.ts'
+import { awaitsTests, type TogetherReads } from '../plan-together.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
 
@@ -42,6 +46,8 @@ export interface ReleaseDeps {
   runner: ReleaseRunner
   /** files the incident of a refused release, once per finding */
   file(body: SignalRequest, finding: LoopFinding): Promise<Result<{ issue: IssueId | null }, PortError>>
+  /** the plans released together, and what the full runs say of a commit; absent: no release waits for a plan */
+  together?: { plans: TogetherReads; judge: BatchJudge }
 }
 
 export interface ReleasePass {
@@ -185,15 +191,44 @@ async function startRun(deps: ReleaseDeps, site: Site, key: string): Step {
   })
 }
 
+/** What the plans released together do to this release (`planRelease`). */
+async function planState(
+  deps: ReleaseDeps,
+  site: Site,
+  input: { target: string; waiting: readonly HeldIssue[] },
+): Step<ReturnType<typeof planRelease>> {
+  const plans = deps.together ? await deps.together.plans.inRepo(site.project.name) : ok([])
+  if (!plans.ok) return plans
+  if (plans.value.length === 0) return ok({ holds: false, ready: [] })
+  const inTarget = await heldBy(deps, site, input.target, input.waiting, (issue) => issue.commit)
+  if (!inTarget.ok) return inTarget
+  return ok(
+    planRelease({
+      plans: plans.value,
+      waiting: input.waiting,
+      inTarget: new Set(inTarget.value.map(({ issue }) => issue)),
+      now: deps.clock.now(),
+    }),
+  )
+}
+
 /** The release that is due now: why, and the asks it carries; null while none is. */
 async function dueNow(
   deps: ReleaseDeps,
   site: Site,
-  input: { target: string; releases: readonly Release[]; pending: readonly AtOnce[] },
+  input: {
+    target: string
+    releases: readonly Release[]
+    pending: readonly AtOnce[]
+    /** the Issues that wait for the release and are not live */
+    waiting: readonly HeldIssue[]
+  },
 ): Step<{ reason: ReleaseReason; asks: string[] } | null> {
   const { target, releases } = input
   const atOnce = await heldBy(deps, site, target, input.pending, (ask) => ask.commit)
   if (!atOnce.ok) return atOnce
+  const plan = await planState(deps, site, { target, waiting: input.waiting })
+  if (!plan.ok) return plan
   const refused = releases.find((release) => release.outcome === 'refused')
   let pastRefused = true
   if (refused) {
@@ -205,7 +240,8 @@ async function dueNow(
     target,
     releases,
     cadenceMs: site.checks.cadence.everyMs,
-    atOnce: atOnce.value,
+    atOnce: [...atOnce.value, ...plan.value.ready.map((commit) => ({ commit, reason: 'plan' as const }))],
+    planHolds: plan.value.holds,
     pastRefused,
     now: deps.clock.now(),
   })
@@ -252,7 +288,7 @@ async function releaseSteps(deps: ReleaseDeps, site: Site): Step {
   // read anew: a red release has just woken some
   const facts = await deps.uow.run(async ({ releases }) =>
     ok({
-      held: (await releases.held()).filter((issue) => issue.repo === project.name),
+      held: (await releases.held()).filter((issue) => issue.repo === project.name && !issue.tests),
       asks: await releases.asks(project.name, head),
       releases: await releases.recent(project.name),
     }),
@@ -283,7 +319,12 @@ async function releaseSteps(deps: ReleaseDeps, site: Site): Step {
   if (!isLive.ok) return isLive
   if (isLive.value.length > 0) return ok(undefined)
   const waiting = pending.filter((ask) => !answered.value.includes(ask))
-  const due = await dueNow(deps, site, { target, releases, pending: waiting })
+  const due = await dueNow(deps, site, {
+    target,
+    releases,
+    pending: waiting,
+    waiting: held.filter((issue) => !liveIssues.value.includes(issue)),
+  })
   if (!due.ok) return due
   if (!due.value) return ok(undefined)
   const halves = await refusedHalves(deps, site, live.value, target)
@@ -306,6 +347,35 @@ async function releaseSteps(deps: ReleaseDeps, site: Site): Step {
   return startRun(deps, site, claimed.value)
 }
 
+/** A full run that began when the hold of a plan ended has judged its changes by then; what none judged is the Watch's to say. */
+const TESTS_WAIT_MAX_MS = TOGETHER_HOLD_MS + 2 * 3_600_000
+
+/**
+ * Ends the wait of an Issue for the full run of its plan once a run judged its commit, green or red: its Watch begins and
+ * reads that verdict. It ends as well where nothing would end it: the plan does not go on, the project runs no batch any
+ * more, or a day has passed.
+ */
+async function endTestsWait(deps: ReleaseDeps, project: StoredProject | undefined, issue: HeldIssue): Step<boolean> {
+  const end = async () => {
+    const ended = await endWaits(deps, [issue], { live: issue.commit })
+    return ended.ok ? ok(ended.value > 0) : ended
+  }
+  const late = deps.clock.now().getTime() - issue.since.getTime() >= TESTS_WAIT_MAX_MS
+  if (!deps.together || !project || late) return end()
+  const plans = await deps.together.plans.inRepo(project.name)
+  if (!plans.ok) return plans
+  if (!plans.value.some((plan) => plan.issues.has(issue.issue))) return end()
+  const checks = await deps.projects.checksOf(project.repo)
+  if (!checks.ok) return checks
+  const { batch } = checks.value
+  if (!batch) return end()
+  const located = await deps.locate(project.repo)
+  if (!located.ok) return located
+  const waits = await awaitsTests(deps.together.judge, { repo: located.value, sha: issue.commit, batch })
+  if (!waits.ok) return waits
+  return waits.value ? ok(false) : end()
+}
+
 /** One pass over the projects with `deploy.cadence`. One that cannot be read is a problem, never a failed pass. */
 export async function releasePass(deps: ReleaseDeps): Promise<Result<ReleasePass, PortError>> {
   const pass: ReleasePass = { repos: 0, moved: [], problems: [] }
@@ -313,7 +383,8 @@ export async function releasePass(deps: ReleaseDeps): Promise<Result<ReleasePass
     ok({ projects: await planning.projects(), held: await releases.held() }),
   )
   if (!read.ok) return read
-  const { projects, held } = read.value
+  const { projects } = read.value
+  const held = read.value.held.filter((issue) => !issue.tests)
   const timed = projects.filter((project) => project.project.deploy.cadence && !isWork(project))
   for (const project of timed) {
     throwIfStopping()
@@ -348,6 +419,14 @@ export async function releasePass(deps: ReleaseDeps): Promise<Result<ReleasePass
     told: 'This project no longer releases on a timer: deploy your change as the project does now, then ship again with a new --call.',
   })
   if (!told.ok) return told
+
+  for (const issue of read.value.held.filter(({ tests }) => tests)) {
+    throwIfStopping()
+    const project = projects.find(({ name }) => name === issue.repo)
+    const ended = await endTestsWait(deps, project, issue)
+    if (!ended.ok) pass.problems.push(`${issue.repo}: ${ended.error.detail}`)
+    else if (ended.value) pass.moved.push(`${issue.repo}: the tests of ${issue.issue} are over, its watch begins`)
+  }
   return ok(pass)
 }
 

@@ -42,6 +42,7 @@ const plan = (name: string, documents: string[]): PlanRecord => ({
   decided: null,
   chunks: null,
   notLookedAt: null,
+  release: null,
   later: null,
   documents,
   blob: 'blob',

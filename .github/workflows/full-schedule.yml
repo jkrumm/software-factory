@@ -1,7 +1,8 @@
 name: full-schedule
 
-# The full run (full.yml) where the factory's server did not start one: every 3 hours, on master's newest commit, when that
-# commit has none and none runs. A workflow of its own: a run of full.yml that skipped its tests would end green under the
+# The full run (full.yml) where the factory's server did not start one: looked at every 3 hours, on master's newest commit,
+# when that commit has none, none runs and the newest is 26 hours old. A plan released together holds its run for up to 24
+# hours (apps/server/src/kernel/plan-together.ts), which this clock cannot see, so it waits past that. A workflow of its own: a run of full.yml that skipped its tests would end green under the
 # commit's name.
 on:
   schedule:
@@ -25,11 +26,14 @@ jobs:
         run: |
           set -euo pipefail
           sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/full.yml/runs?per_page=50" --jq '.workflow_runs[] | [.status, .display_title] | @tsv')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/full.yml/runs?per_page=50" --jq '.workflow_runs[] | [.status, .display_title, .created_at] | @tsv')
+          newest=$(cut -f3 <<<"$runs" | sort | tail -1)
           if grep -qF "$sha" <<<"$runs"; then
             echo "$sha has a full run"
           elif grep -v '^completed' <<<"$runs" | grep -q .; then
             echo "a full run is on its way"
+          elif [[ "$newest" > "$(date -u -d '26 hours ago' +%Y-%m-%dT%H:%M:%SZ)" ]]; then
+            echo "the newest full run was asked for at $newest: the factory's server starts the next"
           else
             gh workflow run full.yml --repo "$GITHUB_REPOSITORY" --ref master -f sha="$sha"
           fi

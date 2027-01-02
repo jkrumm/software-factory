@@ -95,9 +95,10 @@ export type WaitSpec =
   | { reason: 'external'; holds: Checkpoint; own?: true }
   /**
    * landed in a project with a `deploy.cadence`, live with its next release: `commit` is what the live version must hold,
-   * `urgent` why that release leaves at once, `repo` the name of the project that releases it
+   * `urgent` why that release leaves at once, `repo` the name of the project that releases it. `tests`: it waits for the
+   * one full test run of its plan instead (`release: together`), and nothing of it is left to release
    */
-  | { reason: 'release'; commit: string; urgent?: ReleaseUrgency; repo: string }
+  | { reason: 'release'; commit: string; urgent?: ReleaseUrgency; repo: string; tests?: true }
   /**
    * `holds` is the artifact. The lead may raise Decisions about it while it is reviewed: `decisions` are the ones still
    * open, `verdictGiven` is set once the verdict came first. The wait ends when the verdict is given and none is open.

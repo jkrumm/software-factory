@@ -110,6 +110,11 @@ export const ProjectPlanModel = z
     rows: z.array(PlanRowView),
     /** the `chunks` of each plan.md that writes any, by plan folder: chunk name to row-key segments; a plan without them is absent */
     chunks: z.record(z.string(), z.record(z.string(), z.array(z.string()))),
+    /**
+     * what each plan released together waits for, by plan folder: `9 of 12 landed; all tests and one release after the
+     * last`; absent where none is, from an older server, and for the read token
+     */
+    together: z.record(z.string(), z.string()).optional(),
     /** the chat that landed each plan, by plan folder; a plan no chat landed is absent, and the read token gets none */
     orderedBy: z.record(z.string(), OrderedBy).default({}),
     /** the documents of the one plan asked for (`<project>/<plan>`), newest first; empty for a whole project */

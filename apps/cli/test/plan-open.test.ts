@@ -27,6 +27,14 @@ describe('plan show --open, plain', () => {
     expect(planFootPlain(data)).toBe('3 closed rows left out')
   })
 
+  test('a plan released together says first what it waits for', () => {
+    const line = '9 of 12 landed; all tests and one release after the last'
+    const data = { ...answer, rows: [row('ag-one', 'open', 'ag')], together: { ag: line } }
+    expect(projectPlanPlain(data).split('\n')[0]).toBe(line)
+    const two = { ...data, together: { ag: line, big: '1 of 2 landed; all tests and one release after the last' } }
+    expect(projectPlanPlain(two).split('\n')[0]).toBe(`ag: ${line}`)
+  })
+
   test('without --open the last line names it only when more than half of the rows are done', () => {
     const rows = [row('a', 'done', 'ag'), row('b', 'open', 'ag')]
     expect(planFootPlain({ ...answer, rows })).toBe('')

@@ -1,7 +1,8 @@
 /**
  * The release a consumer's ask waits for, as rules (row deep-loop-maintainer): a basalt-ui change whose changie fragment
  * names `Issues` waits no longer than `ASKED_DUE_MS` for its release, any other pending fragment no longer than
- * `PENDING_DUE_MS` (basalt-ui `docs/release.md`). Pure: the read is a port (`ports.ts`).
+ * `PENDING_DUE_MS` (basalt-ui `docs/release.md`). While a plan released together lands there only the second limit counts,
+ * and its last change makes the release due at once. Pure: the read is a port (`ports.ts`).
  */
 
 const HOUR_MS = 3_600_000
@@ -36,12 +37,25 @@ export interface ReleaseSheet {
   facts: Record<'why' | 'what' | 'change' | 'acceptance' | 'decided' | 'not', string>
 }
 
+/** A plan released together: `lands` while rows of it are still to land here, then when its last row landed. */
+export type PlanPhase = 'lands' | { landedAt: Date }
+
 /** The release Issue due at `now`, or null: a change has waited past its limit, or a release Issue is open. */
-export function releaseDue(pending: PendingAsks, openTitles: readonly string[], now: Date): ReleaseSheet | null {
+export function releaseDue(
+  pending: PendingAsks,
+  openTitles: readonly string[],
+  now: Date,
+  plan: PlanPhase | null = null,
+): ReleaseSheet | null {
   const waited = (limit: number) => pending.fragments.filter((f) => now.getTime() - f.committedAt.getTime() > limit)
-  const askedWaited = waited(ASKED_DUE_MS).filter((f) => f.issues.length > 0)
+  // a change younger than the plan's last landing is not the plan's: its own release has left
+  const planDone = plan !== null && plan !== 'lands' && pending.fragments.some((f) => f.committedAt <= plan.landedAt)
+  const askedWaited = (plan === 'lands' ? [] : waited(ASKED_DUE_MS)).filter((f) => f.issues.length > 0)
   const anyWaited = waited(PENDING_DUE_MS)
-  if ((askedWaited.length === 0 && anyWaited.length === 0) || openTitles.some((title) => RELEASE_TITLE.test(title))) {
+  if (
+    (!planDone && askedWaited.length === 0 && anyWaited.length === 0) ||
+    openTitles.some((title) => RELEASE_TITLE.test(title))
+  ) {
     return null
   }
   const asked = [...new Set(pending.fragments.flatMap((f) => f.issues).map(Number))]
@@ -53,8 +67,9 @@ export function releaseDue(pending: PendingAsks, openTitles: readonly string[], 
     key: `release-due:basalt-ui:${pending.tag}`,
     title: 'Release basalt-ui: a change waits',
     facts: {
-      why:
-        askedWaited.length > 0
+      why: planDone
+        ? `Every change of its plan has landed, and they leave in one release past ${pending.tag}.`
+        : askedWaited.length > 0
           ? `An asked change has waited more than ${ASKED_DUE_MS / HOUR_MS} hours for a release past ${pending.tag}.`
           : `A change has waited more than ${PENDING_DUE_MS / HOUR_MS} hours for a release past ${pending.tag}.`,
       what: `The ${count} basalt-ui ${count === 1 ? 'change' : 'changes'} on master past ${pending.tag}. Asked: ${asked || 'none'}.`,

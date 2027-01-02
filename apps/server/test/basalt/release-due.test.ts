@@ -7,6 +7,8 @@ import {
   type ReleaseSheet,
 } from '../../src/domains/basalt/release-due.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
+import type { IssueId } from '../../src/kernel/ids.ts'
+import type { PlanInRepo } from '../../src/kernel/plan-together.ts'
 import { ok } from '../../src/kernel/result.ts'
 import type { OpenBasaltIssue } from '../../src/read/basalt-issues.ts'
 
@@ -14,7 +16,7 @@ const AT = new Date('2026-12-26T08:00:00')
 const HOUR = 3_600_000
 
 /** basalt-ui with the given pending fragments, each committed `hours` before the first tick. */
-function lab(fragments: PendingFragment[]) {
+function lab(fragments: PendingFragment[], plans: PlanInRepo[] = []) {
   const open: OpenBasaltIssue[] = []
   const filed: (ReleaseSheet & { repo: string })[] = []
   const clock = fixedClock(AT)
@@ -23,6 +25,7 @@ function lab(fragments: PendingFragment[]) {
     clock,
     projects: async () => [{ name: 'basalt-ui', repo: 'basalt-ui', work: false }],
     issues: async () => open,
+    together: async () => ok(plans),
     sources: { asked: async () => ok(pending) },
     fileRelease: async (input: ReleaseSheet & { repo: string }) => {
       filed.push(input)
@@ -82,5 +85,45 @@ describe('the release a pending change waits for', () => {
     expect(fragmentIssues('kind: Fixed\ncustom:\n    Issues: "11580"\n')).toEqual(['11580'])
     expect(fragmentIssues("custom:\n  Issues: '10853 10854'\n")).toEqual(['10853', '10854'])
     expect(fragmentIssues('kind: Fixed\nbody: fixes 12 things\n')).toEqual([])
+  })
+})
+
+describe('a plan released together in basalt-ui', () => {
+  const plan = (left: number, untested = 0): PlanInRepo => {
+    const landed = new Map(Array.from({ length: 3 - left }, (_, i) => [`issue_${i + 1}` as IssueId, AT] as const))
+    return {
+      plan: 'basalt-ui/big',
+      repo: 'basalt-ui',
+      covered: true,
+      rows: 3,
+      left,
+      issues: new Set(landed.keys()),
+      landed,
+      untested,
+      ahead: new Set(),
+    }
+  }
+  const asked = (hours: number): PendingFragment => ({ issues: ['12'], committedAt: ago(hours) })
+  const filedFor = async (fragments: PendingFragment[], plans: PlanInRepo[]) => {
+    const l = lab(fragments, plans)
+    await releaseDuePass(l.deps)
+    return l.filed.map((sheet) => sheet.facts.why)
+  }
+
+  test('an asked change waits while rows are still to land or their full run is open, and leaves once it is green', async () => {
+    expect(await filedFor([asked(6)], [plan(1)])).toEqual([])
+    expect(await filedFor([asked(6)], [plan(0, 3)])).toEqual([])
+    expect(await filedFor([asked(1)], [plan(0)])).toEqual([
+      'Every change of its plan has landed, and they leave in one release past v3.13.0.',
+    ])
+  })
+
+  test('a change that came after the finished plan waits as any other', async () => {
+    expect(await filedFor([asked(-1)], [plan(0)])).toEqual([])
+  })
+
+  test('the wait ends after 24 hours, and a plan that has landed nothing holds nothing', async () => {
+    expect(await filedFor([asked(25)], [plan(1)])).toHaveLength(1)
+    expect(await filedFor([asked(6)], [plan(3)])).toHaveLength(1)
   })
 })

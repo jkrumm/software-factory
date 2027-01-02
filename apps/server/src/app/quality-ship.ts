@@ -16,6 +16,7 @@ import {
 import { filedSource, releaseBumpOf } from '../domains/basalt/bumps.ts'
 import type { Repos } from '../domains/leads/ports.ts'
 import { repoNameOf } from '../domains/planning/sync.ts'
+import type { BatchProject } from '../domains/quality/batch.ts'
 import { type CiOutcome, judgeShip, type ReviewOutcome, type ShipVerdict } from '../domains/quality/gate.ts'
 import type { AcceptanceEvidence, CommitsEvidence, ReviewEvidence } from '../domains/quality/evidence.ts'
 import { type Picture, readPicture } from '../domains/quality/pictures.ts'
@@ -99,6 +100,8 @@ export interface ShipDeps {
   alertsDown?: (issueId: IssueId) => Promise<readonly string[]>
   /** why the release that carries this ship leaves at once (`deploy.cadence`); unset: every one waits for the timer */
   urgency?: (input: { issue: Issue; repo: string }) => Promise<ReleaseUrgency | null>
+  /** the project whose full run this ship's plan waits for together, while none has judged `sha`; unset: no ship waits for one */
+  testsWait?: (input: { issue: Issue; repo: string; sha: string; batch: BatchProject }) => Promise<string | null>
 }
 
 export interface ShipInput {
@@ -230,6 +233,8 @@ interface AwaitedRelease {
   urgent?: ReleaseUrgency
   /** the project that releases it, by name */
   repo: string
+  /** it waits for the one full test run of its plan, not for a release */
+  tests?: true
 }
 
 const shipped = (
@@ -369,8 +374,14 @@ export async function recordNotices(
 const RELEASE_WAIT_NOTICE =
   'landed, waits for its release: the factory deploys this project on its own timer and starts the Watch then. Deploy nothing and end the turn.'
 
-const withReleaseWait = (issue: Issue, said: { notice?: string }): { notice?: string } =>
-  issue.wait?.reason === 'release' ? { notice: [RELEASE_WAIT_NOTICE, said.notice].filter(Boolean).join('\n') } : said
+const TESTS_WAIT_NOTICE =
+  'landed, waits for the one full test run of its plan, which starts after the last row has landed; the rows after this one start now. The factory starts the Watch once that run has judged your change. End the turn.'
+
+const withReleaseWait = (issue: Issue, said: { notice?: string }): { notice?: string } => {
+  const { wait } = issue
+  if (wait?.reason !== 'release') return said
+  return { notice: [wait.tests ? TESTS_WAIT_NOTICE : RELEASE_WAIT_NOTICE, said.notice].filter(Boolean).join('\n') }
+}
 
 const sameLines = (
   stored: readonly { status: string; text: string }[],
@@ -716,6 +727,13 @@ async function judge(
         release = { commit: deployedAt, repo: project.value.cadence.project, ...(urgent ? { urgent } : {}) }
     } else if (lacking)
       return answer({ accepted: false, error: notDeployed(lacking.detail, elsewhere?.name ?? repoNameOf(issue.repo)) })
+  }
+  const batch = project.ok ? project.value.batch : undefined
+  if (!release && landedAt && batch && !input.base) {
+    const together = await deps.testsWait?.({ issue, repo, sha: landedAt, batch })
+    // what may not wait keeps the repo's own rule: its watch begins now, and its plan holds no run back from it
+    if (together && !(await deps.urgency?.({ issue, repo: together })))
+      release = { commit: landedAt, repo: together, tests: true }
   }
   const proven = answer({
     ...verdict,

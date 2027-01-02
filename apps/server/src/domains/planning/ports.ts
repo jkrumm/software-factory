@@ -273,6 +273,10 @@ export interface IssueReads {
   issueStatesOf(ids: readonly IssueId[]): Promise<Map<IssueId, string>>
   /** of these Issues, what each was filed with (`FiledText`); an unknown Issue is absent */
   filedTextsOf(ids: readonly IssueId[], titles?: ReadonlyMap<IssueId, string>): Promise<Map<IssueId, FiledText>>
+  /** of these Issues, the open ones whose change has landed and was shipped, with when: they wait for their tests (`tests`) or their release, or are in their watch (`watched`) */
+  landedOf(ids: readonly IssueId[]): Promise<Map<IssueId, { at: Date; tests: boolean; watched: boolean }>>
+  /** of these landed changes of a project, by `sha`, the Issue whose lead landed each; one no lead's landing holds is absent */
+  landersOf(project: string, changes: readonly { sha: string; at: Date }[]): Promise<Map<string, IssueId>>
   /** every Issue a plan row was filed as, and the `adopted` ones, as the plan reads them (an unknown Issue is absent) */
   planIssues(adopted: readonly IssueId[]): Promise<Map<IssueId, PlanIssue>>
   /** of these Issues, how each closed, with the reason of the close and its time (an Issue that is not closed is absent) */

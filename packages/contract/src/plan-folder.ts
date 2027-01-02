@@ -254,6 +254,8 @@ export const PlanMdFront = z.strictObject({
   chunks: PlanChunks.optional(),
   /** the plan is not being built yet */
   later: PlanLater.optional(),
+  /** all tests run once and one release leaves, both after the plan's last row has landed; absent: as the repo's own rules say */
+  release: z.literal('together').optional(),
 })
 export type PlanMdFront = z.output<typeof PlanMdFront>
 

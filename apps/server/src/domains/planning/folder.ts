@@ -269,6 +269,7 @@ function syncedPlan(input: {
     chunks: previous?.chunks ?? null,
     notLookedAt: previous?.notLookedAt ?? null,
     later: previous?.later ?? null,
+    release: previous?.release ?? null,
     documents: previous?.documents ?? null,
     ...place,
     parseError: cleanMessage(parseError),
@@ -290,6 +291,7 @@ function syncedPlan(input: {
     chunks: front.chunks ?? null,
     notLookedAt: front.not_looked_at ?? null,
     later: front.later ?? null,
+    release: front.release ?? null,
     documents: documentIdsIn(file.text),
     parseError: null,
   }

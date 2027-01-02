@@ -1,28 +1,18 @@
 import type { WaitCause } from '@software-factory/contract'
-import {
-  legacyServed,
-  type Need,
-  PlanChunks,
-  type ServedRow,
-  servedFolderRows,
-} from '@software-factory/contract/plan-folder'
+import { PlanChunks, type ServedRow } from '@software-factory/contract/plan-folder'
 import { rowWarnings } from '@software-factory/contract/plan'
-import {
-  type BlockedRow,
-  fullRef,
-  type PlanOf,
-  type PlanRow,
-  rowStatuses,
-  type RowStatus,
-} from '../domains/planning/plan.ts'
-import type { PlanEvent, PlanRecord, PlanRowRecord } from '../domains/planning/plan-tables.ts'
+import { type BlockedRow, type PlanRow, rowStatuses, type RowStatus } from '../domains/planning/plan.ts'
+import type { PlanEvent, PlanRecord } from '../domains/planning/plan-tables.ts'
 import { planStatus, type PlanStatus } from '../domains/planning/slate.ts'
 import { hisHold } from '../kernel/plan-status.ts'
 import type { StoredProject } from '../domains/planning/sync.ts'
 import type { IssueId } from '../kernel/ids.ts'
 import type { LaterSince } from '../kernel/plan-later.ts'
+import { type PlanInRepo, togetherLine } from '../kernel/plan-together.ts'
 import { laterPlansOf } from './plan-later.ts'
+import { plansTogether } from './plan-together.ts'
 import type { PlanningStores } from './planning-deps.ts'
+import { type ServedPlan, servedPlans } from './served-plans.ts'
 
 /** The plans as stored, and each row's state: what the planning pass files from and a row file's change is read against. */
 
@@ -37,86 +27,14 @@ export interface PlanView {
   written: ServedRow[]
   /** the plan.md chunks of each plan folder that writes any, by folder name */
   chunks: Record<string, Record<string, string[]>>
+  /** what each plan released together waits for, by folder name (`togetherLine`) */
+  together?: Record<string, string>
   /** done rows that left the plan file: filed rows the plan no longer names whose Issue closed `done` */
   pruned: number
   /** the project files its folder rows at merge (`plan: {filing: merge}`) */
   merge: boolean
   /** the project's yaml name, the prefix its own rows may be named by */
   name: string
-}
-
-/** A project with a plan in either layout, and its rows as written. */
-export type ServedPlan = PlanOf & { stored: StoredProject; written: ServedRow[] }
-
-/** Every project that has a plan: a `docs/plan.yaml` (or the error of one), or rows in a plan folder. */
-export async function servedPlans(planning: PlanningStores['planning']): Promise<ServedPlan[]> {
-  const folder = await planning.planRows()
-  const projects = await planning.projects()
-  const plans = projects.flatMap((stored) => {
-    const legacy = stored.plan?.rows ?? []
-    const written = [
-      ...legacyServed(legacy),
-      ...servedFolderRows(
-        folder.filter((row) => row.project === stored.name),
-        new Set(legacy.map((row) => row.key)),
-      ),
-    ]
-    if (!stored.plan && !stored.planError && written.length === 0) return []
-    const plan = { version: 1 as const, rows: written.map((served) => served.row) }
-    return [{ project: stored.name, name: stored.project.name, plan, stored, written }]
-  })
-  return throughSplits(plans, splitsOf(projects, folder, plans))
-}
-
-/**
- * The rows a split replaced: a key no plan names any more, with the rows whose `supersedes` names it (open or in
- * `done/`, so a replacement that closed still counts), both as `project:key`.
- */
-export function splitsOf(
-  projects: readonly StoredProject[],
-  folder: readonly PlanRowRecord[],
-  plans: readonly Pick<ServedPlan, 'project' | 'written'>[],
-): Map<string, string[]> {
-  const named = new Set(plans.flatMap(({ project, written }) => written.map((w) => `${project}:${w.row.key}`)))
-  const splits = new Map<string, string[]>()
-  for (const row of folder) {
-    const project = projects.find((p) => p.name === row.project)
-    const own = `${row.project}:${row.key}`
-    if (!project || !named.has(own)) continue
-    for (const old of (row.head as { supersedes?: string[] } | null)?.supersedes ?? []) {
-      const ref = fullRef(project, old)
-      if (!named.has(ref)) splits.set(ref, [...(splits.get(ref) ?? []), own])
-    }
-  }
-  return splits
-}
-
-/** Every wait on a replaced row reads as a wait on each row that replaced it, in the row and in its file. */
-function throughSplits(plans: ServedPlan[], splits: ReadonlyMap<string, string[]>): ServedPlan[] {
-  if (splits.size === 0) return plans
-  return plans.map((served) => {
-    const through = (ref: string): string[] => splits.get(fullRef(served.stored, ref)) ?? [ref]
-    const written = served.written.map(({ row, file, ...rest }) => ({
-      ...rest,
-      row: row.after ? { ...row, after: row.after.flatMap(through) } : row,
-      ...(file
-        ? {
-            file: {
-              ...file,
-              ...(file.after ? { after: file.after.flatMap(through) } : {}),
-              ...(file.needs
-                ? {
-                    needs: file.needs.flatMap((need): Need[] =>
-                      typeof need === 'string' ? through(need) : through(need.row).map((row) => ({ ...need, row })),
-                    ),
-                  }
-                : {}),
-            },
-          }
-        : {}),
-    }))
-    return { ...served, written, plan: { ...served.plan, rows: written.map((w) => w.row) } }
-  })
 }
 
 /** Where a plan stands on the slate; a plan.md's later wins. */
@@ -171,6 +89,46 @@ function mergedRows(plans: readonly ServedPlan[]): Set<string> {
   )
 }
 
+/** When row `on` landed, where that opens row `ref`: both are rows of one plan released together (`kernel/plan-together.ts`). */
+function landedRows(
+  together: readonly PlanInRepo[],
+  plans: readonly ServedPlan[],
+  filed: ReadonlyMap<string, IssueId>,
+): (ref: string, on: string) => Date | null {
+  if (together.length === 0) return () => null
+  const rows = new Map(
+    plans.flatMap(({ project, written }) =>
+      written.map(({ row, plan }) => {
+        const ref = `${project}:${row.key}`
+        const issue = row.issue === undefined ? filed.get(ref) : issueIdOf(row.issue)
+        return [ref, { plan: `${project}/${plan}`, issue }] as const
+      }),
+    ),
+  )
+  return (ref, on) => {
+    const issue = rows.get(on)?.issue
+    const from = issue && together.find((plan) => plan.covered && plan.landed.has(issue))
+    return from && rows.get(ref)?.plan === from.plan ? (from.landed.get(issue) ?? null) : null
+  }
+}
+
+/** What each of a project's plans released together waits for, by folder name; one that builds several repos names each. */
+function togetherLines(project: string, together: readonly PlanInRepo[]): Record<string, string> {
+  const own = Map.groupBy(
+    together.filter((plan) => plan.plan.startsWith(`${project}/`)),
+    ({ plan }) => plan.slice(project.length + 1),
+  )
+  return Object.fromEntries(
+    [...own].flatMap(([plan, repos]) => {
+      const lines = repos.flatMap((one) => {
+        const line = togetherLine(one)
+        return line === null ? [] : [repos.length > 1 ? `${one.repo}: ${line}` : line]
+      })
+      return lines.length > 0 ? [[plan, lines.join('. ')] as const] : []
+    }),
+  )
+}
+
 /** Every stored plan with each row's state, derived from the Issues, the slate and the clock. Reads only. */
 export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads'>, now: Date): Promise<PlanView[]> {
   const projects = await stores.planning.projects()
@@ -200,6 +158,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
   const filedTexts = await stores.reads.filedTextsOf(filedClosed, titles)
   const events = await stores.planning.planEvents()
   const later = await laterPlansOf(stores)
+  const together = await plansTogether(stores)
   const statuses = rowStatuses({
     plans,
     projects: new Set(projects.map((p) => p.name)),
@@ -210,6 +169,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     filedTexts,
     blocked: blockedRows(plans, events, later),
     merged: mergedRows(plans),
+    landed: landedRows(together, plans, filed),
     now,
   })
   const issueStates = await stores.reads.issueStatesOf(
@@ -244,6 +204,7 @@ export async function planViews(stores: Pick<PlanningStores, 'planning' | 'reads
     rows: statuses.filter((s) => s.project === project).map(withHold),
     written,
     chunks: chunks.get(project) ?? {},
+    together: togetherLines(project, together),
     pruned: (pruned.get(project) ?? []).filter((id) => states.get(id) === 'closed' && outcomes.get(id) === 'done')
       .length,
   }))

@@ -129,6 +129,8 @@ export interface PlanFacts {
   blocked?: ReadonlyMap<string, BlockedRow>
   /** the folder rows of a project that files at merge (`plan: {filing: merge}`), by `project:key` */
   merged?: ReadonlySet<string>
+  /** when the change of row `on` landed, where that alone opens row `ref` (`kernel/plan-together.ts`), both `project:key` */
+  landed?: (ref: string, on: string) => Date | null
   now: Date
 }
 
@@ -203,13 +205,15 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
     if (ring.some((ref) => facts.merged?.has(ref)))
       for (const ref of ring) cycleOf.set(ref, [...ring, ring[0]].join(' -> '))
 
-  /** the latest close among a row's `after` rows; 0 where none is known (an unknown close time never holds a row) */
+  /** the latest close (or landing that opens it) among a row's `after` rows; 0 where none is known (an unknown close time never holds a row) */
   const latestClose = (row: PlanRow, project: string): number =>
     Math.max(
       0,
       ...(row.after ?? []).map((on) => {
-        const id = issueOf(resolveRef(project, on))
-        return id ? (facts.closedAt.get(id)?.getTime() ?? 0) : 0
+        const at = resolveRef(project, on)
+        const id = issueOf(at)
+        const closed = id ? facts.closedAt.get(id) : undefined
+        return (closed ?? facts.landed?.(refOf(project, row.key), at))?.getTime() ?? 0
       }),
     )
 
@@ -292,7 +296,9 @@ export function rowStatuses(facts: PlanFacts): RowStatus[] {
       )
       continue
     }
-    const unmet = (row.after ?? []).map((on) => resolveRef(project, on)).filter((on) => !doneRows.has(on))
+    const unmet = (row.after ?? [])
+      .map((on) => resolveRef(project, on))
+      .filter((on) => !doneRows.has(on) && !facts.landed?.(ref, on))
     let reason: string | null = null
     let releaseAt: Date | undefined
     let waitCause: WaitCause | undefined

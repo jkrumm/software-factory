@@ -16,7 +16,7 @@ import {
 } from '../../domains/basalt/drift.ts'
 import { BUMP_FINDER, BUMP_SEAT, libraryProject } from '../../domains/basalt/bumps.ts'
 import type { BumpSources, DriftSources, DriftStore } from '../../domains/basalt/ports.ts'
-import { releaseDue, type ReleaseSheet } from '../../domains/basalt/release-due.ts'
+import { type PlanPhase, releaseDue, type ReleaseSheet } from '../../domains/basalt/release-due.ts'
 import {
   EMPTY_RUN,
   newGapsOf,
@@ -28,10 +28,11 @@ import {
   trialWeek,
   type ClosedTrial,
 } from '../../domains/basalt/trial.ts'
-import type { PlanningStore } from '../../domains/planning/ports.ts'
+import type { IssueReads, PlanningStore } from '../../domains/planning/ports.ts'
 import { repoTextOf } from '../../domains/planning/sync.ts'
 import { openReferrals } from '../../domains/team/record.ts'
 import type { TeamStore } from '../../domains/team/ports.ts'
+import { togetherReads } from '../plan-together.ts'
 import { queueWake } from '../team-wakes.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { amendIssue } from '../issue-amend.ts'
@@ -39,6 +40,7 @@ import { fileNewIssue, type NewIssueDeps } from '../issue-new.ts'
 import { basaltBumpPass, type BumpDeps, type BumpPass } from './basalt-bumps.ts'
 import type { LoopReads, LoopStore } from './stores.ts'
 import type { IssueId } from '../../kernel/ids.ts'
+import type { PlanInRepo } from '../../kernel/plan-together.ts'
 import type { Clock } from '../../kernel/clock.ts'
 import { err, ok, portError, type PortError, type Result } from '../../kernel/result.ts'
 import type { IssueFiler, OpenBasaltIssue } from '../../read/basalt-issues.ts'
@@ -69,6 +71,8 @@ export interface BasaltDriftDeps {
   /** files the release Issue a waiting change is due for; `filed` false: its key was filed before */
   fileRelease(input: ReleaseSheet & { repo: string }): Promise<Result<{ issue: string; filed: boolean }, PortError>>
   pageTrial: PageTrialDeps
+  /** the plans released together that build this project; absent: none */
+  together?: (project: string) => Promise<Result<PlanInRepo[], PortError>>
 }
 
 export interface PageTrialDeps {
@@ -86,6 +90,8 @@ export interface PageTrialDeps {
 export interface BasaltDriftWiring {
   uow: UnitOfWork<{
     planning: PlanningStore
+    /** where a plan released together stands */
+    reads: IssueReads
     basalt: DriftStore
     basaltIssues: (projects: readonly string[]) => Promise<OpenBasaltIssue[]>
     basaltRows: (projects: readonly string[]) => Promise<{ project: string; text: string }[]>
@@ -209,6 +215,7 @@ export const driftDepsOf = (wiring: BasaltDriftWiring): BasaltDriftDeps => {
     pageTrial: pageTrialDepsOf(wiring),
     fileRelease: (input) => fileOwn(wiring.filing, { ...RELEASE_SEAT }, input),
     // a paused product stays in the read (a paused library still publishes to the others) and gets no bump of its own
+    together: (project) => togetherReads(uow).inRepo(project),
     projects: async () => {
       const { projects, paused } = await read(
         'projects',
@@ -409,6 +416,13 @@ export interface ReleasePass {
   problems: string[]
 }
 
+/** Where the plans released together stand for a release: one whose changes here are all closed has nothing left to send. */
+function planPhase(plans: readonly PlanInRepo[]): PlanPhase | null {
+  if (plans.some((plan) => (plan.left > 0 && plan.left < plan.rows) || plan.untested > 0)) return 'lands'
+  const landed = plans.flatMap((plan) => (plan.left === 0 ? [...plan.landed.values()] : []))
+  return landed.length > 0 ? { landedAt: new Date(Math.max(...landed.map((at) => at.getTime()))) } : null
+}
+
 /**
  * Every tick, without a drift read: one read of basalt-ui, and a release Issue when an asked change has waited 5 hours or
  * any pending change 24 (`release-due.ts`).
@@ -421,10 +435,13 @@ export async function releaseDuePass(deps: BasaltDriftDeps): Promise<ReleasePass
   if (!pending.ok) return { filed: null, problems: [reason('asked changes of basalt-ui', pending.error)] }
   if (pending.value.fragments.length === 0) return nothing
   const open = await deps.issues([library.name])
+  const plans = deps.together ? await deps.together(library.name) : ok([])
+  if (!plans.ok) return { filed: null, problems: [reason('plans of basalt-ui', plans.error)] }
   const due = releaseDue(
     pending.value,
     open.map((issue) => issue.title),
     deps.clock.now(),
+    planPhase(plans.value),
   )
   if (!due) return nothing
   const filed = await deps.fileRelease({ ...due, repo: library.repo })

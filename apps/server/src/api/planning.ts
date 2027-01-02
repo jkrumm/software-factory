@@ -359,6 +359,9 @@ const planModel = (state: ProjectState, scope: Scope | null, productOf: ProductO
     warnings: (state.plan?.warnings ?? []).map(words),
     pruned: state.plan?.pruned ?? 0,
     chunks: state.plan?.chunks ?? {},
+    ...(state.plan?.together && Object.keys(state.plan.together).length > 0 && !scope
+      ? { together: state.plan.together }
+      : {}),
     rows: (state.plan?.rows ?? []).map((row) => {
       const served = written.get(row.key)
       const source = served?.row
@@ -477,10 +480,12 @@ export const planningRoutes = (
       }
       const plan = rest.join('/')
       const rows = model.rows.filter((row) => row.plan === plan)
+      const waits = model.together?.[plan]
+      const together = waits === undefined ? undefined : { [plan]: waits }
       if (rows.length === 0) {
         return { status: 404, body: failure(`project ${name} has no plan ${plan}`, 'not_found') }
       }
-      if (open) return { status: 200, body: openOnly({ ...model, pruned: 0 }, rows) }
+      if (open) return { status: 200, body: openOnly({ ...model, together, pruned: 0 }, rows) }
       const chunks = model.chunks[plan]
       // the pruned count is the project's, of rows that no longer say which plan they were in
       const id = `${name}/${plan}`
@@ -498,6 +503,7 @@ export const planningRoutes = (
         status: 200,
         body: {
           ...model,
+          together,
           rows,
           chunks: chunks ? { [plan]: chunks } : {},
           pruned: 0,

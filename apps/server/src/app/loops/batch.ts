@@ -10,6 +10,7 @@ import {
   type BatchStore,
   type BatchTarget,
   type LandedChange,
+  type PlanChanges,
   releaseNeedsRun,
   untested,
 } from '../../domains/quality/batch.ts'
@@ -21,6 +22,9 @@ import type { Clock } from '../../kernel/clock.ts'
 import { key as keyOf } from '../../kernel/keys.ts'
 import { throwIfStopping } from '../../kernel/pass-stop.ts'
 import { ok, type PortError, type Result } from '../../kernel/result.ts'
+import type { IssueId } from '../../kernel/ids.ts'
+import type { PlanInRepo } from '../../kernel/plan-together.ts'
+import type { TogetherReads } from '../plan-together.ts'
 import type { UnitOfWork } from '../unit-of-work.ts'
 import { type CauseDeps, causeSteps } from './cause.ts'
 import { declareLoop, passLoop, type LoopSpec, type LoopWiring } from './runner.ts'
@@ -43,6 +47,8 @@ export interface BatchDeps {
   greenAt: Map<string, string>
   /** by a change's commit and the rule's paths, whether a batch tests nothing of it; the caller keeps the one map between passes */
   inert: Map<string, boolean>
+  /** the plans released together; absent: no change is held for its plan */
+  together?: TogetherReads
 }
 
 export interface BatchPass {
@@ -130,6 +136,37 @@ async function moveGreen(
 }
 
 /**
+ * Which of these changes belong to a plan released together: to one with rows still to land here, or to one with none
+ * left. A change that did not wait for its plan (`ahead`) is not held: the repo's own rule counts it.
+ */
+async function planChanges(
+  deps: BatchDeps,
+  project: string,
+  changes: readonly LandedChange[],
+): Promise<Result<PlanChanges, PortError>> {
+  const none: PlanChanges = { held: new Set(), complete: new Set() }
+  if (!deps.together || changes.length === 0) return ok(none)
+  const plans = await deps.together.inRepo(project)
+  if (!plans.ok) return plans
+  if (plans.value.length === 0) return ok(none)
+  const landers = await deps.together.landersOf(
+    project,
+    changes.map(({ after, at }) => ({ sha: after, at })),
+  )
+  if (!landers.ok) return landers
+  const of = (holds: (plan: PlanInRepo, issue: IssueId) => boolean) =>
+    new Set(
+      [...landers.value].flatMap(([sha, issue]) =>
+        plans.value.some((plan) => plan.issues.has(issue) && holds(plan, issue)) ? [sha] : [],
+      ),
+    )
+  return ok({
+    held: of((plan, issue) => plan.left > 0 && !plan.ahead.has(issue)),
+    complete: of((plan) => plan.left === 0),
+  })
+}
+
+/**
  * One repo: the run that is due started, or null. The commit is always the branch's newest landing, so it is on the branch.
  * The key is claimed before the call and settled after it: a repeated pass, or one after a crash between the two, starts no
  * second run of a commit.
@@ -155,12 +192,18 @@ async function startDue(
   // one run at a time, but for a release that may not wait: it starts beside one that lacks its commit
   if (!urgent && runs.some((run) => !run.done)) return ok(null)
 
+  const candidates = untested(changes, runs)
+  const plans = await planChanges(deps, project.name, candidates)
+  if (!plans.ok) return plans
   const waiting: LandedChange[] = []
-  for (const change of untested(changes, runs)) {
+  let counted = 0
+  for (const change of candidates) {
     const inert = await isInert(deps, slug, change, rule.paths)
     if (!inert.ok) return inert
-    if (!inert.value) waiting.push(change)
-    if (waiting.length >= rule.changes) break
+    if (inert.value) continue
+    waiting.push(change)
+    if (!plans.value.held.has(change.after)) counted++
+    if (counted >= rule.changes) break
   }
   const [first] = waiting
   if (!first) return ok(null)
@@ -171,7 +214,7 @@ async function startDue(
     const unlisted = latest && !runs.some((run) => run.sha === latest.sha)
     if (unlisted && now.getTime() - latest.askedAt.getTime() < UNLISTED_MS) return ok(null)
     const repaired = await batches.repairLanded({ project: project.name, slug, since: first.at })
-    const reason = batchDue({ waiting, rule, repaired, urgent, now })
+    const reason = batchDue({ waiting, rule, repaired, urgent, plans: plans.value, now })
     if (!reason) return ok(null)
     const retryBefore = new Date(now.getTime() - RETRY_MS)
     return ok((await batches.claim({ key, repo: project.name, sha, reason, at: now, retryBefore })) ? reason : null)

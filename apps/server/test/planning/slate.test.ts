@@ -48,6 +48,7 @@ beforeEach(async () => {
       decided: null,
       chunks: null,
       notLookedAt: null,
+      release: null,
       later: null,
       documents: null,
       blob: 'blob',

@@ -128,6 +128,7 @@ import type { planningSettings } from './app/planning-settings.ts'
 import type { SeatRoles } from './app/seat.ts'
 import { hostRule } from './app/planning-settings.ts'
 import type { projectFileProjects } from './app/quality-projects.ts'
+import { isTogether, togetherReads } from './app/plan-together.ts'
 import { alertStatesOf } from './app/quality-alerts.ts'
 import { checkWatches, DEFAULT_TIMING } from './app/quality-watch.ts'
 import type { loadCheckpointSettings } from './checkpoint-settings.ts'
@@ -260,6 +261,11 @@ export function composeLoops(ctx: LoopContext) {
   const file: Parameters<typeof frictionLoop>[1]['file'] = (body, finding) => intake.api.file(body, 'agent', finding)
   const github = { token: ctx.github.token, apiUrl: ctx.github.apiUrl }
   const locate = (repo: string) => repos.locate(repo)
+  /** what the full runs say of a landed commit: the Watch's `ci` check, and the wait for a plan's one run */
+  const fullRuns = batchJudge({
+    forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
+    ruling: (slug, sha) => readBatchRuling(sql, slug, sha),
+  })
   const projectBudgets = () => readProjectBudgets(uow)
   const hygieneChecker = createHygieneChecker({
     repos,
@@ -356,15 +362,13 @@ export function composeLoops(ctx: LoopContext) {
           repos,
           proof: new MakeAndProbes({
             ci,
-            batches: batchJudge({
-              forge: githubBatch({ locate, ...github, fetch: ctx.githubMeter.fetchFor('batch') }),
-              ruling: (slug, sha) => readBatchRuling(sql, slug, sha),
-            }),
+            batches: fullRuns,
           }),
           deploys: mergeLine,
           timing: { ...DEFAULT_TIMING, retryMs: settings.quality.retryMs, recheckMs: settings.quality.recheckMs },
           checksFrom: new Date(ctx.startedAt.getTime() + settings.quality.graceMs),
           signal: ctx.draining,
+          together: (issueId) => isTogether(uow, issueId),
           alerts: (issueId) => alertStatesOf(uow, issueId, (repo) => ctx.intake.unreadChecks(repo)),
         }),
       summary: (w) => `checked ${w.checked}, passed ${w.passed}, regressed ${w.regressed}`,
@@ -534,6 +538,7 @@ export function composeLoops(ctx: LoopContext) {
       inert: new Map<string, boolean>(),
       green: gitGreen({ locate }),
       greenAt: new Map<string, string>(),
+      together: togetherReads(uow),
     }),
     releaseLoop(wiring(RELEASE_LOOP), {
       uow,
@@ -541,6 +546,7 @@ export function composeLoops(ctx: LoopContext) {
       ids: ctx.ids,
       locate,
       projects,
+      together: { plans: togetherReads(uow), judge: fullRuns },
       versions: gitReleaseVersions({ proof: new MakeAndProbes() }),
       runner: detachedReleases({
         dir: join(ctx.dataDir, 'releases'),
