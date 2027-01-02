@@ -769,6 +769,9 @@ export function namesSecret(command: readonly string[]): boolean {
 /** Anything a shell would do more with than split words: such a line is not read as one make call. */
 const SHELL_SYNTAX = /[;|&<>$`'"\\()\n]/
 
+/** Make's own flags a step's recipe adds, which change neither what runs nor its values: left out of the call. */
+const QUIET_MAKE_FLAG = /^(-s|--silent|--no-print-directory)$/
+
 /**
  * The one `make` call a command is, past an `env A=b` prefix and a plain `sh -c` line (how the test-slot hook wraps a
  * typed command), with the variables set in front of it. Null: it is something else.
@@ -786,7 +789,8 @@ export function makeCommandOf(command: readonly string[]): { args: string[]; env
   const [shell = '', flag, line] = words
   if (SHELL_PROGRAM.test(shell) && flag === '-c' && words.length === 3 && line && !SHELL_SYNTAX.test(line))
     words = assign(line.trim().split(/\s+/))
-  const [program, ...args] = words
+  const [program, ...rest] = words
+  const args = rest.filter((word) => !QUIET_MAKE_FLAG.test(word))
   return program === 'make' && args.every((word) => !word.startsWith('-')) ? { args, env } : null
 }
 

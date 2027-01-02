@@ -564,12 +564,9 @@ async function sayHeld(name: string, command: readonly string[], io: Io): Promis
   )
 }
 
-/** Make's own flags a step's recipe adds, which change neither what runs nor its values. */
-const QUIET_MAKE_FLAG = /^(-s|--silent|--no-print-directory)$/
-
 /** The command as a step the mini can run for a remote lead (`relayStepOf`): only from the worktree's own root. */
 async function relayOf(name: string, command: readonly string[], cwd: string): Promise<Relayed | null> {
-  const make = makeCommandOf(command.filter((word) => !QUIET_MAKE_FLAG.test(word)))
+  const make = makeCommandOf(command)
   if (make === null || (await git(cwd, ['rev-parse', '--show-prefix'])) !== '') return null
   const found = relayStepOf(name, make, cwd)
   return found === null ? null : { found, make }
