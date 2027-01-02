@@ -183,8 +183,8 @@ CLI, for a tool that must match a running release rather than master.
   those opt-in probes alone, with no check, no document judgment and none of its documents read; it is the one way a work or
   host-local repo is swept (NL78), and without it those stay skipped. Switch one off only with a
   reason (`skip: [{ probe: browser, reason: … }]`, or `check: false` with `reason` when `make check` needs a lab this host
-  lacks). One finding that stays on purpose is waived by its exact key: `waive: [{ key: "links:docs/a.md", reason: … }]`;
-  add the repo's own read-only checks as `probes: [{ name, target }]`, each a Makefile target. The dependency
+  lacks). One finding that stays on purpose is waived by its exact key: `waive: [{ key: "links:docs/a.md", reason: … }]`
+  (an `until: YYYY-MM-DD` ends it after that day); add the repo's own read-only checks as `probes: [{ name, target }]`, each a Makefile target. The dependency
   refresh's bar and the days after which a repo is idle have defaults (`docs/hygiene.md`); `deps` and `idleAfterDays`
   change them for one repo, with a `reason`. A dependency version the repo cannot take (a library it builds on does not
   support it yet) is recorded as `holds: [{ name: postgres, version: "4", reason: … }]`; an installed package's exact
@@ -484,9 +484,10 @@ without shows its own name, and `make check` names it in a notice.
 | `hygiene.holds[].version` | string | required | the version line not taken: `"4"` holds every 4.x and lapses when 5 is the newest. While the newest version is on the line, an older newer one is not offered either |
 | `hygiene.holds[].reason` | string | required | why: the plan and the Setup view show it |
 | `hygiene.holds[].ecosystem` | `npm`, `cargo`, `python`, `swift`, `docker`, `actions`, `runtime` | `"npm"` | whose dependency it is (npm, cargo, python, swift, docker, actions, runtime; default npm) |
-| `hygiene.waive` | list of object | `[]` | single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line lifts it |
+| `hygiene.waive` | list of object | `[]` | single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line or passing its `until` lifts it |
 | `hygiene.waive[].key` | string | required | the finding's exact key, as the Issue and the project page show it (`links:docs/a.md`, `probe:<name>`, `judgment:<kind>:<path>`) |
 | `hygiene.waive[].reason` | string | required | why this one stays |
+| `hygiene.waive[].until` | string | — | the last day the waiver holds: from the next day on the finding is filed again. Unset: it holds until removed |
 | `hygiene.skip` | list of object | `[]` | built-in probes the repo opts out of, each with its reason (advisories, links, retired, project, deps, ci, agentsmd, readme, need, offers, stale, deadcode, runrules, browser, context) |
 | `hygiene.skip[].probe` | `advisories`, `links`, `retired`, `project`, `deps`, `ci`, `agentsmd`, `readme`, `need`, `offers`, `stale`, `deadcode`, `runrules`, `browser`, `context` | required | the built-in probe switched off |
 | `hygiene.skip[].reason` | string | required | why: a probe is never switched off without one; the pass shows it |

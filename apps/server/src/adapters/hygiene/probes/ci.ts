@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
+import { batchWorkflowOf } from '@software-factory/contract'
 import { type PrivacyLookup, githubPrivacy } from '../../github/privacy.ts'
 import { gitOut, type Tools } from '../git.ts'
 import { type Outcome, clean, finding, found, skipped, unjudging } from './finding.ts'
@@ -49,9 +50,15 @@ interface Step {
   run?: string
 }
 
-function jobsOf(
-  workflow: unknown,
-): { name: string; runsOn: unknown; uses?: string; reusableCommand?: string; privilege?: string; steps: Step[] }[] {
+function jobsOf(workflow: unknown): {
+  name: string
+  runsOn: unknown
+  uses?: string
+  timed: boolean
+  reusableCommand?: string
+  privilege?: string
+  steps: Step[]
+}[] {
   const root = asRecord(workflow) ?? {}
   return Object.entries(asRecord(root.jobs) ?? {}).map(([name, value]) => {
     const job = asRecord(value)
@@ -68,6 +75,7 @@ function jobsOf(
       name,
       runsOn: job?.['runs-on'],
       uses,
+      timed: job?.['timeout-minutes'] !== undefined,
       privilege: privilegeOf(job ?? {}, root),
       reusableCommand: reusableCheckCommand(uses, asRecord(job?.with)),
       steps,
@@ -196,7 +204,74 @@ const read = (path: string, file: string): string | undefined => {
   }
 }
 
-/** CI workflows against the repo's rules: the runner, pinned actions, and the gate the project names. */
+/** The one key of the landing rules: every fault of a repo is a line of it, so one Issue repairs them all. */
+const LANDING_KEY = 'ci:landing'
+
+/** A job or step that puts something live. `actions/deploy-pages` publishes a documents site, which no release waits for. */
+const DEPLOY_ACTION = /^(?!actions\/).*deploy/i
+const DEPLOY_COMMAND = /\b(?:make|kamal|wrangler|alchemy|(?:bun|npm|pnpm|yarn)(?:\s+run)?)\s+deploy(?![\w-])/
+
+/** Whether a push of a branch starts the workflow; a `push` filtered to tags alone is a release by hand, not a landing. */
+function startsOnPush(workflow: unknown): boolean {
+  const on = asRecord(workflow)?.on
+  if (on === 'push') return true
+  if (Array.isArray(on)) return on.includes('push')
+  const triggers = asRecord(on)
+  if (!triggers || !('push' in triggers)) return false
+  const push = asRecord(triggers.push)
+  if (!push) return true
+  return !('tags' in push || 'tags-ignore' in push) || 'branches' in push || 'branches-ignore' in push
+}
+
+/** What the project file says about batches and releases; `unread` where the file is there but does not parse. */
+function landingOf(projectYaml: string | undefined): { batch?: string; cadence?: string; unread?: true } {
+  if (projectYaml === undefined) return {}
+  try {
+    const cadence = asRecord(asRecord(parse(projectYaml))?.deploy)?.cadence
+    const batch = batchWorkflowOf(projectYaml)
+    return {
+      ...(batch ? { batch } : {}),
+      ...(typeof cadence === 'string' ? { cadence } : {}),
+    }
+  } catch {
+    return { unread: true }
+  }
+}
+
+/**
+ * The faults of one workflow against the landing rules. The jobs without a time limit are judged in every repo; a push is
+ * judged only where the project has a batch or a cadence. A job that calls a reusable workflow can state no time limit.
+ */
+function landingFaults(
+  file: string,
+  workflow: unknown,
+  jobs: ReturnType<typeof jobsOf>,
+  landing: ReturnType<typeof landingOf>,
+): { pushes: string[]; untimed: string[] } {
+  const name = file.slice(file.lastIndexOf('/') + 1)
+  const onPush = startsOnPush(workflow)
+  const pushes: string[] = []
+  if (onPush && landing.batch === name) {
+    pushes.push(
+      `${name}: the batch workflow is still started by a push; drop its \`push\` trigger, the batch starts it`,
+    )
+  }
+  if (onPush && landing.cadence) {
+    for (const job of jobs) {
+      const deploys =
+        DEPLOY_ACTION.test(job.uses ?? '') ||
+        job.steps.some((step) => DEPLOY_ACTION.test(step.uses ?? '') || DEPLOY_COMMAND.test(step.run ?? ''))
+      if (!deploys) continue
+      pushes.push(
+        `${name} job ${job.name}: deploys on a push beside \`deploy.cadence: ${landing.cadence}\`; the release deploys`,
+      )
+    }
+  }
+  const untimed = jobs.filter((job) => !job.uses && !job.timed).map((job) => job.name)
+  return { pushes, untimed }
+}
+
+/** CI workflows against the repo's rules: the runner, pinned actions, the gate the project names and the landing rules. */
 export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup = githubPrivacy): Promise<Outcome> {
   const tracked = (await gitOut(tools, path, ['ls-files', '-z']).catch(() => '')).split('\0')
   const files = tracked.filter((file) => WORKFLOW.test(file)).sort()
@@ -213,6 +288,12 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
 
   const findings = []
   const runs: string[] = []
+  const projectYaml = read(path, 'project.yaml')
+  // a project file that is there and does not read is not a project without a batch or a cadence
+  const landing: ReturnType<typeof landingOf> =
+    projectYaml === undefined && existsSync(join(path, 'project.yaml')) ? { unread: true } : landingOf(projectYaml)
+  const pushes: string[] = []
+  const untimed: { file: string; jobs: string[] }[] = []
   let unreadable = 0
   let reusableTemplated = false
   // without the repo's privacy only the runner rule is unjudged: it can sit in any workflow's key, but never in `ci:gate`
@@ -227,7 +308,11 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
       continue
     }
     const breaches: string[] = []
-    for (const job of jobsOf(workflow)) {
+    const jobs = jobsOf(workflow)
+    const faults = landingFaults(file, workflow, jobs, landing)
+    pushes.push(...faults.pushes)
+    if (faults.untimed.length) untimed.push({ file, jobs: faults.untimed })
+    for (const job of jobs) {
       const runner = isPrivate === undefined ? undefined : runnerBreach(job.runsOn, isPrivate)
       if (runner) breaches.push(`job ${job.name}: ${runner}`)
       for (const uses of [job.uses, ...job.steps.map((step) => step.uses)]) {
@@ -247,7 +332,7 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
   }
   if (unreadable) notes.push(`${unreadable} workflow file${unreadable === 1 ? '' : 's'} not valid YAML`)
 
-  const target = ciTarget(read(path, 'project.yaml'))
+  const target = ciTarget(projectYaml)
   // `make ${{ matrix.make }}` names its target at run time: the file cannot say the gate is missing
   const templated = reusableTemplated || runs.some((script) => /\bmake\s+[^\n]*\$\{\{/.test(script))
   if (target && templated) {
@@ -272,9 +357,30 @@ export async function ciProbe(tools: Tools, path: string, privacy: PrivacyLookup
     findings.push(finding('ci', 'ci:gate', "Hygiene: CI does not run the project's full check", [line], 1))
   }
 
+  const faultCount = pushes.length + untimed.reduce((sum, entry) => sum + entry.jobs.length, 0)
+  if (faultCount) {
+    const faults = [
+      ...pushes,
+      ...untimed.map(
+        (entry) =>
+          `${entry.file.slice(entry.file.lastIndexOf('/') + 1)}: no \`timeout-minutes\` on ${entry.jobs.join(', ')}`,
+      ),
+    ]
+    // one Issue repairs every fault, so its text names every one: `procedure` is what a batch's text never cuts, while
+    // `lines` are capped and `plan` is cut with its finding's share
+    const summary = `${faultCount} fault(s), ${pushes.length} of a push and ${faultCount - pushes.length} of a time limit; each is named below`
+    findings.push({
+      ...finding('ci', LANDING_KEY, 'Hygiene: CI breaks the landing rules', [summary], faultCount),
+      procedure: [`Every fault of ${LANDING_KEY}:`, ...faults],
+    })
+  }
+  if (landing.unread) notes.push('batch and cadence rules skipped: project.yaml did not read')
+  // a workflow or a project file that did not read may hold a fault: nothing heals on this run's word
+  if (unreadable || landing.unread) unjudged.push(LANDING_KEY)
+
   const suffix = notes.length ? ` (${notes.join('; ')})` : ''
   if (findings.length) {
-    return unjudging(found(`${files.length} workflows, ${findings.length} with breaches${suffix}`, findings), unjudged)
+    return unjudging(found(`${files.length} workflows, ${findings.length} findings${suffix}`, findings), unjudged)
   }
   return unjudging(clean(`${files.length} workflows follow the rules${suffix}`), unjudged)
 }

@@ -266,7 +266,7 @@ const project = (
     holds?: { name: string; version: string; reason: string; ecosystem: string }[]
     pages?: { glob: string; against?: string }[]
     only?: string[]
-    waive?: { key: string; reason: string }[]
+    waive?: { key: string; reason: string; until?: string }[]
   } = { check: true },
   signals?: { github?: { checks: boolean } },
 ) =>
@@ -1698,6 +1698,27 @@ test('a waived red key is neither filed, over budget, recorded nor fixed; the un
   expect(w.rows[0]?.filed.map((f) => f.key)).toEqual(['links:a.md'])
   expect(w.rows[0]?.overBudget.map((f) => f.key)).toEqual(['links:b.md', 'links:c.md', 'links:d.md'])
   expect(w.rows[0]?.report.findings.map((f) => f.key)).not.toContain('probe:smoke')
+})
+
+test('a waiver holds through its `until` day and ends by itself after it', async () => {
+  const today = ago(0).toISOString().slice(0, 10)
+  const yesterday = ago(DAY).toISOString().slice(0, 10)
+  for (const [until, filed] of [
+    [today, []],
+    [yesterday, ['links:a.md']],
+  ] as const) {
+    const w = world(
+      ['app'],
+      new Set(),
+      [project('app', { check: true, waive: [{ key: 'links:a.md', reason: 'r', until }] })],
+      {
+        findings: [finding('links', 'links:a.md', 1)],
+        runs: [run('links', 'found')],
+      },
+    )
+    await hygienePass(w.deps)
+    expect(w.rows[0]?.filed.map((f) => f.key)).toEqual([...filed])
+  }
 })
 
 test('a waived key whose Issue closed done is neither reopened, kept, judged nor filed anew', async () => {

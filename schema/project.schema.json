@@ -990,7 +990,7 @@
         },
         "waive": {
           "default": [],
-          "description": "single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line lifts it",
+          "description": "single findings the repo keeps as they are, each with its reason, at most 50: the pass neither files nor reopens that key, and no scripted fix touches it; removing the line or passing its `until` lifts it",
           "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
           "maxItems": 50,
           "type": "array",
@@ -1011,6 +1011,12 @@
                 "maxLength": 300,
                 "description": "why this one stays",
                 "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)"
+              },
+              "until": {
+                "description": "the last day the waiver holds: from the next day on the finding is filed again. Unset: it holds until removed",
+                "consumer": "the hygiene loop (apps/server/src/app/loops/hygiene.ts)",
+                "type": "string",
+                "pattern": "^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$"
               }
             },
             "required": [

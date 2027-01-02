@@ -1,6 +1,12 @@
 import type { Finder, FindersModel } from '@software-factory/contract'
 import { HYGIENE_CATALOGUE } from '@software-factory/contract'
-import { judgedIssues, verdictOf, type FinderIssue, type FinderVerdict } from '../../domains/improve/finders.ts'
+import {
+  OWN_FINDERS,
+  judgedIssues,
+  verdictOf,
+  type FinderIssue,
+  type FinderVerdict,
+} from '../../domains/improve/finders.ts'
 import { figureName, READ_AFTER_DAYS } from '../../domains/improve/ledger.ts'
 import { recurs } from '../../kernel/recurring-findings.ts'
 import { FINDING_KINDS } from '../../domains/improve/selfwatch-model.ts'
@@ -19,7 +25,8 @@ const HYGIENE_FINDERS: ReadonlySet<string> = new Set(HYGIENE_CATALOGUE.map((entr
 export function finderExists(loop: string, finder: string): boolean {
   if (loop === 'friction') return false
   if (loop === 'selfwatch') return SELFWATCH_FINDERS.has(finder)
-  if (loop === 'hygiene') return finder.startsWith('judgment:') || recurs(finder) || HYGIENE_FINDERS.has(finder)
+  if (loop === 'hygiene')
+    return finder.startsWith('judgment:') || recurs(finder) || OWN_FINDERS.has(finder) || HYGIENE_FINDERS.has(finder)
   return true
 }
 
