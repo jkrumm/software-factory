@@ -2717,20 +2717,39 @@ describe('the picture a ship carries', () => {
     expect(new Uint8Array(await old.arrayBuffer())).toEqual(next)
   })
 
-  test('a 3 MB file and a text file named .png are left out with why, and the ship goes through', async () => {
-    const big = new Uint8Array(3 * 1024 * 1024)
+  test('a text file named .png is left out with why, and the ship goes through', async () => {
+    const issueId = await working()
+    const text = new TextEncoder().encode('not a picture')
+    const answer = value(await shipShown(issueId, 'call-1', { picture: b64(text) }))
+    expect(answer.result).toBe('applied')
+    expect(answer.pictureLeftOut).toContain('no png, jpeg or webp')
+    expect(await shippedPayloads(issueId)).toEqual([{ payload: { attempt: 1 } }])
+    expect((await get(issueId, 'owner-token-0123456789', [])).status).toBe(404)
+  })
+
+  test('a picture over 2 MB answers 422 and never reaches the use case', async () => {
+    const big = new Uint8Array(2 * 1024 * 1024 + 1)
     big.set(png)
-    for (const [bytes, why] of [
-      [big, '2 MB'],
-      [new TextEncoder().encode('not a picture'), 'no png, jpeg or webp'],
-    ] as const) {
-      const issueId = await working()
-      const answer = value(await shipShown(issueId, `call-${issueId}`, { picture: b64(bytes) }))
-      expect(answer.result).toBe('applied')
-      expect(answer.pictureLeftOut).toContain(why)
-      expect(await shippedPayloads(issueId)).toEqual([{ payload: { attempt: 1 } }])
-      expect((await get(issueId, 'owner-token-0123456789', [])).status).toBe(404)
-    }
+    const app = createApp({
+      tokens: { owner: 'owner-token-0123456789' },
+      health: { read: () => Promise.reject(new Error('unused')) },
+      quality: {
+        ship: () => Promise.reject(new Error('unused')),
+        reopen: () => Promise.reject(new Error('unused')),
+        show: () => Promise.reject(new Error('unused')),
+        picture: () => Promise.reject(new Error('unused')),
+      },
+      log: () => {},
+    })
+    const answer = await app.handle(
+      new Request('http://localhost/issues/issue_1/ship', {
+        method: 'POST',
+        headers: { authorization: 'Bearer owner-token-0123456789', 'content-type': 'application/json' },
+        body: JSON.stringify({ attempt: 1, call: 'c', picture: b64(big) }),
+      }),
+    )
+    expect(answer.status).toBe(422)
+    expect(await answer.text()).toContain('the limit is 2 MB')
   })
 
   test('a repeat of the call keeps the first', async () => {

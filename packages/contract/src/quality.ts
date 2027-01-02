@@ -197,11 +197,13 @@ export const ShipBody = z
       .string()
       .optional()
       .describe('who can see the change, the widest that applies: others, him, library, agents or nobody'),
-    /** base64; no limit here, because a refused picture must never refuse the ship: the use case checks it */
+    /** base64; no limit here: the route refuses one over the limit and says the size, the use case leaves out one that is no picture */
     picture: z
       .string()
       .optional()
-      .describe('a png, jpeg or webp file of the change, at most 2 MB; a bad one is left out'),
+      .describe(
+        'a png, jpeg or webp file of the change, at most 2 MB; a larger one refuses the ship, another type is left out',
+      ),
     noPicture: z
       .string()
       .min(1)
