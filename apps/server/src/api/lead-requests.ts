@@ -12,6 +12,7 @@ import {
 import { Elysia } from 'elysia'
 import * as z from 'zod'
 import type { LeadRequestError, LeadRequests } from '../app/lead-requests.ts'
+import { reportLine } from '../kernel/telemetry.ts'
 import { errorResponses } from './errors.ts'
 import { remoteLeadOf } from './remote-lead.ts'
 
@@ -28,6 +29,21 @@ const failed = (error: LeadRequestError) => ({
   body: failure(error.detail, CODE[error.kind]),
 })
 
+/**
+ * A 503 says why in the local log, and in one record that names its event and status only: the span keeps no words.
+ * The lead gets the same sentence in its answer.
+ */
+const logUnavailable = (method: string, route: string, body: ErrorBody) =>
+  reportLine('warn', `${method} ${route} answered 503: ${body.error}`, 'api.lead_request_unavailable', {
+    'http.method': method,
+    'http.route': route,
+    'http.status': 503,
+    'error.kind': 'unavailable',
+  })
+
+const START = '/v1/issues/:id/requests'
+const LOG = '/v1/issues/:id/requests/:kind'
+
 export const leadRequestRoutes = (requests: LeadRequests | undefined) =>
   new Elysia()
     .post(
@@ -35,10 +51,14 @@ export const leadRequestRoutes = (requests: LeadRequests | undefined) =>
       async ({ request, body, status }) => {
         const lead = remoteLeadOf(request)
         if (!lead) return status(409, NO_SOCKET)
-        if (!requests) return status(503, UNWIRED)
+        if (!requests) {
+          logUnavailable('POST', START, UNWIRED)
+          return status(503, UNWIRED)
+        }
         const started = await requests.start(lead, body)
         if (started.ok) return status(200, started.value)
         const out = failed(started.error)
+        if (out.status === 503) logUnavailable('POST', START, out.body)
         return status(out.status, out.body)
       },
       {
@@ -53,10 +73,14 @@ export const leadRequestRoutes = (requests: LeadRequests | undefined) =>
       async ({ request, params, query, status }) => {
         const lead = remoteLeadOf(request)
         if (!lead) return status(409, NO_SOCKET)
-        if (!requests) return status(503, UNWIRED)
+        if (!requests) {
+          logUnavailable('GET', LOG, UNWIRED)
+          return status(503, UNWIRED)
+        }
         const read = await requests.log(lead, params.kind, query.id, query.offset)
         if (read.ok) return status(200, read.value)
         const out = failed(read.error)
+        if (out.status === 503) logUnavailable('GET', LOG, out.body)
         return status(out.status, out.body)
       },
       {
