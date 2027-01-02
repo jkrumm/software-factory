@@ -3812,7 +3812,7 @@ export const OPERATIONS: readonly Operation[] = [
     method: 'GET',
     path: '/v1/landing',
     summary:
-      "the landing figures per repo, for a window (default yesterday and today), each of its days and the days before it: changes landed, CI minutes a change, the quick check, minutes the default branch was red, red runs not the change's own, releases, check minutes on the mini, changes per agent hour",
+      "the landing figures per repo, for a window (default yesterday and today), each of its days and the days before it: changes landed, CI minutes a change, the quick check, minutes the default branch was red, red runs not the change's own, releases, check minutes on the mini, changes per agent hour, and where a batch or release rule breaks",
     pathParams: [],
     queryParams: ['from', 'to', 'before', 'repo'],
     body: false,

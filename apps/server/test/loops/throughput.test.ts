@@ -2350,6 +2350,26 @@ describe('CI got slower', () => {
     expect(await gateFacts({ project: 'gate-other' })).toEqual([])
   })
 
+  test('batch runs are held to 15 minutes, by their own name', async () => {
+    const batchRuns = async (repo: string, minutes: number) => {
+      await runs({ repo, count: 5, minutes, until: T0, event: 'workflow_dispatch', workflow: 'full.yml' })
+      // a run started by hand that tests no named commit is no batch run
+      await runs({ repo, count: 9, minutes: 60, until: T0, event: 'workflow_dispatch', workflow: 'apple.yml' })
+      return readWindowFacts(db.sql, {
+        from: ago(7 * DAY),
+        to: T0,
+        baseline: true,
+        peakBudgetMib: new Map(),
+        ci: new Map([[repo, { push: false, workflow: 'ci.yml', batch: 'full.yml' }]]),
+      })
+    }
+    const gates = async (repo: string, minutes: number) =>
+      rankCandidates(await batchRuns(repo, minutes)).filter((c) => c.kpi === 'ci_gate_minutes' && c.project === repo)
+    const slow = await gates('batch-slow', 22)
+    expect(slow.map((c) => [c.subject, c.value, c.target, c.costMinutes])).toEqual([['full.yml batch', 22, 15, 35]])
+    expect(await gates('batch-quick', 14)).toEqual([])
+  })
+
   test('a second pass files no second', async () => {
     const before = filed.length
     const pass = await throughputPass(deps())

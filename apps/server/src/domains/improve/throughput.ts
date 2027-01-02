@@ -79,6 +79,10 @@ const CI_MIN_RUNS = 20
 /** CI got slower when the week's median is this many times the one before, and this many minutes above it. */
 const CI_SLOWER_FACTOR = 1.5
 const CI_SLOWER_MINUTES = 2
+/** A batch run holds every test back from the changes behind it: its week's median has a limit of its own. */
+const BATCH_LIMIT_MINUTES = 15
+/** A repo runs few batches a week: this many are a median. */
+const BATCH_MIN_RUNS = 5
 
 /** One week (or any window) of a workflow's green runs. */
 export interface CiWeek {
@@ -93,15 +97,19 @@ export interface CiWeek {
 
 /**
  * How long one workflow of a project takes to answer: its green push runs where the project ships by push, else the green
- * pull request runs of its CI workflow. `before` is the window of the same length before, read for a ranking only.
+ * pull request runs of its CI workflow, and its green batch runs where it has a `batch`. `before` is the window of the same length before, read for a ranking only.
  */
 export interface CiFact {
   project: string
   workflow: string
-  event: 'push' | 'pull_request'
+  event: 'push' | 'pull_request' | 'batch'
   now: CiWeek
   before: CiWeek | null
 }
+
+/** What a finding of a CI run is named by: one file can run both a pull request's checks and the batch. */
+const ciSubject = (c: CiFact): string => (c.event === 'batch' ? `${c.workflow} batch` : c.workflow)
+const ciMinRuns = (c: CiFact): number => (c.event === 'batch' ? BATCH_MIN_RUNS : CI_MIN_RUNS)
 
 /** One finished test-slot step, as a finding lists the runs behind its figure. */
 export interface StepRun {
@@ -553,9 +561,39 @@ const ciWeekWords = (week: CiWeek): string =>
     week.waitMinutes === null ? 'runner wait not stored' : `median runner wait ${week.waitMinutes} minutes`,
   ].join(', ')
 
-/** A workflow whose green runs got clearly slower from one week to the next: the cost is the minutes its runs waited longer. */
+const ciQuery = (c: CiFact, runs: string): string =>
+  `factory.ci_runs of ${c.project}, workflow_file ${c.workflow}, ${runs}: the median of finished_at - started_at over the green runs (newest attempt, no stand-in) of each week`
+
+/** The batch runs of a week over their limit: the cost is the minutes they took beyond it. */
+function batchCandidates(c: CiFact): Candidate[] {
+  const { now, before } = c
+  if (now.runs < BATCH_MIN_RUNS) return []
+  return [
+    {
+      project: c.project,
+      kpi: 'ci_gate_minutes',
+      subject: ciSubject(c),
+      label: `the median green batch run of ${c.workflow} takes ${now.minutes} minutes, over the limit of ${BATCH_LIMIT_MINUTES}`,
+      value: now.minutes,
+      unit: 'minutes',
+      target: BATCH_LIMIT_MINUTES,
+      costMinutes: round((now.minutes - BATCH_LIMIT_MINUTES) * now.runs),
+      query: ciQuery(c, 'event workflow_dispatch (batch runs)'),
+      evidence: [
+        ...(before && before.runs > 0 ? [`week before: ${ciWeekWords(before)}`] : []),
+        `newest week: ${ciWeekWords(now)}`,
+      ],
+    },
+  ]
+}
+
+/**
+ * A workflow whose green runs got clearly slower from one week to the next: the cost is the minutes its runs waited longer.
+ * A batch run is held to its limit instead.
+ */
 function ciCandidates(facts: WindowFacts): Candidate[] {
   return (facts.ci ?? []).flatMap((c) => {
+    if (c.event === 'batch') return batchCandidates(c)
     const { now, before } = c
     if (!before || now.runs < CI_MIN_RUNS || before.runs < CI_MIN_RUNS) return []
     const rise = round(now.minutes - before.minutes)
@@ -578,7 +616,7 @@ function ciCandidates(facts: WindowFacts): Candidate[] {
         unit: 'minutes',
         target: before.minutes,
         costMinutes: round(rise * now.runs),
-        query: `factory.ci_runs of ${c.project}, workflow_file ${c.workflow}, event ${c.event}: the median of finished_at - started_at over the green runs (newest attempt, no stand-in) of each week`,
+        query: ciQuery(c, `event ${c.event}`),
         evidence: [`week before: ${ciWeekWords(before)}`, `newest week: ${ciWeekWords(now)}`],
       },
     ]
@@ -720,8 +758,8 @@ export function figureOf(
   const days = Math.max(1, facts.days)
   switch (finding.kpi) {
     case 'ci_gate_minutes': {
-      const c = facts.ci?.find((x) => x.project === finding.project && x.workflow === finding.subject)
-      return c && c.now.runs >= CI_MIN_RUNS ? c.now.minutes : null
+      const c = facts.ci?.find((x) => x.project === finding.project && ciSubject(x) === finding.subject)
+      return c && c.now.runs >= ciMinRuns(c) ? c.now.minutes : null
     }
     case 'failed_run_minutes': {
       const r = facts.runs.find((x) => x.project === finding.project)

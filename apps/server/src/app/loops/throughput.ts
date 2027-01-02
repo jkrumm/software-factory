@@ -72,8 +72,8 @@ export interface ThroughputProject {
   project: string
   repo: string
   peakMib: number | null
-  /** how its changes answer to CI: whether it ships by push, and its CI workflow file; absent: CI is not judged */
-  ci?: { push: boolean; workflow: string }
+  /** how its changes answer to CI: whether it ships by push, its CI workflow file and its batch's; absent: CI is not judged */
+  ci?: { push: boolean; workflow: string; batch?: string }
 }
 
 /** What the Throughput Engineer's review needs besides the pass's own reads; without it the loop makes no call. */
@@ -172,7 +172,11 @@ export async function projectBudgets(uow: UnitOfWork<{ planning: PlanningStore }
     ...budgetsOf(p.project),
     work: p.project.work,
     workToIntake: isWork(p),
-    ci: { push: !p.project.ship.some((rule) => rule.via === 'pr'), workflow: p.project.ciWorkflow },
+    ci: {
+      push: !p.project.ship.some((rule) => rule.via === 'pr'),
+      workflow: p.project.ciWorkflow,
+      ...(p.project.batch ? { batch: p.project.batch.workflow } : {}),
+    },
   }))
 }
 
