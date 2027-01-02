@@ -4,7 +4,10 @@ import {
   type CiLedgerAttempt,
   type CiLedgerRun,
   type CiLedgerRuns,
+  type CiPublished,
+  type CiPublishedReleases,
   type CiRedRun,
+  type CiReleaseRun,
   type CiReds,
   NO_GITHUB_ORIGIN,
 } from '../../domains/improve/ports.ts'
@@ -41,6 +44,8 @@ export interface CiLedgerDeps {
   attempt: CiLedgerAttempt
   /** one read of a run's jobs (`githubCiJobs`), made once per stored run */
   jobs: CiJobs
+  /** one read of a repo's GitHub releases (`githubCiPublished`), made only while a release run is unjudged */
+  published: CiPublished
   /** which tests a red run failed on (`githubCiReds`), read once per failed attempt */
   reds: CiReds
   /** the repos of the stored projects (their directory names): the repos followed */
@@ -143,6 +148,40 @@ async function readEarlierAttempts(
   const stored = await deps.uow.run(async ({ loops }) => ok(await loops.recordCiRuns(repo, found)))
   if (!stored.ok) return stored
   return ok({ stored: stored.value, note })
+}
+
+/** Unjudged release runs of one repo taken in one pass: one read of its releases judges them all. */
+const RELEASES_PER_PASS = 500
+
+/**
+ * A run released something when a release was published while it ran: a dry run, or a push with nothing to release,
+ * publishes none. A repo that publishes no GitHub release at all says nothing by it, so each of its runs counts; a run
+ * older than the list reaches back stays unjudged.
+ */
+export function releasedBy(
+  runs: readonly CiReleaseRun[],
+  { at, from }: CiPublishedReleases,
+): (CiReleaseRun & { released: boolean })[] {
+  return runs
+    .filter((run) => from === null || run.startedAt >= from)
+    .map((run) => ({
+      ...run,
+      released: at.length === 0 || at.some((published) => published >= run.startedAt && published <= run.finishedAt),
+    }))
+}
+
+/** Judges the repo's release runs not judged yet; a read that fails leaves them counted, for the next pass. */
+async function judgeReleases(deps: CiLedgerDeps, repo: string): Promise<Result<{ note: string | null }, PortError>> {
+  const wanted = await deps.uow.run(async ({ loops }) => ok(await loops.ciReleasesToJudge(repo, RELEASES_PER_PASS)))
+  if (!wanted.ok) return wanted
+  if (wanted.value.length === 0) return ok({ note: null })
+  const since = new Date(Math.min(...wanted.value.map((run) => run.startedAt.getTime())))
+  throwIfStopping()
+  const read = await unlessStopped(deps.published(repo, since))
+  if (!read.ok) return ok({ note: `ci ledger ${repo} releases: ${read.error.detail}` })
+  const judged = releasedBy(wanted.value, read.value)
+  const stored = await deps.uow.run(async ({ loops }) => ok(await loops.recordCiReleased(repo, judged)))
+  return stored.ok ? ok({ note: null }) : stored
 }
 
 /** What the logs of one red attempt say. */
@@ -274,6 +313,9 @@ export async function ciLedgerPass(deps: CiLedgerDeps): Promise<Result<CiLedgerP
     if (!readJobs.ok) return readJobs
     pass.jobs += readJobs.value.read
     if (readJobs.value.note) pass.notes.push(readJobs.value.note)
+    const releases = await judgeReleases(deps, repo)
+    if (!releases.ok) return releases
+    if (releases.value.note) pass.notes.push(releases.value.note)
   }
   if (!pass.held) {
     const reds = await readReds(deps, followed, now)

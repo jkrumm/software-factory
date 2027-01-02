@@ -34,6 +34,7 @@ const ReleaseRow = z.object({
   workflow_file: z.string().nullable(),
   event: z.string(),
   conclusion: z.string(),
+  released: z.boolean().nullable(),
   runs: z.coerce.number(),
 })
 const CheckRow = z.object({ repo: z.string(), target: z.string(), median_ms: z.coerce.number() })
@@ -74,8 +75,8 @@ export async function readShipping(
         WHERE queued_at >= ${since} AND queued_at < ${options.now} GROUP BY 1`
       // the releases `LandingFigures.releases` counts for a project with no timer
       const releases: unknown[] = await tx`
-        SELECT repo, workflow_file, event, conclusion, count(*) AS runs FROM factory.ci_runs
-        WHERE finished_at >= ${since} AND finished_at < ${options.now} GROUP BY 1, 2, 3, 4`
+        SELECT repo, workflow_file, event, conclusion, released, count(*) AS runs FROM factory.ci_runs
+        WHERE finished_at >= ${since} AND finished_at < ${options.now} GROUP BY 1, 2, 3, 4, 5`
       const checks: unknown[] = await tx`
         SELECT rtrim(repo, '/') AS repo, regexp_replace(name, '^.* ', '') AS target,
           percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms)::float8 AS median_ms
