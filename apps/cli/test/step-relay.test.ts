@@ -1,5 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { remoteStepVerb } from '../src/lead-step.ts'
 
@@ -30,6 +39,8 @@ let hostFull = false
 let ranExit = 3
 /** what the mini answers as the step's returned paths */
 let returns = ['out']
+/** while set, the mini takes one step at a time and answers each with its own exit code after a moment */
+let oneAtATime: { running: string | null; refused: number; pushed: string[] } | null = null
 
 const git = (cwd: string, ...args: string[]): string => {
   const done = Bun.spawnSync(['git', '-c', 'user.name=lead', '-c', 'user.email=lead@example.com', ...args], { cwd })
@@ -81,6 +92,23 @@ beforeAll(() => {
         )
       }
       if (path.includes('/step-costs')) return Response.json({ released: true })
+      if (oneAtATime) {
+        const mini = oneAtATime
+        if (request.method === 'POST') {
+          const { step } = (await request.json()) as (typeof bodies)[number]
+          if (mini.running) {
+            mini.refused++
+            return Response.json({ error: `the step ${mini.running} of this attempt runs` }, { status: 409 })
+          }
+          mini.running = step.name
+          mini.pushed.push(git(out, 'rev-parse', 'refs/factory/steps/7-1') === step.sha ? step.name : 'overwritten')
+          return Response.json({ id: step.name, kind: 'step', attached: false, flags: [], head: null })
+        }
+        await Bun.sleep(100)
+        const exit = new URL(request.url).searchParams.get('id') === 'e2e' ? 3 : 4
+        mini.running = null
+        return Response.json({ data: '', next: 0, running: false, exit, notice: null, written: null })
+      }
       if (request.method === 'POST') {
         bodies.push((await request.json()) as (typeof bodies)[number])
         return Response.json({ id: '1', kind: 'step', attached: false, flags: [], head: null, returns })
@@ -176,6 +204,22 @@ describe('a declared step of a lead on another machine', () => {
     writeFileSync(join(clone, 'project.yaml'), PROJECT)
   })
 
+  test('two at once both end with their own exit code: the second waits for the first', async () => {
+    writeFileSync(
+      join(clone, 'project.yaml'),
+      'steps:\n  defaults: { image: Dockerfile }\n  e2e: { make: test-e2e }\n  unit: { make: test }\n',
+    )
+    oneAtATime = { running: null, refused: 0, pushed: [] }
+    const both = await Promise.all([run(['make', 'test-e2e']), run(['make', 'test'], 'proj unit')])
+    const { refused, pushed } = oneAtATime
+    oneAtATime = null
+    writeFileSync(join(clone, 'project.yaml'), PROJECT)
+    expect(both.map((ran) => ran.code)).toEqual([3, 4])
+    expect(refused).toBe(0)
+    expect(pushed.toSorted()).toEqual(['e2e', 'unit'])
+    expect(both.map((ran) => ran.notes).join('')).toContain('waits: another step of this attempt')
+  })
+
   test('any other step runs in the container', async () => {
     bodies.length = 0
     expect((await run(['make', 'test'])).code).toBeNull()
@@ -266,6 +310,30 @@ describe('a remote: true step of a lead whose host is full', () => {
     const ran = await slotRun('echo', 'typed')
     expect(ran.notes).toContain('"echo" runs on this lead host')
     expect(ran.notes).toContain('ended on this lead host (exit 0)')
+  })
+
+  test('runs in the container while another step of the attempt is at the mini', async () => {
+    const asked = sent()
+    hostFull = true
+    const lock = join(clone, '.git', 'factory-step.lock')
+    symlinkSync(String(process.pid), lock)
+    const ran = await slotRun('make', 'quick-check')
+    rmSync(lock)
+    expect(ran.code).toBe(0)
+    expect(ran.said).toContain('in the container')
+    expect(asked).toEqual([])
+  })
+
+  test('a lock that cannot be read is said as it is, never as a busy mini', async () => {
+    const asked = sent()
+    hostFull = true
+    const lock = join(clone, '.git', 'factory-step.lock')
+    symlinkSync('no-pid', lock)
+    const ran = await slotRun('make', 'quick-check')
+    rmSync(lock)
+    expect(ran.said).toContain('not a pid')
+    expect(ran.said).toContain('in the container')
+    expect(asked).toEqual([])
   })
 
   test('a command that is not the step’s own make call is never sent', async () => {

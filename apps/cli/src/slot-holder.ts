@@ -61,21 +61,32 @@ export async function holderAbove({
 /** The turn lock a holder of the Apple class makes for the steps under it. */
 export const turnOf = (waits: string): string => join(waits, `apple-${process.pid}.lock`)
 
+type Turn = { release: () => void } | { failed: string }
+
 /**
  * Waits for the turn and takes it. This wait is no line wait and counts against the holder's run limit: it is the holder's
- * own step running, and leaving it out would let a hung one with another behind it run for ever.
+ * own step running, and leaving it out would let a hung one with another behind it run for ever. `onHeld` is asked while a
+ * live process has the turn, or reclaims it: false ends the call with null.
  */
+export function takeTurn(input: { lock: string; pollMs: number }): Promise<Turn>
+export function takeTurn(input: { lock: string; pollMs: number; onHeld: () => boolean }): Promise<Turn | null>
 export async function takeTurn({
   lock,
   pollMs,
+  onHeld,
 }: {
   lock: string
   pollMs: number
-}): Promise<{ release: () => void } | { failed: string }> {
+  onHeld?: () => boolean
+}): Promise<Turn | null> {
   for (;;) {
     const tried = tryTake(lock)
     if (tried === 'taken') return { release: () => releaseLock(lock) }
-    if (typeof tried === 'object' && 'failed' in tried && !tried.transient) return { failed: tried.failed }
+    // released or retaken while we looked
+    if (tried === 'retry') continue
+    if ('failed' in tried && !tried.transient) return { failed: tried.failed }
+    // another caller's reclaim counts as held
+    if (onHeld?.() === false) return null
     await new Promise<void>((resolve) => setTimeout(resolve, pollMs))
   }
 }

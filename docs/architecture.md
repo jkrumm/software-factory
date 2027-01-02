@@ -691,14 +691,15 @@ on another step host. Either way another step host must have room now; the answe
 The CLI sends the step through the request relay, described below, with `--off-mini`: the mini's placement picks the step
 host, never the mini itself. A red there is the lead's answer only when a second step host confirms it or the step's reds
 there are trusted (`--relayed`); else the lead runs the step itself. Only `make` of the step's own target with its declared `vars`, from the worktree's root, is
-sent; any other command stays in the container. Where no step host runs it, or the attempt's one step request is taken,
+sent; any other command stays in the container. Where no step host runs it, or another step of the attempt is at the mini,
 the call goes back to the line of the lead's host.
 
 A lead's second off-host step does not wait for the step twin while the first runs, and that is intended. The mini runs
-one step request per attempt at a time, and a refused relayed step (`remote: true`, sent off the lead's host) joins that
-host's line, granted once it fits there and within the leads' share (a host's first lead step need only fit). Waiting
-would serialize the lead's parallel steps, each minutes long. A step the lead's container cannot run (dockerfile,
-`remote: false`) ends with the refusal and is asked again. Server traces, 26 December 2026 to 2 January 2027: 1,493 lead
+one step request per attempt at a time, and a relayed step (`remote: true`, sent off the lead's host) that finds one there is not
+sent: it goes back to the line of the lead's host, granted once it fits there and within the leads' share (a host's
+first lead step need only fit). Waiting would serialize the lead's parallel steps, each minutes long. A step the lead's container cannot run (dockerfile,
+`remote: false`) waits for that one, by a lock in the worktree's git directory held from the push to the returned files,
+so no two steps push the ref at once. Server traces, 26 December 2026 to 2 January 2027: 1,493 lead
 requests accepted, 20 refused with 409 (all kinds and reasons), from 3 attempts. A second step twin awaits measured need
 (Issue 14565).
 

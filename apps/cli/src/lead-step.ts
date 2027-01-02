@@ -14,6 +14,29 @@ import type { Io } from './operation.ts'
 import { type MiniStep, miniStepOf } from './own-slots.ts'
 import { makeCommandOf, makeValue, snapshot } from './remote-step.ts'
 import { applyReturns } from './returns.ts'
+import { takeTurn } from './slot-holder.ts'
+
+/** How often a step that waits for another of the attempt looks again. */
+const TURN_POLL_MS = 1_000
+
+/**
+ * The attempt's one turn at the mini, a lock in the worktree's git directory: the mini runs one step request per attempt,
+ * and every snapshot is pushed to the same ref. Held from the push until the returned files are written. A step that must
+ * run there waits for it; a relayed one does not (null), as it can run on the lead's host. Returns the release.
+ */
+async function miniTurn(to: RemoteCall, step: string, wait: boolean): Promise<(() => void) | null> {
+  const lock = join(await must(to, 'rev-parse', '--absolute-git-dir'), 'factory-step.lock')
+  let said = false
+  const onHeld = (): boolean => {
+    const note = wait ? `step "${step}" waits: another step` : `"${step}" is not sent: another step`
+    if (!said) to.io.err(`factory: ${note} of this attempt is at the mini\n`)
+    said = true
+    return wait
+  }
+  const turn = await takeTurn({ lock, pollMs: TURN_POLL_MS, onHeld })
+  if (turn && 'failed' in turn) throw new FactoryError('general', turn.failed)
+  return turn?.release ?? null
+}
 
 /** `VAR=value` as make reads it on its command line. */
 const ASSIGNED = /^([A-Za-z_]\w*)=([\s\S]*)$/
@@ -99,7 +122,11 @@ export async function remoteStepVerb(
   }
   const to = { io, lead, cwd: root, root }
   const out = sink(io, undefined)
+  let release: (() => void) | undefined
   try {
+    const turn = await miniTurn(to, found.step, !relayed)
+    if (!turn) return null
+    release = turn
     const shot = await snapshot({ root, carry: [...found.carry, ...found.returns], env: io.env })
     if ('failed' in shot) throw new FactoryError('general', `the worktree could not be snapshot: ${shot.failed}`)
     await must(
@@ -143,5 +170,7 @@ export async function remoteStepVerb(
       return null
     }
     return out.end(error.exitCode)
+  } finally {
+    release?.()
   }
 }
