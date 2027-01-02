@@ -27,7 +27,8 @@ import {
 import type { WakeCandidate } from '../../domains/team/wakes.ts'
 import type { LandingInput } from '../../read/landing-figures.ts'
 import { readLandingWatch } from '../../read/landing-watch.ts'
-import { readCiCostFacts, readStepFacts, readWaitingRepairs } from '../../read/team-wake-facts.ts'
+import { CI_REPAIR_HOLD_MS } from '../../kernel/ci-target.ts'
+import { readCiTargetFacts, readStepFacts, readWaitingRepairs } from '../../read/team-wake-facts.ts'
 import { readFlakyTests } from '../../read/flaky-tests.ts'
 import { readCureFacts } from '../../read/limit-cure.ts'
 import { readMovableWork } from '../../read/movable-work.ts'
@@ -186,7 +187,8 @@ export async function readThroughputFacts(sql: SQL, now: Date, self?: LandingInp
   const movable = await readMovableWork(sql, now)
   return {
     movableHours: movable.hours,
-    ciCost: await readCiCostFacts(sql, now),
+    ciRepos: (await readCiTargetFacts(sql, now)).repos,
+    ciRepairs: await readWaitingRepairs(sql, now, CI_REPAIR_HOLD_MS),
     ...(await readStepFacts(sql, now, { lowAim: LOW_AIM })),
     flakyTests: await readFlakyTests(sql, now, FLIP_COMMITS),
     landing: await readLandingWatch(sql, now, self),

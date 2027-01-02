@@ -1,4 +1,3 @@
-import type { CiModel } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { MINI } from '../kernel/step-hosts.ts'
@@ -14,8 +13,6 @@ import { REPO_OF_STEP } from './retro-build.ts'
 
 const TIMEOUT_MS = 5_000
 const DAY_MS = 24 * 3_600_000
-/** Days with a shipped change the median of the seven needs before it says anything. */
-const BASELINE_DAYS_NEEDED = 3
 
 /** A step of a lead is stored under its slot run's name: the lead's prefix is not part of it. */
 export const LEAD_PREFIX = '^factory-[0-9]+-[0-9]+ '
@@ -95,34 +92,6 @@ export async function readMovableWork(sql: SQL, now: Date): Promise<MovableWork>
         const row = HostRow.parse(raw)
         return { host: row.host, busyPct: row.busy, servingMinutes: row.minutes }
       }),
-    }
-  })
-}
-
-export interface CiCost {
-  repo: string
-  /** shipped changes of the last 24 hours */
-  ships: number
-  /** runner minutes per shipped change in them; null: none shipped */
-  perShip: number | null
-  /** the median of that figure over the seven days before; null: fewer than three of them shipped */
-  median: number | null
-}
-
-/** From a `readCi` answer of the last 24 hours with seven days before. */
-export function ciCostOf(repos: CiModel['repos']): CiCost[] {
-  return repos.map(({ repo, windows }) => {
-    const [current, ...week] = windows
-    const days = week.flatMap((w) => w.minutesPerShipped ?? []).sort((a, b) => a - b)
-    const mid = (days.length - 1) / 2
-    return {
-      repo,
-      ships: current?.shipped ?? 0,
-      perShip: current?.minutesPerShipped ?? null,
-      median:
-        days.length < BASELINE_DAYS_NEEDED
-          ? null
-          : ((days[Math.floor(mid)] as number) + (days[Math.ceil(mid)] as number)) / 2,
     }
   })
 }

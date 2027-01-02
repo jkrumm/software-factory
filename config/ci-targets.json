@@ -1,0 +1,25 @@
+{
+  "all": 8,
+  "unmeasured": 8,
+  "repos": {
+    "software-factory": 13.3,
+    "basalt-ui": 13,
+    "iris": 8.6,
+    "ntfy-mac": 5,
+    "free-planning-poker": 7.4,
+    "basalt-native-lab": 5,
+    "argo": 5,
+    "rollhook": 5,
+    "basalt-ui-startpage": 5,
+    "shutterflow": 5,
+    "agent-workflows": 5,
+    "basalt-server": 5,
+    "basalt-swift": 5,
+    "dotfiles": 5,
+    "basalt-ui-draw": 5,
+    "walkingpad-mac": 5,
+    "basalt-ui-mail": 5,
+    "rollhook-action": 5,
+    "vps": 5
+  }
+}

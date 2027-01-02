@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { startTestCluster, type TestCluster } from '@software-factory/tests/pg'
 import type { SQL } from 'bun'
 import { loadMigrations, migrate } from '../../src/adapters/postgres/migrate.ts'
-import { ciCostOf, readMovableWork } from '../../src/read/movable-work.ts'
+import { readMovableWork } from '../../src/read/movable-work.ts'
 import { readThroughputManagerPacket } from '../../src/read/packet-throughput-manager.ts'
 
 let db: TestCluster
@@ -84,6 +84,7 @@ test('the packet line names no work repo', async () => {
       notes: [],
     },
     cures: async () => () => '',
+    ciCures: async () => [],
     muted: async () => [],
   })
   const lines = packet.flatMap((section) => section.entries)
@@ -91,13 +92,4 @@ test('the packet line names no work repo', async () => {
     '- movable off the mini, 24 h: 2.5 CPU h (work repos 0.5); largest: app unit 2; busy share while serving: vps 20% (2 h)',
   )
   expect(lines.join('\n')).not.toContain('secret-suite')
-})
-
-test('the CI figure of the day against the median of the days with a ship', () => {
-  const window = (shipped: number, minutesPerShipped: number | null) =>
-    ({ shipped, minutesPerShipped }) as Parameters<typeof ciCostOf>[0][number]['windows'][number]
-  const of = (...days: (number | null)[]) =>
-    ciCostOf([{ repo: 'app', storedThrough: '', windows: [window(6, 180), ...days.map((d) => window(d ? 1 : 0, d))] }])
-  expect(of(90, null, 99, 120, null, null, null)).toEqual([{ repo: 'app', ships: 6, perShip: 180, median: 99 }])
-  expect(of(90, 99, null, null, null, null, null)[0]?.median).toBeNull()
 })
