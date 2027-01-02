@@ -1,7 +1,5 @@
 import {
   DEFAULT_CI_WORKFLOW,
-  FULL_CI_WORKFLOW,
-  namesFullRun,
   type LandingFigures,
   LANDING_MAX_DAYS,
   type LandingModel,
@@ -13,6 +11,9 @@ import { MINI } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { isPr } from './ci-green.ts'
 import { readDeployLog, releasesIn } from './deploy-log.ts'
+import { brokenRules, isFull, merged, readRuleRows, type Rules, type Stretch } from './landing-rules.ts'
+import { MINI_PLACEMENT_SQL, miniCause } from './machine-use.ts'
+import { MOVABLE } from './movable-work.ts'
 import { REPO_OF_STEP } from './retro-build.ts'
 import { shippedSince } from './ship-split.ts'
 import { percentile } from './stats.ts'
@@ -20,8 +21,8 @@ import { isWorkRepo, type OpenProject } from './work.ts'
 
 /**
  * The landing rules' figures per repo and UTC day, from stored rows alone: the shipped Issues, the CI ledger
- * (`factory.ci_runs`, `factory.ci_failed_tests`), the slot costs (`factory.step_costs`), the lead samples and this
- * server's `deploys.log`. Every figure falls in the span its moment lies in; a CI run's moment for minutes and reds is
+ * (`factory.ci_runs`, `factory.ci_failed_tests`), the slot costs (`factory.step_costs`), the lead samples, this
+ * server's `deploys.log` and what `landing-rules.ts` reads. Every figure falls in the span its moment lies in; a CI run's moment for minutes and reds is
  * when its first attempt was queued, as `read ci` counts it.
  */
 
@@ -48,6 +49,7 @@ const Run = z.object({
   event: z.string(),
   head_branch: z.string().nullable(),
   head_sha: z.string(),
+  tested_sha: z.string().nullable(),
   conclusion: z.string(),
   created_at: z.date(),
   started_at: z.date(),
@@ -60,6 +62,13 @@ type Run = z.infer<typeof Run>
 const FailedTest = z.object({ repo: z.string(), run_id: num, run_attempt: num, test: z.string() })
 /** `day`: whole days since the epoch. */
 const Sum = z.object({ repo: z.string(), day: z.number().int(), inside: z.boolean(), value: num })
+const Movable = z.object({
+  repo: z.string(),
+  at: z.date(),
+  reason: z.string().nullable(),
+  why: z.string().nullable(),
+  cpu_seconds: z.number().nullable(),
+})
 const Workflow = z.object({ name: z.string(), workflow: z.string().nullable() })
 
 export interface LandingInput {
@@ -94,6 +103,14 @@ interface Tally {
   releases: number
   miniTestMinutes: number
   agentHours: number
+  landings: number
+  overdue: number
+  unnamedMinutes: number
+  letThrough: number
+  overCadence: number
+  movableHours: number
+  /** how far live was behind green at the span's end */
+  behind: { at: number; minutes: number } | null
 }
 
 const emptyTally = (): Tally => ({
@@ -106,6 +123,13 @@ const emptyTally = (): Tally => ({
   releases: 0,
   miniTestMinutes: 0,
   agentHours: 0,
+  landings: 0,
+  overdue: 0,
+  unnamedMinutes: 0,
+  letThrough: 0,
+  overCadence: 0,
+  movableHours: 0,
+  behind: null,
 })
 
 const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10)
@@ -130,7 +154,8 @@ function roundedPercentile(values: readonly number[], share: number): number | n
   return value === null ? null : round(value)
 }
 
-function figuresOf(tallies: readonly Tally[]): LandingFigures {
+/** `batch`, `cadence`: whether any repo of the answer has that rule; without it its figures are null. */
+function figuresOf(tallies: readonly Tally[], has: { batch: boolean; cadence: boolean }): LandingFigures {
   const sum = (pick: (t: Tally) => number): number => tallies.reduce((total, t) => total + pick(t), 0)
   const quick = tallies.flatMap((t) => t.quick)
   const changes = sum((t) => t.changes)
@@ -138,6 +163,10 @@ function figuresOf(tallies: readonly Tally[]): LandingFigures {
   const redRuns = sum((t) => t.redRuns)
   const redNotOwn = sum((t) => t.redNotOwn)
   const agentHours = sum((t) => t.agentHours)
+  const landings = sum((t) => t.landings)
+  const letThrough = sum((t) => t.letThrough)
+  // the newest span's end, and the repo furthest behind there
+  const behind = tallies.flatMap((t) => t.behind ?? []).toSorted((a, b) => b.at - a.at || b.minutes - a.minutes)[0]
   return {
     changes,
     ciMinutes: round(ciMinutes),
@@ -153,22 +182,22 @@ function figuresOf(tallies: readonly Tally[]): LandingFigures {
     miniTestMinutes: round(sum((t) => t.miniTestMinutes)),
     agentHours: round(agentHours),
     changesPerAgentHour: agentHours > 0 ? round(changes / agentHours) : null,
+    landings,
+    batchOverdue: has.batch ? sum((t) => t.overdue) : null,
+    redUnnamedMinutes: has.batch ? round(sum((t) => t.unnamedMinutes)) : null,
+    letThrough: has.batch ? letThrough : null,
+    letThroughShare: has.batch && landings > 0 ? round(letThrough / landings) : null,
+    releasesOverCadence: has.cadence ? sum((t) => t.overCadence) : null,
+    liveBehindGreenMinutes: behind ? round(behind.minutes) : null,
+    movableMiniHours: round(sum((t) => t.movableHours)),
   }
-}
-
-/** A run that runs every test of one commit of the default branch. */
-const isFull = (run: Run): boolean => run.workflow_file === FULL_CI_WORKFLOW || namesFullRun(run.workflow)
-
-interface Red {
-  from: number
-  to: number
 }
 
 /**
  * When one repo's default branch was red. A push run's red ends with any later green run of it; a full run's red ends
  * with a later green full run alone, as a push run tests less. A verdict on an older run than the last green says nothing.
  */
-function redStretches(runs: readonly Run[], until: number): Red[] {
+function redStretches(runs: readonly Run[], until: number): Stretch[] {
   const verdicts = runs
     .filter(
       (run) =>
@@ -181,7 +210,7 @@ function redStretches(runs: readonly Run[], until: number): Red[] {
   const track = () => ({ since: null as number | null, red: 0, green: 0 })
   const push = track()
   const full = track()
-  const stretches: Red[] = []
+  const stretches: Stretch[] = []
   for (const run of verdicts) {
     const created = run.created_at.getTime()
     const at = run.finished_at.getTime()
@@ -200,14 +229,8 @@ function redStretches(runs: readonly Run[], until: number): Red[] {
     own.red = Math.max(own.red, created)
   }
   for (const own of [push, full]) if (own.since !== null) stretches.push({ from: own.since, to: until })
-  // the two tracks overlap: a minute counts once
-  const merged: Red[] = []
-  for (const next of stretches.toSorted((a, b) => a.from - b.from)) {
-    const last = merged.at(-1)
-    if (last && next.from <= last.to) last.to = Math.max(last.to, next.to)
-    else merged.push({ ...next })
-  }
-  return merged
+  // the two tracks overlap
+  return merged(stretches)
 }
 
 /** Of one repo's red pull request runs, those whose red was not the change's own. */
@@ -255,7 +278,7 @@ export async function readLandingFigures(sql: SQL, input: LandingInput): Promise
     input.self ? readDeployLog(input.self.dataDir) : '',
     boundedRead(sql, TIMEOUT_MS, async (tx) => {
       const runs: unknown[] = await tx`
-        SELECT repo, run_id, run_attempt, workflow, workflow_file, event, head_branch, head_sha, conclusion,
+        SELECT repo, run_id, run_attempt, workflow, workflow_file, event, head_branch, head_sha, tested_sha, conclusion,
           coalesce((SELECT f.queued_at FROM factory.ci_runs f
             WHERE f.repo = ci_runs.repo AND f.run_id = ci_runs.run_id AND f.run_attempt = 1), queued_at) AS created_at,
           started_at, finished_at, job_minutes, coalesce(stood_in, false) AS stood_in
@@ -278,7 +301,15 @@ export async function readLandingFigures(sql: SQL, input: LandingInput): Promise
         GROUP BY 1, 2, 3`
       const workflows: unknown[] = await tx`
         SELECT name, project->>'ciWorkflow' AS workflow FROM factory.planning_projects`
+      const movable: unknown[] = await tx`
+        SELECT c.of AS repo, c.at, p.reason, p.why, c.cpu_seconds
+        FROM (SELECT *, ${tx.unsafe(REPO_OF_STEP)} AS of FROM factory.step_costs) c
+        ${tx.unsafe(MINI_PLACEMENT_SQL)}
+        WHERE c.of IS NOT NULL AND c.at >= ${start} AND c.at < ${end} AND coalesce(c.host, ${MINI}) = ${MINI}`
+      const rules = await readRuleRows(tx, { since, until: end })
       return {
+        rules,
+        movable: movable.map((raw) => Movable.parse(raw)),
         runs: runs.map((raw) => Run.parse(raw)),
         failed: failed.map((raw) => FailedTest.parse(raw)),
         minutes: minutes.map((raw) => Sum.parse(raw)),
@@ -316,6 +347,10 @@ export async function readLandingFigures(sql: SQL, input: LandingInput): Promise
       const tally = tallyAt(input.self.repo, at.getTime())
       if (tally) tally.releases += 1
     }
+  for (const row of stored.movable) {
+    const tally = MOVABLE.has(miniCause(row.reason, row.why)) ? tallyAt(row.repo, row.at.getTime()) : null
+    if (tally) tally.movableHours += (row.cpu_seconds ?? 0) / 3600
+  }
 
   const named = new Map(stored.workflows.map((row) => [row.name, row.workflow ?? DEFAULT_CI_WORKFLOW]))
   const isCi = (run: Run): boolean =>
@@ -373,27 +408,79 @@ export async function readLandingFigures(sql: SQL, input: LandingInput): Promise
     }
   }
 
-  const answer = (repo: string, own: readonly ReadonlyMap<string, Tally>[]) => {
+  // last: releases of every kind are counted by now
+  const ran = Map.groupBy(stored.runs, (run) => run.repo)
+  const ruled = new Set([
+    ...tallies.keys(),
+    ...stored.rules.landings.map((row) => row.repo),
+    ...stored.rules.rules.keys(),
+  ])
+  for (const repo of [...ruled].filter(heard)) {
+    const broken = brokenRules(repo, stored.rules, ran.get(repo) ?? [], Math.min(to, now))
+    for (const at of broken.landings) {
+      const tally = tallyAt(repo, at.getTime())
+      if (tally) tally.landings += 1
+    }
+    for (const at of broken.overdue) {
+      const tally = tallyAt(repo, at.getTime())
+      if (tally) tally.overdue += 1
+    }
+    for (const at of broken.letThrough) {
+      const tally = tallyAt(repo, at.getTime())
+      if (tally) tally.letThrough += 1
+    }
+    // this server's own releases are in its deploys.log already
+    if (repo !== input.self?.repo)
+      for (const at of broken.released) {
+        const tally = tallyAt(repo, at.getTime())
+        if (tally) tally.releases += 1
+      }
+    for (const span of spans) {
+      const end = Math.min(span.to, now)
+      for (const stretch of broken.unnamed) {
+        const length = Math.min(stretch.to, span.to) - Math.max(stretch.from, span.from)
+        if (length > 0) tallyOf(repo, keyOf(span.day, span.inside)).unnamedMinutes += length / 60_000
+      }
+      const behind = broken.behindAt(end)
+      if (behind !== null) tallyOf(repo, keyOf(span.day, span.inside)).behind = { at: end, minutes: behind }
+      const { cadenceMs } = broken.rules
+      const releases = tallies.get(repo)?.get(keyOf(span.day, span.inside))
+      if (!releases || cadenceMs === null || broken.timedFrom === null || end <= broken.timedFrom) continue
+      const atOnce = broken.atOnce.filter((at) => at.getTime() >= span.from && at.getTime() < span.to).length
+      releases.overCadence = Math.max(0, releases.releases - atOnce - Math.ceil((end - span.from) / cadenceMs))
+    }
+  }
+
+  const ruleOf = (repo: string): Rules | undefined => stored.rules.rules.get(repo)
+  const answer = (repo: string, names: readonly string[]) => {
+    const own = names.flatMap((name) => tallies.get(name) ?? [])
+    const has = {
+      batch: names.some((name) => ruleOf(name)?.batch === true),
+      cadence: names.some((name) => (ruleOf(name)?.cadenceMs ?? null) !== null),
+    }
     const at = (span: Span): Tally[] => own.flatMap((of) => of.get(keyOf(span.day, span.inside)) ?? [])
     return {
       repo,
-      window: figuresOf(spans.filter((span) => span.inside).flatMap(at)),
-      before: before > 0 ? figuresOf(spans.filter((span) => !span.inside).flatMap(at)) : null,
-      days: spans.filter((span) => span.inside).map((span) => ({ day: span.day, ...figuresOf(at(span)) })),
+      window: figuresOf(spans.filter((span) => span.inside).flatMap(at), has),
+      before: before > 0 ? figuresOf(spans.filter((span) => !span.inside).flatMap(at), has) : null,
+      days: spans.filter((span) => span.inside).map((span) => ({ day: span.day, ...figuresOf(at(span), has) })),
     }
   }
-  const repos = [...tallies]
-    .map(([repo, own]) => answer(repo, [own]))
+  const repos = [...tallies.keys()]
+    .map((repo) => answer(repo, [repo]))
     .toSorted((a, b) => b.window.changes - a.window.changes || a.repo.localeCompare(b.repo))
   const oldest = now - CI_LEDGER_KEEP_DAYS * DAY_MS
   return {
     from: split.toISOString(),
     to: end.toISOString(),
     beforeFrom: before > 0 ? start.toISOString() : null,
-    all: answer('all', [...tallies.values()]),
+    all: answer('all', [...tallies.keys()]),
     repos,
     notes: [
-      'from stored rows: CI runs are read from GitHub about every 15 minutes, and a make deploy of another repo is not recorded as a release',
+      'from stored rows: CI runs are read from GitHub about every 15 minutes, and a make deploy of another repo counts as a release only where its timer made it',
+      ...([...tallies.keys()].some((repo) => ruleOf(repo)?.paths)
+        ? ['a repo whose batch names paths may count a change outside them as overdue: no batch runs for it']
+        : []),
       ...(first < oldest
         ? [`CI runs and lead samples are kept ${CI_LEDGER_KEEP_DAYS} days: the older days of this answer are short`]
         : []),

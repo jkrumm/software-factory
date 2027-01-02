@@ -2260,6 +2260,7 @@ describe('CI got slower', () => {
     wait?: number
     stoodIn?: boolean
     job?: string
+    title?: string
   }) {
     const span = (input.days ?? 7) * DAY
     for (let i = 0; i < input.count; i++) {
@@ -2268,7 +2269,7 @@ describe('CI got slower', () => {
       runId++
       await db.sql`INSERT INTO factory.ci_runs (repo, run_id, workflow, workflow_file, event, head_sha, queued_at, started_at,
           finished_at, conclusion, runner_wait_seconds, slowest_job, slowest_job_minutes, stood_in)
-        VALUES (${input.repo}, ${runId}, 'CI', ${input.workflow ?? 'ci.yml'}, ${input.event ?? 'push'}, 'abc', ${started}, ${started},
+        VALUES (${input.repo}, ${runId}, ${input.title ?? 'CI'}, ${input.workflow ?? 'ci.yml'}, ${input.event ?? 'push'}, 'abc', ${started}, ${started},
           ${finished}, 'success', ${Math.round((input.wait ?? 0.5) * 60)}, ${input.job ?? 'unit'}, ${input.minutes / 2},
           ${input.stoodIn ?? false})`
     }
@@ -2348,6 +2349,43 @@ describe('CI got slower', () => {
     // its only pull request runs are another file's: none of them is its CI
     await runs({ repo: 'gate-other', count: 30, minutes: 6, until: T0, event: 'pull_request', workflow: 'e.yml' })
     expect(await gateFacts({ project: 'gate-other' })).toEqual([])
+  })
+
+  test('batch runs are held to 15 minutes, by their own name', async () => {
+    // a batch workflow that also runs for other events: only a dispatched run whose title names its commit is a batch run
+    const gates = async (repo: string, minutes: number) => {
+      const dispatched = { repo, until: T0, event: 'workflow_dispatch', workflow: 'apple.yml' }
+      await runs({ ...dispatched, count: 5, minutes, title: `CI full run of ${'a'.repeat(40)}` })
+      await runs({ ...dispatched, count: 9, minutes: 60 })
+      const facts = await readWindowFacts(db.sql, {
+        from: ago(7 * DAY),
+        to: T0,
+        baseline: true,
+        peakBudgetMib: new Map(),
+        ci: new Map([[repo, { push: false, workflow: 'ci.yml', batch: 'apple.yml' }]]),
+      })
+      return rankCandidates(facts).filter((c) => c.kpi === 'ci_gate_minutes' && c.project === repo)
+    }
+    // full.yml holds no other kind of run: its runs count whatever their title says
+    await runs({
+      repo: 'batch-full',
+      count: 5,
+      minutes: 20,
+      until: T0,
+      event: 'workflow_dispatch',
+      workflow: 'full.yml',
+    })
+    const full = await readWindowFacts(db.sql, {
+      from: ago(7 * DAY),
+      to: T0,
+      baseline: true,
+      peakBudgetMib: new Map(),
+      ci: new Map([['batch-full', { push: false, workflow: 'ci.yml', batch: 'full.yml' }]]),
+    })
+    expect(full.ci?.map((c) => [c.workflow, c.event, c.now.minutes])).toEqual([['full.yml', 'batch', 20]])
+    const slow = await gates('batch-slow', 22)
+    expect(slow.map((c) => [c.subject, c.value, c.target, c.costMinutes])).toEqual([['apple.yml batch', 22, 15, 35]])
+    expect(await gates('batch-quick', 14)).toEqual([])
   })
 
   test('a second pass files no second', async () => {

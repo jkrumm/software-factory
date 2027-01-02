@@ -49,6 +49,22 @@ export const LandingFigures = z.strictObject({
   /** hours lead sessions ran, from the host samples */
   agentHours: amount,
   changesPerAgentHour: amount.nullable(),
+  /** merge windows that merged */
+  landings: count,
+  /** landed changes with no finished full run 2 hours later; null here and below: no repo of the row has a `batch` */
+  batchOverdue: count.nullable(),
+  /** minutes a full run was red and no change was named for it, until one was, it was flaky or a full run passed */
+  redUnnamedMinutes: amount.nullable(),
+  /** changes a red batch named: the quick check let them through */
+  letThrough: count.nullable(),
+  /** of `landings`; null also where nothing landed */
+  letThroughShare: amount.nullable(),
+  /** releases beyond one a cadence, those that may not wait left out; null: no repo of the row has `deploy.cadence` */
+  releasesOverCadence: count.nullable(),
+  /** at the span's end: minutes since a full run passed a commit that is not live; null: no batch, cadence or release */
+  liveBehindGreenMinutes: amount.nullable(),
+  /** processor hours of checks that stayed on the mini for a cause a repo or the factory can remove */
+  movableMiniHours: amount,
 })
 export type LandingFigures = z.infer<typeof LandingFigures>
 

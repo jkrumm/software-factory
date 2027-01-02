@@ -1,18 +1,22 @@
+import { isBatchRun } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import type { CiFact, CiWeek } from '../domains/improve/throughput.ts'
 import { newestAttempt } from './ci-attempts.ts'
 import { percentile } from './stats.ts'
 
-/** How a project's changes answer to CI: whether it ships by push, and the workflow file its project.yaml names. */
+/** How a project's changes answer to CI: whether it ships by push, and the workflow files its project.yaml names. */
 export interface CiSpec {
   push: boolean
   workflow: string
+  /** the workflow of its batch runs; absent: no `batch` */
+  batch?: string
 }
 
 const Row = z.object({
   repo: z.string(),
   workflow: z.string(),
+  title: z.string(),
   event: z.string(),
   recent: z.boolean(),
   minutes: z.coerce.number(),
@@ -45,6 +49,7 @@ function weekOf(rows: readonly Row[]): CiWeek {
 /**
  * The green runs of each followed project in `[from, to)`, per workflow file, and in `[beforeFrom, from)` when asked: the
  * push runs of every workflow where the project ships by push, else the pull request runs of its CI workflow; never both.
+ * Where it has a `batch`, its batch runs too, which GitHub files as started by hand.
  * A run that stood in for a head's green run (its matrix skipped) is left out.
  */
 export async function readCiGate(
@@ -54,12 +59,12 @@ export async function readCiGate(
   const { from, to, beforeFrom, projects } = options
   if (projects.size === 0) return []
   const raw: unknown[] = await tx`
-    SELECT repo, workflow_file AS workflow, event, finished_at >= ${from} AS recent,
+    SELECT repo, workflow_file AS workflow, workflow AS title, event, finished_at >= ${from} AS recent,
       extract(epoch FROM finished_at - started_at)::float8 / 60 AS minutes,
       runner_wait_seconds::float8 / 60 AS wait_minutes, slowest_job, slowest_job_minutes
     FROM factory.ci_runs
     WHERE finished_at >= ${beforeFrom ?? from} AND finished_at < ${to} AND conclusion = 'success'
-      AND NOT coalesce(stood_in, false) AND workflow_file IS NOT NULL AND event IN ('push', 'pull_request')
+      AND NOT coalesce(stood_in, false) AND workflow_file IS NOT NULL AND event IN ('push', 'pull_request', 'workflow_dispatch')
       AND repo = ANY(${tx.array([...projects.keys()], 'TEXT')}) AND ${tx.unsafe(newestAttempt('ci_runs'))}`
   const byRepo = Map.groupBy(
     raw.map((row) => Row.parse(row)),
@@ -75,12 +80,21 @@ export async function readCiGate(
       own.filter((r) => spec.push || r.workflow === spec.workflow),
       (r) => r.workflow,
     )
-    return [...workflows].map(([workflow, runs]) => ({
+    const { batch } = spec
+    const batched =
+      batch === undefined
+        ? []
+        : rows.filter((r) => r.workflow === batch && r.event === 'workflow_dispatch' && isBatchRun(batch, r))
+    const factOf = (workflow: string, on: CiFact['event'], runs: readonly Row[]): CiFact => ({
       project,
       workflow,
-      event,
+      event: on,
       now: weekOf(runs.filter((r) => r.recent)),
       before: beforeFrom === null ? null : weekOf(runs.filter((r) => !r.recent)),
-    }))
+    })
+    return [
+      ...[...workflows].map(([workflow, runs]) => factOf(workflow, event, runs)),
+      ...(batch !== undefined && batched.length > 0 ? [factOf(batch, 'batch', batched)] : []),
+    ]
   })
 }

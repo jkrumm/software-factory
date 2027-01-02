@@ -961,6 +961,17 @@ export function landingPlain(data: unknown): string {
       `releases ${f.releases}`,
       `mini ${f.miniTestMinutes} min`,
       `agents ${f.agentHours} h, ${or(f.changesPerAgentHour)} changes an hour`,
+      `landed ${f.landings}`,
+      ...(f.batchOverdue === null
+        ? []
+        : [
+            `no batch after 2 h ${f.batchOverdue}`,
+            `red unnamed ${f.redUnnamedMinutes} min`,
+            `let through ${f.letThrough} (${or(f.letThroughShare === null ? null : Math.round(f.letThroughShare * 100), ' %')})`,
+          ]),
+      ...(f.releasesOverCadence === null ? [] : [`releases over cadence ${f.releasesOverCadence}`]),
+      ...(f.liveBehindGreenMinutes === null ? [] : [`live behind green ${f.liveBehindGreenMinutes} min`]),
+      `movable on the mini ${f.movableMiniHours} h`,
     ].join('\t')
   return [
     `${whenWords(model.from)} to ${whenWords(model.to)}`,
