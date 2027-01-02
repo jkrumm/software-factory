@@ -2,7 +2,7 @@ import type { PortError, Result } from '../../kernel/result.ts'
 
 /**
  * When all tests run on a default branch (`project.yaml` `batch`): once for a number of landed changes, or when the oldest
- * untested one has waited long enough, or at once when a repair of a red check landed.
+ * untested one has waited long enough, or at once when a repair of a red check landed or a release may not wait.
  */
 
 /** One push or merge to the default branch: a landed change, whatever its number of commits. */
@@ -42,7 +42,7 @@ export interface BatchTarget {
   paths: readonly string[]
 }
 
-export type BatchReason = 'changes' | 'age' | 'repair'
+export type BatchReason = 'changes' | 'age' | 'repair' | 'release'
 
 /** A run that ended so judged its commit; a cancelled one did not. */
 const JUDGED = new Set(['success', 'failure', 'timed_out'])
@@ -64,15 +64,41 @@ export function newestGreen(
   return changes.find((change) => passed.has(change.after) || flaky.has(change.after))?.after ?? null
 }
 
+/**
+ * Whether a release that may not wait needs a run of the newest landing: one of its commits (null: the newest) is not
+ * tested, and no run on its way holds it. A commit the listed landings do not name is older than they are, or is no
+ * landing's last commit: it counts as untested while anything is.
+ */
+export function releaseNeedsRun(input: {
+  commits: readonly (string | null)[]
+  /** the landings, newest first */
+  changes: readonly LandedChange[]
+  runs: readonly FullRun[]
+}): boolean {
+  const { changes, runs } = input
+  const waiting = untested(changes, runs)
+  if (waiting.length === 0) return false
+  const place = new Map(changes.map((change, index) => [change.after, index]))
+  const running = runs.filter((run) => !run.done).flatMap((run) => place.get(run.sha) ?? [])
+  const reaches = Math.min(changes.length, ...running)
+  return input.commits.some((commit) => {
+    const at = commit === null ? 0 : (place.get(commit) ?? 0)
+    return at < waiting.length && at < reaches
+  })
+}
+
 /** Why a run is due for these untested changes, oldest first; null while it is not. */
 export function batchDue(input: {
   waiting: readonly LandedChange[]
   rule: BatchRule
   repaired: boolean
+  /** a release that may not wait needs one of them tested */
+  urgent: boolean
   now: Date
 }): BatchReason | null {
   const [first] = input.waiting
   if (!first) return null
+  if (input.urgent) return 'release'
   if (input.repaired) return 'repair'
   if (input.waiting.length >= input.rule.changes) return 'changes'
   return input.now.getTime() - first.at.getTime() >= input.rule.afterMs ? 'age' : null

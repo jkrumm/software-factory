@@ -2,6 +2,8 @@ title: "Releases leave on a timer, from the last green state"
 repo: software-factory
 after: [ld-green, ld-watch]
 seat: {tier: opus, effort: medium, why: "it splits landed from live, a state every later row, page and figure reads"}
+issue: 14436
+outcome: done
 facts:
   why: |-
     The owner: "nicht immer deployen, obwohl es nicht wirklich nötig ist". 313 releases a day over all repos, 73 % replaced within 30 minutes; this server restarted 125 times a day.

@@ -60,6 +60,8 @@ import { batchJudge } from './adapters/quality/batch-judge.ts'
 import { readBatchRuling } from './read/batch-verdict.ts'
 import { githubCause } from './adapters/github/cause.ts'
 import { BATCH_LOOP, batchLoop } from './app/loops/batch.ts'
+import { RELEASE_LOOP, releaseLoop } from './app/loops/release.ts'
+import { detachedReleases, gitReleaseVersions } from './adapters/quality/release.ts'
 import { CI_LEDGER_LOOP, ciLedgerLoop } from './app/loops/ci-ledger.ts'
 import { gitPublicRefs } from './adapters/git/product-ref.ts'
 import { PRODUCT_LIVE_LOOP, productLiveLoop } from './app/loops/product-live.ts'
@@ -129,6 +131,7 @@ import { alertStatesOf } from './app/quality-alerts.ts'
 import { checkWatches, DEFAULT_TIMING } from './app/quality-watch.ts'
 import type { loadCheckpointSettings } from './checkpoint-settings.ts'
 import type { composeIntake } from './compose-intake.ts'
+import { factoryCli } from './factory-cli.ts'
 import type { composeLeads } from './compose-leads.ts'
 import type { composePlanning } from './compose-planning.ts'
 import type { LentTrees } from './kernel/lent-trees.ts'
@@ -530,6 +533,23 @@ export function composeLoops(ctx: LoopContext) {
       inert: new Map<string, boolean>(),
       green: gitGreen({ locate }),
       greenAt: new Map<string, string>(),
+    }),
+    releaseLoop(wiring(RELEASE_LOOP), {
+      uow,
+      clock: ctx.clock,
+      ids: ctx.ids,
+      locate,
+      projects,
+      versions: gitReleaseVersions({ proof: new MakeAndProbes() }),
+      runner: detachedReleases({
+        dir: join(ctx.dataDir, 'releases'),
+        ...factoryCli(leadSettings.home),
+        lockDir: planningEnv.deployLockDir,
+      }),
+      file: async (body, finding) => {
+        const filed = await file(body, finding)
+        return filed.ok ? filed : err(portError('refused', `intake: ${filed.error.kind}`))
+      },
     }),
     throughputLoop(wiring(THROUGHPUT_LOOP), throughputDeps),
     basaltDriftLoop(wiring(BASALT_DRIFT_LOOP), {

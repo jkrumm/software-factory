@@ -386,6 +386,7 @@ const WAIT_WORDS: Record<string, string> = {
   gate: 'gate',
   timer: 'timer',
   external: 'a reviewer outside',
+  release: 'the next release',
   wall: 'usage limit',
   decision: 'an open Decision',
   review: 'an artifact under review',

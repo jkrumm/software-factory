@@ -126,6 +126,8 @@ export const LANGUAGE = {
   'just talk':
     'A chat about no product; he may have as many as he likes. Its agent starts in his notes and files or changes something only when he says so there; what it files gives the chat no product and no work. No news of plans or Issues comes into it and it is never asked to close. He may pin, rename, move, join or end it as any chat. /chats/talk is the page of them all; the one that once was the only talk stands first there',
   kind: "What an Issue is: feature, bug, chore, docs, incident. Intake files an owner's or agent's request as feature; triage may refine it when it settles the Issue. A failing check of a project's default branch is an incident, never a bug",
+  'landed, waits for its release':
+    'What an Issue reads between its merge and the release that makes it live, in such a project: the release wait. Its lead is done; the Watch starts when the live version holds the change, and a red release wakes the lead',
   lane: 'A resource inside a repo (apple) that an Issue or plan row names; lanes: {apple: 1} in the repo\'s project.yaml caps how many leads of the lane run at once, within leads. An undeclared lane is unlimited (docs/project.md "Lanes")',
   lasts: 'How long the filed work keeps the agents busy at the recent pace.',
   later:
@@ -222,6 +224,8 @@ export const LANGUAGE = {
   refusal: 'An Issue event the state machine refused, or a ship the guard refused. Counted as friction',
   regressed:
     'A shipped change that failed its watch: Verify or a probe found it broken after the ship. The lead goes back to work twice, the third time it is a stall',
+  release:
+    'One make deploy the factory runs itself, for a project whose project.yaml states deploy.cadence: the newest commit all tests passed on leaves when that time is over, or at once for an incident, a security fix, a change that had been taken back or factory deploy now <repo>. Each is stored with its reason (factory.releases). Without the key every lead deploys its own change, and there are none',
   report: 'For information, never waits. A spike is a Report with a verdict',
   request:
     'An Errand no Issue raised (factory errand request, what ask-human.sh posts): no lead; it reaches the owner at once, except a request from ask-human, which passes the Errand screen first (one an agent can do is closed with the reason). It carries the command to run, where the hands must be (macbook, iphone, portal, any), a done when or a check, an expiry (7 days when it has neither), and a key that replaces an older open request with the same key',

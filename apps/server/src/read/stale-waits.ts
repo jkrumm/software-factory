@@ -69,6 +69,7 @@ const kindOfWait = (reason: string | null): StaleWaitKind => {
     case 'timer':
       return 'timer'
     case 'dependency':
+    case 'release':
       return 'dependency'
     case 'decision':
     case 'errand':

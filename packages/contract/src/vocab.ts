@@ -33,8 +33,13 @@ export const WAIT_KINDS = [
   'errand',
   'external',
   'paused',
+  'release',
 ] as const
 export type WaitKind = (typeof WAIT_KINDS)[number]
+
+/** Why the release that holds a landed change leaves at once instead of on its project's cadence (`deploy.cadence`). */
+export const RELEASE_URGENCIES = ['incident', 'security', 'taken_back'] as const
+export type ReleaseUrgency = (typeof RELEASE_URGENCIES)[number]
 
 /** What an Issue is (`docs/language.md`, Kind). */
 export const ISSUE_KINDS = ['feature', 'bug', 'chore', 'docs', 'incident'] as const

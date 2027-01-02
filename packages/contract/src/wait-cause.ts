@@ -64,6 +64,7 @@ export const WAIT_CAUSE_KINDS = [
   'room',
   'test',
   'elsewhere',
+  'release',
 ] as const
 export type WaitCauseKind = (typeof WAIT_CAUSE_KINDS)[number]
 
@@ -78,6 +79,7 @@ export const WAIT_CAUSE_WORDS: Record<WaitCauseKind, string> = {
   room: 'room',
   test: causeInSentence(CAUSE_NAMES.test_place),
   elsewhere: causeInSentence(CAUSE_NAMES.reviewer),
+  release: causeInSentence(CAUSE_NAMES.release),
 }
 
 /** A thing a wait names. A work repo's change has the words of other work in place of its own. */

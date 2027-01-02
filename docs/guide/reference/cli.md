@@ -76,6 +76,12 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | `factory decision show <id>` | one Decision with the path to its answer |
 | `factory decision take-default <id>` | the lead answers its own open Decision with the default it named, once it built on it: that Decision no longer holds the Issue (it works again unless a review or another Decision still holds it), so ship is taken |
 
+## deploy
+
+| Command | What it does |
+|-|-|
+| `factory deploy now <project>` | release a project on a cadence now: its newest commit that passed a full test run |
+
 ## deploy-lock
 
 | Command | What it does |
@@ -212,7 +218,7 @@ Every verb of `factory`. `factory <group> <verb> --help` lists a verb's flags. G
 | Command | What it does |
 |-|-|
 | `factory loop list` | every loop: its interval, what it ran, when it last ended ok, and the kicks the loop guard dropped |
-| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, batch, host, reaper, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, worth, threads, chat-posts); a pass already running is waited for, not started again |
+| `factory loop run <name>` | one pass of one loop now (leads, planning, watch, checkpoints, send, steward, triage, friction, hygiene, screen, fix-causes, selfwatch, ci-ledger, batch, release, host, reaper, errands, reviews, desk, throughput, basalt-drift, telemetry-review, team, shifts, letter, asks, pin, mark-crops, product-live, worth, threads, chat-posts); a pass already running is waited for, not started again |
 
 ## mark
 

@@ -21,6 +21,7 @@ export const ACT_WORDS: Readonly<Record<string, string>> = {
   'queue.next-undo': 'No longer first:',
   'queue.places-set': 'Set the places of',
   'queue.places-clear': 'Gave back its own places to',
+  'deploy.now': 'Asked for a release of',
   'issue.name': 'Renamed',
   'issue.pause': 'Stopped',
   'issue.refile': 'Filed again',

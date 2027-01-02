@@ -32,6 +32,7 @@ const SLEEP_UNTIL: Record<string, string> = {
   dependency: 'what it waits on is done',
   review: 'the review is in',
   external: 'the review by someone else is in',
+  release: 'its release is live',
   errand: 'your hands are done',
   decision: 'you answer',
   paused: 'it is told to go on',

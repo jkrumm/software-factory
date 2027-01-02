@@ -88,6 +88,8 @@ export interface BriefInput {
   basaltSkill?: BasaltSkill | null
   /** who merges the project's changes and where its rules are; null or absent: the project states neither, the brief says nothing */
   merge?: MergePolicy | null
+  /** how often the factory releases the project (`deploy.cadence`): its lead does not deploy; null or absent: the lead does */
+  cadence?: string | null
   /** the signals the Issue was filed from (an alert's title, text and facts), oldest first */
   signals?: readonly BriefSignal[]
   /** the document the filer attached (`issue new --spec`): a Report of the Issue the lead reads; nothing waits on it */
@@ -278,6 +280,13 @@ function mergeSection({ merger, rules, members }: MergePolicy): string {
 ${[who, elsewhere, where].filter(Boolean).join('\n\n')}`
 }
 
+/** Only for a project the factory releases: it takes the deploy out of the standing order to land. */
+const releaseSection = (cadence: string): string => `## Releases in this project
+
+The factory deploys this project itself, every ${cadence} at most, from the newest commit that passed a full test run. So step 5 ends for you at the merge: run no deploy. Once \`factory land\` ends \`rc=0\`, run \`factory issue ship\` with \`--tried tested\`. The Issue then reads "landed, waits for its release": end the turn. The Watch starts by itself when the live version holds your change. If its release is red you are woken with what failed: fix it, land, and ship again with a new \`--call\`. An incident, a security fix and a change you take back leave at once, without a word from you.
+
+A migration that takes away what the running version still reads names its expand in its first line, \`-- contract: <file of its expand>\`. Land it only once the expand is live: a release that holds both is refused.`
+
 /** The orders of a handed-over landing: what the light session does, or what the builder gets back. */
 function landingSection(id: IssueId, current: number, landing: NonNullable<BriefInput['landing']>): string {
   const { attempt, why, back, lastWords, handover } = landing
@@ -375,6 +384,7 @@ This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (i
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))
   if (input.merge) parts.push(mergeSection(input.merge))
+  if (input.cadence) parts.push(releaseSection(input.cadence))
   const signals = (input.signals ?? []).slice(0, MAX_BRIEF_SIGNALS)
   if (signals.length > 0) {
     parts.push(`## The signals it was filed from

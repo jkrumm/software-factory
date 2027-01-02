@@ -924,6 +924,22 @@ const firstLines = (stderr: string): string =>
     .slice(0, 300)
 
 /**
+ * Why a checkout is its owner's and not ours to move or ship: another branch, a tracked change, a commit `remote` lacks;
+ * null: it is ours. A git that fails throws, as in `readMainCheckout`.
+ */
+export async function ownersCheckout(repo: string, remote: string, options: GitOptions = {}): Promise<string | null> {
+  const wanted = remote.slice(remote.indexOf('/') + 1)
+  const { branch, dirty } = await readMainCheckout(repo, options)
+  if (branch !== wanted) return `${repo} is ${branch ? `on branch ${branch}` : 'on a detached HEAD'}, not ${wanted}`
+  if (dirty.length > 0)
+    return `${repo} has uncommitted changes (${dirty.slice(0, 3).join(', ')}${dirty.length > 3 ? ', …' : ''})`
+  const ahead = await gitIn(repo, ['rev-list', '--count', `${remote}..HEAD`], options)
+  if (ahead.exitCode !== 0) throw new Error(`git rev-list failed (exit ${ahead.exitCode})`)
+  const commits = Number(ahead.stdout.trim())
+  return commits === 0 ? null : `${repo} has ${commits} commits ${remote} lacks`
+}
+
+/**
  * Brings the repo's main checkout up to `origin/<default>` for a check that reads it (`make verify`, `make version`).
  * Fast-forward only: a checkout that is not on the default branch, has a tracked change, or has commits the remote
  * lacks is the owner's and is never touched (`blocked`). No remote answer is `unknown`, and the check goes on with
@@ -944,37 +960,11 @@ export async function syncCheckout(
     return done.exitCode === 0 && Number.isInteger(n) ? n : undefined
   }
   const behind = await count(`HEAD..${remote}`)
-  const ahead = await count(`${remote}..HEAD`)
-  if (behind === undefined || ahead === undefined)
-    return { state: 'unknown', detail: `could not compare ${repo} with ${remote}` }
+  if (behind === undefined) return { state: 'unknown', detail: `could not compare ${repo} with ${remote}` }
   if (behind === 0) return { state: 'current', detail: `${repo} holds ${remote}` }
 
-  const branch = remote.slice(remote.indexOf('/') + 1)
-  const head = await git(['symbolic-ref', '-q', '--short', 'HEAD'])
-  const on = head.exitCode === 0 ? head.stdout.trim() : ''
-  if (on !== branch) {
-    return {
-      state: 'blocked',
-      ref: remote,
-      detail: `${repo} is ${on ? `on branch ${on}` : 'on a detached HEAD'}, not ${branch}, and ${behind} commits behind ${remote}`,
-    }
-  }
-  const status = await git(['status', '--porcelain', '--untracked-files=no'])
-  if (status.exitCode !== 0 || status.stdout.trim()) {
-    const paths = lines(status.stdout).map((line) => line.slice(3))
-    const shown = paths.slice(0, 3).join(', ')
-    return {
-      state: 'blocked',
-      ref: remote,
-      detail: `${repo} has uncommitted changes (${shown}${paths.length > 3 ? ', …' : ''}) and is ${behind} commits behind ${remote}`,
-    }
-  }
-  if (ahead > 0)
-    return {
-      state: 'blocked',
-      ref: remote,
-      detail: `${repo} diverged from ${remote}: ${ahead} ahead, ${behind} behind`,
-    }
+  const owners = await ownersCheckout(repo, remote, options)
+  if (owners) return { state: 'blocked', ref: remote, detail: `${owners}, and is ${behind} commits behind ${remote}` }
   const merged = await git(['merge', '--ff-only', remote])
   if (merged.exitCode !== 0) {
     return {
@@ -1059,6 +1049,7 @@ export async function deployedHolds(
     return {
       ok: false,
       lacks: true,
+      deployed: full,
       detail: `deployed ${full.slice(0, 12)} does not hold ${landedAt.slice(0, 12)}, where the work landed: \`make deploy\` has not run on it`,
     }
   }

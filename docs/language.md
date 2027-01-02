@@ -309,6 +309,8 @@ The queue reasons, from the one reason table (`packages/contract/src/reasons.ts`
 | **Ship** | Land and deploy | |
 | **Merge window** | One turn to land: a repo's pull requests land one at a time, so a lead waits for its turn, merges in it and gives it back. A turn that ends without a merge merged nothing, and the lead takes another | |
 | **Ship refused** | The guard's answer to a ship that does not hold; recorded, and counted as friction. A review never refuses a ship: it is recorded as evidence | |
+| **Release** | One `make deploy` the factory runs itself, for a project whose `project.yaml` states `deploy.cadence`: the newest commit all tests passed on leaves when that time is over, or at once for an incident, a security fix, a change that had been taken back or `factory deploy now <repo>`. Each is stored with its reason (`factory.releases`). Without the key every lead deploys its own change, and there are none | |
+| **Landed, waits for its release** | What an Issue reads between its merge and the release that makes it live, in such a project: the `release` wait. Its lead is done; the Watch starts when the live version holds the change, and a red release wakes the lead | |
 | **Watch** | The window after a ship (its length is the `project.yaml` key `deploy.hold`, a name kept) | Hold, for the watch |
 | **Review status** | Of a ship's review: `covered`, `not_required`, `uncovered`, `unknown`. Recorded with its reason, never a refusal | |
 | **Verify** | The check that ends the watch: `make verify`, probes, and for an Issue an alert filed the `alert` check: red while one of its subjects is down (retried, then a regression; held instead, for two of its windows after the ship, where the down is from a window that began before the ship and no other check is red), held while every subject is up but has been for less than one alert window (the alert payload's own interval, else 5 minutes), green after one window up | |
@@ -408,7 +410,8 @@ checkpoint is for that one only: a late one the factory sent is ignored, and a l
 | `moved_up` | A light lead, or a lead on a lead-row seat filed with `moveUp`, struggled (a second stall, a block out of its depth, a second refused ship, an ordering slip not counted, a regression of its first watch): its attempt ends and the Issue queues again for a lead on the `lead` row, or, from the lead row, on the `strong` row (`to`) with the lead's handover (`handover`, or `ask` when the factory asks the leaving lead for it); one step each, never twice | factory |
 | `handed_over` | `factory land` reached the merge window of a lead above the light row: its attempt ends and a session on the light row lands the Issue in the same worktree, once; `back`: that session could not land and gives it to the seat that built it | factory |
 | `woken` | A wait that needs no person ended; it names the wait | owner, orchestrator, owner:hermes, factory, steward, `thread:<n>` |
-| `shipped` | The lead landed and deployed: the watch begins | lead |
+| `shipped` | The lead landed and deployed: the watch begins; where the project releases on a cadence (`release`), the Issue waits for the release that holds its commit | lead |
+| `released` | The live version holds the change of an Issue that waited for its release: the watch begins | factory |
 | `watch_passed` | Verify ended the watch green | factory |
 | `regressed` | The change broke something; the lead goes back to work twice, the third time it is a stall | factory |
 | `reopened` | A closed Issue opens again within 30 days | owner, orchestrator, owner:hermes, factory |
@@ -454,12 +457,12 @@ Generated from `TABLE` (`apps/server/src/domains/work/table.ts`) and the wait ta
 | `queued` | `admitted` | `working` |
 | `queued` | `cancelled`, `closed` | `closed` |
 | `working` | `lead_gone`, `moved_host` | `queued` |
-| `working` | `lead_gone` (lead_gone), `asked` (decision), `submitted` (review), `errand_raised` (errand), `paused` (paused), `deferred` (timer, dependency, external), `stalled` (wall, unreported, blocked) | `waiting` |
+| `working` | `lead_gone` (lead_gone), `asked` (decision), `submitted` (review), `errand_raised` (errand), `paused` (paused), `deferred` (timer, dependency, external), `stalled` (wall, unreported, blocked), `shipped` (release) | `waiting` |
 | `working` | `shipped` | `watching` |
 | `working` | `cancelled`, `closed` | `closed` |
 | `waiting` | `moved_host` (wall, unreported, blocked), `woken` (lead_gone) | `queued` |
-| `waiting` | `noted` (external), `answered` (decision, review), `verdict_given` (review), `errand_done` (errand), `errand_turned_back` (errand), `woken` (timer, dependency, wall, unreported, blocked, regressed, external, paused) | `working` |
-| `waiting` | `woken` (dependency), `shipped` (timer, dependency, external) | `watching` |
+| `waiting` | `noted` (external), `answered` (decision, review), `verdict_given` (review), `errand_done` (errand), `errand_turned_back` (errand), `woken` (timer, dependency, wall, unreported, blocked, regressed, external, paused, release) | `working` |
+| `waiting` | `woken` (dependency), `shipped` (timer, dependency, external, release), `released` (release) | `watching` |
 | `waiting` | `cancelled`, `closed` (timer, dependency, wall, unreported, blocked, regressed, external) | `closed` |
 | `watching` | `regressed` | `working` |
 | `watching` | `deferred` (dependency), `regressed` (regressed) | `waiting` |
@@ -486,6 +489,7 @@ The waits:
 | `errand` | a person | no | errand done by the owner's hands (or the orchestrator's, with evidence), closed not_needed with a note by its Issue's lead or by a chat on his message, answered by the owner, or turned back with a note |
 | `external` | no person | no | woken by the review poll when the pull request is approved, gets changes requested or a new review comment, merges or closes, or by the owner's note |
 | `paused` | a person | no | the owner's word (a note with wake), or the time it was paused until; the steward never ends it |
+| `release` | no person | no | released by the release loop once the live version holds the landed commit, or woken by it when that release is red |
 
 <!-- generated:waits:end -->
 

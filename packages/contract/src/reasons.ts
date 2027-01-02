@@ -137,6 +137,7 @@ export const REASONS: Record<ReasonKind, ReasonRow> = {
   paused: row('paused', 'inWork', 'you'),
   dependency: row('dependency', 'inWork', 'machine'),
   external: row('external', 'inWork', 'person'),
+  release: row('release', 'inWork', 'machine'),
   wall: row('wall', 'inWork', 'clock'),
   unreported: row('unreported', 'inWork', 'machine'),
   blocked: row('blocked', 'inWork', 'machine'),

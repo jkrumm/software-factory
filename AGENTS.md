@@ -54,7 +54,7 @@ is in `docs/operations.md` "Rules behind AGENTS.md".
 - **Hooks: spool first, then post.** `factory hook` exits 0 whatever happens (the Stop send-back exits 2) and keeps stdout empty
   (a lead's post-compaction `session-start` prints one re-read line), because Claude Code injects a hook's stdout into the session.
 - **One contract.** Request, response and event shapes are zod schemas in `packages/contract`, parsed by the server and the CLI alike (exit 9). Open pages outlive a deploy: change what the Console reads expand then contract.
-- **Migrations** (`apps/server/migrations/NNNN_words.sql`) are expand then contract, never edited once applied; a number is used once.
+- **Migrations** (`apps/server/migrations/NNNN_words.sql`) are expand then contract, never edited once applied; a number is used once. One that contracts has `-- contract: <file of its expand>` as its first line.
 - **Settings:** secrets in `.env*.tpl`; a literal non-secret server setting in `.env.server.tpl` (the ClickStack endpoint); others in `~/.config/factory/env`, allow-listed by `scripts/env-file.sh`.
 - **A request's `doneWhen` or `check`** is a shell command the server runs: never settable by `machine`, `signal` or `read`; a steward's
   Errand stores only words (`asWordsOnly`).

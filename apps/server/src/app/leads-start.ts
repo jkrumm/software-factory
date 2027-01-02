@@ -470,6 +470,8 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
     const basaltSkill = await deps.basaltUi.skill(files)
     // a read that fails is the brief of today: it says nothing of merging
     const policy = await deps.checks.merge(repoPath)
+    // a read that fails leaves the deploy to the lead: the ship then says the change waits for its release
+    const cadence = await deps.checks.cadence?.(repoPath)
     // What the finding names as its fix, asked only of a first start: a later attempt has the earlier lead's look, and a
     // reopened Issue's older evidence is what it was reopened against.
     const fixed =
@@ -511,6 +513,7 @@ export async function startLead(deps: LeadDeps, effect: StartEffect): Promise<Re
       basaltSkill,
       bump: releaseBumpOf(current.title, filedSource(history[0]?.payload)),
       merge: policy.ok ? policy.value : null,
+      cadence: cadence?.ok ? cadence.value : null,
       signals,
       filedReport,
       measures,

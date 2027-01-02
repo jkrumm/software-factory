@@ -14,7 +14,7 @@ import { postgresCapacityStore } from './adapters/postgres/capacity-store.ts'
 import { readClaudeShort } from './app/open-seat.ts'
 import { gitBranches } from './adapters/git/branches.ts'
 import { gitWorktrees } from './adapters/git/worktrees.ts'
-import { existsSync } from 'node:fs'
+import { factoryCli } from './factory-cli.ts'
 import { githubVisibility } from './adapters/github/visibility.ts'
 import { leadRefs } from './app/lead-refs.ts'
 import { sshLeadCheckouts } from './adapters/remote/lead-checkout.ts'
@@ -277,8 +277,6 @@ export function composeLeads(input: {
         'leads.refs',
       ),
   })
-  const ownBin = join(s.home, '.local', 'bin')
-  const bin = join(ownBin, 'factory')
   const requests = leadRequests({
     checkouts,
     steps: { declared: input.steps, stepTwin: checkouts.stepTwin, stepReturns: checkouts.stepReturns },
@@ -287,10 +285,7 @@ export function composeLeads(input: {
     attempt: (issue, attempt) => input.uow.run(async ({ leads }) => ok(await leads.attempt(issue, attempt))),
     agentToken: s.agentToken,
     apiUrl: s.apiUrl,
-    factoryBin: existsSync(bin) ? bin : 'factory',
-    path: [ownBin, join(s.home, '.bun', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH ?? ''].join(
-      ':',
-    ),
+    ...factoryCli(s.home),
     now: () => input.clock.now(),
   })
   const hooks: HookHandlers = {

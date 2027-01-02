@@ -906,7 +906,7 @@ With no `FACTORY_REF`, `make deploy` and `make verify` take master. Where `proje
 - A release boots on a schema that is ahead of it (applied migrations past its newest file) and says which in its boot
   line; `make rollback` prints the same line from the previous release's check before it stops anything, and refuses when
   that release would not boot. Nothing is undone: there are no down migrations.
-- A migration that drops or renames ships one release after the code that stopped using it.
+- A migration that drops or renames ships one release after the code that stopped using it, and says `-- contract: <file of its expand>` in its first line: where the factory releases on a cadence, a release that holds both is refused.
 - A rollback past a release that added a key to `project.yaml`, a host-local project file or a setting: first take the key out of every file that names it and wait for the sync, since the earlier release refuses it.
   Before rolling back past the release that added `leads` to a host entry of `FACTORY_STEP_HOSTS`, remove it from the setting. The earlier release refuses the key.
 - A branch with a pending migration is never proven with `FACTORY_REF`.

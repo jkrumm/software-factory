@@ -229,6 +229,12 @@ export const VERB_DOCS_OWNER: Readonly<Record<string, VerbEntry>> = {
       'factory queue quiet --project basalt-native-lab --at 2026-12-27T01:00:00Z --minutes 240 --reason "campaign"',
     index: ['owner', 'orchestrator', 'hermes'],
   },
+  'deploy now': {
+    task: 'steer',
+    line: 'release a project on a cadence now, not on its timer',
+    example: 'factory deploy now software-factory',
+    index: ['owner', 'orchestrator'],
+  },
   'host drain': {
     task: 'steer',
     line: 'empty a step host: no new lead or step, running leads move',

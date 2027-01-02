@@ -66,7 +66,9 @@ import { fileNewIssue, type NewIssueDeps, type NewIssueInput } from './app/issue
 import { marksSend } from './app/marks-send.ts'
 import { machineChanges } from './app/machine-changes.ts'
 import { queueNext } from './app/queue-next.ts'
+import { deployNow } from './app/deploy-now.ts'
 import { hostDrains } from './app/host-drain.ts'
+import { releaseUrgencyOf } from './app/release-urgency.ts'
 import { macbookMode } from './app/macbook-mode.ts'
 import { sshMacbookControl } from './adapters/remote/runner-mode.ts'
 import { runHelper } from './adapters/intake/process.ts'
@@ -795,6 +797,7 @@ async function serve(booted: Booted): Promise<void> {
     signal: draining.signal,
     // an alert that cannot be read is not down: the gate never refuses on it
     alertsDown: (issueId: IssueId) => alertsDownOf(uow, issueId),
+    urgency: (ship: Parameters<typeof releaseUrgencyOf>[1]) => releaseUrgencyOf(uow, ship),
   }
 
   const dataDir = factoryDataDir(env, { home: leadSettings.home })
@@ -1087,6 +1090,7 @@ async function serve(booted: Booted): Promise<void> {
     consoleUrl: checkpointSettings.line.consoleUrl,
     changes: machineChanges({ uow: writes.uow, sql, clock: writes.clock }),
     queueNext: queueNext(writes),
+    deploys: deployNow({ uow: writes.uow, clock: writes.clock }),
     hosts: hostDrains({
       uow: writes.uow,
       clock: writes.clock,

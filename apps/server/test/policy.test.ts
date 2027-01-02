@@ -84,6 +84,7 @@ const COLLAB_ROUTES = [
 /** A chat agent's writes: what files and steers work, its own chat's verbs and the test slots. Never an answer, a verdict or a steer of the factory. */
 const THREAD_WRITES = [
   'POST /issues',
+  'POST /v1/deploys/:project/now',
   'POST /v1/issues/:id/amend',
   'POST /v1/issues/:id/name',
   'POST /v1/marks/:id/reply',

@@ -74,6 +74,7 @@ const WRITES: Readonly<Record<string, (id: unknown, body: Fields) => WriteRefs>>
   'DELETE /v1/queue/next/:issue': (id) => ({ issues: issues(id), onWord: 'unless_own' }),
   'PUT /v1/queue/places/:project': (project) => ({ repos: words(project), onWord: 'always' }),
   'DELETE /v1/queue/places/:project': (project) => ({ repos: words(project), onWord: 'always' }),
+  'POST /v1/deploys/:project/now': (project) => ({ repos: words(project), onWord: 'always' }),
   'POST /v1/plans/rank': (_, body) => ({ plans: words(body.plan, body.above, body.below) }),
   'POST /v1/plans/pause': (_, body) => ({ plans: words(body.plan) }),
   'POST /v1/plans/resume': (_, body) => ({ plans: words(body.plan) }),

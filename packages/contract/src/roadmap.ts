@@ -63,6 +63,7 @@ const REASON_CLASS: Record<ReasonKind, ReadyClass> = {
   paused: 'stranded',
   dependency: 'work',
   external: 'gate',
+  release: 'gate',
   wall: 'gate',
   unreported: 'held',
   blocked: 'held',

@@ -15,6 +15,7 @@ import { HYGIENE_LOOP } from './hygiene.ts'
 import { LETTER_LOOP } from './letter.ts'
 import { MARK_CROPS_LOOP } from './mark-crops.ts'
 import { REAPER_LOOP } from './reaper.ts'
+import { RELEASE_LOOP } from './release.ts'
 import { REVIEWS_LOOP } from './reviews.ts'
 import type { LoopDeclaration } from './runner.ts'
 import { SCREEN_LOOP } from './screen.ts'
@@ -47,6 +48,7 @@ export const DECLARED_LOOPS: readonly LoopDeclaration[] = [
   SELFWATCH_LOOP,
   CI_LEDGER_LOOP,
   BATCH_LOOP,
+  RELEASE_LOOP,
   HOST_LOOP,
   REAPER_LOOP,
   ERRANDS_LOOP,

@@ -1,4 +1,5 @@
 import type { Checks, LeadSteps } from '../domains/leads/ports.ts'
+import { isWork } from '../domains/planning/signals.ts'
 import { projectOf } from '../domains/planning/sync.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
 import { ok } from '../kernel/result.ts'
@@ -29,6 +30,12 @@ export function storedChecks(
         const account: Record<string, string> =
           work && options.workGhConfigDir ? { GH_CONFIG_DIR: options.workGhConfigDir } : {}
         return ok({ ...account, ...project?.project.env })
+      }),
+    cadence: (repo) =>
+      uow.run(async ({ planning }) => {
+        const project = projectOf(await planning.projects(), repo)
+        // a work repo releases as its people do (`app/quality-projects.ts`)
+        return ok(project && !isWork(project) ? (project.project.deploy.cadence ?? null) : null)
       }),
     merge: (repo) =>
       uow.run(async ({ planning }) => {

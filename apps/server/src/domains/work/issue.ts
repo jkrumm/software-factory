@@ -5,6 +5,7 @@ import type {
   IssueOutcome,
   IssueSize,
   IssueState,
+  ReleaseUrgency,
   Tier,
   WaitKind,
 } from '@software-factory/contract'
@@ -63,6 +64,11 @@ export const WAITS = {
     stall: false,
     ends: "the owner's word (a note with wake), or the time it was paused until; the steward never ends it",
   },
+  release: {
+    exit: 'machine',
+    stall: false,
+    ends: 'released by the release loop once the live version holds the landed commit, or woken by it when that release is red',
+  },
 } as const satisfies Record<WaitKind, { exit: 'machine' | 'person'; stall: boolean; ends: string }>
 
 export type WaitReason = keyof typeof WAITS
@@ -87,6 +93,11 @@ export type WaitSpec =
   | { reason: 'paused'; detail: string; until?: string; by?: ThreadActor; stops?: true }
   /** a pull request waits on a review by someone else: `holds.id` names it (a URL or `#<number>`), the poll wakes the wait */
   | { reason: 'external'; holds: Checkpoint; own?: true }
+  /**
+   * landed in a project with a `deploy.cadence`, live with its next release: `commit` is what the live version must hold,
+   * `urgent` why that release leaves at once, `repo` the name of the project that releases it
+   */
+  | { reason: 'release'; commit: string; urgent?: ReleaseUrgency; repo: string }
   /**
    * `holds` is the artifact. The lead may raise Decisions about it while it is reviewed: `decisions` are the ones still
    * open, `verdictGiven` is set once the verdict came first. The wait ends when the verdict is given and none is open.

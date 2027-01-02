@@ -4,7 +4,7 @@ import type { Projects } from '../../domains/quality/ports.ts'
 import { ok } from '../../kernel/result.ts'
 
 /** A Makefile target at the start of a line, as the make contract names them (`check`, `deploy`, `verify`, `version`). */
-const targetsOf = (makefile: string): Set<string> =>
+export const targetsOf = (makefile: string): Set<string> =>
   new Set(
     [...makefile.matchAll(/^([A-Za-z][A-Za-z0-9_.-]*)\s*:(?!=)/gm)].flatMap((match) => (match[1] ? [match[1]] : [])),
   )
