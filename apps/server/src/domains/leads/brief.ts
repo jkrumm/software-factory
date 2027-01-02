@@ -1,7 +1,7 @@
 import type { IssueId } from '../../kernel/ids.ts'
 import { type FixedEvidence, fixedSection } from './fixed.ts'
 import { noteLine, type NoteSender } from './note.ts'
-import type { BasaltSkill, BriefReport, BriefSignal, CheckTiers, MergePolicy } from './ports.ts'
+import type { BasaltSkill, BriefReport, BriefSignal, CheckTiers, MergePolicy, ShippingWays } from './ports.ts'
 
 /**
  * What every lead is told, word for word: a constant, so a brief opens with the same text every time and the prompt
@@ -90,6 +90,10 @@ export interface BriefInput {
   merge?: MergePolicy | null
   /** how often the factory releases the project (`deploy.cadence`): its lead does not deploy; null or absent: the lead does */
   cadence?: string | null
+  /** how the project tests and releases (`shippingOf`, the ways only); null or absent: the brief says nothing of it */
+  shipping?: ShippingWays | null
+  /** the repo is the factory's own, whose checkout holds docs/shipping.md: the line names that page */
+  shippingPage?: boolean
   /** the signals the Issue was filed from (an alert's title, text and facts), oldest first */
   signals?: readonly BriefSignal[]
   /** the document the filer attached (`issue new --spec`): a Report of the Issue the lead reads; nothing waits on it */
@@ -280,10 +284,21 @@ function mergeSection({ merger, rules, members }: MergePolicy): string {
 ${[who, elsewhere, where].filter(Boolean).join('\n\n')}`
 }
 
-/** Only for a project the factory releases: it takes the deploy out of the standing order to land. */
-const releaseSection = (cadence: string): string => `## Releases in this project
+/**
+ * How the project tests and releases, in the words of its way, one line above the checks: no full suite and no deploy is run
+ * by hand beyond what the sections name. The factory's own repo names the page its rules are read from.
+ */
+function shippingSection({ tests, releases }: ShippingWays, page: boolean): string {
+  const testsRun = tests === 'together' ? 'in a batch' : 'before every change'
+  const releasesRun = releases === 'together' ? 'on a timer' : releases === 'none' ? 'not at all' : 'by each change'
+  const where = page ? ' The reasons are in `docs/shipping.md`.' : ''
+  return `## How it ships\n\nIts tests run ${testsRun} and its releases ${releasesRun}. No extra full suite or deploy by hand.${where}`
+}
 
-The factory deploys this project itself, every ${cadence} at most, from the newest commit that passed a full test run. So step 5 ends for you at the merge: run no deploy. Once \`factory land\` ends \`rc=0\`, run \`factory issue ship\` with \`--tried tested\`. The Issue then reads "landed, waits for its release": end the turn. The Watch starts by itself when the live version holds your change. If its release is red you are woken with what failed: fix it, land, and ship again with a new \`--call\`. An incident, a security fix and a change you take back leave at once, without a word from you.
+/** Only for a project the factory releases: it takes the deploy out of the standing order to land. */
+const releaseSection = (cadence: string, said: boolean): string => `## Releases in this project
+
+${said ? '' : `The factory deploys this project itself, every ${cadence} at most, from the newest commit that passed a full test run. `}So step 5 ends for you at the merge: run no deploy. Once \`factory land\` ends \`rc=0\`, run \`factory issue ship\` with \`--tried tested\`. The Issue then reads "landed, waits for its release": end the turn. The Watch starts by itself when the live version holds your change. If its release is red you are woken with what failed: fix it, land, and ship again with a new \`--call\`. An incident, a security fix and a change you take back leave at once, without a word from you.
 
 A migration that takes away what the running version still reads names its expand in its first line, \`-- contract: <file of its expand>\`. Land it only once the expand is live: a release that holds both is refused.`
 
@@ -381,10 +396,11 @@ This Issue is an owner gate (the checkpoint \`gate\`): submit a one-page Spec (i
   if (input.measures) parts.push(measuredSection(issue.id))
   if (input.bump) parts.push(bumpSection(input.bump))
   if (input.basaltSkill) parts.push(basaltSection(input.basaltSkill))
+  if (input.shipping) parts.push(shippingSection(input.shipping, Boolean(input.shippingPage)))
   if (input.checks) parts.push(checksSection(input.checks))
   if (input.mergeGuard != null) parts.push(mergeGuardSection(input.mergeGuard))
   if (input.merge) parts.push(mergeSection(input.merge))
-  if (input.cadence) parts.push(releaseSection(input.cadence))
+  if (input.cadence) parts.push(releaseSection(input.cadence, Boolean(input.shipping)))
   const signals = (input.signals ?? []).slice(0, MAX_BRIEF_SIGNALS)
   if (signals.length > 0) {
     parts.push(`## The signals it was filed from

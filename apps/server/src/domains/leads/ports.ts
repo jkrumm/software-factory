@@ -579,6 +579,13 @@ export interface CheckTiers {
   ci: boolean
 }
 
+/** The way a project tests and releases, as its brief says it: the ways only, the figures stay in the landing read. */
+export type ShippingWay = 'together' | 'each' | 'stated' | 'open' | 'none'
+export interface ShippingWays {
+  tests: ShippingWay
+  releases: ShippingWay
+}
+
 /** What a lead's start reads of the stored project a repo belongs to (the one in force, not a worktree's copy). */
 export interface Checks {
   /** the check tiers; `null` for a project with none: the brief states no check tiers, and the gate is whatever the repo's AGENTS.md names */
@@ -589,6 +596,8 @@ export interface Checks {
   merge(repo: string): Promise<Result<MergePolicy | null>>
   /** how often the factory releases the project (`deploy.cadence`, as the file says it); null: its leads deploy */
   cadence?(repo: string): Promise<Result<string | null>>
+  /** how the project tests and releases, its ways (`shippingOf`); null for a work repo or a repo no project names. A read that fails is a port error the brief does without. */
+  shipping?(repo: string): Promise<Result<ShippingWays | null>>
   /** whether the repo is a work project (no `project.yaml` of its own, or `work: true`); a repo no project names is one: it fails closed */
   work(repo: string): Promise<Result<boolean>>
 }

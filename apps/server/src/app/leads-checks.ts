@@ -1,8 +1,10 @@
-import type { Checks, LeadSteps } from '../domains/leads/ports.ts'
+import type { SQL } from 'bun'
+import type { Checks, LeadSteps, ShippingWays } from '../domains/leads/ports.ts'
 import { isWork } from '../domains/planning/signals.ts'
 import { projectOf } from '../domains/planning/sync.ts'
 import type { PlanningStore } from '../domains/planning/ports.ts'
-import { ok } from '../kernel/result.ts'
+import { err, ok, portError } from '../kernel/result.ts'
+import { readShipping } from '../read/landing-shipping.ts'
 import type { UnitOfWork } from './unit-of-work.ts'
 
 /**
@@ -48,6 +50,32 @@ export function storedChecks(
         if (merger === undefined && rules.length === 0 && members.length === 0) return ok(null)
         return ok({ ...(merger ? { merger } : {}), rules, ...(members.length > 0 ? { members } : {}) })
       }),
+  }
+}
+
+/**
+ * The way the project of a repo tests and releases (`shippingOf`), from the stored file and the last seven days. A work repo
+ * and a repo no project names have none. A failed read is a port error: the brief then says nothing of it.
+ */
+export function storedShipping(
+  uow: UnitOfWork<{ planning: PlanningStore }>,
+  sql: SQL,
+  now: () => Date,
+): NonNullable<Checks['shipping']> {
+  return async (repo) => {
+    const named = await uow.run(async ({ planning }) => {
+      const project = projectOf(await planning.projects(), repo)
+      return ok(project && !isWork(project) ? project.name : null)
+    })
+    if (!named.ok) return err(named.error)
+    if (named.value === null) return ok(null)
+    const read = await readShipping(sql, { now: now(), repo: named.value }).then(
+      (rows) => ok(rows[0] ?? null),
+      (cause: unknown) => err(portError('unreadable', `shipping: ${String(cause)}`)),
+    )
+    if (!read.ok) return err(read.error)
+    const shipping = read.value
+    return ok<ShippingWays | null>(shipping ? { tests: shipping.tests.way, releases: shipping.releases.way } : null)
   }
 }
 

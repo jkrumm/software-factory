@@ -1,6 +1,8 @@
 title: "Every agent is told how its project ships"
 repo: software-factory
-after: [ld-concept, ld-ways]
+after: [ ld-concept, ld-ways ]
+issue: 14581
+outcome: done
 facts:
   why: |-
     The owner, 2 January 2027: "really manifest and work a strong concept here and make it an integral part of the factory AND then really go over all my projects and properly mature that strategy". An agent hears its checks and, with a timer, its release. Nothing tells it the way as a whole, so it runs full suites and deploys out of habit.
