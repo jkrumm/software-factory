@@ -7,6 +7,7 @@ import { cn } from 'basalt-ui/core/cn'
 import { navTarget } from 'basalt-ui/router'
 import type { RailBlock } from 'basalt-ui/shell'
 import { type ComponentProps, useEffect, useMemo, useState } from 'react'
+import { usePutAway } from '@/components/acts/use-put-away'
 import { railTime } from '@/lib/chat-rail'
 import { rowPlan } from '@/lib/chats-page'
 import { endedToday } from '@/lib/ended'
@@ -98,6 +99,7 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
   // `blind`: the frame could not read the faults or who works, as its Overview row says
   const unread = blind || (read.isError && !products) || (chats.isError && !threads)
   const current = chatOfPath(path)
+  const putAway = usePutAway()
   const here = useLocation({ select: (location) => location.pathname })
   const now = useNow(MINUTE_MS)
   // the same rows as the head of the Ended page, so both say one count; unread is no count of none
@@ -150,10 +152,12 @@ export function useProductRail(path: string, blind: boolean): readonly RailBlock
   const chatHref = (id: string) => navTarget(linkOptions({ to: '/chats/$id', params: { id } }))
   const row = (old: ThreadListItemView) => {
     const chat = live.get(old.thread) ?? old
+    const signAct = putAway(chat)
     return {
       id: String(chat.thread),
       title: chat.title,
       state: stateOf(chat),
+      ...(signAct ? { signAct } : {}),
       facts: chatFacts(chat),
       end: railTime(chat, now),
       asks: chat.state === 'asks',

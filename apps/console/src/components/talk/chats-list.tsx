@@ -8,11 +8,11 @@ import { navTarget } from 'basalt-ui/router'
 import { Button } from 'basalt-ui/ui/button'
 import { useState, type ReactNode } from 'react'
 import { useActs } from '@/components/acts/context'
+import { usePutAway } from '@/components/acts/use-put-away'
 import { Dot } from '@/components/dot'
 import { MarksOrBar } from '@/components/mark'
 import { chatTime, DOT_WORDS, dotOf } from '@/lib/chat-rail'
 import { type ChatGroup, ENDED_AT_REST, productOfChat, rowPlan } from '@/lib/chats-page'
-import { chatActs } from '@/lib/acts'
 import { useKept } from '@/lib/held'
 import { planMarks } from '@/lib/mark'
 import { planCount } from '@/lib/plan-roadmap'
@@ -70,13 +70,14 @@ function rowOf(
   chat: ThreadListItemView,
   on: ThreadsView['on'],
   now: Date,
-  { narrow, talks, putAway }: { narrow: boolean; talks: boolean; putAway: (chat: ThreadListItemView) => void },
+  { narrow, talks, putAway }: { narrow: boolean; talks: boolean; putAway: ReturnType<typeof usePutAway> },
 ): RowListItem {
   const ended = chat.state === 'ended'
   const sign = signOf(chat)
   const dot = dotOf(chat)
   const short = narrow || talks
   const plan = ended || short ? null : rowPlan(chat.plans)
+  const signAct = putAway(chat)
   return {
     key: String(chat.thread),
     label: chat.title,
@@ -86,7 +87,7 @@ function rowOf(
     ...(ended || short ? {} : { seat: (chat.seat.now ?? chat.seat.next).name }),
     value: chatTime(chat, now),
     // the phone has no rail: a finished chat is checked off here, without opening it
-    ...(chat.held ? { act: { label: 'Put away', onClick: () => putAway(chat) } } : {}),
+    ...(signAct ? { signAct } : {}),
     href: navTarget(linkOptions({ to: '/chats/$id', params: { id: String(chat.thread) } })),
     ...(plan ? { below: <Cells held={plan} /> } : {}),
     ...(narrow && !talks && chat.state === 'asks' ? { below: <Question chat={chat} /> } : {}),
@@ -116,10 +117,7 @@ export function ChatsList({
   const acts = useActs()
   const now = new Date(useNow(MINUTE_MS))
   const narrow = useSizeClass() === 'compact'
-  const putAway = (chat: ThreadListItemView) => {
-    const act = chatActs({ ...chat, installed: false }).find((one) => one.id === 'put-away')
-    if (act) acts.run(act, { kind: 'chat', thread: chat.thread })
-  }
+  const putAway = usePutAway()
   // the order is held, the words and the acts are the newest
   const live = new Map(groups.flatMap((group) => group.chats).map((chat) => [chat.thread, chat]))
   const ended = held.find((group) => group.key === 'ended')?.chats.length ?? 0
