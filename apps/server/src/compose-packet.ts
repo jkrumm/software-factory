@@ -10,7 +10,9 @@ import { driftRunAt } from './adapters/postgres/basalt-store.ts'
 import { basaltPacketFacts, LIBRARIES, libraryProject, MAINTAINER, type UnreleasedSource } from './app/basalt-packet.ts'
 import type { CapacityState } from './app/capacity-view.ts'
 import { packetTeamFacts } from './app/team-packet.ts'
-import { cureLines } from './app/next-cure.ts'
+import { cureLines, openCures } from './app/next-cure.ts'
+import { CI_REPAIR_HOLD_MS } from './kernel/ci-target.ts'
+import { readWaitingRepairs } from './read/team-wake-facts.ts'
 import { MEMBER_TABS, type ShiftPacket } from './app/team-shifts.ts'
 import { groupKeyOf } from './domains/errands/match.ts'
 import { MEMBER_NAMES, type MemberName } from './kernel/events.ts'
@@ -201,6 +203,10 @@ export function packetReader(deps: PacketDeps): PacketRead {
                 now,
                 team: team.value,
                 cures: () => cureLines(deps.sql, now),
+                ciCures: async () => [
+                  ...(await openCures(deps.sql, now)),
+                  ...(await readWaitingRepairs(deps.sql, now, CI_REPAIR_HOLD_MS)),
+                ],
                 muted: () => mutedFinders(deps.sql, now),
                 self: deps.self,
               }),

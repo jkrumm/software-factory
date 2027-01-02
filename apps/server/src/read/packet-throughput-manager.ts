@@ -1,16 +1,18 @@
-import type { LimitKind } from '@software-factory/contract'
+import type { CureLimit, LimitKind } from '@software-factory/contract'
 import type { SQL } from 'bun'
 import * as z from 'zod'
 import { changeDue, SECOND_READING_DAYS, secondReadingDue } from '../kernel/machine-change.ts'
+import { CI_TARGET_HOURS, furthestOverTarget } from '../kernel/ci-target.ts'
 import { isAppleStep } from '../kernel/step-hosts.ts'
 import { boundedRead } from './bounded.ts'
 import { readCiProducts } from './ci-products.ts'
+import { CI_TARGET_ALL, readCiTargetFigures, readCiTargetJobs } from './ci-targets.ts'
 import { readCi } from './ci-window.ts'
 import { readLimitHours } from './limit-hours.ts'
 import { readLimitNow } from './limit-now.ts'
 import { readLandingMemberFigure, readLandingWatch } from './landing-watch.ts'
 import type { LandingInput } from './landing-figures.ts'
-import { ciCostOf, LEAD_PREFIX, readMovableWork } from './movable-work.ts'
+import { LEAD_PREFIX, readMovableWork } from './movable-work.ts'
 import type { PacketSection } from './packet.ts'
 import { readFlakyTests } from './flaky-tests.ts'
 import {
@@ -582,10 +584,35 @@ const runnerWaits = (sql: SQL, now: Date) =>
     GROUP BY 1, 2`,
   )
 
+/** Each repo's figure beside its target, and of the one furthest over with no repair the jobs that cost the most. */
+async function ciTargetLines(
+  sql: SQL,
+  input: Input,
+  open: Awaited<ReturnType<typeof loadOpenProjects>>,
+  cures: () => Promise<readonly CureLimit[]>,
+): Promise<string[]> {
+  const { now, repos } = input
+  const figures = await readCiTargetFigures(sql, now, open)
+  const shown = figures.repos.filter((r) => repos.open(r.repo))
+  const list = shown.map((r) => `${r.repo} ${maybe(r.perChange)} (${n1(r.target)}) on ${r.changes}`)
+  const lines = [
+    `- CI min per landed change, ${CI_TARGET_HOURS} h, all repos: ${maybe(figures.all)} (target ${n1(CI_TARGET_ALL)}); by repo (target) on changes: ${list.join('; ') || 'none'}`,
+  ]
+  const over = furthestOverTarget(shown, await cures())
+  if (!over) return [...lines, '- no repo is over its CI target without a repair']
+  const { jobs, landedNothing } = await readCiTargetJobs(sql, now, over.repo)
+  const named = jobs.map((job) => `${job.name} ${n0(job.minutes)} min (${job.runs} runs)`)
+  return [
+    ...lines,
+    `- furthest over its target with no repair: ${over.repo}, ${maybe(over.perChange)} against ${n1(over.target)}; most runner minutes: ${named.join(', ') || 'no job stored'}; runs that landed nothing (ended without green): ${landedNothing}`,
+  ]
+}
+
 async function ciSection(
   sql: SQL,
   input: Input,
   open: Awaited<ReturnType<typeof loadOpenProjects>>,
+  cures: () => Promise<readonly CureLimit[]>,
 ): Promise<string[]> {
   const { now, repos } = input
   const byProduct = source('CI by product', async () => {
@@ -598,19 +625,17 @@ async function ciSection(
       `- green run by product (pull requests, else pushes to the default branch), min, 24 h (3 days before), slowest change first: ${line || 'none'}`,
     ]
   })
-  const [products, ci, wait] = await Promise.all([
+  const [targets, products, ci, wait] = await Promise.all([
+    source('CI targets', () => ciTargetLines(sql, input, open, cures)),
     byProduct,
     readCi(sql, { now, from: ago(now, DAY_MS), to: now, before: 7, open }),
     runnerWaits(sql, now).catch(() => null),
   ])
   const shown = ci.repos.filter((repo) => repos.open(repo.repo) && (repo.windows[0]?.runs ?? 0) > 0)
-  if (shown.length === 0) return [...products, '- no run stored in 24 h']
-  const costs = ciCostOf(shown)
-    .filter((c) => c.perShip !== null)
-    .map((c) => `${c.repo} ${n0(c.perShip as number)} (${maybe(c.median, n0)}) on ${c.ships}`)
+  if (shown.length === 0) return [...targets, ...products, '- no run stored in 24 h']
   return [
+    ...targets,
     ...products,
-    `- runner min per shipped change, 24 h (median of the 7 days before) on ships: ${costs.slice(0, MAX_CI_REPOS).join('; ') || 'nothing shipped'}`,
     "- per repo, 24 h (day before): runs, job minutes, a job's wait for a runner (median run, worst, s); the usual slowest job of green pull requests (7 days before)",
     ...shown.slice(0, MAX_CI_REPOS).map(({ repo, windows }) => {
       const [current, before] = windows
@@ -726,6 +751,8 @@ export async function readThroughputManagerPacket(
     now: Date
     team: PacketTeamFacts
     cures: () => Promise<CureLines>
+    /** what cures a CI target: the open Issues and the repairs that wait for their verdict */
+    ciCures: () => Promise<readonly CureLimit[]>
     /** the muted finders, as lines of the landing rules */
     muted: () => Promise<string[]>
     self?: LandingSelf
@@ -750,7 +777,7 @@ export async function readThroughputManagerPacket(
     source('steps', () => stepSection(sql, shared)),
     source('mini', () => miniSection(sql, shared)),
     source('red tests', () => testSection(sql, shared)),
-    source('CI', () => ciSection(sql, shared, projects)),
+    source('CI', () => ciSection(sql, shared, projects, input.ciCures)),
     source('changes', () => changeSection(sql, shared)),
     Promise.resolve([...rest.team, ...rest.acts]),
   ])

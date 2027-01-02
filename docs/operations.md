@@ -1305,10 +1305,11 @@ The `team` loop wakes it on what limits the factory (the charter's "Wakes on"; t
 `domains/team/throughput-manager-wakes.ts`), checked at each sweep; a referral and a failed shift wake it at once.
 It runs while `FACTORY_TEAM` names `throughput-manager` too.
 The landing wakes and the packet's first section read `read/landing-watch.ts` (the repos with a batch or a cadence, work
-repos never), the flaky test wake `ci_failed_tests` through `read/flaky-tests.ts`, and `offload` and `ci-cost` the CI ledger
-and `read/movable-work.ts`. `offload` counts the processor hours that stayed on the mini for `not_admitted`,
-`not_recognised`, `no_room_or_away` or `held_after_red`, whether a step host stood idle or not. The landing, flaky test and
-`offload` wakes of one day are one shift, from 08:00.
+repos never), the flaky test wake `ci_failed_tests` through `read/flaky-tests.ts`, `offload` `read/movable-work.ts` and
+`ci-target` the CI ledger through `read/ci-targets.ts`, whose targets per repo are `config/ci-targets.json`: a tenth of the
+figure of 29 to 31 December 2026, never under 5, and `unmeasured` for a repo with no entry. `offload` counts the processor hours that stayed on the mini for `not_admitted`,
+`not_recognised`, `no_room_or_away` or `held_after_red`, whether a step host stood idle or not. The landing, flaky test,
+`offload` and `ci-target` wakes of one day are one shift, from 08:00.
 
 - **Read the tab:** `Throughput Manager` (`team-throughput-manager`) exists only while a shift runs. `factory read team` and `factory read packet throughput-manager` are the record;
   `factory read limits` holds the hours its line is checked against.

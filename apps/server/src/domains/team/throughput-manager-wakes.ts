@@ -1,4 +1,5 @@
 import { type CureLimit, curesLimit, isCureLimit } from '@software-factory/contract'
+import { CI_TARGET_HOURS, type CiRepoFigure, furthestOverTarget } from '../../kernel/ci-target.ts'
 import { localDay } from '../../kernel/clock.ts'
 import { key } from '../../kernel/keys.ts'
 import type { TeamEvent } from './record.ts'
@@ -6,7 +7,8 @@ import { arrivedWakes, failedShiftWakes, type WakeCandidate } from './wakes.ts'
 
 /**
  * When the Throughput Manager is woken (row thr-wakes), as rules over what is stored: by what limits the factory, never by
- * a clock alone. A referral is not here (`team refer` queues it). A reason names no repo, Issue or test.
+ * a clock alone. A referral is not here (`team refer` queues it). A reason names no Issue or test, and a repo only for its
+ * CI target, never a work repo's.
  */
 
 export const THROUGHPUT_MANAGER = 'throughput-manager'
@@ -35,14 +37,7 @@ const RED_DAY_MINUTES = 60
 const CHANCE_SHARE = 0.05
 const LET_THROUGH_SHARE = 0.04
 /** The key prefixes of the wakes that are one shift a day. */
-const DAILY = ['landing', 'test', 'offload']
-/** Runner minutes per shipped change over this many times the median of the week before wake. */
-const CI_GROWTH = 1.3
-/** A repo with fewer shipped changes in the day says nothing. */
-const CI_SHIPS = 5
-/** The growth times the ships is at least this many runner minutes in the day, or a repo with little CI would wake. */
-const CI_EXCESS_MINUTES = 30
-const CI_APART_MS = 72 * HOUR_MS
+const DAILY = ['landing', 'test', 'offload', 'ci-target']
 const LOOK_FROM_HOUR = 8
 const LOOK_TO_HOUR = 10
 
@@ -90,8 +85,10 @@ export interface ThroughputFacts {
   landing: readonly LandingWatch[]
   /** processor hours of the last 24 that stayed on the mini for a removable cause */
   movableHours: number
-  /** runner minutes per shipped change of each repo whose name may be said, against the median of the week before */
-  ciCost: readonly { repo: string; ships: number; perShip: number | null; median: number | null }[]
+  /** CI minutes per landed change of each repo whose name may be said, over `CI_TARGET_HOURS` */
+  ciRepos: readonly CiRepoFigure[]
+  /** the repairs of `CI_REPAIR_HOLD_MS` that wait for their verdict */
+  ciRepairs: readonly CureLimit[]
 }
 
 export const isLookTime = (now: Date): boolean => now.getHours() >= LOOK_FROM_HOUR && now.getHours() < LOOK_TO_HOUR
@@ -229,8 +226,20 @@ function offloadWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
   ]
 }
 
+/** The repo furthest over its CI target, again each day until it is met. */
+function ciTargetWakes(facts: ThroughputFacts, now: Date): WakeCandidate[] {
+  const over = furthestOverTarget(facts.ciRepos, [...facts.cures, ...facts.ciRepairs])
+  if (!over || over.perChange === null) return []
+  return [
+    {
+      wake: key('ci-target', localDay(now)),
+      reason: `${over.repo} is furthest over its CI target: ${tenth(over.perChange)} runner minutes per landed change against ${over.target}, on ${over.changes} changes in ${CI_TARGET_HOURS} hours`,
+    },
+  ]
+}
+
 /**
- * The landing rules, the flaky tests and the movable work are one shift a day: from the morning look's hour, the first sweep
+ * The landing rules, the flaky tests, the movable work and the CI target are one shift a day: from the morning look's hour, the first sweep
  * that finds any of them wakes for all it finds, and no later one of that day adds to them.
  */
 function dailyWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
@@ -239,22 +248,12 @@ function dailyWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: D
     (wake) => DAILY.some((prefix) => wake.key.startsWith(`${prefix}:`)) && localDay(wake.at) === localDay(now),
   )
   if (woken) return []
-  return [...landingWakes(events, facts, now), ...testWakes(events, facts, now), ...offloadWakes(facts, now)]
-}
-
-function ciCostWakes(events: readonly TeamEvent[], facts: ThroughputFacts, now: Date): WakeCandidate[] {
-  return facts.ciCost.flatMap(({ repo, ships, perShip, median }) => {
-    const subject = `ci-cost:${digest(repo)}`
-    if (ships < CI_SHIPS || perShip === null || median === null || perShip <= median * CI_GROWTH) return []
-    if ((perShip - median) * ships < CI_EXCESS_MINUTES) return []
-    if (!apart(events, subject, CI_APART_MS, now)) return []
-    return [
-      {
-        wake: `${subject}:${now.getTime()}`,
-        reason: `runner minutes per shipped change in one repo are ${tenth(perShip)} on ${ships} ships, against a median of ${tenth(median)} the week before`,
-      },
-    ]
-  })
+  return [
+    ...landingWakes(events, facts, now),
+    ...testWakes(events, facts, now),
+    ...offloadWakes(facts, now),
+    ...ciTargetWakes(facts, now),
+  ]
 }
 
 /** What wakes at once, read on every pass. */
@@ -269,12 +268,7 @@ export function throughputSweepWakes(input: {
   now: Date
 }): WakeCandidate[] {
   const { events, facts, now } = input
-  return [
-    ...stepWakes(events, facts, now),
-    ...limitWakes(facts, now),
-    ...dailyWakes(events, facts, now),
-    ...ciCostWakes(events, facts, now),
-  ]
+  return [...stepWakes(events, facts, now), ...limitWakes(facts, now), ...dailyWakes(events, facts, now)]
 }
 
 /** The daily look: none unless a change is due a judgement or a limit was named in the last 24 hours. */

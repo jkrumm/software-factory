@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { type TeamLoopDeps, teamWakePass } from '../../src/app/loops/team.ts'
+import { furthestOverTarget } from '../../src/kernel/ci-target.ts'
 import { type LandingWatch, lookWakes, type ThroughputFacts } from '../../src/domains/team/throughput-manager-wakes.ts'
 import { beginShift } from '../../src/domains/team/wakes.ts'
 import { fixedClock } from '../../src/kernel/clock.ts'
@@ -27,7 +28,8 @@ function world() {
     flakyTests: [],
     landing: [],
     movableHours: 0,
-    ciCost: [],
+    ciRepos: [],
+    ciRepairs: [],
   }
   const look = { changeDue: false, limitNamed: false }
   const unread = async (): Promise<never> => {
@@ -380,40 +382,64 @@ describe('the landing rules', () => {
   })
 })
 
-describe('CI minutes per shipped change', () => {
-  const cost = { repo: 'a', ships: 5, perShip: 180, median: 99 }
-
-  test('grown over 1.3 times wakes once in three days for each repo', async () => {
+describe('CI minutes per landed change against the target', () => {
+  const repo = (name: string, perChange: number, target: number, changes = 10) => ({
+    repo: name,
+    changes,
+    runnerMinutes: perChange * changes,
+    perChange,
+    target,
+  })
+  const at8 = () => {
     const w = world()
-    w.facts.ciCost = [cost]
+    w.clock.set(local(7, 8))
+    return w
+  }
+
+  test('over its target wakes once a day until it is met', async () => {
+    const w = at8()
+    w.facts.ciRepos = [repo('app', 40, 10)]
     expect(await w.pass()).toBe(1)
-    w.later(72 * HOUR - MINUTE)
+    w.later(HOUR)
     expect(await w.pass()).toBe(0)
-    w.facts.ciCost = [cost, { ...cost, repo: 'b' }]
+    w.clock.set(local(8, 8))
     expect(await w.pass()).toBe(1)
-    w.later(MINUTE)
+    w.facts.ciRepos = [repo('app', 10, 10)]
+    w.clock.set(local(9, 8))
+    expect(await w.pass()).toBe(0)
+  })
+
+  test('at its target, on too few changes or with none landed wakes nothing', async () => {
+    const w = at8()
+    w.facts.ciRepos = [repo('a', 5, 5), repo('b', 90, 5, 2), { ...repo('c', 0, 5), perChange: null }]
+    expect(await w.pass()).toBe(0)
+  })
+
+  test('an open Issue or a waiting repair of the repo holds it; a cure of another repo or of none does not', async () => {
+    const w = at8()
+    w.facts.ciRepos = [repo('app', 40, 10)]
+    w.facts.cures = [{ kind: 'ci', project: 'app' }]
+    expect(await w.pass()).toBe(0)
+    w.facts.cures = []
+    w.facts.ciRepairs = [{ kind: 'ci', project: 'app' }]
+    expect(await w.pass()).toBe(0)
+    w.facts.ciRepairs = [
+      { kind: 'ci', project: null },
+      { kind: 'ci', project: 'other' },
+      { kind: 'merge', project: 'app' },
+    ]
     expect(await w.pass()).toBe(1)
   })
 
-  test('a small repo, a day without ships, no baseline and a small growth wake nothing', async () => {
-    const w = world()
-    w.facts.ciCost = [
-      { ...cost, ships: 4 },
-      { ...cost, repo: 'b', ships: 0, perShip: null },
-      { ...cost, repo: 'c', median: null },
-      { ...cost, repo: 'd', perShip: 128 },
+  // the figures of 1 and 2 January 2027 beside the targets of config/ci-targets.json
+  test('names the repo furthest over in minutes, excess times changes', () => {
+    const figures = [
+      repo('software-factory', 47, 13.3, 125),
+      repo('basalt-ui', 57, 13, 35),
+      repo('basalt-native-lab', 70, 5, 16),
+      repo('free-planning-poker', 75, 7.4, 4),
     ]
-    expect(await w.pass()).toBe(0)
-  })
-
-  test('grown by under 30 runner minutes in the day wakes nothing', async () => {
-    const w = world()
-    w.facts.ciCost = [
-      { repo: 'a', ships: 6, perShip: 1.5, median: 1 },
-      { repo: 'b', ships: 6, perShip: 11.9, median: 7 },
-    ]
-    expect(await w.pass()).toBe(0)
-    w.facts.ciCost = [{ repo: 'c', ships: 6, perShip: 13, median: 7 }]
-    expect(await w.pass()).toBe(1)
+    expect(furthestOverTarget(figures, [])?.repo).toBe('software-factory')
+    expect(furthestOverTarget(figures, [{ kind: 'ci', project: 'software-factory' }])?.repo).toBe('basalt-ui')
   })
 })

@@ -317,6 +317,7 @@ describe('the team over the database', () => {
         notes: [],
       },
       cures: async () => () => '',
+      ciCures: async () => [],
       muted: async () => [],
     })
     expect(packet.flatMap((section) => section.entries)).toContain(

@@ -187,7 +187,14 @@ describe("the Throughput Manager's packet", () => {
     )
     has(6, 'idle 40%', 'the hour before: idle 70%', 'lead 2 (1)', 'com.apple.Virtualization [system] 4 (3)')
     has(7, 'alpha: a.test.ts > flaky one: on 3 commits')
-    has(8, 'alpha: 1 runs (1), 30 min (10)', 'unit 9 min (unit 6 min)')
+    has(
+      8,
+      'CI min per landed change, 48 h, all repos:',
+      '(target 8)',
+      'no repo is over its CI target without a repair',
+      'alpha: 1 runs (1), 30 min (10)',
+      'unit 9 min (unit 6 min)',
+    )
     has(
       9,
       'slot ceiling 6; step wait, before 900 min',
